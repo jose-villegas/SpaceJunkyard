@@ -48,6 +48,7 @@ namespace SpaceJunkyard.World.Garbage
                 return;
             }
             var areas = SystemAPI.GetBufferLookup<OrbitalAreaBufferEntry>(true)[order.Body];
+            var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             var earliest = double.MaxValue;
             foreach (var area in areas)
             {
@@ -56,9 +57,11 @@ namespace SpaceJunkyard.World.Garbage
                     continue;
                 }
                 var candidate = OrbitTransfer.Plan(ship, Pocket(ref state, area.Entity), mass, order.BurnSeconds);
-                if (candidate.Remaining < earliest)
+                var first = SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[area.Entity][0];
+                var ready = math.max(candidate.Remaining, first.ReadyAt - now);
+                if (ready < earliest)
                 {
-                    earliest = candidate.Remaining;
+                    earliest = ready;
                     order.Target = area.Entity;
                     flight = candidate;
                 }
@@ -67,8 +70,8 @@ namespace SpaceJunkyard.World.Garbage
 
         private bool Available(ref SystemState state, Entity anchor)
         {
-            return SystemAPI.HasComponent<GarbageSpawnControl>(anchor) &&
-                SystemAPI.Exists(SystemAPI.GetComponent<GarbageSpawnControl>(anchor).Station) &&
+            return SystemAPI.TryGetComponent<GarbageSpawnControl>(anchor, out var source) &&
+                SystemAPI.HasComponent<LocalTransform>(source.Station) && !SystemAPI.HasComponent<Disabled>(source.Station) &&
                 SystemAPI.GetComponent<GarbagePatch>(anchor).IsActive &&
                 !SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[anchor].IsEmpty;
         }
@@ -98,10 +101,32 @@ namespace SpaceJunkyard.World.Garbage
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             if (order.Phase != CollectionPhase.Collecting)
             {
+                order.PiecesLeft = SettledCount(pieces, now);
+                if (order.PiecesLeft == 0)
+                {
+                    order.Phase = CollectionPhase.WaitingForDebris;
+                    return;
+                }
                 order.Phase = CollectionPhase.Collecting;
-                order.PiecesLeft = pieces.Length;
                 order.NextPickup = now;
             }
+            CollectSettled(ref state, ref order, pieces, now);
+        }
+
+        private static int SettledCount(DynamicBuffer<GarbageInstanceEntry> pieces, double now)
+        {
+            // Releases are queued in buffer order and all cells on this patch drift for the same duration.
+            var count = 0;
+            while (count < pieces.Length && pieces[count].ReadyAt <= now)
+            {
+                count++;
+            }
+            return count;
+        }
+
+        private void CollectSettled(ref SystemState state, ref Collector order,
+            DynamicBuffer<GarbageInstanceEntry> pieces, double now)
+        {
             if (now < order.NextPickup)
             {
                 return;
@@ -109,7 +134,7 @@ namespace SpaceJunkyard.World.Garbage
 
             var commands = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged);
-            while (order.PiecesLeft > 0 && !pieces.IsEmpty && now >= order.NextPickup)
+            while (order.PiecesLeft > 0 && !pieces.IsEmpty && now >= order.NextPickup && pieces[0].ReadyAt <= now)
             {
                 var piece = pieces[0].Entity;
                 pieces.RemoveAt(0);

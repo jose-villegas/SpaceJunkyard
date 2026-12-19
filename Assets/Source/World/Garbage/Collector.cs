@@ -8,7 +8,8 @@ namespace SpaceJunkyard.World.Garbage
         Searching,
         WaitingForBurn,
         Transferring,
-        Collecting
+        Collecting,
+        WaitingForDebris
     }
 
     public struct Collector : IComponentData

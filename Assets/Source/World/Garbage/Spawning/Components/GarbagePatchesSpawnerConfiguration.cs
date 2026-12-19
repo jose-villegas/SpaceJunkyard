@@ -9,6 +9,8 @@ namespace SpaceJunkyard.World.Garbage.Spawning
     /// </summary>
     public struct GarbagePatchesSpawnerConfiguration : IComponentData
     {
+        public const float DefaultDriftSeconds = 6;
+        public const float DefaultReleaseSpacing = 0.55f;
         private readonly int2 _spawnCount;
 
         /// <summary>
@@ -25,10 +27,14 @@ namespace SpaceJunkyard.World.Garbage.Spawning
 
         public readonly int2 SpawnCountValues => _spawnCount;
         public int InitialCount { get; }
+        public float DriftSeconds { get; }
+        public float ReleaseSpacing { get; }
 
         public GarbagePatchesSpawnerConfiguration(int spawnLimit, Vector2 spawnRate, Vector2Int spawnCount,
-            int initialCount = 0)
+            int initialCount = 0, float driftSeconds = DefaultDriftSeconds, float releaseSpacing = DefaultReleaseSpacing)
         {
+            DriftSeconds = math.max(0.1f, driftSeconds);
+            ReleaseSpacing = math.max(0, releaseSpacing);
             InitialCount = initialCount;
             SpawnLimit = spawnLimit;
             SpawnRate = new float2(spawnRate.x, spawnRate.y);

@@ -1,4 +1,5 @@
 ﻿using Unity.Entities;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Garbage.Spawning
 {
@@ -6,9 +7,21 @@ namespace SpaceJunkyard.World.Garbage.Spawning
     {
         public Entity Entity { get; }
 
-        public GarbageInstanceEntry(Entity entity)
+        internal double ReadyAt { get; }
+
+        internal GarbageInstanceEntry(Entity entity, double readyAt)
         {
             Entity = entity;
+            ReadyAt = readyAt;
         }
+    }
+
+    internal struct DebrisEjection : IComponentData, IEnableableComponent
+    {
+        public double Release;
+        public float Duration;
+        public float3 Origin;
+        public float3 Destination;
+        public quaternion Rotation;
     }
 }

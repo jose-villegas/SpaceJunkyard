@@ -101,6 +101,7 @@ namespace SpaceJunkyard.Tests
             }
 
             Assert.AreEqual(72, patches.CalculateEntityCount());
+            yield return CheckStationRelease(manager);
             var target = tracker.TrackedEntity;
             var start = manager.GetComponentData<LocalToWorld>(target).Position;
             // Earth's longest spawn interval is 20 seconds.
@@ -118,6 +119,28 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(math.distance(position, start), 0);
             CheckStations(manager, patches);
             yield return CheckCollection(manager, target);
+        }
+
+        private static IEnumerator CheckStationRelease(EntityManager manager)
+        {
+            using var stations = manager.CreateEntityQuery(typeof(GarbageSpawnControl), typeof(GarbageInstanceEntry));
+            yield return AwaitChange(() => !stations.IsEmpty);
+            Entity anchor;
+            using (var anchors = stations.ToEntityArray(Allocator.Temp))
+            {
+                anchor = anchors[0];
+            }
+            var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
+            var cell = manager.GetBuffer<GarbageInstanceEntry>(anchor, true)[0].Entity;
+            var config = manager.GetComponentData<GarbagePatch>(anchor).SpawnConfiguration;
+            Assert.AreEqual(6, config.DriftSeconds);
+            Assert.AreEqual(0.55f, config.ReleaseSpacing);
+            var initial = math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
+                manager.GetComponentData<LocalToWorld>(station).Position);
+            Assert.Less(initial, 2, "The first cell should start inside the station");
+            yield return AwaitChange(() => math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
+                manager.GetComponentData<LocalToWorld>(station).Position) > 3);
+            Assert.AreEqual(anchor, manager.GetComponentData<Parent>(cell).Value);
         }
 
         private static void CheckStations(EntityManager manager, EntityQuery patches)

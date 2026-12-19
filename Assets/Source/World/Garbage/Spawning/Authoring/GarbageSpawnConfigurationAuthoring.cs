@@ -26,6 +26,8 @@ namespace SpaceJunkyard.World.Garbage.Spawning
         /// between the two values.
         /// </summary>
         [SerializeField] private Vector2Int _spawnCount;
+        [SerializeField, Min(0.1f)] private float _driftSeconds = GarbagePatchesSpawnerConfiguration.DefaultDriftSeconds;
+        [SerializeField, Min(0)] private float _releaseSpacing = GarbagePatchesSpawnerConfiguration.DefaultReleaseSpacing;
         
         public int SpawnLimit { get => _spawnLimit; }
         public Vector2 SpawnRate { get => _spawnRate; }
@@ -37,7 +39,7 @@ namespace SpaceJunkyard.World.Garbage.Spawning
             {
                 var entity = GetEntity(TransformUsageFlags.Dynamic);
                 AddComponent(entity, new GarbagePatchesSpawnerConfiguration(authoring.SpawnLimit, authoring.SpawnRate,
-                    authoring.SpawnCount, authoring._initialCount));
+                    authoring.SpawnCount, authoring._initialCount, authoring._driftSeconds, authoring._releaseSpacing));
             }
         }
     }

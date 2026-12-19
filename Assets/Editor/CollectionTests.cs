@@ -7,6 +7,7 @@ using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Spacing;
 using Unity.Core;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEngine;
 
@@ -134,6 +135,77 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void Debris_UnavailableStationsCannotReleaseOrAttractNewOrders()
+        {
+            using var world = new Unity.Entities.World("Unavailable station");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var collect = world.CreateSystem<CollectionSystem>();
+            var body = manager.CreateEntity();
+            var config = new GarbagePatchesSpawnerConfiguration(5, Vector2.one, Vector2Int.one, 1);
+            var patch = SetUpStation(manager, body, config);
+            var station = manager.GetComponentData<GarbageSpawnControl>(patch).Station;
+            var ship = SetUpShip(manager, body, patch);
+            spawn.Update(world.Unmanaged);
+            manager.AddComponent<Disabled>(station);
+            world.SetTime(new TimeData(2, 2));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            collect.Update(world.Unmanaged);
+            Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+            Assert.AreEqual(Entity.Null, manager.GetComponentData<Collector>(ship).Target);
+            manager.RemoveComponent<Disabled>(station);
+            manager.RemoveComponent<LocalTransform>(station);
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            collect.Update(world.Unmanaged);
+            Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+            Assert.AreEqual(CollectionPhase.Searching, manager.GetComponentData<Collector>(ship).Phase);
+        }
+
+        [Test]
+        public void Debris_LeavesTheStationInSequenceAndSettlesInItsPocket()
+        {
+            using var world = new Unity.Entities.World("Station ejection");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one, Vector2Int.one, 2);
+            var patch = SetUpStation(manager, manager.CreateEntity(), config);
+            var station = manager.GetComponentData<GarbageSpawnControl>(patch).Station;
+            var origin = new float3(0.5f, 0, 0.25f);
+            manager.SetComponentData(station, LocalTransform.FromPosition(origin));
+            world.SetTime(new TimeData(1, 1));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            var pieces = manager.GetBuffer<GarbageInstanceEntry>(patch);
+            var first = pieces[0].Entity;
+            var second = pieces[1].Entity;
+            var initial = manager.GetComponentData<LocalTransform>(first);
+            Assert.AreEqual(origin, initial.Position);
+            Assert.AreEqual(origin, manager.GetComponentData<LocalTransform>(second).Position);
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            var moving = manager.GetComponentData<LocalTransform>(first);
+            var following = manager.GetComponentData<LocalTransform>(second);
+            Assert.Less(following.Position.x, origin.x);
+            Assert.Less(moving.Position.x, following.Position.x);
+            Assert.AreNotEqual(initial.Rotation, moving.Rotation);
+            world.SetTime(new TimeData(12, 10));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            var final = manager.GetComponentData<LocalTransform>(first);
+            var area = manager.GetComponentData<GarbagePatch>(patch);
+            Assert.LessOrEqual(math.distance(final.Position, area.PocketCenter), area.PatchSize * 0.9f);
+            Assert.Less(final.Position.x, moving.Position.x);
+            Assert.AreEqual(initial.Scale, final.Scale);
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            Assert.AreEqual(final, manager.GetComponentData<LocalTransform>(first));
+        }
+
+        [Test]
         public void FastForward_CatchesUpProductionWithoutExceedingCapacity()
         {
             using var world = new Unity.Entities.World("Fast production");
@@ -149,7 +221,12 @@ namespace SpaceJunkyard.Tests
             query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 30;
             clock.Update(world.Unmanaged);
             spawn.Update(world.Unmanaged);
-            Assert.AreEqual(3, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+            var pieces = manager.GetBuffer<GarbageInstanceEntry>(patch);
+            Assert.AreEqual(3, pieces.Length);
+            var first = manager.GetComponentData<LocalTransform>(pieces[0].Entity);
+            var last = manager.GetComponentData<LocalTransform>(pieces[2].Entity);
+            Assert.Less(first.Position.x, -1, "The oldest cell has already travelled two simulation seconds");
+            Assert.Less(math.length(last.Position), 0.001f, "The newest cell just left the station");
             clock.Update(world.Unmanaged);
             spawn.Update(world.Unmanaged);
             Assert.AreEqual(5, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
@@ -178,12 +255,20 @@ namespace SpaceJunkyard.Tests
             Assert.That(manager.GetComponentData<LocalTransform>(cell).Scale, Is.InRange(0.35f, 0.625f));
             collect.Update(world.Unmanaged);
             playback.Update();
+            Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash, "Cells in transit cannot pay out");
+            Assert.AreEqual(CollectionPhase.WaitingForDebris, manager.GetComponentData<Collector>(ship).Phase);
+            world.SetTime(new TimeData(11, 10));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            collect.Update(world.Unmanaged);
+            playback.Update();
             Assert.AreEqual(10, manager.GetComponentData<Collector>(ship).Cash);
             manager.SetComponentData(ship, new CollectRequest { Pending = true });
             collect.Update(world.Unmanaged);
             Assert.AreEqual(10, manager.GetComponentData<Collector>(ship).Cash);
             using var query = manager.CreateEntityQuery(typeof(GameDynamics));
             query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 10;
+            world.SetTime(new TimeData(11.1, 0.1f));
             clock.Update(world.Unmanaged);
             collect.Update(world.Unmanaged);
             playback.Update();
@@ -194,6 +279,35 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
             Assert.AreEqual(CollectionPhase.Idle, result.Phase);
             Assert.AreEqual(20, result.Cash);
+            var fresh = manager.GetBuffer<GarbageInstanceEntry>(patch)[0].Entity;
+            Assert.Greater(manager.GetComponentData<LocalTransform>(fresh).Position.x, -3,
+                "A full pocket must not accumulate releases from the distant past");
+        }
+
+        [Test]
+        public void Collect_OnlyClaimsCellsSettledWhenPickupBegins()
+        {
+            using var world = new Unity.Entities.World("Partial arrival");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var collect = world.CreateSystem<CollectionSystem>();
+            var playback = world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
+            var body = manager.CreateEntity();
+            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one, Vector2Int.one, 2, 2, 1);
+            var patch = SetUpStation(manager, body, config);
+            var ship = SetUpShip(manager, body, patch);
+            world.SetTime(new TimeData(2, 2));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            collect.Update(world.Unmanaged);
+            playback.Update();
+            var order = manager.GetComponentData<Collector>(ship);
+            Assert.AreEqual(CollectionPhase.Idle, order.Phase);
+            Assert.AreEqual(10, order.Cash);
+            Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
         }
 
         private static Entity CreateRing(Unity.Entities.World world)
@@ -251,7 +365,7 @@ namespace SpaceJunkyard.Tests
             manager.AddComponentData(patch, new Orbiter(20));
             manager.AddComponentData(patch, new GarbageSpawnControl
             {
-                Station = manager.CreateEntity(),
+                Station = manager.CreateEntity(typeof(LocalTransform)),
                 Random = new Unity.Mathematics.Random(42)
             });
             manager.AddBuffer<GarbageInstanceEntry>(patch);
