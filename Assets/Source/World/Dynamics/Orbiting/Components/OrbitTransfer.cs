@@ -47,6 +47,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         private double _axis;
         private double _eccentricity;
         private double _sweep;
+        private double2 _impulses;
         private bool _ignited;
 
         public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
@@ -57,6 +58,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public OrbitShape Shape { get; private set; }
         public double Speed { get; private set; }
         public double BurnDeltaV { get; private set; }
+        public double TotalDeltaV => math.csum(math.abs(_impulses));
         public double Heading { get; private set; }
         public Orbiter Arrival => _arrival;
 
@@ -97,7 +99,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 wait = half + Wrap(gap * math.sign(relativeSpeed)) / math.abs(relativeSpeed);
             }
             target.UpdateAngle(default, mass, wait + duration);
-            return new OrbitTransfer
+            var plan = new OrbitTransfer
             {
                 _halfBurn = HalfBurn(burnSeconds, duration),
                 _elapsed = -wait,
@@ -110,11 +112,36 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 _arrival = target,
                 _sweep = sweep
             };
+            plan._impulses = new double2(plan.Impulse(false, mass), plan.Impulse(true, mass));
+            return plan;
+        }
+
+        internal readonly double FuelCost(double delta)
+        {
+            if (_duration == 0 || delta <= 0)
+            {
+                return 0;
+            }
+            // Integrate the overlap with each powered arc, even when a step crosses both burns.
+            if (_halfBurn == 0)
+            {
+                var departure = !_ignited && _elapsed + delta >= 0 ? math.abs(_impulses.x) : 0;
+                return departure + (_elapsed + delta >= _duration ? math.abs(_impulses.y) : 0);
+            }
+            var start = new double2(-_halfBurn, _duration - _halfBurn);
+            var elapsed = _elapsed - start;
+            var length = 2 * _halfBurn;
+            var fraction = (math.clamp(elapsed + delta, 0, length) - math.clamp(elapsed, 0, length)) / length;
+            return math.dot(math.abs(_impulses), fraction);
         }
 
         public void Advance(ref Orbiter ship, double mass, double delta)
         {
             BurnDeltaV = 0;
+            if (delta <= 0 && _duration > 0)
+            {
+                return;
+            }
             if (_duration == 0)
             {
                 Coast(ref ship, mass, delta);
@@ -131,7 +158,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             }
             if (overrun >= 0 || Remaining <= 0)
             {
-                var impulse = wasCircularizing ? 0 : Impulse(true, mass);
+                var impulse = wasCircularizing ? 0 : _impulses.y;
                 var coast = _halfBurn + math.max(0, overrun);
                 ship = _arrival;
                 this = default;
@@ -142,11 +169,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
             if (!wasCircularizing && Circularizing)
             {
-                BurnDeltaV = Impulse(true, mass);
+                BurnDeltaV = _impulses.y;
             }
             else if (!_ignited)
             {
-                BurnDeltaV = Impulse(false, mass);
+                BurnDeltaV = _impulses.x;
             }
             _ignited = true;
             var state = Burning ? PoweredArc(mass, Circularizing) : Ellipse(_elapsed);

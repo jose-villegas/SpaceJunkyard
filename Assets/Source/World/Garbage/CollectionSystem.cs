@@ -2,6 +2,7 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Spacing;
 using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -21,8 +22,9 @@ namespace SpaceJunkyard.World.Garbage
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (collector, request, flight, orbit, point) in SystemAPI.Query<RefRW<Collector>,
-                         RefRW<CollectRequest>, RefRW<OrbitTransfer>, RefRO<Orbiter>, RefRO<OrbiterPoint>>())
+            var clock = SystemAPI.GetSingleton<GameDynamics>();
+            foreach (var (collector, request, flight, orbit, point, fuel) in SystemAPI.Query<RefRW<Collector>,
+                         RefRW<CollectRequest>, RefRW<OrbitTransfer>, RefRO<Orbiter>, RefRO<OrbiterPoint>, RefRW<ShipFuel>>())
             {
                 if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
                 {
@@ -34,11 +36,17 @@ namespace SpaceJunkyard.World.Garbage
                     order.Phase = CollectionPhase.Searching;
                 }
                 request.ValueRW.Pending = false;
-                if (order.Phase == CollectionPhase.Searching)
+                if (order.Phase == CollectionPhase.Searching ||
+                    (order.Phase == CollectionPhase.NoFuelRoute && clock.ElapsedTime >= order.NextAction))
                 {
-                    FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body, body.Mass);
+                    FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body,
+                        body.Mass, fuel.ValueRO, clock.ElapsedTime);
                 }
-                if (order.Target != Entity.Null)
+                if (order.VisitingDepot)
+                {
+                    VisitDepot(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, clock.DeltaTime);
+                }
+                else if (order.Target != Entity.Null)
                 {
                     FollowOrder(ref state, ref order, flight.ValueRO, orbit.ValueRO);
                 }
@@ -46,39 +54,87 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FindIntercept(ref SystemState state, ref Collector order, ref OrbitTransfer flight,
-            Orbiter ship, Entity body, double mass)
+            Orbiter ship, Entity body, double mass, ShipFuel fuel, double now)
         {
+            order.Phase = CollectionPhase.Searching;
             if (!SystemAPI.HasBuffer<OrbitalAreaBufferEntry>(body))
             {
                 return;
             }
             var areas = SystemAPI.GetBufferLookup<OrbitalAreaBufferEntry>(true)[body];
-            var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
-            var earliest = double.MaxValue;
+            using var docks = new NativeList<CollectionRoute.Dock>(Allocator.Temp);
+            foreach (var area in areas)
+            {
+                if (TryDepot(ref state, area.Entity, out var dock, out _))
+                {
+                    docks.Add(dock);
+                }
+            }
+            var route = new CollectionRoute(ship, mass, order.BurnSeconds, fuel, docks);
             foreach (var area in areas)
             {
                 if (!Available(ref state, area.Entity))
                 {
                     continue;
                 }
-                var candidate = OrbitTransfer.Plan(ship, Pocket(ref state, area.Entity), mass, order.BurnSeconds);
                 var first = SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[area.Entity][0];
-                var ready = math.max(candidate.Remaining, first.ReadyAt - now);
-                if (ready < earliest)
-                {
-                    earliest = ready;
-                    order.Target = area.Entity;
-                    flight = candidate;
-                }
+                route.Consider(area.Entity, Pocket(ref state, area.Entity), first.ReadyAt - now);
             }
+            route.Assign(ref order, ref flight);
+            if (order.Phase == CollectionPhase.NoFuelRoute)
+            {
+                // Retry a temporarily offline depot without continually solving the same orbits.
+                order.NextAction = now + 5;
+            }
+        }
+
+        private bool Online(ref SystemState state, Entity anchor, out GarbageSpawnControl source)
+        {
+            return SystemAPI.TryGetComponent<GarbageSpawnControl>(anchor, out source) &&
+                !SystemAPI.HasComponent<Disabled>(anchor) &&
+                SystemAPI.HasComponent<LocalTransform>(source.Station) && !SystemAPI.HasComponent<Disabled>(source.Station) &&
+                SystemAPI.HasComponent<Orbiter>(anchor) &&
+                SystemAPI.TryGetComponent<GarbagePatch>(anchor, out var patch) && patch.IsActive;
         }
 
         private bool Available(ref SystemState state, Entity anchor)
         {
-            return SystemAPI.TryGetComponent<GarbageSpawnControl>(anchor, out var source) &&
-                SystemAPI.HasComponent<LocalTransform>(source.Station) && !SystemAPI.HasComponent<Disabled>(source.Station) &&
-                SystemAPI.GetComponent<GarbagePatch>(anchor).IsActive &&
+            return Online(ref state, anchor, out _) &&
                 !SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[anchor].IsEmpty;
+        }
+
+        private bool TryDepot(ref SystemState state, Entity anchor, out CollectionRoute.Dock dock, out FuelDepot depot)
+        {
+            dock = default;
+            depot = default;
+            if (!Online(ref state, anchor, out var source) ||
+                !SystemAPI.TryGetComponent<FuelDepot>(source.Station, out depot) || depot.FullTankSeconds <= 0)
+            {
+                return false;
+            }
+            dock.Anchor = anchor;
+            dock.Orbit = depot.Berth(SystemAPI.GetComponent<Orbiter>(anchor));
+            return true;
+        }
+
+        private void VisitDepot(ref SystemState state, ref Collector order, ref ShipFuel fuel,
+            in OrbitTransfer flight, Orbiter ship, double delta)
+        {
+            if (flight.Remaining > 0)
+            {
+                return;
+            }
+            if (TryDepot(ref state, order.Target, out var dock, out var depot) && InFormation(ship, dock.Orbit))
+            {
+                fuel.Refill(delta, depot.FullTankSeconds);
+                if (fuel.Remaining < fuel.Capacity)
+                {
+                    order.Phase = CollectionPhase.Refueling;
+                    return;
+                }
+            }
+            order.Target = Entity.Null;
+            order.Phase = CollectionPhase.Searching;
         }
 
         private Orbiter Pocket(ref SystemState state, Entity anchor)
@@ -113,7 +169,7 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 order.Phase = CollectionPhase.Collecting;
                 order.PickupCutoff = now;
-                order.NextPickup = now;
+                order.NextAction = now;
             }
             CollectSettled(ref state, ref order, pieces, now);
         }
@@ -127,18 +183,18 @@ namespace SpaceJunkyard.World.Garbage
         private void CollectSettled(ref SystemState state, ref Collector order,
             DynamicBuffer<GarbageInstanceEntry> pieces, double now)
         {
-            if (now < order.NextPickup)
+            if (now < order.NextAction)
             {
                 return;
             }
 
             var commands = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged);
-            while (now >= order.NextPickup && HasEligibleCell(pieces, order.PickupCutoff))
+            while (now >= order.NextAction && HasEligibleCell(pieces, order.PickupCutoff))
             {
                 var piece = pieces[0].Entity;
                 pieces.RemoveAt(0);
-                order.NextPickup += order.SecondsPerPiece;
+                order.NextAction += order.SecondsPerPiece;
                 if (!SystemAPI.Exists(piece))
                 {
                     continue;
