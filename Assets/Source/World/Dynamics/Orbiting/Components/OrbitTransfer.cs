@@ -38,6 +38,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
     public struct OrbitTransfer : IComponentData
     {
         private const double Turn = 2 * math.PI_DBL;
+        private const double PhaseTolerance = 1e-10;
         private double _halfBurn;
         private double _duration;
         private double _elapsed;
@@ -80,7 +81,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
                 // Equal periods cannot close a phase gap. Return to this point in one revolution.
                 // For large leads take the outer route to avoid a low periapsis.
-                var ratio = (phase <= Turn / 3 ? 1 : 2) - phase / Turn;
+                // A pocket exactly one third ahead can round past the boundary after angle wrap.
+                var ratio = (phase <= Turn / 3 + PhaseTolerance ? 1 : 2) - phase / Turn;
                 duration = period * ratio;
                 axis = to * math.pow(ratio, 2.0 / 3);
                 sweep = Turn;

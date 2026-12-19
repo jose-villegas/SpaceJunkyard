@@ -2,9 +2,9 @@
 
 ![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
 
-Tap **Collect**. Mochi picks the first nonempty pocket it can reach and waits for the launch window. **Arrival** counts down in simulation minutes and seconds.
+Tap **Collect**. Mochi compares the time to match each nonempty pocket, including the launch wait and both burns. **Fastest arrival** counts down in simulation minutes and seconds. The choice prioritizes arrival time over distance, fuel use or payout.
 
-The **diamond** marks the rendezvous. The map shows the orbit Mochi would follow if its engines stopped now (**dashed cyan**) and the target orbit (**solid amber**).
+The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous. The map shows the orbit Mochi would follow if its engines stopped now (**dashed cyan**) and the target orbit (**solid amber**).
 
 <img src="orbit.webp" width="49%" alt="Mochi in low Earth orbit before the order">
 <img src="transfer.webp" width="49%" alt="After the burn, the cyan orbit stretches toward the outer ring">

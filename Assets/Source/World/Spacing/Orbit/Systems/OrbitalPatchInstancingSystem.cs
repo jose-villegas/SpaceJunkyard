@@ -71,7 +71,7 @@ namespace SpaceJunkyard.World.Spacing
 
             // calculate each patch radius
             var patchSize = math.PI * (orbitDiameter / patchConfigurationEntry.PatchCount);
-            var angleSeparation = math.PI2 / patchConfigurationEntry.PatchCount;
+            var angleSeparation = 2 * math.PI_DBL / patchConfigurationEntry.PatchCount;
 
             // create garbage patches circling the center height orbit
             for (var i = 0; i < patchConfigurationEntry.PatchCount; i++)

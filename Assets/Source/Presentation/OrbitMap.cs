@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Presentation
         private int _seconds = -1;
         private OrbitShape _shape;
         private Orbiter _arrival;
+        private Orbiter _pocket;
         private float3 _ship;
         private bool _burning;
         private Vector2 _center;
@@ -37,7 +38,7 @@ namespace SpaceJunkyard.Presentation
             _panel.style.display = DisplayStyle.None;
         }
 
-        internal void Show(Orbiter ship, OrbitTransfer flight, bool collecting)
+        internal void Show(Orbiter ship, OrbitTransfer flight, Orbiter pocket, bool collecting)
         {
             var visible = ship.Radius > 0 && (flight.Remaining > 0 || collecting);
             _panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
@@ -54,9 +55,10 @@ namespace SpaceJunkyard.Presentation
             if (seconds != _seconds)
             {
                 _seconds = seconds;
-                _arrivalTime.text = seconds > 0 ? $"Arrival  {seconds / 60}:{seconds % 60:00}" : "Orbit matched";
+                _arrivalTime.text = seconds > 0 ? $"Fastest arrival  {seconds / 60}:{seconds % 60:00}" : "Orbit matched";
             }
             _ship = ship.CalculateCurrentEllipticalPosition(default);
+            _pocket = pocket;
             _arrival = flight.Arrival;
             _burning = flight.Burning;
             _tracks.MarkDirtyRepaint();
@@ -100,6 +102,12 @@ namespace SpaceJunkyard.Presentation
                 pen.LineTo(Project(_shape.Point(2 * math.PI_DBL * (i + 0.62) / dashes)));
             }
             pen.Stroke();
+            if (_arrival.Radius > 0 && _pocket.Radius > 0)
+            {
+                var position = Project(_pocket.CalculateCurrentEllipticalPosition(default));
+                Disc(pen, position, 7, new Color32(12, 17, 43, 255));
+                Disc(pen, position, 5, Target);
+            }
             Disc(pen, Project(_ship), 7, _burning ? Target : Current);
             Disc(pen, Project(_ship), 4, Color.white);
         }
