@@ -24,7 +24,6 @@ namespace SpaceJunkyard.Presentation
         private OrbitMap _map;
         private System.IDisposable _language;
         private ILocalizer _text;
-        private int _countdown;
         private string _message;
 
         private void OnEnable()
@@ -109,14 +108,10 @@ namespace SpaceJunkyard.Presentation
         {
             var phase = _bridge.Snapshot.Phase;
             var message = Activity(orbit, flight, phase);
-            var seconds = flight.Remaining > 0 && !flight.Burning ? Mathf.CeilToInt((float)flight.UntilBurn) : 0;
-            if (message != _message || seconds != _countdown)
+            if (message != _message)
             {
                 _message = message;
-                _countdown = seconds;
-                _status.text = flight.Remaining > 0 && !flight.Burning && orbit.Radius > 0
-                    ? _text.Format(message, "s", seconds)
-                    : _text.Get(message);
+                _status.text = _text.Get(message);
             }
             _legend.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             _map.Show(orbit, flight, _bridge.Pocket, phase == CollectionPhase.Collecting);
@@ -128,17 +123,9 @@ namespace SpaceJunkyard.Presentation
             {
                 return "hud.none";
             }
-            if (flight.Burning)
-            {
-                if (flight.Circularizing)
-                {
-                    return "hud.circularize";
-                }
-                return flight.RaisingApogee ? "hud.raise" : "hud.change";
-            }
             if (flight.Remaining > 0)
             {
-                return flight.Coasting ? "hud.depart" : "hud.sync";
+                return "hud.matching";
             }
             return phase switch
             {
