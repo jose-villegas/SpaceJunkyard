@@ -1,5 +1,6 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
 using Unity.Transforms;
 using UnityEngine;
@@ -95,7 +96,7 @@ namespace SpaceJunkyard.Presentation
                 _status.text = seconds > 0 ? $"{message} in {seconds}s" : message;
             }
             _legend.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            _map.Show(orbit, flight, phase == CollectionPhase.Collecting);
+            _map.Show(orbit, flight, _bridge.Pocket, phase == CollectionPhase.Collecting);
         }
 
         private static string Activity(Orbiter orbit, OrbitTransfer flight, CollectionPhase phase)
@@ -132,6 +133,7 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action<int> SpeedChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
         internal int Speed { get; private set; } = 1;
+        internal Orbiter Pocket { get; private set; }
         internal Collector Snapshot { get; private set; }
         internal Entity Selected { get; private set; }
 
@@ -150,6 +152,7 @@ namespace SpaceJunkyard.Presentation
                 if (Selected != Entity.Null)
                 {
                     Selected = Entity.Null;
+                    Pocket = default;
                     Snapshot = default;
                     Changed?.Invoke(default);
                     OrbitChanged?.Invoke(default, default, default);
@@ -167,6 +170,7 @@ namespace SpaceJunkyard.Presentation
             if (OrbitChanged != null)
             {
                 var orbit = SystemAPI.GetComponent<Orbiter>(entity);
+                Pocket = ReadPocket(ship.Target);
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
                 OrbitChanged(center, orbit, SystemAPI.GetComponent<OrbitTransfer>(entity));
@@ -186,6 +190,16 @@ namespace SpaceJunkyard.Presentation
                 var request = SystemAPI.GetComponentRW<CollectRequest>(Selected);
                 request.ValueRW.Pending = true;
             }
+        }
+
+        private Orbiter ReadPocket(Entity target)
+        {
+            if (target == Entity.Null || !SystemAPI.TryGetComponent<GarbagePatch>(target, out var patch) ||
+                !SystemAPI.TryGetComponent<Orbiter>(target, out var station))
+            {
+                return default;
+            }
+            return patch.PocketOrbit(station);
         }
     }
 }

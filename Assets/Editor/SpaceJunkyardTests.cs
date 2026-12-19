@@ -196,7 +196,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => status.text.Contains("Burn 1") && MaximumRadius(current) > 30);
             Assert.Less(MaximumRadius(current), 44);
             Assert.AreEqual(DisplayStyle.Flex, resources.Q("orbit-map").resolvedStyle.display);
-            Assert.That(resources.Q<Label>("arrival-time").text, Does.StartWith("Arrival"));
+            Assert.That(resources.Q<Label>("arrival-time").text, Does.StartWith("Fastest arrival"));
             yield return AwaitChange(() => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
             Assert.IsTrue(current.loop);
             Submit(commands.Q<Button>("speed-120"));

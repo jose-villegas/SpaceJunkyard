@@ -77,7 +77,7 @@ namespace SpaceJunkyard.World.Garbage
         {
             var orbit = SystemAPI.GetComponent<Orbiter>(anchor);
             var patch = SystemAPI.GetComponent<GarbagePatch>(anchor);
-            return orbit.Offset(patch.PocketAngle);
+            return patch.PocketOrbit(orbit);
         }
 
         private void FollowOrder(ref SystemState state, ref Collector order, OrbitTransfer flight, Orbiter ship)

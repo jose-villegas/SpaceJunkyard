@@ -14,6 +14,92 @@ namespace SpaceJunkyard.Tests
 {
     public class CollectionTests
     {
+        [TestCase(false, 24, 32.8, 816)]
+        [TestCase(true, 32, 234.9, 1018)]
+        public void Collect_ChoosesTheFirstStockedLaunchWindow(bool emptyFirst, int slot, double wait, double arrival)
+        {
+            using var world = new Unity.Entities.World("Launch windows");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            if (emptyFirst)
+            {
+                var first = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[24].Entity;
+                manager.GetBuffer<GarbageInstanceEntry>(first).Clear();
+            }
+            var ship = CreateOrbiter(manager, new Orbiter(26, 0.88));
+            manager.AddComponent<OrbitTransfer>(ship);
+            manager.AddComponentData(ship, new Collector { Body = body, BurnSeconds = 8 });
+            manager.AddComponentData(ship, new CollectRequest { Pending = true });
+            world.CreateSystem<CollectionSystem>().Update(world.Unmanaged);
+            var order = manager.GetComponentData<Collector>(ship);
+            Assert.AreEqual(slot, manager.GetComponentData<GarbagePatch>(order.Target).PatchIndex);
+            var flight = manager.GetComponentData<OrbitTransfer>(ship);
+            Assert.AreEqual(wait, flight.UntilBurn, 0.1);
+            Assert.AreEqual(arrival, flight.Remaining, 0.2);
+        }
+
+        [Test]
+        public void FastForward_PreservesTheSeededBatchesAcrossStepSizes()
+        {
+            var coarse = SimulateProduction(4);
+            var fine = SimulateProduction(2);
+            CollectionAssert.AreEqual(fine, coarse);
+        }
+
+        [Test]
+        public void FastForward_FillingTheLastSlotDiscardsMissedBatches()
+        {
+            using var world = new Unity.Entities.World("Production cap");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one, Vector2Int.one, 1);
+            var patch = SetUpStation(manager, manager.CreateEntity(), config);
+            spawn.Update(world.Unmanaged);
+            world.SetTime(new TimeData(5, 5));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            var cells = manager.GetBuffer<GarbageInstanceEntry>(patch);
+            Assert.AreEqual(2, cells.Length);
+            cells.RemoveAt(0);
+            world.SetTime(new TimeData(5.25, 0.25f));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+        }
+
+        [Test]
+        public void Collect_OnRingChoosesTheFastestSafePocketFromEveryStation()
+        {
+            using var world = new Unity.Entities.World("Same-ring choices");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var collect = world.CreateSystem<CollectionSystem>();
+            var ship = CreateOrbiter(manager, new Orbiter(44));
+            manager.AddComponent<OrbitTransfer>(ship);
+            manager.AddComponent<Collector>(ship);
+            manager.AddComponent<CollectRequest>(ship);
+            var areas = manager.GetBuffer<OrbitalAreaBufferEntry>(body);
+            for (var start = 0; start < 72; start += 8)
+            {
+                var anchor = areas[start].Entity;
+                var cell = manager.GetBuffer<GarbageInstanceEntry>(anchor)[0];
+                manager.GetBuffer<GarbageInstanceEntry>(anchor).Clear();
+                var angle = manager.GetComponentData<Orbiter>(anchor).CurrentAngle +
+                    manager.GetComponentData<GarbagePatch>(anchor).PocketAngle;
+                manager.SetComponentData(ship, new Orbiter(44, angle));
+                manager.SetComponentData(ship, new Collector { Body = body, BurnSeconds = 8 });
+                manager.SetComponentData(ship, new CollectRequest { Pending = true });
+                collect.Update(world.Unmanaged);
+                var order = manager.GetComponentData<Collector>(ship);
+                var chosen = manager.GetComponentData<GarbagePatch>(order.Target).PatchIndex;
+                Assert.AreEqual((start + 24) % 72, chosen, $"Departing slot {start}");
+                var flight = manager.GetComponentData<OrbitTransfer>(ship);
+                Assert.AreEqual(new Orbiter(44).Period(59721) * 2 / 3 + 8, flight.Remaining, 0.001);
+                manager.GetBuffer<GarbageInstanceEntry>(anchor).Add(cell);
+            }
+        }
+
         [Test]
         public void ConcurrentTransfers_AdvanceBothShipsAndTheStationOnOneClock()
         {
@@ -45,36 +131,6 @@ namespace SpaceJunkyard.Tests
             clock.Update(world.Unmanaged);
             motion.Update(world.Unmanaged);
             Assert.AreEqual(30.5, manager.GetComponentData<Orbiter>(station).Time, 0.0001);
-        }
-
-        [Test]
-        public void FastForward_PreservesTheSeededBatchesAcrossStepSizes()
-        {
-            var coarse = SimulateProduction(4);
-            var fine = SimulateProduction(2);
-            CollectionAssert.AreEqual(fine, coarse);
-        }
-
-        [Test]
-        public void FastForward_FillingTheLastSlotDiscardsMissedBatches()
-        {
-            using var world = new Unity.Entities.World("Production cap");
-            var manager = world.EntityManager;
-            var clock = world.CreateSystem<GameInitializer>();
-            var spawn = world.CreateSystem<GarbageSpawnSystem>();
-            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one, Vector2Int.one, 1);
-            var patch = SetUpStation(manager, manager.CreateEntity(), config);
-            spawn.Update(world.Unmanaged);
-            world.SetTime(new TimeData(5, 5));
-            clock.Update(world.Unmanaged);
-            spawn.Update(world.Unmanaged);
-            var cells = manager.GetBuffer<GarbageInstanceEntry>(patch);
-            Assert.AreEqual(2, cells.Length);
-            cells.RemoveAt(0);
-            world.SetTime(new TimeData(5.25, 0.25f));
-            clock.Update(world.Unmanaged);
-            spawn.Update(world.Unmanaged);
-            Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
         }
 
         [Test]
@@ -138,6 +194,26 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
             Assert.AreEqual(CollectionPhase.Idle, result.Phase);
             Assert.AreEqual(20, result.Cash);
+        }
+
+        private static Entity CreateRing(Unity.Entities.World world)
+        {
+            var manager = world.EntityManager;
+            var prefab = manager.CreateEntity(typeof(Prefab), typeof(LocalTransform));
+            manager.SetComponentData(prefab, LocalTransform.Identity);
+            var assets = manager.CreateSingleton(new GameAssetReference(prefab, prefab));
+            manager.AddBuffer<StationPrefab>(assets).Add(new StationPrefab { Value = prefab });
+            var body = manager.CreateEntity();
+            manager.AddComponentData(body, new AstronomicalBody("Earth", 59721, Vector3.zero));
+            manager.AddComponentData(body, new GarbagePatchesSpawnerConfiguration(1, Vector2.one, Vector2Int.one, 1));
+            manager.AddBuffer<OrbitalAreaBufferEntry>(body);
+            var ring = new PatchedOrbitAreaConfigurationEntry(body, OrbitableAreaType.Gargabe, 72, 44, 5, 9);
+            manager.AddBuffer<PatchedOrbitAreaConfigurationEntry>(body).Add(ring);
+            world.CreateSystem<GameInitializer>().Update(world.Unmanaged);
+            world.CreateSystem<OrbitalPatchInstancingSystem>().Update(world.Unmanaged);
+            world.CreateSystem<GarbagePatchActivatorSystem>().Update(world.Unmanaged);
+            world.CreateSystem<GarbageSpawnSystem>().Update(world.Unmanaged);
+            return body;
         }
 
         private static LocalTransform[] SimulateProduction(int step)

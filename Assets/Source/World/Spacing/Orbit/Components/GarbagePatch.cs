@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage.Spawning;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -31,6 +32,11 @@ namespace SpaceJunkyard.World.Spacing
             IsOccupied = false;
             PatchIndex = patchIndex;
             PatchedOrbitConfiguration = patchedConfiguration;
+        }
+
+        internal Orbiter PocketOrbit(Orbiter station)
+        {
+            return station.Offset(PocketAngle);
         }
     }
 }
