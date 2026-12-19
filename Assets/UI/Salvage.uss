@@ -29,6 +29,7 @@
     bottom: 18px;
     left: 18px;
     min-width: 260px;
+    max-width: 336px;
     padding: 12px;
 }
 #rocket {
@@ -38,6 +39,10 @@
     margin: 0 11px 0 7px;
 }
 #ship-name {
+    max-width: 260px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-size: 20px;
     color: rgb(255, 242, 204);
     margin: 0;
