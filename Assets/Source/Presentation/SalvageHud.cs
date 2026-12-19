@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Presentation
         private void Translate(ILocalizer text)
         {
             _text = text;
-            GameLanguage.ApplyFont(_collect, text.Language);
+            GameLanguage.ApplyFont(GetComponent<UIDocument>().rootVisualElement, text.Language);
             GameLanguage.ApplyFont(_resources.rootVisualElement, text.Language);
             _collect.text = text.Get("hud.collect");
             _legend.Q<Label>("current").text = "- - -  " + text.Get("hud.current");
