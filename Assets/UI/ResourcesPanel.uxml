@@ -2,14 +2,14 @@
     <SpaceJunkyard.Presentation.SafeArea>
         <engine:VisualElement picking-mode="Ignore" style="top: 18px; left: 18px; position: absolute; flex-direction: row; align-items: center; padding: 8px 16px; border-radius: 20px; background-color: rgba(17, 22, 52, 0.9);">
             <engine:Label name="cash" text="$0" style="color: rgb(255, 198, 93); font-size: 21px; -unity-font-style: bold;" />
-            <engine:Label name="status" text="In orbit" style="margin-left: 12px; color: rgb(137, 235, 222); font-size: 16px;" />
+            <engine:Label name="status" style="margin-left: 12px; color: rgb(137, 235, 222); font-size: 16px;" />
         </engine:VisualElement>
         <engine:VisualElement name="orbit-key" picking-mode="Ignore" style="display: none; position: absolute; top: 76px; left: 18px; flex-direction: row; align-items: center; padding: 6px 12px; border-radius: 14px; background-color: rgba(17, 22, 52, 0.9);">
-            <engine:Label text="- - -  Current" style="color: rgb(110, 239, 239); font-size: 14px; -unity-font-style: bold;" />
+            <engine:Label name="current" style="color: rgb(110, 239, 239); font-size: 14px; -unity-font-style: bold;" />
             <engine:VisualElement style="margin-left: 14px; width: 22px; height: 2px; background-color: rgb(255, 193, 91);" />
-            <engine:Label text="Target" style="margin-left: 5px; color: rgb(255, 193, 91); font-size: 14px; -unity-font-style: bold;" />
+            <engine:Label name="target" style="margin-left: 5px; color: rgb(255, 193, 91); font-size: 14px; -unity-font-style: bold;" />
         </engine:VisualElement>
-        <engine:VisualElement name="orbit-map" picking-mode="Ignore" style="display: none; position: absolute; top: 18px; right: 18px; width: 224px; height: 276px; max-height: 65%; background-color: rgba(12, 17, 43, 0.92); border-radius: 24px;">
+        <engine:VisualElement name="orbit-map" picking-mode="Ignore" style="display: none; position: absolute; top: 18px; right: 18px; width: 250px; height: 276px; max-height: 65%; background-color: rgba(12, 17, 43, 0.92); border-radius: 24px;">
             <engine:Label name="arrival-time" style="color: rgb(255, 193, 91); -unity-text-align: middle-center; margin-top: 10px; font-size: 15px; -unity-font-style: bold;" />
             <engine:VisualElement name="tracks" picking-mode="Ignore" style="flex-grow: 1;" />
             <engine:Label name="radii" style="color: rgb(137, 235, 222); -unity-text-align: middle-center; margin-bottom: 12px; font-size: 14px; -unity-font-style: bold;" />

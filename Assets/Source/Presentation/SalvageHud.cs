@@ -1,3 +1,4 @@
+using Shared.Localization;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
@@ -21,6 +22,8 @@ namespace SpaceJunkyard.Presentation
         private Label _status;
         private VisualElement _legend;
         private OrbitMap _map;
+        private System.IDisposable _language;
+        private ILocalizer _text;
         private int _countdown;
         private string _message;
 
@@ -41,6 +44,7 @@ namespace SpaceJunkyard.Presentation
             _message = null;
             _legend = _resources.rootVisualElement.Q("orbit-key");
             _map = new OrbitMap(_resources.rootVisualElement.Q("orbit-map"));
+            _language = GameLanguage.Watch(Translate);
             _collect.clicked += _bridge.RequestCollection;
             _bridge.Changed += Show;
             _bridge.SpeedChanged += ShowSpeed;
@@ -51,6 +55,7 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDisable()
         {
+            _language.Dispose();
             _collect.clicked -= _bridge.RequestCollection;
             _bridge.Changed -= Show;
             _bridge.SpeedChanged -= ShowSpeed;
@@ -59,6 +64,22 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < Rates.Length; i++)
             {
                 _speeds[i].clicked -= _requests[i];
+            }
+        }
+
+        private void Translate(ILocalizer text)
+        {
+            _text = text;
+            GameLanguage.ApplyFont(_collect, text.Language);
+            GameLanguage.ApplyFont(_resources.rootVisualElement, text.Language);
+            _collect.text = text.Get("hud.collect");
+            _legend.Q<Label>("current").text = "- - -  " + text.Get("hud.current");
+            _legend.Q<Label>("target").text = text.Get("hud.target");
+            _map.Translate(text);
+            _message = null;
+            if (_bridge.Selected == Entity.Null)
+            {
+                _status.text = text.Get("hud.none");
             }
         }
 
@@ -93,7 +114,9 @@ namespace SpaceJunkyard.Presentation
             {
                 _message = message;
                 _countdown = seconds;
-                _status.text = seconds > 0 ? $"{message} in {seconds}s" : message;
+                _status.text = flight.Remaining > 0 && !flight.Burning && orbit.Radius > 0
+                    ? _text.Format(message, "s", seconds)
+                    : _text.Get(message);
             }
             _legend.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             _map.Show(orbit, flight, _bridge.Pocket, phase == CollectionPhase.Collecting);
@@ -103,26 +126,26 @@ namespace SpaceJunkyard.Presentation
         {
             if (orbit.Radius == 0)
             {
-                return "No ship selected";
+                return "hud.none";
             }
             if (flight.Burning)
             {
                 if (flight.Circularizing)
                 {
-                    return "Burn 2 · Circularizing";
+                    return "hud.circularize";
                 }
-                return flight.RaisingApogee ? "Burn 1 · Raising apogee" : "Burn 1 · Changing orbit";
+                return flight.RaisingApogee ? "hud.raise" : "hud.change";
             }
             if (flight.Remaining > 0)
             {
-                return flight.Coasting ? "Departure burn" : "Circularization burn";
+                return flight.Coasting ? "hud.depart" : "hud.sync";
             }
             return phase switch
             {
-                CollectionPhase.Searching => "Scanning for debris",
-                CollectionPhase.WaitingForDebris => "Waiting for debris to arrive",
-                CollectionPhase.Collecting => "Orbit matched · Collecting",
-                _ => "In orbit"
+                CollectionPhase.Searching => "hud.search",
+                CollectionPhase.WaitingForDebris => "hud.wait",
+                CollectionPhase.Collecting => "hud.collecting",
+                _ => "hud.idle"
             };
         }
     }

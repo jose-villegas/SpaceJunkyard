@@ -1,3 +1,4 @@
+using Shared.Localization;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
 using UnityEngine;
@@ -14,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _tracks;
         private readonly Label _radii;
         private readonly Label _arrivalTime;
+        private ILocalizer _text;
         private int _seconds = -1;
         private OrbitShape _shape;
         private Orbiter _arrival;
@@ -38,6 +40,13 @@ namespace SpaceJunkyard.Presentation
             _panel.style.display = DisplayStyle.None;
         }
 
+        internal void Translate(ILocalizer text)
+        {
+            _text = text;
+            _seconds = -1;
+            _shape = default;
+        }
+
         internal void Show(Orbiter ship, OrbitTransfer flight, Orbiter pocket, bool collecting)
         {
             var visible = ship.Radius > 0 && (flight.Remaining > 0 || collecting);
@@ -49,13 +58,15 @@ namespace SpaceJunkyard.Presentation
             if (!_shape.SamePath(flight.Shape))
             {
                 _shape = flight.Shape;
-                _radii.text = $"Perigee {_shape.Low:0.0}  ·  Apogee {_shape.High:0.0}";
+                _radii.text = _text.Format("map.radii", "p", _shape.Low, "a", _shape.High);
             }
             var seconds = (int)math.ceil(flight.Remaining);
             if (seconds != _seconds)
             {
                 _seconds = seconds;
-                _arrivalTime.text = seconds > 0 ? $"Fastest arrival  {seconds / 60}:{seconds % 60:00}" : "Orbit matched";
+                _arrivalTime.text = seconds > 0
+                    ? _text.Format("map.arrival", "m", seconds / 60, "s", seconds % 60)
+                    : _text.Get("map.matched");
             }
             _ship = ship.CalculateCurrentEllipticalPosition(default);
             _pocket = pocket;

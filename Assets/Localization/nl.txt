@@ -1,0 +1,27 @@
+@code = nl
+@name = Nederlands
+@matches = nl
+@plural = one
+@fonts = latin
+
+menu.play = Spelen
+menu.settings = Instellingen
+menu.language = Taal
+menu.auto = Automatisch
+menu.back = Terug
+hud.collect = Verzamelen
+hud.current = Huidig
+hud.target = Doel
+hud.none = Geen schip geselecteerd
+hud.idle = In een baan
+hud.search = Puin zoeken
+hud.wait = Wachten op puin
+hud.collecting = Baan bereikt · Verzamelen
+hud.raise = Stoot 1 · Apogeum verhogen
+hud.change = Stoot 1 · Baan wijzigen
+hud.circularize = Stoot 2 · Cirkelbaan vormen
+hud.depart = Vertrekstoot over {s} s
+hud.sync = Cirkelbaanstoot over {s} s
+map.arrival = Vroegste aankomst  {m}:{s:00}
+map.matched = Baan bereikt
+map.radii = Perigeum {p:0.0} · Apogeum {a:0.0}

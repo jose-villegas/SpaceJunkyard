@@ -1,0 +1,27 @@
+@code = es
+@name = Español (España)
+@matches = es es-ES
+@plural = one
+@fonts = latin
+
+menu.play = Jugar
+menu.settings = Ajustes
+menu.language = Idioma
+menu.auto = Automático
+menu.back = Volver
+hud.collect = Recoger
+hud.current = Actual
+hud.target = Objetivo
+hud.none = Nave sin seleccionar
+hud.idle = En órbita
+hud.search = Buscando chatarra
+hud.wait = Esperando la chatarra
+hud.collecting = Órbita igualada · Recogiendo
+hud.raise = Impulso 1 · Subiendo el apogeo
+hud.change = Impulso 1 · Cambio de órbita
+hud.circularize = Impulso 2 · Circularización
+hud.depart = Impulso de salida en {s} s
+hud.sync = Circularización en {s} s
+map.arrival = Llegada más rápida  {m}:{s:00}
+map.matched = Órbita igualada
+map.radii = Perigeo {p:0.0} · Apogeo {a:0.0}

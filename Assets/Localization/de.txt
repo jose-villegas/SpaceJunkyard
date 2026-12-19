@@ -1,0 +1,27 @@
+@code = de
+@name = Deutsch
+@matches = de
+@plural = one
+@fonts = latin
+
+menu.play = Spielen
+menu.settings = Einstellungen
+menu.language = Sprache
+menu.auto = Automatisch
+menu.back = Zurück
+hud.collect = Sammeln
+hud.current = Aktuell
+hud.target = Ziel
+hud.none = Kein Schiff ausgewählt
+hud.idle = Im Orbit
+hud.search = Suche nach Schrott
+hud.wait = Warte auf Schrott
+hud.collecting = Bahn erreicht · Sammeln
+hud.raise = Schub 1 · Apogäum anheben
+hud.change = Schub 1 · Bahnwechsel
+hud.circularize = Schub 2 · Kreisbahn
+hud.depart = Abflug in {s} s
+hud.sync = Kreisbahnmanöver in {s} s
+map.arrival = Früheste Ankunft  {m}:{s:00}
+map.matched = Bahn erreicht
+map.radii = Perigäum {p:0.0} · Apogäum {a:0.0}

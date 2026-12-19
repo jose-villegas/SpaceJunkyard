@@ -1,0 +1,27 @@
+@code = ko
+@name = 한국어
+@matches = ko
+@plural = none
+@fonts = kr
+
+menu.play = 플레이
+menu.settings = 설정
+menu.language = 언어
+menu.auto = 자동
+menu.back = 뒤로
+hud.collect = 수거
+hud.current = 현재
+hud.target = 목표
+hud.none = 선택한 우주선 없음
+hud.idle = 궤도 비행 중
+hud.search = 잔해 탐색 중
+hud.wait = 잔해 도착 대기 중
+hud.collecting = 궤도 일치 · 수거 중
+hud.raise = 1차 분사 · 원지점 상승
+hud.change = 1차 분사 · 궤도 변경
+hud.circularize = 2차 분사 · 원궤도 진입
+hud.depart = 출발 분사까지 {s}초
+hud.sync = 원궤도 진입 분사까지 {s}초
+map.arrival = 최단 도착 시간  {m}:{s:00}
+map.matched = 궤도 일치
+map.radii = 근지점 {p:0.0} · 원지점 {a:0.0}

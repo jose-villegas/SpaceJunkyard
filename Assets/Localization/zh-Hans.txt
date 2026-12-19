@@ -1,0 +1,27 @@
+@code = zh-Hans
+@name = 简体中文
+@matches = zh zh-CN zh-SG zh-Hans
+@plural = none
+@fonts = sc
+
+menu.play = 开始游戏
+menu.settings = 设置
+menu.language = 语言
+menu.auto = 自动
+menu.back = 返回
+hud.collect = 回收
+hud.current = 当前
+hud.target = 目标
+hud.none = 未选择飞船
+hud.idle = 在轨飞行
+hud.search = 正在搜索碎片
+hud.wait = 等待碎片抵达
+hud.collecting = 轨道已同步 · 回收中
+hud.raise = 点火 1 · 抬高远地点
+hud.change = 点火 1 · 变轨中
+hud.circularize = 点火 2 · 轨道圆化中
+hud.depart = 距出发点火还有 {s} 秒
+hud.sync = 距圆化点火还有 {s} 秒
+map.arrival = 最快抵达  {m}:{s:00}
+map.matched = 轨道已同步
+map.radii = 近地点 {p:0.0} · 远地点 {a:0.0}

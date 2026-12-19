@@ -1,0 +1,27 @@
+@code = pt-BR
+@name = Português (Brasil)
+@matches = pt-BR
+@plural = zero-one
+@fonts = latin
+
+menu.play = Jogar
+menu.settings = Configurações
+menu.language = Idioma
+menu.auto = Automático
+menu.back = Voltar
+hud.collect = Coletar
+hud.current = Atual
+hud.target = Alvo
+hud.none = Nenhuma nave selecionada
+hud.idle = Em órbita
+hud.search = Buscando detritos
+hud.wait = Aguardando detritos
+hud.collecting = Órbita sincronizada · Coletando
+hud.raise = Queima 1 · Elevando o apogeu
+hud.change = Queima 1 · Mudando de órbita
+hud.circularize = Queima 2 · Circularização
+hud.depart = Queima de partida em {s} s
+hud.sync = Circularização em {s} s
+map.arrival = Chegada mais rápida  {m}:{s:00}
+map.matched = Órbita sincronizada
+map.radii = Perigeu {p:0.0} · Apogeu {a:0.0}
