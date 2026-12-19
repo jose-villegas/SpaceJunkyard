@@ -302,7 +302,7 @@ MonoBehaviour:
   m_Script: {fileID: 19102, guid: 0000000000000000e000000000000000, type: 0}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_PanelSettings: {fileID: 11400000, guid: ecd95e7cd1b3ee74f94ad8cd66a54c00, type: 2}
+  m_PanelSettings: {fileID: 11400000, guid: e097bec2965a3244689e3791f964afdf, type: 2}
   m_ParentUI: {fileID: 0}
   sourceAsset: {fileID: 9197481963319205126, guid: d5c15f015acbf1348b62ea259dcd1456, type: 3}
   m_SortingOrder: 0
@@ -704,7 +704,7 @@ MonoBehaviour:
   m_Script: {fileID: 19102, guid: 0000000000000000e000000000000000, type: 0}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_PanelSettings: {fileID: 11400000, guid: ecd95e7cd1b3ee74f94ad8cd66a54c00, type: 2}
+  m_PanelSettings: {fileID: 11400000, guid: e097bec2965a3244689e3791f964afdf, type: 2}
   m_ParentUI: {fileID: 0}
   sourceAsset: {fileID: 9197481963319205126, guid: 0caa7a2de0b70074db0f1ead136b5e4d, type: 3}
   m_SortingOrder: 0

@@ -1,27 +1,9 @@
-<engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Salvage.uss" />
     <SpaceJunkyard.Presentation.SafeArea>
-        <engine:VisualElement picking-mode="Ignore" style="top: 18px; left: 18px; position: absolute; padding: 8px 16px 10px; border-radius: 20px; background-color: rgba(17, 22, 52, 0.9);">
-            <engine:VisualElement style="flex-direction: row; align-items: center;">
-                <engine:Label name="cash" text="$0" style="color: rgb(255, 198, 93); font-size: 21px; -unity-font-style: bold;" />
-                <engine:Label name="status" style="margin-left: 12px; color: rgb(137, 235, 222); font-size: 16px;" />
-            </engine:VisualElement>
-            <engine:VisualElement name="fuel" style="flex-direction: row; align-items: center; color: rgb(255, 242, 204); font-size: 14px;">
-                <engine:Label name="fuel-label" />
-                <engine:VisualElement style="flex-grow: 1; min-width: 80px; height: 9px; margin: 0 7px; border-radius: 5px; background-color: rgb(62, 70, 105);">
-                    <engine:VisualElement name="fuel-fill" style="height: 100%; border-radius: 5px;" />
-                </engine:VisualElement>
-                <engine:Label name="fuel-percent" style="min-width: 42px; -unity-text-align: middle-right;" />
-            </engine:VisualElement>
-            <engine:VisualElement name="orbit-key" picking-mode="Ignore" style="display: none; flex-direction: row; align-items: center; margin-top: 3px;">
-                <engine:Label name="current" style="color: rgb(110, 239, 239); font-size: 14px; -unity-font-style: bold;" />
-                <engine:VisualElement style="margin-left: 14px; width: 22px; height: 2px; background-color: rgb(255, 193, 91);" />
-                <engine:Label name="target" style="margin-left: 5px; color: rgb(255, 193, 91); font-size: 14px; -unity-font-style: bold;" />
-            </engine:VisualElement>
-        </engine:VisualElement>
-        <engine:VisualElement name="orbit-map" picking-mode="Ignore" style="display: none; position: absolute; top: 18px; right: 18px; width: 250px; height: 276px; max-height: 65%; background-color: rgba(12, 17, 43, 0.92); border-radius: 24px;">
-            <engine:Label name="arrival-time" style="color: rgb(255, 193, 91); -unity-text-align: middle-center; margin-top: 10px; font-size: 15px; -unity-font-style: bold;" />
-            <engine:VisualElement name="tracks" picking-mode="Ignore" style="flex-grow: 1;" />
-            <engine:Label name="radii" style="color: rgb(137, 235, 222); -unity-text-align: middle-center; margin-bottom: 12px; font-size: 14px; -unity-font-style: bold;" />
-        </engine:VisualElement>
+        <ui:VisualElement name="resources-panel" class="panel row" picking-mode="Ignore">
+            <ui:VisualElement name="coins" class="icon" picking-mode="Ignore" />
+            <ui:Label name="cash" picking-mode="Ignore" text="$0" />
+        </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
-</engine:UXML>
+</ui:UXML>

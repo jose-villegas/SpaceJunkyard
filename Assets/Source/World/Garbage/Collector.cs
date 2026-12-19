@@ -21,7 +21,6 @@ namespace SpaceJunkyard.World.Garbage
         public int Price;
         public float SecondsPerPiece;
         public float BurnSeconds;
-        public int Cash;
         public CollectionPhase Phase;
         internal double PickupCutoff;
         internal double NextAction;

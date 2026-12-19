@@ -10,6 +10,7 @@ menu.language = Kieli
 menu.auto = Automaattinen
 menu.back = Takaisin
 hud.collect = Kerää
+hud.orbit = Kiertorata
 hud.current = Nykyinen
 hud.target = Kohde
 hud.none = Ei alusta

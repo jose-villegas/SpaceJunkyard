@@ -10,6 +10,7 @@ menu.language = 언어
 menu.auto = 자동
 menu.back = 뒤로
 hud.collect = 수거
+hud.orbit = 궤도
 hud.current = 현재
 hud.target = 목표
 hud.none = 선택한 우주선 없음
