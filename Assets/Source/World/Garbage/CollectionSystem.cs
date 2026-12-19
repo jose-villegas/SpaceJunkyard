@@ -134,13 +134,14 @@ namespace SpaceJunkyard.World.Garbage
                 var piece = pieces[0].Entity;
                 pieces.RemoveAt(0);
                 order.NextPickup += order.SecondsPerPiece;
-                if (SystemAPI.HasComponent<LocalTransform>(piece))
+                if (!SystemAPI.Exists(piece))
                 {
-                    commands.DestroyEntity(piece);
-                    if (!SystemAPI.HasComponent<Disabled>(piece))
-                    {
-                        order.Cash += order.Price;
-                    }
+                    continue;
+                }
+                commands.DestroyEntity(piece);
+                if (SystemAPI.HasComponent<LocalTransform>(piece) && !SystemAPI.HasComponent<Disabled>(piece))
+                {
+                    order.Cash += order.Price;
                 }
             }
             if (!HasEligibleCell(pieces, order.PickupCutoff))

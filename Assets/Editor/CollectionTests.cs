@@ -223,6 +223,7 @@ namespace SpaceJunkyard.Tests
             playback.Update();
             Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash);
             Assert.IsFalse(manager.Exists(disabled));
+            Assert.IsFalse(manager.Exists(removed), "A transformless cell must not be orphaned at pickup");
             Assert.IsTrue(manager.GetBuffer<GarbageInstanceEntry>(patch).IsEmpty);
         }
 
