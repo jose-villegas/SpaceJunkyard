@@ -1,0 +1,115 @@
+#menu {
+    justify-content: center;
+    padding-left: 5%;
+}
+#home {
+    align-items: center;
+    width: 42%;
+}
+#title {
+    align-items: center;
+    rotate: -5deg;
+    margin-bottom: 30px;
+}
+#title Label {
+    -unity-font-definition: url("DynaPuff-Bold.ttf");
+    -unity-text-outline-width: 2px;
+    -unity-text-outline-color: rgb(72, 32, 63);
+    color: rgb(255, 242, 204);
+    text-shadow: 0 6px 0 rgb(151, 66, 57);
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+#space {
+    font-size: 94px;
+    height: 98px;
+    letter-spacing: 3px;
+}
+#title #junkyard {
+    font-size: 71px;
+    height: 82px;
+    color: rgb(255, 196, 72);
+}
+#menu Button {
+    background-image: none;
+    -unity-font-style: bold;
+    font-size: 21px;
+    border-radius: 22px;
+    border-width: 0;
+    border-bottom-width: 5px;
+    border-bottom-color: rgb(46, 122, 142);
+    color: rgb(22, 32, 63);
+    background-color: rgb(126, 234, 215);
+    margin: 6px;
+    height: 56px;
+    min-width: 250px;
+}
+#menu #play {
+    font-size: 30px;
+    height: 70px;
+    min-width: 310px;
+    border-radius: 28px;
+    background-color: rgb(255, 194, 80);
+    border-bottom-color: rgb(194, 87, 52);
+}
+#sheet {
+    display: none;
+    padding: 18px;
+    background-color: rgba(15, 21, 54, 0.96);
+    border-radius: 32px;
+    width: 600px;
+    max-height: 92%;
+}
+#header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+#language {
+    font-size: 28px;
+    -unity-font-style: bold;
+    color: rgb(255, 242, 204);
+}
+#menu #back {
+    min-width: 148px;
+}
+#choices #unity-content-container {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+#choices .unity-scroller--vertical {
+    width: 14px;
+    background-color: rgba(0, 0, 0, 0);
+}
+#choices .unity-scroller__low-button, #choices .unity-scroller__high-button {
+    display: none;
+}
+#choices #unity-tracker, #choices #unity-dragger {
+    background-image: none;
+    border-width: 0;
+    border-radius: 8px;
+    background-color: rgb(38, 48, 85);
+}
+#choices #unity-dragger {
+    background-color: rgb(126, 234, 215);
+}
+#choices Button {
+    font-size: 18px;
+    height: 50px;
+    background-color: rgb(49, 62, 103);
+    color: rgb(244, 241, 229);
+    border-bottom-color: rgb(31, 40, 78);
+}
+#choices Button.selected {
+    background-color: rgb(255, 194, 80);
+    border-bottom-color: rgb(194, 87, 52);
+    color: rgb(22, 32, 63);
+}
+#menu Button:hover {
+    scale: 1.03 1.03;
+}
+#menu Button:active {
+    scale: 0.96 0.96;
+}

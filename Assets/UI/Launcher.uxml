@@ -1,0 +1,20 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Launcher.uss" />
+    <SpaceJunkyard.Presentation.SafeArea name="menu">
+        <ui:VisualElement name="home">
+            <ui:VisualElement name="title">
+                <ui:Label text="SPACE" name="space" />
+                <ui:Label text="JUNKYARD" name="junkyard" />
+            </ui:VisualElement>
+            <ui:Button name="play" class="action" />
+            <ui:Button name="settings" class="action" />
+        </ui:VisualElement>
+        <ui:VisualElement name="sheet">
+            <ui:VisualElement name="header">
+                <ui:Label name="language" />
+                <ui:Button name="back" class="action" />
+            </ui:VisualElement>
+            <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+        </ui:VisualElement>
+    </SpaceJunkyard.Presentation.SafeArea>
+</ui:UXML>
