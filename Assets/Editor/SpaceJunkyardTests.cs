@@ -101,6 +101,15 @@ namespace SpaceJunkyard.Tests
             }
 
             Assert.AreEqual(72, patches.CalculateEntityCount());
+            var planet = manager.GetComponentData<OrbiterPoint>(tracker.TrackedEntity).Body;
+            Assert.IsTrue(manager.HasComponent<Orbitable>(planet));
+            using (var anchors = patches.ToEntityArray(Allocator.Temp))
+            {
+                foreach (var anchor in anchors)
+                {
+                    Assert.AreEqual(planet, manager.GetComponentData<OrbiterPoint>(anchor).Body);
+                }
+            }
             yield return CheckStationRelease(manager);
             var target = tracker.TrackedEntity;
             var start = manager.GetComponentData<LocalToWorld>(target).Position;

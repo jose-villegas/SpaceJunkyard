@@ -1,4 +1,3 @@
-using SpaceJunkyard.World.Astronomical;
 using Unity.Entities;
 using UnityEngine;
 
@@ -30,18 +29,15 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             public override void Bake(OrbiterAuthoring authoring)
             {
-                //  we need this to be baked firstly to access component data
                 DependsOn(authoring.Body);
-
-                Entity entity = GetEntity(TransformUsageFlags.Dynamic);
-
-                // extract entity from orbiting body & get astronomical body identifier
-                var orbitable = GetComponent<AstronomicalBodyAuthoring>(authoring.Body);
-
-                // add orbiter parameters
+                if (authoring.Body == null)
+                {
+                    return;
+                }
+                var entity = GetEntity(TransformUsageFlags.Dynamic);
+                var body = GetEntity(authoring.Body, TransformUsageFlags.Dynamic);
                 AddComponent(entity, new Orbiter(authoring.Radius, authoring.InitialAngle));
-                // add orbiting body identifier
-                AddComponent(entity, new OrbiterPoint(orbitable.CreateComponent()));
+                AddComponent(entity, new OrbiterPoint(body));
             }
         }
     }

@@ -19,7 +19,8 @@ namespace SpaceJunkyard.World.Spacing
 
         public void OnCreate(ref SystemState state)
         {
-            var configuration = SystemAPI.QueryBuilder().WithAll<AstronomicalBody, PatchedOrbitAreaConfigurationEntry>().Build();
+            var configuration = SystemAPI.QueryBuilder()
+                .WithAll<AstronomicalBody, LocalTransform, PatchedOrbitAreaConfigurationEntry>().Build();
             _garbageSpawnerLookup = state.GetComponentLookup<GarbagePatchesSpawnerConfiguration>(true);
 
             state.RequireForUpdate<GameAssetReference>();
@@ -33,8 +34,9 @@ namespace SpaceJunkyard.World.Spacing
             var assetReference = SystemAPI.GetSingleton<GameAssetReference>();
             using var entityCommandBuffer = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
 
-            foreach ((var request, var body, var entity) in SystemAPI
-                         .Query<DynamicBuffer<PatchedOrbitAreaConfigurationEntry>, RefRO<AstronomicalBody>>().WithEntityAccess())
+            foreach (var (request, transform, entity) in SystemAPI
+                         .Query<DynamicBuffer<PatchedOrbitAreaConfigurationEntry>, RefRO<LocalTransform>>()
+                         .WithAll<AstronomicalBody>().WithEntityAccess())
             {
                 for (int i = 0; i < request.Length; i++)
                 {
@@ -42,7 +44,7 @@ namespace SpaceJunkyard.World.Spacing
 
                     if (entry.OrbitableAreaType == OrbitableAreaType.Gargabe)
                     {
-                        InstanceGarbagePatches(assetReference, entityCommandBuffer, body, entity,
+                        InstanceGarbagePatches(assetReference, entityCommandBuffer, transform.ValueRO.Position, entity,
                             entry, _garbageSpawnerLookup.GetRefRO(entity));
                     }
                 }
@@ -60,7 +62,7 @@ namespace SpaceJunkyard.World.Spacing
         (
             GameAssetReference assetReference,
             EntityCommandBuffer entityCommandBuffer,
-            RefRO<AstronomicalBody> body,
+            float3 center,
             Entity bodyEntity,
             PatchedOrbitAreaConfigurationEntry patchConfigurationEntry,
             RefRO<GarbagePatchesSpawnerConfiguration> spawnerConfiguration
@@ -81,12 +83,11 @@ namespace SpaceJunkyard.World.Spacing
 
                 // add orbiting properties
                 var orbiter = new Orbiter(orbitRadius, angleSeparation * i, true);
-                var orbiterPoint = new OrbiterPoint(body.ValueRO);
                 entityCommandBuffer.AddComponent(newPatch, orbiter);
-                entityCommandBuffer.AddComponent(newPatch, orbiterPoint);
+                entityCommandBuffer.AddComponent(newPatch, new OrbiterPoint(bodyEntity));
 
                 // calculate initial position
-                var position = orbiter.CalculateCurrentEllipticalPosition(orbiterPoint.Body.GravityCenter);
+                var position = orbiter.CalculateCurrentEllipticalPosition(center);
                 entityCommandBuffer.SetComponent(newPatch,
                     LocalTransform.FromPositionRotationScale(position, quaternion.identity, 1f));
 

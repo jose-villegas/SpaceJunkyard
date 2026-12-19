@@ -76,7 +76,7 @@ namespace SpaceJunkyard.Presentation
         private void Show(Collector ship)
         {
             _cash.text = $"${ship.Cash}";
-            var selected = ship.Body != Entity.Null;
+            var selected = _bridge.Selected != Entity.Null;
             _collect.SetEnabled(selected && ship.Phase == CollectionPhase.Idle);
             if (!selected)
             {

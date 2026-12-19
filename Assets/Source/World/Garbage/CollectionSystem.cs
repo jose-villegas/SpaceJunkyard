@@ -9,6 +9,7 @@ using Unity.Transforms;
 namespace SpaceJunkyard.World.Garbage
 {
     [UpdateAfter(typeof(GarbageSpawnSystem))]
+    [UpdateAfter(typeof(OrbiterPointUpdateSystem))]
     [UpdateBefore(typeof(TransformSystemGroup))]
     public partial struct CollectionSystem : ISystem
     {
@@ -23,6 +24,10 @@ namespace SpaceJunkyard.World.Garbage
             foreach (var (collector, request, flight, orbit, point) in SystemAPI.Query<RefRW<Collector>,
                          RefRW<CollectRequest>, RefRW<OrbitTransfer>, RefRO<Orbiter>, RefRO<OrbiterPoint>>())
             {
+                if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
+                {
+                    continue;
+                }
                 ref var order = ref collector.ValueRW;
                 if (request.ValueRO.Pending && order.Phase == CollectionPhase.Idle)
                 {
@@ -31,7 +36,7 @@ namespace SpaceJunkyard.World.Garbage
                 request.ValueRW.Pending = false;
                 if (order.Phase == CollectionPhase.Searching)
                 {
-                    FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body.Mass);
+                    FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body, body.Mass);
                 }
                 if (order.Target != Entity.Null)
                 {
@@ -41,13 +46,13 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FindIntercept(ref SystemState state, ref Collector order, ref OrbitTransfer flight,
-            Orbiter ship, double mass)
+            Orbiter ship, Entity body, double mass)
         {
-            if (!SystemAPI.HasBuffer<OrbitalAreaBufferEntry>(order.Body))
+            if (!SystemAPI.HasBuffer<OrbitalAreaBufferEntry>(body))
             {
                 return;
             }
-            var areas = SystemAPI.GetBufferLookup<OrbitalAreaBufferEntry>(true)[order.Body];
+            var areas = SystemAPI.GetBufferLookup<OrbitalAreaBufferEntry>(true)[body];
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             var earliest = double.MaxValue;
             foreach (var area in areas)

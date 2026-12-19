@@ -14,7 +14,6 @@ namespace SpaceJunkyard.World.Garbage
 
     public struct Collector : IComponentData
     {
-        public Entity Body;
         public Entity Target;
         public int Price;
         public float SecondsPerPiece;
