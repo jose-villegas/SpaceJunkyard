@@ -1,4 +1,5 @@
 using System;
+using Shared.Baiyuandian;
 using Shared.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,6 +13,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private Camera _camera;
         [SerializeField] private Transform _ship;
         [SerializeField] private Transform _sky;
+        [SerializeField] private BaiyuandianIntro _intro;
 
         private VisualElement _menu;
         private VisualElement _home;
@@ -26,6 +28,11 @@ namespace SpaceJunkyard.Presentation
         private void OnEnable()
         {
             _menu = GetComponent<UIDocument>().rootVisualElement.Q("menu");
+            _menu.SetEnabled(_intro == null || !_intro.gameObject.activeInHierarchy);
+            if (_intro != null)
+            {
+                _intro.Ended += RevealMenu;
+            }
             _home = _menu.Q("home");
             _sheet = _menu.Q("sheet");
             _choices = _sheet.Q<ScrollView>("choices");
@@ -48,14 +55,32 @@ namespace SpaceJunkyard.Presentation
             CloseSettings();
         }
 
+        private void Start()
+        {
+            // A skipped intro deactivates in Awake without raising Ended.
+            if (_intro == null || !_intro.isActiveAndEnabled)
+            {
+                RevealMenu();
+            }
+        }
+
         private void OnDisable()
         {
+            if (_intro != null)
+            {
+                _intro.Ended -= RevealMenu;
+            }
             _language.Dispose();
             _menu.UnregisterCallback<GeometryChangedEvent>(FrameShip);
             _choices.Clear();
             _play.clicked -= Play;
             _settings.clicked -= OpenSettings;
             _back.clicked -= CloseSettings;
+        }
+
+        private void RevealMenu()
+        {
+            _menu.SetEnabled(true);
         }
 
         private void FrameShip(GeometryChangedEvent evt)

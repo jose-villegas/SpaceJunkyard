@@ -13,6 +13,8 @@ flowchart LR
 
 Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in Hub. Allow network access for the first package import. Open [Launcher](../../Assets/Scenes/Launcher.unity) and enter Play Mode.
 
+The **Baiyuandian** intro plays once per launch, centered at half size in landscape. For an editor preview, run **Tools → Baiyuandian → Bake preview**. Without a cached video the editor opens the menu directly.
+
 **Settings → Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices. Select **Back → Play** to start salvaging.
 
 <img src="launcher.webp" width="49%" alt="Mochi in the launcher with Play and Settings">
@@ -25,6 +27,8 @@ For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). 
 ## Build a player
 
 In **File → Build Profiles**, keep `Launcher` first and `SampleScene` second. For construction, build a single [clay preview](../Clay/).
+
+The first launcher build needs Node 22+, Chrome and ffmpeg with H.264 and AAC support. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.1/Packages/com.sharedkit.baiyuandian) renders the animation and speech, caches the video across projects and includes it in the player. Set `BAIYUANDIAN_CACHE` for a shared CI cache. Keep generated MP4s out of `Assets`.
 
 - **Android** · Install Android Build Support with SDK, NDK and OpenJDK. Build an ARM64 APK with Vulkan or OpenGL ES 3.1+.
 - **iOS** · Export an Xcode project. Sign and run the Metal player on a Mac.

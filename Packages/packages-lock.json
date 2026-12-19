@@ -1,5 +1,25 @@
 {
   "dependencies": {
+    "com.sharedkit.baiyuandian": {
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.baiyuandian#baiyuandian/v0.1.1",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.sharedkit.introvideo": "0.2.0",
+        "com.unity.ugui": "2.0.0"
+      },
+      "hash": "201eb26d6c30fdd2ed64e521b4c6bfe0b02a2648"
+    },
+    "com.sharedkit.introvideo": {
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.ugui": "2.0.0",
+        "com.unity.modules.video": "1.0.0"
+      },
+      "hash": "7c91b48a9a1b060a84964abb542fe11cbef70d08"
+    },
     "com.sharedkit.localization": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.1.0",
       "depth": 0,
