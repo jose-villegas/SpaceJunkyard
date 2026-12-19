@@ -9,5 +9,6 @@ namespace SpaceJunkyard.World.Spacing
         public double Interval;
         public double NextSpawnTime;
         public double NextReleaseTime;
+        public double LastActiveTime;
     }
 }

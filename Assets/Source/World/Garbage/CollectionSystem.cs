@@ -93,7 +93,7 @@ namespace SpaceJunkyard.World.Garbage
             if (!Available(ref state, order.Target) || !InFormation(ship, Pocket(ref state, order.Target)))
             {
                 order.Target = Entity.Null;
-                order.Phase = CollectionPhase.Searching;
+                order.Phase = order.Phase == CollectionPhase.Collecting ? CollectionPhase.Idle : CollectionPhase.Searching;
                 return;
             }
 
@@ -101,27 +101,22 @@ namespace SpaceJunkyard.World.Garbage
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             if (order.Phase != CollectionPhase.Collecting)
             {
-                order.PiecesLeft = SettledCount(pieces, now);
-                if (order.PiecesLeft == 0)
+                if (pieces[0].ReadyAt > now)
                 {
                     order.Phase = CollectionPhase.WaitingForDebris;
                     return;
                 }
                 order.Phase = CollectionPhase.Collecting;
+                order.PickupCutoff = now;
                 order.NextPickup = now;
             }
             CollectSettled(ref state, ref order, pieces, now);
         }
 
-        private static int SettledCount(DynamicBuffer<GarbageInstanceEntry> pieces, double now)
+        private static bool HasEligibleCell(DynamicBuffer<GarbageInstanceEntry> pieces, double cutoff)
         {
-            // Releases are queued in buffer order and all cells on this patch drift for the same duration.
-            var count = 0;
-            while (count < pieces.Length && pieces[count].ReadyAt <= now)
-            {
-                count++;
-            }
-            return count;
+            // Another ship can take a cell from this ordered buffer while we wait for the next pickup.
+            return !pieces.IsEmpty && pieces[0].ReadyAt <= cutoff;
         }
 
         private void CollectSettled(ref SystemState state, ref Collector order,
@@ -134,19 +129,21 @@ namespace SpaceJunkyard.World.Garbage
 
             var commands = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged);
-            while (order.PiecesLeft > 0 && !pieces.IsEmpty && now >= order.NextPickup && pieces[0].ReadyAt <= now)
+            while (now >= order.NextPickup && HasEligibleCell(pieces, order.PickupCutoff))
             {
                 var piece = pieces[0].Entity;
                 pieces.RemoveAt(0);
-                order.PiecesLeft--;
                 order.NextPickup += order.SecondsPerPiece;
-                if (SystemAPI.Exists(piece))
+                if (SystemAPI.HasComponent<LocalTransform>(piece))
                 {
                     commands.DestroyEntity(piece);
-                    order.Cash += order.Price;
+                    if (!SystemAPI.HasComponent<Disabled>(piece))
+                    {
+                        order.Cash += order.Price;
+                    }
                 }
             }
-            if (order.PiecesLeft == 0 || pieces.IsEmpty)
+            if (!HasEligibleCell(pieces, order.PickupCutoff))
             {
                 order.Phase = CollectionPhase.Idle;
                 order.Target = Entity.Null;

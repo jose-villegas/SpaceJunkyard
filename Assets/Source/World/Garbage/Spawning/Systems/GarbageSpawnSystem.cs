@@ -36,14 +36,23 @@ namespace SpaceJunkyard.World.Garbage.Spawning
                          .WithEntityAccess())
             {
                 ref var control = ref timer.ValueRW;
-                if (!patch.ValueRO.IsActive || now < control.NextSpawnTime)
+                if (now < control.NextSpawnTime && control.NextReleaseTime <= control.LastActiveTime)
                 {
                     continue;
                 }
 
-                var remaining = patch.ValueRO.SpawnConfiguration.SpawnLimit - instances.Length;
-                if (remaining > 0 && !SystemAPI.HasComponent<Disabled>(control.Station) &&
-                    SystemAPI.TryGetComponent<LocalTransform>(control.Station, out var station))
+                var config = patch.ValueRO.SpawnConfiguration;
+                if (!patch.ValueRO.IsActive || SystemAPI.HasComponent<Disabled>(control.Station) ||
+                    !SystemAPI.TryGetComponent<LocalTransform>(control.Station, out var station))
+                {
+                    CancelQueued(ref control, config.DriftSeconds, instances, commands);
+                    SkipMissedIntervals(ref control, now);
+                    continue;
+                }
+
+                control.LastActiveTime = now;
+                var remaining = config.SpawnLimit - instances.Length;
+                if (remaining > 0 && now >= control.NextSpawnTime)
                 {
                     // Stations and their debris share the rotating patch's local frame.
                     emitter.Origin = station.Position;
@@ -59,6 +68,20 @@ namespace SpaceJunkyard.World.Garbage.Spawning
                 commands.Playback(state.EntityManager);
             }
             new EjectionJob { Now = now }.ScheduleParallel();
+        }
+
+        private static void CancelQueued(ref GarbageSpawnControl control, float duration,
+            DynamicBuffer<GarbageInstanceEntry> cells, EntityCommandBuffer commands)
+        {
+            // Compare against the last active tick, even when fast-forward crosses several releases.
+            var cutoff = control.LastActiveTime + duration;
+            while (!cells.IsEmpty && cells[cells.Length - 1].ReadyAt > cutoff)
+            {
+                var last = cells.Length - 1;
+                commands.DestroyEntity(cells[last].Entity);
+                cells.RemoveAt(last);
+            }
+            control.NextReleaseTime = 0;
         }
 
         private static void SkipMissedIntervals(ref GarbageSpawnControl control, double now)

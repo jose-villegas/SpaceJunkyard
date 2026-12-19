@@ -135,6 +135,98 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void Debris_DisablingStationCancelsQueuedCellsAndPreservesAirborneCells()
+        {
+            using var world = new Unity.Entities.World("Station shutdown");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var config = new GarbagePatchesSpawnerConfiguration(3, Vector2.one * 20, Vector2Int.one, 3, 4, 1);
+            var patch = SetUpStation(manager, manager.CreateEntity(), config);
+            var station = manager.GetComponentData<GarbageSpawnControl>(patch).Station;
+            spawn.Update(world.Unmanaged);
+            var cells = manager.GetBuffer<GarbageInstanceEntry>(patch);
+            var airborne = cells[0].Entity;
+            var queued = cells[1].Entity;
+            world.SetTime(new TimeData(0.5, 0.5f));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            var before = manager.GetComponentData<LocalTransform>(airborne).Position;
+            manager.AddComponent<Disabled>(station);
+            world.SetTime(new TimeData(5.5, 5));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+            Assert.IsFalse(manager.HasComponent<LocalTransform>(queued));
+            Assert.Less(manager.GetComponentData<LocalTransform>(airborne).Position.x, before.x);
+        }
+
+        [Test]
+        public void Collect_TwoShipsLeaveLaterArrivalsForAnotherOrder()
+        {
+            using var world = new Unity.Entities.World("Shared pocket");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var collect = world.CreateSystem<CollectionSystem>();
+            var playback = world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
+            var body = manager.CreateEntity();
+            var config = new GarbagePatchesSpawnerConfiguration(3, Vector2.one * 20, Vector2Int.one, 3, 2, 1);
+            var patch = SetUpStation(manager, body, config);
+            var first = SetUpShip(manager, body, patch);
+            var second = SetUpShip(manager, body, patch);
+            spawn.Update(world.Unmanaged);
+            var inbound = manager.GetBuffer<GarbageInstanceEntry>(patch)[2].Entity;
+            for (var now = 3; now <= 4; now++)
+            {
+                world.SetTime(new TimeData(now, now == 3 ? 3 : 1));
+                clock.Update(world.Unmanaged);
+                spawn.Update(world.Unmanaged);
+                collect.Update(world.Unmanaged);
+                playback.Update();
+            }
+            foreach (var ship in new[] { first, second })
+            {
+                var order = manager.GetComponentData<Collector>(ship);
+                Assert.AreEqual(10, order.Cash);
+                Assert.AreEqual(CollectionPhase.Idle, order.Phase);
+            }
+            Assert.AreEqual(inbound, manager.GetBuffer<GarbageInstanceEntry>(patch)[0].Entity);
+        }
+
+        [Test]
+        public void Collect_SkipsUnavailableCellsWithoutPayingForThem()
+        {
+            using var world = new Unity.Entities.World("Unavailable cells");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var collect = world.CreateSystem<CollectionSystem>();
+            var playback = world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
+            var body = manager.CreateEntity();
+            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one * 20, Vector2Int.one, 2);
+            var patch = SetUpStation(manager, body, config);
+            var ship = SetUpShip(manager, body, patch);
+            spawn.Update(world.Unmanaged);
+            world.SetTime(new TimeData(8, 8));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            var pieces = manager.GetBuffer<GarbageInstanceEntry>(patch);
+            var disabled = pieces[0].Entity;
+            var removed = pieces[1].Entity;
+            manager.AddComponent<Disabled>(disabled);
+            manager.RemoveComponent<LocalTransform>(removed);
+            collect.Update(world.Unmanaged);
+            world.SetTime(new TimeData(9, 1));
+            clock.Update(world.Unmanaged);
+            collect.Update(world.Unmanaged);
+            playback.Update();
+            Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash);
+            Assert.IsFalse(manager.Exists(disabled));
+            Assert.IsTrue(manager.GetBuffer<GarbageInstanceEntry>(patch).IsEmpty);
+        }
+
+        [Test]
         public void Debris_UnavailableStationsCannotReleaseOrAttractNewOrders()
         {
             using var world = new Unity.Entities.World("Unavailable station");

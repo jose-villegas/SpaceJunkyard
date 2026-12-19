@@ -18,7 +18,7 @@ The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous
 
 ![The amber guide disappears as Mochi matches the pocket and earns the first ten dollars](pickup.webp)
 
-One order covers the cells that have reached the pocket when collection starts. Each pays **$10**. Cash lasts for the session.
+One order covers the cells that have reached the pocket when collection starts. Later arrivals wait for another order, even when two ships share a pocket. Each cell pays **$10**. Cash lasts for the session.
 
 Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
 
@@ -27,6 +27,8 @@ Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the who
 ![A habitat releases spent cells that tumble away and settle behind it](release.webp)
 
 Watch at **1×**. Each station releases its first seven cells in sequence, then sends out fresh batches as space opens up. Each cell takes six simulation seconds to reach the pocket. If Mochi arrives first, it waits for the first cell to settle.
+
+When a station goes offline, cells already in flight keep drifting. The station cancels any releases still queued.
 
 ## Flight plan
 
