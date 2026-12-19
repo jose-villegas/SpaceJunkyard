@@ -48,6 +48,36 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void FastForward_PreservesTheSeededBatchesAcrossStepSizes()
+        {
+            var coarse = SimulateProduction(4);
+            var fine = SimulateProduction(2);
+            CollectionAssert.AreEqual(fine, coarse);
+        }
+
+        [Test]
+        public void FastForward_FillingTheLastSlotDiscardsMissedBatches()
+        {
+            using var world = new Unity.Entities.World("Production cap");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one, Vector2Int.one, 1);
+            var patch = SetUpStation(manager, manager.CreateEntity(), config);
+            spawn.Update(world.Unmanaged);
+            world.SetTime(new TimeData(5, 5));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            var cells = manager.GetBuffer<GarbageInstanceEntry>(patch);
+            Assert.AreEqual(2, cells.Length);
+            cells.RemoveAt(0);
+            world.SetTime(new TimeData(5.25, 0.25f));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+        }
+
+        [Test]
         public void FastForward_CatchesUpProductionWithoutExceedingCapacity()
         {
             using var world = new Unity.Entities.World("Fast production");
@@ -108,6 +138,30 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
             Assert.AreEqual(CollectionPhase.Idle, result.Phase);
             Assert.AreEqual(20, result.Cash);
+        }
+
+        private static LocalTransform[] SimulateProduction(int step)
+        {
+            using var world = new Unity.Entities.World("Seeded production");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var config = new GarbagePatchesSpawnerConfiguration(20, Vector2.one, new Vector2Int(1, 3));
+            var patch = SetUpStation(manager, manager.CreateEntity(), config);
+            spawn.Update(world.Unmanaged);
+            for (var now = step; now <= 8; now += step)
+            {
+                world.SetTime(new TimeData(now, step));
+                clock.Update(world.Unmanaged);
+                spawn.Update(world.Unmanaged);
+            }
+            var cells = manager.GetBuffer<GarbageInstanceEntry>(patch);
+            var result = new LocalTransform[cells.Length];
+            for (var i = 0; i < cells.Length; i++)
+            {
+                result[i] = manager.GetComponentData<LocalTransform>(cells[i].Entity);
+            }
+            return result;
         }
 
         private static Entity SetUpStation(EntityManager manager, Entity body, GarbagePatchesSpawnerConfiguration config)
