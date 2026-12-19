@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Tests
             foreach (var language in languages.All)
             {
                 var font = settings.Fonts.Single(face => face.Id == language.Fonts.Single()).Font;
-                var text = language.Name + "$0123456789×-:.,";
+                var text = language.Name + "$0123456789×-:.,%";
                 foreach (var key in language.Table.Keys)
                 {
                     Assert.IsTrue(language.Table.TryGet(key, out var value));

@@ -22,6 +22,14 @@ One order covers the cells that have reached the pocket when collection starts. 
 
 Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
 
+## Fuel
+
+![Mochi refilling beside a fuel depot with the selected ship’s fuel gauge visible](refueling.webp)
+
+Each ship starts full. Both acceleration and braking use fuel in proportion to the change in velocity. Coasting and pickup are free. The first trip uses about a quarter of Mochi’s tank.
+
+**Collect** keeps enough fuel to reach a depot after pickup. If no stocked pocket fits that budget, **To depot** marks the trip to a refueling berth. Mochi fills up for free, then resumes the order automatically. **No fuel route** means the ship is holding its orbit and checking again for a safe route.
+
 ## Station releases
 
 ![A habitat releases spent cells that tumble away and settle behind it](release.webp)
@@ -34,7 +42,9 @@ When a station goes offline, cells already in flight keep drifting. The station 
 
 ```mermaid
 flowchart LR
-    Order["Collect"] --> Scan["Find a pocket"]
+    Order["Collect"] --> Scan["Find a pocket with fuel to spare"]
+    Scan -->|Needs fuel| Depot["Fly to depot"]
+    Depot --> Refill["Refuel"] --> Scan
     Scan -->|Different radius| Burn["Departure burn"]
     Burn --> Transfer["Half ellipse"]
     Scan -->|Same radius| Phase["One phasing orbit"]
@@ -48,7 +58,8 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 ## Tune [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity)
 
 - **Configuration → Ship Selection** sets the initial ship. The camera, guides, balance and command button follow `ShipSelection.Ship`. Clearing selection hides the guides. Existing orders continue.
-- **Player → Collector** sets the price, pickup interval and burn duration in simulation seconds.
+- **Player → Collector** sets price, pickup interval, burn duration and tank capacity in units of velocity change.
+- [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
 - **GameAssets** supplies the solar relay, fuel depot, habitat and spent cell prefabs.
 

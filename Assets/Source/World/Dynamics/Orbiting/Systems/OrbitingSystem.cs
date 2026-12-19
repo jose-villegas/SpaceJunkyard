@@ -20,6 +20,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             var delta = SystemAPI.GetSingleton<GameDynamics>().DeltaTime;
             var bodies = SystemAPI.GetComponentLookup<Orbitable>(true);
+            // Read the powered intervals before Advance discards a completed flight.
+            new FuelJob { DeltaTime = delta, Bodies = bodies }.ScheduleParallel();
             // Advance once in parent-relative coordinates. Resolve the whole chain before
             // publishing positions to the transform group, regardless of entity order.
             new TransferJob { DeltaTime = delta, Bodies = bodies }.ScheduleParallel();
@@ -30,6 +32,22 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 Transforms = SystemAPI.GetComponentLookup<LocalTransform>(true)
             }.ScheduleParallel();
             new PlacementJob { Bodies = bodies }.ScheduleParallel();
+        }
+
+        [BurstCompile]
+        [WithAll(typeof(Orbiter), typeof(LocalTransform))]
+        private partial struct FuelJob : IJobEntity
+        {
+            [ReadOnly] public ComponentLookup<Orbitable> Bodies;
+            public double DeltaTime;
+
+            public void Execute(ref ShipFuel fuel, in OrbitTransfer flight, in OrbiterPoint point)
+            {
+                if (point.TryResolve(Bodies, out _))
+                {
+                    fuel.Remaining = math.max(0, fuel.Remaining - flight.FuelCost(DeltaTime));
+                }
+            }
         }
 
         [BurstCompile]
