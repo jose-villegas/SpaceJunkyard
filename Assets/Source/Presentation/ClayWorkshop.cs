@@ -11,6 +11,7 @@ namespace SpaceJunkyard.Presentation
     internal sealed class ClayWorkshop : MonoBehaviour
     {
         [SerializeField] private MeshFilter _shell;
+        [SerializeField] private ClayProjection _projection;
         [SerializeField] private Transform _sky;
         [SerializeField] private Vector3 _booster = new(0.55f, -0.13f, 1.84f);
         [SerializeField, Range(0.05f, ClaySurface.MaxBlend)] private float _blend = 0.48f;
@@ -18,12 +19,14 @@ namespace SpaceJunkyard.Presentation
         private Camera _camera;
         private VisualElement _hud;
         private Label _status;
+        private Label _lod;
         private Mesh _mesh;
         private ClaySurface _surface;
         private ClayField _field;
         private Quaternion _oblique;
         private float _size;
         private float _zoom;
+        private float _yaw;
         private bool _overhead;
         private bool _dirty;
         private int _held;
@@ -38,6 +41,10 @@ namespace SpaceJunkyard.Presentation
             _camera = GetComponent<Camera>();
             _size = _camera.orthographicSize;
             _oblique = transform.rotation;
+            if (_projection != null)
+            {
+                return;
+            }
             _surface = new ClaySurface();
             _mesh = new Mesh { name = "Clay surface", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
@@ -48,6 +55,12 @@ namespace SpaceJunkyard.Presentation
         {
             _hud = GetComponent<UIDocument>().rootVisualElement;
             _status = _hud.Q<Label>("status");
+            if (_projection != null)
+            {
+                _lod = _hud.Q<Label>("projection");
+                _lod.style.display = DisplayStyle.Flex;
+                _hud.Q<Label>("navigation").style.display = DisplayStyle.Flex;
+            }
             ResetLayout();
         }
 
@@ -69,7 +82,15 @@ namespace SpaceJunkyard.Presentation
                 var mode = _field.Blend > 0 ? "Soft blend" : "Hard union";
                 _status.text = $"{mode}    /    {_field.Pieces.Length} of {_field.Pieces.Capacity} pieces";
             }
-            _dirty = _surface.Update(_mesh, _field, _dirty);
+            if (_projection != null)
+            {
+                _projection.Render(_camera, _field, _dirty, _held >= 0, _lod);
+                _dirty = false;
+            }
+            else
+            {
+                _dirty = _surface.Update(_mesh, _field, _dirty);
+            }
         }
 
         private void OnDestroy()
@@ -86,10 +107,23 @@ namespace SpaceJunkyard.Presentation
             _held = -1;
             _overhead = false;
             _zoom = 1;
+            _yaw = 0;
         }
 
         private void ReadKeys(Keyboard keys)
         {
+            if (_projection != null)
+            {
+                _yaw += (keys.rightArrowKey.ReadValue() - keys.leftArrowKey.ReadValue()) * 75 * Time.unscaledDeltaTime;
+                if (keys.gKey.wasPressedThisFrame)
+                {
+                    // Match SampleScene's projected scale at the tracked point (45 units, 60° vertical FOV).
+                    _zoom = 45 * Mathf.Tan(30 * Mathf.Deg2Rad) / (_size * AspectCorrection());
+                    _yaw = 0;
+                    _overhead = true;
+                    _held = -1;
+                }
+            }
             if (keys.rKey.wasPressedThisFrame)
             {
                 ResetLayout();
@@ -112,12 +146,17 @@ namespace SpaceJunkyard.Presentation
 
         private void FrameShip()
         {
-            var rotation = _overhead ? Quaternion.Euler(90, 0, 0) : _oblique;
+            var rotation = Quaternion.Euler(0, _yaw, 0) * (_overhead ? Quaternion.Euler(90, 0, 0) : _oblique);
             var center = _overhead ? Vector3.zero : Vector3.up * 0.26f;
             transform.SetPositionAndRotation(center - rotation * Vector3.forward * 20, rotation);
-            var size = _size * _zoom * Mathf.Max(1, 1.55f / _camera.aspect);
+            var size = _size * _zoom * AspectCorrection();
             _camera.orthographicSize = size;
             _sky.localScale = new Vector3(_camera.aspect, 1, 1) * (2.01f * size);
+        }
+
+        private float AspectCorrection()
+        {
+            return Mathf.Max(1, 1.55f / _camera.aspect);
         }
 
         private void Edit(Mouse mouse, Keyboard keys)
@@ -138,7 +177,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
 
-            _zoom = Mathf.Clamp(_zoom - wheel * 0.08f, 0.52f, 1.35f);
+            _zoom = _projection != null
+                ? Mathf.Clamp(_zoom * Mathf.Pow(0.8f, wheel), 0.52f, 24)
+                : Mathf.Clamp(_zoom - wheel * 0.08f, 0.52f, 1.35f);
             if (keys != null && keys.digit1Key.wasPressedThisFrame)
             {
                 Add(ClayShape.Booster, Project(ray));

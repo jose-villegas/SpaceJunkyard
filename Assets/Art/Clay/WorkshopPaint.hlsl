@@ -11,7 +11,11 @@ static const half3 Orange = half3(1, .18, .02);
 
 half PaintMask(float d)
 {
-    float width = max(.007, fwidth(d) * .65);
+    #if defined(CLAY_TRACE)
+        float width = .01;
+    #else
+        float width = max(.007, fwidth(d) * .65);
+    #endif
     return 1 - smoothstep(-width, width, d);
 }
 

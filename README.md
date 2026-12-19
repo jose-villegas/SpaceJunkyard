@@ -33,6 +33,14 @@ Open `Assets/Scenes/ClayWorkshop.unity` and press **Play**. Drag either booster 
 
 The workshop samples the hull and movable pieces as one field. Burst jobs use Surface Nets to rebuild a single mesh after edits. The cockpit, antenna and fin remain fixed details. This scene previews the shape only: layouts are temporary, and disconnected pieces can stay in the workspace.
 
+### Compare direct rendering and octahedral impostors
+
+Open `Assets/Scenes/ClayProjection.unity` and press **Play**. Use the workshop controls, plus **Left / Right** to orbit. Scroll out and watch the rendering mode and estimated ship size in the top left. Press **G** for an overhead view at the scale of the tracked point in `SampleScene`, then add a tank with **2**. The preview approximates the gameplay camera's perspective with an orthographic view.
+
+The whole ship, including the cockpit, fin and antenna, comes from a GPU distance field. Above 256 pixels the shader sphere traces the field. Below 192 pixels it draws a single quad using an octahedral atlas. The overhead view samples the center tile directly; angled views blend three nearby tiles using their depth. A screen-space dither mixes the two rendering modes between those sizes. Both use the same clay lighting.
+
+Edits switch immediately to the live field. Once editing stops, the GPU bakes one row of views per frame and switches back when the atlas is complete. This single-ship preview uses about 40 MiB for 13 × 13 views of pigment, surface finish, normals and depth. The textures are released when the scene closes.
+
 ## Where to resume
 
 - `Assets/Scenes/WorldSubScene.unity` contains the solar system, player, and spawn configuration. Earth has a ring of 42 patches at radius 20. Each active patch reserves five slots and can hold up to 20 debris objects. The player orbits at radius 10.
@@ -41,4 +49,4 @@ The workshop samples the hull and movable pieces as one field. Burst jobs use Su
 
 ## Check the simulation
 
-Open **Window → General → Test Runner**, select **EditMode** and run `SpaceJunkyardTests`. The tests enter Play Mode to check ship assembly and camera controls in `ClayStudy`, mesh connectivity in `ClayWorkshop`, and player movement, patch activation and debris spawning in `SampleScene`.
+Open **Window → General → Test Runner**, select **EditMode** and run `SpaceJunkyardTests`. The tests enter Play Mode to check ship assembly and camera controls in `ClayStudy`, mesh connectivity in `ClayWorkshop`, zoom and atlas updates in `ClayProjection`, and player movement, patch activation and debris spawning in `SampleScene`.

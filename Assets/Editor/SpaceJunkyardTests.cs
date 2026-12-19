@@ -38,6 +38,15 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClayProjection_ZoomsAndRebakesAfterEdit()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return WithInput(CheckProjection);
+        }
+
+        [UnityTest]
         public IEnumerator SampleSceneOrbitsAndSpawnsDebris()
         {
             yield return new EnterPlayMode();
@@ -201,6 +210,70 @@ namespace SpaceJunkyard.Tests
             InputSystem.QueueStateEvent(mouse, tank.WithButton(MouseButton.Right, false));
             yield return AwaitChange(() => mesh.bounds.max.x < 2.1f);
             Assert.AreEqual(2, CountSurfaces(mesh));
+        }
+
+        private static IEnumerator CheckProjection(Keyboard keyboard, Mouse mouse)
+        {
+            var camera = Camera.main;
+            var target = RenderTexture.GetTemporary(1280, 800, 24);
+            camera.targetTexture = target;
+            try
+            {
+                var ship = GameObject.Find("Projected ship");
+                var material = ship.GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.IsTrue(material.shader.isSupported);
+                Assert.AreEqual(4, ship.GetComponent<MeshFilter>().sharedMesh.vertexCount);
+                yield return AwaitChange(() => material.GetFloat("_Count") == 2);
+                Assert.AreEqual(0, material.GetFloat("_Fade"));
+                Assert.Greater(RenderPixel(camera, Vector3.zero).r, 0.4f, "Missing direct ship");
+                for (var i = 0; i < 7; i++)
+                {
+                    InputSystem.QueueStateEvent(mouse, new MouseState { scroll = Vector2.down * 120 });
+                    yield return null;
+                    if (i == 3)
+                    {
+                        yield return AwaitChange(() => material.GetFloat("_Fade") > 0);
+                        Assert.Less(material.GetFloat("_Fade"), 1);
+                    }
+                }
+                yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
+                Assert.Greater(RenderPixel(camera, Vector3.zero).r, 0.4f, "Missing angled impostor");
+                yield return PressKey(keyboard, Key.G, () => camera.transform.forward.y < -0.99f);
+                Assert.AreEqual(25.98f, camera.orthographicSize, 0.01f);
+                Assert.AreEqual(1, material.GetFloat("_Fade"));
+                var tank = Vector3.right * 2.7f;
+                Assert.Less(RenderPixel(camera, tank).r, 0.3f);
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = camera.WorldToScreenPoint(tank) });
+                yield return PressKey(keyboard, Key.Digit2, () => material.GetFloat("_Count") == 3);
+                Assert.AreEqual(0, material.GetFloat("_Fade"), "Stale atlas visible after edit");
+                yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
+                Assert.Greater(RenderPixel(camera, tank).r, 0.5f, "Missing tank in rebaked overhead view");
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        private static Color RenderPixel(Camera camera, Vector3 point)
+        {
+            // Read the final frame: a valid bake can still fail to display on the quad.
+            var screen = camera.WorldToScreenPoint(point);
+            var previous = RenderTexture.active;
+            var pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
+            try
+            {
+                camera.Render();
+                RenderTexture.active = camera.targetTexture;
+                pixel.ReadPixels(new Rect(Mathf.Floor(screen.x), Mathf.Floor(screen.y), 1, 1), 0, 0);
+                return pixel.GetPixel(0, 0);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                Object.Destroy(pixel);
+            }
         }
 
         private static IEnumerator Drag(Mouse mouse, Vector3 start, Vector3 end)
