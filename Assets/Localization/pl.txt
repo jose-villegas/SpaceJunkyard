@@ -1,0 +1,27 @@
+@code = pl
+@name = Polski
+@matches = pl
+@plural = polish
+@fonts = latin
+
+menu.play = Graj
+menu.settings = Ustawienia
+menu.language = Język
+menu.auto = Automatycznie
+menu.back = Wstecz
+hud.collect = Zbieraj
+hud.current = Obecna
+hud.target = Docelowa
+hud.none = Nie wybrano statku
+hud.idle = Na orbicie
+hud.search = Szukanie złomu
+hud.wait = Oczekiwanie na złom
+hud.collecting = Orbita zgodna · Zbieranie
+hud.raise = Ciąg 1 · Podnoszenie apogeum
+hud.change = Ciąg 1 · Zmiana orbity
+hud.circularize = Ciąg 2 · Kołowanie orbity
+hud.depart = Manewr startowy za {s} s
+hud.sync = Manewr kołowy za {s} s
+map.arrival = Najkrótszy czas  {m}:{s:00}
+map.matched = Orbita zgodna
+map.radii = Perygeum {p:0.0} · Apogeum {a:0.0}

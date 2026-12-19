@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Tools.Camera;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -204,6 +205,11 @@ namespace SpaceJunkyard.Tests
             Assert.That(camera.transform.forward.y, Is.InRange(-0.88f, -0.85f));
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
             var button = commands.Q<Button>("collect");
+            var text = (Localizer)LocalizerHost.Current;
+            text.Use(text.Set.Find("ja"));
+            Assert.AreEqual("回収", button.text);
+            text.Use(text.Source);
+            Assert.AreEqual("Collect", button.text);
             var cash = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q<Label>("cash");
             Assert.AreEqual("$0", cash.text);
             var current = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
@@ -232,6 +238,11 @@ namespace SpaceJunkyard.Tests
             Assert.Less(MaximumRadius(current), 44);
             Assert.AreEqual(DisplayStyle.Flex, resources.Q("orbit-map").resolvedStyle.display);
             Assert.That(resources.Q<Label>("arrival-time").text, Does.StartWith("Fastest arrival"));
+            text.Use(text.Set.Find("fr"));
+            yield return AwaitChange(() => resources.Q<Label>("arrival-time").text.StartsWith("Arrivée"));
+            Assert.That(resources.Q<Label>("radii").text, Does.StartWith("Périgée"));
+            Assert.AreEqual("Cible", resources.Q<Label>("target").text);
+            text.Use(text.Source);
             yield return AwaitChange(() => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
             Assert.IsTrue(current.loop);
             Submit(commands.Q<Button>("speed-120"));

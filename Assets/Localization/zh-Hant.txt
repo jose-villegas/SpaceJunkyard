@@ -1,0 +1,27 @@
+@code = zh-Hant
+@name = 繁體中文
+@matches = zh-TW zh-HK zh-MO zh-Hant
+@plural = none
+@fonts = tc
+
+menu.play = 開始遊戲
+menu.settings = 設定
+menu.language = 語言
+menu.auto = 自動
+menu.back = 返回
+hud.collect = 回收
+hud.current = 目前
+hud.target = 目標
+hud.none = 尚未選取太空船
+hud.idle = 在軌飛行
+hud.search = 正在搜尋碎片
+hud.wait = 等待碎片抵達
+hud.collecting = 軌道已同步 · 回收中
+hud.raise = 點火 1 · 提升遠地點
+hud.change = 點火 1 · 變軌中
+hud.circularize = 點火 2 · 軌道圓化中
+hud.depart = 距離出發點火還有 {s} 秒
+hud.sync = 距離圓化點火還有 {s} 秒
+map.arrival = 最快抵達  {m}:{s:00}
+map.matched = 軌道已同步
+map.radii = 近地點 {p:0.0} · 遠地點 {a:0.0}

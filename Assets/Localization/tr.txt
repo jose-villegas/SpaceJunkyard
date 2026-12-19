@@ -1,0 +1,27 @@
+@code = tr
+@name = Türkçe
+@matches = tr
+@plural = one
+@fonts = latin
+
+menu.play = Oyna
+menu.settings = Ayarlar
+menu.language = Dil
+menu.auto = Otomatik
+menu.back = Geri
+hud.collect = Topla
+hud.current = Mevcut
+hud.target = Hedef
+hud.none = Gemi seçilmedi
+hud.idle = Yörüngede
+hud.search = Enkaz aranıyor
+hud.wait = Enkaz bekleniyor
+hud.collecting = Yörünge eşleşti · Toplanıyor
+hud.raise = İtki 1 · Yeröte yükseliyor
+hud.change = İtki 1 · Yörünge değişiyor
+hud.circularize = İtki 2 · Dairesel yörünge
+hud.depart = Kalkışa {s} sn
+hud.sync = Dairesel yörüngeye {s} sn
+map.arrival = En erken varış  {m}:{s:00}
+map.matched = Yörünge eşleşti
+map.radii = Yerberi {p:0.0} · Yeröte {a:0.0}

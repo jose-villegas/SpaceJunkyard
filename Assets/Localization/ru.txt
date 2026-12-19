@@ -1,0 +1,27 @@
+@code = ru
+@name = Русский
+@matches = ru
+@plural = east-slavic
+@fonts = latin
+
+menu.play = Играть
+menu.settings = Настройки
+menu.language = Язык
+menu.auto = Автоматически
+menu.back = Назад
+hud.collect = Собрать
+hud.current = Текущая
+hud.target = Цель
+hud.none = Корабль не выбран
+hud.idle = На орбите
+hud.search = Поиск мусора
+hud.wait = Ожидание мусора
+hud.collecting = Орбита совпала · Сбор
+hud.raise = Импульс 1 · Подъём апогея
+hud.change = Импульс 1 · Смена орбиты
+hud.circularize = Импульс 2 · Круговая орбита
+hud.depart = Старт через {s} с
+hud.sync = Выход на круговую через {s} с
+map.arrival = Мин. время в пути  {m}:{s:00}
+map.matched = Орбита совпала
+map.radii = Перигей {p:0.0} · Апогей {a:0.0}

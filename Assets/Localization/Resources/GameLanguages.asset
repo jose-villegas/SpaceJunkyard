@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a87859a45a54104b820449ea07f54b8, type: 3}
+  m_Name: GameLanguages
+  m_EditorClassIdentifier: Shared.Localization::Shared.Localization.LocalizationSettings
+  tables:
+  - {fileID: 4900000, guid: c5b389eee5c205a4ca547a17084e0fcb, type: 3}
+  - {fileID: 4900000, guid: c38d1a3a57aec424dbf4305e965744de, type: 3}
+  - {fileID: 4900000, guid: 00883bfd56e09bf4486325588345dd92, type: 3}
+  - {fileID: 4900000, guid: 8c8f5a4e22d304546a63db262ad3eddc, type: 3}
+  - {fileID: 4900000, guid: 7b769a007c93c994fba15f2f424ed72a, type: 3}
+  - {fileID: 4900000, guid: 296cf90d4502e7a4388dee79778444d4, type: 3}
+  - {fileID: 4900000, guid: ddc65ba3048cc4e488a27f3a56039bf0, type: 3}
+  - {fileID: 4900000, guid: c2482ca4eb647ad48a6058681397c4f2, type: 3}
+  - {fileID: 4900000, guid: 89e94533754ffd5418f447355cb24d0f, type: 3}
+  - {fileID: 4900000, guid: f13f4d5f1cf7fcb4492d1500ef758421, type: 3}
+  - {fileID: 4900000, guid: 5f6d753837390b64da69c7cae987bb7a, type: 3}
+  - {fileID: 4900000, guid: 3cbfc0ebaf45bc4498b6f75fa5971283, type: 3}
+  - {fileID: 4900000, guid: 88ad4ec95db9ec34e87edbb493ff56fd, type: 3}
+  - {fileID: 4900000, guid: 2a1d67aaf8d138548b0713d00c8b0d23, type: 3}
+  - {fileID: 4900000, guid: f090cf0e30388ae4da3680fb4dabf9ad, type: 3}
+  - {fileID: 4900000, guid: e4684acb97c491744b5a21f103d99f97, type: 3}
+  - {fileID: 4900000, guid: 8ff5df57cd4d54444af4919a741344c0, type: 3}
+  - {fileID: 4900000, guid: 2dee938d6d1d7d94597ec4f8547d0ea7, type: 3}
+  - {fileID: 4900000, guid: 4df8ffaf582cc924ca201b2fa2b0a43f, type: 3}
+  fonts:
+  - id: latin
+    font: {fileID: 12800000, guid: e3265ab4bf004d28a9537516768c1c75, type: 3}
+    faces: []
+  - id: jp
+    font: {fileID: 12800000, guid: 94332c1dc57d9f44eb265ec1242ff7f0, type: 3}
+    faces: []
+  - id: kr
+    font: {fileID: 12800000, guid: b31e20e0e3f0dac4181744a9a0b8b590, type: 3}
+    faces: []
+  - id: sc
+    font: {fileID: 12800000, guid: baf5efafc886d894a9f505ef20317516, type: 3}
+    faces: []
+  - id: tc
+    font: {fileID: 12800000, guid: cf67858c8886ee641b7bc1c197d1f2a9, type: 3}
+    faces: []
+  samplingPointSize: 72
+  atlasPadding: 7
+  atlasSize: 1024

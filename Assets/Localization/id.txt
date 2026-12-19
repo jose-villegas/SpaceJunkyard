@@ -1,0 +1,27 @@
+@code = id
+@name = Bahasa Indonesia
+@matches = id in
+@plural = none
+@fonts = latin
+
+menu.play = Main
+menu.settings = Pengaturan
+menu.language = Bahasa
+menu.auto = Otomatis
+menu.back = Kembali
+hud.collect = Kumpulkan
+hud.current = Saat ini
+hud.target = Target
+hud.none = Belum ada kapal dipilih
+hud.idle = Di orbit
+hud.search = Mencari puing
+hud.wait = Menunggu puing tiba
+hud.collecting = Orbit sesuai · Mengumpulkan
+hud.raise = Dorongan 1 · Menaikkan apoge
+hud.change = Dorongan 1 · Pindah orbit
+hud.circularize = Dorongan 2 · Orbit melingkar
+hud.depart = Berangkat dalam {s} dtk
+hud.sync = Pembulatan orbit dalam {s} dtk
+map.arrival = Tiba tercepat  {m}:{s:00}
+map.matched = Orbit sesuai
+map.radii = Perige {p:0.0} · Apoge {a:0.0}
