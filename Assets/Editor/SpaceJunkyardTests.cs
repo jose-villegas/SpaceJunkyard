@@ -234,23 +234,25 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed, "Collect must leave the clock alone");
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var status = resources.Q<Label>("status");
-            yield return AwaitChange(() => status.text.Contains("Burn 1") && MaximumRadius(current) > 30);
+            yield return AwaitChange(() => status.text == "Matching orbit" && MaximumRadius(current) > 30);
             Assert.Less(MaximumRadius(current), 44);
             Assert.AreEqual(DisplayStyle.Flex, resources.Q("orbit-map").resolvedStyle.display);
-            Assert.That(resources.Q<Label>("arrival-time").text, Does.StartWith("Fastest arrival"));
+            Assert.That(resources.Q<Label>("arrival-time").text, Does.Match(@"^Arrival \d+:\d{2}$"));
             text.Use(text.Set.Find("fr"));
             yield return AwaitChange(() => resources.Q<Label>("arrival-time").text.StartsWith("Arrivée"));
             Assert.That(resources.Q<Label>("radii").text, Does.StartWith("Périgée"));
             Assert.AreEqual("Cible", resources.Q<Label>("target").text);
             text.Use(text.Source);
             yield return AwaitChange(() => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return AwaitChange(() => status.text == "Matching orbit");
             Assert.IsTrue(current.loop);
             Submit(commands.Q<Button>("speed-120"));
             yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 120);
             Assert.AreEqual(44, MaximumRadius(current), 0.01);
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining < 100);
             Submit(commands.Q<Button>("speed-10"));
-            yield return AwaitChange(() => status.text.Contains("Burn 2"));
+            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
+            Assert.AreEqual("Matching orbit", status.text);
             Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash);
             Submit(commands.Q<Button>("speed-1"));
             var source = manager.GetComponentData<GarbageSpawnControl>(order.Target);
@@ -261,6 +263,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => current.loop && !marker.enabled);
             Assert.IsFalse(target.enabled);
             yield return AwaitChange(() => resources.Q<Label>("arrival-time").text == "Orbit matched");
+            Assert.AreEqual("Collecting", status.text);
             for (var i = 0; i < current.positionCount; i++)
             {
                 Assert.AreEqual(44, current.GetPosition(i).magnitude, 0.001f);

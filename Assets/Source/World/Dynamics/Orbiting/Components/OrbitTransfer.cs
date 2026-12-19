@@ -59,7 +59,6 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public double BurnDeltaV { get; private set; }
         public double Heading { get; private set; }
         public Orbiter Arrival => _arrival;
-        internal bool RaisingApogee => _sweep == math.PI_DBL && _eccentricity > 0;
 
         public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8)
         {
