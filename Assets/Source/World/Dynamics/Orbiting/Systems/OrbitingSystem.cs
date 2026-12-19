@@ -16,16 +16,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            // Every ship and its moving destination must advance on the same clock.
-            var scale = 1f;
-            foreach (var flight in SystemAPI.Query<RefRO<OrbitTransfer>>())
-            {
-                if (flight.ValueRO.Remaining > 0)
-                {
-                    scale = math.max(scale, flight.ValueRO.TimeScale);
-                }
-            }
-            var delta = (double)SystemAPI.Time.DeltaTime * GameDynamics.TimeMultiplier.Data * scale;
+            var delta = SystemAPI.GetSingleton<GameDynamics>().DeltaTime;
             new TransferJob { DeltaTime = delta }.ScheduleParallel();
             new OrbitingJob { DeltaTime = delta }.ScheduleParallel();
         }

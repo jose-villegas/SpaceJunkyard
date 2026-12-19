@@ -73,11 +73,88 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void Arrival_AdoptsTheMovingOrbitAndDiscardsTheTransfer()
+        {
+            var ship = new Orbiter(26, 0.88);
+            var target = new Orbiter(44, 1.4);
+            var period = target.Period(Mass);
+            target.UpdateAngle(default, Mass, period * 0.37);
+            var flight = OrbitTransfer.Plan(ship, target, Mass);
+            var step = flight.Remaining + 0.07;
+            flight.Advance(ref ship, Mass, step);
+            target.UpdateAngle(default, Mass, step);
+            Assert.AreEqual(target.Time, ship.Time, 1e-8, "The ship reset its clock at the second burn");
+            Assert.AreEqual(0, flight.Arrival.Radius, "An old transfer is still stored after the second burn");
+            for (var i = 0; i < 128; i++)
+            {
+                var point = target.UpdateAngle(default, Mass, period / 64);
+                flight.Advance(ref ship, Mass, period / 64);
+                Assert.Less(math.distance(point, ship.CalculateCurrentEllipticalPosition(default)), 0.0001);
+                Assert.AreEqual(ship.CurrentAngle, flight.Heading, 1e-8);
+            }
+        }
+
+        [Test]
+        public void Burns_RaiseApogeeThenPerigeeAndMatchCircularSpeed()
+        {
+            var ship = new Orbiter(26, 0.88);
+            var target = new Orbiter(44, 1.92);
+            var flight = OrbitTransfer.Plan(ship, target, Mass);
+            var initial = ship.CircularSpeed(Mass);
+            flight.Advance(ref ship, Mass, flight.UntilBurn + 4);
+            Assert.IsTrue(flight.Burning && !flight.Circularizing);
+            Assert.Greater(flight.Speed, initial);
+            Assert.AreEqual(initial * (math.sqrt(44.0 / 35) - 1), flight.BurnDeltaV, 1e-8);
+            Assert.That(flight.Shape.High, Is.InRange(30, 37));
+            Assert.AreEqual(26, flight.Shape.Low, 0.01);
+            flight.Advance(ref ship, Mass, 5);
+            Assert.IsFalse(flight.Burning);
+            Assert.AreEqual(44, flight.Shape.High, 1e-7);
+            Assert.AreEqual(26, flight.Shape.Low, 1e-7);
+
+            var circular = target.CircularSpeed(Mass);
+            flight.Advance(ref ship, Mass, flight.UntilBurn - 0.1);
+            Assert.Less(flight.Speed, circular);
+            flight.Advance(ref ship, Mass, 4.1);
+            Assert.IsTrue(flight.Circularizing);
+            Assert.AreEqual(circular * (1 - math.sqrt(26.0 / 35)), flight.BurnDeltaV, 1e-8);
+            Assert.That(flight.Shape.Low, Is.InRange(31, 38));
+            Assert.AreEqual(44, flight.Shape.High, 0.01);
+            Assert.Less(flight.Speed, circular);
+            flight.Advance(ref ship, Mass, flight.Remaining);
+            Assert.IsFalse(flight.Burning);
+            Assert.AreEqual(circular, flight.Speed, 1e-9);
+            Assert.AreEqual(44, flight.Shape.Low, 1e-7);
+        }
+
+        [Test]
+        public void Phasing_BrakesThenAcceleratesWithoutJumpingAtCutoff()
+        {
+            var ship = new Orbiter(44, 6);
+            var target = new Orbiter(44, 0.4);
+            var flight = OrbitTransfer.Plan(ship, target, Mass);
+            var travel = flight.Remaining;
+            flight.Advance(ref ship, Mass, 0.01);
+            Assert.IsTrue(flight.Burning);
+            Assert.Less(flight.BurnDeltaV, 0);
+            flight.Advance(ref ship, Mass, flight.Remaining - 0.001);
+            Assert.IsTrue(flight.Circularizing);
+            Assert.Greater(flight.BurnDeltaV, 0);
+            var position = ship.CalculateCurrentEllipticalPosition(default);
+            var speed = flight.Speed;
+            flight.Advance(ref ship, Mass, flight.Remaining);
+            var destination = target.UpdateAngle(default, Mass, travel);
+            Assert.Less(math.distance(position, destination), 0.0002);
+            Assert.AreEqual(speed, flight.Speed, 0.00001);
+            Assert.AreEqual(0, flight.BurnDeltaV, "Cutoff must not trigger another burn");
+        }
+
+        [Test]
         public void RaisingApogee_UsesKeplersEquationBetweenBurns()
         {
             var ship = new Orbiter(10);
             var destination = new Orbiter(20, 1.5);
-            var flight = OrbitTransfer.Plan(ship, destination, Mass);
+            var flight = OrbitTransfer.Plan(ship, destination, Mass, 0);
             var period = new Orbiter(15).Period(Mass);
             var coast = flight.Remaining - period / 2;
             Assert.Greater(coast, 0);

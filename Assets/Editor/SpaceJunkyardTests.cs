@@ -177,6 +177,8 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
             Assert.AreEqual(26f, current.GetPosition(0).magnitude, 0.01f);
             CheckLineStyles(current, target);
+            using var clock = manager.CreateEntityQuery(typeof(GameDynamics));
+            Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed);
             Submit(button);
             Time.timeScale = 4;
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0);
@@ -187,13 +189,36 @@ namespace SpaceJunkyard.Tests
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
             Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
-            yield return AwaitChange(() => current.GetPosition(current.positionCount / 2).magnitude > 43);
-            Assert.AreEqual(26f, current.GetPosition(0).magnitude, 0.01f);
+            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed, "Collect must leave the clock alone");
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var status = resources.Q<Label>("status");
+            yield return AwaitChange(() => status.text.Contains("Burn 1") && MaximumRadius(current) > 30);
+            Assert.Less(MaximumRadius(current), 44);
+            Assert.AreEqual(DisplayStyle.Flex, resources.Q("orbit-map").resolvedStyle.display);
+            Assert.That(resources.Q<Label>("arrival-time").text, Does.StartWith("Arrival"));
+            yield return AwaitChange(() => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            Assert.IsTrue(current.loop);
+            Submit(commands.Q<Button>("speed-120"));
+            yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 120);
+            Assert.AreEqual(44, MaximumRadius(current), 0.01);
+            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining < 100);
+            Submit(commands.Q<Button>("speed-10"));
+            yield return AwaitChange(() => status.text.Contains("Burn 2"));
+            Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash);
+            Submit(commands.Q<Button>("speed-1"));
             var source = manager.GetComponentData<GarbageSpawnControl>(order.Target);
             Assert.AreEqual(order.Target, manager.GetComponentData<Parent>(source.Station).Value);
             var first = manager.GetBuffer<GarbageInstanceEntry>(order.Target)[0].Entity;
             yield return AwaitChange(() => manager.GetComponentData<Collector>(ship).Cash > 0);
             Assert.AreEqual(order.Price, manager.GetComponentData<Collector>(ship).Cash);
+            yield return AwaitChange(() => current.loop && !marker.enabled);
+            Assert.IsFalse(target.enabled);
+            yield return AwaitChange(() => resources.Q<Label>("arrival-time").text == "Orbit matched");
+            for (var i = 0; i < current.positionCount; i++)
+            {
+                Assert.AreEqual(44, current.GetPosition(i).magnitude, 0.001f);
+            }
             // Parent cleanup follows the end-of-simulation destruction command.
             yield return AwaitChange(() => !manager.Exists(first));
             yield return AwaitChange(() => button.enabledSelf && cash.text != "$0");
@@ -202,6 +227,7 @@ namespace SpaceJunkyard.Tests
             var orbit = manager.GetComponentData<Orbiter>(ship);
             var station = manager.GetComponentData<Orbiter>(order.Target);
             Assert.AreEqual(station.Radius, orbit.Radius, 0.0001);
+            Assert.AreEqual(station.Time, orbit.Time, 1e-7);
             var patch = manager.GetComponentData<GarbagePatch>(order.Target);
             Assert.Greater(math.cos(orbit.CurrentAngle - station.CurrentAngle - patch.PocketAngle), 0.999999);
             var center = math.transform(manager.GetComponentData<LocalToWorld>(order.Target).Value, patch.PocketCenter);
@@ -209,6 +235,16 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
             Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);
             yield return CheckSelection(manager, ship, current, target, button);
+        }
+
+        private static float MaximumRadius(LineRenderer line)
+        {
+            var maximum = 0f;
+            for (var i = 0; i < line.positionCount; i++)
+            {
+                maximum = Mathf.Max(maximum, line.GetPosition(i).magnitude);
+            }
+            return maximum;
         }
 
         private static void CheckLineStyles(LineRenderer current, LineRenderer target)

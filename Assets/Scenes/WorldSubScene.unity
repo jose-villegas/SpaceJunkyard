@@ -267,6 +267,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8746627158760819667, guid: 91c8fc6646892a54c817763786b09788, type: 3}
   m_PrefabInstance: {fileID: 423182013}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &423182015 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 861281665034520098, guid: 91c8fc6646892a54c817763786b09788, type: 3}
+  m_PrefabInstance: {fileID: 423182013}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &519844378
 GameObject:
   m_ObjectHideFlags: 0
@@ -1500,6 +1505,7 @@ GameObject:
   - component: {fileID: 1524346262}
   - component: {fileID: 1524346264}
   - component: {fileID: 1524346265}
+  - component: {fileID: 1524346266}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -1552,7 +1558,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.CollectorAuthoring
   _price: 10
   _secondsPerPiece: 0.3
-  _transferSpeed: 120
+  _burnSeconds: 8
+--- !u!114 &1524346266
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1524346261}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 664fd54fd16034d4bb7cbe0cd1fb758a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.EngineExhaustAuthoring
+  _plumes: {fileID: 423182015}
+  _nozzleX: 2.2
+  _seconds: 1.6
 --- !u!4 &1589641882 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1773708688100871038, guid: 51fc2409d82fe9e4cbc061a3c6df3360, type: 3}

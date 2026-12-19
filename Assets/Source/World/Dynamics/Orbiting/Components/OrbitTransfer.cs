@@ -3,32 +3,70 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
-    // Two impulsive burns in the common orbital plane. Angles increase from +Z towards +X.
+    // The instantaneous orbit if the engines cut out now. Angles run from +Z towards +X.
+    public readonly struct OrbitShape
+    {
+        private readonly double _axis;
+        private readonly double _eccentricity;
+        private readonly double _angle;
+
+        public double Low => _axis * (1 - math.abs(_eccentricity));
+        public double High => _axis * (1 + math.abs(_eccentricity));
+
+        internal OrbitShape(double axis, double eccentricity = 0, double angle = 0)
+        {
+            _axis = axis;
+            _eccentricity = eccentricity;
+            _angle = angle;
+        }
+
+        internal bool SamePath(OrbitShape other)
+        {
+            return _axis == other._axis && _eccentricity == other._eccentricity && _angle == other._angle;
+        }
+
+        internal float3 Point(double anomaly)
+        {
+            math.sincos(anomaly, out var sin, out var cos);
+            math.sincos(_angle, out var x, out var z);
+            var radial = _axis * (cos - _eccentricity);
+            var tangent = _axis * math.sqrt(1 - _eccentricity * _eccentricity) * sin;
+            return new float3((float)(x * radial + z * tangent), 0, (float)(z * radial - x * tangent));
+        }
+    }
+
     public struct OrbitTransfer : IComponentData
     {
         private const double Turn = 2 * math.PI_DBL;
-        private double _wait;
+        private double _halfBurn;
         private double _duration;
         private double _elapsed;
         private double _departure;
-        private double _arrivalRadius;
+        private Orbiter _arrival;
         private double _axis;
         private double _eccentricity;
         private double _sweep;
+        private bool _ignited;
 
-        public float TimeScale;
-        public double Remaining => _wait + (_duration - _elapsed);
-        public bool Coasting => _wait > 0;
+        public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
+        public double Remaining => _duration + _halfBurn - _elapsed;
+        public bool Coasting => _elapsed < -_halfBurn;
+        public bool Burning => !Coasting && (_elapsed < _halfBurn || Circularizing);
+        public double UntilBurn => Coasting ? -_halfBurn - _elapsed : math.max(0, Remaining - 2 * _halfBurn);
+        public OrbitShape Shape { get; private set; }
+        public double Speed { get; private set; }
+        public double BurnDeltaV { get; private set; }
         public double Heading { get; private set; }
-        public Orbiter Arrival => new Orbiter(_arrivalRadius, _departure + _sweep);
+        public Orbiter Arrival => _arrival;
+        internal bool RaisingApogee => _sweep == math.PI_DBL && _eccentricity > 0;
 
-        public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass)
+        public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8)
         {
             var from = ship.Radius;
             var to = target.Radius;
             var phase = Wrap(target.CurrentAngle - ship.CurrentAngle);
             var axis = (from + to) / 2;
-            var wait = 0.0;
+            double wait;
             var sweep = math.PI_DBL;
             var period = target.Period(mass);
             var duration = new Orbiter(axis).Period(mass) / 2;
@@ -46,50 +84,130 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 duration = period * ratio;
                 axis = to * math.pow(ratio, 2.0 / 3);
                 sweep = Turn;
+                wait = HalfBurn(burnSeconds, duration);
             }
             else
             {
                 var relativeSpeed = speed - Turn / period;
                 var launchPhase = sweep - Turn * duration / period;
-                wait = Wrap((phase - launchPhase) * math.sign(relativeSpeed)) / math.abs(relativeSpeed);
+                // Find the next window whose ignition is still ahead, even near phase wrap.
+                var half = HalfBurn(burnSeconds, duration);
+                var gap = phase - launchPhase - relativeSpeed * half;
+                wait = half + Wrap(gap * math.sign(relativeSpeed)) / math.abs(relativeSpeed);
             }
-
+            target.UpdateAngle(default, mass, wait + duration);
             return new OrbitTransfer
             {
-                _wait = wait,
+                _halfBurn = HalfBurn(burnSeconds, duration),
+                _elapsed = -wait,
+                Shape = new OrbitShape(from),
+                Speed = ship.CircularSpeed(mass),
                 _duration = duration,
                 _axis = axis,
                 _eccentricity = 1 - from / axis,
                 _departure = ship.CurrentAngle + speed * wait,
-                _arrivalRadius = to,
+                _arrival = target,
                 _sweep = sweep
             };
         }
 
         public void Advance(ref Orbiter ship, double mass, double delta)
         {
-            if (delta < _wait || Remaining == 0)
+            BurnDeltaV = 0;
+            if (_duration == 0)
             {
-                _wait = math.max(0, _wait - delta);
-                ship.UpdateAngle(float3.zero, mass, delta);
-                Heading = ship.CurrentAngle;
+                Coast(ref ship, mass, delta);
                 return;
             }
 
-            delta -= _wait;
-            _wait = 0;
-            var left = _duration - _elapsed;
-            if (delta >= left)
-            {
-                _elapsed = _duration;
-                ship = Arrival;
-                ship.UpdateAngle(float3.zero, mass, delta - left);
-                Heading = ship.CurrentAngle;
-                return;
-            }
-
+            var overrun = delta - Remaining;
+            var wasCircularizing = Circularizing;
             _elapsed += delta;
-            var mean = _sweep * _elapsed / _duration;
+            if (Coasting)
+            {
+                Coast(ref ship, mass, delta);
+                return;
+            }
+            if (overrun >= 0 || Remaining <= 0)
+            {
+                var impulse = wasCircularizing ? 0 : Impulse(true, mass);
+                var coast = _halfBurn + math.max(0, overrun);
+                ship = _arrival;
+                this = default;
+                BurnDeltaV = impulse;
+                Coast(ref ship, mass, coast);
+                return;
+            }
+
+            if (!wasCircularizing && Circularizing)
+            {
+                BurnDeltaV = Impulse(true, mass);
+            }
+            else if (!_ignited)
+            {
+                BurnDeltaV = Impulse(false, mass);
+            }
+            _ignited = true;
+            var state = Burning ? PoweredArc(mass, Circularizing) : Ellipse(_elapsed);
+            var radius = math.length(state.Position);
+            ship = new Orbiter(radius, _departure + math.atan2(state.Position.y, state.Position.x));
+            Heading = _departure + math.atan2(-state.Velocity.x, state.Velocity.y);
+            Speed = math.length(state.Velocity);
+            Shape = Burning ? InstantOrbit(state, radius, mass) : new OrbitShape(_axis, _eccentricity, _departure);
+        }
+
+        private static double HalfBurn(double burnSeconds, double duration)
+        {
+            // The local cubic is accurate only for a short arc around each apsis.
+            return math.clamp(burnSeconds * 0.5, 0, duration * 0.02);
+        }
+
+        private readonly double Impulse(bool arrival, double mass)
+        {
+            // Vis-viva in the same distance and time units as Orbiter.Period.
+            var point = arrival ? _arrival : new Orbiter(_axis * (1 - _eccentricity));
+            var circular = point.CircularSpeed(mass);
+            var transfer = circular * math.sqrt(2 - point.Radius / _axis);
+            return arrival ? circular - transfer : transfer - circular;
+        }
+
+        private void Coast(ref Orbiter ship, double mass, double delta)
+        {
+            ship.UpdateAngle(default, mass, delta);
+            Heading = ship.CurrentAngle;
+            Speed = ship.CircularSpeed(mass);
+            Shape = new OrbitShape(ship.Radius);
+        }
+
+        private readonly OrbitShape InstantOrbit(State state, double radius, double mass)
+        {
+            var p = state.Position;
+            var v = state.Velocity;
+            var circular = _arrival.CircularSpeed(mass);
+            var mu = circular * circular * _arrival.Radius;
+            var h = p.x * v.y - p.y * v.x;
+            var e = new double2(v.y, -v.x) * (h / mu) - p / radius;
+            var axis = 1 / (2 / radius - math.lengthsq(v) / mu);
+            return new OrbitShape(axis, math.length(e), _departure + math.atan2(e.y, e.x));
+        }
+
+        private readonly State PoweredArc(double mass, bool end)
+        {
+            var offset = end ? _halfBurn : -_halfBurn;
+            var circle = end ? _arrival : new Orbiter(_axis * (1 - _eccentricity));
+            var velocity = circle.CircularSpeed(mass);
+            var angle = (end ? _sweep : 0) + offset * velocity / circle.Radius;
+            math.sincos(angle, out var sin, out var cos);
+            var circular = new State(new double2(cos, sin) * circle.Radius, new double2(-sin, cos) * velocity);
+            var center = end ? _duration : 0;
+            var transfer = Ellipse(center - offset);
+            var seconds = _elapsed - center + _halfBurn;
+            return State.Burn(end ? transfer : circular, end ? circular : transfer, seconds, 2 * _halfBurn);
+        }
+
+        private readonly State Ellipse(double time)
+        {
+            var mean = _sweep * time / _duration;
             var e = _eccentricity;
             var anomaly = mean;
             // Signed eccentricity places a descending burn at apoapsis.
@@ -98,27 +216,33 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 anomaly -= (anomaly - e * math.sin(anomaly) - mean) / (1 - e * math.cos(anomaly));
             }
             math.sincos(anomaly, out var sin, out var cos);
-            ship = Position(sin, cos, out var minor);
-            Heading = _departure + math.atan2(sin, minor * cos);
+            var minor = math.sqrt(1 - e * e);
+            var rate = _sweep / (_duration * (1 - e * cos));
+            return new State(_axis * new double2(cos - e, minor * sin), _axis * rate * new double2(-sin, minor * cos));
         }
 
-        public readonly Orbiter AtEccentricAnomaly(double anomaly)
+        private readonly struct State
         {
-            math.sincos(anomaly, out var sin, out var cos);
-            return Position(sin, cos, out _);
-        }
+            internal readonly double2 Position;
+            internal readonly double2 Velocity;
 
-        internal readonly bool SamePath(in OrbitTransfer other)
-        {
-            return _axis == other._axis && _eccentricity == other._eccentricity &&
-                _departure == other._departure && _sweep == other._sweep;
-        }
+            internal State(double2 position, double2 velocity)
+            {
+                Position = position;
+                Velocity = velocity;
+            }
 
-        private readonly Orbiter Position(double sin, double cos, out double minor)
-        {
-            var e = _eccentricity;
-            minor = math.sqrt(1 - e * e);
-            return new Orbiter(_axis * (1 - e * cos), _departure + math.atan2(minor * sin, cos - e));
+            // Cubic Hermite approximation matches both position and velocity at ignition and cutoff.
+            internal static State Burn(State start, State end, double seconds, double duration)
+            {
+                var u = seconds / duration;
+                var displacement = end.Position - start.Position;
+                var a = start.Velocity * duration;
+                var b = 3 * displacement - 2 * a - end.Velocity * duration;
+                var c = a + end.Velocity * duration - 2 * displacement;
+                return new State(start.Position + u * (a + u * (b + u * c)),
+                    (a + u * (2 * b + 3 * u * c)) / duration);
+            }
         }
 
         private static double Wrap(double angle)

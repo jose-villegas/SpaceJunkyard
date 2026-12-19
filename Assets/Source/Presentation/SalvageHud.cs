@@ -10,22 +10,41 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(UIDocument))]
     internal sealed class SalvageHud : MonoBehaviour
     {
+        private static readonly int[] Rates = { 1, 10, 30, 120 };
         [SerializeField] private UIDocument _resources;
+        private readonly Button[] _speeds = new Button[Rates.Length];
+        private readonly System.Action[] _requests = new System.Action[Rates.Length];
         private SalvageHudSystem _bridge;
         private Button _collect;
         private Label _cash;
         private Label _status;
         private VisualElement _legend;
+        private OrbitMap _map;
+        private int _countdown;
+        private string _message;
 
         private void OnEnable()
         {
             _bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            _collect = GetComponent<UIDocument>().rootVisualElement.Q<Button>("collect");
+            var commands = GetComponent<UIDocument>().rootVisualElement;
+            _collect = commands.Q<Button>("collect");
+            for (var i = 0; i < Rates.Length; i++)
+            {
+                var rate = Rates[i];
+                _speeds[i] = commands.Q<Button>($"speed-{rate}");
+                _requests[i] = () => _bridge.RequestSpeed(rate);
+                _speeds[i].clicked += _requests[i];
+            }
             _cash = _resources.rootVisualElement.Q<Label>("cash");
             _status = _resources.rootVisualElement.Q<Label>("status");
+            _message = null;
             _legend = _resources.rootVisualElement.Q("orbit-key");
+            _map = new OrbitMap(_resources.rootVisualElement.Q("orbit-map"));
             _collect.clicked += _bridge.RequestCollection;
             _bridge.Changed += Show;
+            _bridge.SpeedChanged += ShowSpeed;
+            _bridge.OrbitChanged += ShowFlight;
+            ShowSpeed(_bridge.Speed);
             Show(_bridge.Snapshot);
         }
 
@@ -33,23 +52,76 @@ namespace SpaceJunkyard.Presentation
         {
             _collect.clicked -= _bridge.RequestCollection;
             _bridge.Changed -= Show;
+            _bridge.SpeedChanged -= ShowSpeed;
+            _bridge.OrbitChanged -= ShowFlight;
+            _map.Dispose();
+            for (var i = 0; i < Rates.Length; i++)
+            {
+                _speeds[i].clicked -= _requests[i];
+            }
+        }
+
+        private void ShowSpeed(int rate)
+        {
+            var mint = (Color)new Color32(137, 235, 222, 255);
+            for (var i = 0; i < Rates.Length; i++)
+            {
+                var active = Rates[i] == rate;
+                _speeds[i].style.backgroundColor = active ? mint : Color.clear;
+                _speeds[i].style.color = active ? (Color)new Color32(17, 22, 52, 255) : mint;
+            }
         }
 
         private void Show(Collector ship)
         {
             _cash.text = $"${ship.Cash}";
             var selected = ship.Body != Entity.Null;
-            _status.text = !selected ? "No ship selected" : ship.Phase switch
+            _collect.SetEnabled(selected && ship.Phase == CollectionPhase.Idle);
+            if (!selected)
+            {
+                ShowFlight(default, default, default);
+            }
+        }
+
+        private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
+        {
+            var phase = _bridge.Snapshot.Phase;
+            var message = Activity(orbit, flight, phase);
+            var seconds = flight.Remaining > 0 && !flight.Burning ? Mathf.CeilToInt((float)flight.UntilBurn) : 0;
+            if (message != _message || seconds != _countdown)
+            {
+                _message = message;
+                _countdown = seconds;
+                _status.text = seconds > 0 ? $"{message} in {seconds}s" : message;
+            }
+            _legend.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            _map.Show(orbit, flight, phase == CollectionPhase.Collecting);
+        }
+
+        private static string Activity(Orbiter orbit, OrbitTransfer flight, CollectionPhase phase)
+        {
+            if (orbit.Radius == 0)
+            {
+                return "No ship selected";
+            }
+            if (flight.Burning)
+            {
+                if (flight.Circularizing)
+                {
+                    return "Burn 2 · Circularizing";
+                }
+                return flight.RaisingApogee ? "Burn 1 · Raising apogee" : "Burn 1 · Changing orbit";
+            }
+            if (flight.Remaining > 0)
+            {
+                return flight.Coasting ? "Departure burn" : "Circularization burn";
+            }
+            return phase switch
             {
                 CollectionPhase.Searching => "Scanning for debris",
-                CollectionPhase.WaitingForBurn => "Waiting for burn",
-                CollectionPhase.Transferring => "Matching orbit",
-                CollectionPhase.Collecting => "Collecting debris",
+                CollectionPhase.Collecting => "Orbit matched · Collecting",
                 _ => "In orbit"
             };
-            _legend.style.display = ship.Target != Entity.Null && ship.Phase != CollectionPhase.Collecting
-                ? DisplayStyle.Flex : DisplayStyle.None;
-            _collect.SetEnabled(selected && ship.Phase == CollectionPhase.Idle);
         }
     }
 
@@ -57,12 +129,20 @@ namespace SpaceJunkyard.Presentation
     internal partial class SalvageHudSystem : SystemBase
     {
         internal event System.Action<Collector> Changed;
+        internal event System.Action<int> SpeedChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
+        internal int Speed { get; private set; } = 1;
         internal Collector Snapshot { get; private set; }
         internal Entity Selected { get; private set; }
 
         protected override void OnUpdate()
         {
+            var speed = SystemAPI.GetSingleton<GameDynamics>().Speed;
+            if (Speed != speed)
+            {
+                Speed = speed;
+                SpeedChanged?.Invoke(speed);
+            }
             SystemAPI.TryGetSingleton<ShipSelection>(out var selection);
             var entity = selection.Resolve(EntityManager);
             if (entity == Entity.Null)
@@ -91,6 +171,11 @@ namespace SpaceJunkyard.Presentation
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
                 OrbitChanged(center, orbit, SystemAPI.GetComponent<OrbitTransfer>(entity));
             }
+        }
+
+        internal void RequestSpeed(int rate)
+        {
+            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = rate;
         }
 
         internal void RequestCollection()

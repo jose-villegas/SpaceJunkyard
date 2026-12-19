@@ -20,8 +20,8 @@ namespace SpaceJunkyard.Presentation
         private LineRenderer _target;
         private LineRenderer _intercept;
         private LineRenderer _direction;
-        private double _radius;
-        private OrbitTransfer _path;
+        private double _targetRadius;
+        private OrbitShape _path;
 
         private void Awake()
         {
@@ -77,7 +77,8 @@ namespace SpaceJunkyard.Presentation
             var selected = ship.Radius > 0;
             var matching = flight.Remaining > 0;
             _current.enabled = _direction.enabled = selected;
-            _target.enabled = _intercept.enabled = matching;
+            _target.enabled = matching;
+            _intercept.enabled = matching && !flight.Circularizing;
             if (!selected)
             {
                 return;
@@ -90,30 +91,29 @@ namespace SpaceJunkyard.Presentation
                 + direction * Vector3.right * 2;
 
             // Rebuild the curves only at a burn or a change of plan.
-            var radius = matching && !flight.Coasting ? 0 : ship.Radius;
-            var path = matching ? flight : default;
-            if (_radius == radius && _path.SamePath(path))
+            var path = matching ? flight.Shape : new OrbitShape(ship.Radius);
+            if (!_path.SamePath(path))
             {
-                return;
+                _path = path;
+                SetOrbit(_current, path);
             }
-            _radius = radius;
-            _path = path;
-            SetOrbit(_current, radius, flight);
             if (matching)
             {
                 var arrival = flight.Arrival;
-                SetOrbit(_target, arrival.Radius, default);
+                if (_targetRadius != arrival.Radius)
+                {
+                    _targetRadius = arrival.Radius;
+                    SetOrbit(_target, new OrbitShape(_targetRadius));
+                }
                 _intercept.transform.localPosition = arrival.CalculateCurrentEllipticalPosition(default);
             }
         }
 
-        private void SetOrbit(LineRenderer line, double radius, OrbitTransfer flight)
+        private void SetOrbit(LineRenderer line, OrbitShape path)
         {
             for (var i = 0; i < Samples; i++)
             {
-                var anomaly = 2 * math.PI_DBL * i / Samples;
-                var point = radius > 0 ? new Orbiter(radius, anomaly) : flight.AtEccentricAnomaly(anomaly);
-                _points[i] = point.CalculateCurrentEllipticalPosition(default);
+                _points[i] = path.Point(2 * math.PI_DBL * i / Samples);
             }
             line.SetPositions(_points);
         }

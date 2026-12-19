@@ -9,7 +9,7 @@ namespace SpaceJunkyard.World.Garbage
     {
         [SerializeField, Min(1)] private int _price = 10;
         [SerializeField, Min(0.01f)] private float _secondsPerPiece = 0.3f;
-        [SerializeField, Min(1)] private float _transferSpeed = 36;
+        [SerializeField, Min(0.1f)] private float _burnSeconds = 8;
 
         private sealed class Baker : Baker<CollectorAuthoring>
         {
@@ -24,7 +24,7 @@ namespace SpaceJunkyard.World.Garbage
                     Body = GetEntity(orbit.Body, TransformUsageFlags.Dynamic),
                     Price = authoring._price,
                     SecondsPerPiece = authoring._secondsPerPiece,
-                    TransferSpeed = authoring._transferSpeed
+                    BurnSeconds = authoring._burnSeconds
                 });
             }
         }

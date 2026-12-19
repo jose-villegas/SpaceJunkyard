@@ -9,5 +9,10 @@
             <engine:VisualElement style="margin-left: 14px; width: 22px; height: 2px; background-color: rgb(255, 193, 91);" />
             <engine:Label text="Target" style="margin-left: 5px; color: rgb(255, 193, 91); font-size: 14px; -unity-font-style: bold;" />
         </engine:VisualElement>
+        <engine:VisualElement name="orbit-map" picking-mode="Ignore" style="display: none; position: absolute; top: 18px; right: 18px; width: 224px; height: 276px; max-height: 65%; background-color: rgba(12, 17, 43, 0.92); border-radius: 24px;">
+            <engine:Label name="arrival-time" style="color: rgb(255, 193, 91); -unity-text-align: middle-center; margin-top: 10px; font-size: 15px; -unity-font-style: bold;" />
+            <engine:VisualElement name="tracks" picking-mode="Ignore" style="flex-grow: 1;" />
+            <engine:Label name="radii" style="color: rgb(137, 235, 222); -unity-text-align: middle-center; margin-bottom: 12px; font-size: 14px; -unity-font-style: bold;" />
+        </engine:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </engine:UXML>
