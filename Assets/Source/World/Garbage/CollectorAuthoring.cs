@@ -1,12 +1,19 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
 namespace SpaceJunkyard.World.Garbage
 {
+    public struct ShipName : IComponentData
+    {
+        public FixedString64Bytes Value;
+    }
+
     [RequireComponent(typeof(OrbiterAuthoring))]
     public sealed class CollectorAuthoring : MonoBehaviour
     {
+        [SerializeField] private string _shipName = "Mochi";
         [SerializeField, Min(1)] private int _price = 10;
         [SerializeField, Min(0.01f)] private float _secondsPerPiece = 0.3f;
         [SerializeField, Min(0.1f)] private float _burnSeconds = 8;
@@ -17,6 +24,9 @@ namespace SpaceJunkyard.World.Garbage
             public override void Bake(CollectorAuthoring authoring)
             {
                 var ship = GetEntity(TransformUsageFlags.Dynamic);
+                var name = new ShipName();
+                FixedStringMethods.CopyFromTruncated(ref name.Value, authoring._shipName);
+                AddComponent(ship, name);
                 AddComponent<OrbitTransfer>(ship);
                 AddComponent(ship, new ShipFuel(authoring._fuelCapacity));
                 AddComponent<CollectRequest>(ship);

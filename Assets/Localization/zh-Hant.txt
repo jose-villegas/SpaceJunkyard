@@ -10,6 +10,7 @@ menu.language = 語言
 menu.auto = 自動
 menu.back = 返回
 hud.collect = 回收
+hud.orbit = 軌道
 hud.current = 目前
 hud.target = 目標
 hud.none = 尚未選取太空船

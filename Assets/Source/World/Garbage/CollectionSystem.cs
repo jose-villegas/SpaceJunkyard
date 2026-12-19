@@ -17,6 +17,7 @@ namespace SpaceJunkyard.World.Garbage
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<Collector>();
+            state.RequireForUpdate<GameResources>();
         }
 
         [BurstCompile]
@@ -190,6 +191,7 @@ namespace SpaceJunkyard.World.Garbage
 
             var commands = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged);
+            var resources = SystemAPI.GetSingletonRW<GameResources>();
             while (now >= order.NextAction && HasEligibleCell(pieces, order.PickupCutoff))
             {
                 var piece = pieces[0].Entity;
@@ -202,7 +204,7 @@ namespace SpaceJunkyard.World.Garbage
                 commands.DestroyEntity(piece);
                 if (SystemAPI.HasComponent<LocalTransform>(piece) && !SystemAPI.HasComponent<Disabled>(piece))
                 {
-                    order.Cash += order.Price;
+                    resources.ValueRW.Cash += order.Price;
                 }
             }
             if (!HasEligibleCell(pieces, order.PickupCutoff))

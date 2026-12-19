@@ -1,0 +1,175 @@
+.panel {
+    position: absolute;
+    background-color: rgba(17, 22, 52, 0.94);
+    border-radius: 22px;
+}
+.row {
+    flex-direction: row;
+    align-items: center;
+}
+.icon {
+    width: 21px;
+    height: 21px;
+    margin-right: 6px;
+    -unity-background-image-tint-color: rgb(137, 235, 222);
+}
+#resources-panel {
+    left: 18px;
+    top: 18px;
+    padding: 6px 15px;
+    color: rgb(255, 198, 93);
+    font-size: 21px;
+}
+#coins {
+    background-image: url("Lucide/coins.png");
+    -unity-background-image-tint-color: rgb(255, 198, 93);
+}
+#selection-panel {
+    display: none;
+    bottom: 18px;
+    left: 18px;
+    min-width: 260px;
+    padding: 12px;
+}
+#rocket {
+    background-image: url("Lucide/rocket.png");
+    width: 26px;
+    height: 26px;
+    margin: 0 11px 0 7px;
+}
+#ship-name {
+    font-size: 20px;
+    color: rgb(255, 242, 204);
+    margin: 0;
+}
+#status {
+    font-size: 15px;
+    color: rgb(137, 235, 222);
+    margin: 0;
+}
+#fuel {
+    margin: 6px 3px 9px;
+    color: rgb(255, 242, 204);
+    font-size: 15px;
+}
+#tank {
+    background-image: url("Lucide/fuel.png");
+    width: 17px;
+    height: 17px;
+    margin-right: 2px;
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+}
+#gauge {
+    flex-grow: 1;
+    min-width: 68px;
+    height: 9px;
+    margin: 0 7px;
+    border-radius: 5px;
+    background-color: rgb(62, 70, 105);
+}
+#fuel-fill {
+    height: 100%;
+    border-radius: 5px;
+}
+#fuel-percent {
+    min-width: 42px;
+    -unity-text-align: middle-right;
+}
+#selection-panel Button {
+    height: 52px;
+    margin: 0;
+    border-radius: 16px;
+    border-width: 0;
+    border-bottom-width: 4px;
+}
+#selection-panel #collect {
+    flex-grow: 1;
+    background-color: rgb(255, 190, 84);
+    color: rgb(36, 27, 55);
+    border-bottom-color: rgb(184, 96, 59);
+    font-size: 20px;
+}
+#selection-panel #collect:disabled {
+    background-color: rgb(53, 62, 96);
+    border-bottom-color: rgb(34, 41, 72);
+    color: rgb(179, 187, 216);
+    opacity: 1;
+}
+#selection-panel #orbit-toggle {
+    width: 52px;
+    margin-right: 9px;
+    padding: 0;
+    justify-content: center;
+    align-items: center;
+    background-color: rgb(50, 64, 101);
+    border-color: rgb(29, 38, 72);
+}
+#orbit-icon {
+    background-image: url("Lucide/orbit.png");
+    width: 28px;
+    height: 28px;
+    margin: 0;
+}
+#selection-panel #orbit-toggle.active {
+    background-color: rgb(137, 235, 222);
+    border-color: rgb(51, 151, 151);
+}
+#orbit-toggle.active #orbit-icon {
+    -unity-background-image-tint-color: rgb(17, 22, 52);
+}
+#orbit-panel {
+    display: none;
+    top: 18px;
+    right: 18px;
+    min-width: 254px;
+    max-height: 76%;
+    padding: 10px 12px;
+    color: rgb(137, 235, 222);
+    font-size: 14px;
+    -unity-text-align: middle-center;
+}
+#arrival-time {
+    color: rgb(255, 193, 91);
+    font-size: 16px;
+}
+#tracks {
+    height: 202px;
+}
+#orbit-key {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top-width: 1px;
+    border-top-color: rgb(62, 70, 105);
+    justify-content: center;
+}
+#current {
+    color: rgb(110, 239, 239);
+}
+#target-line {
+    margin: 0 5px 0 14px;
+    width: 22px;
+    height: 2px;
+    background-color: rgb(255, 193, 91);
+}
+#target {
+    color: rgb(255, 193, 91);
+}
+#simulation-panel {
+    right: 18px;
+    bottom: 18px;
+    padding: 3px 6px;
+}
+#timer {
+    background-image: url("Lucide/timer.png");
+    margin: 0 7px;
+}
+#simulation-panel Button {
+    width: 56px;
+    height: 44px;
+    border-radius: 17px;
+    border-width: 0;
+    font-size: 17px;
+}
+#simulation-panel #speed-120 {
+    width: 64px;
+}

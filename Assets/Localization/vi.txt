@@ -10,6 +10,7 @@ menu.language = Ngôn ngữ
 menu.auto = Tự động
 menu.back = Quay lại
 hud.collect = Thu gom
+hud.orbit = Quỹ đạo
 hud.current = Hiện tại
 hud.target = Mục tiêu
 hud.none = Chưa chọn tàu

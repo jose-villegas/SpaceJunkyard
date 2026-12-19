@@ -10,6 +10,7 @@ menu.language = Язык
 menu.auto = Автоматически
 menu.back = Назад
 hud.collect = Собрать
+hud.orbit = Орбита
 hud.current = Текущая
 hud.target = Цель
 hud.none = Нет корабля

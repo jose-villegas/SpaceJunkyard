@@ -11,7 +11,6 @@ namespace SpaceJunkyard.Presentation
     {
         private static readonly Color Current = new Color32(110, 239, 239, 255);
         private static readonly Color Target = new Color32(255, 193, 91, 255);
-        private readonly VisualElement _panel;
         private readonly VisualElement _tracks;
         private readonly Label _radii;
         private readonly Label _arrivalTime;
@@ -27,7 +26,6 @@ namespace SpaceJunkyard.Presentation
 
         internal OrbitMap(VisualElement panel)
         {
-            _panel = panel;
             _tracks = panel.Q("tracks");
             _radii = panel.Q<Label>("radii");
             _arrivalTime = panel.Q<Label>("arrival-time");
@@ -37,42 +35,52 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _tracks.generateVisualContent -= Draw;
-            _panel.style.display = DisplayStyle.None;
         }
 
         internal void Translate(ILocalizer text)
         {
             _text = text;
-            _seconds = -1;
+            _seconds = int.MinValue;
             _shape = default;
         }
 
         internal void Show(Orbiter ship, OrbitTransfer flight, Orbiter pocket, bool collecting)
         {
-            var visible = ship.Radius > 0 && (flight.Remaining > 0 || collecting);
-            _panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!visible)
+            if (ship.Radius <= 0)
             {
                 return;
             }
-            if (!_shape.SamePath(flight.Shape))
+            UpdateArrival(flight.Remaining, collecting);
+            var position = ship.CalculateCurrentEllipticalPosition(default);
+            var shape = flight.Remaining > 0 ? flight.Shape : new OrbitShape(ship.Radius);
+            if (!_shape.SamePath(shape))
             {
-                _shape = flight.Shape;
+                _shape = shape;
                 _radii.text = _text.Format("map.radii", "p", _shape.Low, "a", _shape.High);
             }
-            var seconds = (int)math.ceil(flight.Remaining);
+            else if (flight.Remaining <= 0 && _arrival.Radius == 0 && _scale > 0 &&
+                math.distancesq(position, _ship) * _scale * _scale < 0.0625f)
+            {
+                // Skip subpixel motion on a circular orbit.
+                return;
+            }
+            _ship = position;
+            _pocket = pocket;
+            _arrival = flight.Arrival;
+            _burning = flight.Burning;
+            _tracks.MarkDirtyRepaint();
+        }
+
+        private void UpdateArrival(double remaining, bool collecting)
+        {
+            var seconds = remaining > 0 ? (int)math.ceil(remaining) : collecting ? 0 : -1;
             if (seconds != _seconds)
             {
                 _seconds = seconds;
                 _arrivalTime.text = seconds > 0
                     ? _text.Format("map.arrival", "m", seconds / 60, "s", seconds % 60)
-                    : _text.Get("map.matched");
+                    : _text.Get(seconds == 0 ? "map.matched" : "hud.orbit");
             }
-            _ship = ship.CalculateCurrentEllipticalPosition(default);
-            _pocket = pocket;
-            _arrival = flight.Arrival;
-            _burning = flight.Burning;
-            _tracks.MarkDirtyRepaint();
         }
 
         private void Draw(MeshGenerationContext context)

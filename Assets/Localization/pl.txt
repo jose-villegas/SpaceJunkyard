@@ -10,6 +10,7 @@ menu.language = Język
 menu.auto = Automatycznie
 menu.back = Wstecz
 hud.collect = Zbieraj
+hud.orbit = Orbita
 hud.current = Obecna
 hud.target = Docelowa
 hud.none = Brak statku

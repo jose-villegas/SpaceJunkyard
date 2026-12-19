@@ -10,6 +10,7 @@ menu.language = Dil
 menu.auto = Otomatik
 menu.back = Geri
 hud.collect = Topla
+hud.orbit = Yörünge
 hud.current = Mevcut
 hud.target = Hedef
 hud.none = Gemi yok

@@ -2,6 +2,11 @@
 
 ![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
 
+- **Resources** (top left) shows the cash all ships earn together during this session.
+- **Selection** (bottom left) shows the ship’s name, activity, fuel and **Collect** action. Ships keep working and earning cash when deselected.
+- **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
+- **Simulation** (bottom right) controls time for every ship and station, even with no selection.
+
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
 The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous. The map shows the orbit Mochi would follow if its engines stopped now (**dashed cyan**) and the target orbit (**solid amber**).
@@ -18,7 +23,7 @@ The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous
 
 ![The amber guide disappears as Mochi matches the pocket and earns the first ten dollars](pickup.webp)
 
-One order covers the cells that have reached the pocket when collection starts. Later arrivals wait for another order, even when two ships share a pocket. Each cell pays **$10**. Cash lasts for the session.
+One order covers the cells that have reached the pocket when collection starts. Later arrivals wait for another order, even when two ships share a pocket. Each cell adds **$10** to the shared balance.
 
 Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
 
@@ -57,10 +62,12 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 
 ## Tune [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity)
 
-- **Configuration → Ship Selection** sets the initial ship. The camera, guides, balance and command button follow `ShipSelection.Ship`. Clearing selection hides the guides. Existing orders continue.
-- **Player → Collector** sets price, pickup interval, burn duration and tank capacity in units of velocity change.
+- **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
+- **Player → Collector** sets the ship name, price, pickup interval, burn duration and tank capacity in units of velocity change.
 - [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
 - **GameAssets** supplies the solar relay, fuel depot, habitat and spent cell prefabs.
+
+HUD icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)
 
 [Showcase](../../README.md) · [Run the scene](../Setup/) · [Collection system](../../Assets/Source/World/Garbage/CollectionSystem.cs) · [Orbit guides](../../Assets/Source/Presentation/OrbitGuide.cs)

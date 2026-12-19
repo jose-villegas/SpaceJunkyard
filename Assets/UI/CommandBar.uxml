@@ -1,11 +1,47 @@
-<engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Salvage.uss" />
     <SpaceJunkyard.Presentation.SafeArea>
-        <engine:Button name="collect" style="position: absolute; left: 18px; bottom: 18px; min-width: 144px; padding: 0 16px; height: 52px; border-radius: 22px; background-color: rgb(255, 190, 84); color: rgb(36, 27, 55); border-width: 0; border-bottom-width: 4px; border-bottom-color: rgb(184, 96, 59); font-size: 20px; -unity-font-style: bold;" />
-        <engine:VisualElement name="speed" style="position: absolute; right: 18px; bottom: 18px; flex-direction: row; align-items: center; padding: 3px 6px; border-radius: 22px; background-color: rgba(17, 22, 52, 0.94);">
-            <engine:Button name="speed-1" text="1×" style="width: 56px; height: 44px; border-radius: 17px; border-width: 0; font-size: 17px; -unity-font-style: bold;" />
-            <engine:Button name="speed-10" text="10×" style="width: 56px; height: 44px; border-radius: 17px; border-width: 0; font-size: 17px; -unity-font-style: bold;" />
-            <engine:Button name="speed-30" text="30×" style="width: 56px; height: 44px; border-radius: 17px; border-width: 0; font-size: 17px; -unity-font-style: bold;" />
-            <engine:Button name="speed-120" text="120×" style="width: 64px; height: 44px; border-radius: 17px; border-width: 0; font-size: 17px; -unity-font-style: bold;" />
-        </engine:VisualElement>
+        <ui:VisualElement name="selection-panel" class="panel">
+            <ui:VisualElement class="row">
+                <ui:VisualElement name="rocket" class="icon" />
+                <ui:VisualElement>
+                    <ui:Label name="ship-name" />
+                    <ui:Label name="status" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="fuel" class="row">
+                <ui:VisualElement name="tank" class="icon" />
+                <ui:Label name="fuel-label" />
+                <ui:VisualElement name="gauge">
+                    <ui:VisualElement name="fuel-fill" />
+                </ui:VisualElement>
+                <ui:Label name="fuel-percent" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row">
+                <ui:Button name="orbit-toggle">
+                    <ui:VisualElement name="orbit-icon" class="icon" picking-mode="Ignore" />
+                </ui:Button>
+                <ui:Button name="collect" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="orbit-panel" class="panel" picking-mode="Ignore">
+            <ui:Label name="arrival-time" />
+            <ui:VisualElement name="tracks" picking-mode="Ignore" />
+            <ui:Label name="radii" />
+            <ui:VisualElement name="orbit-key" class="row">
+                <ui:Label name="current" />
+                <ui:VisualElement name="target-key" class="row">
+                    <ui:VisualElement name="target-line" />
+                    <ui:Label name="target" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="simulation-panel" class="panel row">
+            <ui:VisualElement name="timer" class="icon" />
+            <ui:Button name="speed-1" text="1×" />
+            <ui:Button name="speed-10" text="10×" />
+            <ui:Button name="speed-30" text="30×" />
+            <ui:Button name="speed-120" text="120×" />
+        </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
-</engine:UXML>
+</ui:UXML>

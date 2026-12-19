@@ -83,7 +83,7 @@ namespace SpaceJunkyard.Tests
             }
             TickOrder(world, 1);
             var order = manager.GetComponentData<Collector>(ship);
-            Assert.AreEqual(50, order.Cash);
+            Assert.AreEqual(50, Cash(manager));
             Assert.AreEqual(CollectionPhase.FlyingToDepot, order.Phase);
             Assert.AreEqual(8, manager.GetComponentData<GarbagePatch>(order.Target).PatchIndex);
             var remaining = manager.GetComponentData<ShipFuel>(ship).Remaining;
@@ -122,12 +122,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, math.cos(dock.CurrentAngle - manager.GetComponentData<Orbiter>(ship).CurrentAngle), 1e-10);
             Assert.AreEqual(initial - budget, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
             Assert.AreEqual(0.15 - budget, manager.GetComponentData<ShipFuel>(other).Remaining, 1e-10);
+            manager.DestroyEntity(other);
             TickOrder(world, 60);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
             Assert.AreEqual(initial - budget + capacity / 2, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
             TickOrder(world, 61);
             Assert.AreEqual(capacity, manager.GetComponentData<ShipFuel>(ship).Remaining);
-            Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash);
+            Assert.AreEqual(0, Cash(manager));
             TickOrder(world, 1);
             var transfer = manager.GetComponentData<OrbitTransfer>(ship);
             Assert.Greater(transfer.Remaining, 0);
@@ -135,7 +136,7 @@ namespace SpaceJunkyard.Tests
             StepOrbits(world, (float)transfer.Remaining + 1);
             TickOrder(world, 1);
             playback.Update();
-            Assert.AreEqual(10, manager.GetComponentData<Collector>(ship).Cash);
+            Assert.AreEqual(10, Cash(manager));
         }
 
         [Test]
@@ -477,9 +478,12 @@ namespace SpaceJunkyard.Tests
             foreach (var ship in new[] { first, second })
             {
                 var order = manager.GetComponentData<Collector>(ship);
-                Assert.AreEqual(10, order.Cash);
                 Assert.AreEqual(CollectionPhase.Idle, order.Phase);
             }
+            Assert.AreEqual(20, Cash(manager));
+            manager.DestroyEntity(first);
+            manager.SetEnabled(second, false);
+            Assert.AreEqual(20, Cash(manager), "The session keeps earnings when ships leave");
             Assert.AreEqual(inbound, manager.GetBuffer<GarbageInstanceEntry>(patch)[0].Entity);
         }
 
@@ -495,7 +499,7 @@ namespace SpaceJunkyard.Tests
             var body = manager.CreateEntity();
             var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one * 20, Vector2Int.one, 2);
             var patch = SetUpStation(manager, body, config);
-            var ship = SetUpShip(manager, body, patch);
+            SetUpShip(manager, body, patch);
             spawn.Update(world.Unmanaged);
             world.SetTime(new TimeData(8, 8));
             clock.Update(world.Unmanaged);
@@ -510,7 +514,7 @@ namespace SpaceJunkyard.Tests
             clock.Update(world.Unmanaged);
             collect.Update(world.Unmanaged);
             playback.Update();
-            Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash);
+            Assert.AreEqual(0, Cash(manager));
             Assert.IsFalse(manager.Exists(disabled));
             Assert.IsFalse(manager.Exists(removed), "A transformless cell must not be orphaned at pickup");
             Assert.IsTrue(manager.GetBuffer<GarbageInstanceEntry>(patch).IsEmpty);
@@ -637,17 +641,17 @@ namespace SpaceJunkyard.Tests
             Assert.That(manager.GetComponentData<LocalTransform>(cell).Scale, Is.InRange(0.35f, 0.625f));
             collect.Update(world.Unmanaged);
             playback.Update();
-            Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash, "Cells in transit cannot pay out");
+            Assert.AreEqual(0, Cash(manager), "Cells in transit cannot pay out");
             Assert.AreEqual(CollectionPhase.WaitingForDebris, manager.GetComponentData<Collector>(ship).Phase);
             world.SetTime(new TimeData(11, 10));
             clock.Update(world.Unmanaged);
             spawn.Update(world.Unmanaged);
             collect.Update(world.Unmanaged);
             playback.Update();
-            Assert.AreEqual(10, manager.GetComponentData<Collector>(ship).Cash);
+            Assert.AreEqual(10, Cash(manager));
             manager.SetComponentData(ship, new CollectRequest { Pending = true });
             collect.Update(world.Unmanaged);
-            Assert.AreEqual(10, manager.GetComponentData<Collector>(ship).Cash);
+            Assert.AreEqual(10, Cash(manager));
             using var query = manager.CreateEntityQuery(typeof(GameDynamics));
             query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 10;
             world.SetTime(new TimeData(11.1, 0.1f));
@@ -660,7 +664,7 @@ namespace SpaceJunkyard.Tests
             var result = manager.GetComponentData<Collector>(ship);
             Assert.AreEqual(2, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
             Assert.AreEqual(CollectionPhase.Idle, result.Phase);
-            Assert.AreEqual(20, result.Cash);
+            Assert.AreEqual(20, Cash(manager));
             var fresh = manager.GetBuffer<GarbageInstanceEntry>(patch)[0].Entity;
             Assert.Greater(manager.GetComponentData<LocalTransform>(fresh).Position.x, -3,
                 "A full pocket must not accumulate releases from the distant past");
@@ -688,8 +692,14 @@ namespace SpaceJunkyard.Tests
             playback.Update();
             var order = manager.GetComponentData<Collector>(ship);
             Assert.AreEqual(CollectionPhase.Idle, order.Phase);
-            Assert.AreEqual(10, order.Cash);
+            Assert.AreEqual(10, Cash(manager));
             Assert.AreEqual(1, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+        }
+
+        private static long Cash(EntityManager manager)
+        {
+            using var query = manager.CreateEntityQuery(typeof(GameResources));
+            return query.GetSingleton<GameResources>().Cash;
         }
 
         private static Entity CreateRing(Unity.Entities.World world)

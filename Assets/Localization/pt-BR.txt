@@ -10,6 +10,7 @@ menu.language = Idioma
 menu.auto = Automático
 menu.back = Voltar
 hud.collect = Coletar
+hud.orbit = Órbita
 hud.current = Atual
 hud.target = Alvo
 hud.none = Sem nave
