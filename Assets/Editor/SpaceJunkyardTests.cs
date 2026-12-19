@@ -14,11 +14,46 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using MouseButton = UnityEngine.InputSystem.LowLevel.MouseButton;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace SpaceJunkyard.Tests
 {
     public class SpaceJunkyardTests
     {
+        [Test]
+        public void MobileRotation_OnlyAllowsBothLandscapeOrientations()
+        {
+            Assert.AreEqual(UnityEditor.UIOrientation.AutoRotation, UnityEditor.PlayerSettings.defaultInterfaceOrientation);
+            Assert.IsTrue(UnityEditor.PlayerSettings.allowedAutorotateToLandscapeLeft);
+            Assert.IsTrue(UnityEditor.PlayerSettings.allowedAutorotateToLandscapeRight);
+            Assert.IsFalse(UnityEditor.PlayerSettings.allowedAutorotateToPortrait);
+            Assert.IsFalse(UnityEditor.PlayerSettings.allowedAutorotateToPortraitUpsideDown);
+        }
+
+        [UnityTest]
+        public IEnumerator MobileProjection_PinchAndDragUseSmallAtlas()
+        {
+            yield return new EnterPlayMode();
+            var previous = QualitySettings.GetQualityLevel();
+            var screen = InputSystem.AddDevice<Touchscreen>();
+            try
+            {
+                var mobile = System.Array.IndexOf(QualitySettings.names, "Mobile");
+                Assert.GreaterOrEqual(mobile, 0);
+                QualitySettings.SetQualityLevel(mobile);
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                yield return WithInput(CheckTouch);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(screen);
+                QualitySettings.SetQualityLevel(previous);
+            }
+        }
+
         [UnityTest]
         public IEnumerator ClayStudy_SpaceTwice_ReassemblesShip()
         {
@@ -210,6 +245,44 @@ namespace SpaceJunkyard.Tests
             InputSystem.QueueStateEvent(mouse, tank.WithButton(MouseButton.Right, false));
             yield return AwaitChange(() => mesh.bounds.max.x < 2.1f);
             Assert.AreEqual(2, CountSurfaces(mesh));
+        }
+
+        private static IEnumerator CheckTouch(Keyboard keyboard, Mouse mouse)
+        {
+            var camera = Camera.main;
+            var material = GameObject.Find("Projected ship").GetComponent<MeshRenderer>().sharedMaterial;
+            yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
+            Assert.AreEqual(864, material.GetTexture("_PaintAtlas").width);
+            Assert.AreEqual(25.98f, camera.orthographicSize, 0.01f);
+            var root = camera.GetComponent<UIDocument>().rootVisualElement;
+            Assert.AreEqual(6, root.Q("touch-controls").childCount);
+            var screen = Touchscreen.current;
+            var center = new Vector2(camera.pixelWidth, camera.pixelHeight) * 0.5f;
+            var step = Vector2.right * camera.pixelWidth * 0.05f;
+            Touch(screen, 1, TouchPhase.Began, center - step);
+            Touch(screen, 2, TouchPhase.Began, center + step);
+            yield return null;
+            Touch(screen, 1, TouchPhase.Moved, center - step * 6);
+            Touch(screen, 2, TouchPhase.Moved, center + step * 6);
+            yield return AwaitChange(() => camera.orthographicSize < 5);
+            Touch(screen, 1, TouchPhase.Ended, center - step * 6);
+            yield return null;
+            Touch(screen, 2, TouchPhase.Ended, center + step * 6);
+            yield return null;
+            var start = camera.WorldToScreenPoint(new Vector3(0.55f, -0.13f, 1.84f));
+            var end = camera.WorldToScreenPoint(new Vector3(-1, -0.13f, 1.84f));
+            Touch(screen, 3, TouchPhase.Began, start);
+            yield return null;
+            Touch(screen, 3, TouchPhase.Moved, end);
+            yield return null;
+            Touch(screen, 3, TouchPhase.Ended, end);
+            yield return null;
+            Assert.AreEqual(-1, material.GetVectorArray("_Pieces")[0].x, 0.05f);
+        }
+
+        private static void Touch(Touchscreen screen, int id, TouchPhase phase, Vector2 position)
+        {
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = id, phase = phase, position = position });
         }
 
         private static IEnumerator CheckProjection(Keyboard keyboard, Mouse mouse)

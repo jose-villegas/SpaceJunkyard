@@ -8,9 +8,6 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(MeshRenderer))]
     internal sealed class ClayProjection : MonoBehaviour
     {
-        private const int Grid = 13;
-        private const int TileSize = 144;
-        private const int AtlasSize = Grid * TileSize;
         private static readonly int Fade = Shader.PropertyToID("_Fade");
 
         [SerializeField, Min(1)] private float _farPixels = 192;
@@ -23,6 +20,8 @@ namespace SpaceJunkyard.Presentation
         private RenderTexture _paint;
         private RenderTexture _shape;
         private CommandBuffer _commands;
+        private int _grid;
+        private int _tileSize;
         private int _pass;
         private int _rows;
         private float _readyAt;
@@ -30,13 +29,26 @@ namespace SpaceJunkyard.Presentation
         private int _lastPixels;
         private string _lastMode;
 
+        internal static bool Mobile => Application.isMobilePlatform ||
+            QualitySettings.names[QualitySettings.GetQualityLevel()] == "Mobile";
+
         private void Awake()
         {
+            // Odd grids keep an exact overhead view at the center on both tiers.
+            var mobile = Mobile;
+            _grid = mobile ? 9 : 13;
+            _tileSize = mobile ? 96 : 144;
             var renderer = GetComponent<MeshRenderer>();
             _material = renderer.material;
-            _material.SetFloat("_Grid", Grid);
-            _material.SetFloat("_TileSize", TileSize);
+            _material.SetFloat("_Grid", _grid);
+            _material.SetFloat("_TileSize", _tileSize);
             _pass = _material.FindPass("BakeAtlas");
+            // Some GLES devices can sample half floats but cannot render to them.
+            if (_pass < 0 || SystemInfo.supportedRenderTargetCount < 2 ||
+                !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf))
+            {
+                return;
+            }
             _commands = new CommandBuffer { name = "Bake clay impostor row" };
             _paint = Atlas("Clay paint", RenderTextureFormat.ARGB32);
             _shape = Atlas("Clay normal and depth", RenderTextureFormat.ARGBHalf);
@@ -60,29 +72,42 @@ namespace SpaceJunkyard.Presentation
                 _rows = 0;
                 _readyAt = Time.unscaledTime + _editDelay;
             }
-            if (!_paint.IsCreated() || !_shape.IsCreated())
-            {
-                _paint.Create();
-                _shape.Create();
-                _material.SetTexture("_PaintAtlas", _paint);
-                _material.SetTexture("_ShapeAtlas", _shape);
-                _rows = 0;
-            }
-            if (_rows < Grid && !dragging && Time.unscaledTime >= _readyAt)
+            if (_commands != null && PrepareAtlas() && _rows < _grid && !dragging && Time.unscaledTime >= _readyAt)
             {
                 BakeRow();
             }
 
             var pixels = camera.pixelHeight * _diameter / (2 * camera.orthographicSize);
             var near = Mathf.Max(_nearPixels, _farPixels + 1);
-            var fade = _rows == Grid ? Mathf.InverseLerp(near, _farPixels, pixels) : 0;
+            var fade = _rows == _grid ? Mathf.InverseLerp(near, _farPixels, pixels) : 0;
             _material.SetFloat(Fade, fade);
             ShowMode(status, Mathf.RoundToInt(pixels), fade);
         }
 
-        private static RenderTexture Atlas(string label, RenderTextureFormat format)
+        private bool PrepareAtlas()
         {
-            return new RenderTexture(AtlasSize, AtlasSize, 0, format, RenderTextureReadWrite.Linear)
+            if (_paint.IsCreated() && _shape.IsCreated())
+            {
+                return true;
+            }
+            _rows = 0;
+            if (!_paint.Create() || !_shape.Create())
+            {
+                _commands.Release();
+                _commands = null;
+                _paint.Release();
+                _shape.Release();
+                return false;
+            }
+            _material.SetTexture("_PaintAtlas", _paint);
+            _material.SetTexture("_ShapeAtlas", _shape);
+            return true;
+        }
+
+        private RenderTexture Atlas(string label, RenderTextureFormat format)
+        {
+            var size = _grid * _tileSize;
+            return new RenderTexture(size, size, 0, format, RenderTextureReadWrite.Linear)
             {
                 name = label, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp
             };
@@ -118,7 +143,7 @@ namespace SpaceJunkyard.Presentation
             // GPU queue order guarantees the last row is written before the first atlas draw.
             _commands.Clear();
             _commands.SetRenderTarget(_targets, _targets[0]);
-            _commands.SetViewport(new Rect(0, _rows * TileSize, AtlasSize, TileSize));
+            _commands.SetViewport(new Rect(0, _rows * _tileSize, _paint.width, _tileSize));
             _commands.DrawProcedural(Matrix4x4.identity, _material, _pass, MeshTopology.Triangles, 3);
             Graphics.ExecuteCommandBuffer(_commands);
             _rows++;
@@ -126,7 +151,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowMode(Label status, int pixels, float fade)
         {
-            var mode = _rows < Grid ? "Live SDF • updating atlas" :
+            var mode = _commands != null && _rows < _grid ? "Live SDF • updating atlas" :
                 fade == 1 ? "Octahedral impostor" : fade == 0 ? "Direct SDF" : "Dithered transition";
             if (_lastPixels == pixels && _lastMode == mode)
             {

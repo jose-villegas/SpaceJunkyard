@@ -1,4 +1,3 @@
-using NaughtyAttributes;
 using SpaceJunkyard.World.Astronomical;
 using Unity.Entities;
 using UnityEngine;
@@ -14,7 +13,7 @@ namespace SpaceJunkyard.World.Garbage.Spawning
         /// <summary>
         /// Maximum amount of garbage instances per patch
         /// </summary>
-        [InfoBox("These values apply per patch instance.")]
+        [Header("Per patch")]
         [SerializeField] private int _spawnLimit;
         /// <summary>
         /// Determines a frequency interval for spawn instances, if both values are different a random value

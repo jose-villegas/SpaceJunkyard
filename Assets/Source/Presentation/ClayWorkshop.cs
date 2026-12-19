@@ -2,13 +2,14 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
     // Local authoring preview. Only this bridge owns the camera, input and transient Unity mesh.
     [RequireComponent(typeof(Camera), typeof(UIDocument))]
-    internal sealed class ClayWorkshop : MonoBehaviour
+    internal sealed partial class ClayWorkshop : MonoBehaviour
     {
         [SerializeField] private MeshFilter _shell;
         [SerializeField] private ClayProjection _projection;
@@ -61,6 +62,16 @@ namespace SpaceJunkyard.Presentation
                 _lod.style.display = DisplayStyle.Flex;
                 _hud.Q<Label>("navigation").style.display = DisplayStyle.Flex;
             }
+            if (ClayProjection.Mobile)
+            {
+                var data = _camera.GetUniversalAdditionalCameraData();
+                data.renderPostProcessing = false;
+                data.antialiasing = AntialiasingMode.None;
+                if (Application.isMobilePlatform || Touchscreen.current != null)
+                {
+                    ShowTouchControls();
+                }
+            }
             ResetLayout();
         }
 
@@ -71,7 +82,11 @@ namespace SpaceJunkyard.Presentation
                 ReadKeys(Keyboard.current);
             }
             FrameShip();
-            if (Mouse.current != null)
+            if (_toolbar != null)
+            {
+                ReadTouches(Touchscreen.current);
+            }
+            else if (Mouse.current != null)
             {
                 Edit(Mouse.current, Keyboard.current);
             }
@@ -95,6 +110,7 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDestroy()
         {
+            _toolbar?.RemoveFromHierarchy();
             _surface?.Dispose();
             Destroy(_mesh);
         }
@@ -108,6 +124,14 @@ namespace SpaceJunkyard.Presentation
             _overhead = false;
             _zoom = 1;
             _yaw = 0;
+            if (_toolbar != null)
+            {
+                ArmTool(TouchTool.Move);
+                if (_projection != null)
+                {
+                    GameplayScale();
+                }
+            }
         }
 
         private void ReadKeys(Keyboard keys)
@@ -117,11 +141,7 @@ namespace SpaceJunkyard.Presentation
                 _yaw += (keys.rightArrowKey.ReadValue() - keys.leftArrowKey.ReadValue()) * 75 * Time.unscaledDeltaTime;
                 if (keys.gKey.wasPressedThisFrame)
                 {
-                    // Match SampleScene's projected scale at the tracked point (45 units, 60° vertical FOV).
-                    _zoom = 45 * Mathf.Tan(30 * Mathf.Deg2Rad) / (_size * AspectCorrection());
-                    _yaw = 0;
-                    _overhead = true;
-                    _held = -1;
+                    GameplayScale();
                 }
             }
             if (keys.rKey.wasPressedThisFrame)
@@ -130,18 +150,37 @@ namespace SpaceJunkyard.Presentation
             }
             if (keys.spaceKey.wasPressedThisFrame)
             {
-                _field.Blend = _field.Blend > 0 ? 0 : Blend;
-                _dirty = true;
+                ToggleBlend();
             }
             if (keys.tKey.wasPressedThisFrame)
             {
-                _overhead = !_overhead;
-                _held = -1;
+                ToggleView();
             }
             if (keys.hKey.wasPressedThisFrame)
             {
                 _hud.visible = !_hud.visible;
             }
+        }
+
+        private void GameplayScale()
+        {
+            // Match SampleScene's projected scale at the tracked point (45 units, 60° vertical FOV).
+            _zoom = 45 * Mathf.Tan(30 * Mathf.Deg2Rad) / (_size * AspectCorrection());
+            _yaw = 0;
+            _overhead = true;
+            _held = -1;
+        }
+
+        private void ToggleBlend()
+        {
+            _field.Blend = _field.Blend > 0 ? 0 : Blend;
+            _dirty = true;
+        }
+
+        private void ToggleView()
+        {
+            _overhead = !_overhead;
+            _held = -1;
         }
 
         private void FrameShip()

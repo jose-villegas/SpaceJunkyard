@@ -1,3 +1,5 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
-    <engine:VisualElement style="flex-grow: 1; top: 0; left: 10%; right: 10%; bottom: auto; position: absolute; align-items: center; align-self: center; height: 120px; background-color: rgb(76, 124, 164);" />
+    <SpaceJunkyard.Presentation.SafeArea>
+        <engine:VisualElement picking-mode="Ignore" style="top: 0; left: 10%; right: 10%; position: absolute; height: 15%; max-height: 120px; background-color: rgb(76, 124, 164);" />
+    </SpaceJunkyard.Presentation.SafeArea>
 </engine:UXML>

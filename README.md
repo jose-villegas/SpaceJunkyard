@@ -4,11 +4,17 @@ An orbital simulation prototype built with Unity Entities, Entities Graphics, UR
 
 ## Run the prototype
 
-1. Open this folder in Unity **6000.3.28f1**. The first import needs Git and network access to Unity's registry, GitHub and OpenUPM.
+1. Open this folder in the editor listed in `ProjectSettings/ProjectVersion.txt`. The first import needs network access to Unity's package registry.
 2. Open `Assets/Scenes/SampleScene.unity` and press **Play**. It loads `WorldSubScene` automatically.
 3. The camera follows the player around Earth. Small cubes spawn in groups around Earth after a random delay of 2–20 seconds. The **Collect** button is a placeholder.
 
-For a standalone Windows build, go to **File → Build Profiles → Windows**, select **Build** and choose `Builds/Windows`. Keep the executable and its supporting files together. The build directory is ignored by Git.
+### Mobile first
+
+Use **File → Build Profiles** with `SampleScene` enabled. Android and iOS use the **Mobile** quality level: Forward+, 80% render scale, bilinear upscaling, no HDR or real-time shadows. The UI follows the device safe area. Both landscape orientations are enabled; portrait is disabled.
+
+- **Android:** install Unity's Android Build Support with its SDK, NDK and OpenJDK. Build an ARM64 APK in `Builds/Android`. Use Vulkan or OpenGL ES 3.1 or later.
+- **iOS:** export to `Builds/iOS`, then sign and run the Metal player with Xcode on a Mac.
+- **Desktop:** the **PC** profile keeps native resolution, HDR and shadows. For Windows, build into `Builds/Windows` and keep the executable with its supporting files.
 
 ## Art direction: hand-pressed clay
 
@@ -33,13 +39,15 @@ Open `Assets/Scenes/ClayWorkshop.unity` and press **Play**. Drag either booster 
 
 The workshop samples the hull and movable pieces as one field. Burst jobs use Surface Nets to rebuild a single mesh after edits. The cockpit, antenna and fin remain fixed details. This scene previews the shape only: layouts are temporary, and disconnected pieces can stay in the workspace.
 
+On mobile, use a separate build profile with `ClayWorkshop` or `ClayProjection` as its only scene. Drag a piece or pinch to zoom. Tap **Booster**, **Tank** or **Remove**, then tap the ship or workspace. **Blend**, **View** and **Reset** change the union, camera and layout.
+
 ### Compare direct rendering and octahedral impostors
 
 Open `Assets/Scenes/ClayProjection.unity` and press **Play**. Use the workshop controls, plus **Left / Right** to orbit. Scroll out and watch the rendering mode and estimated ship size in the top left. Press **G** for an overhead view at the scale of the tracked point in `SampleScene`, then add a tank with **2**. The preview approximates the gameplay camera's perspective with an orthographic view.
 
 The whole ship, including the cockpit, fin and antenna, comes from a GPU distance field. Above 256 pixels the shader sphere traces the field. Below 192 pixels it draws a single quad using an octahedral atlas. The overhead view samples the center tile directly; angled views blend three nearby tiles using their depth. A screen-space dither mixes the two rendering modes between those sizes. Both use the same clay lighting.
 
-Edits switch immediately to the live field. Once editing stops, the GPU bakes one row of views per frame and switches back when the atlas is complete. This single-ship preview uses about 40 MiB for 13 × 13 views of pigment, surface finish, normals and depth. The textures are released when the scene closes.
+Edits switch immediately to the live field. Once editing stops, the GPU bakes one row of views per frame and switches back when the atlas is complete. Mobile starts overhead at gameplay scale and uses 9 × 9 views at 96 pixels per tile (8.5 MiB). Desktop uses 13 × 13 views at 144 pixels per tile (40 MiB). The textures are released when the scene closes.
 
 ## Where to resume
 
