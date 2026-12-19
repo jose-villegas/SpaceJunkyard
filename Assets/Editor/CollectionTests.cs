@@ -166,6 +166,67 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void Orbiters_UseCurrentCentersFromTheFirstStepThroughTransferAndArrival()
+        {
+            using var world = new Unity.Entities.World("Moving centers");
+            var manager = world.EntityManager;
+            var planet = CreateRing(world);
+            var slot = manager.GetBuffer<OrbitalAreaBufferEntry>(planet)[8].Entity;
+            var moon = CreateBody(manager, 0);
+            var probe = CreateOrbiter(manager, moon, new Orbiter(3));
+            var sun = CreateBody(manager, 15);
+            manager.AddComponentData(planet, new Orbiter(658));
+            manager.AddComponentData(planet, new OrbiterPoint(sun));
+            manager.AddComponentData(moon, new Orbiter(96, 1));
+            manager.AddComponentData(moon, new OrbiterPoint(planet));
+            var orbit = new Orbiter(26, 0.88);
+            var ship = CreateOrbiter(manager, planet, orbit);
+            var flight = OrbitTransfer.Plan(orbit, manager.GetComponentData<Orbiter>(slot), 59721);
+            manager.AddComponentData(ship, flight);
+
+            foreach (var delta in new[] { 0.125f, 2f, (float)flight.UntilBurn, 35f, (float)flight.Remaining })
+            {
+                StepOrbits(world, delta);
+                AssertCentered(manager, planet, sun);
+                AssertCentered(manager, moon, planet);
+                AssertCentered(manager, probe, moon);
+                AssertCentered(manager, slot, planet);
+                AssertCentered(manager, ship, planet);
+            }
+            Assert.AreEqual(0, manager.GetComponentData<OrbitTransfer>(ship).Remaining);
+            Assert.Less(math.distance(manager.GetComponentData<LocalTransform>(slot).Position,
+                manager.GetComponentData<LocalTransform>(ship).Position), 0.0001f);
+        }
+
+        [Test]
+        public void Orbiters_PauseTheWholeBranchForMissingOrCyclicAncestors()
+        {
+            using var world = new Unity.Entities.World("Broken hierarchy");
+            var manager = world.EntityManager;
+            var sun = CreateBody(manager, 10);
+            var planet = CreateBody(manager, 0);
+            manager.AddComponentData(planet, new Orbiter(100));
+            manager.AddComponentData(planet, new OrbiterPoint(sun));
+            var moon = CreateOrbiter(manager, planet, new Orbiter(10));
+            StepOrbits(world, 1);
+            var position = manager.GetComponentData<LocalTransform>(moon).Position;
+            manager.AddComponent<Disabled>(sun);
+            StepOrbits(world, 2);
+            Assert.AreEqual(position, manager.GetComponentData<LocalTransform>(moon).Position);
+            manager.RemoveComponent<Disabled>(sun);
+            manager.AddComponentData(sun, new OrbiterPoint(planet));
+            manager.AddComponentData(sun, new Orbiter(80));
+            StepOrbits(world, 3);
+            Assert.AreEqual(1, manager.GetComponentData<Orbiter>(planet).Time);
+            Assert.AreEqual(1, manager.GetComponentData<Orbiter>(moon).Time);
+            manager.RemoveComponent<OrbiterPoint>(sun);
+            manager.RemoveComponent<Orbiter>(sun);
+            StepOrbits(world, 4);
+            Assert.AreEqual(5, manager.GetComponentData<Orbiter>(moon).Time);
+            AssertCentered(manager, moon, planet);
+        }
+
+        [Test]
         public void ConcurrentTransfers_AdvanceBothShipsAndTheStationOnOneClock()
         {
             using var world = new Unity.Entities.World("Shared orbital clock");

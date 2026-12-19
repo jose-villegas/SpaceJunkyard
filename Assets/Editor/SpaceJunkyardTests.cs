@@ -126,6 +126,9 @@ namespace SpaceJunkyard.Tests
             var position = manager.GetComponentData<LocalToWorld>(target).Position;
             Assert.IsTrue(math.all(math.isfinite(position)));
             Assert.Greater(math.distance(position, start), 0);
+            var center = manager.GetComponentData<LocalToWorld>(planet).Position;
+            var expected = manager.GetComponentData<Orbiter>(target).CalculateCurrentEllipticalPosition(center);
+            Assert.Less(math.distance(position, expected), 0.0001f, "Mochi should follow Earth's current position");
             CheckStations(manager, patches);
             yield return CheckCollection(manager, target);
         }

@@ -2,43 +2,91 @@ using SpaceJunkyard.World.Astronomical;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Transforms;
 
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
-    [RequireMatchingQueriesForUpdate]
     [UpdateBefore(typeof(TransformSystemGroup))]
     public partial struct OrbiterPointUpdateSystem : ISystem
     {
-        [BurstCompile]
-        public void OnUpdate(ref SystemState state)
+        private EntityQuery _bodies;
+
+        public void OnCreate(ref SystemState state)
         {
-            new SnapshotJob
-            {
-                Bodies = SystemAPI.GetComponentLookup<AstronomicalBody>(true),
-                Transforms = SystemAPI.GetComponentLookup<LocalTransform>(true),
-                DisabledBodies = SystemAPI.GetComponentLookup<Disabled>(true)
-            }.ScheduleParallel();
+            _bodies = SystemAPI.QueryBuilder().WithAllRW<Orbitable>()
+                .WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build();
+            state.RequireForUpdate(_bodies);
         }
 
         [BurstCompile]
-        [WithOptions(EntityQueryOptions.IncludeDisabledEntities)]
+        public void OnUpdate(ref SystemState state)
+        {
+            // Only the bodies traverse their ancestors. Use one writer because this job also
+            // checks membership through the snapshot lookup, without reading previous values.
+            new SnapshotJob
+            {
+                BodyCount = _bodies.CalculateEntityCountWithoutFiltering(),
+                Snapshots = SystemAPI.GetComponentLookup<Orbitable>(),
+                Bodies = SystemAPI.GetComponentLookup<AstronomicalBody>(true),
+                Points = SystemAPI.GetComponentLookup<OrbiterPoint>(true),
+                Orbits = SystemAPI.GetComponentLookup<Orbiter>(true),
+                Transforms = SystemAPI.GetComponentLookup<LocalTransform>(true),
+                DisabledBodies = SystemAPI.GetComponentLookup<Disabled>(true),
+                Prefabs = SystemAPI.GetComponentLookup<Prefab>(true)
+            }.Schedule(_bodies);
+        }
+
+        [BurstCompile]
         private partial struct SnapshotJob : IJobEntity
         {
+            public int BodyCount;
+            public ComponentLookup<Orbitable> Snapshots;
             [ReadOnly] public ComponentLookup<AstronomicalBody> Bodies;
+            [ReadOnly] public ComponentLookup<OrbiterPoint> Points;
+            [ReadOnly] public ComponentLookup<Orbiter> Orbits;
             [ReadOnly] public ComponentLookup<LocalTransform> Transforms;
             [ReadOnly] public ComponentLookup<Disabled> DisabledBodies;
+            [ReadOnly] public ComponentLookup<Prefab> Prefabs;
 
-            public void Execute(Entity entity, ref Orbitable snapshot)
+            public void Execute(Entity entity)
             {
-                // Lookups can still find disabled entities. Clear their last usable snapshot.
-                snapshot = default;
-                if (!DisabledBodies.HasComponent(entity) && Bodies.TryGetComponent(entity, out var body) &&
-                    Transforms.TryGetComponent(entity, out var transform))
+                Snapshots[entity] = Resolve(entity);
+            }
+
+            private Orbitable Resolve(Entity entity)
+            {
+                var snapshot = new Orbitable();
+                // A valid path must reach a stationary root before any body repeats.
+                for (var depth = 0; depth < BodyCount; depth++)
                 {
-                    snapshot.Mass = body.Mass;
-                    snapshot.Center = transform.Position;
+                    if (!IsUsable(entity, out var body))
+                    {
+                        return default;
+                    }
+                    if (depth == 0)
+                    {
+                        snapshot.Mass = body.Mass;
+                    }
+                    if (!Points.TryGetComponent(entity, out var point))
+                    {
+                        snapshot.Depth = depth;
+                        return Orbits.HasComponent(entity) ? default : snapshot;
+                    }
+                    if (!Orbits.HasComponent(entity))
+                    {
+                        return default;
+                    }
+                    entity = point.Body;
                 }
+                return default;
+            }
+
+            private bool IsUsable(Entity entity, out AstronomicalBody body)
+            {
+                return Bodies.TryGetComponent(entity, out body) && body.Mass > 0 && math.isfinite(body.Mass) &&
+                    Snapshots.HasComponent(entity) && Transforms.HasComponent(entity) &&
+                    !DisabledBodies.HasComponent(entity) && !Prefabs.HasComponent(entity);
             }
         }
     }

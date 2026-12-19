@@ -7,6 +7,7 @@ using Unity.Transforms;
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
     [UpdateInGroup(typeof(TransformSystemGroup), OrderFirst = true)]
+    [UpdateBefore(typeof(LocalToWorldSystem))]
     public partial struct OrbitingSystem : ISystem
     {
         public void OnCreate(ref SystemState state)
@@ -19,8 +20,16 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             var delta = SystemAPI.GetSingleton<GameDynamics>().DeltaTime;
             var bodies = SystemAPI.GetComponentLookup<Orbitable>(true);
+            // Advance once in parent-relative coordinates. Resolve the whole chain before
+            // publishing positions to the transform group, regardless of entity order.
             new TransferJob { DeltaTime = delta, Bodies = bodies }.ScheduleParallel();
             new OrbitingJob { DeltaTime = delta, Bodies = bodies }.ScheduleParallel();
+            new CenterJob
+            {
+                Points = SystemAPI.GetComponentLookup<OrbiterPoint>(true),
+                Transforms = SystemAPI.GetComponentLookup<LocalTransform>(true)
+            }.ScheduleParallel();
+            new PlacementJob { Bodies = bodies }.ScheduleParallel();
         }
 
         [BurstCompile]
@@ -37,7 +46,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                     return;
                 }
                 flight.Advance(ref orbit, body.Mass, DeltaTime);
-                transform.Position = orbit.CalculateCurrentEllipticalPosition(body.Center);
+                transform.Position = orbit.CalculateCurrentEllipticalPosition(default);
                 transform.Rotation = quaternion.RotateY((float)flight.Heading);
             }
         }
@@ -55,10 +64,47 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 {
                     return;
                 }
-                transform.Position = orbiter.UpdateAngle(body.Center, body.Mass, DeltaTime);
+                transform.Position = orbiter.UpdateAngle(default, body.Mass, DeltaTime);
                 if (orbiter.AlignToOrbit)
                 {
                     transform.Rotation = quaternion.RotateY((float)orbiter.CurrentAngle);
+                }
+            }
+        }
+
+        [BurstCompile]
+        private partial struct CenterJob : IJobEntity
+        {
+            [ReadOnly] public ComponentLookup<OrbiterPoint> Points;
+            [ReadOnly] public ComponentLookup<LocalTransform> Transforms;
+
+            public void Execute(Entity entity, ref Orbitable body)
+            {
+                if (!body.Available)
+                {
+                    return;
+                }
+                double3 center = Transforms[entity].Position;
+                for (var i = 0; i < body.Depth; i++)
+                {
+                    entity = Points[entity].Body;
+                    center += Transforms[entity].Position;
+                }
+                body.Center = (float3)center;
+            }
+        }
+
+        [BurstCompile]
+        [WithAll(typeof(Orbiter))]
+        private partial struct PlacementJob : IJobEntity
+        {
+            [ReadOnly] public ComponentLookup<Orbitable> Bodies;
+
+            public void Execute(in OrbiterPoint point, ref LocalTransform transform)
+            {
+                if (point.TryResolve(Bodies, out var body))
+                {
+                    transform.Position += body.Center;
                 }
             }
         }

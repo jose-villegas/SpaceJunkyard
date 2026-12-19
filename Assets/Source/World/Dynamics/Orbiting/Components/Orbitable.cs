@@ -8,7 +8,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
     {
         internal float Mass;
         internal float3 Center;
+        internal int Depth;
 
-        internal readonly bool Available => Mass > 0 && math.isfinite(Mass);
+        internal readonly bool Available => Mass > 0;
     }
 }
