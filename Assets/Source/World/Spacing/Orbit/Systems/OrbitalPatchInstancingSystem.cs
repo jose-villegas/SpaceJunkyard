@@ -98,6 +98,7 @@ namespace SpaceJunkyard.World.Spacing
                     new GarbagePatch(bodyEntity, spawnerConfiguration.ValueRO, patchConfigurationEntry,
                         patchSize, i));
                 entityCommandBuffer.AddBuffer<GarbageInstanceEntry>(newPatch);
+                entityCommandBuffer.AddComponent<GarbageSpawnControl>(newPatch);
                 
                 // save reference to the astronomical body
                 entityCommandBuffer.AppendToBuffer(bodyEntity, new OrbitalAreaBufferEntry(OrbitableAreaType.Gargabe, newPatch));

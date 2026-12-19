@@ -1,83 +1,70 @@
 using SpaceJunkyard.Assets.Spawning;
 using SpaceJunkyard.World.Spacing;
-using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Transforms;
+using Random = UnityEngine.Random;
 
 namespace SpaceJunkyard.World.Garbage.Spawning
 {
     [UpdateAfter(typeof(TransformSystemGroup))]
     public partial struct GarbageSpawnSystem : ISystem
     {
-        private NativeHashMap<Entity, GarbageSpawnControl> _garbageControl;
-
         public void OnCreate(ref SystemState state)
         {
-            var configuration = SystemAPI.QueryBuilder().WithAll<GameAssetReference>().Build();
-            var spawners = SystemAPI.QueryBuilder().WithAll<GarbagePatch>().Build();
-
-            state.RequireAnyForUpdate(configuration, spawners);
-
-            // initialize control map
-            _garbageControl =
-                new NativeHashMap<Entity, GarbageSpawnControl>(spawners.CalculateEntityCount(), Allocator.Persistent);
+            state.RequireForUpdate<GameAssetReference>();
+            state.RequireForUpdate<GarbagePatch>();
         }
 
-        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var assetReference = SystemAPI.GetSingleton<GameAssetReference>();
-            var entityCommandBuffer = new EntityCommandBuffer(Allocator.Temp);
-            var elapsedTime = SystemAPI.Time.ElapsedTime;
+            var prefab = SystemAPI.GetSingleton<GameAssetReference>().GarbagePrefab;
+            using var commands = new EntityCommandBuffer(Allocator.Temp);
+            var now = SystemAPI.Time.ElapsedTime;
 
-            foreach ((var aspect, var entity) in SystemAPI.Query<GarbageSpawnAspect>().WithEntityAccess())
+            foreach (var (patch, timer, instances, entity) in SystemAPI
+                         .Query<RefRO<GarbagePatch>, RefRW<GarbageSpawnControl>, DynamicBuffer<GarbageInstanceEntry>>()
+                         .WithEntityAccess())
             {
-                var garbagePatch = aspect.Patch;
-                
-                // check for spawning allowed
-                if (!garbagePatch.IsActive) continue;
-                
-                var spawnConfig = garbagePatch.SpawnConfiguration;
-
-                // if we haven't spawned for this patch, schedule for spawn
-                if (!_garbageControl.TryGetValue(entity, out var control))
-                {
-                    // choose random starting delay for frequency
-                    var delay = UnityEngine.Random.Range(spawnConfig.SpawnRate.x, spawnConfig.SpawnRate.y);
-                    // setup control data
-                    control = new GarbageSpawnControl() {NextInstanceIn = delay, CurrentTick = elapsedTime};
-                    _garbageControl.Add(entity, control);
-                }
-
-                // limit of garbage instances reached
-                if (control.CurrentGarbageCount >= spawnConfig.SpawnLimit)
+                if (!patch.ValueRO.IsActive)
                 {
                     continue;
                 }
 
-                // calculate if we are within the time frame to instance
-                var timeSpan = elapsedTime - control.CurrentTick;
-
-                if (timeSpan < control.NextInstanceIn) continue;
-
-                // choose a number of instances to spawn
-                var instanceCount = spawnConfig.SpawnCount;
-
-                if (instanceCount + control.CurrentGarbageCount > spawnConfig.SpawnLimit)
+                var config = patch.ValueRO.SpawnConfiguration;
+                var remaining = config.SpawnLimit - instances.Length;
+                if (remaining <= 0)
                 {
-                    instanceCount = spawnConfig.SpawnLimit - control.CurrentGarbageCount;
+                    continue;
                 }
 
-                // finally instance the garbage prefabs
-                aspect.SpawnGarbage(ref entityCommandBuffer, ref assetReference, instanceCount);
-                // update control values
-                control.CurrentTick = elapsedTime;
-                control.CurrentGarbageCount += instanceCount;
-                _garbageControl[entity] = control;
+                // Each patch keeps its own cadence for its lifetime.
+                ref var control = ref timer.ValueRW;
+                if (control.NextSpawnTime == 0)
+                {
+                    control.Interval = Random.Range(config.SpawnRate.x, config.SpawnRate.y);
+                    control.NextSpawnTime = now + control.Interval;
+                }
+
+                if (now < control.NextSpawnTime)
+                {
+                    continue;
+                }
+
+                control.NextSpawnTime = now + control.Interval;
+                var count = math.min(config.SpawnCount, remaining);
+                for (var i = 0; i < count; i++)
+                {
+                    var offset = Random.insideUnitCircle * (patch.ValueRO.PatchSize / 2f);
+                    var spawn = commands.Instantiate(prefab);
+                    commands.SetComponent(spawn, LocalTransform.FromPosition(new float3(offset.x, 0, offset.y)));
+                    commands.AddComponent(spawn, new Parent { Value = entity });
+                    commands.AppendToBuffer(entity, new GarbageInstanceEntry(spawn));
+                }
             }
 
-            entityCommandBuffer.Playback(state.EntityManager);
+            commands.Playback(state.EntityManager);
         }
     }
 }

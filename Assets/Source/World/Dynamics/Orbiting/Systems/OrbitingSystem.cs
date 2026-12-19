@@ -1,4 +1,3 @@
-using SpaceJunkyard.World.Astronomical;
 using Unity.Burst;
 using Unity.Entities;
 using Unity.Transforms;
@@ -10,13 +9,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
     {
         public void OnCreate(ref SystemState state)
         {
-            // state update
             state.RequireForUpdate<Orbiter>();
-
-            var orbiters = SystemAPI.QueryBuilder().WithAll<Orbiter>().Build();
-            var bodies = SystemAPI.QueryBuilder().WithAll<AstronomicalBody, Orbitable>().Build();
-
-            state.RequireAnyForUpdate(orbiters, bodies);
         }
 
         [BurstCompile]
@@ -35,9 +28,10 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             public float deltaTime;
 
-            public void Execute(OrbiterAspect aspect)
+            public void Execute(ref Orbiter orbiter, in OrbiterPoint point, ref LocalTransform transform)
             {
-                aspect.RotateAround(deltaTime);
+                var body = point.Body;
+                transform.Position = orbiter.UpdateAngle(body.GravityCenter, body.Mass, deltaTime);
             }
         }
     }

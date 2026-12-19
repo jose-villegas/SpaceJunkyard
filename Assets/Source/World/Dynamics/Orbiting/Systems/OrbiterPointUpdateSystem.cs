@@ -10,40 +10,32 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
     public partial struct OrbiterPointUpdateSystem : ISystem
     {
         private EntityQuery _orbitablesQuery;
-        private NativeArray<AstronomicalBody> _orbitableBodies;
         
         public void OnCreate(ref SystemState state)
         {
             // state update
             state.RequireForUpdate<Orbiter>();
-            var bodies = SystemAPI.QueryBuilder().WithAll<AstronomicalBody, Orbitable>().Build();
-            var orbiters = SystemAPI.QueryBuilder().WithAll<Orbiter, OrbiterPoint>().Build();
-            state.RequireAnyForUpdate(bodies, orbiters);
-            
             _orbitablesQuery = SystemAPI.QueryBuilder().WithAll<AstronomicalBody, Orbitable, LocalTransform>().Build();
+            state.RequireForUpdate(_orbitablesQuery);
         }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            if (_orbitableBodies.Length == 0 || _orbitableBodies.Length != _orbitablesQuery.CalculateEntityCount())
-            {
-                _orbitableBodies =
-                    CollectionHelper.CreateNativeArray<AstronomicalBody>(_orbitablesQuery.CalculateEntityCount(),
-                        Allocator.Persistent);
-            }
+            var bodies = CollectionHelper.CreateNativeArray<AstronomicalBody>(
+                _orbitablesQuery.CalculateEntityCount(), state.WorldUpdateAllocator);
 
             // schedule orbiter point update
             var gravityCenterUpdate = new GravityCenterUpdateJob()
             {
-                orbitableBodies = _orbitableBodies,
+                orbitableBodies = bodies,
             };
             gravityCenterUpdate.ScheduleParallel();
             
             // schedule orbiter point update
             var orbiterReferenceUpdate = new OrbiterPointReferenceUpdateJob()
             {
-                orbitableBodies = _orbitableBodies
+                orbitableBodies = bodies
             };
             orbiterReferenceUpdate.ScheduleParallel();
         }
@@ -66,7 +58,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         [BurstCompile]
         public partial struct OrbiterPointReferenceUpdateJob : IJobEntity
         {
-            public NativeArray<AstronomicalBody> orbitableBodies;
+            [ReadOnly] public NativeArray<AstronomicalBody> orbitableBodies;
 
             public void Execute(ref OrbiterPoint orbiterPoint)
             {
