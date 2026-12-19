@@ -8,5 +8,7 @@ namespace SpaceJunkyard.World.Spacing
         public Unity.Mathematics.Random Random;
         public double Interval;
         public double NextSpawnTime;
+        public double NextReleaseTime;
+        public double LastActiveTime;
     }
 }

@@ -120,6 +120,7 @@ namespace SpaceJunkyard.Presentation
             return phase switch
             {
                 CollectionPhase.Searching => "Scanning for debris",
+                CollectionPhase.WaitingForDebris => "Waiting for debris to arrive",
                 CollectionPhase.Collecting => "Orbit matched · Collecting",
                 _ => "In orbit"
             };
