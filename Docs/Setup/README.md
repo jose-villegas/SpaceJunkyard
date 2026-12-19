@@ -3,20 +3,28 @@
 ```mermaid
 flowchart LR
     Editor["Unity Hub"] --> Project["Open project"]
-    Project --> Game["SampleScene"]
-    Game --> Play["Play → Collect"]
+    Project --> Launcher["Launcher"]
+    Launcher --> Settings["Settings → Language"]
+    Launcher -->|Play| Game["SampleScene → Collect"]
     Project --> Study["ClayStudy"]
     Project --> Build["ClayWorkshop"]
     Project --> Render["ClayProjection"]
 ```
 
-Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in Hub. Allow network access for the first package import. Open [SampleScene](../../Assets/Scenes/SampleScene.unity) and press **Play**. It loads `WorldSubScene` automatically.
+Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in Hub. Allow network access for the first package import. Open [Launcher](../../Assets/Scenes/Launcher.unity) and enter Play Mode.
+
+**Settings → Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices. Select **Back → Play** to start salvaging.
+
+<img src="launcher.webp" width="49%" alt="Mochi in the launcher with Play and Settings">
+<img src="language.webp" width="49%" alt="Language choices shown in their native scripts">
+
+For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). It loads `WorldSubScene` automatically.
 
 ![Mochi selected in the landscape gameplay scene, with Collect at the lower left](../Salvage/orbit.webp)
 
 ## Build a player
 
-In **File → Build Profiles**, include `SampleScene` for gameplay or a single [clay preview](../Clay/) for construction.
+In **File → Build Profiles**, keep `Launcher` first and `SampleScene` second. For construction, build a single [clay preview](../Clay/).
 
 - **Android** · Install Android Build Support with SDK, NDK and OpenJDK. Build an ARM64 APK with Vulkan or OpenGL ES 3.1+.
 - **iOS** · Export an Xcode project. Sign and run the Metal player on a Mac.

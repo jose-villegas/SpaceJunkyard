@@ -1,0 +1,124 @@
+using System;
+using Shared.Localization;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Presentation
+{
+    [RequireComponent(typeof(UIDocument))]
+    internal sealed class Launcher : MonoBehaviour
+    {
+        [SerializeField] private Camera _camera;
+        [SerializeField] private Transform _ship;
+        [SerializeField] private Transform _sky;
+
+        private VisualElement _menu;
+        private VisualElement _home;
+        private VisualElement _sheet;
+        private ScrollView _choices;
+        private Button _play;
+        private Button _settings;
+        private Button _back;
+        private Button _automatic;
+        private IDisposable _language;
+
+        private void OnEnable()
+        {
+            _menu = GetComponent<UIDocument>().rootVisualElement.Q("menu");
+            _home = _menu.Q("home");
+            _sheet = _menu.Q("sheet");
+            _choices = _sheet.Q<ScrollView>("choices");
+            _play = _home.Q<Button>("play");
+            _settings = _home.Q<Button>("settings");
+            _back = _sheet.Q<Button>("back");
+            _play.clicked += Play;
+            _settings.clicked += OpenSettings;
+            _back.clicked += CloseSettings;
+            _menu.RegisterCallback<GeometryChangedEvent>(FrameShip);
+            _automatic = AddChoice(null);
+            _language = GameLanguage.Watch(Translate);
+            foreach (var language in GameLanguage.Selection.Languages)
+            {
+                var button = AddChoice(language);
+                button.text = language.Name;
+                GameLanguage.ApplyFont(button, language);
+            }
+            MarkSelection();
+            CloseSettings();
+        }
+
+        private void OnDisable()
+        {
+            _language.Dispose();
+            _menu.UnregisterCallback<GeometryChangedEvent>(FrameShip);
+            _choices.Clear();
+            _play.clicked -= Play;
+            _settings.clicked -= OpenSettings;
+            _back.clicked -= CloseSettings;
+        }
+
+        private void FrameShip(GeometryChangedEvent evt)
+        {
+            var aspect = _camera.aspect;
+            var height = 2.01f * _camera.orthographicSize;
+            _sky.localScale = new Vector3(height * aspect, height, 1);
+            _ship.localScale = Vector3.one * (0.88f * Mathf.Min(1f, aspect / 1.85f));
+            _ship.position = _camera.transform.right * (0.32f * _camera.orthographicSize * aspect);
+        }
+
+        private Button AddChoice(Language language)
+        {
+            var button = new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
+            _choices.Add(button);
+            return button;
+        }
+
+        private void Choose(Language language)
+        {
+            var selection = GameLanguage.Selection;
+            selection.Choose(language);
+            selection.Save();
+            // Auto and the explicit device language can have identical text.
+            MarkSelection();
+        }
+
+        private void MarkSelection()
+        {
+            foreach (var button in _choices.contentContainer.Children())
+            {
+                button.EnableInClassList("selected", button.userData == GameLanguage.Selection.Choice);
+            }
+        }
+
+        private void Translate(ILocalizer text)
+        {
+            GameLanguage.ApplyFont(_menu, text.Language);
+            _play.text = text.Get("menu.play");
+            _settings.text = text.Get("menu.settings");
+            _sheet.Q<Label>("language").text = text.Get("menu.language");
+            _automatic.text = text.Get("menu.auto");
+            _back.text = text.Get("menu.back");
+        }
+
+        private void OpenSettings()
+        {
+            _home.style.display = DisplayStyle.None;
+            _sheet.style.display = DisplayStyle.Flex;
+            var selected = _choices.Q<Button>(className: "selected");
+            selected.schedule.Execute(() => _choices.ScrollTo(selected));
+        }
+
+        private void CloseSettings()
+        {
+            _sheet.style.display = DisplayStyle.None;
+            _home.style.display = DisplayStyle.Flex;
+        }
+
+        private void Play()
+        {
+            _menu.SetEnabled(false);
+            SceneManager.LoadSceneAsync("SampleScene");
+        }
+    }
+}
