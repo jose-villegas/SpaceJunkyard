@@ -1,4 +1,5 @@
 using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -17,35 +18,44 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public void OnUpdate(ref SystemState state)
         {
             var delta = SystemAPI.GetSingleton<GameDynamics>().DeltaTime;
-            new TransferJob { DeltaTime = delta }.ScheduleParallel();
-            new OrbitingJob { DeltaTime = delta }.ScheduleParallel();
+            var bodies = SystemAPI.GetComponentLookup<Orbitable>(true);
+            new TransferJob { DeltaTime = delta, Bodies = bodies }.ScheduleParallel();
+            new OrbitingJob { DeltaTime = delta, Bodies = bodies }.ScheduleParallel();
         }
 
         [BurstCompile]
         private partial struct TransferJob : IJobEntity
         {
+            [ReadOnly] public ComponentLookup<Orbitable> Bodies;
             public double DeltaTime;
 
             public void Execute(ref OrbitTransfer flight, ref Orbiter orbit, in OrbiterPoint point,
                 ref LocalTransform transform)
             {
-                var body = point.Body;
+                if (!point.TryResolve(Bodies, out var body))
+                {
+                    return;
+                }
                 flight.Advance(ref orbit, body.Mass, DeltaTime);
-                transform.Position = orbit.CalculateCurrentEllipticalPosition(body.GravityCenter);
+                transform.Position = orbit.CalculateCurrentEllipticalPosition(body.Center);
                 transform.Rotation = quaternion.RotateY((float)flight.Heading);
             }
         }
 
         [BurstCompile]
         [WithNone(typeof(OrbitTransfer))]
-        public partial struct OrbitingJob : IJobEntity
+        private partial struct OrbitingJob : IJobEntity
         {
+            [ReadOnly] public ComponentLookup<Orbitable> Bodies;
             public double DeltaTime;
 
             public void Execute(ref Orbiter orbiter, in OrbiterPoint point, ref LocalTransform transform)
             {
-                var body = point.Body;
-                transform.Position = orbiter.UpdateAngle(body.GravityCenter, body.Mass, DeltaTime);
+                if (!point.TryResolve(Bodies, out var body))
+                {
+                    return;
+                }
+                transform.Position = orbiter.UpdateAngle(body.Center, body.Mass, DeltaTime);
                 if (orbiter.AlignToOrbit)
                 {
                     transform.Rotation = quaternion.RotateY((float)orbiter.CurrentAngle);

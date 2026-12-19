@@ -12,19 +12,12 @@ namespace SpaceJunkyard.World.Astronomical
         public string Name => _name;
         public float Mass => _mass;
 
-        public AstronomicalBody CreateComponent()
-        {
-            return new AstronomicalBody(Name, Mass, transform.position);
-        }
-        
         private class Baker : Baker<AstronomicalBodyAuthoring>
         {
             public override void Bake(AstronomicalBodyAuthoring authoring)
             {
-                authoring.gameObject.name = authoring.Name;
-                
-                Entity entity = GetEntity(TransformUsageFlags.Dynamic);
-                AddComponent(entity, authoring.CreateComponent());
+                var entity = GetEntity(TransformUsageFlags.Dynamic);
+                AddComponent(entity, new AstronomicalBody(authoring.Name, authoring.Mass));
             }
         }
     }

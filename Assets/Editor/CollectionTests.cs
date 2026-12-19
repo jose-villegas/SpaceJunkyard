@@ -27,9 +27,9 @@ namespace SpaceJunkyard.Tests
                 var first = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[24].Entity;
                 manager.GetBuffer<GarbageInstanceEntry>(first).Clear();
             }
-            var ship = CreateOrbiter(manager, new Orbiter(26, 0.88));
+            var ship = CreateOrbiter(manager, body, new Orbiter(26, 0.88));
             manager.AddComponent<OrbitTransfer>(ship);
-            manager.AddComponentData(ship, new Collector { Body = body, BurnSeconds = 8 });
+            manager.AddComponentData(ship, new Collector { BurnSeconds = 8 });
             manager.AddComponentData(ship, new CollectRequest { Pending = true });
             world.CreateSystem<CollectionSystem>().Update(world.Unmanaged);
             var order = manager.GetComponentData<Collector>(ship);
@@ -76,7 +76,7 @@ namespace SpaceJunkyard.Tests
             var manager = world.EntityManager;
             var body = CreateRing(world);
             var collect = world.CreateSystem<CollectionSystem>();
-            var ship = CreateOrbiter(manager, new Orbiter(44));
+            var ship = CreateOrbiter(manager, body, new Orbiter(44));
             manager.AddComponent<OrbitTransfer>(ship);
             manager.AddComponent<Collector>(ship);
             manager.AddComponent<CollectRequest>(ship);
@@ -89,7 +89,7 @@ namespace SpaceJunkyard.Tests
                 var angle = manager.GetComponentData<Orbiter>(anchor).CurrentAngle +
                     manager.GetComponentData<GarbagePatch>(anchor).PocketAngle;
                 manager.SetComponentData(ship, new Orbiter(44, angle));
-                manager.SetComponentData(ship, new Collector { Body = body, BurnSeconds = 8 });
+                manager.SetComponentData(ship, new Collector { BurnSeconds = 8 });
                 manager.SetComponentData(ship, new CollectRequest { Pending = true });
                 collect.Update(world.Unmanaged);
                 var order = manager.GetComponentData<Collector>(ship);
@@ -102,6 +102,70 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void Collect_WaitsForTheReferencedBodyToReturn()
+        {
+            using var world = new Unity.Entities.World("Paused request");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var ship = CreateOrbiter(manager, body, new Orbiter(26));
+            manager.AddComponent<OrbitTransfer>(ship);
+            manager.AddComponentData(ship, new Collector { BurnSeconds = 8 });
+            manager.AddComponentData(ship, new CollectRequest { Pending = true });
+            var collect = world.CreateSystem<CollectionSystem>();
+            manager.AddComponent<Disabled>(body);
+            StepOrbits(world, 1);
+            collect.Update(world.Unmanaged);
+            Assert.IsTrue(manager.GetComponentData<CollectRequest>(ship).Pending);
+            Assert.AreEqual(Entity.Null, manager.GetComponentData<Collector>(ship).Target);
+            manager.RemoveComponent<Disabled>(body);
+            StepOrbits(world, 1);
+            collect.Update(world.Unmanaged);
+            var target = manager.GetComponentData<Collector>(ship).Target;
+            Assert.AreEqual(body, manager.GetComponentData<OrbiterPoint>(target).Body);
+        }
+
+        [Test]
+        public void Orbiters_FollowTheirOwnPlanetWhenNamesMatch()
+        {
+            using var world = new Unity.Entities.World("Duplicate names");
+            var manager = world.EntityManager;
+            var first = CreateBody(manager, -100);
+            var second = CreateBody(manager, 100);
+            var moon = CreateOrbiter(manager, first, new Orbiter(26));
+            var ship = CreateOrbiter(manager, second, new Orbiter(26));
+            manager.AddComponent<OrbitTransfer>(ship);
+            StepOrbits(world, 1);
+            AssertCentered(manager, moon, first);
+            AssertCentered(manager, ship, second);
+        }
+
+        [Test]
+        public void Orbiters_PauseWhenTheirParentIsUnavailableAndResumeOnlyWithThatParent()
+        {
+            using var world = new Unity.Entities.World("Unavailable planet");
+            var manager = world.EntityManager;
+            var body = CreateBody(manager, 10);
+            var moon = CreateOrbiter(manager, body, new Orbiter(44));
+            var ship = CreateOrbiter(manager, body, new Orbiter(26));
+            var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 2), 59721);
+            manager.AddComponentData(ship, flight);
+            StepOrbits(world, 1);
+            var position = manager.GetComponentData<LocalTransform>(ship).Position;
+            manager.AddComponent<Disabled>(body);
+            StepOrbits(world, 3);
+            Assert.AreEqual(position, manager.GetComponentData<LocalTransform>(ship).Position);
+            Assert.AreEqual(1, manager.GetComponentData<Orbiter>(moon).Time);
+            manager.RemoveComponent<Disabled>(body);
+            StepOrbits(world, 2);
+            Assert.AreEqual(3, manager.GetComponentData<Orbiter>(moon).Time);
+            manager.DestroyEntity(body);
+            CreateBody(manager, 500);
+            StepOrbits(world, 4);
+            Assert.AreEqual(3, manager.GetComponentData<Orbiter>(moon).Time);
+            Assert.AreEqual(flight.Remaining - 3, manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6);
+        }
+
+        [Test]
         public void ConcurrentTransfers_AdvanceBothShipsAndTheStationOnOneClock()
         {
             using var world = new Unity.Entities.World("Shared orbital clock");
@@ -110,9 +174,10 @@ namespace SpaceJunkyard.Tests
             var motion = world.CreateSystem<OrbitingSystem>();
             var origin = new Orbiter(26);
             var destination = new Orbiter(44, 2);
-            var station = CreateOrbiter(manager, destination);
-            var first = CreateOrbiter(manager, origin);
-            var second = CreateOrbiter(manager, origin);
+            var body = CreateBody(manager, 0);
+            var station = CreateOrbiter(manager, body, destination);
+            var first = CreateOrbiter(manager, body, origin);
+            var second = CreateOrbiter(manager, body, origin);
             var flight = OrbitTransfer.Plan(origin, destination, 59721);
             manager.AddComponentData(first, flight);
             manager.AddComponentData(second, flight);
@@ -410,8 +475,7 @@ namespace SpaceJunkyard.Tests
             manager.SetComponentData(prefab, LocalTransform.Identity);
             var assets = manager.CreateSingleton(new GameAssetReference(prefab, prefab));
             manager.AddBuffer<StationPrefab>(assets).Add(new StationPrefab { Value = prefab });
-            var body = manager.CreateEntity();
-            manager.AddComponentData(body, new AstronomicalBody("Earth", 59721, Vector3.zero));
+            var body = CreateBody(manager, 0);
             manager.AddComponentData(body, new GarbagePatchesSpawnerConfiguration(1, Vector2.one, Vector2Int.one, 1));
             manager.AddBuffer<OrbitalAreaBufferEntry>(body);
             var ring = new PatchedOrbitAreaConfigurationEntry(body, OrbitableAreaType.Gargabe, 72, 44, 5, 9);
@@ -466,20 +530,56 @@ namespace SpaceJunkyard.Tests
             return patch;
         }
 
-        private static Entity CreateOrbiter(EntityManager manager, Orbiter orbit)
+        private static void StepOrbits(Unity.Entities.World world, float delta)
+        {
+            world.SetTime(new TimeData(world.Time.ElapsedTime + delta, delta));
+            world.GetOrCreateSystem<GameInitializer>().Update(world.Unmanaged);
+            world.GetOrCreateSystem<OrbiterPointUpdateSystem>().Update(world.Unmanaged);
+            world.GetOrCreateSystem<OrbitingSystem>().Update(world.Unmanaged);
+        }
+
+        private static void AssertCentered(EntityManager manager, Entity child, Entity parent)
+        {
+            var center = manager.GetComponentData<LocalTransform>(parent).Position;
+            var expected = manager.GetComponentData<Orbiter>(child).CalculateCurrentEllipticalPosition(center);
+            var actual = manager.GetComponentData<LocalTransform>(child).Position;
+            Assert.Less(math.distance(expected, actual), 0.0001f, $"Orbit of {child} around {parent}");
+        }
+
+        private static Entity CreateBody(EntityManager manager, float x)
+        {
+            var body = manager.CreateEntity();
+            SetUpBody(manager, body, x);
+            return body;
+        }
+
+        private static void SetUpBody(EntityManager manager, Entity body, float x)
+        {
+            var position = new float3(x, 0, 0);
+            manager.AddComponent<Orbitable>(body);
+            manager.AddComponentData(body, LocalTransform.FromPosition(position));
+            manager.AddComponentData(body, new AstronomicalBody("Earth", 59721));
+            manager.World.GetOrCreateSystem<OrbiterPointUpdateSystem>().Update(manager.World.Unmanaged);
+        }
+
+        private static Entity CreateOrbiter(EntityManager manager, Entity body, Orbiter orbit)
         {
             var entity = manager.CreateEntity();
             manager.AddComponentData(entity, LocalTransform.Identity);
             manager.AddComponentData(entity, orbit);
-            manager.AddComponentData(entity, new OrbiterPoint(new AstronomicalBody("Earth", 59721, Vector3.zero)));
+            manager.AddComponentData(entity, new OrbiterPoint(body));
             return entity;
         }
 
         private static Entity SetUpShip(EntityManager manager, Entity body, Entity patch)
         {
-            var ship = CreateOrbiter(manager, new Orbiter(20, manager.GetComponentData<GarbagePatch>(patch).PocketAngle));
+            if (!manager.HasComponent<Orbitable>(body))
+            {
+                SetUpBody(manager, body, 0);
+            }
+            var ship = CreateOrbiter(manager, body, new Orbiter(20, manager.GetComponentData<GarbagePatch>(patch).PocketAngle));
             manager.AddComponent<OrbitTransfer>(ship);
-            manager.AddComponentData(ship, new Collector { Body = body, Price = 10, SecondsPerPiece = 1 });
+            manager.AddComponentData(ship, new Collector { Price = 10, SecondsPerPiece = 1 });
             manager.AddComponentData(ship, new CollectRequest { Pending = true });
             return ship;
         }

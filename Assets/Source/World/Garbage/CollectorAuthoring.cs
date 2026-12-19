@@ -16,12 +16,10 @@ namespace SpaceJunkyard.World.Garbage
             public override void Bake(CollectorAuthoring authoring)
             {
                 var ship = GetEntity(TransformUsageFlags.Dynamic);
-                var orbit = GetComponent<OrbiterAuthoring>();
                 AddComponent<OrbitTransfer>(ship);
                 AddComponent<CollectRequest>(ship);
                 AddComponent(ship, new Collector
                 {
-                    Body = GetEntity(orbit.Body, TransformUsageFlags.Dynamic),
                     Price = authoring._price,
                     SecondsPerPiece = authoring._secondsPerPiece,
                     BurnSeconds = authoring._burnSeconds

@@ -1,11 +1,14 @@
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
-    /// <summary>
-    /// An entity that is able to be orbited
-    /// </summary>
+    // Shared by all orbiters of this body. Zero mass suspends motion and collection.
     public struct Orbitable : IComponentData
     {
+        internal float Mass;
+        internal float3 Center;
+
+        internal readonly bool Available => Mass > 0 && math.isfinite(Mass);
     }
 }

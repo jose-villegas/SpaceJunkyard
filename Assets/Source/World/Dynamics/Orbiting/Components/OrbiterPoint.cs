@@ -1,26 +1,19 @@
-using SpaceJunkyard.World.Astronomical;
 using Unity.Entities;
-using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
-    /// <summary>
-    /// A reference to an orbitable <see cref="AstronomicalBody"/>
-    /// </summary>
-    public partial struct OrbiterPoint : IComponentData
+    public readonly struct OrbiterPoint : IComponentData
     {
-        private AstronomicalBody _body;
+        public readonly Entity Body;
 
-        public OrbiterPoint(AstronomicalBody body)
+        public OrbiterPoint(Entity body)
         {
-            _body = body;
+            Body = body;
         }
 
-        public AstronomicalBody Body { get => _body; }
-
-        public void ModifyCenter(float3 position)
+        internal bool TryResolve(ComponentLookup<Orbitable> bodies, out Orbitable body)
         {
-            _body.GravityCenter = position;
+            return bodies.TryGetComponent(Body, out body) && body.Available;
         }
     }
 }

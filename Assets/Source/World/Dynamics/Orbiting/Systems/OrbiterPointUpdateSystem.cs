@@ -6,71 +6,38 @@ using Unity.Transforms;
 
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
+    [RequireMatchingQueriesForUpdate]
     [UpdateBefore(typeof(TransformSystemGroup))]
     public partial struct OrbiterPointUpdateSystem : ISystem
     {
-        private EntityQuery _orbitablesQuery;
-        
-        public void OnCreate(ref SystemState state)
-        {
-            // state update
-            state.RequireForUpdate<Orbiter>();
-            _orbitablesQuery = SystemAPI.QueryBuilder().WithAll<AstronomicalBody, Orbitable, LocalTransform>().Build();
-            state.RequireForUpdate(_orbitablesQuery);
-        }
-
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var bodies = CollectionHelper.CreateNativeArray<AstronomicalBody>(
-                _orbitablesQuery.CalculateEntityCount(), state.WorldUpdateAllocator);
-
-            // schedule orbiter point update
-            var gravityCenterUpdate = new GravityCenterUpdateJob()
+            new SnapshotJob
             {
-                orbitableBodies = bodies,
-            };
-            gravityCenterUpdate.ScheduleParallel();
-            
-            // schedule orbiter point update
-            var orbiterReferenceUpdate = new OrbiterPointReferenceUpdateJob()
-            {
-                orbitableBodies = bodies
-            };
-            orbiterReferenceUpdate.ScheduleParallel();
-        }
-        
-        [BurstCompile]
-        public partial struct GravityCenterUpdateJob : IJobEntity
-        {
-            public NativeArray<AstronomicalBody> orbitableBodies;
-
-            public void Execute([EntityIndexInQuery] int index, ref AstronomicalBody astronomicalBody,
-                in LocalTransform localTransform, in Orbitable _)
-            {
-                // update center position
-                astronomicalBody.GravityCenter = localTransform.Position;
-                // save copy for value updates
-                orbitableBodies[index] = astronomicalBody;
-            }
+                Bodies = SystemAPI.GetComponentLookup<AstronomicalBody>(true),
+                Transforms = SystemAPI.GetComponentLookup<LocalTransform>(true),
+                DisabledBodies = SystemAPI.GetComponentLookup<Disabled>(true)
+            }.ScheduleParallel();
         }
 
         [BurstCompile]
-        public partial struct OrbiterPointReferenceUpdateJob : IJobEntity
+        [WithOptions(EntityQueryOptions.IncludeDisabledEntities)]
+        private partial struct SnapshotJob : IJobEntity
         {
-            [ReadOnly] public NativeArray<AstronomicalBody> orbitableBodies;
+            [ReadOnly] public ComponentLookup<AstronomicalBody> Bodies;
+            [ReadOnly] public ComponentLookup<LocalTransform> Transforms;
+            [ReadOnly] public ComponentLookup<Disabled> DisabledBodies;
 
-            public void Execute(ref OrbiterPoint orbiterPoint)
+            public void Execute(Entity entity, ref Orbitable snapshot)
             {
-                var bodyName = orbiterPoint.Body.Name;
-
-                // check if position from within orbitable positions
-                foreach (var orbitable in orbitableBodies)
+                // Lookups can still find disabled entities. Clear their last usable snapshot.
+                snapshot = default;
+                if (!DisabledBodies.HasComponent(entity) && Bodies.TryGetComponent(entity, out var body) &&
+                    Transforms.TryGetComponent(entity, out var transform))
                 {
-                    if (orbitable.Name == bodyName)
-                    {
-                        orbiterPoint.ModifyCenter(orbitable.GravityCenter);
-                    }
+                    snapshot.Mass = body.Mass;
+                    snapshot.Center = transform.Position;
                 }
             }
         }
