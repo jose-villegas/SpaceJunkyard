@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using Shared.Baiyuandian;
 using Shared.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -24,6 +25,7 @@ namespace SpaceJunkyard.Tests
                 yield return SceneManager.LoadSceneAsync(0);
                 yield return null;
                 var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+                yield return CheckIntro(menu);
                 Assert.AreEqual("プレイ", menu.Q<Button>("play").text);
                 Submit(menu, "settings");
                 yield return null;
@@ -45,6 +47,12 @@ namespace SpaceJunkyard.Tests
                 var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
                 Assert.AreEqual("Recolectar", commands.Q<Button>("collect").text);
                 Assert.AreEqual("es-419", LocalizerHost.Current.Language.Code);
+                yield return SceneManager.LoadSceneAsync(0);
+                yield return null;
+                Assert.IsNull(GameObject.Find("Baiyuandian"));
+                var home = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+                Assert.IsTrue(home.Q<Button>("play").enabledInHierarchy);
+                Assert.AreEqual("Jugar", home.Q<Button>("play").text);
             }
             finally
             {
@@ -59,6 +67,21 @@ namespace SpaceJunkyard.Tests
                 PlayerPrefs.Save();
             }
             yield return new ExitPlayMode();
+        }
+
+        private static IEnumerator CheckIntro(VisualElement menu)
+        {
+            var play = menu.Q<Button>("play");
+            if (!string.IsNullOrEmpty(BaiyuandianIntro.EditorPreview?.Invoke()))
+            {
+                Assert.IsTrue(BaiyuandianIntro.Played);
+                Assert.IsFalse(play.enabledInHierarchy);
+                var intro = GameObject.Find("Baiyuandian").GetComponent<BaiyuandianIntro>();
+                Assert.IsNotNull(intro.Sound);
+                yield return new WaitUntil(() => intro == null, System.TimeSpan.FromSeconds(25),
+                    () => Assert.Fail("Studio video blocked the launcher"));
+            }
+            Assert.IsTrue(play.enabledInHierarchy);
         }
 
         private static void Submit(VisualElement menu, string name)
