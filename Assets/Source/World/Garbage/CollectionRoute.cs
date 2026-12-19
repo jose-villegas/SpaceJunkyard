@@ -11,13 +11,14 @@ namespace SpaceJunkyard.World.Garbage
         {
             public Entity Anchor;
             public Orbiter Orbit;
+            public bool EnablesPickup;
         }
 
         private readonly Orbiter _ship;
         private readonly double _mass;
         private readonly double _burnSeconds;
         private readonly ShipFuel _fuel;
-        private readonly NativeList<Dock> _docks;
+        private NativeList<Dock> _docks;
         private double _earliest;
         private Entity _target;
         private OrbitTransfer _flight;
@@ -39,8 +40,17 @@ namespace SpaceJunkyard.World.Garbage
             _stocked = true;
             var candidate = OrbitTransfer.Plan(_ship, pocket, _mass, _burnSeconds);
             var ready = math.max(candidate.Remaining, readyIn);
-            if (ready >= _earliest || !Safe(candidate, pocket))
+            if (ready >= _earliest)
             {
+                return;
+            }
+            var reserve = candidate.Remaining > 0 ? Reserve(pocket) : 0;
+            if (!_fuel.CanSpend(candidate.TotalDeltaV + reserve))
+            {
+                if (_target == Entity.Null && _fuel.Remaining >= _fuel.Capacity)
+                {
+                    CheckReposition(pocket, reserve);
+                }
                 return;
             }
             _earliest = ready;
@@ -63,33 +73,46 @@ namespace SpaceJunkyard.World.Garbage
             flight = _flight;
         }
 
-        private readonly bool Safe(in OrbitTransfer candidate, Orbiter pocket)
+        private readonly double Reserve(Orbiter pocket)
         {
-            if (candidate.Remaining == 0)
-            {
-                return true;
-            }
             // Same-ring phase gaps are constant. Between rings the window changes, but the cost does not.
+            var minimum = double.MaxValue;
             foreach (var dock in _docks)
             {
                 var reserve = OrbitTransfer.Plan(pocket, dock.Orbit, _mass, _burnSeconds);
-                if (_fuel.CanSpend(candidate.TotalDeltaV + reserve.TotalDeltaV))
+                minimum = math.min(minimum, reserve.TotalDeltaV);
+            }
+            return minimum;
+        }
+
+        private void CheckReposition(Orbiter pocket, double reserve)
+        {
+            // A full tank can still benefit from changing rings. Only divert if a pickup becomes possible.
+            for (var i = 0; i < _docks.Length; i++)
+            {
+                var dock = _docks[i];
+                if (dock.EnablesPickup)
                 {
-                    return true;
+                    continue;
+                }
+                var pickup = OrbitTransfer.Plan(dock.Orbit, pocket, _mass, _burnSeconds);
+                if (_fuel.CanSpend(pickup.TotalDeltaV + reserve))
+                {
+                    dock.EnablesPickup = true;
+                    _docks[i] = dock;
                 }
             }
-            return false;
         }
 
         private void FindRefill()
         {
-            if (_fuel.Remaining >= _fuel.Capacity)
-            {
-                return;
-            }
             foreach (var dock in _docks)
             {
                 var candidate = OrbitTransfer.Plan(_ship, dock.Orbit, _mass, _burnSeconds);
+                if (_fuel.Remaining >= _fuel.Capacity && (!dock.EnablesPickup || candidate.Remaining == 0))
+                {
+                    continue;
+                }
                 if (candidate.Remaining < _earliest && _fuel.CanSpend(candidate.TotalDeltaV))
                 {
                     _earliest = candidate.Remaining;

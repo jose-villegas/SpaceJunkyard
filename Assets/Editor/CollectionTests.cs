@@ -91,8 +91,9 @@ namespace SpaceJunkyard.Tests
             Assert.Less(remaining, 0.01);
         }
 
-        [Test]
-        public void Fuel_ReservesReturnBurnsAndResumesAfterDockingAtAnEmptyDepot()
+        [TestCase(0.15, false)]
+        [TestCase(0.038, true)]
+        public void Fuel_ReservesReturnBurnsAndResumesAfterDockingAtAnEmptyDepot(double capacity, bool full)
         {
             using var world = new Unity.Entities.World("Reserve and refill");
             var manager = world.EntityManager;
@@ -103,7 +104,8 @@ namespace SpaceJunkyard.Tests
             var ship = RequestShip(manager, body, origin);
             var other = RequestShip(manager, body, origin);
             var budget = OrbitTransfer.Plan(origin, new Orbiter(44), 59721).TotalDeltaV;
-            manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = budget });
+            var initial = full ? capacity : budget;
+            manager.SetComponentData(ship, new ShipFuel(capacity) { Remaining = initial });
             for (var slot = 8; slot < 72; slot += 24)
             {
                 var anchor = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[slot].Entity;
@@ -118,13 +120,13 @@ namespace SpaceJunkyard.Tests
             StepOrbits(world, (float)manager.GetComponentData<OrbitTransfer>(ship).Remaining + 1);
             var dock = depot.Berth(manager.GetComponentData<Orbiter>(trip.Target));
             Assert.AreEqual(1, math.cos(dock.CurrentAngle - manager.GetComponentData<Orbiter>(ship).CurrentAngle), 1e-10);
-            Assert.AreEqual(0, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
+            Assert.AreEqual(initial - budget, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
             Assert.AreEqual(0.15 - budget, manager.GetComponentData<ShipFuel>(other).Remaining, 1e-10);
             TickOrder(world, 60);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
-            Assert.AreEqual(0.075, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
+            Assert.AreEqual(initial - budget + capacity / 2, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
             TickOrder(world, 61);
-            Assert.AreEqual(0.15, manager.GetComponentData<ShipFuel>(ship).Remaining);
+            Assert.AreEqual(capacity, manager.GetComponentData<ShipFuel>(ship).Remaining);
             Assert.AreEqual(0, manager.GetComponentData<Collector>(ship).Cash);
             TickOrder(world, 1);
             var transfer = manager.GetComponentData<OrbitTransfer>(ship);
@@ -134,6 +136,22 @@ namespace SpaceJunkyard.Tests
             TickOrder(world, 1);
             playback.Update();
             Assert.AreEqual(10, manager.GetComponentData<Collector>(ship).Cash);
+        }
+
+        [Test]
+        public void Fuel_FullTankAtDepotWaitsWhenNoRoundTripFits()
+        {
+            using var world = new Unity.Entities.World("No affordable pickup");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var anchor = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[8].Entity;
+            var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
+            var dock = manager.GetComponentData<FuelDepot>(station).Berth(manager.GetComponentData<Orbiter>(anchor));
+            var ship = RequestShip(manager, body, dock);
+            manager.SetComponentData(ship, new ShipFuel(0.001));
+            TickOrder(world, 1);
+            Assert.AreEqual(CollectionPhase.NoFuelRoute, manager.GetComponentData<Collector>(ship).Phase);
+            Assert.AreEqual(Entity.Null, manager.GetComponentData<Collector>(ship).Target);
         }
 
         [Test]
