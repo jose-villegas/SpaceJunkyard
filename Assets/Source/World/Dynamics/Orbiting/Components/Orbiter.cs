@@ -52,6 +52,20 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return math.sqrt(math.pow(radiusAU, 3) / mass);
         }
 
+        public readonly double CircularSpeed(double mass)
+        {
+            return 2 * math.PI_DBL * _radius / Period(mass);
+        }
+
+        internal readonly Orbiter Offset(double angle)
+        {
+            return new Orbiter(_radius, _initialAngle + angle)
+            {
+                _currentTime = _currentTime,
+                CurrentAngle = _currentAngle + angle
+            };
+        }
+
         public readonly double TimeForAngle(double mass, double angle = 0)
         {
             var period = Period(mass);

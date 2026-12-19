@@ -4,7 +4,7 @@
 flowchart LR
     Scenes["Four Unity scenes"] --> Player["Isolated Windows player"]
     Player --> Frames["Capture at 1600 × 900"]
-    Frames --> WebP["11 WebP images"]
+    Frames --> WebP["13 WebP images"]
     WebP --> Pages["Showcase and guides"]
 ```
 
@@ -27,6 +27,6 @@ Use the **PC** profile at **30 simulated frames/s**. Each filename below is rela
 - [ClayStudy](../Clay/) · `mochi` is the opening view, center-cropped to 1600 × 775. Press **Space** for `modules`. Reset and zoom in six steps for `detail`. Resize both to 960 × 540.
 - [ClayWorkshop](../Clay/) · Hide controls with **H**, then press **T**. Capture the lower booster attached, detached and rejoined farther forward. Place three 540 px square center crops side by side for `assembly`.
 - [ClayProjection](../Rendering/) · Zoom out seven steps. Add a tank at **(−2.6, 0, −1.7)**. For `comparison`, pair the central 260 × 200 pixels during the edit and after baking, enlarged 2×. Export `_PaintAtlas` and `_ShapeAtlas` from **Projected ship** at 512 × 512 as `paint` and `shape`.
-- [SampleScene](../Salvage/) · Capture `orbit` once the camera settles. Tap **Collect**. Capture `transfer` 45% of the way from starting radius to arrival radius, `approach` with 140 orbital seconds remaining and `pickup` at the first payment. Resize to 1440 × 810.
+- [SampleScene](../Salvage/) · Capture `orbit` once the camera settles. Tap **Collect**. Use **1×** for both burns: capture `departure` at apogee 36 and `circularization` at perigee 35. During the coast, use **120×** for `transfer` at 45% of the radial climb and `approach` with 140 simulation seconds remaining. Capture `pickup` at the first payment. Resize to 1440 × 810.
 
 [Setup](README.md) · [Showcase](../../README.md)

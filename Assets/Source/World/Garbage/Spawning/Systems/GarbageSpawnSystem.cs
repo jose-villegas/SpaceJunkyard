@@ -24,7 +24,7 @@ namespace SpaceJunkyard.World.Garbage.Spawning
             var prefab = SystemAPI.GetSingleton<GameAssetReference>().GarbagePrefab;
             var scale = SystemAPI.GetComponent<LocalTransform>(prefab).Scale;
             using var commands = new EntityCommandBuffer(Allocator.Temp);
-            var now = SystemAPI.Time.ElapsedTime;
+            var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
 
             foreach (var (patch, timer, instances, entity) in SystemAPI
                          .Query<RefRO<GarbagePatch>, RefRW<GarbageSpawnControl>, DynamicBuffer<GarbageInstanceEntry>>()
@@ -37,18 +37,20 @@ namespace SpaceJunkyard.World.Garbage.Spawning
 
                 var config = patch.ValueRO.SpawnConfiguration;
                 var remaining = config.SpawnLimit - instances.Length;
+                ref var control = ref timer.ValueRW;
                 if (remaining <= 0)
                 {
+                    // A full pocket cannot bank missed spawns.
+                    control.NextSpawnTime = math.max(control.NextSpawnTime, now);
                     continue;
                 }
 
-                ref var control = ref timer.ValueRW;
                 if (now < control.NextSpawnTime)
                 {
                     continue;
                 }
 
-                var count = math.min(NextBatch(ref control, config, now), remaining);
+                var count = DuePieces(ref control, config, now, remaining);
                 var center = patch.ValueRO.PocketCenter;
                 for (var i = 0; i < count; i++)
                 {
@@ -69,17 +71,23 @@ namespace SpaceJunkyard.World.Garbage.Spawning
             }
         }
 
-        private static int NextBatch(ref GarbageSpawnControl control, GarbagePatchesSpawnerConfiguration config,
-            double now)
+        private static int DuePieces(ref GarbageSpawnControl control, GarbagePatchesSpawnerConfiguration config,
+            double now, int remaining)
         {
-            var initial = control.NextSpawnTime == 0;
-            if (initial)
+            if (control.NextSpawnTime == 0)
             {
                 control.Interval = math.max(0.01f, control.Random.NextFloat(config.SpawnRate.x, config.SpawnRate.y));
+                control.NextSpawnTime = now + control.Interval;
+                return math.min(config.InitialCount, remaining);
             }
-            control.NextSpawnTime = now + control.Interval;
             var range = config.SpawnCountValues;
-            return initial ? config.InitialCount : control.Random.NextInt(range.x, math.max(range.x, range.y));
+            var count = 0;
+            while (count < remaining && control.NextSpawnTime <= now)
+            {
+                control.NextSpawnTime += control.Interval;
+                count += control.Random.NextInt(range.x, math.max(range.x, range.y));
+            }
+            return math.min(count, remaining);
         }
     }
 }

@@ -55,13 +55,12 @@ namespace SpaceJunkyard.World.Garbage
                 {
                     continue;
                 }
-                var candidate = OrbitTransfer.Plan(ship, Pocket(ref state, area.Entity), mass);
+                var candidate = OrbitTransfer.Plan(ship, Pocket(ref state, area.Entity), mass, order.BurnSeconds);
                 if (candidate.Remaining < earliest)
                 {
                     earliest = candidate.Remaining;
                     order.Target = area.Entity;
                     flight = candidate;
-                    flight.TimeScale = order.TransferSpeed;
                 }
             }
         }
@@ -78,7 +77,7 @@ namespace SpaceJunkyard.World.Garbage
         {
             var orbit = SystemAPI.GetComponent<Orbiter>(anchor);
             var patch = SystemAPI.GetComponent<GarbagePatch>(anchor);
-            return new Orbiter(orbit.Radius, orbit.CurrentAngle + patch.PocketAngle);
+            return orbit.Offset(patch.PocketAngle);
         }
 
         private void FollowOrder(ref SystemState state, ref Collector order, OrbitTransfer flight, Orbiter ship)
@@ -96,7 +95,7 @@ namespace SpaceJunkyard.World.Garbage
             }
 
             var pieces = SystemAPI.GetBuffer<GarbageInstanceEntry>(order.Target);
-            var now = SystemAPI.Time.ElapsedTime;
+            var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             if (order.Phase != CollectionPhase.Collecting)
             {
                 order.Phase = CollectionPhase.Collecting;

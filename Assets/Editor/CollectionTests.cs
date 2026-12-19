@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Tests
         {
             using var world = new Unity.Entities.World("Shared orbital clock");
             var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
             var motion = world.CreateSystem<OrbitingSystem>();
             var origin = new Orbiter(26);
             var destination = new Orbiter(44, 2);
@@ -26,25 +27,46 @@ namespace SpaceJunkyard.Tests
             var first = CreateOrbiter(manager, origin);
             var second = CreateOrbiter(manager, origin);
             var flight = OrbitTransfer.Plan(origin, destination, 59721);
-            flight.TimeScale = 12;
             manager.AddComponentData(first, flight);
-            flight.TimeScale = 120;
             manager.AddComponentData(second, flight);
             world.SetTime(new TimeData(0.25, 0.25f));
-            var previous = GameDynamics.TimeMultiplier.Data;
-            try
-            {
-                GameDynamics.TimeMultiplier.Data = 1;
-                motion.Update(world.Unmanaged);
-                var expected = flight.Remaining - 30;
-                Assert.AreEqual(expected, manager.GetComponentData<OrbitTransfer>(first).Remaining, 0.0001);
-                Assert.AreEqual(expected, manager.GetComponentData<OrbitTransfer>(second).Remaining, 0.0001);
-                Assert.AreEqual(30, manager.GetComponentData<Orbiter>(station).Time, 0.0001);
-            }
-            finally
-            {
-                GameDynamics.TimeMultiplier.Data = previous;
-            }
+            clock.Update(world.Unmanaged);
+            motion.Update(world.Unmanaged);
+            Assert.AreEqual(0.25, manager.GetComponentData<Orbiter>(station).Time, 0.0001);
+            Assert.AreEqual(flight.Remaining - 0.25, manager.GetComponentData<OrbitTransfer>(first).Remaining, 0.0001);
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 120;
+            clock.Update(world.Unmanaged);
+            motion.Update(world.Unmanaged);
+            Assert.AreEqual(30.25, query.GetSingleton<GameDynamics>().ElapsedTime, 0.0001);
+            Assert.AreEqual(30.25, manager.GetComponentData<Orbiter>(station).Time, 0.0001);
+            Assert.AreEqual(flight.Remaining - 30.25, manager.GetComponentData<OrbitTransfer>(second).Remaining, 0.0001);
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 1;
+            clock.Update(world.Unmanaged);
+            motion.Update(world.Unmanaged);
+            Assert.AreEqual(30.5, manager.GetComponentData<Orbiter>(station).Time, 0.0001);
+        }
+
+        [Test]
+        public void FastForward_CatchesUpProductionWithoutExceedingCapacity()
+        {
+            using var world = new Unity.Entities.World("Fast production");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var spawn = world.CreateSystem<GarbageSpawnSystem>();
+            var config = new GarbagePatchesSpawnerConfiguration(5, Vector2.one, Vector2Int.one, 0);
+            var patch = SetUpStation(manager, manager.CreateEntity(), config);
+            world.SetTime(new TimeData(0.1, 0.1f));
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 30;
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            Assert.AreEqual(3, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
+            clock.Update(world.Unmanaged);
+            spawn.Update(world.Unmanaged);
+            Assert.AreEqual(5, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
         }
 
         [Test]
@@ -52,13 +74,16 @@ namespace SpaceJunkyard.Tests
         {
             using var world = new Unity.Entities.World("Salvage");
             var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
             var playback = world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
             var spawn = world.CreateSystem<GarbageSpawnSystem>();
             var collect = world.CreateSystem<CollectionSystem>();
             var body = manager.CreateEntity();
-            var patch = SetUpStation(manager, body);
+            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one, new Vector2Int(4, 4), 5);
+            var patch = SetUpStation(manager, body, config);
             var ship = SetUpShip(manager, body, patch);
             world.SetTime(new TimeData(1, 0.1f));
+            clock.Update(world.Unmanaged);
             collect.Update(world.Unmanaged);
             Assert.AreEqual(CollectionPhase.Searching, manager.GetComponentData<Collector>(ship).Phase);
             spawn.Update(world.Unmanaged);
@@ -71,7 +96,9 @@ namespace SpaceJunkyard.Tests
             manager.SetComponentData(ship, new CollectRequest { Pending = true });
             collect.Update(world.Unmanaged);
             Assert.AreEqual(10, manager.GetComponentData<Collector>(ship).Cash);
-            world.SetTime(new TimeData(2, 1));
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 10;
+            clock.Update(world.Unmanaged);
             collect.Update(world.Unmanaged);
             playback.Update();
             Assert.AreEqual(0, manager.GetBuffer<GarbageInstanceEntry>(patch).Length);
@@ -83,14 +110,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(20, result.Cash);
         }
 
-        private static Entity SetUpStation(EntityManager manager, Entity body)
+        private static Entity SetUpStation(EntityManager manager, Entity body, GarbagePatchesSpawnerConfiguration config)
         {
             var prefab = manager.CreateEntity(typeof(Prefab), typeof(LocalTransform));
             manager.SetComponentData(prefab, LocalTransform.FromScale(0.5f));
             manager.AddComponentData(manager.CreateEntity(), new GameAssetReference(prefab, Entity.Null));
             var patch = manager.CreateEntity();
             var ring = new PatchedOrbitAreaConfigurationEntry(Entity.Null, OrbitableAreaType.Gargabe, 42, 20, 5);
-            var config = new GarbagePatchesSpawnerConfiguration(2, Vector2.one, new Vector2Int(4, 4), 5);
             manager.AddComponentData(patch, new GarbagePatch(body, config, ring, 3, 0) { IsActive = true });
             manager.AddComponentData(patch, new Orbiter(20));
             manager.AddComponentData(patch, new GarbageSpawnControl

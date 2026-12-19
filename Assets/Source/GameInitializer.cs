@@ -1,13 +1,20 @@
-﻿using UnityEngine;
+﻿using Unity.Burst;
+using Unity.Entities;
 
 namespace SpaceJunkyard
 {
-    public static class GameInitializer
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
+    public partial struct GameInitializer : ISystem
     {
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
-        private static void InitialSetup()
+        public void OnCreate(ref SystemState state)
         {
-            GameDynamics.TimeMultiplier.Data = 1;
+            state.EntityManager.CreateSingleton(new GameDynamics { RequestedSpeed = 1 });
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Tick(SystemAPI.Time.DeltaTime);
         }
     }
 }

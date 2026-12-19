@@ -1,0 +1,97 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using Unity.Burst;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
+using UnityEngine;
+
+namespace SpaceJunkyard.Presentation
+{
+    public sealed class EngineExhaustAuthoring : MonoBehaviour
+    {
+        [SerializeField] private Transform _plumes;
+        [SerializeField] private float _nozzleX = 2.2f;
+        [SerializeField, Min(0.1f)] private float _seconds = 1.6f;
+
+        private sealed class Baker : Baker<EngineExhaustAuthoring>
+        {
+            public override void Bake(EngineExhaustAuthoring authoring)
+            {
+                if (authoring._plumes == null)
+                {
+                    return;
+                }
+                AddComponent(GetEntity(TransformUsageFlags.Dynamic), new EngineExhaust
+                {
+                    Plumes = GetEntity(authoring._plumes, TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale),
+                    NozzleX = authoring._nozzleX,
+                    Duration = authoring._seconds
+                });
+            }
+        }
+    }
+
+    internal struct EngineExhaust : IComponentData
+    {
+        public Entity Plumes;
+        public float NozzleX;
+        public float Duration;
+        public float Remaining;
+        public bool Retrograde;
+    }
+
+    [UpdateInGroup(typeof(TransformSystemGroup))]
+    [UpdateAfter(typeof(OrbitingSystem))]
+    [UpdateBefore(typeof(LocalToWorldSystem))]
+    internal partial struct EngineExhaustSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<EngineExhaust>();
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            // Each ship writes its child transform through a lookup, so schedule a single writer.
+            new ExhaustJob
+            {
+                Seconds = SystemAPI.Time.DeltaTime,
+                Matrices = SystemAPI.GetComponentLookup<PostTransformMatrix>()
+            }.Schedule();
+        }
+
+        [BurstCompile]
+        private partial struct ExhaustJob : IJobEntity
+        {
+            public float Seconds;
+            public ComponentLookup<PostTransformMatrix> Matrices;
+
+            public void Execute(ref EngineExhaust engine, ref LocalTransform ship, in OrbitTransfer flight)
+            {
+                engine.Remaining = math.max(0, engine.Remaining - Seconds);
+                if (flight.BurnDeltaV != 0)
+                {
+                    engine.Remaining = engine.Duration;
+                    engine.Retrograde = flight.BurnDeltaV < 0;
+                }
+                var firing = flight.Burning || engine.Remaining > 0;
+                if (firing && engine.Retrograde)
+                {
+                    ship.Rotation = quaternion.RotateY((float)flight.Heading + math.PI);
+                }
+                if (!Matrices.HasComponent(engine.Plumes))
+                {
+                    return;
+                }
+
+                // Stretch the authored clay flames about the nozzles, keeping their spacing.
+                var power = flight.Burning ? 1 : math.saturate(3 * engine.Remaining / engine.Duration);
+                var length = math.max(0.001f, power * 5);
+                var matrix = float4x4.Scale(length, math.max(0.001f, power * 1.5f), 1);
+                matrix.c3.x = engine.NozzleX * (1 - length);
+                Matrices[engine.Plumes] = new PostTransformMatrix { Value = matrix };
+            }
+        }
+    }
+}

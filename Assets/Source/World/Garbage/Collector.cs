@@ -17,7 +17,7 @@ namespace SpaceJunkyard.World.Garbage
         public Entity Target;
         public int Price;
         public float SecondsPerPiece;
-        public float TransferSpeed;
+        public float BurnSeconds;
         public int Cash;
         public CollectionPhase Phase;
         internal int PiecesLeft;
