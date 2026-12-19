@@ -1,5 +1,6 @@
 using SpaceJunkyard.World.Garbage.Spawning;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Spacing
 {
@@ -13,6 +14,11 @@ namespace SpaceJunkyard.World.Spacing
         public PatchedOrbitAreaConfigurationEntry PatchedOrbitConfiguration { get; }
         public int PatchIndex { get; }
         public bool IsOccupied { get; set; }
+        // The station leads its debris by two fifths of the reserved arc.
+        public double PocketAngle => -0.4 * PatchedOrbitConfiguration.PerPatchOccupation *
+            (2 * math.PI_DBL / PatchedOrbitConfiguration.PatchCount);
+        public float3 PocketCenter => new float3((float)math.sin(PocketAngle), 0,
+            (float)math.cos(PocketAngle) - 1) * PatchedOrbitConfiguration.CenterHeight;
 
         public GarbagePatch(Entity body, GarbagePatchesSpawnerConfiguration spawn,
             PatchedOrbitAreaConfigurationEntry patchedConfiguration, float patchSize,

@@ -35,6 +35,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             #pragma target 3.5
             #pragma vertex ClayVertex
             #pragma fragment ClayFragment
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #pragma shader_feature_local _CLAY_FIELD
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
@@ -47,6 +48,7 @@ Shader "SpaceJunkyard/Pressed Clay"
 
             struct ClayInput
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float3 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 #if !defined(_CLAY_FIELD)
@@ -57,6 +59,7 @@ Shader "SpaceJunkyard/Pressed Clay"
 
             struct ClaySurface
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionCS : SV_POSITION;
                 float3 positionOS : TEXCOORD0;
                 float3 positionWS : TEXCOORD1;
@@ -70,6 +73,8 @@ Shader "SpaceJunkyard/Pressed Clay"
             ClaySurface ClayVertex(ClayInput input)
             {
                 ClaySurface o;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, o);
                 o.positionOS = input.positionOS;
                 o.positionWS = TransformObjectToWorld(input.positionOS);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
@@ -83,6 +88,7 @@ Shader "SpaceJunkyard/Pressed Clay"
 
             half4 ClayFragment(ClaySurface input) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 #if defined(_CLAY_FIELD)
                     half4 pigment = half4(WorkshopPaint(input.positionOS, input.data), 1);
                     half2 finish = half2(.64h, 0);
@@ -104,6 +110,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             #pragma vertex ShadowPassVertex
             #pragma fragment ShadowPassFragment
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
             ENDHLSL
         }
@@ -116,6 +123,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             #pragma vertex DepthNormalsVertex
             #pragma fragment DepthNormalsFragment
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
             ENDHLSL
         }
@@ -128,6 +136,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             HLSLPROGRAM
             #pragma vertex DepthOnlyVertex
             #pragma fragment DepthOnlyFragment
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
             ENDHLSL
         }

@@ -1,25 +1,15 @@
 using Unity.Entities;
 using Unity.Mathematics;
-using UnityEngine;
 
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
-    /// <summary>
-    /// An entity that posses an elliptical orbit around a position
-    /// </summary>
+    // Circular coast, or the instantaneous polar position supplied by an active transfer.
     public struct Orbiter : IComponentData
     {
-        private double _radius;
-        private double _initialAngle;
+        private readonly double _radius;
+        private readonly double _initialAngle;
         private double _currentAngle;
         private double _currentTime;
-
-        public Orbiter(double radius, double angle = 0)
-        {
-            _initialAngle = _currentAngle = angle;
-            _radius = radius;
-            _currentTime = 0;
-        }
 
         public double CurrentAngle
         {
@@ -28,21 +18,28 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         }
 
         public double Radius => _radius;
+        public bool AlignToOrbit { get; }
 
         public double Time => _currentTime;
 
+        public Orbiter(double radius, double angle = 0, bool alignToOrbit = false)
+        {
+            _initialAngle = _currentAngle = angle;
+            _radius = radius;
+            _currentTime = 0;
+            AlignToOrbit = alignToOrbit;
+        }
+
         public readonly float3 CalculateCurrentEllipticalPosition(float3 center)
         {
-            return new float3((float) (center.x + _radius * math.sin(_currentAngle)), 0,
+            return new float3((float) (center.x + _radius * math.sin(_currentAngle)), center.y,
                 (float) (center.z + _radius * math.cos(_currentAngle)));
         }
 
-        public float3 UpdateAngle(float3 center, double mass, float deltaTime)
+        public float3 UpdateAngle(float3 center, double mass, double deltaTime)
         {
             var period = Period(mass);
-            // cap period of orbit using mod operator
             _currentTime = (_currentTime + deltaTime) % period;
-            // linear interpolation for the angle
             CurrentAngle = _initialAngle + math.lerp(0.0, 2.0 * Constants.PI, _currentTime / period);
 
             return CalculateCurrentEllipticalPosition(center);

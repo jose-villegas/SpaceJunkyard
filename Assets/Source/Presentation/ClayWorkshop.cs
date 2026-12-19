@@ -129,7 +129,8 @@ namespace SpaceJunkyard.Presentation
                 ArmTool(TouchTool.Move);
                 if (_projection != null)
                 {
-                    GameplayScale();
+                    // Start close enough to select parts with a thumb.
+                    FrameOverhead(26);
                 }
             }
         }
@@ -141,7 +142,8 @@ namespace SpaceJunkyard.Presentation
                 _yaw += (keys.rightArrowKey.ReadValue() - keys.leftArrowKey.ReadValue()) * 75 * Time.unscaledDeltaTime;
                 if (keys.gKey.wasPressedThisFrame)
                 {
-                    GameplayScale();
+                    // Convert SampleScene's 60° field of view to unscaled ship coordinates.
+                    FrameOverhead(34 * Mathf.Tan(30 * Mathf.Deg2Rad) / 0.245f);
                 }
             }
             if (keys.rKey.wasPressedThisFrame)
@@ -162,10 +164,9 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void GameplayScale()
+        private void FrameOverhead(float halfHeight)
         {
-            // Match SampleScene's projected scale at the tracked point (45 units, 60° vertical FOV).
-            _zoom = 45 * Mathf.Tan(30 * Mathf.Deg2Rad) / (_size * AspectCorrection());
+            _zoom = halfHeight / (_size * AspectCorrection());
             _yaw = 0;
             _overhead = true;
             _held = -1;

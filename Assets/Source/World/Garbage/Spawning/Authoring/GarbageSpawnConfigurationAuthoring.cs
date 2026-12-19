@@ -15,6 +15,7 @@ namespace SpaceJunkyard.World.Garbage.Spawning
         /// </summary>
         [Header("Per patch")]
         [SerializeField] private int _spawnLimit;
+        [SerializeField, Min(0)] private int _initialCount;
         /// <summary>
         /// Determines a frequency interval for spawn instances, if both values are different a random value
         /// for delay before spawn cycle is chosen between the two values
@@ -36,7 +37,7 @@ namespace SpaceJunkyard.World.Garbage.Spawning
             {
                 var entity = GetEntity(TransformUsageFlags.Dynamic);
                 AddComponent(entity, new GarbagePatchesSpawnerConfiguration(authoring.SpawnLimit, authoring.SpawnRate,
-                    authoring.SpawnCount));
+                    authoring.SpawnCount, authoring._initialCount));
             }
         }
     }

@@ -12,6 +12,7 @@ namespace SpaceJunkyard.World.Spacing
     /// <summary>
     /// Takes cares of instancing orbital patch prefabs if requested by an <see cref="AstronomicalBody"/>
     /// </summary>
+    [UpdateBefore(typeof(TransformSystemGroup))]
     public partial struct OrbitalPatchInstancingSystem : ISystem
     {
         private ComponentLookup<GarbagePatchesSpawnerConfiguration> _garbageSpawnerLookup;
@@ -30,7 +31,7 @@ namespace SpaceJunkyard.World.Spacing
         {
             _garbageSpawnerLookup.Update(ref state);
             var assetReference = SystemAPI.GetSingleton<GameAssetReference>();
-            var entityCommandBuffer = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
+            using var entityCommandBuffer = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
 
             foreach ((var request, var body, var entity) in SystemAPI
                          .Query<DynamicBuffer<PatchedOrbitAreaConfigurationEntry>, RefRO<AstronomicalBody>>().WithEntityAccess())
@@ -41,7 +42,7 @@ namespace SpaceJunkyard.World.Spacing
 
                     if (entry.OrbitableAreaType == OrbitableAreaType.Gargabe)
                     {
-                        InstanceGarbagePatches(ref assetReference, ref entityCommandBuffer, body, entity,
+                        InstanceGarbagePatches(assetReference, entityCommandBuffer, body, entity,
                             entry, _garbageSpawnerLookup.GetRefRO(entity));
                     }
                 }
@@ -57,8 +58,8 @@ namespace SpaceJunkyard.World.Spacing
 
         private void InstanceGarbagePatches
         (
-            ref GameAssetReference assetReference,
-            ref EntityCommandBuffer entityCommandBuffer,
+            GameAssetReference assetReference,
+            EntityCommandBuffer entityCommandBuffer,
             RefRO<AstronomicalBody> body,
             Entity bodyEntity,
             PatchedOrbitAreaConfigurationEntry patchConfigurationEntry,
@@ -79,7 +80,7 @@ namespace SpaceJunkyard.World.Spacing
                 var newPatch = entityCommandBuffer.Instantiate(assetReference.OrbitalPatchPrefab);
 
                 // add orbiting properties
-                var orbiter = new Orbiter(orbitRadius, angleSeparation * i);
+                var orbiter = new Orbiter(orbitRadius, angleSeparation * i, true);
                 var orbiterPoint = new OrbiterPoint(body.ValueRO);
                 entityCommandBuffer.AddComponent(newPatch, orbiter);
                 entityCommandBuffer.AddComponent(newPatch, orbiterPoint);
@@ -98,7 +99,6 @@ namespace SpaceJunkyard.World.Spacing
                     new GarbagePatch(bodyEntity, spawnerConfiguration.ValueRO, patchConfigurationEntry,
                         patchSize, i));
                 entityCommandBuffer.AddBuffer<GarbageInstanceEntry>(newPatch);
-                entityCommandBuffer.AddComponent<GarbageSpawnControl>(newPatch);
                 
                 // save reference to the astronomical body
                 entityCommandBuffer.AppendToBuffer(bodyEntity, new OrbitalAreaBufferEntry(OrbitableAreaType.Gargabe, newPatch));

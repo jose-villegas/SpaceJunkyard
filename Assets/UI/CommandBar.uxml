@@ -1,5 +1,5 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <SpaceJunkyard.Presentation.SafeArea>
-        <engine:Button text="Collect" style="position: absolute; left: 10px; bottom: 10px; width: 112px; height: 48px; font-size: 16px;" />
+        <engine:Button name="collect" text="Collect" style="position: absolute; left: 18px; bottom: 18px; width: 144px; height: 52px; border-radius: 22px; background-color: rgb(255, 190, 84); color: rgb(36, 27, 55); border-width: 0; border-bottom-width: 4px; border-bottom-color: rgb(184, 96, 59); font-size: 20px; -unity-font-style: bold;" />
     </SpaceJunkyard.Presentation.SafeArea>
 </engine:UXML>

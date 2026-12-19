@@ -26,6 +26,7 @@ namespace SpaceJunkyard.World.Spacing
         /// Controls the occupation of neighbouring patches once this patch is considered "active", useful for spacing between patches
         /// </summary>
         [SerializeField] private int _perPatchOccupation;
+        [SerializeField, Min(1)] private int _stationCount;
         private Entity _container;
 
         public OrbitableAreaType OrbitableAreaType { get => _orbitableAreaType; set => _orbitableAreaType = value; }
@@ -34,14 +35,17 @@ namespace SpaceJunkyard.World.Spacing
         public Entity Container { get => _container; set => _container = value; }
 
         public int PerPatchOccupation => _perPatchOccupation;
+        public int StationCount => _stationCount;
 
-        public PatchedOrbitAreaConfigurationEntry(Entity container, OrbitableAreaType orbitableAreaType, int patchCount, float centerHeight, int patchOccupation)
+        public PatchedOrbitAreaConfigurationEntry(Entity container, OrbitableAreaType orbitableAreaType,
+            int patchCount, float centerHeight, int patchOccupation, int stationCount = 1)
         {
             _container = container;
             _orbitableAreaType = orbitableAreaType;
             _patchCount = patchCount;
             _centerHeight = centerHeight;
             _perPatchOccupation = patchOccupation;
+            _stationCount = stationCount;
         }
     }
 }

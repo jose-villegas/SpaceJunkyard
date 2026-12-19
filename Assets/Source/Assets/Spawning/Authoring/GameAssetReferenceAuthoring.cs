@@ -7,6 +7,7 @@ namespace SpaceJunkyard.Assets.Spawning
     {
         [SerializeField] private GameObject _garbagePrefab;
         [SerializeField] private GameObject _orbitalPatchPrefab;
+        [SerializeField] private GameObject[] _stations = System.Array.Empty<GameObject>();
 
         public GameObject GarbagePrefab => _garbagePrefab;
         public GameObject OrbitalPatchPrefab => _orbitalPatchPrefab;
@@ -19,6 +20,14 @@ namespace SpaceJunkyard.Assets.Spawning
                 var garbagePrefab = GetEntity(authoring.GarbagePrefab, TransformUsageFlags.Dynamic);
                 var orbitalPatchPrefab = GetEntity(authoring.OrbitalPatchPrefab, TransformUsageFlags.Dynamic);
                 AddComponent(entity, new GameAssetReference(garbagePrefab, orbitalPatchPrefab));
+                var stations = AddBuffer<StationPrefab>(entity);
+                foreach (var station in authoring._stations)
+                {
+                    if (station != null)
+                    {
+                        stations.Add(new StationPrefab { Value = GetEntity(station, TransformUsageFlags.Dynamic) });
+                    }
+                }
             }
         }
     }

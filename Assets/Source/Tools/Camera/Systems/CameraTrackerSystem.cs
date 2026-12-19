@@ -1,4 +1,5 @@
 using System;
+using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
 using Unity.Transforms;
 
@@ -15,9 +16,18 @@ namespace SpaceJunkyard.Tools.Camera
 
         protected override void OnUpdate()
         {
-            if (!SystemAPI.TryGetSingletonEntity<CameraTracked>(out var currentEntity))
+            Entity currentEntity;
+            if (SystemAPI.TryGetSingleton<ShipSelection>(out var selection))
             {
-                return;
+                currentEntity = selection.Resolve(EntityManager);
+            }
+            else
+            {
+                if (!SystemAPI.TryGetSingletonEntity<CameraTracked>(out currentEntity) ||
+                    !SystemAPI.HasComponent<LocalToWorld>(currentEntity))
+                {
+                    currentEntity = Entity.Null;
+                }
             }
 
             if (currentEntity != _trackedEntity)
@@ -27,7 +37,10 @@ namespace SpaceJunkyard.Tools.Camera
                 OnTrackedEntityChanged?.Invoke(this, _trackedEntity);
             }
 
-            TrackedTransform = SystemAPI.GetComponent<LocalToWorld>(_trackedEntity);
+            if (currentEntity != Entity.Null)
+            {
+                TrackedTransform = SystemAPI.GetComponent<LocalToWorld>(currentEntity);
+            }
         }
     }
 }

@@ -23,16 +23,13 @@ namespace SpaceJunkyard.World.Garbage.Spawning
         /// <value></value>
         public float2 SpawnRate { get; }
 
-        /// <summary>
-        /// Returns a random value between the spawn instances values
-        /// </summary>
-        /// <returns></returns>
-        public readonly int SpawnCount => UnityEngine.Random.Range(_spawnCount.x, _spawnCount.y);
+        public readonly int2 SpawnCountValues => _spawnCount;
+        public int InitialCount { get; }
 
-        public readonly Vector2Int SpawnCountValues => new(_spawnCount.x, _spawnCount.y);
-
-        public GarbagePatchesSpawnerConfiguration(int spawnLimit, Vector2 spawnRate, Vector2Int spawnCount)
+        public GarbagePatchesSpawnerConfiguration(int spawnLimit, Vector2 spawnRate, Vector2Int spawnCount,
+            int initialCount = 0)
         {
+            InitialCount = initialCount;
             SpawnLimit = spawnLimit;
             SpawnRate = new float2(spawnRate.x, spawnRate.y);
             _spawnCount = new int2(spawnCount.x, spawnCount.y);

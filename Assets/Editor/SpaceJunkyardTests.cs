@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using SpaceJunkyard.Tools.Camera;
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
@@ -92,14 +93,14 @@ namespace SpaceJunkyard.Tests
             using var patches = manager.CreateEntityQuery(typeof(GarbagePatch), typeof(Orbiter),
                 typeof(GarbageInstanceEntry));
             var tracker = world.GetExistingSystemManaged<CameraTrackerSystem>();
-            var deadline = Time.realtimeSinceStartup + 60;
+            var deadline = Time.realtimeSinceStartup + 120;
             while (patches.IsEmpty || tracker.TrackedEntity == Entity.Null)
             {
                 Assert.Less(Time.realtimeSinceStartup, deadline, "Waiting for WorldSubScene and camera target");
                 yield return null;
             }
 
-            Assert.AreEqual(42, patches.CalculateEntityCount());
+            Assert.AreEqual(72, patches.CalculateEntityCount());
             var target = tracker.TrackedEntity;
             var start = manager.GetComponentData<LocalToWorld>(target).Position;
             // Earth's longest spawn interval is 20 seconds.
@@ -115,6 +116,12 @@ namespace SpaceJunkyard.Tests
             var position = manager.GetComponentData<LocalToWorld>(target).Position;
             Assert.IsTrue(math.all(math.isfinite(position)));
             Assert.Greater(math.distance(position, start), 0);
+            CheckStations(manager, patches);
+            yield return CheckCollection(manager, target);
+        }
+
+        private static void CheckStations(EntityManager manager, EntityQuery patches)
+        {
             using var entities = patches.ToEntityArray(Allocator.Temp);
             var reserved = new bool[entities.Length];
             var active = 0;
@@ -139,7 +146,7 @@ namespace SpaceJunkyard.Tests
                 }
                 var timer = manager.GetComponentData<GarbageSpawnControl>(entity);
                 Assert.That(instances.Length, Is.InRange(1, patch.SpawnConfiguration.SpawnLimit),
-                    $"Patch {patch.PatchIndex} at {world.Time.ElapsedTime}, next spawn {timer.NextSpawnTime}, " +
+                    $"Patch {patch.PatchIndex}, next spawn {timer.NextSpawnTime}, " +
                     $"interval {timer.Interval}, count range {patch.SpawnConfiguration.SpawnCountValues}");
                 foreach (var instance in instances)
                 {
@@ -152,8 +159,112 @@ namespace SpaceJunkyard.Tests
                 var patch = manager.GetComponentData<GarbagePatch>(entity);
                 Assert.AreEqual(reserved[patch.PatchIndex], patch.IsOccupied);
             }
-            Assert.That(active, Is.InRange(1, 8));
+            Assert.AreEqual(9, active);
             Debug.Log($"SampleScene: {active} active patches, {debris} debris entities.");
+        }
+
+        private static IEnumerator CheckCollection(EntityManager manager, Entity ship)
+        {
+            var camera = Camera.main;
+            Assert.That(camera.transform.forward.y, Is.InRange(-0.88f, -0.85f));
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
+            var button = commands.Q<Button>("collect");
+            var cash = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q<Label>("cash");
+            Assert.AreEqual("$0", cash.text);
+            var current = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
+            var target = GameObject.Find("Target orbit").GetComponent<LineRenderer>();
+            var marker = GameObject.Find("Rendezvous").GetComponent<LineRenderer>();
+            Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
+            Assert.AreEqual(26f, current.GetPosition(0).magnitude, 0.01f);
+            CheckLineStyles(current, target);
+            Submit(button);
+            Time.timeScale = 4;
+            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0);
+            var order = manager.GetComponentData<Collector>(ship);
+            Assert.AreEqual(0, order.Cash);
+            yield return AwaitChange(() => target.enabled && marker.enabled);
+            var flight = manager.GetComponentData<OrbitTransfer>(ship);
+            var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
+            Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
+            Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
+            yield return AwaitChange(() => current.GetPosition(current.positionCount / 2).magnitude > 43);
+            Assert.AreEqual(26f, current.GetPosition(0).magnitude, 0.01f);
+            var source = manager.GetComponentData<GarbageSpawnControl>(order.Target);
+            Assert.AreEqual(order.Target, manager.GetComponentData<Parent>(source.Station).Value);
+            var first = manager.GetBuffer<GarbageInstanceEntry>(order.Target)[0].Entity;
+            yield return AwaitChange(() => manager.GetComponentData<Collector>(ship).Cash > 0);
+            Assert.AreEqual(order.Price, manager.GetComponentData<Collector>(ship).Cash);
+            // Parent cleanup follows the end-of-simulation destruction command.
+            yield return AwaitChange(() => !manager.Exists(first));
+            yield return AwaitChange(() => button.enabledSelf && cash.text != "$0");
+            var paid = manager.GetComponentData<Collector>(ship);
+            Assert.AreEqual($"${paid.Cash}", cash.text);
+            var orbit = manager.GetComponentData<Orbiter>(ship);
+            var station = manager.GetComponentData<Orbiter>(order.Target);
+            Assert.AreEqual(station.Radius, orbit.Radius, 0.0001);
+            var patch = manager.GetComponentData<GarbagePatch>(order.Target);
+            Assert.Greater(math.cos(orbit.CurrentAngle - station.CurrentAngle - patch.PocketAngle), 0.999999);
+            var center = math.transform(manager.GetComponentData<LocalToWorld>(order.Target).Value, patch.PocketCenter);
+            Assert.Less(math.distance(center, manager.GetComponentData<LocalToWorld>(ship).Position), 0.01f);
+            Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
+            Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);
+            yield return CheckSelection(manager, ship, current, target, button);
+        }
+
+        private static void CheckLineStyles(LineRenderer current, LineRenderer target)
+        {
+            Assert.AreEqual("SpaceJunkyard/Orbit Guide", current.sharedMaterial.shader.name);
+            Assert.AreSame(current.sharedMaterial, target.sharedMaterial);
+            var properties = new MaterialPropertyBlock();
+            current.GetPropertyBlock(properties);
+            Assert.AreEqual(1f, properties.GetFloat("_Dashed"));
+            var cyan = properties.GetColor("_Tint");
+            Assert.Greater(cyan.b, cyan.r);
+            target.GetPropertyBlock(properties);
+            Assert.AreEqual(0f, properties.GetFloat("_Dashed"));
+            var amber = properties.GetColor("_Tint");
+            Assert.Greater(amber.r, amber.b);
+        }
+
+        private static void Submit(Button button)
+        {
+            using var submit = NavigationSubmitEvent.GetPooled();
+            submit.target = button;
+            button.SendEvent(submit);
+        }
+
+        private static IEnumerator CheckSelection(EntityManager manager, Entity original, LineRenderer current,
+            LineRenderer target, Button button)
+        {
+            using var query = manager.CreateEntityQuery(typeof(ShipSelection));
+            var selection = query.GetSingletonEntity();
+            var tracker = manager.World.GetExistingSystemManaged<CameraTrackerSystem>();
+            Assert.AreEqual(original, manager.GetComponentData<ShipSelection>(selection).Ship);
+            var second = manager.CreateEntity(typeof(LocalTransform), typeof(LocalToWorld), typeof(OrbitTransfer),
+                typeof(CollectRequest));
+            manager.SetComponentData(second, LocalTransform.Identity);
+            manager.AddComponentData(second, new Orbiter(26));
+            manager.AddComponentData(second, manager.GetComponentData<OrbiterPoint>(original));
+            manager.AddComponentData(second, manager.GetComponentData<Collector>(original));
+            manager.SetComponentData(selection, new ShipSelection { Ship = second });
+            yield return AwaitChange(() => tracker.TrackedEntity == second && current.GetPosition(0).magnitude < 27);
+            Submit(button);
+            yield return AwaitChange(() => target.enabled && manager.GetComponentData<Collector>(second).Target != Entity.Null);
+            Assert.AreEqual(Entity.Null, manager.GetComponentData<Collector>(original).Target);
+            manager.SetEnabled(second, false);
+            yield return null;
+            yield return null;
+            Assert.IsFalse(current.enabled || target.enabled || button.enabledSelf);
+            Assert.AreEqual(Entity.Null, tracker.TrackedEntity);
+            manager.SetEnabled(second, true);
+            yield return AwaitChange(() => target.enabled && tracker.TrackedEntity == second);
+            manager.SetComponentData(selection, default(ShipSelection));
+            yield return AwaitChange(() => !current.enabled && !target.enabled && tracker.TrackedEntity == Entity.Null);
+            manager.SetComponentData(selection, new ShipSelection { Ship = original });
+            yield return AwaitChange(() => current.enabled && button.enabledSelf && tracker.TrackedEntity == original);
+            Assert.IsFalse(target.enabled);
+            Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);
+            manager.DestroyEntity(second);
         }
 
         [UnityTearDown]
@@ -253,7 +364,7 @@ namespace SpaceJunkyard.Tests
             var material = GameObject.Find("Projected ship").GetComponent<MeshRenderer>().sharedMaterial;
             yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
             Assert.AreEqual(864, material.GetTexture("_PaintAtlas").width);
-            Assert.AreEqual(25.98f, camera.orthographicSize, 0.01f);
+            Assert.AreEqual(26f, camera.orthographicSize, 0.01f);
             var root = camera.GetComponent<UIDocument>().rootVisualElement;
             Assert.AreEqual(6, root.Q("touch-controls").childCount);
             var screen = Touchscreen.current;
@@ -312,7 +423,7 @@ namespace SpaceJunkyard.Tests
                 yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
                 Assert.Greater(RenderPixel(camera, Vector3.zero).r, 0.4f, "Missing angled impostor");
                 yield return PressKey(keyboard, Key.G, () => camera.transform.forward.y < -0.99f);
-                Assert.AreEqual(25.98f, camera.orthographicSize, 0.01f);
+                Assert.AreEqual(80.12f, camera.orthographicSize, 0.01f);
                 Assert.AreEqual(1, material.GetFloat("_Fade"));
                 var tank = Vector3.right * 2.7f;
                 Assert.Less(RenderPixel(camera, tank).r, 0.3f);
@@ -430,7 +541,7 @@ namespace SpaceJunkyard.Tests
             var deadline = Time.realtimeSinceStartup + 15;
             while (!done())
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "Clay preview stalled");
+                Assert.Less(Time.realtimeSinceStartup, deadline, "Scene did not reach the expected state");
                 yield return null;
             }
         }

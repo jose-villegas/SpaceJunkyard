@@ -1,5 +1,13 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <SpaceJunkyard.Presentation.SafeArea>
-        <engine:VisualElement picking-mode="Ignore" style="top: 0; left: 10%; right: 10%; position: absolute; height: 15%; max-height: 120px; background-color: rgb(76, 124, 164);" />
+        <engine:VisualElement picking-mode="Ignore" style="top: 18px; left: 18px; position: absolute; flex-direction: row; align-items: center; padding: 8px 16px; border-radius: 20px; background-color: rgba(17, 22, 52, 0.9);">
+            <engine:Label name="cash" text="$0" style="color: rgb(255, 198, 93); font-size: 21px; -unity-font-style: bold;" />
+            <engine:Label name="status" text="In orbit" style="margin-left: 12px; color: rgb(137, 235, 222); font-size: 16px;" />
+        </engine:VisualElement>
+        <engine:VisualElement name="orbit-key" picking-mode="Ignore" style="display: none; position: absolute; top: 76px; left: 18px; flex-direction: row; align-items: center; padding: 6px 12px; border-radius: 14px; background-color: rgba(17, 22, 52, 0.9);">
+            <engine:Label text="- - -  Current" style="color: rgb(110, 239, 239); font-size: 14px; -unity-font-style: bold;" />
+            <engine:VisualElement style="margin-left: 14px; width: 22px; height: 2px; background-color: rgb(255, 193, 91);" />
+            <engine:Label text="Target" style="margin-left: 5px; color: rgb(255, 193, 91); font-size: 14px; -unity-font-style: bold;" />
+        </engine:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </engine:UXML>
