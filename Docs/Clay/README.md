@@ -54,6 +54,18 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 **Launch** hands the blueprint and its clay to SampleScene. Opened directly, SampleScene flies the authored Mochi. The workshop does not load blueprints.
 
+## How heavy the clay may be
+
+While a part moves, the yard shows every Surface Nets cell. Once the edits stop, and always at launch, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices wherever the surface moves less than 0.005 units, about a pixel at the closest flight view. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint. A vertex takes 12 bytes, with 16-bit indices: 24 bytes per vertex in all.
+
+| Ship in flight | Budget | Before | Now |
+| --- | ---: | ---: | ---: |
+| Starter (Mochi) | 4,000 | 28,058 | 2,213 |
+| Full, 16 parts | 10,000 | 52,500 | 6,065 |
+| Parts in the far corners | 16,000 | 110,398 | 7,171 |
+
+Cost follows detail, not size: a ball twice as wide needs about twice the vertices, not four times. The same design always gives the same mesh in the yard and in orbit. Run `ClayMeshTests` in edit mode to check the budgets, and that the lighter mesh is still closed and on the clay with its normals and paint.
+
 ## The hand-pressed look
 
 <img src="modules.webp" width="49%" alt="Mochi separated into six rounded modules">
