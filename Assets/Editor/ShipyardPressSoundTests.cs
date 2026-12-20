@@ -80,7 +80,9 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return SceneManager.LoadSceneAsync("Shipyard");
             yield return MoorMochi();
-            yield return Hear("the way to the berth", _heard.Select(sound => sound.Name).ToArray());
+            // Mochi, two speeds and Sell are taps. The launch waited for its check.
+            Assert.AreEqual((4, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
+            _heard.Clear();
             PressFlight("speed-10");
             PressFlight("speed-1");
             yield return Hear("two speeds", "Tap", "Tap");
@@ -97,6 +99,7 @@ namespace SpaceJunkyard.Tests
             yield return Hear("parts and a tool", "Place", "Remove", "Place", "Tap");
             Tap("hold.standard");
             Tap("drive.booster");
+            Assert.AreEqual(2, Playing("Refuse"), "Neither refusal cuts the other short");
             Press("turn");
             yield return Hear("two refusals and a tool", "Refuse", "Refuse", "Tap");
             Press("reset");
@@ -246,6 +249,40 @@ namespace SpaceJunkyard.Tests
         public IEnumerator BurnWithinOneStepIsOneShortPuff()
         {
             yield return new EnterPlayMode();
+            yield return HearShortPuff();
+        }
+
+        [UnityTest]
+        public IEnumerator SavedVolumeNeitherChangesATestNorIsLost([Values(0, 0.7f)] float saved)
+        {
+            yield return new EnterPlayMode();
+            UseDefaultSettings();
+            // As if the person at this machine had chosen it.
+            PlayerPrefs.SetFloat(EffectsVolume, saved);
+            GameSound.Use(GameSound.Book);
+            yield return HearShortPuff();
+            RestoreSettings();
+            Assert.IsTrue(PlayerPrefs.HasKey(EffectsVolume));
+            Assert.AreEqual(saved, PlayerPrefs.GetFloat(EffectsVolume), 1e-6f);
+        }
+
+        [UnityTest]
+        public IEnumerator PressThatFailsLeavesTheNextOneItsTap()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            Assert.Throws<InvalidOperationException>(() => GameSound.Press(() =>
+            {
+                GameSound.Await();
+                throw new InvalidOperationException();
+            }));
+            GameSound.Tap();
+            Assert.AreEqual(1, Count("Tap"));
+        }
+
+        private IEnumerator HearShortPuff()
+        {
+            UseDefaultSettings();
             Listen();
             yield return SceneManager.LoadSceneAsync("SampleScene");
             yield return EnterFlight();

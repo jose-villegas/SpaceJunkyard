@@ -30,7 +30,7 @@ namespace SpaceJunkyard.Tests
         private int _position;
         private long _played;
         // What the person at this machine has chosen, while a test uses settings of its own.
-        private (float? Effects, float? Ambience, string Language)? _own;
+        private readonly Stack<(float? Effects, float? Ambience, string Language)> _own = new();
 
         [Test]
         public void EverySoundHasAClipThatSuitsPhones()
@@ -450,21 +450,16 @@ namespace SpaceJunkyard.Tests
 
         private void UseDefaultSettings()
         {
-            _own = (Saved(EffectsVolume), Saved(AmbienceVolume),
-                PlayerPrefs.HasKey(ChosenLanguage) ? PlayerPrefs.GetString(ChosenLanguage) : null);
+            _own.Push((Saved(EffectsVolume), Saved(AmbienceVolume),
+                PlayerPrefs.HasKey(ChosenLanguage) ? PlayerPrefs.GetString(ChosenLanguage) : null));
             PlayerPrefs.DeleteKey(EffectsVolume);
             PlayerPrefs.DeleteKey(AmbienceVolume);
             GameSound.Use(GameSound.Book);
         }
 
-        // After Play Mode, which may save once more on its way out.
         private void RestoreSettings()
         {
-            if (_own is not { } own)
-            {
-                return;
-            }
-            _own = null;
+            var own = _own.Pop();
             Restore(EffectsVolume, own.Effects);
             Restore(AmbienceVolume, own.Ambience);
             PlayerPrefs.DeleteKey(ChosenLanguage);

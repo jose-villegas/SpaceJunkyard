@@ -43,13 +43,17 @@ namespace SpaceJunkyard.Presentation
         {
             _answered = false;
             _pressing = true;
+            var done = false;
             try
             {
                 work();
+                done = true;
             }
             finally
             {
                 _pressing = false;
+                // No tap follows work that failed, so the next one must not find its answer.
+                _answered &= done;
             }
         }
 

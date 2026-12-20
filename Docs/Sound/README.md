@@ -24,7 +24,7 @@ flowchart LR
 | Sale, Refuel | The habitat pays, the tank starts to fill |
 | BatteryLow, BatteryEmpty | At 20%, at nothing |
 
-- **One press, one sound.** An action such as Place replaces the tap of the button that caused it. A launch that waits for its check is heard with the verdict, and a refused order as a refusal alone. Two presses are two sounds, however close.
+- **One press, one sound.** An action such as Place replaces the tap of the button that caused it. A launch that waits for its check is heard with the verdict, or not at all if an edit replaces it. An order that is refused at once is a refusal alone. One without an answer after 0.1 seconds gets its tap, before any later refusal. Two presses are two sounds, however close.
 - **A button pressed during a drag** speaks alone. The part it makes you let go of is silent.
 - **Only changes are heard.** A ship that comes into view, a scene that loads or a refit that ends brings no news.
 - **Fast-forward** groups cells that arrive together and turns a burn into a puff. A burn that fits within one step is still a puff. Each battery warning repeats after 30 seconds at the earliest, but an empty battery may follow a low one at once.

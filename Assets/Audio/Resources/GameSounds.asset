@@ -42,7 +42,7 @@ MonoBehaviour:
     Volume: 0.707
     PitchVariation: 0
     Spacing: 0
-    Voices: 1
+    Voices: 2
     Priority: 2
     Loop: 0
     FadeIn: 0
