@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -130,7 +132,7 @@ namespace SpaceJunkyard.Tests
         {
             var blueprint = Mochi();
             var motor = blueprint.Parts[1];
-            motor.Position = new Vector3(0, ShipBlueprint.Reach.y, ShipBlueprint.Reach.z);
+            motor.Position = ShipBlueprint.Reach;
             var flat = ShipClay.Build(blueprint);
             motor.Rotation = Quaternion.Euler(0, 0, 90);
             var upright = ShipClay.Build(blueprint);
@@ -140,10 +142,76 @@ namespace SpaceJunkyard.Tests
             // Booster paint follows the nozzle, not the ship's axes.
             Assert.AreEqual(1.2f, upright.PaintCoordinates(tip).x, 0.001f);
 
-            // This piece needs more samples than the workshop's usual grid.
             var bounds = Measure(upright);
+            Assert.AreEqual(motor.Position.x + 0.655f, bounds.max.x, 0.03f);
             Assert.AreEqual(motor.Position.y + 1.34f, bounds.max.y, 0.03f);
             Assert.AreEqual(motor.Position.z + 0.655f, bounds.max.z, 0.03f);
+        }
+
+        [Test]
+        public void SurfaceGrowsForATallDesignThenReusesItsBuffers()
+        {
+            var tall = Mochi();
+            tall.Parts[1].Position = ShipBlueprint.Reach;
+            tall.Parts[1].Rotation = Quaternion.Euler(0, 0, 90);
+            var reference = ShipClay.Build(Mochi());
+            var surface = new ClaySurface();
+            NativeArray<float> samples;
+            NativeArray<int> cells;
+            try
+            {
+                var firstSamples = Buffer<float>(surface, "_samples");
+                var firstCells = Buffer<int>(surface, "_cells");
+                Measure(surface, ShipClay.Build(tall));
+                samples = Buffer<float>(surface, "_samples");
+                cells = Buffer<int>(surface, "_cells");
+                Assert.Greater(samples.Length, firstSamples.Length);
+                Assert.AreEqual(samples.Length, cells.Length);
+                AssertDisposed(firstSamples);
+                AssertDisposed(firstCells);
+
+                // The smaller ship must ignore whatever the tall one left behind.
+                Assert.AreEqual(Measure(reference), Measure(surface, reference));
+                Assert.IsTrue(samples.Equals(Buffer<float>(surface, "_samples")));
+                Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cells")));
+            }
+            finally
+            {
+                surface.Dispose();
+            }
+            AssertDisposed(samples);
+            AssertDisposed(cells);
+        }
+
+        [Test]
+        public void SlightlyLongRotationIsSavedExactlyAndTurnsClayAtUnitLength()
+        {
+            var saved = LongRotation();
+            var path = Path.Combine(_folder, "ship.json");
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
+            var field = ShipClay.Build(loaded);
+            Assert.IsTrue(saved.Parts[3].Rotation.Equals(loaded.Parts[3].Rotation), "The save changed the rotation");
+            for (var i = 0; i < field.Pieces.Length; i++)
+            {
+                Assert.AreEqual(1, math.length(field.Pieces[i].Rotation.value), 1e-6f, $"Piece {i}");
+            }
+        }
+
+        [Test]
+        public void SlightlyLongRotationKeepsTheDistanceBoundUsedToSkipCells()
+        {
+            var field = ShipClay.Build(LongRotation());
+            var corner = new float3(-1.95f, 0, -1.8f);
+            var opposite = corner + 0.05f;
+            Assert.LessOrEqual(math.abs(field.Distance(corner) - field.Distance(opposite)),
+                math.distance(corner, opposite) + 1e-5f);
+        }
+
+        [Test]
+        public void SlightlyLongRotationBuildsAClosedSurface()
+        {
+            Measure(ShipClay.Build(LongRotation()));
         }
 
         [Test]
@@ -265,10 +333,46 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, specs.Price);
         }
 
+        // Accepted by the blueprint, but its squared length is 1.0008.
+        private static ShipBlueprint LongRotation()
+        {
+            var blueprint = Mochi();
+            var tank = blueprint.Parts[3];
+            Assert.AreEqual("tank.standard", tank.Id);
+            tank.Position = new Vector3(-1.58301f, 0.5866257f, -1.43301f);
+            tank.Rotation = new Quaternion(0.7074f, -0.7074f, 0, 0);
+            Derive(blueprint);
+            return blueprint;
+        }
+
+        private static NativeArray<T> Buffer<T>(ClaySurface surface, string name) where T : unmanaged
+        {
+            var field = typeof(ClaySurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, name);
+            return (NativeArray<T>)field.GetValue(surface);
+        }
+
+        private static void AssertDisposed<T>(NativeArray<T> buffer) where T : unmanaged
+        {
+            Assert.Throws<ObjectDisposedException>(() => _ = buffer[0]);
+        }
+
         private static Bounds Measure(in ClayField field)
         {
-            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             var surface = new ClaySurface();
+            try
+            {
+                return Measure(surface, field);
+            }
+            finally
+            {
+                surface.Dispose();
+            }
+        }
+
+        private static Bounds Measure(ClaySurface surface, in ClayField field)
+        {
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             try
             {
                 surface.Update(mesh, field, true);
@@ -280,13 +384,44 @@ namespace SpaceJunkyard.Tests
                     System.Threading.Thread.Yield();
                     surface.Update(mesh, field, false);
                 }
+                AssertClosed(mesh);
                 mesh.RecalculateBounds();
                 return mesh.bounds;
             }
             finally
             {
-                surface.Dispose();
                 Object.DestroyImmediate(mesh);
+            }
+        }
+
+        private static void AssertClosed(Mesh mesh)
+        {
+            var vertices = mesh.vertices;
+            var indices = mesh.triangles;
+            Assert.Greater(indices.Length, 0);
+            var edges = new Dictionary<(int, int), int>();
+            var invalid = 0;
+            var longest = 0f;
+            for (var i = 0; i < indices.Length; i++)
+            {
+                var a = indices[i];
+                var b = indices[i % 3 == 2 ? i - 2 : i + 1];
+                if (a < 0 || a >= vertices.Length || b < 0 || b >= vertices.Length)
+                {
+                    invalid++;
+                    continue;
+                }
+                longest = math.max(longest, math.distance(vertices[a], vertices[b]));
+                var key = (math.min(a, b), math.max(a, b));
+                edges.TryGetValue(key, out var balance);
+                edges[key] = balance + (a < b ? 1 : a > b ? -1 : 0);
+            }
+            Assert.AreEqual(0, invalid, "Triangle indices outside the mesh");
+            // Connected vertices are at most two cells apart on two axes and one on the third.
+            Assert.Less(longest, 0.151f, "A triangle uses a vertex from an unrelated cell");
+            foreach (var balance in edges.Values)
+            {
+                Assert.AreEqual(0, balance, "Open edge in the surface");
             }
         }
     }

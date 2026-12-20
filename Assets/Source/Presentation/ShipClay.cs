@@ -1,5 +1,6 @@
 using System;
 using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -15,7 +16,13 @@ namespace SpaceJunkyard.Presentation
             {
                 if (Shape(part.Id) is { } shape)
                 {
-                    field.Pieces.Add(new ClayPiece { Center = part.Position, Shape = shape, Rotation = part.Rotation });
+                    field.Pieces.Add(new ClayPiece
+                    {
+                        Center = part.Position,
+                        Shape = shape,
+                        // Saves may be slightly off unit length. That would stretch distances and tear the mesh.
+                        Rotation = math.normalize(part.Rotation)
+                    });
                 }
             }
             return field;
