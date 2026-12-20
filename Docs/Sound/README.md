@@ -1,0 +1,42 @@
+# Sound
+
+Soft, round and handmade, like the clay. All of it is made by one script, with no samples and no music.
+
+```mermaid
+flowchart LR
+    Press["Buttons and hands"] --> Book["GameSounds"]
+    Ship["Selected ship"] -->|"what changed"| Book
+    Scene["Every scene"] -->|"one ambience"| Book
+    Book --> Player["SoundPlayer"]
+    Player --> Effects["Effects volume"]
+    Player --> Ambience["Ambience volume"]
+```
+
+| Sound | When |
+|---|---|
+| Ambience | After the studio intro, then through every scene |
+| Tap | Any button that only does its own job |
+| Pick, Place, Remove | A part is taken, let go or returned |
+| Refuse | No room, launch not ready, a file or refit problem, no fuel route or buyer |
+| Launch, Refit | The ship leaves the yard, or the habitat has fitted it |
+| Burn | As long as the engines show a flame |
+| Cell | Cells reach the hold, higher as it fills |
+| Sale, Refuel | The habitat pays, the tank starts to fill |
+| BatteryLow, BatteryEmpty | At 20%, at nothing |
+
+- **One press, one sound.** An action such as Place replaces the tap of the button that caused it.
+- **Only changes are heard.** A ship that comes into view, a scene that loads or a refit that ends brings no news.
+- **Fast-forward** groups cells that arrive together and turns a burn into a puff. Battery warnings keep 30 seconds apart.
+- **Phones** follow the silent switch on iOS and let the player's own music play on.
+
+## Change a sound
+
+Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/GameSounds.asset). Unity plays a mono clip 3 dB quieter than a browser or an audio editor does, and the volumes there make up for it. To change a clip, edit the [script](../../Assets/Audio/Source~/clay_sounds.py) and run it from the project root. It needs Python with numpy and scipy, and always writes the same files. Unity ignores its folder.
+
+```powershell
+python Assets/Audio/Source~/clay_sounds.py Assets/Audio
+```
+
+Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound).
+
+[Showcase](../../README.md) · [Setup](../Setup/)

@@ -6,6 +6,8 @@
 
 menu.play = Oyna
 menu.settings = Ayarlar
+menu.effects = Efektler
+menu.ambience = Ortam
 menu.language = Dil
 menu.auto = Otomatik
 menu.back = Geri

@@ -78,6 +78,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _selected = part;
                 Grab(ray);
+                GameSound.Act(GameSound.Book.Pick);
                 _hud.Show(_draft, _inspection, true);
             }
         }
@@ -94,8 +95,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
-            _holding = true;
+            _holding = _moved = true;
             _grabOffset = Vector3.zero;
+            GameSound.Act(GameSound.Book.Pick);
             UseTool(Tool.Move);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
@@ -218,6 +220,11 @@ namespace SpaceJunkyard.Presentation
             {
                 _holding = false;
                 _draft.End();
+                // Back on the tray there is nothing selected. A part that never moved was only looked at.
+                if (_selected < 0 || _moved)
+                {
+                    GameSound.Act(_selected < 0 ? GameSound.Book.Remove : GameSound.Book.Place);
+                }
                 // The finished drag can be undone now, and the moved part needs a check even if a pinch follows.
                 Inspect();
             }

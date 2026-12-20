@@ -1,0 +1,587 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Shared.Localization;
+using Shared.Sound;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using Unity.Entities;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.TestTools.Constraints;
+using UnityEngine.UIElements;
+using Is = UnityEngine.TestTools.Constraints.Is;
+
+namespace SpaceJunkyard.Tests
+{
+    public partial class ShipyardTests
+    {
+        private const string Volume = "SpaceJunkyard.Volume.";
+
+        private List<(string Name, float Time)> _heard;
+        private AudioSource _space;
+        private int _position;
+        private long _played;
+
+        [Test]
+        public void EverySoundHasAClipThatSuitsPhones()
+        {
+            var book = Resources.Load<SoundBook>("GameSounds");
+            Assert.IsNotNull(book);
+            foreach (var field in typeof(SoundBook).GetFields())
+            {
+                var sound = (Sound)field.GetValue(book);
+                Assert.IsNotNull(sound.Clip, field.Name);
+                Assert.AreEqual(field.Name, sound.Clip.name);
+                Assert.AreEqual(1, sound.Clip.channels, field.Name);
+                Assert.IsTrue(sound.Clip.preloadAudioData, field.Name);
+                Assert.IsFalse(sound.Clip.loadInBackground, $"{field.Name}: a late one-shot is dropped");
+                Assert.AreEqual(field.Name is "Burn" or "Ambience", sound.Loop, field.Name);
+                Assert.AreEqual(field.Name == "Ambience" ? GameSound.Ambience : "", sound.Group, field.Name);
+                Assert.That(sound.Volume, NUnit.Framework.Is.InRange(0.1f, 1f), field.Name);
+            }
+            foreach (var scene in new[] { "Launcher", "Shipyard", "SampleScene" })
+            {
+                StringAssert.DoesNotContain("AudioListener:", System.IO.File.ReadAllText($"Assets/Scenes/{scene}.unity"), scene);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator YardPressesAndPartsEachMakeOneSound()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return EnterYard();
+            yield return Hear("opening the yard");
+
+            Tap("drive.booster");
+            yield return Hear("a tray card", "Place");
+            foreach (var button in new[] { "lift", "turn", "move", "undo", "reset", "example", "save" })
+            {
+                Press(button);
+                yield return Hear($"{button} by keyboard", "Tap");
+            }
+            Tap("lift");
+            yield return Hear("a finger", "Tap");
+            Click("move");
+            yield return Hear("the mouse", "Tap");
+            Assert.IsFalse(_root.Q("remove").enabledSelf);
+            Tap("remove");
+            Click("remove");
+            SpaceJunkyardTests.Submit(_root.Q<Button>("remove"));
+            yield return Hear("a disabled button");
+            Touch(0, _root.Q("lift").worldBound.center, TouchPhase.Began);
+            Touch(0, At(Vector3.zero), TouchPhase.Moved);
+            Touch(0, At(Vector3.zero), TouchPhase.Ended);
+            yield return Hear("a finger that slides off");
+
+            var text = (Localizer)LocalizerHost.Current;
+            text.Use(text.Set.Find("ja"));
+            yield return null;
+            text.Use(text.Source);
+            yield return Hear("a language change");
+
+            Tap("hold.large");
+            yield return Hear("a part that fits", "Place");
+            Tap("hold.large");
+            yield return Hear("a part too many", "Refuse");
+            yield return Settle();
+            Press("launch");
+            yield return Hear("a launch over budget", "Refuse");
+            Press("undo");
+            yield return Hear("undo", "Tap");
+            System.IO.File.Delete(_yard.DraftPath);
+            Press("open");
+            yield return Hear("a draft that is not there", "Refuse");
+
+            Press("reset");
+            yield return Hear("reset", "Tap");
+            var spot = new Vector3(0.4f, -0.13f, -1.8f);
+            var card = _root.Q("drive.booster").worldBound.center;
+            Touch(0, card, TouchPhase.Began);
+            Touch(0, At(Vector3.zero), TouchPhase.Moved);
+            yield return Hear("pulling a part out", "Pick");
+            Touch(0, At(spot), TouchPhase.Moved);
+            yield return Hear("carrying it");
+            Touch(0, At(spot), TouchPhase.Ended);
+            yield return Hear("letting it go", "Place");
+            Touch(0, At(spot), TouchPhase.Began);
+            Touch(0, At(spot), TouchPhase.Ended);
+            yield return Hear("selecting it", "Pick");
+            Press("remove");
+            yield return Hear("Remove", "Remove");
+            Press("undo");
+            yield return Hear("undo", "Tap");
+            Touch(0, At(spot), TouchPhase.Began);
+            yield return Hear("taking it", "Pick");
+            Touch(0, card, TouchPhase.Moved);
+            Touch(0, card, TouchPhase.Ended);
+            yield return Hear("putting it back", "Remove");
+
+            Press("example");
+            yield return Settle();
+            yield return Hear("the example", "Tap");
+            Press("launch");
+            yield return EnterFlight();
+            yield return Hear("a launch and a new flight", "Launch");
+        }
+
+        [UnityTest]
+        public IEnumerator AmbienceCarriesOnThroughEverySceneAndARefit()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return null;
+            var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+            while (!menu.Q("play").enabledInHierarchy)
+            {
+                Assert.IsNull(Source("Ambience"), "The studio intro has the stage to itself");
+                yield return null;
+            }
+            yield return Within(5, () => Source("Ambience") != null);
+            _space = Source("Ambience");
+            _position = _space.timeSamples;
+            var started = Time.realtimeSinceStartup;
+            EditorApplication.update += CheckSpace;
+            try
+            {
+                yield return Within(6, () => _space.volume > 0.1f);
+                yield return SceneManager.LoadSceneAsync("Shipyard");
+                yield return MoorMochi();
+                // A tap right after another one shares its sound.
+                var ready = Time.realtimeSinceStartup + 0.2f;
+                yield return Within(1, () => Time.realtimeSinceStartup > ready);
+                _heard.Clear();
+                yield return OpenBay();
+                yield return Within(1, () => Source("Burn") == null);
+                yield return Hear("opening the bay", "Tap");
+                Tap("tank.standard");
+                yield return Hear("a tank", "Place");
+                yield return Settle();
+                Press("launch");
+                yield return LeaveBay();
+                yield return Hear("a paid refit, with nothing new on the way back", "Refit");
+                yield return OpenBay();
+                Press("cancel");
+                yield return LeaveBay();
+                yield return Hear("a look around", "Tap", "Tap");
+                yield return SceneManager.LoadSceneAsync(0);
+                yield return null;
+                yield return Hear("back in the launcher");
+            }
+            finally
+            {
+                EditorApplication.update -= CheckSpace;
+            }
+            var seconds = (float)_played / _space.clip.frequency;
+            Debug.Log($"The ambience played {seconds:F1} s in {Time.realtimeSinceStartup - started:F1} s without a restart.");
+            Assert.AreSame(_space, Source("Ambience"));
+        }
+
+        [UnityTest]
+        public IEnumerator EachFlightEventIsHeardOnceAtAnySpeed([Values(1, 120)] int speed)
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            yield return Hear("a ship that was already there");
+            PressFlight($"speed-{speed}");
+            yield return Hear("a speed button", "Tap");
+            // Keep the rest of the world from adding events of its own.
+            var energy = World.GetComponentData<ShipEnergy>(ship);
+            energy.ChargeRate = energy.DrainRate = 0;
+            energy.Remaining = energy.Capacity / 2;
+            World.SetComponentData(ship, energy);
+            yield return Hear("half a battery");
+
+            yield return SetCells(ship, 1);
+            yield return Hear("one cell", "Cell");
+            yield return SetCells(ship, 12);
+            yield return Hear("eleven cells in one step", "Cell");
+            yield return SetCells(ship, 0);
+            yield return Hear("an empty hold");
+            var order = World.GetComponentData<Collector>(ship);
+            order.LastSale.Number++;
+            order.LastSale.Paid = 120;
+            World.SetComponentData(ship, order);
+            yield return Hear("a sale", "Sale");
+
+            // At 1x a refill takes a while, at 120x the tank jumps within one step.
+            SetFuel(ship, 0.3);
+            yield return Hear("an emptier tank");
+            if (speed == 1)
+            {
+                SetPhase(ship, CollectionPhase.Refueling);
+                for (var level = 0.3; level < 1; level += 0.02)
+                {
+                    SetFuel(ship, level);
+                    yield return null;
+                }
+                SetPhase(ship, CollectionPhase.Idle);
+            }
+            SetFuel(ship, 1);
+            yield return Hear("a refill", "Refuel");
+            SetPhase(ship, CollectionPhase.NoBuyer);
+            yield return Hear("an order nobody can take", "Refuse");
+            SetPhase(ship, CollectionPhase.Idle);
+            yield return Hear("giving up");
+
+            yield return SetCharge(ship, 0.19);
+            yield return SetCharge(ship, 0.25);
+            yield return SetCharge(ship, 0.19);
+            yield return Hear("a low battery that wavers", "BatteryLow");
+            yield return SetCharge(ship, 0);
+            yield return Hear("an empty battery", "BatteryEmpty");
+            yield return SetCharge(ship, 0.5);
+            yield return Hear("a battery that recovers");
+
+            // Another ship brings its own state along. That is no news either.
+            using var query = World.CreateEntityQuery(typeof(ShipSelection));
+            var other = World.CreateEntity(typeof(Unity.Transforms.LocalToWorld), typeof(OrbitTransfer), typeof(CollectRequest));
+            World.AddComponentData(other, Unity.Transforms.LocalTransform.Identity);
+            World.AddComponentData(other, World.GetComponentData<Orbiter>(ship));
+            World.AddComponentData(other, World.GetComponentData<OrbiterPoint>(ship));
+            World.AddComponentData(other, new ShipFuel(0.15));
+            World.AddComponentData(other, new ShipCargo { Capacity = 24, Count = 20 });
+            World.AddComponentData(other, new ShipEnergy(180, 0, 0) { Remaining = 1 });
+            order.LastSale.Number += 5;
+            World.AddComponentData(other, order);
+            query.SetSingleton(new ShipSelection { Ship = other });
+            yield return Hear("another ship");
+            query.SetSingleton(default(ShipSelection));
+            yield return Hear("no ship");
+            query.SetSingleton(new ShipSelection { Ship = ship });
+            yield return Hear("the first ship again");
+
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            using var sounds = new FlightSounds(bridge);
+            sounds.Follow();
+            sounds.Follow();
+            Assert.That(() => sounds.Follow(), Is.Not.AllocatingGCMemory());
+        }
+
+        [UnityTest]
+        public IEnumerator BurnLoopEndsWithTheBurnPowerPauseAndScene()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            PressFlight("collect");
+            PressFlight("speed-120");
+            yield return Within(120, () => Burning(ship, 60));
+            PressFlight("speed-10");
+            yield return Within(120, () => Burning(ship, 8));
+            PressFlight("speed-1");
+            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).Burning);
+            Time.timeScale = 0.05f;
+            yield return Within(5, () => Source("Burn") != null);
+            var engine = Source("Burn");
+            yield return null;
+            Assert.AreSame(engine, Source("Burn"), "One loop for the whole burn");
+
+            Time.timeScale = 0;
+            yield return Within(3, () => Source("Burn") == null);
+            Time.timeScale = 0.05f;
+            yield return Within(3, () => Source("Burn") != null);
+            yield return SetCharge(ship, 0);
+            yield return Within(3, () => Source("Burn") == null);
+            yield return SetCharge(ship, 0.9);
+            yield return Within(3, () => Source("Burn") != null);
+            var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
+            hud.enabled = false;
+            yield return Within(3, () => Source("Burn") == null);
+            hud.enabled = true;
+            yield return Within(3, () => Source("Burn") != null);
+            Assert.IsTrue(World.GetComponentData<OrbitTransfer>(ship).Burning, "It was the same burn all along");
+            Time.timeScale = 1;
+            yield return Within(30, () => !World.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return Within(5, () => Source("Burn") == null);
+
+            PressFlight("speed-120");
+            yield return Within(60, () => Source("Burn") != null);
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return Within(3, () => Source("Burn") == null);
+            _heard.Clear();
+            yield return Hear("the launcher");
+        }
+
+        [UnityTest]
+        public IEnumerator FastTripsNeverRattle()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            yield return CollectPocket();
+            PressFlight("sell");
+            var ship = Ship(World);
+            yield return Within(120, () => Sales(ship) == 1);
+            yield return Within(5, () => Source("Burn") == null);
+            Debug.Log("Heard at 120x: " + string.Join(", ", _heard.Select(sound => $"{sound.Name} {sound.Time - _heard[0].Time:F2}")));
+            Assert.AreEqual(1, Count("Sale"));
+            Assert.That(Count("Cell"), NUnit.Framework.Is.InRange(1, 4));
+            Assert.That(Count("Burn"), NUnit.Framework.Is.InRange(2, 8));
+            Assert.LessOrEqual(Count("BatteryLow"), 1 + (int)((_heard[^1].Time - _heard[0].Time) / 30));
+            foreach (var (_, time) in _heard)
+            {
+                Assert.LessOrEqual(_heard.Count(sound => sound.Time >= time && sound.Time < time + 1), 6, "In one second");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SettingsKeepBothVolumesInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            var keys = new[] { Volume + GameSound.Effects, Volume + GameSound.Ambience };
+            var before = keys.Select(key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : (float?)null).ToArray();
+            var language = PlayerPrefs.HasKey("SpaceJunkyard.Language") ? PlayerPrefs.GetString("SpaceJunkyard.Language") : null;
+            try
+            {
+                Array.ForEach(keys, PlayerPrefs.DeleteKey);
+                GameSound.Use(GameSound.Book);
+                Listen();
+                yield return OpenSettings();
+                yield return Hear("Settings", "Tap");
+                var effects = _root.Q<SliderInt>("effects");
+                var ambience = _root.Q<SliderInt>("ambience");
+                Assert.AreEqual((10, 10), (effects.value, ambience.value));
+                yield return Within(6, () => Source("Ambience") != null && Source("Ambience").volume > 0.2f);
+
+                foreach (var slider in new[] { effects, ambience })
+                {
+                    var area = slider.Q("unity-drag-container").worldBound;
+                    Assert.GreaterOrEqual(area.height, 69, "44 points on a phone 390 points high");
+                    Assert.GreaterOrEqual(area.width, 120);
+                    Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Began);
+                    Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Ended);
+                    Assert.That(slider.value, NUnit.Framework.Is.InRange(3, 5), slider.name);
+                    yield return Hear(slider.name, slider == effects ? new[] { "Tap" } : Array.Empty<string>());
+                }
+                ambience.value = 0;
+                effects.value = 3;
+                yield return Hear("a quieter tap", "Tap");
+                Assert.AreEqual(0, Source("Ambience").volume);
+                Assert.IsTrue(Source("Ambience").isPlaying, "Silent, but ready to come back");
+                Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(keys[0]), 0.001f);
+                Assert.AreEqual(0, PlayerPrefs.GetFloat(keys[1], 1));
+
+                var text = (Localizer)LocalizerHost.Current;
+                foreach (var each in text.Set.All)
+                {
+                    text.Use(each);
+                    yield return null;
+                    yield return null;
+                    foreach (var part in new[] { "header", "volumes", "language" })
+                    {
+                        CheckFit(_root.Q(part), each.Code);
+                    }
+                    Assert.AreEqual(text.Get("menu.effects"), _root.Q<Label>("effects-label").text);
+                    Assert.AreEqual(text.Get("menu.ambience"), _root.Q<Label>("ambience-label").text);
+                    Assert.Greater(_root.Q("choices").worldBound.height, 200, each.Code);
+                }
+                text.Use(text.Source);
+                yield return Hear("nineteen languages");
+                Press("fi");
+                yield return Hear("a language row", "Tap");
+                Press("back");
+                yield return Hear("Back", "Tap");
+
+                // As after a restart: a new player that reads what was saved.
+                GameSound.Use(GameSound.Book);
+                Assert.AreEqual(0.3f, GameSound.Player.GetVolume(GameSound.Effects), 0.001f);
+                yield return OpenSettings();
+                Assert.AreEqual((3, 0), (_root.Q<SliderInt>("effects").value, _root.Q<SliderInt>("ambience").value));
+                yield return Hear("Settings again", "Tap");
+                _root.Q<SliderInt>("effects").value = 0;
+                Press("back");
+                Press("play");
+                var play = _root.Q<Button>("play");
+                yield return null;
+                _heard.Clear();
+                if (play.panel != null)
+                {
+                    SpaceJunkyardTests.Submit(play);
+                }
+                yield return EnterYard();
+                yield return Hear("a second Play");
+                Press("example");
+                yield return Hear("the yard at zero volume", "Tap");
+            }
+            finally
+            {
+                for (var i = 0; i < keys.Length; i++)
+                {
+                    if (before[i] is { } volume)
+                    {
+                        PlayerPrefs.SetFloat(keys[i], volume);
+                    }
+                    else
+                    {
+                        PlayerPrefs.DeleteKey(keys[i]);
+                    }
+                }
+                if (language == null)
+                {
+                    PlayerPrefs.DeleteKey("SpaceJunkyard.Language");
+                }
+                else
+                {
+                    PlayerPrefs.SetString("SpaceJunkyard.Language", language);
+                }
+                PlayerPrefs.Save();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MissingClipsLeaveTheGameSilentAndWhole()
+        {
+            yield return new EnterPlayMode();
+            GameSound.Use(null);
+            Listen();
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return EnterYard();
+            Press("launch");
+            Tap("drive.booster");
+            Press("remove");
+            Press("example");
+            yield return Settle();
+            Press("launch");
+            yield return EnterFlight();
+            yield return CollectPocket();
+            PressFlight("sell");
+            yield return AwaitBerth();
+            Assert.Greater(Cash(World), 200);
+            Assert.IsEmpty(_heard);
+            Assert.IsNull(Source("Ambience"));
+        }
+
+        private void Listen()
+        {
+            _heard = new List<(string, float)>();
+            GameSound.Played += sound => _heard.Add((sound.Clip.name, Time.realtimeSinceStartup));
+        }
+
+        // Long enough for anything late to show up, and for the spacing of most sounds.
+        private IEnumerator Hear(string moment, params string[] expected)
+        {
+            var until = Time.realtimeSinceStartup + 0.2f;
+            for (var frame = 0; frame < 8 || Time.realtimeSinceStartup < until; frame++)
+            {
+                yield return null;
+            }
+            Assert.AreEqual(string.Join(", ", expected), string.Join(", ", _heard.Select(sound => sound.Name)), moment);
+            _heard.Clear();
+        }
+
+        private int Count(string clip)
+        {
+            return _heard.Count(sound => sound.Name == clip);
+        }
+
+        private static AudioSource Source(string clip)
+        {
+            return UnityEngine.Object.FindObjectsByType<AudioSource>()
+                .SingleOrDefault(source => source.clip != null && source.clip.name == clip);
+        }
+
+        // Every editor tick, scene changes included.
+        private void CheckSpace()
+        {
+            if (!EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                // A failed test never reaches its own clean-up.
+                EditorApplication.update -= CheckSpace;
+                return;
+            }
+            Assert.AreEqual(1, UnityEngine.Object.FindObjectsByType<AudioListener>().Length);
+            Assert.IsTrue(_space != null && _space.clip != null && _space.clip.name == "Ambience", "Lost its voice");
+            var position = _space.timeSamples;
+            var step = position - _position;
+            if (step < 0)
+            {
+                // Only the end of the clip leads back to its start.
+                Assert.Greater(_position, _space.clip.samples * 3 / 4, "Restarted");
+                step += _space.clip.samples;
+            }
+            _played += step;
+            _position = position;
+        }
+
+        private void Click(string button)
+        {
+            var place = _root.Q(button).worldBound.center;
+            foreach (var type in new[] { EventType.MouseDown, EventType.MouseUp })
+            {
+                var mouse = new Event { type = type, button = 0, clickCount = 1, mousePosition = place };
+                using EventBase pointer = type == EventType.MouseDown
+                    ? PointerDownEvent.GetPooled(mouse)
+                    : PointerUpEvent.GetPooled(mouse);
+                _root.panel.visualTree.SendEvent(pointer);
+            }
+        }
+
+        private IEnumerator OpenSettings()
+        {
+            var load = SceneManager.LoadSceneAsync(0);
+            yield return Within(30, () => load.isDone);
+            yield return null;
+            _root = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+            yield return Within(25, () => _root.Q("play").enabledInHierarchy);
+            var text = (Localizer)LocalizerHost.Current;
+            text.Use(text.Source);
+            yield return Hear("opening the launcher");
+            Press("settings");
+            yield return Within(5, () => _root.Q("effects").worldBound.width > 0);
+        }
+
+        private static bool Burning(Entity ship, double within)
+        {
+            var flight = World.GetComponentData<OrbitTransfer>(ship);
+            return flight.Remaining > 0 && flight.UntilBurn < within;
+        }
+
+        private static void SetFuel(Entity ship, double level)
+        {
+            var fuel = World.GetComponentData<ShipFuel>(ship);
+            fuel.Remaining = fuel.Capacity * level;
+            World.SetComponentData(ship, fuel);
+        }
+
+        private static void SetPhase(Entity ship, CollectionPhase phase)
+        {
+            var order = World.GetComponentData<Collector>(ship);
+            order.Phase = phase;
+            order.NextAction = double.MaxValue;
+            World.SetComponentData(ship, order);
+        }
+
+        private static IEnumerator SetCells(Entity ship, int count)
+        {
+            var cargo = World.GetComponentData<ShipCargo>(ship);
+            cargo.Count = count;
+            World.SetComponentData(ship, cargo);
+            yield return null;
+            yield return null;
+        }
+
+        private static IEnumerator SetCharge(Entity ship, double level)
+        {
+            var energy = World.GetComponentData<ShipEnergy>(ship);
+            energy.Remaining = energy.Capacity * level;
+            World.SetComponentData(ship, energy);
+            yield return null;
+            yield return null;
+        }
+    }
+}

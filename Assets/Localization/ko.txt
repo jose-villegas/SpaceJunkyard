@@ -6,6 +6,8 @@
 
 menu.play = 플레이
 menu.settings = 설정
+menu.effects = 효과음
+menu.ambience = 배경음
 menu.language = 언어
 menu.auto = 자동
 menu.back = 뒤로

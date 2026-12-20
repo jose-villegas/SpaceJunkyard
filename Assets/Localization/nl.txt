@@ -6,6 +6,8 @@
 
 menu.play = Spelen
 menu.settings = Instellingen
+menu.effects = Effecten
+menu.ambience = Omgeving
 menu.language = Taal
 menu.auto = Automatisch
 menu.back = Terug

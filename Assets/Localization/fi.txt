@@ -6,6 +6,8 @@
 
 menu.play = Pelaa
 menu.settings = Asetukset
+menu.effects = Tehosteet
+menu.ambience = Tunnelma
 menu.language = Kieli
 menu.auto = Automaattinen
 menu.back = Takaisin

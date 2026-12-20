@@ -1,5 +1,6 @@
 using Shared.Localization;
 using Shared.Odometer;
+using Shared.Sound;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -33,6 +34,8 @@ namespace SpaceJunkyard.Presentation
         private Button _sell;
         private Button _refit;
         private SalvageGuide _guide;
+        private FlightSounds _sounds;
+        private ButtonTaps _taps;
         private VisualElement _cargoFill;
         private NumberDrum _cargo;
         private ShipCargo _shownCargo;
@@ -108,11 +111,16 @@ namespace SpaceJunkyard.Presentation
             ShowCash(_bridge.Cash);
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
+            _sounds = new FlightSounds(_bridge);
+            _taps = new ButtonTaps(commands, GameSound.Tap);
+            GameSound.StartAmbience();
         }
 
         private void OnDisable()
         {
             _language.Dispose();
+            _taps.Dispose();
+            _sounds.Dispose();
             _orbitToggle.clicked -= ToggleOrbit;
             _collect.clicked -= _bridge.RequestCollection;
             _sell.clicked -= _bridge.RequestSale;
@@ -217,6 +225,8 @@ namespace SpaceJunkyard.Presentation
         {
             if (_bridge.OpenYard())
             {
+                // The bridge falls silent under the yard, so nothing would end a burn.
+                _sounds.StopBurn();
                 SetFlightEnabled(false);
                 SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Additive).completed += CoverFlight;
             }
@@ -356,9 +366,12 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action EnergyChanged;
         internal event System.Action<int> SpeedChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
+        // Every frame of the flight, once everything here is up to date.
+        internal event System.Action Updated;
         private ShipName _name;
         private bool _designed;
         private bool _yardOpen;
+        private bool _moving;
 
         internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = 1;
@@ -366,6 +379,8 @@ namespace SpaceJunkyard.Presentation
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }
         internal bool Sunlit { get; private set; }
+        // The engines show a flame. A fast-forwarded burn shows one for longer than it lasts.
+        internal bool Burning { get; private set; }
         internal ShipCargo Cargo { get; private set; }
         private bool Ready => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
         internal bool CanCollect => Ready && !Cargo.Full;
@@ -409,9 +424,13 @@ namespace SpaceJunkyard.Presentation
                     SelectionChanged?.Invoke();
                     OrbitChanged?.Invoke(default, default, default);
                 }
+                Burning = false;
+                Updated?.Invoke();
                 return;
             }
             UpdateSelection(entity);
+            UpdateBurn(entity);
+            Updated?.Invoke();
         }
 
         internal void RequestSpeed(int rate)
@@ -456,7 +475,9 @@ namespace SpaceJunkyard.Presentation
                 Cash = cash;
                 CashChanged?.Invoke(cash);
             }
-            var speed = SystemAPI.GetSingleton<GameDynamics>().Speed;
+            var clock = SystemAPI.GetSingleton<GameDynamics>();
+            _moving = clock.DeltaTime > 0;
+            var speed = clock.Speed;
             if (Speed != speed)
             {
                 Speed = speed;
@@ -503,6 +524,13 @@ namespace SpaceJunkyard.Presentation
                 UpdateExposure(center, range);
                 OrbitChanged(center, orbit, flight);
             }
+        }
+
+        private void UpdateBurn(Entity entity)
+        {
+            SystemAPI.TryGetComponent<EngineExhaust>(entity, out var exhaust);
+            Burning = _moving && EnergyPercent > 0 &&
+                (SystemAPI.GetComponent<OrbitTransfer>(entity).Burning || exhaust.Remaining > 0);
         }
 
         // Sales and refits. Returns true if either is news.

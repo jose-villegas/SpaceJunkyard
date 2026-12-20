@@ -177,6 +177,10 @@ namespace SpaceJunkyard.Presentation
         {
             _notice = key;
             ShowStatus(_text.Get(key), problem ? "warning" : "done");
+            if (problem)
+            {
+                GameSound.Act(GameSound.Book.Refuse);
+            }
         }
 
         internal void NotifyFull()
