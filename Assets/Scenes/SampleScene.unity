@@ -321,6 +321,8 @@ MonoBehaviour:
   - {fileID: 330585543}
   - {fileID: 1449991720}
   - {fileID: 832575517}
+  _camera: {fileID: 330585545}
+  _backdrop: {fileID: 423182014}
 --- !u!1 &423182013
 GameObject:
   m_ObjectHideFlags: 0

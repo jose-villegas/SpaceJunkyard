@@ -87,6 +87,11 @@ namespace SpaceJunkyard.Presentation
 
     internal sealed class OrbitGuide : MonoBehaviour
     {
+        // Widths in the usual view. They grow and shrink with the zoom so that they look the same on screen.
+        private const float CurrentWidth = 0.16f;
+        private const float TargetWidth = 0.13f;
+        private const float InterceptWidth = 0.32f;
+        private const float DirectionWidth = 0.19f;
         private static readonly int Tint = Shader.PropertyToID("_Tint");
         private static readonly int Dashed = Shader.PropertyToID("_Dashed");
         private static readonly int Marker = Shader.PropertyToID("_Marker");
@@ -108,6 +113,7 @@ namespace SpaceJunkyard.Presentation
         private LineRenderer _direction;
         private double _targetRadius;
         private OrbitShape _path;
+        private float _scale = 1;
 
         private void Awake()
         {
@@ -117,14 +123,14 @@ namespace SpaceJunkyard.Presentation
                 wrapMode = TextureWrapMode.Repeat,
                 filterMode = FilterMode.Bilinear
             };
-            _current = Line("Current orbit", _currentColor, 0.16f, true);
+            _current = Line("Current orbit", _currentColor, CurrentWidth, true);
             _current.sortingOrder = 1;
-            _target = Line("Target orbit", _targetColor, 0.13f);
-            _intercept = Line("Rendezvous", _targetColor, 0.32f, marker: true);
+            _target = Line("Target orbit", _targetColor, TargetWidth);
+            _intercept = Line("Rendezvous", _targetColor, InterceptWidth, marker: true);
             _intercept.sortingOrder = 3;
             _intercept.positionCount = 4;
             _intercept.SetPositions(new[] { Vector3.forward, Vector3.right, Vector3.back, Vector3.left });
-            _direction = Line("Direction of travel", _currentColor, 0.19f);
+            _direction = Line("Direction of travel", _currentColor, DirectionWidth);
             _direction.sortingOrder = 2;
             _direction.loop = false;
             _direction.positionCount = 3;
@@ -187,10 +193,11 @@ namespace SpaceJunkyard.Presentation
             }
 
             transform.position = center;
+            Scale(_bridge.ViewScale);
             var direction = Quaternion.Euler(0, (float)math.degrees(flight.Heading), 0);
             _direction.transform.localRotation = direction;
             _direction.transform.localPosition = (Vector3)ship.CalculateCurrentEllipticalPosition(default)
-                + direction * Vector3.right * 2;
+                + direction * Vector3.right * (2 * _scale);
 
             UpdateCurrent(_bridge.Exposure);
             if (matching)
@@ -204,6 +211,20 @@ namespace SpaceJunkyard.Presentation
                 }
                 _intercept.transform.localPosition = arrival.CalculateCurrentEllipticalPosition(default);
             }
+        }
+
+        private void Scale(float scale)
+        {
+            if (scale == _scale)
+            {
+                return;
+            }
+            _scale = scale;
+            _current.widthMultiplier = CurrentWidth * scale;
+            _target.widthMultiplier = TargetWidth * scale;
+            _intercept.widthMultiplier = InterceptWidth * scale;
+            _direction.widthMultiplier = DirectionWidth * scale;
+            _intercept.transform.localScale = _direction.transform.localScale = Vector3.one * scale;
         }
 
         private void UpdateCurrent(OrbitExposure exposure)

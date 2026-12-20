@@ -1,3 +1,11 @@
+/* Open space behind the panels, where fingers and the wheel zoom the flight. */
+#space {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
 .panel {
     position: absolute;
     background-color: rgba(17, 22, 52, 0.94);

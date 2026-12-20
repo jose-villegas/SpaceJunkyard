@@ -20,6 +20,8 @@ namespace SpaceJunkyard.Presentation
         private static readonly int[] Rates = { 1, 10, 30, 120 };
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
+        [SerializeField] private Camera _camera;
+        [SerializeField, Tooltip("Hangs behind the ship at every zoom.")] private Transform _backdrop;
         private readonly Button[] _speeds = new Button[Rates.Length];
         private readonly System.Action[] _requests = new System.Action[Rates.Length];
         private SalvageHudSystem _bridge;
@@ -54,6 +56,7 @@ namespace SpaceJunkyard.Presentation
         private int _charge;
         private bool _powered;
         private OrbitMap _map;
+        private FlightZoom _zoom;
         private System.IDisposable _language;
         private ILocalizer _text;
         private string _message;
@@ -113,12 +116,14 @@ namespace SpaceJunkyard.Presentation
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
             _taps = new ButtonTaps(commands, GameSound.Tap);
+            _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge);
             GameSound.StartAmbience();
         }
 
         private void OnDisable()
         {
             _language.Dispose();
+            _zoom.Dispose();
             _taps.Dispose();
             _sounds.Dispose();
             _orbitToggle.clicked -= ToggleOrbit;
@@ -419,6 +424,10 @@ namespace SpaceJunkyard.Presentation
         internal bool Refitted => Before.CargoCapacity > 0 && Before.Sale == Sale.Number &&
             (Before.CargoCapacity != Cargo.Capacity || Before.FlightsPerRefuel != FlightsPerRefuel);
         internal Orbiter Destination { get; private set; }
+        // How far the selected ship's parts reach from its centre, or 0 before they are measured.
+        internal float ShipRadius { get; private set; }
+        // How much further the flight camera is than in the usual view. Guides keep their size on screen with it.
+        internal float ViewScale { get; set; } = 1;
         internal CollectionPhase Phase { get; private set; }
         internal Entity Selected { get; private set; }
         internal string SelectedName { get; private set; }
@@ -444,6 +453,7 @@ namespace SpaceJunkyard.Presentation
                     ReadBusiness(entity, default);
                     Destination = default;
                     Phase = default;
+                    ShipRadius = 0;
                     SelectionChanged?.Invoke();
                     OrbitChanged?.Invoke(default, default, default);
                 }
@@ -454,6 +464,7 @@ namespace SpaceJunkyard.Presentation
             }
             UpdateSelection(entity);
             UpdateBurn(entity);
+            ShipRadius = SystemAPI.TryGetSingleton<ShipExtent>(out var extent) && extent.Ship == entity ? extent.Radius : 0;
             Updated?.Invoke();
         }
 
