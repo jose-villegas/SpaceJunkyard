@@ -55,6 +55,7 @@ yard.move = Geser
 yard.lift = Angkat
 yard.turn = Putar
 yard.blend = Lebur
+yard.blendNew = Baru lebur
 yard.remove = Hapus
 yard.undo = Urungkan
 yard.reset = Ulang

@@ -50,6 +50,7 @@ namespace SpaceJunkyard.Presentation
             inspection.Loose = FindLoose(blueprint, fit);
             inspection.WingsBlocked = fit.Blocked;
             inspection.Work = fit.Work;
+            inspection.Boxes = fit.Boxes;
             inspection.Checking = false;
         }
 
@@ -75,6 +76,7 @@ namespace SpaceJunkyard.Presentation
             internal uint Wings;
             internal bool Blocked;
             internal int Work;
+            internal int Boxes;
         }
 
         [BurstCompile]
@@ -89,11 +91,13 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 var clearance = new WingClearance { Field = Field, Wings = Wings };
-                var fit = new Fit { Clay = AttachClay(), Blocked = clearance.Blocked(), Work = clearance.Work };
+                var fit = new Fit { Blocked = clearance.Blocked(), Work = clearance.Work };
+                fit.Clay = AttachClay(ref fit.Boxes);
                 for (var i = 0; i < Wings.Length; i++)
                 {
                     // Both arms need a hold. Wings never hold up other parts.
-                    if (Holds(ShipSolid.Spar(Wings[i], 1), fit.Clay, 0) && Holds(ShipSolid.Spar(Wings[i], -1), fit.Clay, 0))
+                    if (HoldsArm(ShipSolid.Spar(Wings[i], 1), fit.Clay, ref fit.Boxes) &&
+                        HoldsArm(ShipSolid.Spar(Wings[i], -1), fit.Clay, ref fit.Boxes))
                     {
                         fit.Wings |= 1u << i;
                     }
@@ -101,21 +105,29 @@ namespace SpaceJunkyard.Presentation
                 Result.Value = fit;
             }
 
-            private readonly uint AttachClay()
+            // Soft pieces that hold each other form a group with one surface. A hard piece stands alone. Starting from the
+            // hull, groups and hard pieces then hold each other in any order.
+            private readonly uint AttachClay(ref int boxes)
             {
-                // Soft clay bridges a gap of half the blend distance. Stop a little short of the thinnest thread.
-                var bridge = 0.45f * Field.Blend;
+                var soft = 0u;
                 var attached = 0u;
+                for (var i = 0; i < Field.Pieces.Length; i++)
+                {
+                    soft |= Field.Pieces[i].Hard ? 0 : 1u << i;
+                    attached |= HoldsHull(Solid(i)) ? 1u << i : 0;
+                }
+                attached |= Grow(attached & soft, soft);
                 uint previous;
                 do
                 {
                     previous = attached;
                     for (var i = 0; i < Field.Pieces.Length; i++)
                     {
-                        if ((attached >> i & 1) == 0 &&
-                            Holds(new ShipSolid { Piece = Field.Pieces[i] }, attached, bridge))
+                        var piece = 1u << i;
+                        if ((attached & piece) == 0)
                         {
-                            attached |= 1u << i;
+                            var group = (soft & piece) == 0 ? piece : Grow(piece, soft);
+                            attached |= Holds(group, attached, soft, ref boxes) ? group : 0;
                         }
                     }
                 }
@@ -123,22 +135,98 @@ namespace SpaceJunkyard.Presentation
                 return attached;
             }
 
-            private readonly bool Holds(in ShipSolid part, uint attached, float bridge)
+            // All soft pieces that the given ones reach through each other.
+            private readonly uint Grow(uint group, uint soft)
             {
-                if (part.Gap(new ShipSolid(ClayField.HullCenter, ClayField.HullBlock)) <= bridge + Contact ||
-                    part.Gap(ShipSolid.Deck) <= Contact || part.Gap(ShipSolid.Fin) <= Contact)
+                uint previous;
+                do
                 {
-                    return true;
+                    previous = group;
+                    for (var i = 0; i < Field.Pieces.Length; i++)
+                    {
+                        group |= (soft & ~group & 1u << i) != 0 && Meets(Solid(i), group) ? 1u << i : 0;
+                    }
                 }
+                while (group != previous);
+                return group;
+            }
+
+            // Every hold between soft and hard is a hard part on the surface of a group, whichever side was attached first.
+            private readonly bool Holds(uint loose, uint attached, uint soft, ref int boxes)
+            {
+                var isSoft = (loose & soft) != 0;
+                var hard = isSoft ? attached & ~soft : loose;
                 for (var i = 0; i < Field.Pieces.Length; i++)
                 {
-                    if ((attached >> i & 1) != 0 &&
-                        part.Gap(new ShipSolid { Piece = Field.Pieces[i] }) <= bridge + Contact)
+                    if ((hard >> i & 1) != 0 && Rests(Solid(i), isSoft ? loose : attached, !isSoft, ref boxes))
                     {
                         return true;
                     }
                 }
                 return false;
+            }
+
+            private readonly bool HoldsArm(in ShipSolid arm, uint attached, ref int boxes)
+            {
+                return HoldsHull(arm) || Rests(arm, attached, true, ref boxes);
+            }
+
+            // Only attached clay may count on the hull.
+            private readonly bool Rests(in ShipSolid hard, uint on, bool hull, ref int boxes)
+            {
+                // Surfaces take longer to search, and most parts are close to the middle of another.
+                return Meets(hard, on) || hard.Meets(Surface(on, false, hull), Contact, ref boxes) ||
+                    hard.Meets(Surface(on, true, false), Contact, ref boxes);
+            }
+
+            // Hard pieces keep their own shape, so they count as clay that does not blend.
+            private readonly ClayGroup Surface(uint pieces, bool hard, bool hull)
+            {
+                var clay = new ClayGroup { Blend = hard ? 0 : Field.Blend, Hull = hull };
+                for (var i = 0; i < Field.Pieces.Length; i++)
+                {
+                    if ((pieces >> i & 1) != 0 && Field.Pieces[i].Hard == hard)
+                    {
+                        clay.Pieces.Add(Field.Pieces[i]);
+                    }
+                }
+                return clay;
+            }
+
+            private readonly bool HoldsHull(in ShipSolid part)
+            {
+                return Meets(part, ShipSolid.Hull) || Near(part, ShipSolid.Deck, Contact) || Near(part, ShipSolid.Fin, Contact);
+            }
+
+            private readonly bool Meets(in ShipSolid part, uint others)
+            {
+                for (var i = 0; i < Field.Pieces.Length; i++)
+                {
+                    if ((others >> i & 1) != 0 && Meets(part, Solid(i)))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            private readonly ShipSolid Solid(int index)
+            {
+                return new ShipSolid { Piece = Field.Pieces[index] };
+            }
+
+            // Soft clay bridges a gap of half the blend distance, but only towards other soft clay. Stop a little short
+            // of the thinnest thread.
+            private readonly bool Meets(in ShipSolid part, in ShipSolid other)
+            {
+                var bridge = part.Piece.Hard || other.Piece.Hard ? 0 : 0.45f * Field.Blend;
+                return Near(part, other, bridge + Contact);
+            }
+
+            // The collar of a booster can hide the shortest gap from one side.
+            private static bool Near(in ShipSolid part, in ShipSolid other, float reach)
+            {
+                return part.Gap(other) <= reach || other.Gap(part) <= reach;
             }
         }
     }

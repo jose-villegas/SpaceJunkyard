@@ -12,7 +12,7 @@ namespace SpaceJunkyard.Tests
         private const ShipNeeds Everything =
             ShipNeeds.Drive | ShipNeeds.Fuel | ShipNeeds.Power | ShipNeeds.Collector | ShipNeeds.Hold;
 
-        private static ShipDraft Draft(bool mochi = false)
+        internal static ShipDraft Draft(bool mochi = false)
         {
             var draft = new ShipDraft(ShipBlueprintTests.Catalog(), "Test ship");
             if (mochi)
@@ -201,7 +201,10 @@ namespace SpaceJunkyard.Tests
                 var draft = Draft(true);
                 Assert.IsTrue(draft.TryAdd("hold.large", new Vector3(0.3f, 0.6f, -1.1f)));
                 draft.Place(7, new Vector3(0.3f, 0.6f, -1.1f), Quaternion.Euler(12, 34, 56));
-                draft.ToggleBlend();
+                for (var i = 1; i < 8; i++)
+                {
+                    draft.ToggleJoin(i);
+                }
                 draft.Rename("Comète");
                 Assert.AreEqual(1050, draft.Specs.Price);
                 var path = Path.Combine(folder, "draft.json");
@@ -229,7 +232,7 @@ namespace SpaceJunkyard.Tests
             var old = File.ReadAllText("Assets/Ships/Mochi.json");
             StringAssert.DoesNotContain("Blend", old);
             Assert.AreEqual(ShipBlueprint.SoftBlend, ShipClay.Build(ShipBlueprintTests.Mochi()).Blend);
-            foreach (var blend in new[] { -0.01f, 0.51f, float.NaN, float.PositiveInfinity })
+            foreach (var blend in new[] { -0.01f, 0, 0.51f, float.NaN, float.PositiveInfinity })
             {
                 var blueprint = ShipBlueprintTests.Mochi();
                 blueprint.Blend = blend;
@@ -269,7 +272,9 @@ namespace SpaceJunkyard.Tests
                 () => draft.Place(part, Vector3.one, Quaternion.identity),
                 () => draft.Place(part, Vector3.up, Quaternion.identity),
                 () => draft.End(),
-                () => draft.ToggleBlend(),
+                () => draft.ToggleJoin(part),
+                () => draft.ToggleJoin(-1),
+                () => draft.ToggleJoin(draft.Blueprint.Parts.FindIndex(item => item.Id == ShipClay.Wings)),
                 () => draft.Rename("Comet"),
                 () => draft.Remove(part),
                 () => Assert.IsTrue(draft.TryAdd("hold.standard", Vector3.one)),

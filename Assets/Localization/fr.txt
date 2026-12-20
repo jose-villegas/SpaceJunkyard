@@ -55,6 +55,7 @@ yard.move = Déplacer
 yard.lift = Lever
 yard.turn = Tourner
 yard.blend = Fondre
+yard.blendNew = Fondre l'ajout
 yard.remove = Retirer
 yard.undo = Annuler
 yard.reset = Vider

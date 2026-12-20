@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Presentation
             _hud.DraggedOut += TakeFromTray;
             _hud.Renamed += Rename;
             _hud.On("remove", RemoveSelected);
-            _hud.On("blend", ToggleBlend);
+            _hud.On("blend", ToggleJoin);
             _hud.On("undo", Undo);
             _hud.On("reset", ResetDraft);
             _hud.On("example", LoadExample);
@@ -164,7 +164,7 @@ namespace SpaceJunkyard.Presentation
                 _check = new ShipCheck(_draft.Blueprint);
                 _launching = false;
             }
-            _hud.Show(_draft, _inspection, _selected >= 0);
+            _hud.Show(_draft, _inspection, _selected);
         }
 
         private void FinishCheck()
@@ -292,19 +292,35 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void ToggleBlend()
+        private void ToggleJoin()
         {
             LetGo();
-            _draft.ToggleBlend();
+            var known = _draft.Revision == _inspected;
+            _draft.ToggleJoin(_selected);
+            if (known && _selected < 0)
+            {
+                KeepVerdict();
+            }
             Refresh();
         }
 
         private void Undo()
         {
             LetGo();
-            _draft.Undo();
+            var known = _draft.Revision == _inspected;
+            if (!_draft.Undo() && known)
+            {
+                KeepVerdict();
+            }
             _selected = -1;
             Refresh();
+        }
+
+        // After an edit that left the ship itself alone. What is known about it still holds.
+        private void KeepVerdict()
+        {
+            _inspected = _draft.Revision;
+            _launching = false;
         }
 
         private void ResetDraft()
@@ -320,7 +336,10 @@ namespace SpaceJunkyard.Presentation
             if (_example != null)
             {
                 // The draft edits its blueprint in place, so never hand out the shared example.
-                Replace(JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example)));
+                var example = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example));
+                // It has no opinion on parts that are still to come.
+                example.Join = _draft.Blueprint.Join;
+                Replace(example);
             }
         }
 

@@ -80,6 +80,7 @@ namespace SpaceJunkyard.World.Ships
                 error = "The blueprint is empty.";
                 return false;
             }
+            candidate.Upgrade(catalog);
             if (!candidate.TryDerive(catalog, out _, out error))
             {
                 return false;

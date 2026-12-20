@@ -55,6 +55,7 @@ yard.move = 이동
 yard.lift = 높이
 yard.turn = 회전
 yard.blend = 부드럽게
+yard.blendNew = 새 부품 부드럽게
 yard.remove = 제거
 yard.undo = 실행 취소
 yard.reset = 초기화

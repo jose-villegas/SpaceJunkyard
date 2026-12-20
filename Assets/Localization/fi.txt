@@ -55,6 +55,7 @@ yard.move = Siirrä
 yard.lift = Nosta
 yard.turn = Käännä
 yard.blend = Pehmeä
+yard.blendNew = Uudet pehmeät
 yard.remove = Poista
 yard.undo = Kumoa
 yard.reset = Tyhjennä

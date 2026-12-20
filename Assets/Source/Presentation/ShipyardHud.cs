@@ -40,6 +40,8 @@ namespace SpaceJunkyard.Presentation
         private ShipSpecs _specs;
         private ShipInspection _inspection;
         private bool _bare = true;
+        // The join button is about the selected part, or about new ones if there is none.
+        private bool _selecting;
         // The capabilities of the ship as it arrived, if it is here for a refit.
         private ShipSpecs? _aboard;
         private bool _changed;
@@ -122,7 +124,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal void Show(ShipDraft draft, in ShipInspection inspection, bool selected)
+        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected)
         {
             _notice = null;
             var last = _specs;
@@ -145,8 +147,12 @@ namespace SpaceJunkyard.Presentation
             }
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             _root.Q("undo").SetEnabled(draft.CanUndo);
-            _root.Q("remove").SetEnabled(selected);
-            _root.Q("blend").EnableInClassList("active", draft.Blueprint.Blend > 0);
+            _root.Q("remove").SetEnabled(selected >= 0);
+            var soft = draft.IsSoft(selected);
+            _selecting = selected >= 0;
+            _root.Q("blend").SetEnabled(soft != null);
+            _root.Q("blend").EnableInClassList("active", soft == true);
+            NameJoin();
             Judge(draft.Blueprint, inspection);
         }
 
@@ -250,6 +256,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q<Button>(name).text = text.Get("yard." + name);
             }
+            NameJoin();
             _root.Q<Label>("parts-label").text = text.Get("yard.parts");
             _root.Q<Label>("included").text = text.Get("yard.included");
             _root.Q<Label>("cost-label").text = text.Get(_aboard == null ? "yard.cost" : "yard.refitCost");
@@ -265,6 +272,11 @@ namespace SpaceJunkyard.Presentation
             }
             _tagged = null;
             ShowDetails();
+        }
+
+        private void NameJoin()
+        {
+            _root.Q<Button>("blend").text = _text.Get(_selecting ? "yard.blend" : "yard.blendNew");
         }
 
         private void ShowDetails()

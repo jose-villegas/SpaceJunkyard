@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         // Leave an empty border around the largest brush, including the smooth union.
         internal static readonly float3 Travel = ShipBlueprint.Reach;
         private static readonly float3 PieceRadius = new(1.34f, 0.655f, 0.655f);
+        private static readonly float3 HullRadius = new(2.27f, 1.045f, 1.27f);
 
         private NativeArray<float> _samples;
         private NativeArray<int> _cells;
@@ -27,7 +28,7 @@ namespace SpaceJunkyard.Presentation
 
         internal ClaySurface()
         {
-            Allocate(GridSize(Travel + PieceRadius, MaxBlend));
+            Allocate(GridSize(math.max(HullRadius, Travel + PieceRadius) + MaxBlend));
             _vertices = new NativeList<float3>(40000, Allocator.Persistent);
             _normals = new NativeList<float3>(40000, Allocator.Persistent);
             _paint = new NativeList<float4>(40000, Allocator.Persistent);
@@ -84,9 +85,8 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private static int3 GridSize(float3 reach, float blend)
+        private static int3 GridSize(float3 radius)
         {
-            var radius = math.max(new float3(2.27f, 1.045f, 1.27f), reach) + blend;
             return (int3)math.ceil(radius / Step) * 2 + 5;
         }
 
@@ -99,19 +99,24 @@ namespace SpaceJunkyard.Presentation
 
         private void Schedule(in ClayField field)
         {
-            var reach = float3.zero;
+            // The hull takes part in every soft seam.
+            var reach = HullRadius + field.Blend;
+            var room = reach;
             for (var i = 0; i < field.Pieces.Length; i++)
             {
                 var piece = field.Pieces[i];
-                reach = math.max(reach, math.abs(piece.Center) + piece.Extents());
+                var edge = math.abs(piece.Center) + piece.Extents();
+                reach = math.max(reach, edge + field.Margin(piece));
+                room = math.max(room, edge + field.Blend);
             }
-            var size = GridSize(reach, field.Blend);
+            var size = GridSize(reach);
             if (size.x * size.y * size.z > _samples.Length)
             {
                 // A piece turned on end needs a taller grid. No job owns the old buffers here.
                 _samples.Dispose();
                 _cells.Dispose();
-                Allocate(size);
+                // Leave room around hard pieces too, or a soft one dragged past them would outgrow it at every step.
+                Allocate(GridSize(room));
             }
             var sample = new SampleJob { Field = field, Samples = _samples, Size = size };
             var extract = new SurfaceNetsJob

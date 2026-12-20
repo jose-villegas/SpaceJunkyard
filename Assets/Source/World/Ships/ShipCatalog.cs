@@ -19,6 +19,9 @@ namespace SpaceJunkyard.World.Ships
         [Min(0)] public float SolarChargePerSecond;
         [Min(0)] public float ShadowDrainPerSecond;
         [Min(0)] public float PanelFoldSeconds;
+
+        // The hull is always soft. Panels unfold, so they stay separate from the clay.
+        internal readonly bool HasJoin => !Root && PanelFoldSeconds <= 0;
     }
 
     internal sealed class ShipCatalog : ScriptableObject

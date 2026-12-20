@@ -37,7 +37,7 @@ namespace SpaceJunkyard.World.Ships
                 if (_compared != Revision)
                 {
                     _compared = Revision;
-                    _changed = JsonUtility.ToJson(Blueprint) != _start;
+                    _changed = !IsSameShip(JsonUtility.FromJson<ShipBlueprint>(_start));
                 }
                 return _changed;
             }
@@ -81,7 +81,11 @@ namespace SpaceJunkyard.World.Ships
                 return false;
             }
             Record();
-            Blueprint.Parts.Add(new ShipPart { Id = id, Position = Constrain(position), Rotation = Quaternion.identity });
+            Blueprint.Parts.Add(new ShipPart
+            {
+                Id = id, Position = Constrain(position), Rotation = Quaternion.identity,
+                Join = module.HasJoin ? Blueprint.Join : ClayJoin.Soft
+            });
             Derive();
             return true;
         }
@@ -104,10 +108,33 @@ namespace SpaceJunkyard.World.Ships
             Derive();
         }
 
-        internal void ToggleBlend()
+        // Null if the part has no join. Without a part, this is about the ones still to come.
+        internal bool? IsSoft(int index)
         {
+            if (index < 0)
+            {
+                return Blueprint.Join == ClayJoin.Soft;
+            }
+            var part = Blueprint.Parts[index];
+            return _catalog.TryFind(part.Id, out var module) && module.HasJoin ? part.Join == ClayJoin.Soft : null;
+        }
+
+        internal void ToggleJoin(int index)
+        {
+            if (IsSoft(index) is not { } soft)
+            {
+                return;
+            }
             Record();
-            Blueprint.Blend = Blueprint.Blend > 0 ? 0 : ShipBlueprint.SoftBlend;
+            var join = soft ? ClayJoin.Hard : ClayJoin.Soft;
+            if (index < 0)
+            {
+                Blueprint.Join = join;
+            }
+            else
+            {
+                Blueprint.Parts[index].Join = join;
+            }
         }
 
         // Keeps the previous name if the new one is blank.
@@ -124,6 +151,7 @@ namespace SpaceJunkyard.World.Ships
         internal void Reset()
         {
             var start = JsonUtility.FromJson<ShipBlueprint>(_start);
+            start.Join = Blueprint.Join;
             if (_named)
             {
                 start.Name = Blueprint.Name;
@@ -140,16 +168,27 @@ namespace SpaceJunkyard.World.Ships
             End();
         }
 
-        internal void Undo()
+        // False if the ship itself stayed the same.
+        internal bool Undo()
         {
             End();
-            if (CanUndo)
+            if (!CanUndo)
             {
-                Blueprint = JsonUtility.FromJson<ShipBlueprint>(_history[^1]);
-                _history.RemoveAt(_history.Count - 1);
-                Revision++;
-                Derive();
+                return false;
             }
+            var last = Blueprint;
+            Blueprint = JsonUtility.FromJson<ShipBlueprint>(_history[^1]);
+            _history.RemoveAt(_history.Count - 1);
+            Revision++;
+            Derive();
+            return !IsSameShip(last);
+        }
+
+        // What new parts start with changes nothing on the ship. Expects a copy that nobody else needs.
+        private bool IsSameShip(ShipBlueprint other)
+        {
+            other.Join = Blueprint.Join;
+            return JsonUtility.ToJson(Blueprint) == JsonUtility.ToJson(other);
         }
 
         // Comes before every edit.

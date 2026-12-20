@@ -7,6 +7,13 @@ using UnityEngine;
 
 namespace SpaceJunkyard.World.Ships
 {
+    // How a part meets its neighbours. A seam is soft only if both sides are. The numbers are in player saves.
+    internal enum ClayJoin
+    {
+        Soft = 0,
+        Hard = 1
+    }
+
     // Positions and rotations are relative to the command hull.
     [Serializable]
     internal sealed class ShipPart
@@ -15,6 +22,7 @@ namespace SpaceJunkyard.World.Ships
         // A pose missing from a damaged save must not pass for the origin.
         public Vector3 Position = Vector3.positiveInfinity;
         public Quaternion Rotation;
+        public ClayJoin Join;
 
         internal bool Placed(bool root)
         {
@@ -33,7 +41,8 @@ namespace SpaceJunkyard.World.Ships
     [Serializable]
     internal sealed class ShipBlueprint
     {
-        internal const int CurrentVersion = 1;
+        // Version 1 had one join for the whole ship. Builds from then refuse this version rather than flatten it.
+        internal const int CurrentVersion = 2;
         // The command hull and seven movable pieces, the most that both clay renderers can draw.
         internal const int MaxParts = 8;
         internal const float SoftBlend = 0.48f;
@@ -42,9 +51,32 @@ namespace SpaceJunkyard.World.Ships
 
         public int Version;
         public string Name;
-        // How far neighbouring clay flows together. Saves from before this field keep the soft joins.
+        // How far soft neighbours flow together. Saves from before this field keep the soft joins.
         public float Blend = SoftBlend;
+        // What new parts start with.
+        public ClayJoin Join;
         public List<ShipPart> Parts = new();
+
+        // Expects a blueprint straight from a file. In version 1 a blend of zero made every join hard.
+        internal void Upgrade(ShipCatalog catalog)
+        {
+            var old = Version == 1;
+            if (old)
+            {
+                Version = CurrentVersion;
+                Join = Blend == 0 ? ClayJoin.Hard : ClayJoin.Soft;
+                Blend = Blend == 0 ? SoftBlend : Blend;
+            }
+            foreach (var part in Parts)
+            {
+                part.Join = old ? Join : part.Join;
+                if (part.Join == ClayJoin.Hard && catalog.TryFind(part.Id, out var module) && !module.HasJoin)
+                {
+                    // Nobody could see it or change it back, but it would count as a change to the ship.
+                    part.Join = ClayJoin.Soft;
+                }
+            }
+        }
 
         internal bool TryDerive(ShipCatalog catalog, out ShipSpecs specs, out string error)
         {
@@ -75,6 +107,10 @@ namespace SpaceJunkyard.World.Ships
             {
                 return $"Unknown module '{part?.Id}'.";
             }
+            if (!IsKnown(part.Join))
+            {
+                return $"Invalid join {part.Join} for '{part.Id}'.";
+            }
             return part.Placed(module.Root) ? null : $"Invalid position or rotation for '{part.Id}'.";
         }
 
@@ -91,11 +127,20 @@ namespace SpaceJunkyard.World.Ships
                 return "The ship name is empty or too long.";
             }
             // The negated comparison also rejects NaN.
-            if (!(Blend >= 0 && Blend <= MaxBlend))
+            if (!(Blend > 0 && Blend <= MaxBlend))
             {
                 return $"Invalid blend {Blend}.";
             }
+            if (!IsKnown(Join))
+            {
+                return $"Invalid join {Join} for new parts.";
+            }
             return Parts == null || Parts.Count > MaxParts ? $"A ship holds up to {MaxParts} modules." : null;
+        }
+
+        private static bool IsKnown(ClayJoin join)
+        {
+            return join is ClayJoin.Soft or ClayJoin.Hard;
         }
     }
 }

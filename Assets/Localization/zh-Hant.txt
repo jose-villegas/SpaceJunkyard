@@ -55,6 +55,7 @@ yard.move = 移動
 yard.lift = 升降
 yard.turn = 旋轉
 yard.blend = 柔和
+yard.blendNew = 新部件柔和
 yard.remove = 移除
 yard.undo = 復原
 yard.reset = 重設

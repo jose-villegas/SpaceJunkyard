@@ -55,6 +55,7 @@ yard.move = Di chuyển
 yard.lift = Nâng
 yard.turn = Xoay
 yard.blend = Mềm
+yard.blendNew = Phần mới mềm
 yard.remove = Gỡ
 yard.undo = Hoàn tác
 yard.reset = Làm lại
