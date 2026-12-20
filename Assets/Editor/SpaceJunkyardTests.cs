@@ -377,6 +377,19 @@ namespace SpaceJunkyard.Tests
             manager.SetComponentData(sun, original);
             yield return AwaitChange(() => energy.ClassListContains("sunlit"));
             CheckOrbitExposure(manager, ship, line);
+            var arrow = GameObject.Find("Direction of travel").GetComponent<LineRenderer>();
+            var properties = new MaterialPropertyBlock();
+            manager.SetEnabled(sun, false);
+            yield return null;
+            yield return null;
+            arrow.GetPropertyBlock(properties);
+            var shadow = properties.GetColor("_Tint");
+            Assert.Greater(shadow.b, shadow.g);
+            Assert.IsFalse(energy.ClassListContains("sunlit"));
+            manager.SetEnabled(sun, true);
+            yield return AwaitChange(() => energy.ClassListContains("sunlit"));
+            arrow.GetPropertyBlock(properties);
+            Assert.Greater(properties.GetColor("_Tint").g, shadow.g);
         }
 
         private static Texture2D ReadExposure(LineRenderer line)

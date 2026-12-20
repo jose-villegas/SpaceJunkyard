@@ -298,7 +298,11 @@ namespace SpaceJunkyard.Presentation
 
         private void UpdateSelection(Entity entity)
         {
-            UpdateMeters(entity);
+            var source = default(Orbitable);
+            var available = SystemAPI.TryGetSingletonEntity<Sunlight>(out var sun) &&
+                SystemAPI.TryGetComponent(sun, out source) && source.Available;
+            var range = available ? SystemAPI.GetComponent<Sunlight>(sun).Range : 0;
+            UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
             if (entity != Selected || ship.Phase != Phase)
             {
@@ -317,17 +321,17 @@ namespace SpaceJunkyard.Presentation
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
                 var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
-                UpdateExposure(center, flight.Remaining > 0 ? flight.Shape : new OrbitShape(orbit.Radius));
+                Exposure.Begin(flight.Remaining > 0 ? flight.Shape : new OrbitShape(orbit.Radius),
+                    source.Center - center, range);
+                UpdateExposure(center, range);
                 OrbitChanged(center, orbit, flight);
             }
         }
 
-        private void UpdateExposure(Unity.Mathematics.float3 center, OrbitShape path)
+        private void UpdateExposure(Unity.Mathematics.float3 center, float range)
         {
-            if (SystemAPI.TryGetSingletonEntity<Sunlight>(out var sun) &&
-                SystemAPI.TryGetComponent<Orbitable>(sun, out var source) && source.Available)
+            if (range > 0)
             {
-                Exposure.Begin(path, source.Center - center, SystemAPI.GetComponent<Sunlight>(sun).Range);
                 foreach (var (body, shadow) in SystemAPI.Query<RefRO<Orbitable>, RefRO<ShadowCaster>>())
                 {
                     if (body.ValueRO.Available)
@@ -336,14 +340,10 @@ namespace SpaceJunkyard.Presentation
                     }
                 }
             }
-            else
-            {
-                Exposure.Begin(path, default, 0);
-            }
             Exposure.Sample();
         }
 
-        private void UpdateMeters(Entity entity)
+        private void UpdateMeters(Entity entity, bool hasSun)
         {
             var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
             var percent = fuel.Capacity > 0 ? (int)(100 * fuel.Remaining / fuel.Capacity + 1e-8) : 0;
@@ -355,10 +355,12 @@ namespace SpaceJunkyard.Presentation
             var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
             // Reserve 0% for the exact point where the command receiver shuts down.
             var charge = battery.Powered ? System.Math.Max(1, (int)(100 * battery.Remaining / battery.Capacity)) : 0;
-            if (charge != EnergyPercent || battery.Sunlit != Sunlit)
+            // Suspended orbital ancestry freezes the last battery reading.
+            var sunlit = hasSun && battery.Sunlit;
+            if (charge != EnergyPercent || sunlit != Sunlit)
             {
                 EnergyPercent = charge;
-                Sunlit = battery.Sunlit;
+                Sunlit = sunlit;
                 EnergyChanged?.Invoke();
             }
         }
