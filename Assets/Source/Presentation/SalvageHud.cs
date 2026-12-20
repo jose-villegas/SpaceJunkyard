@@ -97,8 +97,8 @@ namespace SpaceJunkyard.Presentation
             _map = new OrbitMap(_orbitPanel);
             _guide = new SalvageGuide(_selection.Q("tip"), _bridge);
             _language = GameLanguage.Watch(Translate);
-            _collect.clicked += _bridge.RequestCollection;
-            _sell.clicked += _bridge.RequestSale;
+            _collect.clicked += Collect;
+            _sell.clicked += Sell;
             _refit.clicked += OpenYard;
             _bridge.YardClosed += ReturnToFlight;
             _bridge.CashChanged += ShowCash;
@@ -122,8 +122,8 @@ namespace SpaceJunkyard.Presentation
             _taps.Dispose();
             _sounds.Dispose();
             _orbitToggle.clicked -= ToggleOrbit;
-            _collect.clicked -= _bridge.RequestCollection;
-            _sell.clicked -= _bridge.RequestSale;
+            _collect.clicked -= Collect;
+            _sell.clicked -= Sell;
             _refit.clicked -= OpenYard;
             _bridge.YardClosed -= ReturnToFlight;
             _guide.Dispose();
@@ -219,6 +219,26 @@ namespace SpaceJunkyard.Presentation
             _refit.style.display = refit ? DisplayStyle.Flex : DisplayStyle.None;
             _refit.SetEnabled(_bridge.CanRefit);
             _guide.Refresh();
+        }
+
+        private void Collect()
+        {
+            GameSound.Press(() => Expect(_bridge.RequestCollection()));
+        }
+
+        private void Sell()
+        {
+            GameSound.Press(() => Expect(_bridge.RequestSale()));
+        }
+
+        // Whether an order can be carried out shows only after the next step.
+        private void Expect(bool ordered)
+        {
+            if (ordered)
+            {
+                GameSound.Await();
+                _sounds.AwaitAnswer();
+            }
         }
 
         private void OpenYard()
@@ -371,7 +391,6 @@ namespace SpaceJunkyard.Presentation
         private ShipName _name;
         private bool _designed;
         private bool _yardOpen;
-        private bool _moving;
 
         internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = 1;
@@ -379,8 +398,12 @@ namespace SpaceJunkyard.Presentation
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }
         internal bool Sunlit { get; private set; }
+        // The clock moves and the ship has power. Without either its engines are silent.
+        internal bool Running { get; private set; }
         // The engines show a flame. A fast-forwarded burn shows one for longer than it lasts.
         internal bool Burning { get; private set; }
+        // The change of speed that the last step began, even if the burn was over within it.
+        internal double Ignition { get; private set; }
         internal ShipCargo Cargo { get; private set; }
         private bool Ready => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
         internal bool CanCollect => Ready && !Cargo.Full;
@@ -424,7 +447,8 @@ namespace SpaceJunkyard.Presentation
                     SelectionChanged?.Invoke();
                     OrbitChanged?.Invoke(default, default, default);
                 }
-                Burning = false;
+                Running = Burning = false;
+                Ignition = 0;
                 Updated?.Invoke();
                 return;
             }
@@ -438,14 +462,21 @@ namespace SpaceJunkyard.Presentation
             SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = rate;
         }
 
-        internal void RequestCollection()
+        internal bool RequestCollection()
         {
-            Request(false);
+            return Request(false);
         }
 
-        internal void RequestSale()
+        internal bool RequestSale()
         {
-            Request(true);
+            return Request(true);
+        }
+
+        // The simulation has not looked at this ship's order yet.
+        internal bool HasOrder(Entity ship)
+        {
+            return EntityManager.HasComponent<CollectRequest>(ship) &&
+                EntityManager.GetComponentData<CollectRequest>(ship).Pending;
         }
 
         internal bool OpenYard()
@@ -453,7 +484,7 @@ namespace SpaceJunkyard.Presentation
             return CanRefit && RefitBay.TryOpen(EntityManager, Selected);
         }
 
-        private void Request(bool sell)
+        private bool Request(bool sell)
         {
             if ((sell ? CanSell : CanCollect) && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
                 selection.Resolve(EntityManager) == Selected && SystemAPI.HasComponent<CollectRequest>(Selected) &&
@@ -463,8 +494,10 @@ namespace SpaceJunkyard.Presentation
                 if (!request.ValueRO.Pending)
                 {
                     request.ValueRW = new CollectRequest { Pending = true, Sell = sell };
+                    return true;
                 }
             }
+            return false;
         }
 
         private void UpdateGlobals()
@@ -475,9 +508,7 @@ namespace SpaceJunkyard.Presentation
                 Cash = cash;
                 CashChanged?.Invoke(cash);
             }
-            var clock = SystemAPI.GetSingleton<GameDynamics>();
-            _moving = clock.DeltaTime > 0;
-            var speed = clock.Speed;
+            var speed = SystemAPI.GetSingleton<GameDynamics>().Speed;
             if (Speed != speed)
             {
                 Speed = speed;
@@ -529,8 +560,10 @@ namespace SpaceJunkyard.Presentation
         private void UpdateBurn(Entity entity)
         {
             SystemAPI.TryGetComponent<EngineExhaust>(entity, out var exhaust);
-            Burning = _moving && EnergyPercent > 0 &&
-                (SystemAPI.GetComponent<OrbitTransfer>(entity).Burning || exhaust.Remaining > 0);
+            var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
+            Running = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0 && EnergyPercent > 0;
+            Burning = Running && (flight.Burning || exhaust.Remaining > 0);
+            Ignition = flight.BurnDeltaV;
         }
 
         // Sales and refits. Returns true if either is news.

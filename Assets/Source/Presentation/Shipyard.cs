@@ -362,6 +362,11 @@ namespace SpaceJunkyard.Presentation
             Refresh();
             if (_check.Running)
             {
+                // The verdict speaks for the press that waits for it. Pressing again is only a tap.
+                if (!_launching)
+                {
+                    GameSound.Await();
+                }
                 _launching = true;
                 return;
             }

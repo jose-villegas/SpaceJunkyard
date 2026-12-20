@@ -44,6 +44,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return new ExitPlayMode();
             }
+            RestoreSettings();
             if (_folder != null && Directory.Exists(_folder))
             {
                 Directory.Delete(_folder, true);

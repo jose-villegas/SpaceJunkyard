@@ -27,6 +27,7 @@ namespace SpaceJunkyard.Presentation
         private SliderInt _effects;
         private SliderInt _ambience;
         private ButtonTaps _taps;
+        private float _nextPreview;
         private IDisposable _language;
 
         private void OnEnable()
@@ -86,6 +87,16 @@ namespace SpaceJunkyard.Presentation
             _play.clicked -= Play;
             _settings.clicked -= OpenSettings;
             _back.clicked -= CloseSettings;
+            GameSound.SaveVolumes();
+        }
+
+        // The system may end a paused app without another word.
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused)
+            {
+                GameSound.SaveVolumes();
+            }
         }
 
         private void RevealMenu()
@@ -106,8 +117,12 @@ namespace SpaceJunkyard.Presentation
         private void ChangeEffects(ChangeEvent<int> evt)
         {
             GameSound.Player.SetVolume(GameSound.Effects, (float)evt.newValue / _effects.highValue);
-            // Every step lets you hear how loud that is. The ambience is already playing.
-            GameSound.Tap();
+            // Lets you hear how loud that is, without a rattle on a quick drag. The ambience is already playing.
+            if (Time.unscaledTime >= _nextPreview)
+            {
+                _nextPreview = Time.unscaledTime + 0.03f;
+                GameSound.Tap();
+            }
         }
 
         private void ChangeAmbience(ChangeEvent<int> evt)
@@ -173,6 +188,7 @@ namespace SpaceJunkyard.Presentation
         {
             _sheet.style.display = DisplayStyle.None;
             _home.style.display = DisplayStyle.Flex;
+            GameSound.SaveVolumes();
         }
 
         private void Play()

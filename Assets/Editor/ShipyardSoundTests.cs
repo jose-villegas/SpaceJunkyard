@@ -21,12 +21,16 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
-        private const string Volume = "SpaceJunkyard.Volume.";
+        private const string EffectsVolume = "SpaceJunkyard.Volume.Effects";
+        private const string AmbienceVolume = "SpaceJunkyard.Volume.Ambience";
+        private const string ChosenLanguage = "SpaceJunkyard.Language";
 
         private List<(string Name, float Time)> _heard;
         private AudioSource _space;
         private int _position;
         private long _played;
+        // What the person at this machine has chosen, while a test uses settings of its own.
+        private (float? Effects, float? Ambience, string Language)? _own;
 
         [Test]
         public void EverySoundHasAClipThatSuitsPhones()
@@ -138,6 +142,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AmbienceCarriesOnThroughEverySceneAndARefit()
         {
             yield return new EnterPlayMode();
+            UseDefaultSettings();
             Listen();
             yield return SceneManager.LoadSceneAsync(0);
             yield return null;
@@ -157,7 +162,6 @@ namespace SpaceJunkyard.Tests
                 yield return Within(6, () => _space.volume > 0.1f);
                 yield return SceneManager.LoadSceneAsync("Shipyard");
                 yield return MoorMochi();
-                yield return Breathe();
                 _heard.Clear();
                 yield return OpenBay();
                 yield return Within(1, () => Source("Burn") == null);
@@ -169,7 +173,6 @@ namespace SpaceJunkyard.Tests
                 yield return LeaveBay();
                 yield return Hear("a paid refit, with nothing new on the way back", "Refit");
                 yield return OpenBay();
-                yield return Breathe();
                 Press("cancel");
                 yield return LeaveBay();
                 yield return Hear("a look around", "Tap", "Tap");
@@ -247,15 +250,10 @@ namespace SpaceJunkyard.Tests
 
             // Another ship brings its own state along. That is no news either.
             using var query = World.CreateEntityQuery(typeof(ShipSelection));
-            var other = World.CreateEntity(typeof(Unity.Transforms.LocalToWorld), typeof(OrbitTransfer), typeof(CollectRequest));
-            World.AddComponentData(other, Unity.Transforms.LocalTransform.Identity);
-            World.AddComponentData(other, World.GetComponentData<Orbiter>(ship));
-            World.AddComponentData(other, World.GetComponentData<OrbiterPoint>(ship));
-            World.AddComponentData(other, new ShipFuel(0.15));
-            World.AddComponentData(other, new ShipCargo { Capacity = 24, Count = 20 });
-            World.AddComponentData(other, new ShipEnergy(180, 0, 0) { Remaining = 1 });
+            var other = AddShip(ship);
+            order = World.GetComponentData<Collector>(other);
             order.LastSale.Number += 5;
-            World.AddComponentData(other, order);
+            World.SetComponentData(other, order);
             query.SetSingleton(new ShipSelection { Ship = other });
             yield return Hear("another ship");
             query.SetSingleton(default(ShipSelection));
@@ -344,104 +342,87 @@ namespace SpaceJunkyard.Tests
         public IEnumerator SettingsKeepBothVolumesInEveryLanguage()
         {
             yield return new EnterPlayMode();
-            var keys = new[] { Volume + GameSound.Effects, Volume + GameSound.Ambience };
-            var before = keys.Select(key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : (float?)null).ToArray();
-            var language = PlayerPrefs.HasKey("SpaceJunkyard.Language") ? PlayerPrefs.GetString("SpaceJunkyard.Language") : null;
-            try
+            UseDefaultSettings();
+            Listen();
+            yield return OpenSettings();
+            yield return Hear("Settings", "Tap");
+            var effects = _root.Q<SliderInt>("effects");
+            var ambience = _root.Q<SliderInt>("ambience");
+            Assert.AreEqual((10, 10), (effects.value, ambience.value));
+            yield return Within(6, () => Source("Ambience") != null && Source("Ambience").volume > 0.2f);
+
+            foreach (var slider in new[] { effects, ambience })
             {
-                Array.ForEach(keys, PlayerPrefs.DeleteKey);
-                GameSound.Use(GameSound.Book);
-                Listen();
-                yield return OpenSettings();
-                yield return Hear("Settings", "Tap");
-                var effects = _root.Q<SliderInt>("effects");
-                var ambience = _root.Q<SliderInt>("ambience");
-                Assert.AreEqual((10, 10), (effects.value, ambience.value));
-                yield return Within(6, () => Source("Ambience") != null && Source("Ambience").volume > 0.2f);
+                var area = slider.Q("unity-drag-container").worldBound;
+                Assert.GreaterOrEqual(area.height, 69, "44 points on a phone 390 points high");
+                Assert.GreaterOrEqual(area.width, 120);
+                Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Began);
+                Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Ended);
+                Assert.That(slider.value, NUnit.Framework.Is.InRange(3, 5), slider.name);
+                yield return Hear(slider.name, slider == effects ? new[] { "Tap" } : Array.Empty<string>());
+            }
+            ambience.value = 0;
+            effects.value = 3;
+            yield return Hear("a quieter tap", "Tap");
+            Assert.AreEqual(0, Source("Ambience").volume);
+            Assert.IsTrue(Source("Ambience").isPlaying, "Silent, but ready to come back");
+            Assert.IsFalse(PlayerPrefs.HasKey(EffectsVolume) || PlayerPrefs.HasKey(AmbienceVolume), "Not at every step");
+            var launcher = GameObject.Find("Launcher");
+            launcher.SendMessage("OnApplicationPause", true, SendMessageOptions.DontRequireReceiver);
+            Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(EffectsVolume, 1), 0.001f, "The app may never come back");
+            Assert.AreEqual(0, PlayerPrefs.GetFloat(AmbienceVolume, 1));
+            effects.value = 4;
+            yield return Hear("a little louder", "Tap");
+            Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(EffectsVolume), 0.001f);
+            launcher.SetActive(false);
+            Assert.AreEqual(0.4f, PlayerPrefs.GetFloat(EffectsVolume), 0.001f, "Quitting or leaving the scene");
+            yield return OpenSettings();
+            yield return Hear("Settings after that", "Tap");
+            _root.Q<SliderInt>("effects").value = 3;
+            yield return Hear("and back", "Tap");
 
-                foreach (var slider in new[] { effects, ambience })
-                {
-                    var area = slider.Q("unity-drag-container").worldBound;
-                    Assert.GreaterOrEqual(area.height, 69, "44 points on a phone 390 points high");
-                    Assert.GreaterOrEqual(area.width, 120);
-                    Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Began);
-                    Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Ended);
-                    Assert.That(slider.value, NUnit.Framework.Is.InRange(3, 5), slider.name);
-                    yield return Hear(slider.name, slider == effects ? new[] { "Tap" } : Array.Empty<string>());
-                }
-                ambience.value = 0;
-                effects.value = 3;
-                yield return Hear("a quieter tap", "Tap");
-                Assert.AreEqual(0, Source("Ambience").volume);
-                Assert.IsTrue(Source("Ambience").isPlaying, "Silent, but ready to come back");
-                Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(keys[0]), 0.001f);
-                Assert.AreEqual(0, PlayerPrefs.GetFloat(keys[1], 1));
-
-                var text = (Localizer)LocalizerHost.Current;
-                foreach (var each in text.Set.All)
-                {
-                    text.Use(each);
-                    yield return null;
-                    yield return null;
-                    foreach (var part in new[] { "header", "volumes", "language" })
-                    {
-                        CheckFit(_root.Q(part), each.Code);
-                    }
-                    Assert.AreEqual(text.Get("menu.effects"), _root.Q<Label>("effects-label").text);
-                    Assert.AreEqual(text.Get("menu.ambience"), _root.Q<Label>("ambience-label").text);
-                    Assert.Greater(_root.Q("choices").worldBound.height, 200, each.Code);
-                }
-                text.Use(text.Source);
-                yield return Hear("nineteen languages");
-                Press("fi");
-                yield return Hear("a language row", "Tap");
-                Press("back");
-                yield return Hear("Back", "Tap");
-
-                // As after a restart: a new player that reads what was saved.
-                GameSound.Use(GameSound.Book);
-                Assert.AreEqual(0.3f, GameSound.Player.GetVolume(GameSound.Effects), 0.001f);
-                yield return OpenSettings();
-                Assert.AreEqual((3, 0), (_root.Q<SliderInt>("effects").value, _root.Q<SliderInt>("ambience").value));
-                yield return Hear("Settings again", "Tap");
-                _root.Q<SliderInt>("effects").value = 0;
-                Press("back");
-                Press("play");
-                var play = _root.Q<Button>("play");
+            var text = (Localizer)LocalizerHost.Current;
+            foreach (var each in text.Set.All)
+            {
+                text.Use(each);
                 yield return null;
-                _heard.Clear();
-                if (play.panel != null)
+                yield return null;
+                foreach (var part in new[] { "header", "volumes", "language" })
                 {
-                    SpaceJunkyardTests.Submit(play);
+                    CheckFit(_root.Q(part), each.Code);
                 }
-                yield return EnterYard();
-                yield return Hear("a second Play");
-                Press("example");
-                yield return Hear("the yard at zero volume", "Tap");
+                Assert.AreEqual(text.Get("menu.effects"), _root.Q<Label>("effects-label").text);
+                Assert.AreEqual(text.Get("menu.ambience"), _root.Q<Label>("ambience-label").text);
+                Assert.Greater(_root.Q("choices").worldBound.height, 200, each.Code);
             }
-            finally
+            text.Use(text.Source);
+            yield return Hear("nineteen languages");
+            Press("fi");
+            yield return Hear("a language row", "Tap");
+            Press("back");
+            yield return Hear("Back", "Tap");
+            Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(EffectsVolume), 0.001f, "Back saves");
+
+            // As after a restart: a new player that reads what was saved.
+            GameSound.Use(GameSound.Book);
+            Assert.AreEqual(0.3f, GameSound.Player.GetVolume(GameSound.Effects), 0.001f);
+            yield return OpenSettings();
+            Assert.AreEqual((3, 0), (_root.Q<SliderInt>("effects").value, _root.Q<SliderInt>("ambience").value));
+            yield return Hear("Settings again", "Tap");
+            _root.Q<SliderInt>("effects").value = 0;
+            Press("back");
+            Press("play");
+            var play = _root.Q<Button>("play");
+            yield return null;
+            _heard.Clear();
+            if (play.panel != null)
             {
-                for (var i = 0; i < keys.Length; i++)
-                {
-                    if (before[i] is { } volume)
-                    {
-                        PlayerPrefs.SetFloat(keys[i], volume);
-                    }
-                    else
-                    {
-                        PlayerPrefs.DeleteKey(keys[i]);
-                    }
-                }
-                if (language == null)
-                {
-                    PlayerPrefs.DeleteKey("SpaceJunkyard.Language");
-                }
-                else
-                {
-                    PlayerPrefs.SetString("SpaceJunkyard.Language", language);
-                }
-                PlayerPrefs.Save();
+                SpaceJunkyardTests.Submit(play);
             }
+            yield return EnterYard();
+            yield return Hear("a second Play");
+            Press("example");
+            yield return Hear("the yard at zero volume", "Tap");
         }
 
         [UnityTest]
@@ -467,6 +448,47 @@ namespace SpaceJunkyard.Tests
             Assert.IsNull(Source("Ambience"));
         }
 
+        private void UseDefaultSettings()
+        {
+            _own = (Saved(EffectsVolume), Saved(AmbienceVolume),
+                PlayerPrefs.HasKey(ChosenLanguage) ? PlayerPrefs.GetString(ChosenLanguage) : null);
+            PlayerPrefs.DeleteKey(EffectsVolume);
+            PlayerPrefs.DeleteKey(AmbienceVolume);
+            GameSound.Use(GameSound.Book);
+        }
+
+        // After Play Mode, which may save once more on its way out.
+        private void RestoreSettings()
+        {
+            if (_own is not { } own)
+            {
+                return;
+            }
+            _own = null;
+            Restore(EffectsVolume, own.Effects);
+            Restore(AmbienceVolume, own.Ambience);
+            PlayerPrefs.DeleteKey(ChosenLanguage);
+            if (own.Language != null)
+            {
+                PlayerPrefs.SetString(ChosenLanguage, own.Language);
+            }
+            PlayerPrefs.Save();
+        }
+
+        private static float? Saved(string key)
+        {
+            return PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : null;
+        }
+
+        private static void Restore(string key, float? value)
+        {
+            PlayerPrefs.DeleteKey(key);
+            if (value != null)
+            {
+                PlayerPrefs.SetFloat(key, value.Value);
+            }
+        }
+
         private void Listen()
         {
             _heard = new List<(string, float)>();
@@ -483,13 +505,6 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(string.Join(", ", expected), string.Join(", ", _heard.Select(sound => sound.Name)), moment);
             _heard.Clear();
-        }
-
-        // A tap right after another one shares its sound, and a script presses faster than any hand.
-        private static IEnumerator Breathe()
-        {
-            var ready = Time.realtimeSinceStartup + 0.2f;
-            yield return Within(1, () => Time.realtimeSinceStartup > ready);
         }
 
         private int Count(string clip)
@@ -512,7 +527,7 @@ namespace SpaceJunkyard.Tests
                 EditorApplication.update -= CheckSpace;
                 return;
             }
-            Assert.AreEqual(1, UnityEngine.Object.FindObjectsByType<AudioListener>().Length);
+            Assert.AreEqual(1, Listeners());
             Assert.IsTrue(_space != null && _space.clip != null && _space.clip.name == "Ambience", "Lost its voice");
             var position = _space.timeSamples;
             var step = position - _position;

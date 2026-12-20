@@ -203,9 +203,10 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Another press ends the drag, and only that press is heard.
         private void LetGo()
         {
-            DropPart();
+            DropPart(false);
             foreach (var pointer in new List<int>(_fingers.Keys))
             {
                 _fingers.Remove(pointer);
@@ -214,14 +215,14 @@ namespace SpaceJunkyard.Presentation
             _pinched = false;
         }
 
-        private void DropPart()
+        private void DropPart(bool heard = true)
         {
             if (_holding)
             {
                 _holding = false;
                 _draft.End();
                 // Back on the tray there is nothing selected. A part that never moved was only looked at.
-                if (_selected < 0 || _moved)
+                if (heard && (_selected < 0 || _moved))
                 {
                     GameSound.Act(_selected < 0 ? GameSound.Book.Remove : GameSound.Book.Place);
                 }
@@ -237,6 +238,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var part = _draft.Blueprint.Parts[_selected];
                 _draft.Place(_selected, part.Position + Vector3.down * (0.1f * step), part.Rotation);
+                _moved = true;
                 // The drag plane moved with the part. Keep the same point under the cursor.
                 Grab(RayAt(evt.mousePosition));
                 Reshape();

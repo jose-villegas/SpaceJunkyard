@@ -77,6 +77,8 @@ namespace SpaceJunkyard.Presentation
         {
             if (!_draft.Changed)
             {
+                // The press may have waited for the check.
+                GameSound.Act(GameSound.Book.Tap);
                 Leave();
                 return;
             }

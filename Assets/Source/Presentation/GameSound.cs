@@ -1,6 +1,7 @@
 using System;
 using Shared.Sound;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -12,8 +13,10 @@ namespace SpaceJunkyard.Presentation
         private const string Preference = "SpaceJunkyard.Volume.";
         private const int Voices = 12;
 
-        private static SoundHandle _action;
-        private static int _acted;
+        private static AudioListener _ears;
+        private static bool _pressing;
+        private static bool _answered;
+        private static bool _unsaved;
 
         // Raised for every sound that really starts.
         internal static event Action<Sound> Played;
@@ -35,34 +38,42 @@ namespace SpaceJunkyard.Presentation
             return handle;
         }
 
-        // What the player's hand just did. One press makes one sound, and the last thing it did says the most.
+        // Does a button's own work. What that says is the button's answer and takes the place of its tap.
+        internal static void Press(Action work)
+        {
+            _answered = false;
+            _pressing = true;
+            try
+            {
+                work();
+            }
+            finally
+            {
+                _pressing = false;
+            }
+        }
+
+        // What the player's hand just did, with a button or on the ship itself.
         internal static void Act(Sound sound)
         {
-            if (_acted == Time.frameCount)
-            {
-                Player?.Stop(_action, 0);
-            }
-            _acted = Time.frameCount;
-            _action = Play(sound);
+            Await();
+            Play(sound);
         }
 
-        // The answer to this press is a moment away, and its sound is the one to hear.
+        // The button being pressed is answered, or will be by whoever finds out.
         internal static void Await()
         {
-            if (_acted != Time.frameCount)
-            {
-                _acted = Time.frameCount;
-                _action = SoundHandle.None;
-            }
+            _answered |= _pressing;
         }
 
-        // Buttons report after their own work is done, so an action has already spoken for the press.
+        // Follows the work of every button.
         internal static void Tap()
         {
-            if (_acted != Time.frameCount)
+            if (!_answered)
             {
                 Play(Book.Tap);
             }
+            _answered = false;
         }
 
         // Every scene asks for it. It starts once and carries on.
@@ -77,8 +88,20 @@ namespace SpaceJunkyard.Presentation
             Player = new SoundPlayer(Voices, new Volumes(), Effects, Ambience);
             // Without the asset the game is silent, not broken.
             Book = book != null ? book : ScriptableObject.CreateInstance<SoundBook>();
-            _action = SoundHandle.None;
-            _acted = -1;
+            _answered = _pressing = _unsaved = false;
+        }
+
+        // A volume changes at once but is written down only now, as that may take a moment.
+        internal static void SaveVolumes()
+        {
+            if (!_unsaved)
+            {
+                return;
+            }
+            _unsaved = false;
+            PlayerPrefs.SetFloat(Preference + Effects, Player.GetVolume(Effects));
+            PlayerPrefs.SetFloat(Preference + Ambience, Player.GetVolume(Ambience));
+            PlayerPrefs.Save();
         }
 
         // Loads the clips before the first scene, so that no sound has to wait for one.
@@ -89,7 +112,42 @@ namespace SpaceJunkyard.Presentation
             Played = null;
             Use(Resources.Load<SoundBook>("GameSounds"));
             // Cameras come and go with their scenes, and two are loaded while the yard opens over a flight.
-            UnityEngine.Object.DontDestroyOnLoad(new GameObject("Ears", typeof(AudioListener)));
+            var ears = new GameObject("Ears");
+            ears.SetActive(false);
+            _ears = ears.AddComponent<AudioListener>();
+            _ears.enabled = false;
+            ears.SetActive(true);
+            UnityEngine.Object.DontDestroyOnLoad(ears);
+            SceneManager.sceneLoaded -= ListenAfterLoad;
+            SceneManager.sceneLoaded += ListenAfterLoad;
+            SceneManager.sceneUnloaded -= ListenAfterUnload;
+            SceneManager.sceneUnloaded += ListenAfterUnload;
+        }
+
+        private static void ListenAfterLoad(Scene scene, LoadSceneMode mode)
+        {
+            Listen();
+        }
+
+        private static void ListenAfterUnload(Scene scene)
+        {
+            Listen();
+        }
+
+        // The game's scenes have no ears of their own. One that does, such as a new scene in the editor, keeps them.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Listen()
+        {
+            if (_ears == null)
+            {
+                return;
+            }
+            var needed = true;
+            foreach (var listener in UnityEngine.Object.FindObjectsByType<AudioListener>())
+            {
+                needed &= listener == _ears || !listener.isActiveAndEnabled;
+            }
+            _ears.enabled = needed;
         }
 
         private sealed class Volumes : IVolumeStore
@@ -101,8 +159,7 @@ namespace SpaceJunkyard.Presentation
 
             public void Save(string group, float volume)
             {
-                PlayerPrefs.SetFloat(Preference + group, volume);
-                PlayerPrefs.Save();
+                _unsaved = true;
             }
         }
     }

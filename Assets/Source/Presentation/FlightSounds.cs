@@ -2,6 +2,7 @@ using System;
 using Shared.Sound;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
+using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -13,11 +14,19 @@ namespace SpaceJunkyard.Presentation
         private const int SafeCharge = 30;
         // Fast-forward shortens a burn to a puff. Keep those in the background.
         private const float PuffVolume = 0.7f;
+        // For a burn that was over before its flame could show.
+        private const float PuffSeconds = 0.4f;
+        // An order that takes longer than this to be answered gets its tap.
+        private const float Patience = 0.1f;
 
         private readonly SalvageHudSystem _bridge;
         private SoundHandle _burn;
         private SoundHandle _warning;
         private Entity _ship;
+        private Entity _ordered;
+        private float _answerBy;
+        private double _ignition;
+        private float _puffEnd;
         private CollectionPhase _phase;
         private int _cells;
         private int _sale;
@@ -39,6 +48,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.Updated -= Follow;
             _bridge.YardClosed -= Forget;
             StopBurn();
+            Answer(false);
         }
 
         internal void StopBurn()
@@ -50,21 +60,56 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // The last press ordered something. It is heard as a tap, or as a refusal if that comes right away.
+        internal void AwaitAnswer()
+        {
+            _ordered = _bridge.Selected;
+            _answerBy = Time.unscaledTime + Patience;
+        }
+
         internal void Follow()
         {
-            FollowBurn();
             // Until a ship arrives its meters read zero, which says nothing about a battery.
-            if (_ship != Entity.Null && _ship == _bridge.Selected)
+            var known = _ship != Entity.Null && _ship == _bridge.Selected;
+            if (!known)
+            {
+                Meet();
+            }
+            FollowBurn();
+            var refused = known && Stuck(_bridge.Phase) && !Stuck(_phase);
+            if (refused)
+            {
+                GameSound.Play(GameSound.Book.Refuse);
+            }
+            if (refused || _ordered != _bridge.Selected || Time.unscaledTime >= _answerBy || !_bridge.HasOrder(_ordered))
+            {
+                Answer(refused);
+            }
+            if (known)
             {
                 HearHold();
                 HearTank();
                 HearBattery();
-                if (Stuck(_bridge.Phase) && !Stuck(_phase))
-                {
-                    GameSound.Play(GameSound.Book.Refuse);
-                }
             }
             Remember();
+        }
+
+        private void Answer(bool refused)
+        {
+            if (_ordered != Entity.Null && !refused)
+            {
+                GameSound.Play(GameSound.Book.Tap);
+            }
+            _ordered = Entity.Null;
+        }
+
+        // What the last ship went through says nothing about this one.
+        private void Meet()
+        {
+            _low = false;
+            _filling = Filling(_bridge.Phase);
+            _ignition = _bridge.Ignition;
+            _puffEnd = 0;
         }
 
         // A refit may change anything about the ship, and it had its own sound.
@@ -73,16 +118,25 @@ namespace SpaceJunkyard.Presentation
             _ship = Entity.Null;
         }
 
+        // A burn goes on rather than happens, so it is also heard from a ship that was burning when it came into view.
         private void FollowBurn()
         {
-            if (!_bridge.Burning)
+            if (_ignition != _bridge.Ignition)
+            {
+                _ignition = _bridge.Ignition;
+                if (_ignition != 0 && !_bridge.Burning)
+                {
+                    _puffEnd = Time.unscaledTime + PuffSeconds;
+                }
+            }
+            if (!_bridge.Burning && !(_bridge.Running && Time.unscaledTime < _puffEnd))
             {
                 StopBurn();
             }
             else if (!_burning)
             {
                 _burning = true;
-                _burn = GameSound.Play(GameSound.Book.Burn, _bridge.Speed > 1 ? PuffVolume : 1);
+                _burn = GameSound.Play(GameSound.Book.Burn, _bridge.Speed > 1 || !_bridge.Burning ? PuffVolume : 1);
             }
         }
 
@@ -108,7 +162,7 @@ namespace SpaceJunkyard.Presentation
                 _filling = true;
                 GameSound.Play(GameSound.Book.Refuel);
             }
-            _filling &= _bridge.Phase is CollectionPhase.Refueling or CollectionPhase.PausedRefill;
+            _filling &= Filling(_bridge.Phase);
         }
 
         private void HearBattery()
@@ -133,6 +187,11 @@ namespace SpaceJunkyard.Presentation
             _fuel = _bridge.FuelPercent;
             _charge = _bridge.EnergyPercent;
             _low = _charge <= LowCharge || _low && _charge < SafeCharge;
+        }
+
+        private static bool Filling(CollectionPhase phase)
+        {
+            return phase is CollectionPhase.Refueling or CollectionPhase.PausedRefill;
         }
 
         // The order was accepted, but there is no way to carry it out.
