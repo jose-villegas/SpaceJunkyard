@@ -2,7 +2,7 @@
 
 ![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
 
-- **Resources** (top left) shows cash from sales this session.
+- **Resources** (top left) shows your cash.
 - **Selection** (bottom left) shows the ship’s name, activity, fuel, energy, cargo and orders. Deselecting a ship leaves its cargo and current order intact.
 - **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
 - **Simulation** (bottom right) controls time for every ship and station, even with no selection.
@@ -35,6 +35,8 @@ On the map and in space, **long cyan dashes** show sunlight and **short blue-vio
 Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to fly to a habitat with a partial load. Once Mochi matches the buyer’s berth with power and folded wings, the habitat buys the entire load for **$10 per cell**.
 
 At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
+
+A short tip above the Selection panel points to **Collect** and then **Sell**. At the habitat it shows how many cells were sold and what they paid. While the ship waits there with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat). After a refit the tip compares the old and new ship until the next sale.
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 

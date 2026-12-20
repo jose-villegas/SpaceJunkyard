@@ -507,7 +507,7 @@ namespace SpaceJunkyard.Tests
 
         private static ShipInspection Check(ShipBlueprint blueprint, in ShipSpecs specs, int funds)
         {
-            var inspection = ShipInspection.Of(specs, funds);
+            var inspection = ShipInspection.Of(specs, new YardBudget(funds));
             new ShipCheck(blueprint).Finish(blueprint, ref inspection);
             return inspection;
         }

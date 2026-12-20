@@ -40,6 +40,19 @@ namespace SpaceJunkyard.World.Ships
             return true;
         }
 
+        // Every habitat has its depots at the same distances, so any of their berths will do.
+        internal static bool CanReachDepot(in ShipSpecs specs, ShipFuel fuel)
+        {
+            for (var i = Depot; i < Stations; i += Kinds)
+            {
+                if (fuel.CanSpend(OrbitTransfer.Plan(Berth(Buyer), Berth(i), Mass, specs.BurnSeconds).TotalDeltaV))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // Stations share one orbit, so the angles between them never change and arrival times do not matter.
         internal static Orbiter Berth(int station)
         {

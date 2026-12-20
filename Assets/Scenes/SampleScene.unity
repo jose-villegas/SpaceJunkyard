@@ -326,6 +326,10 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.SalvageHud
   _resources: {fileID: 1531764638}
+  _view:
+  - {fileID: 330585543}
+  - {fileID: 1449991720}
+  - {fileID: 832575517}
 --- !u!1 &423182013
 GameObject:
   m_ObjectHideFlags: 0

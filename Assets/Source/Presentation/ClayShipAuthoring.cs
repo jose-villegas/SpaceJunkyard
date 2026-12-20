@@ -57,23 +57,16 @@ namespace SpaceJunkyard.Presentation
         public float NozzleX;
     }
 
+    // Everything the next design takes off.
     internal struct ReplacedClay : IBufferElementData
     {
         public Entity Value;
     }
 
-    // Travels with a ShipLaunch: the clay exactly as the yard last showed it.
+    // Travels with a launch or a refit: the clay exactly as the yard last showed it.
     internal struct YardClay : IComponentData
     {
         public UnityObjectRef<Mesh> Mesh;
-    }
-
-    // The modules that move or burn, so the clay mesh alone cannot show them.
-    internal struct YardPart : IBufferElementData
-    {
-        public bool Wings;
-        public float3 Position;
-        public quaternion Rotation;
     }
 
     // Outlives its ship so the mesh can be released after the scene unloads.
@@ -85,11 +78,12 @@ namespace SpaceJunkyard.Presentation
 
     [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
     [UpdateAfter(typeof(ShipLaunchSystem))]
+    [UpdateAfter(typeof(ShipRefitSystem))]
     internal partial class ClayShipSystem : SystemBase
     {
         private EntitiesGraphicsSystem _graphics;
         private EntityQuery _abandoned;
-        private EntityQuery _launched;
+        private EntityQuery _designs;
 
         internal static void Send(EntityManager manager, in ShipLaunch launch, ShipBlueprint blueprint, Mesh clay)
         {
@@ -102,41 +96,34 @@ namespace SpaceJunkyard.Presentation
                     CoreUtils.Destroy(unused.Mesh.Value);
                 }
             }
-            // The yard closes before the ship exists. Nothing else keeps the mesh loaded in between.
-            clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            var request = ShipLaunch.Request(manager, launch);
-            manager.AddComponentData(request, new YardClay { Mesh = clay });
-            var parts = manager.AddBuffer<YardPart>(request);
-            foreach (var part in blueprint.Parts)
-            {
-                if (part.Id is ShipClay.Wings or ShipClay.Booster)
-                {
-                    var mount = ShipClay.Mount(part);
-                    parts.Add(new YardPart
-                    {
-                        Wings = part.Id == ShipClay.Wings, Position = mount.Center, Rotation = mount.Rotation
-                    });
-                }
-            }
+            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs.Price, clay);
+        }
+
+        // The habitat may refuse, so the yard keeps the mesh until this request is gone.
+        internal static Entity Send(EntityManager manager, in ShipRefit refit, ShipBlueprint blueprint, Mesh clay)
+        {
+            var request = ShipRefit.Request(manager, refit);
+            Pack(manager, request, blueprint, refit.Specs.Price, clay);
+            return request;
         }
 
         protected override void OnCreate()
         {
             _graphics = World.GetOrCreateSystemManaged<EntitiesGraphicsSystem>();
             _abandoned = SystemAPI.QueryBuilder().WithAll<OwnedClay>().WithNone<RenderBounds>().Build();
-            _launched = SystemAPI.QueryBuilder().WithAll<ShipLaunch, YardClay, YardPart>().Build();
-            RequireAnyForUpdate(_abandoned, _launched);
+            _designs = SystemAPI.QueryBuilder().WithAll<YardClay, DesignPart>().Build();
+            RequireAnyForUpdate(_abandoned, _designs);
         }
 
         protected override void OnUpdate()
         {
             ReleaseAbandoned();
-            if (_launched.IsEmpty)
+            if (_designs.IsEmpty)
             {
                 return;
             }
-            var request = _launched.GetSingletonEntity();
-            var ship = SystemAPI.GetComponent<ShipLaunch>(request).Ship;
+            var request = _designs.GetSingletonEntity();
+            var ship = Customer(request);
             if (ship != Entity.Null)
             {
                 Dress(ship, request);
@@ -155,6 +142,25 @@ namespace SpaceJunkyard.Presentation
             {
                 CoreUtils.Destroy(clay.ValueRO.Mesh.Value);
             }
+        }
+
+        private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, int price, Mesh clay)
+        {
+            // The yard closes before the ship wears the mesh. Nothing else keeps it loaded in between.
+            clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            manager.AddComponentData(request, new YardClay { Mesh = clay });
+            ShipDesign.Store(manager, request, blueprint, price);
+        }
+
+        // The ship to dress, once its design has been paid for.
+        private Entity Customer(Entity request)
+        {
+            if (SystemAPI.TryGetComponent<ShipLaunch>(request, out var launch))
+            {
+                return launch.Ship;
+            }
+            var refit = SystemAPI.GetComponent<ShipRefit>(request);
+            return refit.Accepted ? refit.Ship : Entity.Null;
         }
 
         private void ReleaseAbandoned()
@@ -181,27 +187,32 @@ namespace SpaceJunkyard.Presentation
             EntityManager.DestroyEntity(old);
             SystemAPI.GetBuffer<ReplacedClay>(ship).Clear();
 
-            AddShell(rig, SystemAPI.GetComponent<YardClay>(request).Mesh);
-            using var parts = SystemAPI.GetBuffer<YardPart>(request).ToNativeArray(Allocator.Temp);
+            using var parts = SystemAPI.GetBuffer<DesignPart>(request).ToNativeArray(Allocator.Temp);
+            using var fitted = new NativeList<Entity>(parts.Length + 1, Allocator.Temp);
             using var plumes = new NativeList<ExhaustPlume>(parts.Length, Allocator.Temp);
+            fitted.Add(AddShell(rig, SystemAPI.GetComponent<YardClay>(request).Mesh));
+            // Wings move and nozzles burn, so the clay mesh alone cannot show them.
             foreach (var part in parts)
             {
-                var pose = LocalTransform.FromPositionRotation(part.Position, part.Rotation);
-                if (part.Wings)
+                var pose = LocalTransform.FromPositionRotation(part.Position, math.normalize(part.Rotation));
+                if (part.Id == ShipClay.Wings)
                 {
-                    AddWings(ship, rig, pose);
+                    fitted.Add(AddWings(ship, rig, pose));
                 }
-                else
+                else if (part.Id == ShipClay.Booster)
                 {
-                    plumes.Add(new ExhaustPlume { Flame = Attach(rig.Plume, rig.Frame, pose), NozzleX = rig.NozzleX });
+                    var flame = Attach(rig.Plume, rig.Frame, pose);
+                    fitted.Add(flame);
+                    plumes.Add(new ExhaustPlume { Flame = flame, NozzleX = rig.NozzleX });
                 }
             }
+            SystemAPI.GetBuffer<ReplacedClay>(ship).Reinterpret<Entity>().AddRange(fitted.AsArray());
             var exhaust = SystemAPI.GetBuffer<ExhaustPlume>(ship);
             exhaust.Clear();
             exhaust.AddRange(plumes.AsArray());
         }
 
-        private void AddShell(in ClayShip rig, UnityObjectRef<Mesh> clay)
+        private Entity AddShell(in ClayShip rig, UnityObjectRef<Mesh> clay)
         {
             var shell = Attach(rig.Shell, rig.Frame, LocalTransform.Identity);
             var id = _graphics.RegisterMesh(clay.Value);
@@ -210,9 +221,10 @@ namespace SpaceJunkyard.Presentation
             look.MeshID = id;
             SystemAPI.SetComponent(shell, look);
             SystemAPI.SetComponent(shell, new RenderBounds { Value = clay.Value.bounds.ToAABB() });
+            return shell;
         }
 
-        private void AddWings(Entity ship, in ClayShip rig, in LocalTransform pose)
+        private Entity AddWings(Entity ship, in ClayShip rig, in LocalTransform pose)
         {
             // The prefab is modelled around the hull. Hang it from the point where the module attaches.
             var wings = Attach(rig.Wings, rig.Frame, pose.Translate(-math.rotate(pose.Rotation, rig.WingRoot)));
@@ -226,6 +238,7 @@ namespace SpaceJunkyard.Presentation
                     leaf.ValueRW.Mount = math.mul(mount, leaf.ValueRO.Mount);
                 }
             }
+            return wings;
         }
 
         private Entity Attach(Entity prefab, Entity frame, in LocalTransform pose)

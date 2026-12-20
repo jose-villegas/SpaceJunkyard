@@ -1,0 +1,424 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using Shared.Localization;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Ships;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    public partial class ShipyardTests
+    {
+        private VisualElement _flight;
+
+        private static EntityManager World => Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+
+        [UnityTest]
+        public IEnumerator FirstSalePaysForARefitThatShowsOnTheNextFlight()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            Press("example");
+            _root.Q<TextField>("ship-name").value = "Comet";
+            Press("launch");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            Assert.AreEqual("Collect cells to fill your hold", Tip());
+            Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
+
+            yield return CollectPocket();
+            var cells = World.GetComponentData<ShipCargo>(ship).Count;
+            Assert.AreEqual(200, Cash(World), "Cells are worth nothing until they are sold");
+            Assert.AreEqual("Sell your cargo to get paid", Tip());
+            yield return CheckLanguages("a partial load");
+            PressFlight("sell");
+            yield return Within(10, () => Tip() == "You get paid at the habitat");
+            yield return AwaitBerth();
+            var earned = 200 + cells * 10;
+            Assert.AreEqual(earned, Cash(World));
+            yield return Within(5, () => _flight.Q<Label>("tip-amount").text == $"+${cells * 10}");
+            Assert.AreEqual($"Cells sold: {cells}\nRefit here for more cargo or range", Tip());
+            Assert.AreEqual(DisplayStyle.None, _flight.Q("sell").resolvedStyle.display);
+            yield return CheckLanguages("a sale");
+
+            var before = Snapshot(ship);
+            var clay = Clay();
+            yield return OpenBay();
+            yield return CheckYardLanguages();
+            Assert.AreEqual("Comet", _root.Q<TextField>("ship-name").value);
+            AssertSpecs("$0", $"${earned}", "24", "4");
+            StringAssert.StartsWith("Add or swap parts", Status());
+            foreach (var hidden in new[] { "open", "save", "example" })
+            {
+                Assert.AreEqual(DisplayStyle.None, _root.Q(hidden).resolvedStyle.display, hidden);
+            }
+
+            // Look around, change the ship, then think better of it.
+            Tap("tank.standard");
+            AssertSpecs("$150", $"${earned - 150}", "24", "8");
+            Press("cancel");
+            yield return LeaveBay();
+            Assert.AreEqual(before, Snapshot(ship));
+            Assert.AreSame(clay, Clay());
+
+            yield return OpenBay();
+            SwapHold();
+            AssertSpecs("$150", $"${earned - 150}", "40", "4");
+            Assert.AreEqual("24 >", _root.Q<Label>("cargo-was").text);
+            Assert.AreEqual("", _root.Q<Label>("flights-was").text);
+            Press("launch");
+            Press("launch");
+            yield return LeaveBay();
+            Assert.AreEqual(earned - 150, Cash(World), "Paid once, and only the difference");
+            Assert.AreEqual(ship, Ship(World), "It is still the same ship");
+            Assert.AreEqual("Comet", _flight.Q<Label>("ship-name").text);
+            Assert.AreEqual("0/40", _flight.Q<Label>("cargo-count").text);
+            Assert.AreEqual("Cargo  24 > 40", Tip());
+            Assert.AreEqual(before, Snapshot(ship), "The world waited");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(clay == null, "The old clay is released");
+            // The sale folded the wings, and they carry on opening where the refit found them.
+            yield return Within(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
+                World.GetComponentData<SolarAim>(ship).Deployment == 1);
+            yield return null;
+            CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Comet"), Clay());
+            yield return CheckLanguages("a refit");
+
+            // The old hold left for the buyer by itself at 24 cells. This one keeps loading, up to 40.
+            PressFlight("speed-120");
+            var load = 0;
+            while (Sales(ship) == 1 && load <= 24)
+            {
+                yield return Within(60, () => _flight.Q("collect").enabledSelf);
+                Assert.AreEqual("Cargo  24 > 40", Tip());
+                var aboard = World.GetComponentData<ShipCargo>(ship).Count;
+                PressFlight("collect");
+                yield return Within(120, () =>
+                {
+                    var count = World.GetComponentData<ShipCargo>(ship).Count;
+                    load = math.max(load, count);
+                    return Sales(ship) == 2 ||
+                        count > aboard && World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle;
+                });
+            }
+            Debug.Log($"First trip sold {cells} cells. After the refit the same ship loaded {load}.");
+            if (Sales(ship) == 1)
+            {
+                yield return Within(60, () => _flight.Q("sell").enabledSelf);
+                PressFlight("sell");
+                yield return Within(120, () => Sales(ship) == 2);
+            }
+            var sale = World.GetComponentData<Collector>(ship).LastSale;
+            Assert.AreEqual(load, sale.Cells);
+            Assert.Greater(sale.Cells, 24, "More than the old hold could sell at once");
+            Assert.AreEqual(earned - 150 + sale.Paid, Cash(World));
+            yield return Within(5, () => _flight.Q<Label>("tip-amount").text == $"+${sale.Paid}");
+        }
+
+        [UnityTest]
+        public IEnumerator FullShipSwapsPartsAndARefusalLeavesItUntouched()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            var design = ShipLaunchTests.Traveller();
+            OpenDesign(design);
+            Press("launch");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            yield return Sell(ship, 10);
+            Assert.AreEqual(175, Cash(World));
+            yield return OpenBay();
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Tap("tank.standard");
+            Assert.AreEqual("No room for more parts", Status());
+            Assert.AreEqual(8, Count());
+
+            // Both holds for one large one: $250 of parts against $200 already aboard.
+            SwapHold();
+            AssertSpecs("$150", "$25", "64", "8");
+            Press("reset");
+            AssertSpecs("$0", "$175", "48", "8");
+            Assert.AreEqual(8, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
+            SwapHold();
+            SetCash(149);
+            yield return Settle();
+            Press("launch");
+            yield return Within(5, () => Status() == "The habitat could not refit this ship");
+            Assert.IsTrue(_root.enabledInHierarchy);
+            Assert.AreEqual(149, Cash(World));
+            Assert.AreEqual(48, World.GetComponentData<ShipCargo>(ship).Capacity);
+
+            // The same visit can still pay once the money is there.
+            SetCash(175);
+            Press("launch");
+            yield return LeaveBay();
+            Assert.AreEqual(25, Cash(World));
+            Assert.AreEqual(64, World.GetComponentData<ShipCargo>(ship).Capacity);
+
+            // Out of money for anything else. The yard says so and Cancel still works.
+            yield return OpenBay();
+            // The second tank hides the middle of this hold.
+            SelectPart("hold.standard", 0.5f);
+            Press("remove");
+            Tap("hold.large");
+            AssertSpecs("$150", "-$125", "80", "8");
+            yield return Settle();
+            Press("launch");
+            Assert.AreEqual("$125 over budget", Status());
+            Press("cancel");
+            yield return LeaveBay();
+            Assert.AreEqual(25, Cash(World));
+            Assert.AreEqual(64, World.GetComponentData<ShipCargo>(ship).Capacity);
+        }
+
+        [UnityTest]
+        public IEnumerator CancelDuringACheckDropsTheWaitingLaunch()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            OpenDesign(ShipLaunchTests.SideBySide(2, 1.6f, 0, false));
+            yield return Settle();
+            Press("launch");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            yield return Sell(ship, 20);
+            var cash = Cash(World);
+            yield return OpenBay();
+            yield return Settle();
+            Press("blend");
+            Assert.IsTrue(_yard.Checking);
+            Press("launch");
+            Press("cancel");
+            yield return LeaveBay();
+            Assert.AreEqual(cash, Cash(World));
+            Assert.AreEqual(ShipBlueprint.SoftBlend, World.GetComponentData<ShipDesign>(ship).Blend);
+
+            // Nothing changed, so leaving through Launch costs nothing either.
+            yield return OpenBay();
+            yield return Settle();
+            Press("launch");
+            yield return LeaveBay();
+            Assert.AreEqual(cash, Cash(World));
+            Assert.IsFalse(World.HasComponent<PreviousFit>(ship));
+
+            // Leaving the game from the bay must not freeze the next one.
+            yield return OpenBay();
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return EnterYard();
+            AssertSpecs("$0", "$1000", "0", "0");
+            using var bays = World.CreateEntityQuery(typeof(RefitBay));
+            Assert.IsTrue(bays.IsEmpty);
+        }
+
+        private IEnumerator EnterFlight()
+        {
+            yield return EnterOrbit();
+            _flight = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
+            yield return Within(10, () => _flight.Q("collect").enabledSelf);
+            yield return null;
+        }
+
+        private IEnumerator CollectPocket()
+        {
+            var ship = Ship(World);
+            var before = World.GetComponentData<ShipCargo>(ship).Count;
+            PressFlight("speed-120");
+            yield return Within(60, () => _flight.Q("collect").enabledSelf);
+            PressFlight("collect");
+            yield return Within(120, () => World.GetComponentData<ShipCargo>(ship).Count > before &&
+                World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
+            yield return Within(60, () => _flight.Q("sell").enabledSelf);
+        }
+
+        // Skips the pickup, which has its own tests.
+        private IEnumerator Sell(Entity ship, int cells)
+        {
+            var cargo = World.GetComponentData<ShipCargo>(ship);
+            cargo.Count = cells;
+            World.SetComponentData(ship, cargo);
+            PressFlight("speed-120");
+            yield return Within(60, () => _flight.Q("sell").enabledSelf);
+            PressFlight("sell");
+            yield return AwaitBerth();
+        }
+
+        private static int Sales(Entity ship)
+        {
+            return World.GetComponentData<Collector>(ship).LastSale.Number;
+        }
+
+        private IEnumerator AwaitBerth()
+        {
+            yield return Within(120, () => _flight.Q("refit").resolvedStyle.display == DisplayStyle.Flex &&
+                _flight.Q("refit").enabledSelf);
+            PressFlight("speed-1");
+            yield return Within(5, () => Clock(World).ValueRO.Speed == 1);
+        }
+
+        private IEnumerator OpenBay()
+        {
+            yield return Within(60, () => _flight.Q("refit").enabledSelf);
+            var view = Camera.main.gameObject;
+            var refit = _flight.Q<Button>("refit");
+            SpaceJunkyardTests.Submit(refit);
+            SpaceJunkyardTests.Submit(refit);
+            using var bays = World.CreateEntityQuery(typeof(RefitBay));
+            Assert.AreEqual(1, bays.CalculateEntityCount());
+            yield return EnterYard();
+            Assert.AreEqual(2, SceneManager.sceneCount, "The flight stays loaded under one yard");
+            yield return Within(10, () => !view.activeInHierarchy && _yard.Draft != null);
+            yield return null;
+            Assert.AreEqual(DisplayStyle.None, _flight.resolvedStyle.display);
+            Assert.AreEqual(1 << LayerMask.NameToLayer("Yard"), _camera.cullingMask);
+            foreach (var part in Object.FindObjectsByType<MeshRenderer>())
+            {
+                if (part.gameObject.scene.name == "Shipyard")
+                {
+                    Assert.AreEqual("Yard", LayerMask.LayerToName(part.gameObject.layer), part.name);
+                }
+            }
+        }
+
+        private IEnumerator LeaveBay()
+        {
+            using var bays = World.CreateEntityQuery(typeof(RefitBay));
+            yield return Within(30, () => bays.IsEmpty && SceneManager.sceneCount == 1);
+            yield return Within(5, () => _flight.resolvedStyle.display == DisplayStyle.Flex && _flight.enabledSelf);
+            Assert.AreEqual("SampleScene", SceneManager.GetActiveScene().name);
+            Assert.IsTrue(Camera.main.isActiveAndEnabled);
+            using var requests = World.CreateEntityQuery(typeof(ShipRefit));
+            Assert.IsTrue(requests.IsEmpty);
+        }
+
+        private void SwapHold()
+        {
+            SelectPart("hold.standard");
+            Press("remove");
+            Tap("hold.large");
+        }
+
+        private void SelectPart(string id, float aft = 0)
+        {
+            var spot = At(_yard.Draft.Blueprint.Parts.Find(part => part.Id == id).Position + Vector3.right * aft);
+            Touch(0, spot, TouchPhase.Began);
+            Touch(0, spot, TouchPhase.Ended);
+            Assert.IsTrue(_root.Q("remove").enabledSelf, id);
+        }
+
+        private void PressFlight(string button)
+        {
+            Assert.IsTrue(_flight.Q(button).enabledInHierarchy, button);
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(button));
+        }
+
+        private string Tip()
+        {
+            return _flight.Q("tip").resolvedStyle.display == DisplayStyle.None ? "" : _flight.Q<Label>("tip-message").text;
+        }
+
+        private static Mesh Clay()
+        {
+            using var shells = World.CreateEntityQuery(typeof(OwnedClay), typeof(Unity.Rendering.RenderBounds));
+            return shells.GetSingleton<OwnedClay>().Mesh.Value;
+        }
+
+        private static void SetCash(long cash)
+        {
+            using var query = World.CreateEntityQuery(typeof(GameResources));
+            query.SetSingleton(new GameResources { Cash = cash });
+        }
+
+        // Stock and loads of the whole world, and everything about the ship that a refit must not touch.
+        private static string Snapshot(Entity ship)
+        {
+            var stock = new List<int>();
+            foreach (var anchor in Anchors(World))
+            {
+                stock.Add(World.GetBuffer<GarbageInstanceEntry>(anchor, true).Length);
+            }
+            var fuel = World.GetComponentData<ShipFuel>(ship);
+            return $"stock {string.Join(" ", stock)}, cargo {World.GetComponentData<ShipCargo>(ship).Count}, " +
+                $"fuel {fuel.Remaining / fuel.Capacity:F2}, sales {World.GetComponentData<Collector>(ship).LastSale.Number}, " +
+                $"radius {World.GetComponentData<Orbiter>(ship).Radius:F3}, speed {Clock(World).ValueRO.RequestedSpeed}";
+        }
+
+        // Everything above the ship panel and its buttons, in every language.
+        private IEnumerator CheckLanguages(string moment)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            var panel = _flight.Q("selection-panel");
+            var tip = _flight.Q("tip");
+            foreach (var language in text.Set.All)
+            {
+                text.Use(language);
+                yield return null;
+                yield return null;
+                var where = $"{language.Code}, {moment}";
+                Assert.AreEqual(DisplayStyle.Flex, tip.resolvedStyle.display, where);
+                CheckFit(tip, where);
+                foreach (var button in panel.Query<Button>().Where(item => item.resolvedStyle.display == DisplayStyle.Flex &&
+                    item.text.Length > 0).ToList())
+                {
+                    var size = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0,
+                        VisualElement.MeasureMode.Undefined);
+                    Assert.LessOrEqual(size.x, button.contentRect.width + 1, $"{where}: {button.text}");
+                    Assert.LessOrEqual(button.worldBound.xMax, panel.worldBound.xMax, $"{where}: {button.text}");
+                }
+                var track = panel.Q("fuel-fill").parent.worldBound;
+                Assert.AreEqual(track.xMin, panel.Q("cargo-fill").parent.worldBound.xMin, 0.01f, where);
+                Assert.LessOrEqual(tip.worldBound.yMax, panel.worldBound.yMin, where);
+                Assert.Less(panel.worldBound.yMax - tip.worldBound.yMin, 440, $"{where}: too tall for a 20:9 phone");
+            }
+            text.Use(text.Source);
+            yield return null;
+        }
+
+        private IEnumerator CheckYardLanguages()
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            var start = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            foreach (var language in text.Set.All)
+            {
+                text.Use(language);
+                for (var changed = 0; changed < 2; changed++)
+                {
+                    yield return null;
+                    yield return null;
+                    // A rolling number keeps its old digits in an extra label until the turn ends.
+                    yield return Within(5, () => _root.Q("design").Query<Label>().Where(item =>
+                        item.resolvedStyle.position == Position.Absolute &&
+                        item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
+                    CheckFit(_root.Q("design"), language.Code);
+                    CheckFit(_root.Q("edits"), language.Code);
+                    if (changed == 0)
+                    {
+                        Tap("tank.standard");
+                        Assert.AreEqual("4 >", _root.Q<Label>("flights-was").text);
+                    }
+                }
+                Press("undo");
+            }
+            text.Use(text.Source);
+            yield return null;
+            Assert.AreEqual(start, JsonUtility.ToJson(_yard.Draft.Blueprint));
+        }
+    }
+}

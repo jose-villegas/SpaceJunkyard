@@ -15,6 +15,8 @@ namespace SpaceJunkyard.World.Ships
 
         private readonly ShipCatalog _catalog;
         private readonly List<string> _history = new();
+        // Where Reset goes back to: a bare hull, or the ship as it arrived.
+        private readonly string _start;
         private bool _editing;
         private bool _recorded;
 
@@ -23,12 +25,18 @@ namespace SpaceJunkyard.World.Ships
         // Goes up with every edit, so work done for an older design can be told apart.
         internal int Revision { get; private set; }
         internal bool CanUndo => _history.Count > 0;
+        internal bool Changed => JsonUtility.ToJson(Blueprint) != _start;
         internal bool Full => Blueprint.Parts.Count >= ShipBlueprint.MaxParts;
 
-        internal ShipDraft(ShipCatalog catalog, string name)
+        internal ShipDraft(ShipCatalog catalog, string name) : this(catalog, Bare(Fit(name)))
+        {
+        }
+
+        internal ShipDraft(ShipCatalog catalog, ShipBlueprint start)
         {
             _catalog = catalog;
-            Blueprint = Bare(Fit(name));
+            _start = JsonUtility.ToJson(start);
+            Blueprint = start;
             Derive();
         }
 
@@ -98,7 +106,9 @@ namespace SpaceJunkyard.World.Ships
 
         internal void Reset()
         {
-            Load(Bare(Blueprint.Name));
+            var start = JsonUtility.FromJson<ShipBlueprint>(_start);
+            start.Name = Blueprint.Name;
+            Load(start);
         }
 
         internal void Load(ShipBlueprint blueprint)

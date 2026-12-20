@@ -29,6 +29,7 @@ namespace SpaceJunkyard.World.Garbage
                          RefRW<ShipFuel>, RefRO<ShipEnergy>>().WithAll<ShipCargo>().WithEntityAccess())
             {
                 ref var order = ref collector.ValueRW;
+                order.Berthed = false;
                 var power = WorkInterval(ref order, ref request.ValueRW, energy.ValueRO, clock.DeltaTime);
                 if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
                 {
@@ -42,7 +43,14 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
                     power, energy.ValueRO);
+                order.Berthed = InBerth(ref state, order, orbit.ValueRO);
             }
+        }
+
+        private bool InBerth(ref SystemState state, in Collector order, Orbiter ship)
+        {
+            return order.Phase == CollectionPhase.Idle && order.LastSale.Buyer != Entity.Null &&
+                TryBuyer(ref state, order.LastSale.Buyer, out var berth, out _) && InFormation(ship, berth);
         }
 
         private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipCargo cargo, ref ShipFuel fuel,
@@ -202,7 +210,12 @@ namespace SpaceJunkyard.World.Garbage
             {
                 return;
             }
-            SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash += (long)cargo.Count * buyer.Price;
+            var paid = (long)cargo.Count * buyer.Price;
+            SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash += paid;
+            order.LastSale = new CargoSale
+            {
+                Number = order.LastSale.Number + 1, Cells = cargo.Count, Paid = paid, Buyer = anchor
+            };
             cargo.Count = 0;
             order.Selling = false;
             if (order.ReturnPocket == Entity.Null)

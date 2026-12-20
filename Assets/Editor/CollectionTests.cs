@@ -216,7 +216,7 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        private static Entity AddBuyer(EntityManager manager, Entity body, int slot = 16)
+        internal static Entity AddBuyer(EntityManager manager, Entity body, int slot = 16)
         {
             var anchor = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[slot].Entity;
             var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
@@ -460,7 +460,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, Load(manager, ship));
         }
 
-        private static void SolarTick(Unity.Entities.World world, float seconds)
+        internal static void SolarTick(Unity.Entities.World world, float seconds)
         {
             var playback = world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
             world.SetTime(new TimeData(world.Time.ElapsedTime + seconds, seconds));
@@ -1248,13 +1248,13 @@ namespace SpaceJunkyard.Tests
             return manager.GetComponentData<ShipCargo>(ship).Count;
         }
 
-        private static long Cash(EntityManager manager)
+        internal static long Cash(EntityManager manager)
         {
             using var query = manager.CreateEntityQuery(typeof(GameResources));
             return query.GetSingleton<GameResources>().Cash;
         }
 
-        private static Entity CreateRing(Unity.Entities.World world, int cells = 1)
+        internal static Entity CreateRing(Unity.Entities.World world, int cells = 1)
         {
             var manager = world.EntityManager;
             var prefab = manager.CreateEntity(typeof(Prefab), typeof(LocalTransform));
@@ -1338,7 +1338,7 @@ namespace SpaceJunkyard.Tests
             Assert.Less(math.distance(expected, actual), 0.0001f, $"Orbit of {child} around {parent}");
         }
 
-        private static Entity CreateBody(EntityManager manager, float x)
+        internal static Entity CreateBody(EntityManager manager, float x)
         {
             var body = manager.CreateEntity();
             SetUpBody(manager, body, x);
@@ -1372,7 +1372,7 @@ namespace SpaceJunkyard.Tests
             return RequestShip(manager, body, new Orbiter(20, manager.GetComponentData<GarbagePatch>(patch).PocketAngle));
         }
 
-        private static Entity RequestShip(EntityManager manager, Entity body, Orbiter orbit)
+        internal static Entity RequestShip(EntityManager manager, Entity body, Orbiter orbit)
         {
             var ship = CreateOrbiter(manager, body, orbit);
             manager.AddComponent<OrbitTransfer>(ship);
