@@ -95,9 +95,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (!Manager.Exists(_request))
             {
-                // The request is gone once the ship wears its new clay, which now owns the mesh.
+                // The request is gone once the ship wears its new clay.
                 _request = Entity.Null;
-                _launched = true;
                 Leave();
             }
             else if (Manager.GetComponentData<ShipRefit>(_request).Refused)
@@ -112,24 +111,33 @@ namespace SpaceJunkyard.Presentation
 
         private void Leave()
         {
-            if (_leaving)
+            if (Closed)
             {
                 return;
             }
             _leaving = true;
             LetGo();
+            // The check may still finish before the scene unloads.
+            _launching = false;
             _hud.Lock(true);
             SceneManager.SetActiveScene(_flight);
             SceneManager.UnloadSceneAsync(gameObject.scene);
         }
 
-        private void Undock()
+        // Returns true if the clay was paid for, so it is no longer the yard's to free.
+        private bool Undock()
         {
-            // Play Mode can end with the yard open, after the ECS world is gone.
-            if (Refitting && Unity.Entities.World.DefaultGameObjectInjectionWorld is { IsCreated: true })
+            // Play Mode can end with the yard open, after the ECS world is gone along with all the clay it owned.
+            if (Unity.Entities.World.DefaultGameObjectInjectionWorld is not { IsCreated: true })
+            {
+                return false;
+            }
+            var sold = ClayShipSystem.Owns(Manager, _mesh);
+            if (Refitting)
             {
                 RefitBay.Close(Manager);
             }
+            return sold;
         }
     }
 }

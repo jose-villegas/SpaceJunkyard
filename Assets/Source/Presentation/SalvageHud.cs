@@ -49,6 +49,7 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _energyFill;
         private NumberDrum _energyPercent;
         private int _charge;
+        private bool _powered;
         private OrbitMap _map;
         private System.IDisposable _language;
         private ILocalizer _text;
@@ -287,8 +288,13 @@ namespace SpaceJunkyard.Presentation
             var charge = _bridge.EnergyPercent;
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
-            _energyFill.style.width = Length.Percent(_bridge.EnergyPercent);
-            ShowActions();
+            _energyFill.style.width = Length.Percent(charge);
+            // Orders and tips depend on having power, not on how much.
+            if (_powered != charge > 0)
+            {
+                _powered = charge > 0;
+                ShowActions();
+            }
         }
 
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
@@ -382,6 +388,11 @@ namespace SpaceJunkyard.Presentation
         protected override void OnUpdate()
         {
             UpdateGlobals();
+            if (_yardOpen)
+            {
+                // Nothing moves and the yard covers it all. The first frame after it closes catches up.
+                return;
+            }
             SystemAPI.TryGetSingleton<ShipSelection>(out var selection);
             var entity = selection.Resolve(EntityManager);
             if (entity == Entity.Null)

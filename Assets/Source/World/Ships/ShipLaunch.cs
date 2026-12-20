@@ -21,6 +21,8 @@ namespace SpaceJunkyard.World.Ships
             manager.DestroyEntity(waiting);
             // A refit that was still open belongs to the game being left.
             RefitBay.Close(manager);
+            using var refits = manager.CreateEntityQuery(typeof(ShipRefit));
+            manager.DestroyEntity(refits);
             var request = manager.CreateEntity();
             manager.AddComponentData(request, launch);
             return request;

@@ -99,12 +99,38 @@ namespace SpaceJunkyard.Presentation
             Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs.Price, clay);
         }
 
-        // The habitat may refuse, so the yard keeps the mesh until this request is gone.
+        // The habitat may refuse, so the yard owns the mesh until the request is accepted.
         internal static Entity Send(EntityManager manager, in ShipRefit refit, ShipBlueprint blueprint, Mesh clay)
         {
             var request = ShipRefit.Request(manager, refit);
             Pack(manager, request, blueprint, refit.Specs.Price, clay);
             return request;
+        }
+
+        // Paid clay belongs to its request, then to the ship that wears it.
+        internal static bool Owns(EntityManager manager, UnityObjectRef<Mesh> clay)
+        {
+            using var shells = manager.CreateEntityQuery(typeof(OwnedClay));
+            using var worn = shells.ToComponentDataArray<OwnedClay>(Allocator.Temp);
+            foreach (var shell in worn)
+            {
+                if (shell.Mesh.Equals(clay))
+                {
+                    return true;
+                }
+            }
+            using var requests = manager.CreateEntityQuery(typeof(YardClay));
+            using var waiting = requests.ToEntityArray(Allocator.Temp);
+            foreach (var request in waiting)
+            {
+                var paid = !manager.HasComponent<ShipRefit>(request) ||
+                    manager.GetComponentData<ShipRefit>(request).Accepted;
+                if (paid && manager.GetComponentData<YardClay>(request).Mesh.Equals(clay))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         protected override void OnCreate()
@@ -124,11 +150,20 @@ namespace SpaceJunkyard.Presentation
             }
             var request = _designs.GetSingletonEntity();
             var ship = Customer(request);
-            if (ship != Entity.Null)
+            if (ship == Entity.Null)
+            {
+                return;
+            }
+            if (SystemAPI.HasComponent<ClayShip>(ship))
             {
                 Dress(ship, request);
-                EntityManager.DestroyEntity(request);
             }
+            else
+            {
+                // The flight ended before its ship could wear the new clay.
+                CoreUtils.Destroy(SystemAPI.GetComponent<YardClay>(request).Mesh.Value);
+            }
+            EntityManager.DestroyEntity(request);
         }
 
         protected override void OnDestroy()

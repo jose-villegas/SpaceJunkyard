@@ -148,16 +148,38 @@ namespace SpaceJunkyard.Tests
             SetCharge(0);
             AssertRefused(larger, "No power");
             SetCharge(100);
-            var order = Order();
-            order.Berthed = false;
-            _manager.SetComponentData(_ship, order);
-            AssertRefused(larger, "No longer in the berth");
-            order.Berthed = true;
-            _manager.SetComponentData(_ship, order);
 
             Cash = 150;
             Assert.IsTrue(Ask(larger), "The last dollar may be spent");
             Assert.AreEqual(0, Cash);
+        }
+
+        // Nothing here waits for the next collection tick, so the last one still says that the ship is berthed.
+        [TestCase("station offline")]
+        [TestCase("ship adrift")]
+        [TestCase("planet gone")]
+        public void BerthIsCheckedAgainAtTheMomentOfPayment(string change)
+        {
+            Moor(ShipBlueprintTests.Mochi());
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship));
+            switch (change)
+            {
+                case "station offline":
+                    _manager.SetEnabled(_manager.GetComponentData<GarbageSpawnControl>(_buyer).Station, false);
+                    break;
+                case "ship adrift":
+                    var orbit = _manager.GetComponentData<Orbiter>(_ship);
+                    orbit.CurrentAngle += 0.01;
+                    _manager.SetComponentData(_ship, orbit);
+                    break;
+                default:
+                    _manager.RemoveComponent<Orbitable>(_body);
+                    break;
+            }
+            Assert.IsTrue(Order().Berthed);
+            AssertRefused(ShipBlueprintTests.Mochi("hold.large"), change);
+            RefitBay.Close(_manager);
+            Assert.IsFalse(RefitBay.TryOpen(_manager, _ship), change);
         }
 
         [Test]

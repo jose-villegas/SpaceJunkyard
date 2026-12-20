@@ -51,6 +51,8 @@ namespace SpaceJunkyard.Presentation
         private bool _launched;
         private bool _leaving;
 
+        // Nothing can be bought any more, or not until the habitat answers.
+        private bool Closed => _launched || _leaving || _request != Entity.Null;
         internal ShipDraft Draft => _draft;
         internal bool Checking => _check.Running;
         internal string DraftPath { get; set; }
@@ -115,12 +117,11 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDestroy()
         {
-            Undock();
+            var sold = Undock();
             _check.Dispose();
             _hud?.Dispose();
             _surface?.Dispose();
-            // After a launch the ship in orbit owns the mesh.
-            if (!_launched)
+            if (!sold)
             {
                 Destroy(_mesh);
             }
@@ -326,7 +327,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Launch()
         {
-            if (_launched || _leaving || _request != Entity.Null)
+            if (Closed)
             {
                 return;
             }
@@ -344,7 +345,7 @@ namespace SpaceJunkyard.Presentation
         // The only place that spends money. A rejected design stays on the bench with the reasons next to it.
         private void TakeOff()
         {
-            if (!_inspection.Ready)
+            if (Closed || !_inspection.Ready)
             {
                 return;
             }

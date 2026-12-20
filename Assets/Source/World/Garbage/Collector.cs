@@ -48,7 +48,7 @@ namespace SpaceJunkyard.World.Garbage
         internal double PickupCutoff;
         internal double NextAction;
         internal CargoSale LastSale;
-        // Idle in the berth of the habitat that made the last payment.
+        // Whether the ship was waiting in a berth at the last collection tick. Payments check again.
         internal bool Berthed;
 
         public readonly bool VisitingDepot =>

@@ -1,5 +1,6 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using Unity.Collections;
 using Unity.Entities;
 
 namespace SpaceJunkyard.World.Ships
@@ -22,20 +23,27 @@ namespace SpaceJunkyard.World.Ships
             return true;
         }
 
-        // A request that was never answered leaves with the bay.
+        // A paid design stays until its ship wears it. Any other request leaves with the bay.
         internal static void Close(EntityManager manager)
         {
             using var bays = manager.CreateEntityQuery(typeof(RefitBay));
-            using var requests = manager.CreateEntityQuery(typeof(ShipRefit));
             manager.DestroyEntity(bays);
-            manager.DestroyEntity(requests);
+            using var requests = manager.CreateEntityQuery(typeof(ShipRefit));
+            using var waiting = requests.ToEntityArray(Allocator.Temp);
+            foreach (var request in waiting)
+            {
+                if (!manager.GetComponentData<ShipRefit>(request).Accepted)
+                {
+                    manager.DestroyEntity(request);
+                }
+            }
         }
 
         // Only a paid-off ship that still waits in the buyer's berth, never one with an order to finish.
         internal static bool Admits(EntityManager manager, Entity ship)
         {
             return manager.Exists(ship) && manager.IsEnabled(ship) && manager.HasComponent<ShipDesign>(ship) &&
-                manager.GetComponentData<Collector>(ship).Berthed &&
+                StationBerth.Waiting(manager, ship) &&
                 manager.GetComponentData<ShipEnergy>(ship).Powered &&
                 !manager.GetComponentData<CollectRequest>(ship).Pending;
         }

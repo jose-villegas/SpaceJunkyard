@@ -128,7 +128,7 @@ namespace SpaceJunkyard.Presentation
             var last = _specs;
             _specs = draft.Specs;
             _bare = draft.Blueprint.Parts.Count == 1;
-            _changed = draft.Changed;
+            _changed = _aboard != null && draft.Changed;
             _cost.Show(Dollars(_budget.Cost(_specs.Price)), _specs.Price.CompareTo(last.Price));
             _left.Show(Dollars(_budget.Left(_specs.Price)), last.Price.CompareTo(_specs.Price));
             _cargo.Show($"{_specs.CargoCapacity}", _specs.CargoCapacity.CompareTo(last.CargoCapacity));

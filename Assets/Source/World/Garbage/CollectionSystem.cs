@@ -43,14 +43,8 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
                     power, energy.ValueRO);
-                order.Berthed = InBerth(ref state, order, orbit.ValueRO);
+                order.Berthed = StationBerth.Waiting(state.EntityManager, ship);
             }
-        }
-
-        private bool InBerth(ref SystemState state, in Collector order, Orbiter ship)
-        {
-            return order.Phase == CollectionPhase.Idle && order.LastSale.Buyer != Entity.Null &&
-                TryBuyer(ref state, order.LastSale.Buyer, out var berth, out _) && InFormation(ship, berth);
         }
 
         private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipCargo cargo, ref ShipFuel fuel,
@@ -167,7 +161,7 @@ namespace SpaceJunkyard.World.Garbage
                 var anchor = area.Entity;
                 if (order.Selling)
                 {
-                    if (TryBuyer(ref state, anchor, out var berth, out _))
+                    if (StationBerth.TryBuyer(state.EntityManager, anchor, out var berth, out _))
                     {
                         route.Consider(anchor, berth);
                     }
@@ -188,25 +182,13 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
-        private bool TryBuyer(ref SystemState state, Entity anchor, out Orbiter berth, out CargoBuyer buyer)
-        {
-            buyer = default;
-            berth = default;
-            if (!Online(ref state, anchor, out var source) ||
-                !SystemAPI.TryGetComponent(source.Station, out buyer) || buyer.Price <= 0)
-            {
-                return false;
-            }
-            berth = buyer.Berth(SystemAPI.GetComponent<Orbiter>(anchor));
-            return true;
-        }
-
         private void SellCargo(ref SystemState state, ref Collector order, ref ShipCargo cargo, Orbiter ship)
         {
             var anchor = order.Target;
             order.Target = Entity.Null;
             order.Phase = CollectionPhase.Searching;
-            if (!TryBuyer(ref state, anchor, out var berth, out var buyer) || !InFormation(ship, berth))
+            if (!StationBerth.TryBuyer(state.EntityManager, anchor, out var berth, out var buyer) ||
+                !StationBerth.InFormation(ship, berth))
             {
                 return;
             }
@@ -224,18 +206,9 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
-        private bool Online(ref SystemState state, Entity anchor, out GarbageSpawnControl source)
-        {
-            return SystemAPI.TryGetComponent<GarbageSpawnControl>(anchor, out source) &&
-                !SystemAPI.HasComponent<Disabled>(anchor) &&
-                SystemAPI.HasComponent<LocalTransform>(source.Station) && !SystemAPI.HasComponent<Disabled>(source.Station) &&
-                SystemAPI.HasComponent<Orbiter>(anchor) &&
-                SystemAPI.TryGetComponent<GarbagePatch>(anchor, out var patch) && patch.IsActive;
-        }
-
         private bool Available(ref SystemState state, Entity anchor)
         {
-            return Online(ref state, anchor, out _) &&
+            return StationBerth.Online(state.EntityManager, anchor, out _) &&
                 !SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[anchor].IsEmpty;
         }
 
@@ -243,7 +216,7 @@ namespace SpaceJunkyard.World.Garbage
         {
             dock = default;
             depot = default;
-            if (!Online(ref state, anchor, out var source) ||
+            if (!StationBerth.Online(state.EntityManager, anchor, out var source) ||
                 !SystemAPI.TryGetComponent<FuelDepot>(source.Station, out depot) || depot.FullTankSeconds <= 0)
             {
                 return false;
@@ -260,7 +233,8 @@ namespace SpaceJunkyard.World.Garbage
             {
                 return;
             }
-            if (TryDepot(ref state, order.Target, out var dock, out var depot) && InFormation(ship, dock.Orbit))
+            if (TryDepot(ref state, order.Target, out var dock, out var depot) &&
+                StationBerth.InFormation(ship, dock.Orbit))
             {
                 fuel.Refill(delta, depot.FullTankSeconds);
                 if (fuel.Remaining < fuel.Capacity)
@@ -288,7 +262,8 @@ namespace SpaceJunkyard.World.Garbage
                 order.Phase = flight.Coasting ? CollectionPhase.WaitingForBurn : CollectionPhase.Transferring;
                 return;
             }
-            if (!Available(ref state, order.Target) || !InFormation(ship, Pocket(ref state, order.Target)))
+            if (!Available(ref state, order.Target) ||
+                !StationBerth.InFormation(ship, Pocket(ref state, order.Target)))
             {
                 order.Target = Entity.Null;
                 if (order.HasPickup)
@@ -364,12 +339,6 @@ namespace SpaceJunkyard.World.Garbage
             {
                 order.Finish();
             }
-        }
-
-        private static bool InFormation(Orbiter ship, Orbiter pocket)
-        {
-            return math.abs(ship.Radius - pocket.Radius) < 1e-5 &&
-                math.cos(ship.CurrentAngle - pocket.CurrentAngle) > 1 - 1e-8;
         }
     }
 }
