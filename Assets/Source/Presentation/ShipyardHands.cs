@@ -9,12 +9,14 @@ namespace SpaceJunkyard.Presentation
     {
         private enum Tool
         {
-            Move,
-            Lift,
+            Place,
+            Offset,
             Turn
         }
 
         private const float DegreesPerPoint = 0.5f;
+        // A finger that stays within this many points only tapped.
+        private const float TapSlop = 4;
 
         private readonly Dictionary<int, Vector2> _fingers = new();
         private VisualElement _space;
@@ -24,6 +26,7 @@ namespace SpaceJunkyard.Presentation
         private bool _holding;
         private bool _pinched;
         private bool _moved;
+        private Vector2 _pressed;
         private Vector3 _grabOffset;
 
         private void ListenForHands()
@@ -36,8 +39,9 @@ namespace SpaceJunkyard.Presentation
             _space.RegisterCallback<PointerCaptureOutEvent>(Interrupt);
             _space.RegisterCallback<WheelEvent>(Scroll);
             _space.RegisterCallback<KeyDownEvent>(ReadKey);
-            _hud.On("move", () => Choose(Tool.Move));
-            _hud.On("lift", () => Choose(Tool.Lift));
+            _space.RegisterCallback<NavigationMoveEvent>(KeepFocus);
+            _hud.On("place", () => Choose(Tool.Place));
+            _hud.On("offset", () => Choose(Tool.Offset));
             _hud.On("turn", () => Choose(Tool.Turn));
             UseTool(_tool);
         }
@@ -72,6 +76,12 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _moved = false;
+            _pressed = evt.position;
+            // Only Place takes hold of the part itself. Elsewhere a drag that misses the handles looks around.
+            if (TakeHandle(evt.position, evt.pointerType) || _tool != Tool.Place)
+            {
+                return;
+            }
             var ray = RayAt(evt.position);
             var part = Pick(ray);
             if (part >= 0)
@@ -98,7 +108,6 @@ namespace SpaceJunkyard.Presentation
             _holding = _moved = true;
             _grabOffset = Vector3.zero;
             GameSound.Act(GameSound.Book.Pick);
-            UseTool(Tool.Move);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
             Refresh();
@@ -113,14 +122,16 @@ namespace SpaceJunkyard.Presentation
             Vector2 position = evt.position;
             _fingers[evt.pointerId] = position;
             var delta = position - last;
-            _moved |= delta != Vector2.zero;
+            _moved |= _holding && _handle < 0
+                ? delta != Vector2.zero
+                : Vector2.Distance(position, _pressed) > TapSlop;
             if (_fingers.Count == 2)
             {
                 Pinch(evt.pointerId, last, position);
             }
             else if (_holding)
             {
-                Work(position, delta);
+                Work(position);
             }
             else if (!_pinched)
             {
@@ -147,28 +158,18 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void Work(Vector2 position, Vector2 delta)
+        private void Work(Vector2 position)
         {
-            var part = _draft.Blueprint.Parts[_selected];
-            var place = part.Position;
-            var rotation = part.Rotation;
-            switch (_tool)
+            if (_handle < 0)
             {
-                case Tool.Move:
-                    place = PointAt(RayAt(position), place.y) + _grabOffset;
-                    break;
-                case Tool.Lift:
-                    var perPoint = 2 * _camera.orthographicSize / PanelSize().y;
-                    place.y -= delta.y * perPoint / Mathf.Cos(Mathf.Min(_pitch, 60) * Mathf.Deg2Rad);
-                    break;
-                default:
-                    // Follow the finger: sideways spins the part, up and down tips it.
-                    rotation = Quaternion.AngleAxis(-delta.x * DegreesPerPoint, Vector3.up) *
-                        Quaternion.AngleAxis(-delta.y * DegreesPerPoint, transform.right) * rotation;
-                    break;
+                var part = _draft.Blueprint.Parts[_selected];
+                _draft.Place(_selected, PointAt(RayAt(position), part.Position.y) + _grabOffset, part.Rotation);
+                Reshape();
             }
-            _draft.Place(_selected, place, rotation);
-            Reshape();
+            else if (_moved)
+            {
+                PullHandle(position);
+            }
         }
 
         private void Release(PointerUpEvent evt)
@@ -178,16 +179,18 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _space.ReleasePointer(evt.pointerId);
-            if (_holding && _hud.OverTray(evt.position))
+            var handle = _handle >= 0;
+            var tapped = !_moved && !_pinched && (handle || !_holding);
+            if (_holding && !handle && _hud.OverTray(evt.position))
             {
                 _draft.Remove(_selected);
                 _selected = -1;
             }
-            else if (!_holding && !_moved && !_pinched)
-            {
-                _selected = -1;
-            }
             DropPart();
+            if (tapped)
+            {
+                ChooseAt(evt.position, handle);
+            }
             _pinched &= _fingers.Count > 0;
             Refresh();
         }
@@ -220,12 +223,14 @@ namespace SpaceJunkyard.Presentation
             if (_holding)
             {
                 _holding = false;
-                _draft.End();
+                var changed = _draft.End();
                 // Back on the tray there is nothing selected. A part that never moved was only looked at.
-                if (heard && (_selected < 0 || _moved))
+                if (heard && (_selected < 0 || (_handle < 0 ? _moved : changed)))
                 {
                     GameSound.Act(_selected < 0 ? GameSound.Book.Remove : GameSound.Book.Place);
                 }
+                _handle = -1;
+                _gizmo.Drop();
                 // The finished drag can be undone now, and the moved part needs a check even if a pinch follows.
                 Inspect();
             }
@@ -237,7 +242,10 @@ namespace SpaceJunkyard.Presentation
             if (_holding)
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                _draft.Place(_selected, part.Position + Vector3.down * (0.1f * step), part.Rotation);
+                var before = part.Position;
+                _draft.Place(_selected, before + Vector3.down * (0.1f * step), part.Rotation);
+                // A handle goes on from the new height.
+                _fromPlace += part.Position - before;
                 _moved = true;
                 // The drag plane moved with the part. Keep the same point under the cursor.
                 Grab(RayAt(evt.mousePosition));
@@ -256,6 +264,10 @@ namespace SpaceJunkyard.Presentation
             else if (evt.keyCode == KeyCode.Z && evt.actionKey)
             {
                 Undo();
+            }
+            else if (Nudge(evt.keyCode))
+            {
+                evt.StopPropagation();
             }
         }
 

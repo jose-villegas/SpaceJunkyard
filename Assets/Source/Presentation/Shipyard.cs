@@ -27,6 +27,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private ShipCatalog _catalog;
         [SerializeField] private TextAsset _reference;
         [SerializeField] private GameObject _wingsPrefab;
+        [SerializeField] private Material _handleClay;
         [SerializeField, Min(0)] private int _funds = 1000;
 
         private readonly List<Transform> _wings = new();
@@ -104,6 +105,8 @@ namespace SpaceJunkyard.Presentation
             _hud.On("open", Open);
             _hud.On("launch", Launch);
             _hud.On("cancel", Leave);
+            _gizmo = new YardGizmo(_handleClay);
+            MoveToYard(_gizmo.Root);
             ListenForHands();
             Refresh();
             _taps = new ButtonTaps(GetComponent<UIDocument>().rootVisualElement, GameSound.Tap);
@@ -114,6 +117,7 @@ namespace SpaceJunkyard.Presentation
         {
             FinishCheck();
             FrameShip();
+            AimGizmo();
             _dirty = _surface.Update(_mesh, _field, _dirty);
             ShowTag();
             AwaitRefit();
@@ -126,6 +130,7 @@ namespace SpaceJunkyard.Presentation
             _hud?.Dispose();
             _taps?.Dispose();
             _surface?.Dispose();
+            _gizmo?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -295,32 +300,16 @@ namespace SpaceJunkyard.Presentation
         private void ToggleJoin()
         {
             LetGo();
-            var known = _draft.Revision == _inspected;
             _draft.ToggleJoin(_selected);
-            if (known && _selected < 0)
-            {
-                KeepVerdict();
-            }
             Refresh();
         }
 
         private void Undo()
         {
             LetGo();
-            var known = _draft.Revision == _inspected;
-            if (!_draft.Undo() && known)
-            {
-                KeepVerdict();
-            }
+            _draft.Undo();
             _selected = -1;
             Refresh();
-        }
-
-        // After an edit that left the ship itself alone. What is known about it still holds.
-        private void KeepVerdict()
-        {
-            _inspected = _draft.Revision;
-            _launching = false;
         }
 
         private void ResetDraft()

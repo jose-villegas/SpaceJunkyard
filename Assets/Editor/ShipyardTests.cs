@@ -132,14 +132,15 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
-            Press("lift");
-            var start = At(goal);
+            Press("offset");
+            yield return null;
+            yield return null;
+            var start = Arrow(1);
             Drag(start, start + Vector2.down * 40);
             Assert.Greater(parts[1].Position.y, 0.1f);
             Assert.AreEqual(goal.x, parts[1].Position.x, 0.02f);
             Press("turn");
-            start = At(parts[1].Position);
-            Drag(start, start + new Vector2(90, 30));
+            yield return DragRing(1, 20, 60);
             Assert.Greater(Quaternion.Angle(Quaternion.identity, parts[1].Rotation), 30);
             Press("undo");
             parts = _yard.Draft.Blueprint.Parts;
@@ -156,7 +157,7 @@ namespace SpaceJunkyard.Tests
             AssertNear(goal, parts[1].Position);
 
             // A second finger ends the drag and zooms. The lifted finger must not move anything after that.
-            Press("move");
+            Press("place");
             start = At(goal);
             Touch(0, start, TouchPhase.Began);
             Touch(1, start + Vector2.right * 100, TouchPhase.Began);
@@ -254,17 +255,7 @@ namespace SpaceJunkyard.Tests
                     Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, language.Code);
                 }
                 Tap("drive.booster");
-                foreach (var language in text.Set.All)
-                {
-                    var join = _root.Q<Button>("blend");
-                    text.Use(language);
-                    yield return null;
-                    yield return null;
-                    CheckFit(_root.Q("tools"), language.Code);
-                    Assert.AreEqual(text.Get("yard.blend"), join.text, language.Code);
-                    Assert.AreNotEqual(text.Get("yard.blend"), text.Get("yard.blendNew"), language.Code);
-                }
-                Press("undo");
+                Assert.IsTrue(_root.Q("blend").enabledSelf);
                 text.Use(text.Set.Find("ja"));
                 Assert.AreEqual("保存", _root.Q<Button>("save").text);
                 StringAssert.Contains("燃料タンク", Status());
@@ -329,7 +320,7 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             AssertNear(home, Part(2).Position);
 
-            foreach (var button in new[] { "blend", "lift", "turn", "move" })
+            foreach (var button in new[] { "blend", "offset", "turn", "place" })
             {
                 HoldAndMove(home, goal);
                 TapButton(button, 1);
@@ -346,7 +337,7 @@ namespace SpaceJunkyard.Tests
                 }
                 Press("undo");
                 AssertNear(home, Part(2).Position);
-                Press("move");
+                Press("place");
             }
 
             HoldAndMove(home, goal);
@@ -446,10 +437,6 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
             Press("undo");
             Assert.IsTrue(Waiting(), "Undo");
-            yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
-            Press("blend");
-            Assert.AreEqual(ClayJoin.Hard, _yard.Draft.Blueprint.Join);
-            Assert.IsFalse(Waiting(), "Only new parts will differ");
         }
 
         [UnityTest]

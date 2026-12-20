@@ -335,7 +335,7 @@ namespace SpaceJunkyard.Tests
             draft.ToggleJoin(1);
             Assert.AreEqual(false, draft.IsSoft(1));
             Assert.AreEqual(true, draft.IsSoft(2));
-            Assert.AreEqual(true, draft.IsSoft(-1));
+            Assert.AreEqual(ClayJoin.Hard, draft.Blueprint.Join, "Remembered for the next part");
             Assert.AreEqual(800, draft.Specs.Price);
             draft.Undo();
             Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
@@ -346,45 +346,52 @@ namespace SpaceJunkyard.Tests
             Assert.IsNull(draft.IsSoft(wings));
             draft.ToggleJoin(0);
             draft.ToggleJoin(wings);
+            Assert.IsNull(draft.IsSoft(-1));
+            draft.ToggleJoin(-1);
             Assert.AreEqual(revision, draft.Revision);
             Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
         }
 
         [Test]
-        public void NewPartsFollowTheDefaultThatResetKeeps()
+        public void NewPartsStartWithTheLastChoiceThatResetKeeps()
         {
             var draft = ShipDraftTests.Draft();
-            draft.ToggleJoin(-1);
             Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
+            Assert.AreEqual(ClayJoin.Soft, draft.Blueprint.Parts[1].Join, "Soft in a new design");
+            draft.ToggleJoin(1);
+            Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.up));
+            Assert.AreEqual(ClayJoin.Hard, draft.Blueprint.Parts[2].Join);
             Assert.IsTrue(draft.TryAdd("solar.wings", Vector3.zero));
-            Assert.AreEqual(ClayJoin.Hard, draft.Blueprint.Parts[1].Join);
-            Assert.AreEqual(ClayJoin.Soft, draft.Blueprint.Parts[2].Join, "Wings have no join");
-            draft.ToggleJoin(-1);
-            Assert.AreEqual(ClayJoin.Hard, draft.Blueprint.Parts[1].Join, "Parts on the ship keep theirs");
-            draft.Undo();
+            Assert.AreEqual(ClayJoin.Soft, draft.Blueprint.Parts[3].Join, "Wings have no join");
+            Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.down));
+            Assert.AreEqual(ClayJoin.Hard, draft.Blueprint.Parts[4].Join, "And they do not change the choice");
             draft.Reset();
             Assert.AreEqual(1, draft.Blueprint.Parts.Count);
-            Assert.AreEqual(false, draft.IsSoft(-1));
+            Assert.AreEqual(ClayJoin.Hard, draft.Blueprint.Join);
+            for (var i = 0; i < 4; i++)
+            {
+                draft.Undo();
+            }
+            Assert.AreEqual(2, draft.Blueprint.Parts.Count);
+            Assert.AreEqual(false, draft.IsSoft(1));
             draft.Undo();
-            Assert.AreEqual(3, draft.Blueprint.Parts.Count);
-            Assert.AreEqual(false, draft.IsSoft(-1));
+            Assert.AreEqual(true, draft.IsSoft(1));
+            Assert.AreEqual(ClayJoin.Soft, draft.Blueprint.Join, "One step brings back both");
             draft.Undo();
-            draft.Undo();
-            draft.Undo();
-            Assert.AreEqual(true, draft.IsSoft(-1));
             Assert.IsFalse(draft.CanUndo);
         }
 
         [Test]
-        public void AJoinChangesTheShipButTheDefaultDoesNot()
+        public void TheRememberedChoiceAloneIsNoChangeToTheShip()
         {
-            var draft = new ShipDraft(ShipBlueprintTests.Catalog(), ShipBlueprintTests.Mochi());
-            draft.ToggleJoin(-1);
-            Assert.IsFalse(draft.Changed);
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Join = ClayJoin.Hard;
+            var draft = new ShipDraft(ShipBlueprintTests.Catalog(), ship);
             draft.ToggleJoin(1);
             Assert.IsTrue(draft.Changed);
             draft.ToggleJoin(1);
-            Assert.IsFalse(draft.Changed, "Back to how it arrived");
+            Assert.AreEqual(ClayJoin.Soft, draft.Blueprint.Join);
+            Assert.IsFalse(draft.Changed, "Every part is back to how it arrived");
         }
 
         [Test]

@@ -19,16 +19,16 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            AssertJoin("New parts soft", true);
+            AssertJoin(null);
             Tap("drive.booster");
             Tap("drive.booster");
-            AssertJoin("Soft joins", true);
+            AssertJoin(true);
             yield return Settle();
             var revision = _yard.Draft.Revision;
             TapButton("blend", 0);
             Assert.AreEqual(revision + 1, _yard.Draft.Revision);
             Assert.IsTrue(_yard.Checking, "A join can let go of a part");
-            AssertJoin("Soft joins", false);
+            AssertJoin(false);
             Assert.IsTrue(_root.Q("remove").enabledSelf, "Still selected");
             Assert.AreEqual(ClayJoin.Soft, Part(1).Join);
             Assert.AreEqual(ClayJoin.Hard, Part(2).Join);
@@ -38,62 +38,78 @@ namespace SpaceJunkyard.Tests
 
             // The same with a mouse, on the other booster.
             Click(At(Part(1).Position));
-            AssertJoin("Soft joins", true);
+            AssertJoin(true);
             Click(_root.Q("blend").worldBound.center);
-            AssertJoin("Soft joins", false);
+            AssertJoin(false);
             Assert.AreEqual(ClayJoin.Hard, Part(1).Join);
             Press("undo");
             Assert.AreEqual(ClayJoin.Soft, Part(1).Join);
             Assert.AreEqual(ClayJoin.Hard, Part(2).Join);
 
-            // Nothing is selected after an undo, so the button is about new parts.
-            AssertJoin("New parts soft", true);
+            // Nothing is selected after an undo, so there is nothing to change.
+            AssertJoin(null);
+            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Click(_root.Q("blend").worldBound.center);
-            AssertJoin("New parts soft", false);
-            Assert.AreEqual(ClayJoin.Soft, Part(1).Join);
-            Tap("tank.standard");
-            Assert.AreEqual(ClayJoin.Hard, Part(3).Join);
-            Tap("solar.wings");
-            Assert.AreEqual(ClayJoin.Soft, Part(4).Join);
-            Assert.IsFalse(_root.Q("blend").enabledSelf, "Wings have no join");
-            Assert.IsFalse(_root.Q("blend").ClassListContains("active"));
-            Press("reset");
-            AssertJoin("New parts soft", false);
-            Press("example");
-            AssertJoin("New parts soft", false);
-            Assert.AreEqual(ClayJoin.Soft, Part(1).Join, "Mochi looks the way it always did");
-            Press("save");
-            Press("blend");
-            AssertJoin("New parts soft", true);
-            Press("open");
-            AssertJoin("New parts soft", false);
+            Tap("blend");
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
         [UnityTest]
-        public IEnumerator ChangingOnlyNewPartsKeepsTheVerdictButNotAWaitingLaunch()
+        public IEnumerator NewPartsStartWithTheJoinThatWasChosenLast()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            OpenDesign(ShipBlueprintTests.Mochi());
-            Press("launch");
-            Assert.IsTrue(_yard.Checking);
+            Tap("drive.booster");
+            AssertJoin(true);
             Press("blend");
-            Assert.IsTrue(_yard.Checking, "The check is still about this ship");
-            yield return Settle();
-            yield return null;
-            Assert.AreEqual(0, Launches());
-            Assert.AreEqual("All systems fitted", Status());
+            AssertJoin(false);
+            Tap("tank.standard");
+            AssertJoin(false);
+            // The same for a part pulled out of the tray.
+            Drag(_root.Q("hold.standard").worldBound.center, At(new Vector3(-1.2f, 0, -1.5f)));
+            AssertJoin(false);
+            Assert.AreEqual(ClayJoin.Hard, Part(3).Join);
+
+            // Wings have no join, and neither they nor the hull touch what is remembered.
+            Tap("solar.wings");
+            AssertJoin(null);
+            Tap("blend");
+            Assert.AreEqual(ClayJoin.Soft, Part(4).Join);
+            Assert.AreEqual(ClayJoin.Soft, Part(0).Join);
+            Tap("collector.scoop");
+            AssertJoin(false);
+
+            // One undo brings back the part and the choice.
             Press("blend");
-            Assert.IsFalse(_yard.Checking, "Nothing on the ship changed");
-            AssertJoin("New parts soft", true);
-            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
+            AssertJoin(true);
+            Assert.AreEqual(ClayJoin.Soft, _yard.Draft.Blueprint.Join);
             Press("undo");
-            Assert.IsFalse(_yard.Checking, "Undone, and still the same ship");
-            AssertJoin("New parts soft", false);
-            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
-            OpenDesign(ShipBlueprintTests.Mochi("hold.large"));
+            Assert.AreEqual(ClayJoin.Hard, Part(5).Join);
+            Assert.AreEqual(ClayJoin.Hard, _yard.Draft.Blueprint.Join);
+
+            Press("save");
+            SelectPart("hold.standard");
+            Press("blend");
+            Press("reset");
+            Tap("tank.standard");
+            AssertJoin(true);
+            Press("open");
+            AssertJoin(null);
+            Tap("tank.standard");
+            AssertJoin(false);
+            Press("reset");
+            Tap("tank.standard");
+            AssertJoin(false);
+            Press("example");
+            Assert.AreEqual(ClayJoin.Soft, Part(1).Join, "Mochi looks the way it always did");
+            Tap("tank.standard");
+            AssertJoin(false);
+
+            // A launch or an undo in between still counts as an edit.
+            OpenDesign(ShipBlueprintTests.Mochi());
+            SelectPart("drive.booster");
             Press("blend");
             Press("launch");
             Press("undo");
@@ -101,18 +117,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             yield return null;
             Assert.AreEqual(0, Launches(), "Undo cancels a waiting launch");
-            Press("undo");
-            Assert.IsTrue(_yard.Checking, "The last ship is back");
-            yield return Settle();
-
-            // A verdict against the ship stays as well.
-            var loose = ShipBlueprintTests.Mochi();
-            loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
-            OpenDesign(loose);
-            yield return Settle();
-            Press("blend");
-            Assert.AreEqual("Not attached: Fuel tank", Status());
-            yield return AssertRejected("Not attached: Fuel tank");
+            Assert.AreEqual("All systems fitted", Status());
         }
 
         [UnityTest]
@@ -132,7 +137,7 @@ namespace SpaceJunkyard.Tests
             Touch(1, empty, TouchPhase.Began);
             TapButton("blend", 2);
             Assert.AreEqual(ClayJoin.Hard, Part(1).Join);
-            AssertJoin("Soft joins", false);
+            AssertJoin(false);
             Touch(1, empty + Vector2.right * 80, TouchPhase.Moved);
             Touch(0, At(home) + Vector2.right * 80, TouchPhase.Moved);
             Touch(1, empty, TouchPhase.Ended);
@@ -234,12 +239,13 @@ namespace SpaceJunkyard.Tests
             Assert.Less(farthest, 0.03f);
         }
 
-        private void AssertJoin(string label, bool soft)
+        // Null means that there is nothing the button could change.
+        private void AssertJoin(bool? soft)
         {
             var join = _root.Q<Button>("blend");
-            Assert.AreEqual(label, join.text);
-            Assert.AreEqual(soft, join.ClassListContains("active"));
-            Assert.IsTrue(join.enabledSelf);
+            Assert.AreEqual("Soft joins", join.text);
+            Assert.AreEqual(soft == true, join.ClassListContains("active"));
+            Assert.AreEqual(soft != null, join.enabledSelf);
         }
 
         private void Click(Vector2 position)
