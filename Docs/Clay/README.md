@@ -17,10 +17,11 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 
 **Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
 
-- Drag a part to move it. **Lift** and **Turn** change what a drag does.
-- **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. With nothing selected, the button sets what new parts start with.
+- The three icons choose how to work on a part. **Place** drags it freely across the bench. **Offset** shows three arrows that slide the selected part along the ship, across it, or up and down. **Turn** shows three rings that turn it around the same axes.
+- The arrows and rings rest lightly on every quarter unit and every 15°, and everything in between is possible too. In both modes a tap selects another part, and a drag beside the handles looks around.
+- **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the join you chose last.
 - Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
-- Drag empty space to look around. Pinch or scroll to zoom. The view draws back by itself when a part would end up behind the controls, but never while you hold one. Desktop also has **Delete** and **Ctrl+Z**.
+- Drag empty space to look around. Pinch or scroll to zoom. The view draws back by itself when a part would end up behind the controls, but never while you hold one. Desktop also has **Delete** and **Ctrl+Z**, the wheel to lift whatever you hold, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
 
 The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
 

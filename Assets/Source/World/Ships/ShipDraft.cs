@@ -64,14 +64,17 @@ namespace SpaceJunkyard.World.Ships
             _editing = true;
         }
 
-        internal void End()
+        // False if it all came to nothing, so there is nothing to undo either.
+        internal bool End()
         {
-            if (_recorded && _history[^1] == JsonUtility.ToJson(Blueprint))
+            var changed = _recorded && _history[^1] != JsonUtility.ToJson(Blueprint);
+            if (_recorded && !changed)
             {
                 // For example, a part dragged out of the tray and put straight back.
                 _history.RemoveAt(_history.Count - 1);
             }
             _editing = _recorded = false;
+            return changed;
         }
 
         internal bool TryAdd(string id, Vector3 position)
@@ -90,14 +93,34 @@ namespace SpaceJunkyard.World.Ships
             return true;
         }
 
-        internal void Place(int index, Vector3 position, Quaternion rotation)
+        // False if the part is already there, within what anyone could see. Then nothing is recorded or checked.
+        internal bool Place(int index, Vector3 position, Quaternion rotation)
         {
             CheckMovable(index);
-            Record();
             var part = Blueprint.Parts[index];
-            part.Position = Constrain(position);
+            var place = Constrain(position);
             // Many small turns would otherwise drift off unit length and fail the save.
-            part.Rotation = math.normalize(rotation);
+            Quaternion turn = math.normalize(rotation);
+            if (Still(place, part.Position) && Still(turn, part.Rotation))
+            {
+                return false;
+            }
+            Record();
+            part.Position = place;
+            part.Rotation = turn;
+            return true;
+        }
+
+        private static bool Still(Vector3 from, Vector3 to)
+        {
+            return math.cmax(math.abs((float3)(to - from))) < 1e-5f;
+        }
+
+        // Either sign is the same turn.
+        private static bool Still(quaternion from, quaternion to)
+        {
+            var sign = math.dot(from.value, to.value) < 0 ? -1 : 1;
+            return math.cmax(math.abs(from.value - sign * to.value)) < 1e-6f;
         }
 
         internal void Remove(int index)
@@ -108,17 +131,18 @@ namespace SpaceJunkyard.World.Ships
             Derive();
         }
 
-        // Null if the part has no join. Without a part, this is about the ones still to come.
+        // Null without a part, or for one that has no join.
         internal bool? IsSoft(int index)
         {
             if (index < 0)
             {
-                return Blueprint.Join == ClayJoin.Soft;
+                return null;
             }
             var part = Blueprint.Parts[index];
             return _catalog.TryFind(part.Id, out var module) && module.HasJoin ? part.Join == ClayJoin.Soft : null;
         }
 
+        // The choice is remembered for the parts still to come.
         internal void ToggleJoin(int index)
         {
             if (IsSoft(index) is not { } soft)
@@ -126,15 +150,7 @@ namespace SpaceJunkyard.World.Ships
                 return;
             }
             Record();
-            var join = soft ? ClayJoin.Hard : ClayJoin.Soft;
-            if (index < 0)
-            {
-                Blueprint.Join = join;
-            }
-            else
-            {
-                Blueprint.Parts[index].Join = join;
-            }
+            Blueprint.Join = Blueprint.Parts[index].Join = soft ? ClayJoin.Hard : ClayJoin.Soft;
         }
 
         // Keeps the previous name if the new one is blank.
@@ -168,20 +184,17 @@ namespace SpaceJunkyard.World.Ships
             End();
         }
 
-        // False if the ship itself stayed the same.
-        internal bool Undo()
+        internal void Undo()
         {
             End();
             if (!CanUndo)
             {
-                return false;
+                return;
             }
-            var last = Blueprint;
             Blueprint = JsonUtility.FromJson<ShipBlueprint>(_history[^1]);
             _history.RemoveAt(_history.Count - 1);
             Revision++;
             Derive();
-            return !IsSameShip(last);
         }
 
         // What new parts start with changes nothing on the ship. Expects a copy that nobody else needs.
