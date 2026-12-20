@@ -11,7 +11,7 @@ namespace SpaceJunkyard.World.Garbage
         {
             public Entity Anchor;
             public Orbiter Orbit;
-            public bool EnablesTrip;
+            public int Stops;
         }
 
         private readonly Orbiter _ship;
@@ -54,7 +54,7 @@ namespace SpaceJunkyard.World.Garbage
             {
                 if (_requireOnwardTrip && _target == Entity.Null)
                 {
-                    CheckReposition(destination, reserve);
+                    MarkPredecessors(destination, reserve, 1);
                 }
                 return;
             }
@@ -102,20 +102,20 @@ namespace SpaceJunkyard.World.Garbage
             return minimum;
         }
 
-        private void CheckReposition(Orbiter destination, double reserve)
+        private void MarkPredecessors(Orbiter destination, double reserve, int stops)
         {
-            // A full tank can still benefit from changing rings.
+            var full = new ShipFuel(_fuel.Capacity);
             for (var i = 0; i < _docks.Length; i++)
             {
                 var dock = _docks[i];
-                if (dock.EnablesTrip)
+                if (dock.Stops != 0)
                 {
                     continue;
                 }
                 var trip = OrbitTransfer.Plan(dock.Orbit, destination, _mass, _burnSeconds);
-                if (new ShipFuel(_fuel.Capacity).CanSpend(trip.TotalDeltaV + reserve))
+                if (full.CanSpend(trip.TotalDeltaV + reserve))
                 {
-                    dock.EnablesTrip = true;
+                    dock.Stops = stops;
                     _docks[i] = dock;
                 }
             }
@@ -123,11 +123,38 @@ namespace SpaceJunkyard.World.Garbage
 
         private void FindRefill()
         {
+            // Search backwards one refill at a time. After refueling, the next leg must need fewer stops.
+            for (var stops = _requireOnwardTrip ? 1 : 0; stops <= _docks.Length; stops++)
+            {
+                var hasDocks = ConsiderRefills(stops);
+                if (!hasDocks || _target != Entity.Null || stops == 0)
+                {
+                    return;
+                }
+                for (var i = 0; i < _docks.Length; i++)
+                {
+                    var dock = _docks[i];
+                    if (dock.Stops == stops)
+                    {
+                        MarkPredecessors(dock.Orbit, 0, stops + 1);
+                    }
+                }
+            }
+        }
+
+        private bool ConsiderRefills(int stops)
+        {
+            var found = false;
             foreach (var dock in _docks)
             {
+                if (dock.Stops != stops)
+                {
+                    continue;
+                }
+                found = true;
                 var candidate = OrbitTransfer.Plan(_ship, dock.Orbit, _mass, _burnSeconds, _preparation);
                 var full = _fuel.Remaining >= _fuel.Capacity;
-                if ((_requireOnwardTrip && !dock.EnablesTrip) || (full && candidate.Remaining == 0))
+                if (full && candidate.Remaining == 0)
                 {
                     continue;
                 }
@@ -138,6 +165,7 @@ namespace SpaceJunkyard.World.Garbage
                     _flight = candidate;
                 }
             }
+            return found;
         }
     }
 }

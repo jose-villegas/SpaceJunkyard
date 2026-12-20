@@ -25,11 +25,7 @@ namespace SpaceJunkyard.Tests
             var body = CreateRing(world, cells);
             var buyer = AddBuyer(manager, body);
             var pocket = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[0].Entity;
-            var orbit = manager.GetComponentData<Orbiter>(pocket);
-            orbit.CurrentAngle += manager.GetComponentData<GarbagePatch>(pocket).PocketAngle;
-            var ship = RequestShip(manager, body, new Orbiter(44, orbit.CurrentAngle));
-            manager.SetComponentData(ship, new ShipCargo { Capacity = 2 });
-            manager.AddComponentData(CreateBody(manager, 1000), new Sunlight { Range = 1100 });
+            var ship = StartSmallHold(manager, body, pocket);
             var last = manager.GetBuffer<GarbageInstanceEntry>(pocket)[cells - 1].Entity;
             // Three cells can settle by 7.25 s. A fourth would arrive after the cutoff.
             SolarTick(world, 7.25f);
@@ -61,6 +57,41 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.AreEqual(last, manager.GetBuffer<GarbageInstanceEntry>(pocket)[0].Entity);
             }
+        }
+
+        [Test]
+        public void ReturnFromBuyerUsesTwoRefillsWhenOnlyTheSecondDepotCanReachThePocket()
+        {
+            using var world = new Unity.Entities.World("Return via two depots");
+            var manager = world.EntityManager;
+            var body = CreateRing(world, 3);
+            AddBuyer(manager, body);
+            AddBuyer(manager, body, 40);
+            var buyer = AddBuyer(manager, body, 64);
+            var pocket = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[8].Entity;
+            var ship = StartSmallHold(manager, body, pocket);
+            manager.SetComponentData(ship, new ShipFuel(0.038) { Remaining = 0.022 });
+            SolarTick(world, 8);
+            SolarTick(world, 2);
+            SolarTick(world, 1);
+            Assert.AreEqual(buyer, manager.GetComponentData<Collector>(ship).Target);
+            Arrive(world, ship);
+            Assert.AreEqual(26, Cash(manager));
+            foreach (var slot in new[] { 56, 32 })
+            {
+                SolarTick(world, 1);
+                var order = manager.GetComponentData<Collector>(ship);
+                Assert.AreEqual(CollectionPhase.FlyingToDepot, order.Phase);
+                Assert.AreEqual(manager.GetBuffer<OrbitalAreaBufferEntry>(body)[slot].Entity, order.Target);
+                Arrive(world, ship);
+                SolarTick(world, 121);
+            }
+            SolarTick(world, 1);
+            Assert.AreEqual(pocket, manager.GetComponentData<Collector>(ship).Target);
+            Arrive(world, ship);
+            Assert.AreEqual(1, Load(manager, ship));
+            Assert.AreEqual(26, Cash(manager));
+            Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
         }
 
         [Test]
@@ -148,9 +179,19 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
         }
 
-        private static Entity AddBuyer(EntityManager manager, Entity body)
+        private static Entity StartSmallHold(EntityManager manager, Entity body, Entity pocket)
         {
-            var anchor = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[16].Entity;
+            var orbit = manager.GetComponentData<Orbiter>(pocket);
+            var angle = orbit.CurrentAngle + manager.GetComponentData<GarbagePatch>(pocket).PocketAngle;
+            var ship = RequestShip(manager, body, new Orbiter(orbit.Radius, angle));
+            manager.SetComponentData(ship, new ShipCargo { Capacity = 2 });
+            manager.AddComponentData(CreateBody(manager, 1000), new Sunlight { Range = 1100 });
+            return ship;
+        }
+
+        private static Entity AddBuyer(EntityManager manager, Entity body, int slot = 16)
+        {
+            var anchor = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[slot].Entity;
             var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
             manager.AddComponentData(station, new CargoBuyer { Price = 13, DockDistance = 3.5f });
             return anchor;
