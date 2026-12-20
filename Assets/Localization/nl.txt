@@ -53,6 +53,7 @@ yard.move = Verplaats
 yard.lift = Til op
 yard.turn = Draai
 yard.blend = Zacht
+yard.blendNew = Nieuw zacht
 yard.remove = Verwijder
 yard.undo = Herstel
 yard.reset = Wissen

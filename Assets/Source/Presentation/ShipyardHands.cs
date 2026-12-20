@@ -78,7 +78,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _selected = part;
                 Grab(ray);
-                _hud.Show(_draft, _inspection, true);
+                _hud.Show(_draft, _inspection, _selected);
             }
         }
 

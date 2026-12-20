@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Checking;
         // Distance calculations spent on the solar wings.
         internal int Work;
+        // Boxes searched for contact with melted clay.
+        internal int Boxes;
 
         internal readonly bool Ready =>
             !Checking && Missing == ShipNeeds.None && Over <= 0 && Loose == 0 && !WingsBlocked && !Stranded && !Dry;

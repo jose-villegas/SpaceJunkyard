@@ -53,6 +53,7 @@ yard.move = Taşı
 yard.lift = Kaldır
 yard.turn = Döndür
 yard.blend = Yumuşak
+yard.blendNew = Yeni yumuşak
 yard.remove = Çıkar
 yard.undo = Geri al
 yard.reset = Sıfırla

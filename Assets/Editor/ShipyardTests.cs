@@ -248,6 +248,18 @@ namespace SpaceJunkyard.Tests
                     Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, language.Code);
                     Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, language.Code);
                 }
+                Tap("drive.booster");
+                foreach (var language in text.Set.All)
+                {
+                    var join = _root.Q<Button>("blend");
+                    text.Use(language);
+                    yield return null;
+                    yield return null;
+                    CheckFit(_root.Q("tools"), language.Code);
+                    Assert.AreEqual(text.Get("yard.blend"), join.text, language.Code);
+                    Assert.AreNotEqual(text.Get("yard.blend"), text.Get("yard.blendNew"), language.Code);
+                }
+                Press("undo");
                 text.Use(text.Set.Find("ja"));
                 Assert.AreEqual("保存", _root.Q<Button>("save").text);
                 StringAssert.Contains("燃料タンク", Status());
@@ -321,8 +333,10 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(Quaternion.identity, Part(2).Rotation, button);
                 if (button == "blend")
                 {
+                    Assert.AreEqual(ClayJoin.Hard, Part(2).Join);
+                    Assert.IsTrue(_root.Q("remove").enabledSelf, "Still selected");
                     Press("undo");
-                    Assert.AreEqual(ShipBlueprint.SoftBlend, _yard.Draft.Blueprint.Blend);
+                    Assert.AreEqual(ClayJoin.Soft, Part(2).Join);
                     AssertNear(goal, Part(2).Position);
                 }
                 Press("undo");
@@ -427,6 +441,10 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
             Press("undo");
             Assert.IsTrue(Waiting(), "Undo");
+            yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
+            Press("blend");
+            Assert.AreEqual(ClayJoin.Hard, _yard.Draft.Blueprint.Join);
+            Assert.IsFalse(Waiting(), "Only new parts will differ");
         }
 
         [UnityTest]

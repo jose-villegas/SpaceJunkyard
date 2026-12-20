@@ -8,17 +8,25 @@ namespace SpaceJunkyard.World.Ships
     internal struct ShipDesign : IComponentData
     {
         public float Blend;
+        // For parts added in a refit.
+        public ClayJoin Join;
         // What its parts cost, which counts towards the next design.
         public int Price;
 
         internal static void Store(EntityManager manager, Entity entity, ShipBlueprint blueprint, int price)
         {
-            manager.AddComponentData(entity, new ShipDesign { Blend = blueprint.Blend, Price = price });
+            manager.AddComponentData(entity, new ShipDesign
+            {
+                Blend = blueprint.Blend, Join = blueprint.Join, Price = price
+            });
             var parts = manager.AddBuffer<DesignPart>(entity);
             parts.Clear();
             foreach (var part in blueprint.Parts)
             {
-                parts.Add(new DesignPart { Id = part.Id, Position = part.Position, Rotation = part.Rotation });
+                parts.Add(new DesignPart
+                {
+                    Id = part.Id, Position = part.Position, Rotation = part.Rotation, Join = part.Join
+                });
             }
         }
 
@@ -31,16 +39,17 @@ namespace SpaceJunkyard.World.Ships
 
         internal static ShipBlueprint Read(EntityManager manager, Entity ship, string name)
         {
+            var design = manager.GetComponentData<ShipDesign>(ship);
             var blueprint = new ShipBlueprint
             {
                 Version = ShipBlueprint.CurrentVersion, Name = name,
-                Blend = manager.GetComponentData<ShipDesign>(ship).Blend
+                Blend = design.Blend, Join = design.Join
             };
             foreach (var part in manager.GetBuffer<DesignPart>(ship))
             {
                 blueprint.Parts.Add(new ShipPart
                 {
-                    Id = part.Id.ToString(), Position = part.Position, Rotation = part.Rotation
+                    Id = part.Id.ToString(), Position = part.Position, Rotation = part.Rotation, Join = part.Join
                 });
             }
             return blueprint;
@@ -53,5 +62,6 @@ namespace SpaceJunkyard.World.Ships
         public FixedString64Bytes Id;
         public float3 Position;
         public quaternion Rotation;
+        public ClayJoin Join;
     }
 }

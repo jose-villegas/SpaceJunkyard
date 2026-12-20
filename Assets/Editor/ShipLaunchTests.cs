@@ -27,9 +27,7 @@ namespace SpaceJunkyard.Tests
             AssertReady(ShipBlueprintTests.Mochi());
             AssertReady(ShipBlueprintTests.Mochi("hold.large"));
             AssertReady(Traveller());
-            var crisp = ShipBlueprintTests.Mochi();
-            crisp.Blend = 0;
-            AssertReady(crisp);
+            AssertReady(ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi()));
         }
 
         [TestCase(1, 1)]
@@ -95,7 +93,7 @@ namespace SpaceJunkyard.Tests
             // The hull ends at z 1.27 and the tank is 0.55 thick.
             ship.Parts[tank].Position = new Vector3(-0.9f, -0.14f, 1.27f + 0.55f + 0.15f);
             Assert.AreEqual(0u, Inspect(ship).Loose);
-            ship.Blend = 0;
+            ship.Parts[tank].Join = ClayJoin.Hard;
             Assert.AreEqual(1u << tank, Inspect(ship).Loose);
         }
 
@@ -138,7 +136,7 @@ namespace SpaceJunkyard.Tests
             var meshes = new[] { "Flight deck", "Tail" };
             var random = new Unity.Mathematics.Random(11);
             var ship = ShipBlueprintTests.Mochi();
-            ship.Blend = 0;
+            ShipBlueprintTests.Harden(ship);
             ship.Parts.RemoveAll(part => part.Id is not ("hull.command" or "collector.scoop"));
             var loose = 0;
             var held = 0;
@@ -409,7 +407,7 @@ namespace SpaceJunkyard.Tests
         internal static ShipBlueprint CollectorBesideTheDeck()
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Blend = 0;
+            ShipBlueprintTests.Harden(ship);
             ship.Parts.Find(part => part.Id == "collector.scoop").Position = new Vector3(-2.5f, 0.75f, 1.55f);
             return ship;
         }
@@ -418,7 +416,7 @@ namespace SpaceJunkyard.Tests
         internal static ShipBlueprint SteepWings(bool crisp)
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Blend = crisp ? 0 : ship.Blend;
+            ship = crisp ? ShipBlueprintTests.Harden(ship) : ship;
             var wings = ship.Parts.Find(part => part.Id == "solar.wings");
             wings.Position = crisp ? new Vector3(-0.9f, -0.14f, 0) : Vector3.zero;
             wings.Rotation = Quaternion.Euler(crisp ? 85 : 87, 7.5f, 0);
@@ -428,7 +426,7 @@ namespace SpaceJunkyard.Tests
         internal static ShipBlueprint SideBySide(int count, float spacing, float turn, bool crisp)
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Blend = crisp ? 0 : ship.Blend;
+            ship = crisp ? ShipBlueprintTests.Harden(ship) : ship;
             ship.Parts.RemoveAll(part => part.Id == "solar.wings");
             if (count > 2)
             {
@@ -500,7 +498,7 @@ namespace SpaceJunkyard.Tests
             return panels;
         }
 
-        private static ShipPart Part(string id, Vector3 position, Quaternion? rotation = null)
+        internal static ShipPart Part(string id, Vector3 position, Quaternion? rotation = null)
         {
             return new ShipPart { Id = id, Position = position, Rotation = rotation ?? Quaternion.identity };
         }
@@ -512,7 +510,7 @@ namespace SpaceJunkyard.Tests
             return inspection;
         }
 
-        private static ShipInspection Inspect(ShipBlueprint blueprint)
+        internal static ShipInspection Inspect(ShipBlueprint blueprint)
         {
             return Check(blueprint, ShipBlueprintTests.Derive(blueprint), Funds);
         }

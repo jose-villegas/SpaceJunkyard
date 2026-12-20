@@ -53,6 +53,7 @@ yard.move = Mover
 yard.lift = Erguer
 yard.turn = Girar
 yard.blend = Fundir
+yard.blendNew = Fundir novas
 yard.remove = Remover
 yard.undo = Desfazer
 yard.reset = Limpar

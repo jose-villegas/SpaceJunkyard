@@ -233,6 +233,18 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void JoinsAreFreeAndStayWithTheShip()
+        {
+            Moor(ShipBlueprintTests.Mochi());
+            var mixed = ShipBlueprintTests.Mochi();
+            mixed.Parts[1].Join = ClayJoin.Hard;
+            mixed.Join = ClayJoin.Hard;
+            Visit(mixed);
+            Assert.AreEqual(260, Cash);
+            Assert.AreEqual(JsonUtility.ToJson(mixed), JsonUtility.ToJson(ShipDesign.Read(_manager, _ship, "Mochi")));
+        }
+
+        [Test]
         public void OpenBayStopsTheWorldAndKeepsTheChosenSpeed()
         {
             Moor(ShipBlueprintTests.Mochi());

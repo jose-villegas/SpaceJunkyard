@@ -55,6 +55,16 @@ namespace SpaceJunkyard.Tests
             return blueprint;
         }
 
+        // Every join hard, as a version 1 save without blending.
+        internal static ShipBlueprint Harden(ShipBlueprint blueprint)
+        {
+            foreach (var part in blueprint.Parts)
+            {
+                part.Join = part.Id is "hull.command" or "solar.wings" ? ClayJoin.Soft : ClayJoin.Hard;
+            }
+            return blueprint;
+        }
+
         internal static ShipSpecs Derive(ShipBlueprint blueprint)
         {
             Assert.IsTrue(blueprint.TryDerive(Catalog(), out var specs, out var error), error);
@@ -184,6 +194,37 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void DraggingASoftPartPastAHardOneGrowsTheBuffersOnce()
+        {
+            var ship = Mochi();
+            ship.Parts.RemoveAll(part => part.Id is not ("hull.command" or "drive.booster"));
+            ship.Parts[1].Position = new Vector3(0, 0, 2.75f);
+            ship.Parts[1].Join = ClayJoin.Hard;
+            ship.Parts[2].Rotation = Quaternion.Euler(0, 0, 90);
+            var surface = new ClaySurface();
+            try
+            {
+                var samples = default(NativeArray<float>);
+                var cells = default(NativeArray<int>);
+                var replaced = 0;
+                for (var step = 0; step <= 7; step++)
+                {
+                    ship.Parts[2].Position = new Vector3(2.8f, 0.75f, 2.4f + 0.05f * step);
+                    Measure(surface, ShipClay.Build(ship));
+                    var same = samples.Equals(Buffer<float>(surface, "_samples")) && cells.Equals(Buffer<int>(surface, "_cells"));
+                    replaced += same ? 0 : 1;
+                    samples = Buffer<float>(surface, "_samples");
+                    cells = Buffer<int>(surface, "_cells");
+                }
+                Assert.AreEqual(1, replaced, "Buffers after the first growth");
+            }
+            finally
+            {
+                surface.Dispose();
+            }
+        }
+
+        [Test]
         public void SlightlyLongRotationIsSavedExactlyAndTurnsClayAtUnitLength()
         {
             var saved = LongRotation();
@@ -238,10 +279,15 @@ namespace SpaceJunkyard.Tests
         [TestCase("null", TestName = "Null document")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[", TestName = "Truncated file")]
         [TestCase("{\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "No version")]
-        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Newer version")]
+        [TestCase("{\"Version\":3,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Newer version")]
         [TestCase("{\"Version\":1,\"Parts\":[" + Hull + "]}", TestName = "No name")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\"}", TestName = "No parts")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",null]}", TestName = "Null part beside the hull")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts in version 1")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts")]
+        [TestCase("{\"Version\":1,\"Blend\":0,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":null," + Pose + "}]}",
+            TestName = "Hard part without an ID")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "," + Hull + "]}", TestName = "Two hulls")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":\"hold.gone\"," + Pose + "}]}",
             TestName = "Unknown module")]
@@ -357,7 +403,7 @@ namespace SpaceJunkyard.Tests
             Assert.Throws<ObjectDisposedException>(() => _ = buffer[0]);
         }
 
-        private static Bounds Measure(in ClayField field)
+        internal static Bounds Measure(in ClayField field)
         {
             var surface = new ClaySurface();
             try

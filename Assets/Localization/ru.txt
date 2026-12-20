@@ -53,6 +53,7 @@ yard.move = Сдвиг
 yard.lift = Высота
 yard.turn = Поворот
 yard.blend = Мягко
+yard.blendNew = Новые мягко
 yard.remove = Убрать
 yard.undo = Отмена
 yard.reset = Сброс

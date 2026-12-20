@@ -17,12 +17,17 @@ namespace SpaceJunkyard.Presentation
         // Expects a blueprint that passed TryDerive, so every part has a known ID and a usable pose.
         internal static ClayField Build(ShipBlueprint blueprint)
         {
-            var field = new ClayField { Blend = blueprint.Blend };
+            var field = new ClayField();
             foreach (var part in blueprint.Parts)
             {
                 if (Shape(part.Id) is { } shape)
                 {
                     field.Pieces.Add(Piece(part, shape));
+                    if (part.Join == ClayJoin.Soft)
+                    {
+                        // Without soft pieces nothing melts, and the surface needs no room for it.
+                        field.Blend = blueprint.Blend;
+                    }
                 }
             }
             return field;
@@ -84,6 +89,7 @@ namespace SpaceJunkyard.Presentation
         {
             var piece = Mount(part);
             piece.Shape = shape;
+            piece.Hard = part.Join == ClayJoin.Hard;
             return piece;
         }
 
