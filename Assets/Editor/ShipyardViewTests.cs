@@ -47,7 +47,7 @@ namespace SpaceJunkyard.Tests
                         OpenDesign(design);
                         yield return RoomMade();
                         AssertInSight($"{size}");
-                        Press("move");
+                        Press("place");
                         for (var i = 1; i < Count(); i++)
                         {
                             yield return DragInwards(i);
@@ -90,9 +90,10 @@ namespace SpaceJunkyard.Tests
             var design = ShipBlueprintTests.Mochi();
             design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(-1.25f, -0.2f, -1.55f);
             OpenDesign(design);
-            while (Count() < 16)
+            for (var count = Count(); count < 16; count++)
             {
                 Tap("tank.standard");
+                Assert.AreEqual(count + 1, Count(), Status());
             }
             // Mochi carries its wings close to the tank.
             Assert.AreEqual(0, CrowdedParts(), "With a spot taken by hand");

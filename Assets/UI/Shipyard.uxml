@@ -14,9 +14,12 @@
             <ui:Button name="example" />
         </ui:VisualElement>
         <ui:VisualElement name="tools" class="bar" picking-mode="Ignore">
-            <ui:Button name="move" />
-            <ui:Button name="lift" />
-            <ui:Button name="turn" />
+            <ui:VisualElement name="modes">
+                <ui:Button name="place" />
+                <ui:Button name="offset" />
+                <ui:Button name="turn" />
+                <ui:Label name="tool-tip" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:Button name="blend" />
             <ui:Button name="remove" />
         </ui:VisualElement>

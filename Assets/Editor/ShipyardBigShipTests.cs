@@ -108,8 +108,10 @@ namespace SpaceJunkyard.Tests
             Tap("hold.standard");
             Assert.AreEqual(16, Count());
             var place = Part(15).Position;
-            Press("lift");
-            Drag(At(place), At(place) + Vector2.up * 1000);
+            Press("offset");
+            yield return null;
+            yield return null;
+            Drag(Arrow(1), Arrow(1) + Vector2.up * 1000);
             Assert.AreEqual(-ShipBlueprint.Reach.y, Part(15).Position.y, "As low as it goes");
             Press("undo");
             AssertSpecs("$0", $"${cash}", "88", "16");
@@ -153,17 +155,21 @@ namespace SpaceJunkyard.Tests
                 Press("reset");
                 Tap("tank.standard");
                 var home = Part(1).Position;
-                Press("lift");
-                Drag(At(home), At(home) + Vector2.down * 1000);
+                Press("offset");
+                yield return null;
+                yield return null;
+                Drag(Arrow(1), Arrow(1) + Vector2.down * 1000);
                 Assert.AreEqual(ShipBlueprint.Reach.y, Part(1).Position.y);
-                Drag(At(Part(1).Position), At(Part(1).Position) + Vector2.up * 1000);
+                yield return RoomMade();
+                Drag(Arrow(1), Arrow(1) + Vector2.up * 1000);
                 Assert.AreEqual(-ShipBlueprint.Reach.y, Part(1).Position.y);
                 Press("undo");
                 Press("undo");
                 AssertNear(home, Part(1).Position);
 
                 // The wheel lifts whatever the mouse holds.
-                Press("move");
+                yield return RoomMade();
+                Press("place");
                 Mouse(EventType.MouseDown, At(home));
                 for (var i = 0; i < 40; i++)
                 {
@@ -249,18 +255,21 @@ namespace SpaceJunkyard.Tests
                 yield return RoomMade();
                 var size = _camera.orthographicSize;
                 var home = Part(1).Position;
-                Press("lift");
-                Touch(0, At(home), TouchPhase.Began);
-                Touch(0, At(home) + Vector2.down * 1000, TouchPhase.Moved);
+                Press("offset");
+                yield return null;
+                yield return null;
+                var grip = Arrow(1);
+                Touch(0, grip, TouchPhase.Began);
+                Touch(0, grip + Vector2.down * 1000, TouchPhase.Moved);
                 Assert.AreEqual(ShipBlueprint.Reach.y, Part(1).Position.y);
                 for (var i = 0; i < 5; i++)
                 {
                     yield return null;
                     Assert.AreEqual(size, _camera.orthographicSize);
                 }
-                Touch(0, At(home) + Vector2.down * 1000, TouchPhase.Ended);
+                Touch(0, grip + Vector2.down * 1000, TouchPhase.Ended);
                 Press("turn");
-                Drag(At(Part(1).Position), At(Part(1).Position) + new Vector2(0, 120));
+                yield return DragRing(1, 20, 60);
                 yield return RoomMade();
                 Assert.Greater(_camera.orthographicSize, size);
             }
@@ -306,6 +315,9 @@ namespace SpaceJunkyard.Tests
                 // The other way round: the old verdict is bad, and the launch waits for the good one.
                 slow = HoldCheck(false);
                 OpenDesign(ShipBlueprintTests.Mochi());
+                // Back where it was, but an edit all the same.
+                SelectPart("hold.standard");
+                Press("blend");
                 Press("blend");
                 Press("launch");
                 AssertSameCheck(slow);

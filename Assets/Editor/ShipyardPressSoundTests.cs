@@ -34,6 +34,7 @@ namespace SpaceJunkyard.Tests
             yield return Hear("an invalid design", "Refuse");
 
             OpenDesign(ShipBlueprintTests.Mochi());
+            SelectPart("drive.booster");
             PressWaitingLaunch();
             Press("blend");
             yield return Settle();
@@ -143,7 +144,7 @@ namespace SpaceJunkyard.Tests
             Tap("drive.booster");
             Press("remove");
             Tap("hold.standard");
-            Press("lift");
+            Press("offset");
             Assert.AreEqual(2, Playing("Place"), "Neither part cuts the other short");
             yield return Hear("parts and a tool", "Place", "Remove", "Place", "Tap");
             Tap("hold.standard");
@@ -152,14 +153,14 @@ namespace SpaceJunkyard.Tests
             Press("turn");
             yield return Hear("two refusals and a tool", "Refuse", "Refuse", "Tap");
             Press("reset");
-            Press("move");
+            Press("place");
             yield return Hear("a reset and a tool", "Tap", "Tap");
 
             foreach (var (button, sound) in new[]
-                { ("undo", "Tap"), ("blend", "Tap"), ("lift", "Tap"), ("remove", "Remove"), ("cancel", "Tap") })
+                { ("undo", "Tap"), ("blend", "Tap"), ("offset", "Tap"), ("remove", "Remove"), ("cancel", "Tap") })
             {
                 Press("reset");
-                Press("move");
+                Press("place");
                 var part = _yard.Draft.Blueprint.Parts.Find(each => each.Id == "hold.standard").Position;
                 _heard.Clear();
                 HoldAndMove(part, part + Vector3.left * 0.2f);
@@ -481,9 +482,10 @@ namespace SpaceJunkyard.Tests
         // Adds tanks up to this many parts, then waits until nothing of that is heard any more.
         private IEnumerator FillYard(int parts)
         {
-            while (Count() < parts)
+            for (var count = Count(); count < parts; count++)
             {
                 Tap("tank.standard");
+                Assert.AreEqual(count + 1, Count(), Status());
             }
             Assert.AreEqual(parts, Count());
             yield return Within(5, () => Playing("Place") == 0);

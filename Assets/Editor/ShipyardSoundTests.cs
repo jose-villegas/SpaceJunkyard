@@ -66,21 +66,21 @@ namespace SpaceJunkyard.Tests
 
             Tap("drive.booster");
             yield return Hear("a tray card", "Place");
-            foreach (var button in new[] { "lift", "turn", "move", "undo", "reset", "blend", "example", "save" })
+            foreach (var button in new[] { "offset", "turn", "place", "undo", "reset", "example", "save" })
             {
                 Press(button);
                 yield return Hear($"{button} by keyboard", "Tap");
             }
-            Tap("lift");
+            Tap("offset");
             yield return Hear("a finger", "Tap");
-            Click("move");
+            Click("place");
             yield return Hear("the mouse", "Tap");
             Assert.IsFalse(_root.Q("remove").enabledSelf);
             Tap("remove");
             Click("remove");
             SpaceJunkyardTests.Submit(_root.Q<Button>("remove"));
             yield return Hear("a disabled button");
-            Touch(0, _root.Q("lift").worldBound.center, TouchPhase.Began);
+            Touch(0, _root.Q("offset").worldBound.center, TouchPhase.Began);
             Touch(0, At(Vector3.zero), TouchPhase.Moved);
             Touch(0, At(Vector3.zero), TouchPhase.Ended);
             yield return Hear("a finger that slides off");

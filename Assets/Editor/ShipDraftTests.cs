@@ -275,6 +275,7 @@ namespace SpaceJunkyard.Tests
                 () => draft.Begin(),
                 () => draft.Place(part, Vector3.one, Quaternion.identity),
                 () => draft.Place(part, Vector3.up, Quaternion.identity),
+                () => draft.Place(part, Vector3.up, Quaternion.identity),
                 () => draft.End(),
                 () => draft.ToggleJoin(part),
                 () => draft.ToggleJoin(-1),

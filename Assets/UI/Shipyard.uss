@@ -107,6 +107,7 @@ Button.active {
     right: 296px;
     flex-direction: row;
     justify-content: center;
+    align-items: center;
 }
 .bar Button {
     flex-grow: 1;
@@ -117,6 +118,57 @@ Button.active {
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
     white-space: nowrap;
+}
+#modes {
+    flex-direction: row;
+    margin: 0 14px 0 4px;
+    padding: 5px 2px;
+    border-radius: 21px;
+    background-color: rgba(17, 22, 52, 0.94);
+}
+#modes Button {
+    flex-grow: 0;
+    flex-basis: auto;
+    width: 62px;
+    margin: 0 3px;
+    background-color: rgba(0, 0, 0, 0);
+    border-color: rgba(0, 0, 0, 0);
+    background-size: 28px 28px;
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+}
+#modes Button:hover {
+    background-color: rgb(50, 64, 101);
+}
+#modes Button.active {
+    background-color: rgb(137, 235, 222);
+    border-color: rgb(51, 151, 151);
+    -unity-background-image-tint-color: rgb(17, 22, 52);
+}
+#place {
+    background-image: url("Lucide/hand.png");
+}
+#offset {
+    background-image: url("Lucide/move-3d.png");
+}
+#turn {
+    background-image: url("Lucide/rotate-3d.png");
+}
+#tool-tip {
+    position: absolute;
+    left: 50%;
+    bottom: 66px;
+    translate: -50% 0;
+    padding: 4px 12px;
+    border-radius: 12px;
+    background-color: rgb(17, 22, 52);
+    color: rgb(137, 235, 222);
+    font-size: 15px;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+#tool-tip.shown {
+    opacity: 1;
 }
 #edits {
     top: 18px;
