@@ -83,6 +83,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                     {
                         flight = default;
                         path.Flight = default;
+                        energy.Interval.MissedLaunch = true;
                         energy.Interval.StowOnArrival = false;
                     }
                 }

@@ -51,7 +51,7 @@ namespace SpaceJunkyard.World.Garbage
                 return;
             }
             // A long step can include stowed work followed by a blackout and a recovery coast.
-            var paused = flight.Remaining <= 0 && (energy.OpenSeconds > 0 || energy.Recovering);
+            var paused = flight.Remaining <= 0 && (energy.OpenSeconds > 0 || energy.Recovering || !energy.Powered);
             var worked = power.StowOnArrival && power.WorkSeconds > 0;
             if (worked || (!paused && energy.Powered))
             {
@@ -61,7 +61,7 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 else
                 {
-                    FollowOrder(ref state, ref order, flight, orbit, power.Blackout);
+                    FollowOrder(ref state, ref order, flight, orbit, power.Unavailable);
                 }
             }
             if (paused && order.Target != Entity.Null)
@@ -89,6 +89,11 @@ namespace SpaceJunkyard.World.Garbage
             if (!interval.StartedPowered)
             {
                 request.Pending = false;
+            }
+            if (interval.MissedLaunch)
+            {
+                order.Target = Entity.Null;
+                order.Phase = CollectionPhase.Searching;
             }
             if (order.HasPickup)
             {
@@ -190,7 +195,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FollowOrder(ref SystemState state, ref Collector order, OrbitTransfer flight, Orbiter ship,
-            double blackout)
+            double unavailable)
         {
             if (flight.Remaining > 0)
             {
@@ -208,13 +213,13 @@ namespace SpaceJunkyard.World.Garbage
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             if (!order.HasPickup)
             {
-                // A late release cannot be picked up during a blackout at the end of the tick.
-                if (pieces[0].ReadyAt > now - blackout)
+                var cutoff = now - unavailable;
+                if (pieces[0].ReadyAt > cutoff)
                 {
                     order.Phase = CollectionPhase.WaitingForDebris;
                     return;
                 }
-                order.PickupCutoff = now - blackout;
+                order.PickupCutoff = cutoff;
                 order.NextAction = now;
             }
             order.Phase = CollectionPhase.Collecting;

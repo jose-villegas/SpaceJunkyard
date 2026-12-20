@@ -92,12 +92,18 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 seconds -= Recover(seconds);
             }
             var powered = Sunlit ? seconds : math.min(seconds, Remaining / DrainRate);
-            Interval.WorkSeconds += math.max(0, powered - OpenSeconds);
-            Interval.Blackout = powered > 0 ? seconds - powered : Interval.Blackout + seconds;
-            OpenSeconds = math.max(0, OpenSeconds - seconds);
+            var work = powered - OpenSeconds;
+            Interval.WorkSeconds += math.max(0, work);
+            // A cell settling during recovery must wait for the fold to finish.
+            Interval.Unavailable = powered > 0 && work >= 0 ? 0 : Interval.Unavailable + powered;
+            OpenSeconds = math.max(0, OpenSeconds - powered);
             if (!Sunlit)
             {
-                Drain(seconds);
+                Drain(powered);
+                if (seconds > powered)
+                {
+                    Recover(seconds - powered);
+                }
             }
         }
 
@@ -113,7 +119,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 Drain(coast);
             }
             Recovering = !Sunlit || coast < needed;
-            Interval.Blackout += coast;
+            Interval.Unavailable += coast;
             return coast;
         }
 
@@ -127,18 +133,20 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
     internal struct PowerInterval
     {
         internal double WorkSeconds;
-        internal double Blackout;
+        internal double Unavailable;
         internal bool StartedPowered;
         internal bool Sampled;
         internal bool StowOnArrival;
+        internal bool MissedLaunch;
 
         internal PowerInterval(bool powered, double seconds = 0)
         {
             StartedPowered = powered;
             WorkSeconds = powered ? seconds : 0;
-            Blackout = 0;
+            Unavailable = 0;
             Sampled = true;
             StowOnArrival = false;
+            MissedLaunch = false;
         }
     }
 }
