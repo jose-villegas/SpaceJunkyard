@@ -124,6 +124,10 @@ namespace SpaceJunkyard.Presentation
             _overhead = false;
             _zoom = 1;
             _yaw = 0;
+            if (_projection != null)
+            {
+                _projection.ResetPanels();
+            }
             if (_toolbar != null)
             {
                 ArmTool(TouchTool.Move);
@@ -140,6 +144,10 @@ namespace SpaceJunkyard.Presentation
             if (_projection != null)
             {
                 _yaw += (keys.rightArrowKey.ReadValue() - keys.leftArrowKey.ReadValue()) * 75 * Time.unscaledDeltaTime;
+                if (keys.pKey.wasPressedThisFrame)
+                {
+                    _projection.TogglePanels();
+                }
                 if (keys.gKey.wasPressedThisFrame)
                 {
                     // Convert SampleScene's 60° field of view to unscaled ship coordinates.

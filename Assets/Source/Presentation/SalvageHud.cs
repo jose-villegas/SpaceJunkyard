@@ -238,7 +238,7 @@ namespace SpaceJunkyard.Presentation
             return phase switch
             {
                 CollectionPhase.Searching => "hud.search",
-                CollectionPhase.WaitingForDebris => "hud.wait",
+                CollectionPhase.WaitingForDebris or CollectionPhase.PausedPickup or CollectionPhase.PausedRefill => "hud.wait",
                 CollectionPhase.Collecting => "hud.collecting",
                 CollectionPhase.FlyingToDepot => "hud.depot",
                 CollectionPhase.Refueling => "hud.refueling",

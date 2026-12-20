@@ -1,4 +1,5 @@
 using SpaceJunkyard.World.Astronomical;
+using SpaceJunkyard.World.Garbage;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -31,6 +32,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 Sun = sun,
                 Range = sun == Entity.Null ? 0 : SystemAPI.GetComponent<Sunlight>(sun).Range,
                 Casters = casters,
+                Orders = SystemAPI.GetComponentLookup<Collector>(true),
                 Shadows = SystemAPI.GetComponentLookup<ShadowCaster>(true),
                 Bodies = SystemAPI.GetComponentLookup<Orbitable>(true),
                 Orbits = SystemAPI.GetComponentLookup<Orbiter>(true),
@@ -47,16 +49,21 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             public Entity Sun;
             public float Range;
             [ReadOnly] public NativeList<Entity> Casters;
+            [ReadOnly] public ComponentLookup<Collector> Orders;
             [ReadOnly] public ComponentLookup<ShadowCaster> Shadows;
             [ReadOnly] public ComponentLookup<Orbitable> Bodies;
             [ReadOnly] public ComponentLookup<Orbiter> Orbits;
             [ReadOnly] public ComponentLookup<OrbiterPoint> Points;
             [ReadOnly] public ComponentLookup<LocalTransform> Transforms;
 
-            public void Execute(ref ShipEnergy energy, ref OrbitTransfer flight, in Orbiter ship, in OrbiterPoint point)
+            public void Execute(Entity entity, ref ShipEnergy energy, ref OrbitTransfer flight, in Orbiter ship,
+                in OrbiterPoint point)
             {
                 // A suspended orbit has no work time, even if the previous tick was fully powered.
-                energy.Interval = new PowerInterval(energy.Powered);
+                energy.Interval = new PowerInterval(energy.Powered)
+                {
+                    StowOnArrival = Orders.TryGetComponent(entity, out var order) && order.Target != Entity.Null
+                };
                 if (!point.TryResolve(Bodies, out var body))
                 {
                     return;
@@ -76,6 +83,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                     {
                         flight = default;
                         path.Flight = default;
+                        energy.Interval.StowOnArrival = false;
                     }
                 }
                 Integrate(ref energy, path, start, Seconds, clearance);
@@ -115,6 +123,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
             private double Integrate(ref ShipEnergy energy, in Path path, double start, double end, double clearance)
             {
+                var burns = path.Flight.BurnWindows();
                 while (start < end)
                 {
                     // A small moon can cross the entire ray between two sunlit samples.
@@ -126,11 +135,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                     if (light != energy.Sunlit)
                     {
                         var crossing = Boundary(path, start, next, light);
-                        energy.Advance(start, crossing - start, path.Flight.Remaining);
+                        energy.Advance(start, crossing, burns);
                         energy.Sunlit = light;
                         start = crossing;
                     }
-                    energy.Advance(start, next - start, path.Flight.Remaining);
+                    energy.Advance(start, next, burns);
                     start = next;
                 }
                 return clearance;

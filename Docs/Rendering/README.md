@@ -12,6 +12,14 @@ flowchart LR
 
 **Left / Right** orbit the preview. **G** shows the ship overhead at its approximate gameplay size. Mobile opens closer for touch editing. [Workshop controls](../Clay/) apply here too.
 
+## Moving parts
+
+![Mochi's two solar wings folded, unfolding and turned toward the studio light](wings.webp)
+
+Zoom out one step and press **P** or tap **Panels**. Each wing unfolds along four alternating pleats and turns toward the light. Toggle again to reverse the motion. Try it at gameplay size with **G**.
+
+The hull writes depth from the SDF or the atlas. Both views share the same hinged [solar wings](../../Assets/Art/Clay/Solar%20wings.prefab), drawn as meshes against that depth. Moving a hinge leaves the hull bake intact. In [flight](../Salvage/), the wings attach to the authored ship and follow the Sun.
+
 ## One ship, many views
 
 <img src="paint.webp" width="49%" alt="Desktop paint atlas with 13 by 13 views of the edited ship">

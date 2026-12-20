@@ -1,5 +1,6 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -57,6 +58,7 @@ namespace SpaceJunkyard.Presentation
             new ExhaustJob
             {
                 Seconds = SystemAPI.Time.DeltaTime,
+                Batteries = SystemAPI.GetComponentLookup<ShipEnergy>(true),
                 Matrices = SystemAPI.GetComponentLookup<PostTransformMatrix>()
             }.Schedule();
         }
@@ -65,15 +67,22 @@ namespace SpaceJunkyard.Presentation
         private partial struct ExhaustJob : IJobEntity
         {
             public float Seconds;
+            [ReadOnly] public ComponentLookup<ShipEnergy> Batteries;
             public ComponentLookup<PostTransformMatrix> Matrices;
 
-            public void Execute(ref EngineExhaust engine, ref LocalTransform ship, in OrbitTransfer flight)
+            public void Execute(Entity entity, ref EngineExhaust engine, ref LocalTransform ship, in OrbitTransfer flight)
             {
                 engine.Remaining = math.max(0, engine.Remaining - Seconds);
                 if (flight.BurnDeltaV != 0)
                 {
                     engine.Remaining = engine.Duration;
                     engine.Retrograde = flight.BurnDeltaV < 0;
+                }
+                // Fast-forward can outlast the burn while the real-time plume is still visible.
+                if (!flight.Burning && engine.Remaining > 0 && Batteries.TryGetComponent(entity, out var battery) &&
+                    (battery.OpenSeconds > 0 || battery.Interval.StowOnArrival))
+                {
+                    engine.Remaining = 0;
                 }
                 var firing = flight.Burning || engine.Remaining > 0;
                 if (firing && engine.Retrograde)

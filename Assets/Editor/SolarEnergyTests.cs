@@ -135,6 +135,61 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void PanelsFoldBeforeBothBurnsAndChargeOnlyOnTheOpenCoast()
+        {
+            _manager.RemoveComponent<ShadowCaster>(_planet);
+            var ship = Ship(0, 10000);
+            var battery = new ShipEnergy(10000, 2, 1, 3) { Remaining = 10 };
+            var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), Mass, 8, 3);
+            _manager.SetComponentData(ship, battery);
+            _manager.SetComponentData(ship, flight);
+            Step(1.5f);
+            Assert.AreEqual(0.5f, Energy(ship).Deployment, 1e-5);
+            Step(1.5f);
+            Assert.IsTrue(_manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            Assert.AreEqual(0, Energy(ship).Deployment);
+            Step(9.5f);
+            Assert.AreEqual(0.5f, Energy(ship).Deployment, 1e-5);
+            Assert.AreEqual(10, Energy(ship).Remaining);
+            Step(2.5f);
+            Assert.AreEqual(1, Energy(ship).Deployment);
+            Assert.AreEqual(12, Energy(ship).Remaining, 1e-5);
+            Step((float)_manager.GetComponentData<OrbitTransfer>(ship).UntilBurn - 1.5f);
+            Assert.AreEqual(0.5f, Energy(ship).Deployment, 0.001f);
+            var charge = Energy(ship).Remaining;
+            Step(6);
+            Assert.IsTrue(_manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
+            Assert.AreEqual(0, Energy(ship).Deployment);
+            Assert.AreEqual(charge, Energy(ship).Remaining);
+            Step(8);
+            Assert.AreEqual(1, Energy(ship).Deployment);
+            Assert.AreEqual(charge + 3, Energy(ship).Remaining, 0.001);
+
+            _manager.SetComponentData(ship, new Orbiter(26));
+            _manager.SetComponentData(ship, battery);
+            _manager.SetComponentData(ship, flight);
+            Step((float)flight.Remaining + 4.5f);
+            Assert.AreEqual(charge + 3, Energy(ship).Remaining, 0.001, "A single tick spans both burns");
+        }
+
+        [Test]
+        public void LaunchWindowTooCloseForFoldingSkipsToTheNextAlignment()
+        {
+            var start = new Orbiter(26);
+            var target = new Orbiter(44, 0.6);
+            var wait = OrbitTransfer.Plan(start, target, Mass).UntilBurn - 1;
+            start.UpdateAngle(default, Mass, wait);
+            target.UpdateAngle(default, Mass, wait);
+            Assert.AreEqual(1, OrbitTransfer.Plan(start, target, Mass).UntilBurn, 0.001);
+            var plan = OrbitTransfer.Plan(start, target, Mass, 8, 3);
+            Assert.Greater(plan.UntilBurn, 3);
+            var elapsed = plan.Remaining;
+            plan.Advance(ref start, Mass, elapsed);
+            Assert.Less(math.distance(start.CalculateCurrentEllipticalPosition(default),
+                target.UpdateAngle(default, Mass, elapsed)), 0.001);
+        }
+
+        [Test]
         public void EmptyAtLaunchMissesWindowButAnIgnitedTransferFinishesBothBurns()
         {
             var start = new Orbiter(26);

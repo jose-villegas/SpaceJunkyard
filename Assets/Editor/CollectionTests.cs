@@ -15,6 +15,82 @@ namespace SpaceJunkyard.Tests
 {
     public class CollectionTests
     {
+        [Test]
+        public void PanelsCloseBeforeAnInPlacePickupAndReopenAfterTheLastCell()
+        {
+            using var world = new Unity.Entities.World("Fold in formation");
+            var manager = world.EntityManager;
+            world.CreateSystem<GameInitializer>();
+            world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
+            var body = CreateBody(manager, 0);
+            var patch = SetUpStation(manager, body,
+                new GarbagePatchesSpawnerConfiguration(2, Vector2.one * 20, Vector2Int.one, 2));
+            manager.AddComponentData(patch, new OrbiterPoint(body));
+            manager.AddComponentData(patch, LocalTransform.Identity);
+            var ship = SetUpShip(manager, body, patch);
+            manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 3) { Remaining = 40 });
+            manager.AddComponentData(CreateBody(manager, 1000), new Sunlight { Range = 1100 });
+            world.CreateSystem<GarbageSpawnSystem>().Update(world.Unmanaged);
+            ShipEnergy Battery() => manager.GetComponentData<ShipEnergy>(ship);
+            SolarTick(world, 10);
+            var before = Battery().Remaining;
+            SolarTick(world, 1.5f);
+            Assert.AreEqual(0.5f, Battery().Deployment);
+            Assert.AreEqual(0, Cash(manager));
+            SolarTick(world, 1.5f);
+            Assert.AreEqual(0, Battery().Deployment);
+            Assert.AreEqual(10, Cash(manager));
+            SolarTick(world, 1);
+            Assert.AreEqual(20, Cash(manager));
+            Assert.AreEqual(before, Battery().Remaining);
+            SolarTick(world, 4);
+            Assert.AreEqual(1, Battery().Deployment);
+            Assert.AreEqual(before + 2, Battery().Remaining, 1e-5);
+        }
+
+        [Test]
+        public void InterruptedPickupCoastsForPowerAndStowsAgainBeforeResuming()
+        {
+            using var world = new Unity.Entities.World("Pickup recovery");
+            var manager = world.EntityManager;
+            var (_, ship) = StartPickup(world);
+            manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 3) { Remaining = 0 });
+            manager.AddComponentData(CreateBody(manager, 1000), new Sunlight { Range = 1100 });
+            SolarTick(world, 1);
+            Assert.AreEqual(1, manager.GetComponentData<ShipEnergy>(ship).Deployment);
+            Assert.AreEqual(CollectionPhase.PausedPickup, manager.GetComponentData<Collector>(ship).Phase);
+            SolarTick(world, 2);
+            Assert.AreEqual(10, Cash(manager));
+            SolarTick(world, 2.6f);
+            Assert.AreEqual(0, manager.GetComponentData<ShipEnergy>(ship).Deployment);
+            Assert.AreEqual(CollectionPhase.Collecting, manager.GetComponentData<Collector>(ship).Phase);
+            Assert.AreEqual(20, Cash(manager));
+        }
+
+        [Test]
+        public void RefuelingWaitsForTheFoldAndCannotChargeInSunlight()
+        {
+            using var world = new Unity.Entities.World("Fold at depot");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var anchor = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[8].Entity;
+            var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
+            var dock = manager.GetComponentData<FuelDepot>(station).Berth(manager.GetComponentData<Orbiter>(anchor));
+            var ship = RequestShip(manager, body, dock);
+            manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0 });
+            manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8) { Remaining = 60 });
+            manager.AddComponentData(CreateBody(manager, 1000), new Sunlight { Range = 1100 });
+            SolarTick(world, 1);
+            SolarTick(world, 4);
+            Assert.AreEqual(0.5f, manager.GetComponentData<ShipEnergy>(ship).Deployment);
+            Assert.AreEqual(0, manager.GetComponentData<ShipFuel>(ship).Remaining);
+            SolarTick(world, 6);
+            Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
+            Assert.AreEqual(0, manager.GetComponentData<ShipEnergy>(ship).Deployment);
+            Assert.AreEqual(62, manager.GetComponentData<ShipEnergy>(ship).Remaining);
+            Assert.AreEqual(2 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void Energy_RefillUsesPoweredSecondsAcrossSunriseAndSunset(bool sunrise)
@@ -23,7 +99,8 @@ namespace SpaceJunkyard.Tests
             var fine = RefillAcrossBoundary(sunrise, 16);
             Assert.AreEqual(fine.charge, coarse.charge, 0.001);
             Assert.AreEqual(fine.fuel, coarse.fuel, 0.00001);
-            var powered = sunrise ? 3.5 : 1.5;
+            // After sunrise the empty ship coasts for half a second to recover one unit.
+            var powered = sunrise ? 3 : 1.5;
             Assert.AreEqual(0.15 * powered / 120, coarse.fuel, 0.00001);
         }
 

@@ -17,6 +17,7 @@ namespace SpaceJunkyard.World.Garbage
         private readonly Orbiter _ship;
         private readonly double _mass;
         private readonly double _burnSeconds;
+        private readonly double _preparation;
         private readonly ShipFuel _fuel;
         private NativeList<Dock> _docks;
         private double _earliest;
@@ -24,12 +25,14 @@ namespace SpaceJunkyard.World.Garbage
         private OrbitTransfer _flight;
         private bool _stocked;
 
-        internal CollectionRoute(Orbiter ship, double mass, double burnSeconds, ShipFuel fuel, NativeList<Dock> docks)
+        internal CollectionRoute(Orbiter ship, double mass, double burnSeconds, ShipFuel fuel, NativeList<Dock> docks,
+            double preparation)
         {
             this = default;
             _ship = ship;
             _mass = mass;
             _burnSeconds = burnSeconds;
+            _preparation = preparation;
             _fuel = fuel;
             _docks = docks;
             _earliest = double.MaxValue;
@@ -38,8 +41,8 @@ namespace SpaceJunkyard.World.Garbage
         internal void Consider(Entity anchor, Orbiter pocket, double readyIn)
         {
             _stocked = true;
-            var candidate = OrbitTransfer.Plan(_ship, pocket, _mass, _burnSeconds);
-            var ready = math.max(candidate.Remaining, readyIn);
+            var candidate = OrbitTransfer.Plan(_ship, pocket, _mass, _burnSeconds, _preparation);
+            var ready = math.max(math.max(candidate.Remaining, _preparation), readyIn);
             if (ready >= _earliest)
             {
                 return;
@@ -108,7 +111,7 @@ namespace SpaceJunkyard.World.Garbage
         {
             foreach (var dock in _docks)
             {
-                var candidate = OrbitTransfer.Plan(_ship, dock.Orbit, _mass, _burnSeconds);
+                var candidate = OrbitTransfer.Plan(_ship, dock.Orbit, _mass, _burnSeconds, _preparation);
                 if (_fuel.Remaining >= _fuel.Capacity && (!dock.EnablesPickup || candidate.Remaining == 0))
                 {
                     continue;

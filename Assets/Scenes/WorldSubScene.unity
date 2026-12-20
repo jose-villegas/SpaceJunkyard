@@ -533,6 +533,80 @@ MonoBehaviour:
   - {fileID: 4691794842705929962, guid: fe5e7586fd5a1bf46aaf126aac9d5c1f, type: 3}
   - {fileID: 8882128645976500620, guid: 604a82a0c09d79b46a8285a6f0f0331c, type: 3}
   - {fileID: 6078493698893924402, guid: 977394a01dbfe694e9cd7e433c91282b, type: 3}
+--- !u!1001 &826666155
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1524346262}
+    m_Modifications:
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.245
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.245
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.245
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5289155843180661782, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+      propertyPath: m_Name
+      value: Solar wings
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+--- !u!4 &826666156 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2129565426339389867, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
+  m_PrefabInstance: {fileID: 826666155}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &835054741
 GameObject:
   m_ObjectHideFlags: 0
@@ -1527,6 +1601,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 423182014}
+  - {fileID: 826666156}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1524346264
@@ -1556,9 +1631,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cbaae69f657f30d4ab978a058fb9ca1c, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.CollectorAuthoring
+  _shipName: Mochi
   _price: 10
   _secondsPerPiece: 0.3
   _burnSeconds: 8
+  _fuelCapacity: 0.15
+  _energyCapacity: 180
+  _solarChargePerSecond: 2
+  _shadowDrainPerSecond: 1
+  _panelFoldSeconds: 8
 --- !u!114 &1524346266
 MonoBehaviour:
   m_ObjectHideFlags: 0

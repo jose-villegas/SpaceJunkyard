@@ -13,6 +13,8 @@ namespace SpaceJunkyard.World.Garbage
     [RequireComponent(typeof(OrbiterAuthoring))]
     public sealed class CollectorAuthoring : MonoBehaviour
     {
+        internal const float DefaultFoldSeconds = 8;
+
         [SerializeField] private string _shipName = "Mochi";
         [SerializeField, Min(1)] private int _price = 10;
         [SerializeField, Min(0.01f)] private float _secondsPerPiece = 0.3f;
@@ -21,6 +23,7 @@ namespace SpaceJunkyard.World.Garbage
         [SerializeField, Min(1)] private float _energyCapacity = 180;
         [SerializeField, Min(0.01f)] private float _solarChargePerSecond = 2;
         [SerializeField, Min(0.01f)] private float _shadowDrainPerSecond = 1;
+        [SerializeField, Min(0.1f)] private float _panelFoldSeconds = DefaultFoldSeconds;
 
         private sealed class Baker : Baker<CollectorAuthoring>
         {
@@ -33,7 +36,7 @@ namespace SpaceJunkyard.World.Garbage
                 AddComponent<OrbitTransfer>(ship);
                 AddComponent(ship, new ShipFuel(authoring._fuelCapacity));
                 AddComponent(ship, new ShipEnergy(authoring._energyCapacity, authoring._solarChargePerSecond,
-                    authoring._shadowDrainPerSecond));
+                    authoring._shadowDrainPerSecond, authoring._panelFoldSeconds));
                 AddComponent<CollectRequest>(ship);
                 AddComponent(ship, new Collector
                 {

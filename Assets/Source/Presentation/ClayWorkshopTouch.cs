@@ -43,6 +43,10 @@ namespace SpaceJunkyard.Presentation
             AddButton("Remove", () => ArmTool(TouchTool.Remove));
             AddButton("Blend", ToggleBlend);
             AddButton("View", ToggleView);
+            if (_projection != null)
+            {
+                AddButton("Panels", _projection.TogglePanels);
+            }
             AddButton("Reset", ResetLayout);
         }
 
