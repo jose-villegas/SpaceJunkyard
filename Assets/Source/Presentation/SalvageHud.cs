@@ -513,7 +513,8 @@ namespace SpaceJunkyard.Presentation
             var flights = ShipSpecs.Flights(fuel.Capacity);
             var designed = SystemAPI.HasComponent<ShipDesign>(entity);
             var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || designed != _designed ||
-                before.Sale != Before.Sale || before.CargoCapacity != Before.CargoCapacity || flights != FlightsPerRefuel;
+                before.Sale != Before.Sale || before.CargoCapacity != Before.CargoCapacity ||
+                before.FlightsPerRefuel != Before.FlightsPerRefuel || flights != FlightsPerRefuel;
             Sale = ship.LastSale;
             Berthed = ship.Berthed;
             Before = before;

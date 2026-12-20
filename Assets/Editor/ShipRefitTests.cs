@@ -158,8 +158,14 @@ namespace SpaceJunkyard.Tests
         [TestCase("station offline")]
         [TestCase("ship adrift")]
         [TestCase("planet gone")]
+        [TestCase("planet disabled")]
+        [TestCase("parent disabled")]
+        [TestCase("ship without a planet")]
         public void BerthIsCheckedAgainAtTheMomentOfPayment(string change)
         {
+            var parent = CollectionTests.CreateBody(_manager, 0);
+            _manager.AddComponentData(_body, new Orbiter(5));
+            _manager.AddComponentData(_body, new OrbiterPoint(parent));
             Moor(ShipBlueprintTests.Mochi());
             Assert.IsTrue(RefitBay.TryOpen(_manager, _ship));
             switch (change)
@@ -171,6 +177,15 @@ namespace SpaceJunkyard.Tests
                     var orbit = _manager.GetComponentData<Orbiter>(_ship);
                     orbit.CurrentAngle += 0.01;
                     _manager.SetComponentData(_ship, orbit);
+                    break;
+                case "planet disabled":
+                    _manager.SetEnabled(_body, false);
+                    break;
+                case "parent disabled":
+                    _manager.SetEnabled(parent, false);
+                    break;
+                case "ship without a planet":
+                    _manager.RemoveComponent<OrbiterPoint>(_ship);
                     break;
                 default:
                     _manager.RemoveComponent<Orbitable>(_body);

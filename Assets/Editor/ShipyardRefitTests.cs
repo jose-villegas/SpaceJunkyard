@@ -188,6 +188,41 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator FreeChangeAfterASecondTankDropsTheOldComparison()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return MoorMochi();
+            var ship = Ship(World);
+            yield return OpenBay();
+            Tap("tank.standard");
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            Press("launch");
+            yield return LeaveBay();
+            Assert.AreEqual("Flights per refuel  4 > 8", Tip());
+            Assert.AreEqual(250, Cash(World));
+
+            // Same berth, same sale. Only the shape changes, so there is nothing left to compare.
+            yield return OpenBay();
+            var hold = At(_yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position);
+            Drag(hold, hold + Vector2.left * 12);
+            Assert.IsTrue(_yard.Draft.Changed);
+            AssertSpecs("$0", "$250", "24", "8");
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            Press("launch");
+            using var bays = World.CreateEntityQuery(typeof(RefitBay));
+            yield return Within(30, () => bays.IsEmpty && _flight.enabledSelf);
+            Assert.AreEqual("Cells sold: 20\nRefit here for more cargo or range", _flight.Q<Label>("tip-message").text,
+                "On the first resumed frame");
+            yield return LeaveBay();
+            Assert.AreEqual(250, Cash(World));
+            Assert.AreEqual(8, World.GetComponentData<PreviousFit>(ship).FlightsPerRefuel, "The free change was fitted");
+        }
+
+        [UnityTest]
         public IEnumerator CancelDuringACheckDropsTheWaitingLaunch()
         {
             yield return new EnterPlayMode();

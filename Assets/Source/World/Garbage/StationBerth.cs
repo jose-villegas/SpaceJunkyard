@@ -13,11 +13,35 @@ namespace SpaceJunkyard.World.Garbage
         internal static bool Waiting(EntityManager manager, Entity ship)
         {
             var order = manager.GetComponentData<Collector>(ship);
-            var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
-            return order.Phase == CollectionPhase.Idle &&
-                manager.HasComponent<Orbitable>(body) && manager.GetComponentData<Orbitable>(body).Available &&
+            return order.Phase == CollectionPhase.Idle && InOrbit(manager, ship) &&
                 TryBuyer(manager, order.LastSale.Buyer, out var berth, out _) &&
                 InFormation(manager.GetComponentData<Orbiter>(ship), berth);
+        }
+
+        // The snapshot of a body dates from the last step. It or a parent may have been disabled since.
+        private static bool InOrbit(EntityManager manager, Entity ship)
+        {
+            if (!TryBody(manager, ship, out var body))
+            {
+                return false;
+            }
+            var snapshot = manager.GetComponentData<Orbitable>(body);
+            for (var depth = snapshot.Depth; depth > 0; depth--)
+            {
+                if (!TryBody(manager, body, out body))
+                {
+                    return false;
+                }
+            }
+            return snapshot.Available;
+        }
+
+        private static bool TryBody(EntityManager manager, Entity orbiter, out Entity body)
+        {
+            body = manager.HasComponent<OrbiterPoint>(orbiter)
+                ? manager.GetComponentData<OrbiterPoint>(orbiter).Body
+                : Entity.Null;
+            return manager.HasComponent<Orbitable>(body) && !manager.HasComponent<Disabled>(body);
         }
 
         internal static bool TryBuyer(EntityManager manager, Entity anchor, out Orbiter berth, out CargoBuyer buyer)
