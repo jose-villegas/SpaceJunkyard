@@ -13,6 +13,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using InputKey = UnityEngine.InputSystem.Key;
 using TouchPhase = UnityEngine.TouchPhase;
 
 namespace SpaceJunkyard.Tests
@@ -41,10 +42,10 @@ namespace SpaceJunkyard.Tests
                 yield return Within(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
                     World.GetComponentData<SolarAim>(ship).Deployment == 1);
                 PressFlight("speed-1");
-                yield return HoldKey(keys, Key.NumpadPlus, view, 0);
+                yield return HoldKey(keys, InputKey.NumpadPlus, view, 0);
                 FlightZoomTests.AssertShipFits(view, ship, 0.4f);
                 var close = Distance(view);
-                yield return HoldKey(keys, Key.NumpadMinus, view, 0);
+                yield return HoldKey(keys, InputKey.NumpadMinus, view, 0);
                 Assert.AreEqual(FlightView.Far, Distance(view), 0.01f);
                 FlightZoomTests.AssertOrbitInView(view, ship);
                 Debug.Log($"Flight zoom for the full ship: {close:F2} to {Distance(view):F1}.");
@@ -68,7 +69,7 @@ namespace SpaceJunkyard.Tests
                 var ship = Ship(World);
                 var view = Camera.main;
                 Assert.AreEqual(34, Distance(view), 0.01f, "The starter begins in the usual view");
-                yield return HoldKey(keys, Key.Equals, view, 0);
+                yield return HoldKey(keys, InputKey.Equals, view, 0);
                 var close = Distance(view);
                 Assert.Less(close, 10, "Plus came closer");
                 FlightZoomTests.AssertShipFits(view, ship, 0.4f);
@@ -83,7 +84,7 @@ namespace SpaceJunkyard.Tests
                 Touch(0, middle + Vector2.left * 60, TouchPhase.Moved);
                 Touch(1, middle + Vector2.right * 60, TouchPhase.Ended);
                 Touch(0, middle + Vector2.left * 60, TouchPhase.Ended);
-                yield return HoldKey(keys, Key.Equals, null, 20);
+                yield return HoldKey(keys, InputKey.Equals, null, 20);
                 Assert.Greater(_camera.orthographicSize, yardView, "The yard zooms with its own pinch");
                 Assert.AreEqual(close, Distance(view), 0.001f, "The flight moved under the yard");
 
@@ -105,7 +106,7 @@ namespace SpaceJunkyard.Tests
                 FlightZoomTests.AssertShipFits(view, ship, 0.4f);
 
                 // Back out a little. Another ship and back again keep that distance.
-                yield return HoldKey(keys, Key.Minus, view, 12);
+                yield return HoldKey(keys, InputKey.Minus, view, 12);
                 var chosen = Distance(view);
                 yield return Follow(Bare(ship), view);
                 Assert.AreEqual(chosen, Distance(view), 0.01f, "Switching ships kept the chosen distance");
@@ -167,7 +168,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Holds a key for a number of frames, or until the view stops if none are given. Without a view, only waits.
-        private static IEnumerator HoldKey(Keyboard keys, Key key, Camera view, int frames)
+        private static IEnumerator HoldKey(Keyboard keys, InputKey key, Camera view, int frames)
         {
             InputSystem.QueueStateEvent(keys, new KeyboardState(key));
             yield return null;
