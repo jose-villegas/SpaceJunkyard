@@ -159,29 +159,34 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void SurfaceGrowsForATallDesignThenReusesItsBuffers()
+        public void SurfaceGrowsForAWideDesignThenReusesItsBuffers()
         {
-            var tall = Mochi();
-            tall.Parts[1].Position = ShipBlueprint.Reach;
-            tall.Parts[1].Rotation = Quaternion.Euler(0, 0, 90);
+            // Boosters on end in every corner take more room than any ship starts with.
+            var wide = Mochi();
+            wide.Parts.RemoveRange(1, wide.Parts.Count - 1);
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var side = new float3((corner & 1) * 2 - 1, (corner >> 1 & 1) * 2 - 1, (corner >> 2) * 2 - 1);
+                wide.Parts.Add(ShipLaunchTests.Part("drive.booster", side * ShipBlueprint.Reach, Quaternion.Euler(0, 0, 90)));
+            }
             var reference = ShipClay.Build(Mochi());
+            var expected = Measure(reference);
             var surface = new ClaySurface();
             NativeArray<float> samples;
             NativeArray<int> cells;
             try
             {
+                Measure(surface, reference);
                 var firstSamples = Buffer<float>(surface, "_samples");
                 var firstCells = Buffer<int>(surface, "_cells");
-                Measure(surface, ShipClay.Build(tall));
+                Measure(surface, ShipClay.Build(wide));
                 samples = Buffer<float>(surface, "_samples");
                 cells = Buffer<int>(surface, "_cells");
-                Assert.Greater(samples.Length, firstSamples.Length);
-                Assert.AreEqual(samples.Length, cells.Length);
-                AssertDisposed(firstSamples);
-                AssertDisposed(firstCells);
+                Assert.IsFalse(samples.Equals(firstSamples));
+                Assert.IsFalse(cells.Equals(firstCells));
 
-                // The smaller ship must ignore whatever the tall one left behind.
-                Assert.AreEqual(Measure(reference), Measure(surface, reference));
+                // The smaller ship must ignore whatever the wide one left behind.
+                Assert.AreEqual(expected, Measure(surface, reference));
                 Assert.IsTrue(samples.Equals(Buffer<float>(surface, "_samples")));
                 Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cells")));
             }
@@ -194,7 +199,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void DraggingASoftPartPastAHardOneGrowsTheBuffersOnce()
+        public void DraggingASoftPartPastAHardOneKeepsTheBuffers()
         {
             var ship = Mochi();
             ship.Parts.RemoveAll(part => part.Id is not ("hull.command" or "drive.booster"));
@@ -206,17 +211,18 @@ namespace SpaceJunkyard.Tests
             {
                 var samples = default(NativeArray<float>);
                 var cells = default(NativeArray<int>);
-                var replaced = 0;
                 for (var step = 0; step <= 7; step++)
                 {
                     ship.Parts[2].Position = new Vector3(2.8f, 0.75f, 2.4f + 0.05f * step);
                     Measure(surface, ShipClay.Build(ship));
-                    var same = samples.Equals(Buffer<float>(surface, "_samples")) && cells.Equals(Buffer<int>(surface, "_cells"));
-                    replaced += same ? 0 : 1;
+                    if (step > 0)
+                    {
+                        Assert.IsTrue(samples.Equals(Buffer<float>(surface, "_samples")), $"Samples at step {step}");
+                        Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cells")), $"Cells at step {step}");
+                    }
                     samples = Buffer<float>(surface, "_samples");
                     cells = Buffer<int>(surface, "_cells");
                 }
-                Assert.AreEqual(1, replaced, "Buffers after the first growth");
             }
             finally
             {
@@ -305,13 +311,13 @@ namespace SpaceJunkyard.Tests
         public void InvalidPosesAndOversizedDesignsAreRejected()
         {
             AssertInvalid(ship => ship.Parts[1].Position.x = float.NaN);
-            AssertInvalid(ship => ship.Parts[1].Position.y = 0.8f);
+            AssertInvalid(ship => ship.Parts[1].Position.y = 2.1f);
             AssertInvalid(ship => ship.Parts[1].Rotation.w = float.NaN);
             AssertInvalid(ship => ship.Parts[1].Rotation = new Quaternion(0, 0, 0, 2));
             AssertInvalid(ship => ship.Parts[0].Position.x = 0.1f);
             AssertInvalid(ship => ship.Parts[0].Rotation = Quaternion.Euler(0, 90, 0));
             AssertInvalid(ship => ship.Name = new string('大', 21));
-            AssertInvalid(ship => ship.Parts.AddRange(Mochi().Parts.GetRange(1, 2)));
+            AssertInvalid(ship => ship.Parts.AddRange(BigShipTests.Full().Parts.GetRange(1, 10)));
         }
 
         [Test]
@@ -391,11 +397,12 @@ namespace SpaceJunkyard.Tests
             return blueprint;
         }
 
+        // The start of the list's memory, which tells a kept buffer from a new one of the same size.
         private static NativeArray<T> Buffer<T>(ClaySurface surface, string name) where T : unmanaged
         {
             var field = typeof(ClaySurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(field, name);
-            return (NativeArray<T>)field.GetValue(surface);
+            return ((NativeList<T>)field.GetValue(surface)).AsArray().GetSubArray(0, 1);
         }
 
         private static void AssertDisposed<T>(NativeArray<T> buffer) where T : unmanaged

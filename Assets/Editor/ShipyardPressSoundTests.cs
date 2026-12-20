@@ -74,6 +74,55 @@ namespace SpaceJunkyard.Tests
             yield return Hear("a refit that the habitat refuses", "Refuse");
         }
 
+        // The check of an older design still runs, or has ended and its verdict is no longer wanted.
+        [UnityTest]
+        public IEnumerator LaunchBehindAnOldCheckIsHeardOnceWithTheNewestVerdict([Values] bool ended)
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return EnterYard();
+            OpenDesign(ShipBlueprintTests.Mochi());
+            yield return Settle();
+            try
+            {
+                var loose = ShipBlueprintTests.Mochi();
+                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                foreach (var good in new[] { false, true })
+                {
+                    // The old verdict is always the opposite of the one that counts.
+                    var old = (Unity.Jobs.JobHandle)HoldCheck(!good);
+                    OpenDesign(good ? ShipBlueprintTests.Mochi() : loose);
+                    if (ended)
+                    {
+                        Gate.Set();
+                        // Completing a handle clears it.
+                        var done = old;
+                        done.Complete();
+                    }
+                    PressWaitingLaunch();
+                    AssertSameCheck(old);
+                    Press("launch");
+                    Gate.Set();
+                    if (good)
+                    {
+                        yield return EnterFlight();
+                        yield return Hear("a good design", "Tap", "Launch");
+                        Assert.AreEqual(200, Cash(World));
+                        yield break;
+                    }
+                    yield return Settle();
+                    yield return Hear("a loose design", "Tap", "Refuse");
+                    Assert.AreEqual(0, Launches());
+                    Assert.AreEqual("Not attached: Fuel tank", Status());
+                }
+            }
+            finally
+            {
+                Gate.Set();
+            }
+        }
+
         [UnityTest]
         public IEnumerator EveryPressIsHeardEvenInOneFrame()
         {
@@ -89,9 +138,9 @@ namespace SpaceJunkyard.Tests
             yield return Hear("two speeds", "Tap", "Tap");
 
             yield return OpenBay();
+            // Room for one more part.
+            yield return FillYard(15);
             yield return Settle();
-            _heard.Clear();
-            // This ship has room for one more part.
             Tap("drive.booster");
             Press("remove");
             Tap("hold.standard");
@@ -428,6 +477,19 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             Press("launch");
             Assert.IsEmpty(_heard, "The verdict will speak for this press");
+        }
+
+        // Adds tanks up to this many parts, then waits until nothing of that is heard any more.
+        private IEnumerator FillYard(int parts)
+        {
+            for (var count = Count(); count < parts; count++)
+            {
+                Tap("tank.standard");
+                Assert.AreEqual(count + 1, Count(), Status());
+            }
+            Assert.AreEqual(parts, Count());
+            yield return Within(5, () => Playing("Place") == 0);
+            _heard.Clear();
         }
 
         private static int Playing(string clip)

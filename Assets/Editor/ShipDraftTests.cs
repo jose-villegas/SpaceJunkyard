@@ -149,7 +149,11 @@ namespace SpaceJunkyard.Tests
             var draft = Draft(true);
             Assert.IsFalse(draft.TryAdd("hull.command", Vector3.zero));
             Assert.IsFalse(draft.TryAdd("hold.gone", Vector3.zero));
-            Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
+            for (var count = draft.Blueprint.Parts.Count; count < 16; count++)
+            {
+                Assert.IsFalse(draft.Full);
+                Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
+            }
             Assert.IsTrue(draft.Full);
             var before = Json(draft);
             Assert.IsFalse(draft.TryAdd("tank.standard", Vector3.zero));

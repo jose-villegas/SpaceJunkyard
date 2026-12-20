@@ -84,6 +84,21 @@ namespace SpaceJunkyard.Presentation
             return math.abs(axes.c0) * size.x + math.abs(axes.c1) * size.y + math.abs(axes.c2) * size.z;
         }
 
+        // How far the surface reaches from the middle in this direction. The collar of a booster is on one end only.
+        internal readonly float Extent(float3 direction)
+        {
+            var local = math.rotate(math.conjugate(Rotation), direction);
+            var axis = math.abs(local);
+            var across = math.length(axis.yz);
+            var block = Block();
+            return Shape switch
+            {
+                ClayShape.Booster => math.max(0.95f * axis.x + 0.22f * across + 0.39f, 0.89f * local.x + 0.54f * across + 0.115f),
+                ClayShape.Tank => 0.22f * axis.x + 0.55f,
+                _ => math.dot(axis, block.xyz) + block.w
+            };
+        }
+
         // The same box along the piece's own axes.
         internal readonly float3 Size()
         {
@@ -133,6 +148,10 @@ namespace SpaceJunkyard.Presentation
     {
         // Matches the shader arrays. The command hull is always present and takes no slot.
         internal const int MaxPieces = ShipBlueprint.MaxParts - 1;
+        // How far apart the points are that a normal compares.
+        internal const float NormalStep = 0.018f;
+        // More than enough for what single precision loses across the workspace.
+        internal const float Rounding = 0.001f;
 
         internal static readonly float3 HullCenter = new(-0.12f, -0.14f, 0);
         internal static readonly float4 HullBlock = new(1.34f, 0.095f, 0.46f, 0.81f);
@@ -140,16 +159,62 @@ namespace SpaceJunkyard.Presentation
         internal FixedList512Bytes<ClayPiece> Pieces;
         // How far soft pieces flow into each other and the hull.
         internal float Blend;
+        // Set where the hull is too far away to make a difference.
+        private bool _clearOfHull;
 
         internal float Distance(float3 point)
         {
             return math.min(Melted(point, out var hard), hard);
         }
 
+        // Only the pieces that make a difference within this radius. Distances, normals and paint there stay the same to
+        // the last bit, so nobody can tell which pieces were left out.
+        internal readonly ClayField Near(float3 center, float radius)
+        {
+            var nearest = new float2(float.MaxValue);
+            for (var i = 0; i < Pieces.Length; i++)
+            {
+                var kind = Pieces[i].Hard ? 1 : 0;
+                nearest[kind] = math.min(nearest[kind], Pieces[i].Distance(center));
+            }
+            // No distance changes faster than the point moves, so two of them never close in by more than this.
+            var room = 2 * radius + Rounding;
+            var near = new ClayField { Blend = Blend };
+            var melting = 0;
+            var painting = 0;
+            var distance = Hull(center);
+            for (var i = 0; i < Pieces.Length; i++)
+            {
+                var hard = Pieces[i].Hard;
+                var next = Pieces[i].Distance(center);
+                painting |= next <= nearest[hard ? 1 : 0] + room ? 1 << i : 0;
+                if (hard || next - distance >= Blend + room)
+                {
+                    continue;
+                }
+                if (distance - next >= Blend + room)
+                {
+                    // This piece stands clear of everything that melted together before it.
+                    near._clearOfHull = true;
+                    melting = 0;
+                }
+                melting |= 1 << i;
+                distance = Melt(distance, next, Blend);
+            }
+            for (var i = 0; i < Pieces.Length; i++)
+            {
+                if (((melting | painting) >> i & 1) != 0)
+                {
+                    near.Pieces.Add(Pieces[i]);
+                }
+            }
+            return near;
+        }
+
         // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.
         private float Melted(float3 point, out float hard)
         {
-            var distance = Hull(point);
+            var distance = _clearOfHull ? float.MaxValue : Hull(point);
             hard = float.MaxValue;
             for (var i = 0; i < Pieces.Length; i++)
             {
@@ -179,7 +244,7 @@ namespace SpaceJunkyard.Presentation
 
         internal float3 Normal(float3 point)
         {
-            var step = new float3(0.018f, 0, 0);
+            var step = new float3(NormalStep, 0, 0);
             var gradient = new float3(
                 Distance(point + step) - Distance(point - step),
                 Distance(point + step.yxz) - Distance(point - step.yxz),

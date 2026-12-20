@@ -490,6 +490,8 @@ namespace SpaceJunkyard.Tests
                         CheckFit(_root.Q("tools"), where);
                         Assert.AreEqual(text.Get("yard.blend"), _root.Q<Button>("blend").text, where);
                         Assert.Less(_root.Q("modes").worldBound.xMax, _root.Q("blend").worldBound.xMin, "Set apart");
+                        Assert.GreaterOrEqual(_root.Q("modes").worldBound.yMin, _root.Q("tools").worldBound.yMin - 0.5f,
+                            "The free space ends where the bar begins");
                         foreach (var each in Modes)
                         {
                             Tap(each);

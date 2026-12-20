@@ -8,17 +8,30 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
+    // Samples come in cubes. Only cubes that the surface passes through take up memory, and each one looks only at the
+    // pieces that can change it.
     internal sealed class ClaySurface : IDisposable
     {
-        private const float Step = 0.05f;
         internal const float MaxBlend = ShipBlueprint.MaxBlend;
-        // Leave an empty border around the largest brush, including the smooth union.
+        private const float Step = 0.05f;
+        private const float Diagonal = 1.7321f;
+        // Samples along one side of a cube.
+        private const int Side = 8;
+        private const int Volume = Side * Side * Side;
+        // No piece reaches farther than this from its centre, however it is turned.
+        private const float Farthest = 1.37f;
         internal static readonly float3 Travel = ShipBlueprint.Reach;
-        private static readonly float3 PieceRadius = new(1.34f, 0.655f, 0.655f);
-        private static readonly float3 HullRadius = new(2.27f, 1.045f, 1.27f);
+        // Cubes from the middle to each end of the workspace, enough for any design. Jobs get it from here: Burst keeps a
+        // copy of static values, which went stale when the workspace changed size.
+        private static readonly int3 Half = (int3)math.ceil((Travel + Farthest + MaxBlend) / (Side * Step));
 
-        private NativeArray<float> _samples;
-        private NativeArray<int> _cells;
+        // The place of each cube in the lists below, or -1 if the surface stays away from it.
+        private NativeArray<int> _slots;
+        // Where each row of cubes starts in the list of cubes.
+        private NativeArray<int> _rows;
+        private NativeList<int> _cubes;
+        private NativeList<float> _samples;
+        private NativeList<int> _cells;
         private NativeList<float3> _vertices;
         private NativeList<float3> _normals;
         private NativeList<float4> _paint;
@@ -28,7 +41,13 @@ namespace SpaceJunkyard.Presentation
 
         internal ClaySurface()
         {
-            Allocate(GridSize(math.max(HullRadius, Travel + PieceRadius) + MaxBlend));
+            const int cubes = 1024;
+            var size = 2 * Half;
+            _slots = new NativeArray<int>(size.x * size.y * size.z, Allocator.Persistent);
+            _rows = new NativeArray<int>(size.y * size.z + 1, Allocator.Persistent);
+            _cubes = new NativeList<int>(cubes, Allocator.Persistent);
+            _samples = new NativeList<float>(cubes * Volume, Allocator.Persistent);
+            _cells = new NativeList<int>(cubes * Volume, Allocator.Persistent);
             _vertices = new NativeList<float3>(40000, Allocator.Persistent);
             _normals = new NativeList<float3>(40000, Allocator.Persistent);
             _paint = new NativeList<float4>(40000, Allocator.Persistent);
@@ -39,6 +58,9 @@ namespace SpaceJunkyard.Presentation
         {
             // Scene unload may interrupt a drag. The workers still own these buffers.
             _build.Complete();
+            _slots.Dispose();
+            _rows.Dispose();
+            _cubes.Dispose();
             _samples.Dispose();
             _cells.Dispose();
             _vertices.Dispose();
@@ -57,7 +79,7 @@ namespace SpaceJunkyard.Presentation
                     return dirty;
                 }
 
-                // Return ownership to the main thread only once both jobs are done.
+                // Return ownership to the main thread only once all jobs are done.
                 _build.Complete();
                 Upload(mesh);
                 _pending = false;
@@ -85,46 +107,38 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private static int3 GridSize(float3 radius)
-        {
-            return (int3)math.ceil(radius / Step) * 2 + 5;
-        }
-
-        private void Allocate(int3 size)
-        {
-            var count = size.x * size.y * size.z;
-            _samples = new NativeArray<float>(count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            _cells = new NativeArray<int>(count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-        }
-
         private void Schedule(in ClayField field)
         {
-            // The hull takes part in every soft seam.
-            var reach = HullRadius + field.Blend;
-            var room = reach;
-            for (var i = 0; i < field.Pieces.Length; i++)
+            foreach (var piece in field.Pieces)
             {
-                var piece = field.Pieces[i];
-                var edge = math.abs(piece.Center) + piece.Extents();
-                reach = math.max(reach, edge + field.Margin(piece));
-                room = math.max(room, edge + field.Blend);
+                // The grid would cut it off. Negated so that it also catches NaN.
+                if (!math.all(math.abs(piece.Center) <= Travel))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(field), $"A part at {piece.Center} is outside the workspace");
+                }
             }
-            var size = GridSize(reach);
-            if (size.x * size.y * size.z > _samples.Length)
+            var find = new FindJob { Field = field, Half = Half, Slots = _slots }.Schedule(_slots.Length, 64);
+            var list = new ListJob
             {
-                // A piece turned on end needs a taller grid. No job owns the old buffers here.
-                _samples.Dispose();
-                _cells.Dispose();
-                // Leave room around hard pieces too, or a soft one dragged past them would outgrow it at every step.
-                Allocate(GridSize(room));
-            }
-            var sample = new SampleJob { Field = field, Samples = _samples, Size = size };
+                Half = Half, Slots = _slots, Rows = _rows, Cubes = _cubes, Samples = _samples, Cells = _cells
+            }.Schedule(find);
+            var sample = new SampleJob
+            {
+                Field = field, Half = Half, Cubes = _cubes.AsDeferredJobArray(),
+                Samples = _samples.AsDeferredJobArray(), Cells = _cells.AsDeferredJobArray()
+            }.Schedule(_cubes, 4, list);
             var extract = new SurfaceNetsJob
             {
-                Size = size, Field = field, Samples = _samples, Cells = _cells, Vertices = _vertices,
+                Half = Half, Slots = _slots, Rows = _rows, Cubes = _cubes.AsDeferredJobArray(),
+                Samples = _samples.AsDeferredJobArray(), Cells = _cells.AsDeferredJobArray(), Vertices = _vertices,
                 Normals = _normals, Paint = _paint, Indices = _indices
-            };
-            _build = extract.Schedule(sample.Schedule(size.x * size.y * size.z, 512));
+            }.Schedule(sample);
+            _build = new FinishJob
+            {
+                Field = field, Half = Half, Cubes = _cubes.AsDeferredJobArray(), Cells = _cells.AsDeferredJobArray(),
+                Vertices = _vertices.AsDeferredJobArray(), Normals = _normals.AsDeferredJobArray(),
+                Paint = _paint.AsDeferredJobArray()
+            }.Schedule(_cubes, 4, extract);
             _pending = true;
         }
 
@@ -137,69 +151,139 @@ namespace SpaceJunkyard.Presentation
             mesh.SetIndices(_indices.AsArray(), MeshTopology.Triangles, 0);
         }
 
-        private static float3 Position(int index, int3 size)
+        // The first sample of a cube, counted in steps from the middle of the workspace.
+        private static int3 Corner(int cube, int3 half)
         {
-            var row = index / size.x;
-            var cell = new int3(index % size.x, row % size.y, row / size.y);
-            return (float3)(cell - size / 2) * Step;
+            var size = 2 * half;
+            var row = cube / size.x;
+            return (new int3(cube % size.x, row % size.y, row / size.y) - half) * Side;
+        }
+
+        private static int3 Local(int index)
+        {
+            return new int3(index % Side, index / Side % Side, index / (Side * Side));
         }
 
         [BurstCompile]
-        private struct SampleJob : IJobParallelFor
+        private struct FindJob : IJobParallelFor
         {
-            public int3 Size;
             public ClayField Field;
-            [WriteOnly] public NativeArray<float> Samples;
+            public int3 Half;
+            [WriteOnly] public NativeArray<int> Slots;
 
             public void Execute(int index)
             {
-                Samples[index] = Field.Distance(Position(index, Size));
+                // Only cells that the surface cuts count, and their corners lie within one diagonal of it.
+                const float half = (Side - 1) / 2f;
+                var distance = Field.Distance((Corner(index, Half) + new float3(half)) * Step);
+                Slots[index] = math.abs(distance) <= (half + 1) * Step * Diagonal + ClayField.Rounding ? 0 : -1;
+            }
+        }
+
+        [BurstCompile]
+        private struct ListJob : IJob
+        {
+            public int3 Half;
+            public NativeArray<int> Slots;
+            [WriteOnly] public NativeArray<int> Rows;
+            public NativeList<int> Cubes;
+            public NativeList<float> Samples;
+            public NativeList<int> Cells;
+
+            public void Execute()
+            {
+                Cubes.Clear();
+                for (var i = 0; i < Slots.Length; i++)
+                {
+                    if (i % (2 * Half.x) == 0)
+                    {
+                        Rows[i / (2 * Half.x)] = Cubes.Length;
+                    }
+                    if (Slots[i] >= 0)
+                    {
+                        Slots[i] = Cubes.Length;
+                        Cubes.Add(i);
+                    }
+                }
+                Rows[^1] = Cubes.Length;
+                Samples.ResizeUninitialized(Cubes.Length * Volume);
+                Cells.ResizeUninitialized(Cubes.Length * Volume);
+            }
+        }
+
+        [BurstCompile]
+        private struct SampleJob : IJobParallelForDefer
+        {
+            public ClayField Field;
+            public int3 Half;
+            [ReadOnly] public NativeArray<int> Cubes;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float> Samples;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<int> Cells;
+
+            public void Execute(int slot)
+            {
+                const float half = (Side - 1) / 2f;
+                var corner = Corner(Cubes[slot], Half);
+                var near = Field.Near((corner + new float3(half)) * Step, half * Step * Diagonal);
+                for (var i = 0; i < Volume; i++)
+                {
+                    Samples[slot * Volume + i] = near.Distance((float3)(corner + Local(i)) * Step);
+                    Cells[slot * Volume + i] = -1;
+                }
             }
         }
 
         [BurstCompile]
         private struct SurfaceNetsJob : IJob
         {
-            public int3 Size;
+            public int3 Half;
+            [ReadOnly] public NativeArray<int> Slots;
+            [ReadOnly] public NativeArray<int> Rows;
+            [ReadOnly] public NativeArray<int> Cubes;
             [ReadOnly] public NativeArray<float> Samples;
             public NativeArray<int> Cells;
-            public ClayField Field;
             public NativeList<float3> Vertices;
             public NativeList<float3> Normals;
             public NativeList<float4> Paint;
             public NativeList<int> Indices;
 
+            // Goes through the whole workspace line by line, so the order of the vertices does not depend on the cubes.
             public void Execute()
             {
                 Vertices.Clear();
-                Normals.Clear();
-                Paint.Clear();
                 Indices.Clear();
-                var plane = Size.x * Size.y;
-                for (var z = 0; z < Size.z - 1; z++)
+                var size = 2 * Half;
+                for (var z = 0; z < size.z * Side; z++)
                 {
-                    for (var y = 0; y < Size.y - 1; y++)
+                    for (var y = 0; y < size.y * Side; y++)
                     {
-                        var start = z * plane + y * Size.x;
-                        for (var i = start; i < start + Size.x - 1; i++)
+                        var row = z / Side * size.y + y / Side;
+                        for (var slot = Rows[row]; slot < Rows[row + 1]; slot++)
                         {
-                            // A distance greater than the cell diagonal cannot cross zero here.
-                            if (math.abs(Samples[i]) <= 1.733f * Step)
-                            {
-                                EmitCell(i, plane);
-                            }
+                            EmitLine(slot, (z % Side * Side + y % Side) * Side);
                         }
+                    }
+                }
+                Normals.ResizeUninitialized(Vertices.Length);
+                Paint.ResizeUninitialized(Vertices.Length);
+            }
+
+            private void EmitLine(int slot, int start)
+            {
+                for (var i = start; i < start + Side; i++)
+                {
+                    // A distance greater than the cell diagonal cannot cross zero here.
+                    if (math.abs(Samples[slot * Volume + i]) <= 1.733f * Step)
+                    {
+                        EmitCell(Corner(Cubes[slot], Half) + Local(i), slot * Volume + i);
                     }
                 }
             }
 
-            private void EmitCell(int i, int plane)
+            private void EmitCell(int3 cell, int index)
             {
-                var row = Size.x;
-                var lower = new float4(Samples[i], Samples[i + 1], Samples[i + row], Samples[i + row + 1]);
-                var upper = new float4(Samples[i + plane], Samples[i + plane + 1],
-                    Samples[i + plane + row], Samples[i + plane + row + 1]);
-                if (math.all(math.min(lower, upper) >= 0) || math.all(math.max(lower, upper) < 0))
+                if (!Corners(cell, 0, out var lower) || !Corners(cell, 1, out var upper) ||
+                    math.all(math.min(lower, upper) >= 0) || math.all(math.max(lower, upper) < 0))
                 {
                     return;
                 }
@@ -211,14 +295,37 @@ namespace SpaceJunkyard.Presentation
                 var sum = x.zxy + y.xzy + z;
 
                 // One vertex per crossing cell. All four cells at each low edge now exist.
-                var p = Position(i, Size) + sum * (Step / count);
-                Cells[i] = Vertices.Length;
-                Vertices.Add(p);
-                Normals.Add(Field.Normal(p));
-                Paint.Add(Field.PaintCoordinates(p));
-                Quad(i, 1, Size.x, plane);
-                Quad(i, Size.x, plane, 1);
-                Quad(i, plane, 1, Size.x);
+                Cells[index] = Vertices.Length;
+                Vertices.Add((float3)cell * Step + sum * (Step / count));
+                var right = new int3(1, 0, 0);
+                Quad(cell, lower.x, lower.y, right.yxz, right.yzx);
+                Quad(cell, lower.x, lower.z, right.yzx, right);
+                Quad(cell, lower.x, upper.x, right, right.yxz);
+            }
+
+            // Four corners of a cell. Without a sample for one of them the surface cannot cut this cell.
+            private readonly bool Corners(int3 cell, int z, out float4 corners)
+            {
+                var places = new int4(Find(cell + new int3(0, 0, z)), Find(cell + new int3(1, 0, z)),
+                    Find(cell + new int3(0, 1, z)), Find(cell + new int3(1, 1, z)));
+                var found = math.all(places >= 0);
+                corners = found
+                    ? new float4(Samples[places.x], Samples[places.y], Samples[places.z], Samples[places.w])
+                    : default;
+                return found;
+            }
+
+            private readonly int Find(int3 cell)
+            {
+                cell += Half * Side;
+                var cube = cell / Side;
+                if (math.any(cell < 0 | cube >= 2 * Half))
+                {
+                    return -1;
+                }
+                var slot = Slots[(cube.z * 2 * Half.y + cube.y) * 2 * Half.x + cube.x];
+                var local = cell - cube * Side;
+                return slot < 0 ? -1 : slot * Volume + (local.z * Side + local.y) * Side + local.x;
             }
 
             private static float Crossings(float4 a, float4 b, out float3 sum)
@@ -230,24 +337,54 @@ namespace SpaceJunkyard.Presentation
                 return math.csum(mask);
             }
 
-            private void Quad(int i, int axis, int u, int v)
+            private void Quad(int3 cell, float from, float to, int3 u, int3 v)
             {
-                var inside = Samples[i] < 0;
-                if (inside == (Samples[i + axis] < 0))
+                var inside = from < 0;
+                if (inside == (to < 0))
                 {
                     return;
                 }
 
-                var a = Cells[i];
-                var b = Cells[i - (inside ? u : v)];
-                var c = Cells[i - u - v];
-                var d = Cells[i - (inside ? v : u)];
+                var a = Cells[Find(cell)];
+                var b = Cells[Find(cell - (inside ? u : v))];
+                var c = Cells[Find(cell - u - v)];
+                var d = Cells[Find(cell - (inside ? v : u))];
                 Indices.Add(a);
                 Indices.Add(b);
                 Indices.Add(c);
                 Indices.Add(a);
                 Indices.Add(c);
                 Indices.Add(d);
+            }
+        }
+
+        // Normals and paint for the vertices in each cube.
+        [BurstCompile]
+        private struct FinishJob : IJobParallelForDefer
+        {
+            public ClayField Field;
+            public int3 Half;
+            [ReadOnly] public NativeArray<int> Cubes;
+            [ReadOnly] public NativeArray<int> Cells;
+            [ReadOnly] public NativeArray<float3> Vertices;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float3> Normals;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float4> Paint;
+
+            public void Execute(int slot)
+            {
+                // The last cells end one step past the last samples, and normals look a little further still.
+                const float half = Side / 2f;
+                var near = Field.Near((Corner(Cubes[slot], Half) + new float3(half)) * Step,
+                    (half * Step + ClayField.NormalStep) * Diagonal);
+                for (var i = slot * Volume; i < (slot + 1) * Volume; i++)
+                {
+                    var vertex = Cells[i];
+                    if (vertex >= 0)
+                    {
+                        Normals[vertex] = near.Normal(Vertices[vertex]);
+                        Paint[vertex] = near.PaintCoordinates(Vertices[vertex]);
+                    }
+                }
             }
         }
     }

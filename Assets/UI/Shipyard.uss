@@ -107,6 +107,7 @@ Button.active {
     right: 296px;
     flex-direction: row;
     justify-content: center;
+    align-items: center;
 }
 .bar Button {
     flex-grow: 1;
@@ -120,7 +121,7 @@ Button.active {
 }
 #modes {
     flex-direction: row;
-    margin: -5px 14px -5px 4px;
+    margin: 0 14px 0 4px;
     padding: 5px 2px;
     border-radius: 21px;
     background-color: rgba(17, 22, 52, 0.94);

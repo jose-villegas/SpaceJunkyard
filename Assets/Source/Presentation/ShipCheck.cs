@@ -121,12 +121,15 @@ namespace SpaceJunkyard.Presentation
                 do
                 {
                     previous = attached;
+                    var searched = attached;
                     for (var i = 0; i < Field.Pieces.Length; i++)
                     {
                         var piece = 1u << i;
-                        if ((attached & piece) == 0)
+                        if ((searched & piece) == 0)
                         {
+                            // Whatever holds one member holds them all, so once per pass is enough.
                             var group = (soft & piece) == 0 ? piece : Grow(piece, soft);
+                            searched |= group;
                             attached |= Holds(group, attached, soft, ref boxes) ? group : 0;
                         }
                     }
