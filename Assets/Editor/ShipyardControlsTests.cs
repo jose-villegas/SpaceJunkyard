@@ -140,6 +140,7 @@ namespace SpaceJunkyard.Tests
             Tap("drive.booster");
             var home = Part(1).Position;
             yield return Hear("a booster", "Place");
+            _root.Q("space").Focus();
             Key(KeyCode.RightArrow);
             Assert.AreEqual(home, Part(1).Position, "Place has no handles");
             foreach (var mode in new[] { "offset", "turn" })
@@ -306,11 +307,11 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     yield return null;
                     _heard.Clear();
-                    var revision = _yard.Draft.CanUndo;
+                    var revision = _yard.Draft.Revision;
                     from = Arrow(axis);
                     Drag(from, from + (At(start + ShipAxes[axis]) - At(start)) * end);
                     yield return Hear("pushing on at the limit");
-                    Assert.AreEqual(revision, _yard.Draft.CanUndo);
+                    Assert.AreEqual(revision, _yard.Draft.Revision, "Nothing changed, so nothing is checked or kept");
                 }
                 Press("undo");
                 Choose(Part(1).Position);
@@ -647,16 +648,18 @@ namespace SpaceJunkyard.Tests
                     var what = $"{where}, {mode} {axis}";
                     var turning = mode == "turn";
                     var from = turning ? Ring(axis, 20) : Arrow(axis);
+                    // Every ring as drawn this time, every 5 degrees.
+                    var rings = turning ? Enumerable.Range(0, 3).Select(each => Rings(each, 72)).ToArray() : null;
                     for (var angle = 0; angle < 360; angle += 45)
                     {
-                        Assert.IsTrue(bench.Contains(turning ? Ring(axis, angle) : At(Handle(axis).TransformPoint(0, 112, 0))), what);
+                        Assert.IsTrue(bench.Contains(turning ? rings[axis][angle / 5] : At(Handle(axis).TransformPoint(0, 112, 0))), what);
                     }
                     if (turning)
                     {
                         // Wherever rings cross, one of them may win. Start where this one is alone.
                         var lone = Enumerable.Range(0, 24).Select(i => i * 15f).OrderByDescending(angle => Enumerable.Range(0, 3)
-                            .Where(other => other != axis).Min(other => Enumerable.Range(0, 72)
-                                .Min(i => Vector2.Distance(Ring(axis, angle), Ring(other, i * 5f))))).First();
+                            .Where(other => other != axis).Min(other => rings[other]
+                                .Min(point => Vector2.Distance(rings[axis][(int)angle / 5], point)))).First();
                         var last = JsonUtility.ToJson(Part(1));
                         yield return DragRing(axis, lone, 40);
                         Assert.Less(Quaternion.Angle(Quaternion.AngleAxis(40, ShipAxes[axis]), Part(1).Rotation), 4, what);
@@ -678,12 +681,22 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private void Key(KeyCode code)
+        // Points on a ring as drawn, all at once.
+        private Vector2[] Rings(int axis, int count)
         {
-            var space = _root.Q("space");
-            using var key = KeyDownEvent.GetPooled('\0', code, EventModifiers.None);
-            key.target = space;
-            space.SendEvent(key);
+            var handle = Handle(axis);
+            return Enumerable.Range(0, count)
+                .Select(i => At(handle.TransformPoint(Quaternion.AngleAxis(i * 360f / count, Vector3.up) * Vector3.right * 92))).ToArray();
+        }
+
+        // A key goes wherever the focus is, as on a real keyboard.
+        private void Key(KeyCode code, EventModifiers modifiers = EventModifiers.None)
+        {
+            var focused = _root.panel.focusController.focusedElement as VisualElement;
+            Assert.IsNotNull(focused, "Nothing has the focus");
+            using var key = KeyDownEvent.GetPooled('\0', code, modifiers);
+            key.target = focused;
+            focused.SendEvent(key);
         }
 
         private void Point(EventType type, Vector2 position)

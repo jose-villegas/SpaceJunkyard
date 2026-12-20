@@ -46,10 +46,12 @@ namespace SpaceJunkyard.Presentation
             UseTool(_tool);
         }
 
+        // The keys go to the bench again, wherever the button was chosen from.
         private void Choose(Tool tool)
         {
             LetGo();
             UseTool(tool);
+            _space.Focus();
         }
 
         private void UseTool(Tool tool)
@@ -242,14 +244,21 @@ namespace SpaceJunkyard.Presentation
             if (_holding)
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                var before = part.Position;
-                _draft.Place(_selected, before + Vector3.down * (0.1f * step), part.Rotation);
-                // A handle goes on from the new height.
-                _fromPlace += part.Position - before;
+                var lifted = _draft.Place(_selected, part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
-                // The drag plane moved with the part. Keep the same point under the cursor.
-                Grab(RayAt(evt.mousePosition));
-                Reshape();
+                if (_handle >= 0)
+                {
+                    Restart(evt.mousePosition);
+                }
+                else
+                {
+                    // The drag plane moved with the part. Keep the same point under the cursor.
+                    Grab(RayAt(evt.mousePosition));
+                }
+                if (lifted)
+                {
+                    Reshape();
+                }
                 return;
             }
             Zoom(1 + 0.08f * step);

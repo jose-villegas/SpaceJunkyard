@@ -24,6 +24,9 @@ namespace SpaceJunkyard.Presentation
 
         private readonly VisualElement _root;
         private readonly VisualElement _tray;
+        private readonly VisualElement _design;
+        private readonly VisualElement _edits;
+        private readonly VisualElement _tools;
         private readonly TextField _name;
         private readonly Label _status;
         private readonly Label _tag;
@@ -50,8 +53,8 @@ namespace SpaceJunkyard.Presentation
         internal VisualElement Space { get; }
         internal string DefaultName => _text.Get("yard.name");
         // What the panels leave free, in points.
-        internal Rect Bench => Rect.MinMaxRect(_tray.worldBound.xMax, _root.Q("edits").worldBound.yMax,
-            _root.Q("design").worldBound.xMin, _root.Q("tools").worldBound.yMin);
+        internal Rect Bench => Rect.MinMaxRect(_tray.worldBound.xMax, _edits.worldBound.yMax, _design.worldBound.xMin,
+            _tools.worldBound.yMin);
 
         internal event Action<string> Tapped;
         internal event Action<string, int, Vector2> DraggedOut;
@@ -63,6 +66,9 @@ namespace SpaceJunkyard.Presentation
             _budget = budget;
             Space = root.Q("space");
             _tray = root.Q("tray");
+            _design = root.Q("design");
+            _edits = root.Q("edits");
+            _tools = root.Q("tools");
             _name = root.Q<TextField>("ship-name");
             _status = root.Q<Label>("status");
             _tag = root.Q<Label>("tag");

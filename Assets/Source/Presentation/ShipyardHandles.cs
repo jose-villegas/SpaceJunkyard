@@ -20,10 +20,16 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _fromPlace;
         private Quaternion _fromTurn;
 
+        // A part on its way across the bench needs no handles. Asked again wherever it matters, since a key, an undo
+        // or a tap can change it within one frame.
+        private bool HasHandles()
+        {
+            return _selected >= 0 && _tool != Tool.Place && !Closed && !(_holding && _handle < 0);
+        }
+
         private void AimGizmo()
         {
-            // A part on its way across the bench needs no handles.
-            if (_selected < 0 || _tool == Tool.Place || Closed || _holding && _handle < 0)
+            if (!HasHandles())
             {
                 _gizmo.Hide();
                 return;
@@ -65,8 +71,19 @@ namespace SpaceJunkyard.Presentation
                 var goal = LightSnap.Settle(LightSnap.Release(angle, TurnStep, 3) + pull, TurnStep, 3);
                 turn = Quaternion.AngleAxis(goal - angle, YardGizmo.Axes[_handle]) * turn;
             }
-            _draft.Place(_selected, place, turn);
-            Reshape();
+            if (_draft.Place(_selected, place, turn))
+            {
+                Reshape();
+            }
+        }
+
+        // After the wheel the held handle goes on from where the part is now, and from where the pointer is.
+        private void Restart(Vector2 position)
+        {
+            var part = _draft.Blueprint.Parts[_selected];
+            _fromPlace = part.Position;
+            _fromTurn = part.Rotation;
+            _gizmo.Hold(_handle, position);
         }
 
         // A press that went nowhere chooses the part under it, unless it was meant for a handle.
@@ -87,7 +104,7 @@ namespace SpaceJunkyard.Presentation
         // One step of a handle. The arrow keys follow the screen, Page Up and Page Down do what is left.
         private bool Nudge(KeyCode key)
         {
-            if (!_gizmo.Visible)
+            if (!HasHandles())
             {
                 return false;
             }
@@ -127,7 +144,7 @@ namespace SpaceJunkyard.Presentation
         // The same keys would also move the focus from button to button.
         private void KeepFocus(NavigationMoveEvent evt)
         {
-            if (_gizmo.Visible && evt.direction is not (NavigationMoveEvent.Direction.Next or NavigationMoveEvent.Direction.Previous))
+            if (HasHandles() && evt.direction is not (NavigationMoveEvent.Direction.Next or NavigationMoveEvent.Direction.Previous))
             {
                 evt.StopPropagation();
                 _space.focusController.IgnoreEvent(evt);

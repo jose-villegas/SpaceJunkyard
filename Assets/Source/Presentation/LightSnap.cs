@@ -3,6 +3,7 @@ using UnityEngine;
 namespace SpaceJunkyard.Presentation
 {
     // Rests for a moment on every even step and still passes through everything in between, so no value is out of reach.
+    // A whole pull ends at most two rests from where the finger alone would take it.
     internal static class LightSnap
     {
         // Where a pull has to start to go on from this value without a jump.

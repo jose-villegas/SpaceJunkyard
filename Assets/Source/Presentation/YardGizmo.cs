@@ -16,7 +16,8 @@ namespace SpaceJunkyard.Presentation
         // How far an arrow may point into the screen, and how far a ring has to face the viewer.
         private const float Deepest = 0.866f;
         private const float Flattest = 0.4f;
-        private const int RingSteps = 48;
+        // Segments of a ring, as drawn and as measured.
+        private const int RingSteps = 72;
 
         internal static readonly Vector3[] Axes = { Vector3.right, Vector3.up, Vector3.forward };
 
@@ -37,6 +38,9 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _center;
         private bool _turning;
         private int _held = -1;
+        // What the handles were last drawn for.
+        private bool _drawnTurning;
+        private int _drawnHeld = -2;
         private Vector2 _start;
         private Vector2 _last;
         private float _turned;
@@ -49,7 +53,7 @@ namespace SpaceJunkyard.Presentation
         internal YardGizmo(Material clay)
         {
             _arrow = Revolve("Yard arrow", ArrowOutline(), 24);
-            _ring = Revolve("Yard ring", Arc(Radius, 0, 5.5f, 0, 360, 14), 72);
+            _ring = Revolve("Yard ring", Arc(Radius, 0, 5.5f, 0, 360, 14), RingSteps);
             Root = new GameObject("Yard handles");
             Root.SetActive(false);
             for (var i = 0; i < _handles.Length; i++)
@@ -92,12 +96,26 @@ namespace SpaceJunkyard.Presentation
             var shift = (_center - spot) * PerPoint;
             Root.transform.position = part + _camera.right * shift.x - _camera.up * shift.y;
             Root.transform.localScale = Vector3.one * PerPoint;
+            var redraw = turning != _drawnTurning || _held != _drawnHeld;
             for (var i = 0; i < _handles.Length; i++)
             {
-                _shown[i] = turning ? Lean(Axes[i], Flattest, 1) : Lean(Axes[i] * Side(i), 0, Deepest);
-                Draw(i);
+                var shown = turning ? Lean(Axes[i], Flattest, 1) : Lean(Axes[i] * Side(i), 0, Deepest);
+                redraw |= shown != _shown[i];
+                _shown[i] = shown;
             }
-            Root.SetActive(true);
+            if (redraw)
+            {
+                _drawnTurning = turning;
+                _drawnHeld = _held;
+                for (var i = 0; i < _handles.Length; i++)
+                {
+                    Draw(i);
+                }
+            }
+            if (!Visible)
+            {
+                Root.SetActive(true);
+            }
         }
 
         // The handle closest to a finger, or -1 if none is within reach.
@@ -185,19 +203,25 @@ namespace SpaceJunkyard.Presentation
                 var share = Vector2.Dot(position - _center, along) / along.sqrMagnitude;
                 return Vector2.Distance(position, _center + along * Mathf.Clamp(share, Gap, Tip));
             }
+            RingSides(axis, out var u, out var v);
             var nearest = float.MaxValue;
-            for (var i = 0; i < RingSteps; i++)
+            var last = _center + Radius * u;
+            for (var i = 1; i <= RingSteps; i++)
             {
-                nearest = Mathf.Min(nearest, Vector2.Distance(position, OnRing(axis, i * 360f / RingSteps)));
+                var angle = i * 2 * Mathf.PI / RingSteps;
+                var next = _center + Radius * (Mathf.Cos(angle) * u + Mathf.Sin(angle) * v);
+                nearest = Mathf.Min(nearest, Apart(position, last, next));
+                last = next;
             }
-            return nearest;
+            return Mathf.Sqrt(nearest);
         }
 
-        private Vector2 OnRing(int axis, float angle)
+        // Squared distance from a point to a segment.
+        private static float Apart(Vector2 point, Vector2 from, Vector2 to)
         {
-            RingSides(axis, out var u, out var v);
-            angle *= Mathf.Deg2Rad;
-            return _center + Radius * (Mathf.Cos(angle) * u + Mathf.Sin(angle) * v);
+            var along = to - from;
+            var share = Mathf.Clamp01(Vector2.Dot(point - from, along) / along.sqrMagnitude);
+            return (point - from - along * share).sqrMagnitude;
         }
 
         // Where on the held ring the finger is, also when it strays inside or outside.
@@ -209,12 +233,13 @@ namespace SpaceJunkyard.Presentation
             return Mathf.Atan2((u.x * p.y - u.y * p.x) / area, (p.x * v.y - p.y * v.x) / area) * Mathf.Rad2Deg;
         }
 
-        // Two directions on the ring as seen on screen. A positive turn leads from the first to the second.
+        // Two directions on the ring as seen on screen, the same as in its mesh, so the ring is taken where it is drawn.
+        // A positive turn leads from the first to the second.
         private void RingSides(int axis, out Vector2 u, out Vector2 v)
         {
-            var first = Vector3.Cross(_shown[axis], _camera.right).normalized;
-            u = Across(first);
-            v = Across(Vector3.Cross(_shown[axis], first));
+            var turn = Quaternion.FromToRotation(Vector3.up, _shown[axis]);
+            u = Across(turn * Vector3.right);
+            v = Across(turn * Vector3.back);
         }
 
         private static float Keep(float value, float from, float to, float margin)

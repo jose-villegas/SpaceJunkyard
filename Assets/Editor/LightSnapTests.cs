@@ -31,5 +31,25 @@ namespace SpaceJunkyard.Tests
                 last = next;
             }
         }
+
+        // A whole pull, from wherever the value was. Two rests is as far as the result can be from the finger.
+        [TestCase(0.25f, 0.04f)]
+        [TestCase(15, 3)]
+        public void APullFromAnywhereEndsWithinTwoRestsOfTheFinger(float step, float rest)
+        {
+            var worst = 0f;
+            for (var i = -300; i <= 300; i++)
+            {
+                var start = i * step / 123.7f;
+                var from = LightSnap.Release(start, step, rest);
+                for (var pull = -2 * step; pull <= 2 * step; pull += step / 97)
+                {
+                    var off = System.Math.Abs(LightSnap.Settle(from + pull, step, rest) - (start + pull));
+                    Assert.LessOrEqual(off, 2 * rest * 1.001f, $"From {start}, pulled {pull}");
+                    worst = System.Math.Max(worst, off);
+                }
+            }
+            Assert.Greater(worst, 1.9f * rest, "The bound is the real one");
+        }
     }
 }
