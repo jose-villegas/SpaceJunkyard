@@ -378,7 +378,7 @@ namespace SpaceJunkyard.Presentation
 
         private string Seconds(float seconds)
         {
-            return _text.Format("yard.seconds", "n", seconds);
+            return _text.Format("yard.seconds", "n", Mathf.Round(seconds * 100) / 100);
         }
 
         private static string Dollars(long amount)

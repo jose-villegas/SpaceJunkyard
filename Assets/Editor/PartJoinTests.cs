@@ -391,7 +391,7 @@ namespace SpaceJunkyard.Tests
         public void AJoinTakesNoRoomFromOtherPieces()
         {
             Assert.AreEqual(32, UnsafeUtility.SizeOf<ClayPiece>());
-            Assert.GreaterOrEqual(new FixedList512Bytes<ClayPiece>().Capacity, 15);
+            Assert.GreaterOrEqual(new FixedList512Bytes<ClayPiece>().Capacity, ClayField.MaxPieces);
         }
 
         // Least distance from the piece to a point that is in the clay, seen on a fine grid. Negative if they overlap.

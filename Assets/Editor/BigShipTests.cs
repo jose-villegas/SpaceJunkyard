@@ -1,0 +1,568 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Ships;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace SpaceJunkyard.Tests
+{
+    // Sixteen parts, up to two units above and below the hull.
+    public class BigShipTests
+    {
+        private const float Step = 0.05f;
+
+        // A ring of six boosters with tanks and holds around the hull, and nothing left over.
+        internal static ShipBlueprint Full()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Name = "Tall Mochi";
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            foreach (var (y, z) in new[] { (-0.13f, 1.84f), (-0.13f, -1.84f), (1.3f, 0.85f), (1.3f, -0.85f), (-1.5f, 0.85f), (-1.5f, -0.85f) })
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.75f, y, z)));
+            }
+            foreach (var place in new[]
+                     {
+                         new Vector3(-1.35f, -0.2f, 1.6f), new Vector3(-1.35f, -0.2f, -1.6f), new Vector3(-1.2f, -1.2f, 0.7f),
+                         new Vector3(-1.2f, -1.2f, -0.7f), new Vector3(-0.85f, 1.95f, 0)
+                     })
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", place));
+            }
+            ship.Parts.Add(ShipLaunchTests.Part("solar.wings", new Vector3(-0.14f, 0.305f, 0)));
+            ship.Parts.Add(ShipLaunchTests.Part("collector.scoop", new Vector3(-2.2f, -0.45f, 0)));
+            ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(2.1f, -0.14f, 0)));
+            ship.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(-0.4f, -1.95f, 0)));
+            return ship;
+        }
+
+        // A column of tanks and holds with three pairs of wings that clear it and each other.
+        internal static ShipBlueprint ManyWings()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Name = "Many wings";
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            foreach (var (id, x, y, z) in new[]
+                     {
+                         ("tank.standard", -0.4f, 0.97f, 0), ("tank.standard", -0.4f, 1.9f, 0), ("hold.large", -0.2f, -1.2f, 0),
+                         ("tank.standard", 0.4f, -1.95f, 0), ("drive.booster", 0.75f, -1.1f, 0.85f),
+                         ("drive.booster", 0.75f, -1.1f, -0.85f), ("collector.scoop", -2.2f, -0.45f, 0), ("hold.standard", 2.1f, -0.14f, 0)
+                     })
+            {
+                ship.Parts.Add(ShipLaunchTests.Part(id, new Vector3(x, y, z)));
+            }
+            foreach (var place in new[] { new Vector3(-0.14f, 0.31f, 0), new Vector3(1.91f, -1.19f, 0), new Vector3(-2.21f, -0.15f, 0) })
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("solar.wings", place));
+            }
+            return ship;
+        }
+
+        // Fifteen clay pieces anywhere in the workspace, turned any way, with mixed joins.
+        private static ShipBlueprint Scattered(uint seed, float blend = ShipBlueprint.SoftBlend)
+        {
+            var random = new Unity.Mathematics.Random(seed);
+            var ids = new[] { "tank.standard", "drive.booster", "collector.scoop", "hold.standard", "hold.large" };
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Blend = blend;
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            while (ship.Parts.Count < ShipBlueprint.MaxParts)
+            {
+                var reach = ShipBlueprint.Reach * (ship.Parts.Count % 2 == 0 ? 1 : 0.5f);
+                var part = ShipLaunchTests.Part(ids[random.NextInt(ids.Length)], random.NextFloat3(-reach, reach), random.NextQuaternionRotation());
+                part.Join = random.NextInt(3) == 0 ? ClayJoin.Hard : ClayJoin.Soft;
+                ship.Parts.Add(part);
+            }
+            return ship;
+        }
+
+        // Positions, normals, paint and triangles as they were built before ships grew, to the last bit.
+        [TestCase("\"Blend\":0.48,", 5, "E8E175DA36F7ABB4")]
+        [TestCase("\"Blend\":0,", 5, "BCB9013B51494D2A")]
+        [TestCase("\"Blend\":0.48,", 7, "37FD85A96DD914F4")]
+        [TestCase("\"Blend\":0.2,", 7, "9E834391504EF8C0")]
+        [TestCase("\"Blend\":0,", 7, "9B209795D1039507")]
+        public void OldDesignsKeepTheirExactMesh(string blend, int pieces, string print)
+        {
+            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", blend + "\"Name\"");
+            Assert.IsTrue(ShipBlueprintFile.TryParse(json, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
+            if (pieces == 7)
+            {
+                ship.Parts.RemoveAll(part => part.Id == "solar.wings");
+                var join = ship.Join;
+                ship.Parts.Insert(4, ShipLaunchTests.Part("tank.standard", new Vector3(-1.25f, -0.2f, 1.55f)));
+                ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(-1.25f, -0.2f, -1.55f), new Quaternion(0, 0.3826834f, 0, 0.9238795f)));
+                ship.Parts[4].Join = ship.Parts[^1].Join = join;
+            }
+            var field = ShipClay.Build(ship);
+            Assert.AreEqual(pieces, field.Pieces.Length);
+            WithMesh(field, mesh => Assert.AreEqual(print, Fingerprint(mesh)));
+        }
+
+        [TestCase(1u, 0.48f)]
+        [TestCase(2u, 0.48f)]
+        [TestCase(3u, 0.5f)]
+        [TestCase(4u, 0.1f)]
+        public void LeavingOutDistantPiecesChangesNothing(uint seed, float blend)
+        {
+            var field = ShipClay.Build(Scattered(seed, blend));
+            var random = new Unity.Mathematics.Random(seed);
+            var left = 0;
+            for (var i = 0; i < 1500; i++)
+            {
+                var center = random.NextFloat3(-4, 4);
+                var radius = random.NextFloat(0.1f, 0.5f);
+                var near = field.Near(center, radius);
+                left += near.Pieces.Length;
+                for (var n = 0; n < 12; n++)
+                {
+                    var point = center + random.NextFloat3Direction() * radius * random.NextFloat(0.5f, 1);
+                    Assert.IsTrue(field.Distance(point).Equals(near.Distance(point)), $"{point} from {center}");
+                    Assert.IsTrue(field.PaintCoordinates(point).Equals(near.PaintCoordinates(point)), $"{point} from {center}");
+                }
+            }
+            Assert.Less(left, 1500 * 8, "Most pieces are too far away to matter");
+        }
+
+        // Walks every cell of the workspace and looks at every piece, the slow way.
+        [TestCase(11u)]
+        [TestCase(12u)]
+        [TestCase(0u)]
+        public void TheWholeSurfaceIsFoundInTheOldOrder(uint seed)
+        {
+            var field = ShipClay.Build(seed == 0 ? Full() : Scattered(seed));
+            // Wide enough for any piece at any edge.
+            var half = (int3)math.ceil((ShipBlueprint.Reach + 2) / Step);
+            using var samples = new NativeArray<float>(8 * half.x * half.y * half.z, Allocator.TempJob);
+            using var expected = new NativeList<float3x2>(Allocator.TempJob);
+            var sample = new SampleJob { Field = field, Half = half, Samples = samples }.Schedule(samples.Length, 4096);
+            new CellJob { Field = field, Half = half, Samples = samples, Vertices = expected }.Schedule(sample).Complete();
+            WithMesh(field, mesh =>
+            {
+                Assert.AreEqual(expected.Length, mesh.vertexCount);
+                var vertices = mesh.vertices;
+                var normals = mesh.normals;
+                for (var i = 0; i < vertices.Length; i++)
+                {
+                    // Separately compiled jobs may round differently.
+                    Assert.Less(math.distance(expected[i].c0, vertices[i]), 1e-5f, $"Vertex {i}");
+                    Assert.Less(math.distance(expected[i].c1, normals[i]), 1e-2f, $"Normal {i}");
+                }
+            });
+        }
+
+        // Upright, level and turned boosters in all corners. Nothing is cut off at the edges.
+        [TestCase(0, 0)]
+        [TestCase(0, 90)]
+        [TestCase(90, 0)]
+        [TestCase(37, 52)]
+        public void PartsAtEveryLimitAreDrawnWhole(float yaw, float roll)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var side = new float3((corner & 1) * 2 - 1, (corner >> 1 & 1) * 2 - 1, (corner >> 2) * 2 - 1);
+                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", side * ShipBlueprint.Reach, Quaternion.Euler(0, yaw, roll)));
+            }
+            ShipBlueprintTests.Derive(ship);
+            // Also checks that the surface is closed.
+            var bounds = ShipBlueprintTests.Measure(ShipClay.Build(ship));
+            foreach (var piece in ShipClay.Build(ship).Pieces)
+            {
+                var axis = math.abs(math.rotate(piece.Rotation, new float3(0.95f, 0, 0)));
+                var tip = math.abs(piece.Center) + axis + 0.39f;
+                Assert.IsTrue(math.all((float3)bounds.max > tip - 0.03f), $"{bounds} cuts off {tip}");
+                Assert.IsTrue(math.all((float3)bounds.min < 0.03f - tip), $"{bounds} cuts off {-tip}");
+            }
+        }
+
+        [Test]
+        public void DraggingAPartThroughTheWholeWorkspaceSettlesOnOneSetOfBuffers()
+        {
+            var ship = Full();
+            var part = ship.Parts[1];
+            var surface = new ClaySurface();
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            try
+            {
+                var replaced = 0;
+                var last = Capacity(surface);
+                for (var step = 0; step <= 60; step++)
+                {
+                    part.Position = math.lerp(-ShipBlueprint.Reach, ShipBlueprint.Reach, step / 60f);
+                    part.Rotation = Quaternion.Euler(0, 0, 3 * step);
+                    surface.Finish(mesh, ShipClay.Build(ship), true);
+                    replaced += Capacity(surface) == last ? 0 : 1;
+                    last = Capacity(surface);
+                }
+                Assert.LessOrEqual(replaced, 1, "A drag must not replace its buffers over and over");
+                // Every sample takes eight bytes, with the vertex that goes with it.
+                Assert.LessOrEqual(last * 8, 16 * 1024 * 1024);
+            }
+            finally
+            {
+                surface.Dispose();
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void PartsOutsideTheWorkspaceAreRefusedBeforeABuildStarts([Values(0.1f, float.NaN)] float beyond)
+        {
+            var inside = ShipClay.Build(Full());
+            var outside = inside;
+            var piece = outside.Pieces[0];
+            piece.Center.y = ShipBlueprint.Reach.y + beyond;
+            outside.Pieces[0] = piece;
+            WithMesh(inside, mesh =>
+            {
+                var expected = Fingerprint(mesh);
+                var surface = new ClaySurface();
+                try
+                {
+                    Assert.Throws<ArgumentOutOfRangeException>(() => surface.Finish(mesh, outside, true));
+                    Assert.Throws<ArgumentOutOfRangeException>(() => surface.Update(mesh, outside, true));
+                    Assert.AreEqual(expected, Fingerprint(mesh), "The mesh stays as it was");
+                    surface.Finish(mesh, inside, true);
+                    Assert.AreEqual(expected, Fingerprint(mesh));
+                }
+                finally
+                {
+                    surface.Dispose();
+                }
+            });
+        }
+
+        [Test]
+        public void EditsDuringABuildWaitForItAndTheLastOneWins()
+        {
+            var ship = Full();
+            var surface = new ClaySurface();
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            try
+            {
+                var dirty = false;
+                for (var i = 0; i <= 200; i++)
+                {
+                    // Every size of ship, so each build fills its lists differently from the last.
+                    ship.Parts[1].Position.y = -2 + 0.02f * i;
+                    var field = ShipClay.Build(ship);
+                    field.Pieces.Length = 1 + i % field.Pieces.Length;
+                    dirty = surface.Update(mesh, field, true);
+                    JobHandle.ScheduleBatchedJobs();
+                    if (i % 20 == 0)
+                    {
+                        surface.Finish(mesh, field, dirty);
+                        var latest = Fingerprint(mesh);
+                        WithMesh(field, fresh => Assert.AreEqual(Fingerprint(fresh), latest, $"Edit {i}"));
+                    }
+                }
+            }
+            finally
+            {
+                surface.Dispose();
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void FullShipSurvivesSaveAndReopenAndTheSeventeenthPartIsRefused()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "sj-big-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var catalog = ShipBlueprintTests.Catalog();
+                var ship = Full();
+                ship.Parts[3].Join = ship.Parts[9].Join = ClayJoin.Hard;
+                Assert.AreEqual(16, ship.Parts.Count);
+                var path = Path.Combine(folder, "draft.json");
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
+                Assert.AreEqual(JsonUtility.ToJson(ship), JsonUtility.ToJson(loaded));
+                Assert.AreEqual(2, loaded.Version);
+
+                var draft = new ShipDraft(catalog, loaded);
+                Assert.IsTrue(draft.Full);
+                Assert.IsFalse(draft.TryAdd("tank.standard", Vector3.zero));
+                Assert.IsFalse(draft.CanUndo, "A refusal leaves nothing behind");
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
+                var saved = File.ReadAllText(path);
+                Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out error));
+                StringAssert.Contains("up to 16", error);
+                Assert.AreEqual(saved, File.ReadAllText(path));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [TestCase(2f, true)]
+        [TestCase(-2f, true)]
+        [TestCase(2.001f, false)]
+        [TestCase(-2.001f, false)]
+        public void HeightEndsTwoAboveAndBelowTheHull(float height, bool valid)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts[3].Position.y = height;
+            Assert.AreEqual(valid, ship.TryDerive(ShipBlueprintTests.Catalog(), out _, out _));
+            var draft = ShipDraftTests.Draft(true);
+            draft.Place(3, new Vector3(0, 3 * height, 0), Quaternion.identity);
+            Assert.AreEqual(math.sign(height) * 2, draft.Blueprint.Parts[3].Position.y);
+        }
+
+        // Written by the build before this one.
+        [Test]
+        public void SavesFromTheLastVersionLoadAndSaveUnchanged()
+        {
+            const string saved = "{\"Version\":2,\"Name\":\"Comet\",\"Blend\":0.48,\"Join\":1,\"Parts\":[" +
+                "{\"Id\":\"hull.command\",\"Position\":{\"x\":0.0,\"y\":0.0,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}," +
+                "{\"Id\":\"drive.booster\",\"Position\":{\"x\":0.55,\"y\":0.75,\"z\":1.84},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":1}," +
+                "{\"Id\":\"tank.standard\",\"Position\":{\"x\":-0.2,\"y\":-0.75,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}]}";
+            Assert.IsTrue(ShipBlueprintFile.TryParse(saved, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
+            var again = JsonUtility.ToJson(ship);
+            Assert.IsTrue(ShipBlueprintFile.TryParse(again, ShipBlueprintTests.Catalog(), out var loaded, out error), error);
+            Assert.AreEqual(again, JsonUtility.ToJson(loaded));
+            Assert.AreEqual(ClayJoin.Hard, ship.Join);
+            Assert.AreEqual(ClayJoin.Hard, ship.Parts[1].Join);
+            Assert.AreEqual(new Vector3(0.55f, 0.75f, 1.84f), ship.Parts[1].Position);
+            Assert.AreEqual(2, ship.Version);
+        }
+
+        // Six tanks melt into one row that just misses the hard tank beside the hull.
+        [Test]
+        public void ALooseGroupIsSearchedOnlyOnce()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            var hard = ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 1.435f));
+            hard.Join = ClayJoin.Hard;
+            ship.Parts.Add(hard);
+            foreach (var x in new[] { -0.36f, 0.36f, -1.54f, 1.54f, -2.72f, 2.72f })
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(x, -0.14f, 2.65f)));
+            }
+            var inspection = ShipLaunchTests.Inspect(ship);
+            Assert.AreEqual(0b11111100u, inspection.Loose);
+            Assert.Greater(inspection.Boxes, 0);
+            Assert.Less(inspection.Boxes, 1500);
+        }
+
+        // One essential of each kind and ten more of one of them.
+        [TestCase("drive.booster", 4, 24)]
+        [TestCase("tank.standard", 44, 24)]
+        [TestCase("hold.large", 4, 424)]
+        [TestCase("solar.wings", 4, 24)]
+        [TestCase("collector.scoop", 4, 24)]
+        public void FullShipsOfOneKindHaveSensibleNumbers(string id, int flights, int cargo)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAt(1);
+            const int added = 10;
+            for (var i = 0; i < added; i++)
+            {
+                ship.Parts.Add(ShipLaunchTests.Part(id, Vector3.zero));
+            }
+            Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count);
+            var specs = ShipBlueprintTests.Derive(ship);
+            ShipBlueprintTests.Catalog().TryFind(id, out var module);
+            Assert.AreEqual(675 + added * module.Price, specs.Price);
+            Assert.AreEqual(flights, specs.FlightsPerRefuel);
+            Assert.AreEqual(cargo, specs.CargoCapacity);
+            Assert.IsTrue(specs.Flightworthy);
+            Assert.IsTrue(FirstTrip.CanFinish(specs));
+            Assert.AreEqual(8, specs.PanelFoldSeconds);
+            Assert.Greater(specs.BurnSeconds, 1);
+            Assert.Greater(specs.SecondsPerPiece, 0.02f);
+
+            // More engines shorten the burns, not the orbit.
+            var mochi = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
+            for (var station = 0; station < FirstTrip.Stations; station++)
+            {
+                var start = new Orbiter(FirstTrip.ParkingRadius);
+                var flight = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, specs.BurnSeconds, specs.PanelFoldSeconds);
+                var usual = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, mochi.BurnSeconds, mochi.PanelFoldSeconds);
+                Assert.AreEqual(usual.TotalDeltaV, flight.TotalDeltaV, 1e-9);
+                Assert.Greater(flight.Remaining, 0);
+                Assert.Less(flight.Remaining, usual.Remaining + 1.5 * new Orbiter(FirstTrip.RingRadius).Period(FirstTrip.Mass));
+            }
+        }
+
+        [Test]
+        public void FullShipIsReadyToFly()
+        {
+            var ship = Full();
+            var specs = ShipBlueprintTests.Derive(ship);
+            Assert.AreEqual(16, ship.Parts.Count);
+            Assert.AreEqual(2150, specs.Price);
+            Assert.AreEqual(64, specs.CargoCapacity);
+            Assert.AreEqual(20, specs.FlightsPerRefuel);
+            Assert.AreEqual(16f / 6, specs.BurnSeconds, 1e-5f);
+            var inspection = ShipLaunchTests.Inspect(ship);
+            Assert.AreEqual(0u, inspection.Loose);
+            Assert.IsFalse(inspection.WingsBlocked);
+            Assert.IsFalse(inspection.Stranded);
+        }
+
+        [Test]
+        public void SeveralPairsOfWingsFitATallShipUntilOneGetsInTheWay()
+        {
+            var ship = ManyWings();
+            var inspection = ShipLaunchTests.Inspect(ship);
+            Assert.AreEqual(0u, inspection.Loose);
+            Assert.IsFalse(inspection.WingsBlocked);
+            ship.Parts[^1].Position = ship.Parts[^3].Position + new Vector3(0.4f, 0, 0);
+            Assert.IsTrue(ShipLaunchTests.Inspect(ship).WingsBlocked);
+        }
+
+        private static int Capacity(ClaySurface surface)
+        {
+            var field = typeof(ClaySurface).GetField("_samples", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field);
+            return ((NativeList<float>)field.GetValue(surface)).Capacity;
+        }
+
+        private static void WithMesh(in ClayField field, Action<Mesh> check)
+        {
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            var surface = new ClaySurface();
+            try
+            {
+                surface.Finish(mesh, field, true);
+                check(mesh);
+            }
+            finally
+            {
+                surface.Dispose();
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        private static string Fingerprint(Mesh mesh)
+        {
+            using var bytes = new MemoryStream();
+            using var writer = new BinaryWriter(bytes);
+            var paint = new List<Vector4>();
+            mesh.GetUVs(0, paint);
+            Write(writer, mesh.vertices);
+            Write(writer, mesh.normals);
+            foreach (var value in paint)
+            {
+                writer.Write(value.x);
+                writer.Write(value.y);
+                writer.Write(value.z);
+                writer.Write(value.w);
+            }
+            foreach (var index in mesh.triangles)
+            {
+                writer.Write(index);
+            }
+            writer.Flush();
+            using var sha = SHA256.Create();
+            return BitConverter.ToString(sha.ComputeHash(bytes.ToArray()), 0, 8).Replace("-", "");
+        }
+
+        private static void Write(BinaryWriter writer, Vector3[] values)
+        {
+            foreach (var value in values)
+            {
+                writer.Write(value.x);
+                writer.Write(value.y);
+                writer.Write(value.z);
+            }
+        }
+
+        private static int3 Cell(int index, int3 half)
+        {
+            var row = index / (2 * half.x);
+            return new int3(index % (2 * half.x), row % (2 * half.y), row / (2 * half.y)) - half;
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private struct SampleJob : IJobParallelFor
+        {
+            internal ClayField Field;
+            internal int3 Half;
+            [WriteOnly] internal NativeArray<float> Samples;
+
+            public void Execute(int index)
+            {
+                Samples[index] = Field.Distance((float3)Cell(index, Half) * Step);
+            }
+        }
+
+        // The vertex of every cell that the surface cuts: the mean of where it crosses the cell's edges.
+        [BurstCompile(CompileSynchronously = true)]
+        private struct CellJob : IJob
+        {
+            internal ClayField Field;
+            internal int3 Half;
+            [ReadOnly] internal NativeArray<float> Samples;
+            internal NativeList<float3x2> Vertices;
+
+            public void Execute()
+            {
+                for (var i = 0; i < Samples.Length; i++)
+                {
+                    var cell = Cell(i, Half);
+                    if (math.all(cell < Half - 1))
+                    {
+                        Visit(cell, i);
+                    }
+                }
+            }
+
+            private void Visit(int3 cell, int index)
+            {
+                var strides = new int3(1, 2 * Half.x, 4 * Half.x * Half.y);
+                var inside = 0;
+                for (var corner = 0; corner < 8; corner++)
+                {
+                    inside += Samples[index + math.dot(strides, new int3(corner & 1, corner >> 1 & 1, corner >> 2))] < 0 ? 1 : 0;
+                }
+                if (inside is 0 or 8)
+                {
+                    return;
+                }
+                var sums = float3.zero;
+                var count = 0;
+                for (var axis = 0; axis < 3; axis++)
+                {
+                    var (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                    var low = float4.zero;
+                    var high = float4.zero;
+                    for (var edge = 0; edge < 4; edge++)
+                    {
+                        var corner = int3.zero;
+                        corner[math.min(u, v)] = edge & 1;
+                        corner[math.max(u, v)] = edge >> 1;
+                        low[edge] = Samples[index + math.dot(strides, corner)];
+                        corner[axis] = 1;
+                        high[edge] = Samples[index + math.dot(strides, corner)];
+                    }
+                    var crosses = (low < 0) != (high < 0);
+                    var mask = math.select(0f, 1f, crosses);
+                    sums[axis] += math.dot(low / math.select(1f, low - high, crosses), mask);
+                    sums[math.min(u, v)] += mask.y + mask.w;
+                    sums[math.max(u, v)] += mask.z + mask.w;
+                    count += (int)math.csum(mask);
+                }
+                var place = (float3)cell * Step + sums * (Step / count);
+                Vertices.Add(new float3x2(place, Field.Normal(place)));
+            }
+        }
+    }
+}

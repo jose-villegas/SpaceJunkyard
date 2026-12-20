@@ -3,6 +3,7 @@ using System.IO;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -15,10 +16,15 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(Camera), typeof(UIDocument))]
     internal sealed partial class Shipyard : MonoBehaviour
     {
+        // Parts up to this far from the hull fit the usual view.
+        private static readonly float3 UsualSpace = new(2.8f, 0.75f, 2.75f);
+
         // Where extra modules land when tapped. Each spot touches the bare hull.
         private static readonly Vector3[] SpareSpots =
         {
-            new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f)
+            new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f),
+            new(0.55f, -1.15f, 0), new(-1.2f, -1.15f, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
+            new(-0.3f, -0.95f, -0.95f), new(0.95f, -0.95f, 0.95f), new(0.95f, -0.95f, -0.95f)
         };
 
         [SerializeField] private MeshFilter _shell;
@@ -38,10 +44,14 @@ namespace SpaceJunkyard.Presentation
         private ShipyardHud _hud;
         private ShipInspection _inspection;
         private ShipCheck _check;
-        // Revision of the draft that the inspection or the running check is about.
+        // Revision of the draft that the inspection is about.
         private int _inspected = -1;
+        // Revision that the running check started with. Later edits wait for it to end and then share one new check.
+        private int _checked = -1;
         private YardBudget _budget;
         private float _size;
+        // Half the height of the view before zooming.
+        private float _view;
         private float _zoom = 1;
         private float _yaw;
         private float _pitch;
@@ -61,7 +71,7 @@ namespace SpaceJunkyard.Presentation
         {
             DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
             _camera = GetComponent<Camera>();
-            _size = _camera.orthographicSize;
+            _size = _view = _camera.orthographicSize;
             _pitch = transform.eulerAngles.x;
             _yaw = transform.eulerAngles.y;
             if (!ShipBlueprintFile.TryParse(_reference.text, _catalog, out _example, out var error))
@@ -109,6 +119,7 @@ namespace SpaceJunkyard.Presentation
         private void Update()
         {
             FinishCheck();
+            MakeRoom();
             FrameShip();
             _dirty = _surface.Update(_mesh, _field, _dirty);
             ShowTag();
@@ -127,12 +138,27 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Draws back from a ship that sticks out. Never while a part is held, or it would slide out from under the finger.
+        private void MakeRoom()
+        {
+            if (_holding)
+            {
+                return;
+            }
+            var extra = 0f;
+            foreach (var part in _draft.Blueprint.Parts)
+            {
+                extra = math.max(extra, math.cmax(math.abs((float3)part.Position) - UsualSpace));
+            }
+            _view = Mathf.MoveTowards(_view, _size + extra, 4 * Time.unscaledDeltaTime);
+        }
+
         private void FrameShip()
         {
             var rotation = Quaternion.Euler(_pitch, _yaw, 0);
             transform.SetPositionAndRotation(Vector3.up * 0.26f - rotation * Vector3.forward * 20, rotation);
             // Narrow screens zoom out to keep the ship between the side panels.
-            var size = _zoom * Mathf.Max(_size, 7 / _camera.aspect);
+            var size = _zoom * Mathf.Max(_view, 7 / _camera.aspect);
             _camera.orthographicSize = size;
             _sky.localScale = new Vector3(_camera.aspect, 1, 1) * (2.01f * size);
         }
@@ -154,12 +180,22 @@ namespace SpaceJunkyard.Presentation
             {
                 _inspected = _draft.Revision;
                 _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null);
-                // Whatever the last check finds, it is about another design. The same goes for a launch that waits on it.
-                _check.Dispose();
-                _check = new ShipCheck(_draft.Blueprint);
+                // A launch that waits is about another design.
                 _launching = false;
+                StartCheck();
             }
             _hud.Show(_draft, _inspection, _selected);
+        }
+
+        // A check cannot be stopped halfway, so never let more than one run.
+        private void StartCheck()
+        {
+            if (!_check.Running || _check.Done)
+            {
+                _check.Dispose();
+                _check = new ShipCheck(_draft.Blueprint);
+                _checked = _draft.Revision;
+            }
         }
 
         private void FinishCheck()
@@ -173,6 +209,11 @@ namespace SpaceJunkyard.Presentation
             {
                 // Never judge a design by the check of another.
                 Inspect();
+                return;
+            }
+            if (_checked != _inspected)
+            {
+                StartCheck();
                 return;
             }
             _check.Finish(_draft.Blueprint, ref _inspection);
@@ -312,6 +353,7 @@ namespace SpaceJunkyard.Presentation
         // After an edit that left the ship itself alone. What is known about it still holds.
         private void KeepVerdict()
         {
+            _checked = _checked == _inspected ? _draft.Revision : _checked;
             _inspected = _draft.Revision;
             _launching = false;
         }

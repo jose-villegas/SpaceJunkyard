@@ -190,10 +190,6 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$1050", "-$50", "64", "4");
             Assert.AreEqual("$50 over budget", Status());
             Assert.IsTrue(_root.Q("left").ClassListContains("over"));
-            Tap("hold.large");
-            Assert.AreEqual(8, _yard.Draft.Blueprint.Parts.Count);
-            Assert.AreEqual("No room for more parts", Status());
-
             var name = _root.Q<TextField>("ship-name");
             name.value = "  Heavy Mochi ";
             Assert.AreEqual("Heavy Mochi", name.value);
@@ -851,19 +847,24 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
             }
 
-            var wings = design.Parts.Find(part => part.Id == "solar.wings");
+            var wings = design.Parts.FindAll(part => part.Id == "solar.wings");
+            var leavesOf = new int[wings.Count];
             using var query = manager.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalToWorld));
             using var leaves = query.ToEntityArray(Allocator.Temp);
-            Assert.AreEqual(8, leaves.Length, "The authored wings are gone");
+            Assert.AreEqual(8 * wings.Count, leaves.Length, "The authored wings are gone");
             foreach (var entity in leaves)
             {
                 Assert.AreEqual(ship, manager.GetComponentData<SolarLeaf>(entity).Ship);
                 var hinge = manager.GetComponentData<LocalToWorld>(manager.GetComponentData<Parent>(entity).Value).Position;
                 var side = math.transform(math.inverse(frame), hinge);
-                var port = wings.Position + wings.Rotation * Vector3.back * 3;
-                var starboard = wings.Position + wings.Rotation * Vector3.forward * 3;
-                Assert.Less(math.min(math.distance(side, port), math.distance(side, starboard)), 0.02f);
+                for (var i = 0; i < wings.Count; i++)
+                {
+                    var port = wings[i].Position + wings[i].Rotation * Vector3.back * 3;
+                    var starboard = wings[i].Position + wings[i].Rotation * Vector3.forward * 3;
+                    leavesOf[i] += math.min(math.distance(side, port), math.distance(side, starboard)) < 0.02f ? 1 : 0;
+                }
             }
+            Assert.That(leavesOf, Is.All.EqualTo(8), "Panels hang from their own wings");
             AssertFacesSun(manager, ship, leaves);
         }
 

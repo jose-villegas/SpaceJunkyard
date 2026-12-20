@@ -43,11 +43,11 @@ namespace SpaceJunkyard.World.Ships
     {
         // Version 1 had one join for the whole ship. Builds from then refuse this version rather than flatten it.
         internal const int CurrentVersion = 2;
-        // The command hull and seven movable pieces, the most that both clay renderers can draw.
-        internal const int MaxParts = 8;
+        // The command hull and fifteen more, the most that the clay lists, the shader and the ship check can hold.
+        internal const int MaxParts = 16;
         internal const float SoftBlend = 0.48f;
         internal const float MaxBlend = 0.5f;
-        internal static readonly float3 Reach = new(2.8f, 0.75f, 2.75f);
+        internal static readonly float3 Reach = new(2.8f, 2, 2.75f);
 
         public int Version;
         public string Name;

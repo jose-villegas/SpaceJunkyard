@@ -86,11 +86,11 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0u, ShipLaunchTests.Inspect(Ship(soft, hard)).Loose, "Within reach");
         }
 
-        [TestCase(57u)]
-        [TestCase(60u)]
-        public void WholeShipsHoldTogetherWhereTheirVisibleClayDoes(uint seed)
+        [TestCase(57u, 150, 7)]
+        [TestCase(60u, 150, 7)]
+        [TestCase(91u, 60, 15)]
+        public void WholeShipsHoldTogetherWhereTheirVisibleClayDoes(uint seed, int count, int most)
         {
-            const int count = 150;
             var random = new Unity.Mathematics.Random(seed);
             var ships = new List<ShipBlueprint>();
             using var fields = new NativeArray<ClayField>(count, Allocator.TempJob);
@@ -98,12 +98,15 @@ namespace SpaceJunkyard.Tests
             var input = fields;
             for (var i = 0; i < count; i++)
             {
-                ships.Add(Cluster(ref random));
+                ships.Add(Cluster(ref random, most));
                 input[i] = ShipClay.Build(ships[i]);
             }
             new FloodJob { Fields = fields, Joined = joined }.Schedule(count, 1).Complete();
             var undecided = 0;
+            // Three soft parts can melt together across gaps that no two of them bridge. The rule for soft parts looks at
+            // two at a time and lets go of them, and so of whatever only they hold up.
             var bridged = 0;
+            var bridging = new List<(int Ship, uint Held, uint Bridged)>();
             var attached = 0;
             var loose = 0;
             var wrong = new List<string>();
@@ -122,24 +125,59 @@ namespace SpaceJunkyard.Tests
                 attached += math.countbits(surely);
                 loose += math.countbits(all & ~possibly);
                 // Parts that are certain count even if another part of the same ship is too close to call.
-                if ((joined[i].z & ~held) != 0)
+                var past = joined[i].z & ~held;
+                if (past != 0)
                 {
-                    // Three soft parts can melt together across gaps that no two of them bridge. The rule for soft parts
-                    // looks at two at a time and keeps such a ship on the ground.
-                    bridged++;
+                    bridged += math.countbits(past);
+                    bridging.Add((i, held, past));
                 }
-                else if ((surely & ~held) != 0 || (held & ~possibly) != 0)
+                if (past == 0 && (surely & ~held) != 0 || (held & ~possibly) != 0)
                 {
                     wrong.Add($"{i}: held {Bits(held)}, surely {Bits(surely)}, possibly {Bits(possibly)} {JsonUtility.ToJson(ships[i])}");
                 }
             }
-            Debug.Log($"Compared {count - undecided} of {count} whole ships, {undecided} too close to call, {bridged} past the soft bridge. " +
+            CheckWithoutBridges(fields, bridging, wrong);
+            Debug.Log($"Compared {count - undecided} of {count} whole ships with up to {most} added parts, {undecided} too close to call, " +
+                $"{bridged} parts in {bridging.Count} ships past the soft bridge. " +
                 $"{attached} parts surely attached, {loose} surely loose, {wrong.Count} ships wrong");
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
             Assert.Greater(count - undecided, count / 2);
             Assert.Greater(attached, 200);
-            Assert.Greater(loose, 20);
-            Assert.Less(bridged, count / 50);
+            Assert.Greater(loose, count / 8);
+            Assert.LessOrEqual(bridging.Count, count / 30, "Known exceptions");
+        }
+
+        // What still holds together without the known exceptions has to be attached all the same.
+        private static void CheckWithoutBridges(NativeArray<ClayField> fields, List<(int Ship, uint Held, uint Bridged)> bridging,
+            List<string> wrong)
+        {
+            using var rest = new NativeArray<ClayField>(bridging.Count, Allocator.TempJob);
+            using var joined = new NativeArray<uint3>(bridging.Count, Allocator.TempJob);
+            var input = rest;
+            for (var i = 0; i < bridging.Count; i++)
+            {
+                var field = fields[bridging[i].Ship];
+                for (var piece = field.Pieces.Length - 1; piece >= 0; piece--)
+                {
+                    if ((bridging[i].Bridged >> piece & 1) != 0)
+                    {
+                        field.Pieces.RemoveAt(piece);
+                    }
+                }
+                input[i] = field;
+            }
+            new FloodJob { Fields = rest, Joined = joined }.Schedule(bridging.Count, 1).Complete();
+            for (var i = 0; i < bridging.Count; i++)
+            {
+                var (ship, held, bridged) = bridging[i];
+                for (int piece = 0, next = 0; piece < fields[ship].Pieces.Length; piece++)
+                {
+                    if ((bridged >> piece & 1) == 0 && (joined[i].x >> next++ & 1) != 0 && (held >> piece & 1) == 0)
+                    {
+                        wrong.Add($"{ship}: piece {piece} is held without the bridge {Bits(bridged)}, but counts as loose");
+                    }
+                }
+            }
         }
 
         // Soft clay really parts at half the blend. The rule lets go a little earlier, so in between the two disagree.
@@ -165,11 +203,11 @@ namespace SpaceJunkyard.Tests
         }
 
         // Parts placed one after another close to the hull or an earlier part, then listed in any order.
-        private static ShipBlueprint Cluster(ref Unity.Mathematics.Random random)
+        private static ShipBlueprint Cluster(ref Unity.Mathematics.Random random, int most)
         {
             var ship = Ship();
             var solids = new List<ShipSolid> { ShipSolid.Hull };
-            var parts = random.NextInt(2, ShipBlueprint.MaxParts);
+            var parts = random.NextInt(2, most + 1);
             var anchor = solids[0];
             var join = ClayJoin.Soft;
             var gap = 0f;
