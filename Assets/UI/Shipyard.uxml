@@ -35,11 +35,13 @@
             <ui:VisualElement class="row spec rule">
                 <ui:VisualElement name="package" class="icon" />
                 <ui:Label name="cargo-label" class="caption" />
+                <ui:Label name="cargo-was" class="was" />
                 <ui:Label name="cargo" class="value" />
             </ui:VisualElement>
             <ui:VisualElement class="row spec">
                 <ui:VisualElement name="tank" class="icon" />
                 <ui:Label name="flights-label" class="caption" />
+                <ui:Label name="flights-was" class="was" />
                 <ui:Label name="flights" class="value" />
             </ui:VisualElement>
             <ui:VisualElement class="row spec">
@@ -56,6 +58,7 @@
             <ui:VisualElement class="row">
                 <ui:Button name="open" />
                 <ui:Button name="save" />
+                <ui:Button name="cancel" />
             </ui:VisualElement>
             <ui:Button name="launch" />
         </ui:VisualElement>

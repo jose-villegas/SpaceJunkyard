@@ -19,7 +19,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly string[] Buttons =
         {
             "move", "lift", "turn", "remove", "blend", "undo", "reset", "example", "save", "open",
-            "launch"
+            "launch", "cancel"
         };
         private static readonly string[] Tools = { "move", "lift", "turn" };
 
@@ -34,12 +34,15 @@ namespace SpaceJunkyard.Presentation
         private readonly NumberDrum _flights;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
         private readonly List<string> _looseParts = new();
-        private readonly int _funds;
+        private readonly YardBudget _budget;
         private readonly IDisposable _language;
         private ILocalizer _text;
         private ShipSpecs _specs;
         private ShipInspection _inspection;
         private bool _bare = true;
+        // The capabilities of the ship as it arrived, if it is here for a refit.
+        private ShipSpecs? _aboard;
+        private bool _changed;
         private string _notice;
         private string _tagged;
 
@@ -50,10 +53,10 @@ namespace SpaceJunkyard.Presentation
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
 
-        internal ShipyardHud(VisualElement root, ShipCatalog catalog, int funds)
+        internal ShipyardHud(VisualElement root, ShipCatalog catalog, in YardBudget budget)
         {
             _root = root;
-            _funds = funds;
+            _budget = budget;
             Space = root.Q("space");
             _tray = root.Q("tray");
             _name = root.Q<TextField>("ship-name");
@@ -82,6 +85,14 @@ namespace SpaceJunkyard.Presentation
             _left.Dispose();
             _cargo.Dispose();
             _flights.Dispose();
+        }
+
+        // The bench now holds a ship in service. Compare every change with it.
+        internal void ShowRefit(in ShipSpecs aboard)
+        {
+            _aboard = _specs = aboard;
+            _root.Q("yard").AddToClassList("refit");
+            Translate(_text);
         }
 
         internal void On(string button, Action pressed)
@@ -117,14 +128,20 @@ namespace SpaceJunkyard.Presentation
             var last = _specs;
             _specs = draft.Specs;
             _bare = draft.Blueprint.Parts.Count == 1;
-            _cost.Show(Dollars(_specs.Price), _specs.Price.CompareTo(last.Price));
-            _left.Show(Dollars(_funds - _specs.Price), last.Price.CompareTo(_specs.Price));
+            _changed = _aboard != null && draft.Changed;
+            _cost.Show(Dollars(_budget.Cost(_specs.Price)), _specs.Price.CompareTo(last.Price));
+            _left.Show(Dollars(_budget.Left(_specs.Price)), last.Price.CompareTo(_specs.Price));
             _cargo.Show($"{_specs.CargoCapacity}", _specs.CargoCapacity.CompareTo(last.CargoCapacity));
             _flights.Show($"{_specs.FlightsPerRefuel}", _specs.FlightsPerRefuel.CompareTo(last.FlightsPerRefuel));
-            _root.Q("left").EnableInClassList("over", _specs.Price > _funds);
+            if (_aboard is { } aboard)
+            {
+                Compare("cargo-was", aboard.CargoCapacity, _specs.CargoCapacity);
+                Compare("flights-was", aboard.FlightsPerRefuel, _specs.FlightsPerRefuel);
+            }
+            _root.Q("left").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
             foreach (var (module, card) in _cards)
             {
-                card.Q("price").EnableInClassList("over", module.Price > _funds - _specs.Price);
+                card.Q("price").EnableInClassList("over", _budget.Over(_specs.Price + module.Price) > 0);
             }
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             _root.Q("undo").SetEnabled(draft.CanUndo);
@@ -150,10 +167,10 @@ namespace SpaceJunkyard.Presentation
             ShowDetails();
         }
 
-        // The ship is paid for. Nothing may change while the next scene loads.
-        internal void Lock()
+        // Nothing may change once the ship is paid for, or while the habitat decides.
+        internal void Lock(bool locked)
         {
-            _root.SetEnabled(false);
+            _root.SetEnabled(!locked);
         }
 
         internal void Notify(string key, bool problem)
@@ -211,6 +228,11 @@ namespace SpaceJunkyard.Presentation
             _cards.Add((module, card));
         }
 
+        private void Compare(string label, int before, int after)
+        {
+            _root.Q<Label>(label).text = before == after ? "" : $"{before} >";
+        }
+
         private void ReadName(ChangeEvent<string> evt)
         {
             Renamed?.Invoke(evt.newValue);
@@ -226,7 +248,7 @@ namespace SpaceJunkyard.Presentation
             }
             _root.Q<Label>("parts-label").text = text.Get("yard.parts");
             _root.Q<Label>("included").text = text.Get("yard.included");
-            _root.Q<Label>("cost-label").text = text.Get("yard.cost");
+            _root.Q<Label>("cost-label").text = text.Get(_aboard == null ? "yard.cost" : "yard.refitCost");
             _root.Q<Label>("left-label").text = text.Get("yard.left");
             _root.Q<Label>("cargo-label").text = text.Get("hud.cargo");
             _root.Q<Label>("flights-label").text = text.Get("yard.flights");
@@ -279,6 +301,15 @@ namespace SpaceJunkyard.Presentation
             if (_inspection.Stranded)
             {
                 lines.Add(_text.Get("yard.stranded"));
+            }
+            if (_inspection.Dry)
+            {
+                lines.Add(_text.Get("yard.reserve"));
+            }
+            if (lines.Count == 0 && _aboard != null && !_changed)
+            {
+                ShowStatus(_text.Get("yard.refitHint"), "");
+                return;
             }
             if (lines.Count == 0 && _inspection.Checking)
             {
@@ -338,7 +369,7 @@ namespace SpaceJunkyard.Presentation
             return _text.Format("yard.seconds", "n", seconds);
         }
 
-        private static string Dollars(int amount)
+        private static string Dollars(long amount)
         {
             return amount < 0 ? $"-${-amount}" : $"${amount}";
         }

@@ -27,6 +27,16 @@ namespace SpaceJunkyard.World.Garbage
         public readonly bool Full => Count >= Capacity;
     }
 
+    // What a habitat last paid this ship.
+    internal struct CargoSale
+    {
+        // Counts this ship's sales. Zero until the first one.
+        public int Number;
+        public int Cells;
+        public long Paid;
+        public Entity Buyer;
+    }
+
     public struct Collector : IComponentData
     {
         public Entity Target;
@@ -37,6 +47,9 @@ namespace SpaceJunkyard.World.Garbage
         public CollectionPhase Phase;
         internal double PickupCutoff;
         internal double NextAction;
+        internal CargoSale LastSale;
+        // Whether the ship was waiting in a berth at the last collection tick. Payments check again.
+        internal bool Berthed;
 
         public readonly bool VisitingDepot =>
             Phase is CollectionPhase.FlyingToDepot or CollectionPhase.Refueling or CollectionPhase.PausedRefill;

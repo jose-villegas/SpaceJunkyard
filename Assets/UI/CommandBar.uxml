@@ -43,6 +43,11 @@
                 </ui:Button>
                 <ui:Button name="collect" />
                 <ui:Button name="sell" />
+                <ui:Button name="refit" />
+            </ui:VisualElement>
+            <ui:VisualElement name="tip" class="row" picking-mode="Ignore">
+                <ui:Label name="tip-message" picking-mode="Ignore" />
+                <ui:Label name="tip-amount" picking-mode="Ignore" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="orbit-panel" class="panel" picking-mode="Ignore">

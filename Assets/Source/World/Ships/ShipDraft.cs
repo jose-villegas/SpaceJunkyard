@@ -15,20 +15,45 @@ namespace SpaceJunkyard.World.Ships
 
         private readonly ShipCatalog _catalog;
         private readonly List<string> _history = new();
+        // Where Reset goes back to: a bare hull, or the ship as it arrived.
+        private readonly string _start;
+        // A new build was named on the bench, so Reset leaves that alone.
+        private readonly bool _named;
         private bool _editing;
         private bool _recorded;
+        private bool _changed;
+        // Revision that the last comparison with the start was about.
+        private int _compared;
 
         internal ShipBlueprint Blueprint { get; private set; }
         internal ShipSpecs Specs { get; private set; }
         // Goes up with every edit, so work done for an older design can be told apart.
         internal int Revision { get; private set; }
         internal bool CanUndo => _history.Count > 0;
+        internal bool Changed
+        {
+            get
+            {
+                if (_compared != Revision)
+                {
+                    _compared = Revision;
+                    _changed = JsonUtility.ToJson(Blueprint) != _start;
+                }
+                return _changed;
+            }
+        }
         internal bool Full => Blueprint.Parts.Count >= ShipBlueprint.MaxParts;
 
-        internal ShipDraft(ShipCatalog catalog, string name)
+        internal ShipDraft(ShipCatalog catalog, string name) : this(catalog, Bare(Fit(name)))
+        {
+            _named = true;
+        }
+
+        internal ShipDraft(ShipCatalog catalog, ShipBlueprint start)
         {
             _catalog = catalog;
-            Blueprint = Bare(Fit(name));
+            _start = JsonUtility.ToJson(start);
+            Blueprint = start;
             Derive();
         }
 
@@ -98,7 +123,12 @@ namespace SpaceJunkyard.World.Ships
 
         internal void Reset()
         {
-            Load(Bare(Blueprint.Name));
+            var start = JsonUtility.FromJson<ShipBlueprint>(_start);
+            if (_named)
+            {
+                start.Name = Blueprint.Name;
+            }
+            Load(start);
         }
 
         internal void Load(ShipBlueprint blueprint)

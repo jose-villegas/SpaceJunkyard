@@ -19,6 +19,10 @@ namespace SpaceJunkyard.World.Ships
         {
             using var waiting = manager.CreateEntityQuery(typeof(ShipLaunch));
             manager.DestroyEntity(waiting);
+            // A refit that was still open belongs to the game being left.
+            RefitBay.Close(manager);
+            using var refits = manager.CreateEntityQuery(typeof(ShipRefit));
+            manager.DestroyEntity(refits);
             var request = manager.CreateEntity();
             manager.AddComponentData(request, launch);
             return request;
@@ -56,6 +60,10 @@ namespace SpaceJunkyard.World.Ships
             {
                 SystemAPI.SetComponent(request, launch);
                 launch.Specs.Outfit(state.EntityManager, launch.Ship, launch.Name.Value.ToString());
+                if (SystemAPI.HasComponent<ShipDesign>(request))
+                {
+                    ShipDesign.Copy(state.EntityManager, request, launch.Ship);
+                }
             }
         }
     }

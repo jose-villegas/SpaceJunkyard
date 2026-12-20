@@ -30,6 +30,17 @@ The remaining $200 covers one $150 upgrade: a second tank for eight flights per 
 - the solar panels can unfold and turn without hitting anything
 - its fuel covers a first pickup and sale, with refills on the way
 
+## Refit at a habitat
+
+After a sale, tap **Refit** while the ship waits in the habitat's berth. The yard opens with the ship as it flies, and the simulation stops until you leave.
+
+- You pay only the difference. Parts you replace count towards the price, but removing them never returns cash. Moving parts is free.
+- **Cargo** and **Flights per refuel** show the old value beside the new one.
+- Each visit pays for one design. **Cancel** changes nothing. **Reset** goes back to the ship that arrived.
+- The tank keeps its fill level and the battery its charge. The ship needs enough fuel to reach a depot.
+
+A ship with eight parts has no room left, so take one off first. The Mochi in a directly opened SampleScene has no blueprint and cannot be refitted.
+
 ## One design for the yard and flight
 
 A ship blueprint stores a name, how softly the clay joins, and up to eight modules, each with an ID, position and rotation. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.

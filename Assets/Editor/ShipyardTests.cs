@@ -24,7 +24,7 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
-    public class ShipyardTests
+    public partial class ShipyardTests
     {
         private static readonly string[] Essentials =
         {
@@ -701,7 +701,8 @@ namespace SpaceJunkyard.Tests
             var screen = panel.panel.visualTree.worldBound;
             Assert.LessOrEqual(panel.worldBound.xMax, screen.xMax, language);
             Assert.LessOrEqual(panel.worldBound.yMax, screen.yMax, language);
-            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text)).ToList())
+            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) &&
+                item.resolvedStyle.display != DisplayStyle.None).ToList())
             {
                 var where = $"{language}: {label.name} '{label.text}'";
                 Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where);
@@ -817,7 +818,10 @@ namespace SpaceJunkyard.Tests
             var shell = shells.GetSingletonEntity();
             Assert.AreEqual(mesh, manager.GetComponentData<OwnedClay>(shell).Mesh.Value);
             AssertSame(frame, manager.GetComponentData<LocalToWorld>(shell).Value);
-            Assert.AreEqual(0, manager.GetBuffer<ReplacedClay>(ship).Length);
+            foreach (var part in manager.GetBuffer<ReplacedClay>(ship, true))
+            {
+                Assert.IsTrue(manager.Exists(part.Value), "Only parts of this design are left to replace");
+            }
 
             var boosters = design.Parts.FindAll(part => part.Id == "drive.booster");
             var plumes = manager.GetBuffer<ExhaustPlume>(ship).ToNativeArray(Allocator.Temp);

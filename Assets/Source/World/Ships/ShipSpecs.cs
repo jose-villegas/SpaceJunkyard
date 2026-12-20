@@ -47,7 +47,12 @@ namespace SpaceJunkyard.World.Ships
             (SecondsPerPiece > 0 ? 0 : ShipNeeds.Collector) |
             (CargoCapacity > 0 ? 0 : ShipNeeds.Hold);
         internal readonly bool Flightworthy => Missing == ShipNeeds.None;
-        internal readonly int FlightsPerRefuel => (int)(FuelCapacity / FirstFlightFuel);
+        internal readonly int FlightsPerRefuel => Flights(FuelCapacity);
+
+        internal static int Flights(double fuelCapacity)
+        {
+            return (int)(fuelCapacity / FirstFlightFuel);
+        }
 
         internal void Add(in ShipModule module)
         {
@@ -65,10 +70,7 @@ namespace SpaceJunkyard.World.Ships
         // Start a fresh flight with full tanks, an empty hold and no orders. Orbit and visuals stay with the caller.
         internal readonly void Outfit(EntityManager manager, Entity ship, string name)
         {
-            if (!Flightworthy)
-            {
-                throw new InvalidOperationException($"'{name}' is missing a module it needs to fly.");
-            }
+            CheckFlightworthy(name);
             manager.AddComponentData(ship, ShipName.From(name));
             manager.AddComponentData(ship, Cargo);
             manager.AddComponentData(ship, Fuel);
@@ -76,6 +78,29 @@ namespace SpaceJunkyard.World.Ships
             manager.AddComponentData(ship, Collector);
             manager.AddComponentData(ship, default(OrbitTransfer));
             manager.AddComponentData(ship, default(CollectRequest));
+        }
+
+        // Changes a ship in service. Cargo, orbit, charge and its place in the berth stay as they are.
+        internal readonly void Refit(EntityManager manager, Entity ship)
+        {
+            CheckFlightworthy(ship.ToString());
+            var cargo = Cargo;
+            cargo.Count = manager.GetComponentData<ShipCargo>(ship).Count;
+            manager.SetComponentData(ship, cargo);
+            manager.SetComponentData(ship, manager.GetComponentData<ShipFuel>(ship).Resize(FuelCapacity));
+            manager.SetComponentData(ship, manager.GetComponentData<ShipEnergy>(ship).Fit(Energy));
+            var collector = manager.GetComponentData<Collector>(ship);
+            collector.SecondsPerPiece = SecondsPerPiece;
+            collector.BurnSeconds = BurnSeconds;
+            manager.SetComponentData(ship, collector);
+        }
+
+        private readonly void CheckFlightworthy(string name)
+        {
+            if (!Flightworthy)
+            {
+                throw new InvalidOperationException($"'{name}' is missing a module it needs to fly.");
+            }
         }
 
         // Modules working side by side divide the time: two 16 s motors finish a burn in 8 s.

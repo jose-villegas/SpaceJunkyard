@@ -27,6 +27,17 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             OpenSeconds = _foldSeconds = math.max(0, foldSeconds);
         }
 
+        // Takes over new equipment without charging it or moving the panels.
+        internal readonly ShipEnergy Fit(ShipEnergy next)
+        {
+            next.Remaining = math.min(next.Capacity, Remaining);
+            next.OpenSeconds = math.min(next.OpenSeconds, OpenSeconds);
+            next.Sunlit = Sunlit;
+            next.Recovering = Recovering;
+            next.Interval = Interval;
+            return next;
+        }
+
         internal void Advance(double start, double end, double4 burns)
         {
             if (start < burns.w)

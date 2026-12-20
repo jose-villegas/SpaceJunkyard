@@ -3,10 +3,12 @@ using Shared.Odometer;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
 using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
@@ -16,6 +18,7 @@ namespace SpaceJunkyard.Presentation
     {
         private static readonly int[] Rates = { 1, 10, 30, 120 };
         [SerializeField] private UIDocument _resources;
+        [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         private readonly Button[] _speeds = new Button[Rates.Length];
         private readonly System.Action[] _requests = new System.Action[Rates.Length];
         private SalvageHudSystem _bridge;
@@ -28,6 +31,8 @@ namespace SpaceJunkyard.Presentation
         private bool _orbitVisible;
         private Button _collect;
         private Button _sell;
+        private Button _refit;
+        private SalvageGuide _guide;
         private VisualElement _cargoFill;
         private NumberDrum _cargo;
         private ShipCargo _shownCargo;
@@ -44,6 +49,7 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _energyFill;
         private NumberDrum _energyPercent;
         private int _charge;
+        private bool _powered;
         private OrbitMap _map;
         private System.IDisposable _language;
         private ILocalizer _text;
@@ -64,6 +70,7 @@ namespace SpaceJunkyard.Presentation
             SetOrbitVisible(false);
             _collect = _selection.Q<Button>("collect");
             _sell = _selection.Q<Button>("sell");
+            _refit = _selection.Q<Button>("refit");
             _cargoFill = _selection.Q("cargo-fill");
             _cargo = new NumberDrum(_selection.Q<Label>("cargo-count"));
             var simulation = commands.Q("simulation-panel");
@@ -85,9 +92,12 @@ namespace SpaceJunkyard.Presentation
             _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
             _message = null;
             _map = new OrbitMap(_orbitPanel);
+            _guide = new SalvageGuide(_selection.Q("tip"), _bridge);
             _language = GameLanguage.Watch(Translate);
             _collect.clicked += _bridge.RequestCollection;
             _sell.clicked += _bridge.RequestSale;
+            _refit.clicked += OpenYard;
+            _bridge.YardClosed += ReturnToFlight;
             _bridge.CashChanged += ShowCash;
             _bridge.SelectionChanged += ShowSelection;
             _bridge.FuelChanged += ShowFuel;
@@ -106,6 +116,9 @@ namespace SpaceJunkyard.Presentation
             _orbitToggle.clicked -= ToggleOrbit;
             _collect.clicked -= _bridge.RequestCollection;
             _sell.clicked -= _bridge.RequestSale;
+            _refit.clicked -= OpenYard;
+            _bridge.YardClosed -= ReturnToFlight;
+            _guide.Dispose();
             _bridge.CashChanged -= ShowCash;
             _bridge.SelectionChanged -= ShowSelection;
             _bridge.FuelChanged -= ShowFuel;
@@ -132,6 +145,8 @@ namespace SpaceJunkyard.Presentation
             GameLanguage.ApplyFont(_resources.rootVisualElement, text.Language);
             _collect.text = text.Get("hud.collect");
             _sell.text = text.Get("hud.sell");
+            _refit.text = text.Get("hud.refit");
+            _guide.Translate(text);
             _selection.Q<Label>("cargo-label").text = text.Get("hud.cargo");
             _fuel.Q<Label>("fuel-label").text = text.Get("hud.fuel");
             _energy.Q<Label>("energy-label").text = text.Get("hud.energy");
@@ -190,6 +205,52 @@ namespace SpaceJunkyard.Presentation
         {
             _collect.SetEnabled(_bridge.CanCollect);
             _sell.SetEnabled(_bridge.CanSell);
+            // An empty ship in a berth has nothing to sell, so a refit takes that place.
+            var refit = _bridge.AtYard && _bridge.Cargo.Count == 0;
+            _sell.style.display = refit ? DisplayStyle.None : DisplayStyle.Flex;
+            _refit.style.display = refit ? DisplayStyle.Flex : DisplayStyle.None;
+            _refit.SetEnabled(_bridge.CanRefit);
+            _guide.Refresh();
+        }
+
+        private void OpenYard()
+        {
+            if (_bridge.OpenYard())
+            {
+                SetFlightEnabled(false);
+                SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Additive).completed += CoverFlight;
+            }
+        }
+
+        private void CoverFlight(AsyncOperation loaded)
+        {
+            // The flight may have been left while the yard was loading.
+            if (this != null)
+            {
+                SetFlightVisible(false);
+            }
+        }
+
+        private void ReturnToFlight()
+        {
+            SetFlightVisible(true);
+            SetFlightEnabled(true);
+        }
+
+        private void SetFlightEnabled(bool enabled)
+        {
+            GetComponent<UIDocument>().rootVisualElement.SetEnabled(enabled);
+        }
+
+        private void SetFlightVisible(bool visible)
+        {
+            var display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            GetComponent<UIDocument>().rootVisualElement.style.display = display;
+            _resources.rootVisualElement.style.display = display;
+            foreach (var item in _view)
+            {
+                item.SetActive(visible);
+            }
         }
 
         private void ToggleOrbit()
@@ -227,8 +288,13 @@ namespace SpaceJunkyard.Presentation
             var charge = _bridge.EnergyPercent;
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
-            _energyFill.style.width = Length.Percent(_bridge.EnergyPercent);
-            ShowActions();
+            _energyFill.style.width = Length.Percent(charge);
+            // Orders and tips depend on having power, not on how much.
+            if (_powered != charge > 0)
+            {
+                _powered = charge > 0;
+                ShowActions();
+            }
         }
 
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
@@ -285,10 +351,15 @@ namespace SpaceJunkyard.Presentation
     {
         internal event System.Action<long> CashChanged;
         internal event System.Action SelectionChanged;
+        internal event System.Action YardClosed;
         internal event System.Action<int> FuelChanged;
         internal event System.Action EnergyChanged;
         internal event System.Action<int> SpeedChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
+        private ShipName _name;
+        private bool _designed;
+        private bool _yardOpen;
+
         internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = 1;
         internal long Cash { get; private set; }
@@ -299,6 +370,16 @@ namespace SpaceJunkyard.Presentation
         private bool Ready => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
         internal bool CanCollect => Ready && !Cargo.Full;
         internal bool CanSell => Ready && Cargo.Count > 0;
+        internal bool CanRefit => Ready && AtYard;
+        // Waiting in a habitat's berth with a design it can change.
+        internal bool AtYard => Berthed && _designed;
+        internal bool Berthed { get; private set; }
+        internal CargoSale Sale { get; private set; }
+        internal PreviousFit Before { get; private set; }
+        internal int FlightsPerRefuel { get; private set; }
+        // True from a refit that changed something until the sale that shows what it was worth.
+        internal bool Refitted => Before.CargoCapacity > 0 && Before.Sale == Sale.Number &&
+            (Before.CargoCapacity != Cargo.Capacity || Before.FlightsPerRefuel != FlightsPerRefuel);
         internal Orbiter Destination { get; private set; }
         internal CollectionPhase Phase { get; private set; }
         internal Entity Selected { get; private set; }
@@ -307,6 +388,11 @@ namespace SpaceJunkyard.Presentation
         protected override void OnUpdate()
         {
             UpdateGlobals();
+            if (_yardOpen)
+            {
+                // Nothing moves and the yard covers it all. The first frame after it closes catches up.
+                return;
+            }
             SystemAPI.TryGetSingleton<ShipSelection>(out var selection);
             var entity = selection.Resolve(EntityManager);
             if (entity == Entity.Null)
@@ -315,7 +401,9 @@ namespace SpaceJunkyard.Presentation
                 {
                     Selected = Entity.Null;
                     SelectedName = null;
+                    _name = default;
                     Cargo = default;
+                    ReadBusiness(entity, default);
                     Destination = default;
                     Phase = default;
                     SelectionChanged?.Invoke();
@@ -339,6 +427,11 @@ namespace SpaceJunkyard.Presentation
         internal void RequestSale()
         {
             Request(true);
+        }
+
+        internal bool OpenYard()
+        {
+            return CanRefit && RefitBay.TryOpen(EntityManager, Selected);
         }
 
         private void Request(bool sell)
@@ -369,6 +462,12 @@ namespace SpaceJunkyard.Presentation
                 Speed = speed;
                 SpeedChanged?.Invoke(speed);
             }
+            var open = SystemAPI.HasSingleton<RefitBay>();
+            if (_yardOpen && !open)
+            {
+                YardClosed?.Invoke();
+            }
+            _yardOpen = open;
         }
 
         private void UpdateSelection(Entity entity)
@@ -380,12 +479,13 @@ namespace SpaceJunkyard.Presentation
             UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
-            if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count || cargo.Capacity != Cargo.Capacity)
+            SystemAPI.TryGetComponent<ShipName>(entity, out var name);
+            if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
+                cargo.Capacity != Cargo.Capacity || ReadBusiness(entity, ship) || name.Value != _name.Value)
             {
-                if (entity != Selected)
-                {
-                    SelectedName = SystemAPI.TryGetComponent<ShipName>(entity, out var name) ? name.Value.ToString() : null;
-                }
+                _name = name;
+                SelectedName = name.Value.ToString();
+                ReadBusiness(entity, ship);
                 Selected = entity;
                 Cargo = cargo;
                 Phase = ship.Phase;
@@ -403,6 +503,24 @@ namespace SpaceJunkyard.Presentation
                 UpdateExposure(center, range);
                 OrbitChanged(center, orbit, flight);
             }
+        }
+
+        // Sales and refits. Returns true if either is news.
+        private bool ReadBusiness(Entity entity, in Collector ship)
+        {
+            SystemAPI.TryGetComponent<PreviousFit>(entity, out var before);
+            SystemAPI.TryGetComponent<ShipFuel>(entity, out var fuel);
+            var flights = ShipSpecs.Flights(fuel.Capacity);
+            var designed = SystemAPI.HasComponent<ShipDesign>(entity);
+            var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || designed != _designed ||
+                before.Sale != Before.Sale || before.CargoCapacity != Before.CargoCapacity ||
+                before.FlightsPerRefuel != Before.FlightsPerRefuel || flights != FlightsPerRefuel;
+            Sale = ship.LastSale;
+            Berthed = ship.Berthed;
+            Before = before;
+            FlightsPerRefuel = flights;
+            _designed = designed;
+            return changed;
         }
 
         private void UpdateExposure(Unity.Mathematics.float3 center, float range)

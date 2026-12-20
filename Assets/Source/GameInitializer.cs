@@ -1,4 +1,5 @@
-﻿using Unity.Burst;
+﻿using SpaceJunkyard.World.Ships;
+using Unity.Burst;
 using Unity.Entities;
 
 namespace SpaceJunkyard
@@ -20,7 +21,9 @@ namespace SpaceJunkyard
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Tick(SystemAPI.Time.DeltaTime);
+            // Nothing moves, ages or restocks while a ship is being refitted. The chosen speed stays.
+            var seconds = SystemAPI.HasSingleton<RefitBay>() ? 0 : SystemAPI.Time.DeltaTime;
+            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Tick(seconds);
         }
     }
 }

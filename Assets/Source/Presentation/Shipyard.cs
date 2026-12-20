@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
+using Unity.Entities;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -39,6 +40,7 @@ namespace SpaceJunkyard.Presentation
         private ShipCheck _check;
         // Revision of the draft that the inspection or the running check is about.
         private int _inspected = -1;
+        private YardBudget _budget;
         private float _size;
         private float _zoom = 1;
         private float _yaw;
@@ -47,7 +49,10 @@ namespace SpaceJunkyard.Presentation
         // Launch was pressed, but the design is still being checked.
         private bool _launching;
         private bool _launched;
+        private bool _leaving;
 
+        // Nothing can be bought any more, or not until the habitat answers.
+        private bool Closed => _launched || _leaving || _request != Entity.Null;
         internal ShipDraft Draft => _draft;
         internal bool Checking => _check.Running;
         internal string DraftPath { get; set; }
@@ -77,8 +82,14 @@ namespace SpaceJunkyard.Presentation
 
         private void Start()
         {
-            _hud = new ShipyardHud(GetComponent<UIDocument>().rootVisualElement, _catalog, _funds);
-            _draft = new ShipDraft(_catalog, _hud.DefaultName);
+            FindDock();
+            _budget = ReadBudget();
+            _hud = new ShipyardHud(GetComponent<UIDocument>().rootVisualElement, _catalog, _budget);
+            _draft = StartDraft();
+            if (Refitting)
+            {
+                _hud.ShowRefit(_draft.Specs);
+            }
             _hud.Tapped += AddAtFreeSpot;
             _hud.DraggedOut += TakeFromTray;
             _hud.Renamed += Rename;
@@ -90,6 +101,7 @@ namespace SpaceJunkyard.Presentation
             _hud.On("save", Save);
             _hud.On("open", Open);
             _hud.On("launch", Launch);
+            _hud.On("cancel", Leave);
             ListenForHands();
             Refresh();
         }
@@ -100,15 +112,16 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
             _dirty = _surface.Update(_mesh, _field, _dirty);
             ShowTag();
+            AwaitRefit();
         }
 
         private void OnDestroy()
         {
+            var sold = Undock();
             _check.Dispose();
             _hud?.Dispose();
             _surface?.Dispose();
-            // After a launch the ship in orbit owns the mesh.
-            if (!_launched)
+            if (!sold)
             {
                 Destroy(_mesh);
             }
@@ -140,7 +153,7 @@ namespace SpaceJunkyard.Presentation
             if (_draft.Revision != _inspected)
             {
                 _inspected = _draft.Revision;
-                _inspection = ShipInspection.Of(_draft.Specs, _funds);
+                _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null);
                 // Whatever the last check finds, it is about another design. The same goes for a launch that waits on it.
                 _check.Dispose();
                 _check = new ShipCheck(_draft.Blueprint);
@@ -191,6 +204,7 @@ namespace SpaceJunkyard.Presentation
                     var mount = new GameObject("Wing mount").transform;
                     mount.SetParent(_shell.transform.parent, false);
                     Instantiate(_wingsPrefab, mount).transform.localPosition = -ShipClay.WingRoot(_wingsPrefab);
+                    MoveToYard(mount.gameObject);
                     _wings.Add(mount);
                 }
                 _wings[count].gameObject.SetActive(true);
@@ -313,7 +327,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Launch()
         {
-            if (_launched)
+            if (Closed)
             {
                 return;
             }
@@ -331,21 +345,25 @@ namespace SpaceJunkyard.Presentation
         // The only place that spends money. A rejected design stays on the bench with the reasons next to it.
         private void TakeOff()
         {
-            if (!_inspection.Ready)
+            if (Closed || !_inspection.Ready)
             {
                 return;
             }
-            _launched = true;
-            _hud.Lock();
             _surface.Finish(_mesh, _field, _dirty);
             _dirty = false;
+            if (Refitting)
+            {
+                SendRefit();
+                return;
+            }
+            _launched = true;
+            _hud.Lock(true);
             var specs = _draft.Specs;
             var launch = new ShipLaunch
             {
-                Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Cash = _funds - specs.Price
+                Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Cash = _budget.Left(specs.Price)
             };
-            ClayShipSystem.Send(Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager, launch,
-                _draft.Blueprint, _mesh);
+            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh);
             SceneManager.LoadSceneAsync("SampleScene");
         }
 

@@ -191,6 +191,11 @@ Button.active {
     flex-shrink: 0;
     -unity-text-align: middle-right;
 }
+.was {
+    margin-right: 6px;
+    flex-shrink: 0;
+    color: rgb(179, 187, 216);
+}
 #cost, #left {
     color: rgb(255, 198, 93);
 }
@@ -213,7 +218,7 @@ Button.active {
 #status.warning {
     color: rgb(255, 193, 91);
 }
-#save, #open {
+#save, #open, #cancel {
     flex-grow: 1;
     flex-basis: 0;
     height: 52px;
@@ -223,6 +228,12 @@ Button.active {
 }
 #save {
     margin-left: 8px;
+}
+#cancel, .refit #open, .refit #save, .refit #example {
+    display: none;
+}
+.refit #cancel {
+    display: flex;
 }
 #launch {
     height: 56px;

@@ -134,7 +134,7 @@
     border-width: 0;
     border-bottom-width: 4px;
 }
-#selection-panel #collect, #selection-panel #sell {
+#selection-panel #collect, #selection-panel #sell, #selection-panel #refit {
     flex-grow: 1;
     background-color: rgb(255, 190, 84);
     color: rgb(36, 27, 55);
@@ -148,7 +148,13 @@
     background-color: rgb(137, 235, 222);
     border-bottom-color: rgb(51, 151, 151);
 }
-#selection-panel #collect:disabled, #selection-panel #sell:disabled {
+#selection-panel #refit {
+    display: none;
+    margin-left: 8px;
+    background-color: rgb(255, 148, 112);
+    border-bottom-color: rgb(176, 78, 66);
+}
+#selection-panel #collect:disabled, #selection-panel #sell:disabled, #selection-panel #refit:disabled {
     background-color: rgb(53, 62, 96);
     border-bottom-color: rgb(34, 41, 72);
     color: rgb(179, 187, 216);
@@ -180,6 +186,37 @@
 #orbit-active {
     background-color: rgb(137, 235, 222);
     -unity-background-image-tint-color: rgb(17, 22, 52);
+}
+#tip {
+    position: absolute;
+    display: none;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    margin-bottom: 8px;
+    padding: 8px 14px;
+    border-radius: 16px;
+    background-color: rgba(17, 22, 52, 0.94);
+    color: rgb(255, 242, 204);
+    font-size: 15px;
+}
+#tip.paid {
+    border-left-width: 4px;
+    border-left-color: rgb(255, 198, 93);
+}
+#tip-message {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+#tip-amount {
+    flex-shrink: 0;
+    margin: 0 0 0 10px;
+    padding: 0;
+    font-size: 22px;
+    color: rgb(255, 198, 93);
 }
 #orbit-panel {
     display: none;
