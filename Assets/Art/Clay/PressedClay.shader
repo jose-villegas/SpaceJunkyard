@@ -9,6 +9,7 @@ Shader "SpaceJunkyard/Pressed Clay"
         _Roughness ("Clay roughness", Range(0.35, 1)) = 0.57
         _Fill ("Sky fill", Color) = (0.53, 0.62, 0.79, 1)
         _Rim ("Backlight", Color) = (1, 0.65, 0.39, 1)
+        [HideInInspector] _SolarLight ("Solar light", Vector) = (0, 0, 0, 0)
         [Toggle(_CLAY_FIELD)] _FieldPaint ("Workshop brush coordinates", Float) = 0
     }
 
@@ -20,6 +21,7 @@ Shader "SpaceJunkyard/Pressed Clay"
         CBUFFER_START(UnityPerMaterial)
             float4 _Fill;
             float4 _Rim;
+            float4 _SolarLight;
             float _Grain;
             float _Scale;
             float _Wrap;
@@ -41,6 +43,12 @@ Shader "SpaceJunkyard/Pressed Clay"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #ifdef UNITY_DOTS_INSTANCING_ENABLED
+                UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
+                    UNITY_DOTS_INSTANCED_PROP(float4, _SolarLight)
+                UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
+                #define _SolarLight UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SolarLight)
+            #endif
             #include "ClayLighting.hlsl"
             #if defined(_CLAY_FIELD)
                 #include "WorkshopPaint.hlsl"
@@ -96,7 +104,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                     half4 pigment = input.pigment;
                     half2 finish = input.data.xy;
                 #endif
-                return ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish);
+                return ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish, _SolarLight);
             }
             ENDHLSL
         }

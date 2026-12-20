@@ -3,7 +3,7 @@
 ![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
 
 - **Resources** (top left) shows the cash all ships earn together during this session.
-- **Selection** (bottom left) shows the ship’s name, activity, fuel and **Collect** action. Ships keep working and earning cash when deselected.
+- **Selection** (bottom left) shows the ship’s name, activity, fuel, energy and **Collect** action. Ships keep working and earning cash when deselected.
 - **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
 - **Simulation** (bottom right) controls time for every ship and station, even with no selection.
 
@@ -26,6 +26,15 @@ The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous
 One order covers the cells that have reached the pocket when collection starts. Later arrivals wait for another order, even when two ships share a pocket. Each cell adds **$10** to the shared balance.
 
 Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
+
+## Solar energy
+
+<img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
+<img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">
+
+Leave Mochi in its starting orbit at **120×** to watch an eclipse. The gold sun means the battery is charging. The blue eclipse means the ship is behind a planet or moon, or outside the Sun’s range. A full battery lasts **180 simulation seconds** in darkness and recharges in **90 seconds** of sunlight.
+
+At **0%**, new commands are rejected. A ship that has ignited its engines finishes the transfer, including braking. Pickup, refueling and new departures wait for power. Accepted orders resume automatically, with a new route if the ship missed its launch window.
 
 ## Fuel
 
@@ -63,7 +72,8 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 ## Tune [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity)
 
 - **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
-- **Player → Collector** sets the ship name, price, pickup interval, burn duration and tank capacity in units of velocity change.
+- **Player → Collector** sets the ship name, price, pickup interval, burn duration, fuel capacity in units of velocity change and battery settings. Mochi stores 180 energy units, gains two per second in sunlight and loses one per second in darkness.
+- [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
 - [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
 - **GameAssets** supplies the solar relay, fuel depot, habitat and spent cell prefabs.

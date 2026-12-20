@@ -4,7 +4,7 @@
 flowchart LR
     Scenes["Five Unity scenes"] --> Player["Isolated Windows player"]
     Player --> Frames["Capture at 1600 × 900"]
-    Frames --> WebP["17 WebP images"]
+    Frames --> WebP["19 WebP images"]
     WebP --> Pages["Showcase and guides"]
 ```
 
@@ -33,5 +33,6 @@ Use the **PC** profile at **30 simulated frames/s**. Each filename below is rela
 - [SampleScene](../Salvage/) · At **1×**, capture `orbit` 1.4 seconds after the ship appears. Capture the habitat again 2 and 8.5 seconds later. For `release`, crop each frame at (1110, 362) to 460 × 395 and place the crops side by side.
 - Open **Orbit** beside **Collect**, then tap **Collect**. Use **1×** for both burns: capture `departure` at apogee 36 and `circularization` at perigee 35. During the coast, use **120×** for `transfer` at 45% of the radial climb and `approach` with 140 simulation seconds remaining. Capture `pickup` at the first payment. Resize full views to 1440 × 810.
 - For `refueling`, reload SampleScene with 0.038 fuel remaining. Tap **Collect**, fast-forward to the depot and capture the gauge halfway through the refill.
+- Reload SampleScene and coast at **120×**. Capture `eclipse` when the battery empties and `sunrise` once it passes one-third charge. Return to **1×** just before each shot.
 
 [Setup](README.md) · [Showcase](../../README.md)

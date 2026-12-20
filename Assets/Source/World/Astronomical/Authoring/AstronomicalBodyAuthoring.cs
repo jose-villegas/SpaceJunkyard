@@ -8,6 +8,7 @@ namespace SpaceJunkyard.World.Astronomical
     {
         [SerializeField] private string _name = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
         [SerializeField] private float _mass = 0;
+        [SerializeField, Min(0)] private float _lightRange;
 
         public string Name => _name;
         public float Mass => _mass;
@@ -18,6 +19,16 @@ namespace SpaceJunkyard.World.Astronomical
             {
                 var entity = GetEntity(TransformUsageFlags.Dynamic);
                 AddComponent(entity, new AstronomicalBody(authoring.Name, authoring.Mass));
+                if (authoring._lightRange > 0)
+                {
+                    AddComponent(entity, new Sunlight { Range = authoring._lightRange });
+                }
+                else
+                {
+                    // The unit sphere and clay replacements share a diameter of one.
+                    var diameter = GetComponent<Transform>().lossyScale.x;
+                    AddComponent(entity, new ShadowCaster { Radius = Mathf.Abs(diameter) * 0.5f });
+                }
             }
         }
     }

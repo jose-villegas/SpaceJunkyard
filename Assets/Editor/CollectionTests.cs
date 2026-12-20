@@ -15,6 +15,70 @@ namespace SpaceJunkyard.Tests
 {
     public class CollectionTests
     {
+        [Test]
+        public void Energy_RejectsEmptyRequestsAndResumesOnlyAnAcceptedOrder()
+        {
+            using var world = new Unity.Entities.World("Battery and depot");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var anchor = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[8].Entity;
+            var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
+            var dock = manager.GetComponentData<FuelDepot>(station).Berth(manager.GetComponentData<Orbiter>(anchor));
+            var ship = RequestShip(manager, body, dock);
+            var empty = new ShipEnergy(10, 2, 1) { Remaining = 0 };
+            manager.SetComponentData(ship, empty);
+            manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0 });
+            TickOrder(world, 10);
+            Assert.IsFalse(manager.GetComponentData<CollectRequest>(ship).Pending);
+            manager.SetComponentData(ship, new ShipEnergy(10, 2, 1));
+            TickOrder(world, 1);
+            Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
+            manager.SetComponentData(ship, new CollectRequest { Pending = true });
+            TickOrder(world, 2);
+            Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
+            var before = manager.GetComponentData<ShipFuel>(ship).Remaining;
+            manager.SetComponentData(ship, empty);
+            TickOrder(world, 120);
+            Assert.AreEqual(before, manager.GetComponentData<ShipFuel>(ship).Remaining);
+            manager.SetComponentData(ship, new ShipEnergy(10, 2, 1) { Sunlit = true });
+            TickOrder(world, 1);
+            Assert.AreEqual(before + 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
+        }
+
+        [Test]
+        public void Energy_PickupDoesNotBankTimeWhenDepleted()
+        {
+            using var world = new Unity.Entities.World("Paused pickup");
+            var manager = world.EntityManager;
+            var clock = world.CreateSystem<GameInitializer>();
+            var playback = world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
+            var body = manager.CreateEntity();
+            var config = new GarbagePatchesSpawnerConfiguration(3, Vector2.one * 20, Vector2Int.one, 3);
+            var patch = SetUpStation(manager, body, config);
+            var ship = SetUpShip(manager, body, patch);
+            world.CreateSystem<GarbageSpawnSystem>().Update(world.Unmanaged);
+            var collect = world.CreateSystem<CollectionSystem>();
+            void Pickup(float seconds)
+            {
+                world.SetTime(new TimeData(world.Time.ElapsedTime + seconds, seconds));
+                clock.Update(world.Unmanaged);
+                collect.Update(world.Unmanaged);
+                playback.Update();
+            }
+            Pickup(10);
+            Assert.AreEqual(10, Cash(manager));
+            manager.SetComponentData(ship, new ShipEnergy(10, 2, 1) { Remaining = 0 });
+            Pickup(60);
+            Assert.AreEqual(10, Cash(manager));
+            manager.SetComponentData(ship, new ShipEnergy(10, 2, 1));
+            Pickup(0.5f);
+            Assert.AreEqual(10, Cash(manager));
+            Pickup(0.5f);
+            Assert.AreEqual(20, Cash(manager));
+            Pickup(1);
+            Assert.AreEqual(30, Cash(manager));
+        }
+
         [TestCase(26, 44, 8)]
         [TestCase(44, 26, 8)]
         [TestCase(44, 44, 8)]
@@ -825,6 +889,7 @@ namespace SpaceJunkyard.Tests
             var ship = CreateOrbiter(manager, body, orbit);
             manager.AddComponent<OrbitTransfer>(ship);
             manager.AddComponentData(ship, new ShipFuel(0.15));
+            manager.AddComponentData(ship, new ShipEnergy(180, 2, 1));
             manager.AddComponentData(ship, new Collector { Price = 10, SecondsPerPiece = 1, BurnSeconds = 8 });
             manager.AddComponentData(ship, new CollectRequest { Pending = true });
             return ship;

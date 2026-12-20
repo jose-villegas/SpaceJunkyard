@@ -24,34 +24,61 @@ namespace SpaceJunkyard.World.Garbage
         public void OnUpdate(ref SystemState state)
         {
             var clock = SystemAPI.GetSingleton<GameDynamics>();
-            foreach (var (collector, request, flight, orbit, point, fuel) in SystemAPI.Query<RefRW<Collector>,
-                         RefRW<CollectRequest>, RefRW<OrbitTransfer>, RefRO<Orbiter>, RefRO<OrbiterPoint>, RefRW<ShipFuel>>())
+            foreach (var (collector, request, flight, orbit, point, fuel, energy) in SystemAPI.Query<RefRW<Collector>,
+                         RefRW<CollectRequest>, RefRW<OrbitTransfer>, RefRO<Orbiter>, RefRO<OrbiterPoint>,
+                         RefRW<ShipFuel>, RefRO<ShipEnergy>>())
             {
+                ref var order = ref collector.ValueRW;
+                var work = WorkInterval(ref order, energy.ValueRO, clock.DeltaTime);
+                if (!energy.ValueRO.Powered)
+                {
+                    request.ValueRW.Pending = false;
+                    continue;
+                }
                 if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
                 {
                     continue;
                 }
-                ref var order = ref collector.ValueRW;
-                if (request.ValueRO.Pending && order.Phase == CollectionPhase.Idle)
-                {
-                    order.Phase = CollectionPhase.Searching;
-                }
-                request.ValueRW.Pending = false;
-                if (order.Phase == CollectionPhase.Searching ||
-                    (order.Phase == CollectionPhase.NoFuelRoute && clock.ElapsedTime >= order.NextAction))
+                if (ShouldPlan(ref order, ref request.ValueRW, clock.ElapsedTime))
                 {
                     FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body,
                         body.Mass, fuel.ValueRO, clock.ElapsedTime);
                 }
                 if (order.VisitingDepot)
                 {
-                    VisitDepot(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, clock.DeltaTime);
+                    VisitDepot(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, work);
                 }
                 else if (order.Target != Entity.Null)
                 {
                     FollowOrder(ref state, ref order, flight.ValueRO, orbit.ValueRO);
                 }
             }
+        }
+
+        private static bool ShouldPlan(ref Collector order, ref CollectRequest request, double now)
+        {
+            if (request.Pending && order.Phase == CollectionPhase.Idle)
+            {
+                order.Phase = CollectionPhase.Searching;
+            }
+            request.Pending = false;
+            return order.Phase == CollectionPhase.Searching ||
+                (order.Phase == CollectionPhase.NoFuelRoute && now >= order.NextAction);
+        }
+
+        private static double WorkInterval(ref Collector order, in ShipEnergy energy, double delta)
+        {
+            var work = energy.Powered ? delta : 0;
+            if (!energy.Sunlit && energy.DrainRate > 0)
+            {
+                work = math.min(work, energy.Remaining / energy.DrainRate);
+            }
+            if (order.Phase == CollectionPhase.Collecting)
+            {
+                // Freeze the pickup cadence without moving the cutoff for newly released cells.
+                order.NextAction += delta - work;
+            }
+            return work;
         }
 
         private void FindIntercept(ref SystemState state, ref Collector order, ref OrbitTransfer flight,

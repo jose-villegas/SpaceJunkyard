@@ -18,6 +18,9 @@ namespace SpaceJunkyard.World.Garbage
         [SerializeField, Min(0.01f)] private float _secondsPerPiece = 0.3f;
         [SerializeField, Min(0.1f)] private float _burnSeconds = 8;
         [SerializeField, Min(0.001f)] private float _fuelCapacity = 0.15f;
+        [SerializeField, Min(1)] private float _energyCapacity = 180;
+        [SerializeField, Min(0.01f)] private float _solarChargePerSecond = 2;
+        [SerializeField, Min(0.01f)] private float _shadowDrainPerSecond = 1;
 
         private sealed class Baker : Baker<CollectorAuthoring>
         {
@@ -29,6 +32,8 @@ namespace SpaceJunkyard.World.Garbage
                 AddComponent(ship, name);
                 AddComponent<OrbitTransfer>(ship);
                 AddComponent(ship, new ShipFuel(authoring._fuelCapacity));
+                AddComponent(ship, new ShipEnergy(authoring._energyCapacity, authoring._solarChargePerSecond,
+                    authoring._shadowDrainPerSecond));
                 AddComponent<CollectRequest>(ship);
                 AddComponent(ship, new Collector
                 {

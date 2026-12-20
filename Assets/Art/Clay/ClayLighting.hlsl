@@ -34,13 +34,19 @@ float Glint(float3 n, float3 v, float3 l, float roughness)
 }
 
 half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pixel,
-    half4 pigment, half2 finish)
+    half4 pigment, half2 finish, half4 solar)
 {
     half clay = smoothstep(0.25h, 0.54h, finish.x);
     half height;
     half3 n = PressedNormal(positionOS * _Scale, normalize(normalOS), _Grain * clay, height);
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
     Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS));
+    // Zero retains the studio rig. In eclipse, keep cool ambient light and the ship's own emission.
+    if (solar.w != 0)
+    {
+        sun.direction = solar.xyz;
+        sun.color *= saturate(solar.w);
+    }
     half nl = dot(n, sun.direction);
     half nv = saturate(dot(n, v));
     half roughness = lerp(0.32h, _Roughness, clay);
@@ -59,6 +65,8 @@ half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pix
     color += _Rim.rgb * (albedo + .38h) * edge * edge * 4.5h;
     color += _Fill.rgb * (1 - clay) * (pow(1 - nv, 3) + .36h * pow(saturate(-n.z), 26));
     color *= ao;
+    if (solar.w < 0)
+        color *= half3(.44h, .57h, .85h);
     color += finish.y * albedo;
     return half4(color, 1);
 }
