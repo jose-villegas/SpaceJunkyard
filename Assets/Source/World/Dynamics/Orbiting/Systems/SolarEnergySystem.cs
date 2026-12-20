@@ -60,13 +60,16 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                     return;
                 }
 
+                energy.Interval = new PowerInterval(energy.Powered);
                 var path = new Path { Parent = point.Body, Mass = body.Mass, Orbit = ship, Flight = flight };
-                energy.Sunlit = Illuminated(path, 0);
+                path.MaxSpeed = RelativeSpeedBound(path);
+                var clearance = Clearance(path, 0);
+                energy.Sunlit = clearance >= 0;
                 var start = 0.0;
                 if (flight.Coasting && flight.UntilBurn <= Seconds)
                 {
                     start = flight.UntilBurn;
-                    Integrate(ref energy, path, 0, start);
+                    clearance = Integrate(ref energy, path, 0, start, clearance);
                     // A missed launch window must be replanned. Once ignited, both burns are committed.
                     if (!energy.Powered)
                     {
@@ -74,26 +77,62 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                         path.Flight = default;
                     }
                 }
-                Integrate(ref energy, path, start, Seconds);
+                Integrate(ref energy, path, start, Seconds, clearance);
             }
 
-            private void Integrate(ref ShipEnergy energy, in Path path, double start, double end)
+            private double RelativeSpeedBound(in Path path)
             {
-                // Bound the sampling interval in simulation time, then refine eclipse boundaries.
+                var fastest = 0.0;
+                foreach (var caster in Casters)
+                {
+                    if (Bodies[caster].Available)
+                    {
+                        fastest = math.max(fastest, CenterSpeed(caster));
+                    }
+                }
+                var sun = Bodies.TryGetComponent(Sun, out var source) && source.Available ? CenterSpeed(Sun) : 0;
+                // Allow for periapsis and the powered arcs during a transfer.
+                var speed = path.Orbit.CircularSpeed(path.Mass);
+                if (path.Flight.Remaining > 0)
+                {
+                    speed = 2 * math.max(speed, path.Flight.Arrival.CircularSpeed(path.Mass));
+                }
+                return speed + CenterSpeed(path.Parent) + sun + fastest;
+            }
+
+            private double CenterSpeed(Entity entity)
+            {
+                var speed = 0.0;
+                for (var depth = Bodies[entity].Depth; depth > 0; depth--)
+                {
+                    var orbit = Orbits[entity];
+                    entity = Points[entity].Body;
+                    speed += orbit.CircularSpeed(Bodies[entity].Mass);
+                }
+                return speed;
+            }
+
+            private double Integrate(ref ShipEnergy energy, in Path path, double start, double end, double clearance)
+            {
                 while (start < end)
                 {
-                    var next = math.min(start + 1, end);
-                    var light = Illuminated(path, next);
+                    // A small moon can cross the entire ray between two sunlit samples.
+                    // Shorten the step near any boundary, down to 1/128 simulation second.
+                    var step = math.clamp(math.abs(clearance) / path.MaxSpeed, 1.0 / 128, 1);
+                    var next = math.min(start + step, end);
+                    clearance = Clearance(path, next);
+                    var light = clearance >= 0;
                     if (light != energy.Sunlit)
                     {
                         var crossing = Boundary(path, start, next, light);
-                        energy.Advance(crossing - start);
+                        energy.Advance(start, crossing - start, path.Flight.Remaining);
                         energy.Sunlit = light;
                         start = crossing;
                     }
-                    energy.Advance(next - start);
+                    energy.Advance(start, next - start, path.Flight.Remaining);
                     start = next;
                 }
+                return clearance;
             }
 
             private double Boundary(in Path path, double low, double high, bool finalLight)
@@ -101,7 +140,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 for (var i = 0; i < 12; i++)
                 {
                     var mid = (low + high) * 0.5;
-                    if (Illuminated(path, mid) == finalLight)
+                    if ((Clearance(path, mid) >= 0) == finalLight)
                     {
                         high = mid;
                     }
@@ -113,28 +152,30 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 return (low + high) * 0.5;
             }
 
-            private bool Illuminated(in Path path, double seconds)
+            private double Clearance(in Path path, double seconds)
             {
                 if (Range <= 0 || !Bodies.TryGetComponent(Sun, out var source) || !source.Available)
                 {
-                    return false;
+                    return double.NegativeInfinity;
                 }
                 var position = path.Position(Center(path.Parent, seconds), seconds);
                 var ray = Center(Sun, seconds) - position;
                 var distance = math.lengthsq(ray);
-                if (distance <= 0 || distance > Range * Range)
+                if (distance <= 0)
                 {
-                    return distance == 0;
+                    return Range;
                 }
+                var clearance = Range - math.sqrt(distance);
                 foreach (var caster in Casters)
                 {
-                    if (Bodies[caster].Available &&
-                        Shadows[caster].Blocks(Center(caster, seconds) - position, ray, distance))
+                    if (Bodies[caster].Available)
                     {
-                        return false;
+                        var offset = Center(caster, seconds) - position;
+                        var separation = ShadowCaster.SeparationSquared(offset, ray, distance);
+                        clearance = math.min(clearance, math.sqrt(separation) - Shadows[caster].Radius);
                     }
                 }
-                return true;
+                return clearance;
             }
 
             private float3 Center(Entity entity, double seconds)
@@ -155,6 +196,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             public Entity Parent;
             public double Mass;
+            public double MaxSpeed;
             public Orbiter Orbit;
             public OrbitTransfer Flight;
 

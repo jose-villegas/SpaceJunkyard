@@ -74,7 +74,7 @@ Shader "SpaceJunkyard/Clay Projection"
                 #if !UNITY_REVERSED_Z
                     depth = (depth - UNITY_NEAR_CLIP_VALUE) / (1 - UNITY_NEAR_CLIP_VALUE);
                 #endif
-                return ShadeClay(p, n, world, input.positionCS.xy, half4(paint.rgb, 1), half2(paint.a, 0), 0);
+                return ShadeClay(p, n, world, input.positionCS.xy, half4(paint.rgb, 1), half2(paint.a, 0), half4(0, 0, 0, -1));
             }
             ENDHLSL
         }

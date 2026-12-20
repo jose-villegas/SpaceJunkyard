@@ -9,9 +9,9 @@ using Unity.Transforms;
 
 namespace SpaceJunkyard.World.Garbage
 {
-    [UpdateAfter(typeof(GarbageSpawnSystem))]
-    [UpdateAfter(typeof(OrbiterPointUpdateSystem))]
-    [UpdateBefore(typeof(TransformSystemGroup))]
+    [UpdateInGroup(typeof(TransformSystemGroup))]
+    [UpdateAfter(typeof(OrbitingSystem))]
+    [UpdateBefore(typeof(LocalToWorldSystem))]
     public partial struct CollectionSystem : ISystem
     {
         public void OnCreate(ref SystemState state)
@@ -29,28 +29,27 @@ namespace SpaceJunkyard.World.Garbage
                          RefRW<ShipFuel>, RefRO<ShipEnergy>>())
             {
                 ref var order = ref collector.ValueRW;
-                var work = WorkInterval(ref order, energy.ValueRO, clock.DeltaTime);
-                if (!energy.ValueRO.Powered)
-                {
-                    request.ValueRW.Pending = false;
-                    continue;
-                }
+                var power = WorkInterval(ref order, ref request.ValueRW, energy.ValueRO, clock.DeltaTime);
                 if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
                 {
                     continue;
                 }
-                if (ShouldPlan(ref order, ref request.ValueRW, clock.ElapsedTime))
+                if (ShouldPlan(ref order, ref request.ValueRW, clock.ElapsedTime) && energy.ValueRO.Powered)
                 {
                     FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body,
                         body.Mass, fuel.ValueRO, clock.ElapsedTime);
                 }
+                if (power.WorkSeconds <= 0 && !energy.ValueRO.Powered)
+                {
+                    continue;
+                }
                 if (order.VisitingDepot)
                 {
-                    VisitDepot(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, work);
+                    VisitDepot(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, power.WorkSeconds);
                 }
                 else if (order.Target != Entity.Null)
                 {
-                    FollowOrder(ref state, ref order, flight.ValueRO, orbit.ValueRO);
+                    FollowOrder(ref state, ref order, flight.ValueRO, orbit.ValueRO, power.Blackout);
                 }
             }
         }
@@ -66,19 +65,20 @@ namespace SpaceJunkyard.World.Garbage
                 (order.Phase == CollectionPhase.NoFuelRoute && now >= order.NextAction);
         }
 
-        private static double WorkInterval(ref Collector order, in ShipEnergy energy, double delta)
+        private static PowerInterval WorkInterval(ref Collector order, ref CollectRequest request,
+            in ShipEnergy energy, double delta)
         {
-            var work = energy.Powered ? delta : 0;
-            if (!energy.Sunlit && energy.DrainRate > 0)
+            var interval = energy.Interval.Sampled ? energy.Interval : new PowerInterval(energy.Powered, delta);
+            if (!interval.StartedPowered)
             {
-                work = math.min(work, energy.Remaining / energy.DrainRate);
+                request.Pending = false;
             }
             if (order.Phase == CollectionPhase.Collecting)
             {
                 // Freeze the pickup cadence without moving the cutoff for newly released cells.
-                order.NextAction += delta - work;
+                order.NextAction += delta - interval.WorkSeconds;
             }
-            return work;
+            return interval;
         }
 
         private void FindIntercept(ref SystemState state, ref Collector order, ref OrbitTransfer flight,
@@ -172,7 +172,8 @@ namespace SpaceJunkyard.World.Garbage
             return patch.PocketOrbit(orbit);
         }
 
-        private void FollowOrder(ref SystemState state, ref Collector order, OrbitTransfer flight, Orbiter ship)
+        private void FollowOrder(ref SystemState state, ref Collector order, OrbitTransfer flight, Orbiter ship,
+            double blackout)
         {
             if (flight.Remaining > 0)
             {
@@ -190,13 +191,14 @@ namespace SpaceJunkyard.World.Garbage
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             if (order.Phase != CollectionPhase.Collecting)
             {
-                if (pieces[0].ReadyAt > now)
+                // A late release cannot be picked up during a blackout at the end of the tick.
+                if (pieces[0].ReadyAt > now - blackout)
                 {
                     order.Phase = CollectionPhase.WaitingForDebris;
                     return;
                 }
                 order.Phase = CollectionPhase.Collecting;
-                order.PickupCutoff = now;
+                order.PickupCutoff = now - blackout;
                 order.NextAction = now;
             }
             CollectSettled(ref state, ref order, pieces, now);

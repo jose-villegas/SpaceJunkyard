@@ -12,11 +12,11 @@ namespace SpaceJunkyard.World.Astronomical
     {
         public float Radius;
 
-        internal readonly bool Blocks(float3 offset, float3 toSun, float distanceSquared)
+        internal static float SeparationSquared(float3 offset, float3 toSun, float distanceSquared)
         {
             // Clamp to the segment: bodies beyond either endpoint cannot cast back along the ray.
             var nearest = math.saturate(math.dot(offset, toSun) / distanceSquared);
-            return math.lengthsq(offset - nearest * toSun) < Radius * Radius;
+            return math.lengthsq(offset - nearest * toSun);
         }
     }
 }

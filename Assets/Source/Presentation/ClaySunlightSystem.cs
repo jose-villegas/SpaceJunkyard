@@ -11,7 +11,13 @@ using UnityEngine;
 namespace SpaceJunkyard.Presentation
 {
     [MaterialProperty("_SolarLight")]
-    internal struct ClaySunlight : IComponentData
+    public struct ClaySunlight : IComponentData
+    {
+        public float4 Value;
+    }
+
+    [MaterialProperty("_SolarOccluder")]
+    public struct ClayOccluder : IComponentData
     {
         public float4 Value;
     }
@@ -24,7 +30,9 @@ namespace SpaceJunkyard.Presentation
             DependsOn(material);
             if (material != null && material.HasProperty("_SolarLight"))
             {
-                AddComponent<ClaySunlight>(GetEntity(TransformUsageFlags.Renderable));
+                var entity = GetEntity(TransformUsageFlags.Renderable);
+                AddComponent<ClaySunlight>(entity);
+                AddComponent<ClayOccluder>(entity);
             }
         }
     }
@@ -43,7 +51,7 @@ namespace SpaceJunkyard.Presentation
         {
             SystemAPI.TryGetSingletonEntity<Sunlight>(out var sun);
             // Share the final world centers across the clay parts, stations and debris.
-            var casters = new NativeList<Sphere>(state.WorldUpdateAllocator);
+            var casters = new NativeList<Sphere>(16, state.WorldUpdateAllocator);
             new GatherJob { Casters = casters }.Schedule();
             new LightJob
             {
@@ -82,29 +90,49 @@ namespace SpaceJunkyard.Presentation
             [ReadOnly] public ComponentLookup<Orbitable> Bodies;
             [ReadOnly] public NativeList<Sphere> Casters;
 
-            public void Execute(ref ClaySunlight light, in LocalToWorld transform)
+            public void Execute(ref ClaySunlight light, ref ClayOccluder occluder, in LocalToWorld transform,
+                in RenderBounds bounds)
             {
-                light.Value = new float4(0, 0, 1, -1);
+                light = default;
+                occluder = default;
                 if (Range <= 0 || !Bodies.TryGetComponent(Sun, out var source) || !source.Available)
                 {
                     return;
                 }
                 var ray = source.Center - transform.Position;
                 var distance = math.lengthsq(ray);
-                if (distance > Range * Range)
+                if (distance <= 0 || distance > Range * Range)
                 {
                     return;
                 }
+                light.Value = new float4(source.Center, 1);
+                var box = AABB.Transform(transform.Value, bounds.Value);
+                var extent = math.length(box.Extents + math.abs(box.Center - transform.Position));
+                // Send only the deepest intersecting shadow to the vertex shader. This keeps
+                // a moon's shadow local on Earth without a per-vertex loop over every body.
+                var closest = float.MaxValue;
                 foreach (var caster in Casters)
                 {
                     var offset = caster.Center - transform.Position;
-                    // A planet's own mesh is lit by its surface normals.
-                    if (math.lengthsq(offset) > 1e-8f && caster.Shadow.Blocks(offset, ray, distance))
+                    if (math.lengthsq(offset) < 1e-8f)
                     {
-                        return;
+                        light.Value.w = 2;
+                        continue;
+                    }
+                    var radius = caster.Shadow.Radius;
+                    var reach = radius * 1.03f + extent;
+                    var separation = ShadowCaster.SeparationSquared(offset, ray, distance);
+                    if (separation >= reach * reach)
+                    {
+                        continue;
+                    }
+                    var clearance = math.sqrt(separation) - radius;
+                    if (clearance < closest)
+                    {
+                        closest = clearance;
+                        occluder.Value = new float4(caster.Center, radius);
                     }
                 }
-                light.Value = new float4(math.normalizesafe(ray), 1);
             }
         }
     }

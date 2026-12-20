@@ -34,6 +34,8 @@ Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the who
 
 Leave Mochi in its starting orbit at **120×** to watch an eclipse. The gold sun means the battery is charging. The blue eclipse means the ship is behind a planet or moon, or outside the Sun’s range. A full battery lasts **180 simulation seconds** in darkness and recharges in **90 seconds** of sunlight.
 
+Watch the shadow move across the station ring. Ships, stations and drifting cells darken as they cross it. Station windows and engine plumes stay visible on the night side.
+
 At **0%**, new commands are rejected. A ship that has ignited its engines finishes the transfer, including braking. Pickup, refueling and new departures wait for power. Accepted orders resume automatically, with a new route if the ship missed its launch window.
 
 ## Fuel

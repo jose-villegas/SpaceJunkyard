@@ -74,6 +74,29 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ABriefEclipseInsideOneSecondMatchesFineSteps()
+        {
+            var ship = Ship(0, 100, 50);
+            var moon = Body(0);
+            var orbit = new Orbiter(96, 0.00035);
+            _manager.AddComponentData(moon, orbit);
+            _manager.AddComponentData(moon, new OrbiterPoint(_planet));
+            _manager.AddComponentData(moon, new ShadowCaster { Radius = 0.030905f });
+            Step(1);
+            var coarse = Energy(ship);
+            _manager.SetComponentData(moon, orbit);
+            _manager.SetComponentData(ship, new Orbiter(26));
+            _manager.SetComponentData(ship, new ShipEnergy(100, 2, 1) { Remaining = 50 });
+            for (var i = 0; i < 32; i++)
+            {
+                Step(1f / 32);
+            }
+            Assert.IsTrue(coarse.Sunlit);
+            Assert.Less(Energy(ship).Remaining, 50);
+            Assert.AreEqual(Energy(ship).Remaining, coarse.Remaining, 0.002);
+        }
+
+        [Test]
         public void RangeAndMissingLightDrainTheBatteryAndDisabledParentSuspendsTime()
         {
             var ship = Ship(0, 100, 50);
