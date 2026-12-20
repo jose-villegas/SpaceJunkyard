@@ -7,4 +7,4 @@ Command **Mochi** in low Earth orbit. Match a debris pocket’s orbit, load spen
 <a href="Docs/Salvage/"><img src="Docs/Salvage/orbit.webp" width="49%" alt="Mochi orbiting Earth between a solar relay and a habitat"></a>
 <a href="Docs/Salvage/"><img src="Docs/Salvage/transfer.webp" width="49%" alt="Mochi following a dashed transfer ellipse with blue-violet shadow and cyan sunlight toward the solid amber station orbit"></a>
 
-**[Run in Unity](Docs/Setup/)** · [Orbital salvage](Docs/Salvage/) · [Clay workshop](Docs/Clay/) · [Rendering](Docs/Rendering/)
+**[Run in Unity](Docs/Setup/)** · [Orbital salvage](Docs/Salvage/) · [Clay workshop](Docs/Clay/) · [Rendering](Docs/Rendering/) · [Sound](Docs/Sound/)

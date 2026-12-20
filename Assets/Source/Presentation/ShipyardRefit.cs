@@ -77,9 +77,12 @@ namespace SpaceJunkyard.Presentation
         {
             if (!_draft.Changed)
             {
+                // The press may have waited for the check.
+                GameSound.Act(GameSound.Book.Tap);
                 Leave();
                 return;
             }
+            GameSound.Await();
             _hud.Lock(true);
             _request = ClayShipSystem.Send(Manager, new ShipRefit
             {
@@ -97,6 +100,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // The request is gone once the ship wears its new clay.
                 _request = Entity.Null;
+                GameSound.Act(GameSound.Book.Refit);
                 Leave();
             }
             else if (Manager.GetComponentData<ShipRefit>(_request).Refused)

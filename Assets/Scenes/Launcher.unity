@@ -382,7 +382,6 @@ GameObject:
   - component: {fileID: 1261811455}
   - component: {fileID: 1261811454}
   - component: {fileID: 1261811453}
-  - component: {fileID: 1261811456}
   m_Layer: 0
   m_Name: Launcher camera
   m_TagString: MainCamera
@@ -501,14 +500,6 @@ Transform:
   - {fileID: 249781255}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!81 &1261811456
-AudioListener:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1261811451}
-  m_Enabled: 1
 --- !u!1 &1550380063
 GameObject:
   m_ObjectHideFlags: 0

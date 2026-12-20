@@ -1,0 +1,182 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 363ebbd0156a1b84b9704349521d80e7, type: 3}
+  m_Name: GameSounds
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.SoundBook
+  Ambience:
+    Clip: {fileID: 8300000, guid: 8d91ac62982c8bf46b43df3e5712d58e, type: 3}
+    Group: Ambience
+    Volume: 0.311
+    PitchVariation: 0
+    Spacing: 0
+    Voices: 4
+    Priority: 0
+    Loop: 1
+    FadeIn: 3
+    FadeOut: 2
+    MaxSeconds: 0
+  Tap:
+    Clip: {fileID: 8300000, guid: c02573fdb3577b54c81e9589e0a50be7, type: 3}
+    Group:
+    Volume: 0.481
+    PitchVariation: 0.04
+    Spacing: 0
+    Voices: 3
+    Priority: 0
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Refuse:
+    Clip: {fileID: 8300000, guid: 7167bef0f3fa0cd4b817d93c80e104b7, type: 3}
+    Group:
+    Volume: 0.707
+    PitchVariation: 0
+    Spacing: 0
+    Voices: 2
+    Priority: 2
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Pick:
+    Clip: {fileID: 8300000, guid: f5a8d98a23be08645a60b7e858606b51, type: 3}
+    Group:
+    Volume: 0.707
+    PitchVariation: 0.04
+    Spacing: 0
+    Voices: 2
+    Priority: 1
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Place:
+    Clip: {fileID: 8300000, guid: df0ae87b73152a1459e2574da629d3f7, type: 3}
+    Group:
+    Volume: 0.849
+    PitchVariation: 0.04
+    Spacing: 0
+    Voices: 2
+    Priority: 1
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Remove:
+    Clip: {fileID: 8300000, guid: b79f70c1345854c4983e73b8380c1b02, type: 3}
+    Group:
+    Volume: 0.707
+    PitchVariation: 0.04
+    Spacing: 0
+    Voices: 2
+    Priority: 1
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Launch:
+    Clip: {fileID: 8300000, guid: 36a6e790b7495e742a5fca02a1a8ac3d, type: 3}
+    Group:
+    Volume: 0.99
+    PitchVariation: 0
+    Spacing: 0
+    Voices: 1
+    Priority: 10
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Refit:
+    Clip: {fileID: 8300000, guid: c74e31e0ac953f74cb6992c2a56a7cb2, type: 3}
+    Group:
+    Volume: 0.919
+    PitchVariation: 0
+    Spacing: 0
+    Voices: 1
+    Priority: 10
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Burn:
+    Clip: {fileID: 8300000, guid: 24af8d8099fff1d4b8b4f5bd4f5d0f64, type: 3}
+    Group:
+    Volume: 0.481
+    PitchVariation: 0
+    Spacing: 0
+    Voices: 4
+    Priority: 0
+    Loop: 1
+    FadeIn: 0.25
+    FadeOut: 0.6
+    MaxSeconds: 0
+  Cell:
+    Clip: {fileID: 8300000, guid: a5fbe42d13024a7498fb16c9b2dcd261, type: 3}
+    Group:
+    Volume: 0.594
+    PitchVariation: 0.02
+    Spacing: 0.16
+    Voices: 3
+    Priority: 0
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Sale:
+    Clip: {fileID: 8300000, guid: 34fae63f3c16b6d448c80f2920d1301e, type: 3}
+    Group:
+    Volume: 0.849
+    PitchVariation: 0
+    Spacing: 1
+    Voices: 1
+    Priority: 5
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  Refuel:
+    Clip: {fileID: 8300000, guid: 496584808c1b82f4c9dc20b39540e158, type: 3}
+    Group:
+    Volume: 0.707
+    PitchVariation: 0
+    Spacing: 1
+    Voices: 1
+    Priority: 3
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  BatteryLow:
+    Clip: {fileID: 8300000, guid: cbe8f8a1cb5b3434c9431a8603195680, type: 3}
+    Group:
+    Volume: 0.636
+    PitchVariation: 0
+    Spacing: 30
+    Voices: 1
+    Priority: 4
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0
+  BatteryEmpty:
+    Clip: {fileID: 8300000, guid: 4a96254bb1d03fa429365e6abea3e1c0, type: 3}
+    Group:
+    Volume: 0.707
+    PitchVariation: 0
+    Spacing: 30
+    Voices: 1
+    Priority: 4
+    Loop: 0
+    FadeIn: 0
+    FadeOut: 0
+    MaxSeconds: 0

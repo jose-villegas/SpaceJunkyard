@@ -6,6 +6,8 @@
 
 menu.play = Chơi
 menu.settings = Cài đặt
+menu.effects = Hiệu ứng
+menu.ambience = Âm nền
 menu.language = Ngôn ngữ
 menu.auto = Tự động
 menu.back = Quay lại

@@ -99,7 +99,7 @@ namespace SpaceJunkyard.Presentation
 
         internal void On(string button, Action pressed)
         {
-            _root.Q<Button>(button).clicked += pressed;
+            _root.Q<Button>(button).clicked += () => GameSound.Press(pressed);
         }
 
         internal bool OverTray(Vector2 position)
@@ -183,6 +183,10 @@ namespace SpaceJunkyard.Presentation
         {
             _notice = key;
             ShowStatus(_text.Get(key), problem ? "warning" : "done");
+            if (problem)
+            {
+                GameSound.Act(GameSound.Book.Refuse);
+            }
         }
 
         internal void NotifyFull()
@@ -213,7 +217,7 @@ namespace SpaceJunkyard.Presentation
 
         private void AddCard(ShipModule module)
         {
-            var card = new Button(() => Tapped?.Invoke(module.Id)) { name = module.Id };
+            var card = new Button(() => GameSound.Press(() => Tapped?.Invoke(module.Id))) { name = module.Id };
             card.AddToClassList("card");
             card.Add(new Label { name = "title", pickingMode = PickingMode.Ignore });
             var line = new VisualElement { pickingMode = PickingMode.Ignore };

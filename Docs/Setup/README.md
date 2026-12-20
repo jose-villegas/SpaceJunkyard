@@ -4,7 +4,7 @@
 flowchart LR
     Editor["Unity Hub"] --> Project["Open project"]
     Project --> Launcher["Launcher"]
-    Launcher --> Settings["Settings → Language"]
+    Launcher --> Settings["Settings → Volume and language"]
     Launcher -->|Play| Yard["Shipyard"]
     Yard -->|Launch| Game["SampleScene → Collect"]
     Project --> Study["ClayStudy"]
@@ -16,7 +16,7 @@ Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in H
 
 The **Baiyuandian** intro plays once per launch, centered at half size in landscape. For an editor preview, run **Tools → Baiyuandian → Bake preview**. Without a cached video the editor opens the menu directly.
 
-**Settings → Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices. Select **Back → Play** to build your ship, then **Launch** to start salvaging.
+**Settings** has a volume for effects and one for the [ambience](../Sound/). **Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices. Select **Back → Play** to build your ship, then **Launch** to start salvaging.
 
 <img src="launcher.webp" width="49%" alt="Mochi in the launcher with Play and Settings">
 <img src="language.webp" width="49%" alt="Language choices shown in their native scripts">

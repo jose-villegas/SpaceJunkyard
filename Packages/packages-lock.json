@@ -39,6 +39,15 @@
       },
       "hash": "5caeb40fc05c1c82cc30e22087412f4254206ba4"
     },
+    "com.sharedkit.sound": {
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.1.0",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.modules.audio": "1.0.0"
+      },
+      "hash": "d268ffb9b1b89e436fe6d93e2b822c1706db13e5"
+    },
     "com.unity.ai.navigation": {
       "version": "2.0.16",
       "depth": 0,
