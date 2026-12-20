@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation
         private readonly Dictionary<int, Vector2> _fingers = new();
         private VisualElement _space;
         private Tool _tool;
+        // Index of a movable part, or -1. The hull can be anywhere in the list but is never selected.
         private int _selected = -1;
         private bool _holding;
         private bool _pinched;
@@ -38,10 +39,16 @@ namespace SpaceJunkyard.Presentation
             _hud.On("move", () => Choose(Tool.Move));
             _hud.On("lift", () => Choose(Tool.Lift));
             _hud.On("turn", () => Choose(Tool.Turn));
-            Choose(_tool);
+            UseTool(_tool);
         }
 
         private void Choose(Tool tool)
+        {
+            LetGo();
+            UseTool(tool);
+        }
+
+        private void UseTool(Tool tool)
         {
             _tool = tool;
             _hud.MarkTool(tool.ToString().ToLowerInvariant());
@@ -53,6 +60,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            // Grabbing a part redraws the name, so keep what was typed as a separate step.
+            _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
             _fingers[evt.pointerId] = evt.position;
             if (_fingers.Count > 1)
@@ -65,7 +74,7 @@ namespace SpaceJunkyard.Presentation
             _moved = false;
             var ray = RayAt(evt.position);
             var part = Pick(ray);
-            if (part > 0)
+            if (part >= 0)
             {
                 _selected = part;
                 Grab(ray);
@@ -75,10 +84,7 @@ namespace SpaceJunkyard.Presentation
 
         private void TakeFromTray(string id, int pointer, Vector2 position)
         {
-            if (_fingers.Count > 0)
-            {
-                return;
-            }
+            LetGo();
             _draft.Begin();
             var spot = FreeSpot(id);
             if (!_draft.TryAdd(id, PointAt(RayAt(position), spot.y)))
@@ -90,7 +96,7 @@ namespace SpaceJunkyard.Presentation
             _selected = _draft.Blueprint.Parts.Count - 1;
             _holding = true;
             _grabOffset = Vector3.zero;
-            Choose(Tool.Move);
+            UseTool(Tool.Move);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
             Refresh();
@@ -197,7 +203,12 @@ namespace SpaceJunkyard.Presentation
 
         private void LetGo()
         {
-            DropPart();
+            if (_holding)
+            {
+                DropPart();
+                // The finished drag can be undone now.
+                _hud.Show(_draft, _selected >= 0);
+            }
             foreach (var pointer in new List<int>(_fingers.Keys))
             {
                 _fingers.Remove(pointer);
@@ -234,7 +245,6 @@ namespace SpaceJunkyard.Presentation
         {
             if (evt.keyCode == KeyCode.Delete || evt.keyCode == KeyCode.Backspace)
             {
-                LetGo();
                 RemoveSelected();
             }
             else if (evt.keyCode == KeyCode.Z && evt.actionKey)
@@ -294,7 +304,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowTag()
         {
-            if (_selected > 0)
+            if (_selected >= 0)
             {
                 var part = _draft.Blueprint.Parts[_selected];
                 var point = _camera.WorldToViewportPoint(part.Position);

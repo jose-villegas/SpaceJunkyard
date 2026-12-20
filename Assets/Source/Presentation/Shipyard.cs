@@ -37,7 +37,7 @@ namespace SpaceJunkyard.Presentation
         private float _zoom = 1;
         private float _yaw;
         private float _pitch;
-        private bool _dirty;
+        private bool _dirty = true;
 
         internal ShipDraft Draft => _draft;
         internal string DraftPath { get; set; }
@@ -114,14 +114,16 @@ namespace SpaceJunkyard.Presentation
                 _selected = -1;
             }
             Reshape();
-            _hud.Show(_draft, _selected > 0);
+            _hud.Show(_draft, _selected >= 0);
         }
 
         // Dragging changes only the shape. Prices and capabilities follow the module list.
         private void Reshape()
         {
-            _field = ShipClay.Build(_draft.Blueprint);
-            _dirty = true;
+            var field = ShipClay.Build(_draft.Blueprint);
+            // A rebuild already waiting for the workers must still happen.
+            _dirty |= field.Blend != _field.Blend || field.Pieces != _field.Pieces;
+            _field = field;
             var count = 0;
             foreach (var part in _draft.Blueprint.Parts)
             {
@@ -153,8 +155,10 @@ namespace SpaceJunkyard.Presentation
             return new Vector3(root.x, root.y, 0);
         }
 
+        // Another finger may still hold a part. Every edit finishes that drag first, as its own undo step.
         private void AddAtFreeSpot(string id)
         {
+            LetGo();
             if (!_draft.TryAdd(id, FreeSpot(id)))
             {
                 _hud.NotifyFull();
@@ -202,13 +206,15 @@ namespace SpaceJunkyard.Presentation
 
         private void Rename(string name)
         {
+            LetGo();
             _draft.Rename(name);
             Refresh();
         }
 
         private void RemoveSelected()
         {
-            if (_selected > 0)
+            LetGo();
+            if (_selected >= 0)
             {
                 _draft.Remove(_selected);
                 _selected = -1;
@@ -218,6 +224,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ToggleBlend()
         {
+            LetGo();
             _draft.ToggleBlend();
             Refresh();
         }
@@ -269,6 +276,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Open()
         {
+            LetGo();
             if (!File.Exists(DraftPath))
             {
                 _hud.Notify("yard.noDraft", true);

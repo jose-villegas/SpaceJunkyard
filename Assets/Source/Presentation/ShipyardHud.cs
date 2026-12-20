@@ -98,6 +98,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // The field reports a name only once it loses focus.
+        internal void CommitName()
+        {
+            if (_name.text != _name.value)
+            {
+                Renamed?.Invoke(_name.text);
+            }
+        }
+
         internal void Show(ShipDraft draft, bool selected)
         {
             _notice = null;

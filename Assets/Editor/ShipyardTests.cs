@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
@@ -246,6 +247,176 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator EditsByASecondFingerFinishTheHeldDragFirst()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            Tap("drive.booster");
+            Tap("drive.booster");
+            var other = Part(1).Position;
+            var home = Part(2).Position;
+            var goal = home + new Vector3(-0.5f, 0, 0.2f);
+
+            HoldAndMove(home, goal);
+            TapButton("remove", 1);
+            Assert.AreEqual(2, Count());
+            FinishFirstFinger(goal);
+            Assert.AreEqual(2, Count());
+            AssertNear(other, Part(1).Position);
+            Press("undo");
+            AssertNear(goal, Part(2).Position);
+            Press("undo");
+            AssertNear(home, Part(2).Position);
+
+            HoldAndMove(home, goal);
+            Tap("tank.standard", 1);
+            Assert.AreEqual(4, Count());
+            var tank = Part(3).Position;
+            FinishFirstFinger(goal);
+            AssertNear(tank, Part(3).Position);
+            AssertNear(goal, Part(2).Position);
+            Press("undo");
+            Assert.AreEqual(3, Count());
+            AssertNear(goal, Part(2).Position);
+            Press("undo");
+            AssertNear(home, Part(2).Position);
+
+            // Pulling a new part out hands the drag over to the second finger.
+            HoldAndMove(home, goal);
+            var spot = new Vector3(0, -0.75f, -2);
+            Touch(1, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
+            Touch(1, At(spot), TouchPhase.Moved);
+            Assert.AreEqual(4, Count());
+            FinishFirstFinger(goal);
+            Touch(1, At(spot), TouchPhase.Moved);
+            Touch(1, At(spot), TouchPhase.Ended);
+            AssertNear(spot, Part(3).Position);
+            AssertNear(goal, Part(2).Position);
+            Press("undo");
+            Assert.AreEqual(3, Count());
+            AssertNear(goal, Part(2).Position);
+            Press("undo");
+            AssertNear(home, Part(2).Position);
+
+            foreach (var button in new[] { "blend", "lift", "turn", "move" })
+            {
+                HoldAndMove(home, goal);
+                TapButton(button, 1);
+                FinishFirstFinger(goal);
+                AssertNear(goal, Part(2).Position);
+                Assert.AreEqual(Quaternion.identity, Part(2).Rotation, button);
+                if (button == "blend")
+                {
+                    Press("undo");
+                    Assert.AreEqual(ShipBlueprint.SoftBlend, _yard.Draft.Blueprint.Blend);
+                    AssertNear(goal, Part(2).Position);
+                }
+                Press("undo");
+                AssertNear(home, Part(2).Position);
+                Press("move");
+            }
+
+            HoldAndMove(home, goal);
+            _root.Q<TextField>("ship-name").value = "Comet";
+            FinishFirstFinger(goal);
+            Press("undo");
+            Assert.AreEqual("My ship", _yard.Draft.Blueprint.Name);
+            AssertNear(goal, Part(2).Position);
+            Press("undo");
+            AssertNear(home, Part(2).Position);
+
+            // Text still being typed is committed before the drag that interrupts it.
+            _root.Q("ship-name").Q<TextElement>(className: "unity-text-element--inner-input-field-component").text = "Nova";
+            Drag(At(home), At(goal));
+            Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
+            Press("undo");
+            AssertNear(home, Part(2).Position);
+            Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
+
+            var size = _camera.orthographicSize;
+            Touch(0, At(home), TouchPhase.Began);
+            Touch(1, At(home) + Vector2.right * 100, TouchPhase.Began);
+            Touch(1, At(home) + Vector2.right * 150, TouchPhase.Moved);
+            Touch(1, At(home) + Vector2.right * 150, TouchPhase.Ended);
+            Touch(0, At(home), TouchPhase.Ended);
+            yield return null;
+            Assert.Less(_camera.orthographicSize, size * 0.8f);
+            AssertNear(home, Part(2).Position);
+        }
+
+        [UnityTest]
+        public IEnumerator ReopenedPartListedBeforeTheHullCanBeEdited()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            var home = new Vector3(0.55f, -0.13f, -1.84f);
+            var goal = home + new Vector3(-0.5f, 0, 0.2f);
+            var design = ShipBlueprintTests.Mochi();
+            design.Parts.RemoveAll(part => part.Id != "hull.command" && part.Position != home);
+            design.Parts.Reverse();
+            Assert.AreEqual("drive.booster", design.Parts[0].Id);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
+            Press("open");
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+
+            Drag(At(home), At(goal));
+            AssertNear(goal, Part(0).Position);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
+            Press("remove");
+            Assert.AreEqual(1, Count());
+            Assert.AreEqual("hull.command", Part(0).Id);
+            Assert.IsFalse(_root.Q("remove").enabledSelf);
+            Press("undo");
+            AssertNear(goal, Part(0).Position);
+            Press("undo");
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Drag(At(home), _root.Q("drive.booster").worldBound.center);
+            Assert.AreEqual(1, Count(), "Dropping it on the tray returns it");
+            Press("undo");
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyShapeChangesRebuildTheClay()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            Tap("drive.booster");
+            Tap("drive.booster");
+            var home = Part(2).Position;
+            yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
+
+            var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
+            Drag(empty, empty + Vector2.right * 20);
+            Assert.IsFalse(Waiting(), "Camera");
+            Touch(0, At(home), TouchPhase.Began);
+            Touch(0, At(home), TouchPhase.Ended);
+            Assert.IsTrue(_root.Q("remove").enabledSelf);
+            Assert.IsFalse(Waiting(), "Selection");
+            _root.Q<TextField>("ship-name").value = "Comet";
+            Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
+            Press("undo");
+            Assert.AreEqual("My ship", _yard.Draft.Blueprint.Name);
+            Assert.IsFalse(Waiting(), "Name");
+
+            Drag(At(home), At(home + Vector3.left * 0.3f));
+            Assert.IsTrue(Waiting(), "Move");
+            yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
+            Press("blend");
+            Assert.IsTrue(Waiting(), "Blend");
+            yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
+            Press("undo");
+            Assert.IsTrue(Waiting(), "Undo");
+        }
         private static void CheckFit(VisualElement panel, string language)
         {
             var screen = panel.panel.visualTree.worldBound;
@@ -308,11 +479,48 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(_root.Q<Button>(button));
         }
 
-        private void Tap(string module)
+        private ShipPart Part(int index)
+        {
+            return _yard.Draft.Blueprint.Parts[index];
+        }
+
+        private int Count()
+        {
+            return _yard.Draft.Blueprint.Parts.Count;
+        }
+
+        // True from a shape change until the next frame hands it to the surface jobs.
+        private bool Waiting()
+        {
+            var field = typeof(Shipyard).GetField("_dirty", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field);
+            return (bool)field.GetValue(_yard);
+        }
+
+        private void HoldAndMove(Vector3 from, Vector3 to)
+        {
+            Touch(0, At(from), TouchPhase.Began);
+            Touch(0, At(to), TouchPhase.Moved);
+        }
+
+        private void FinishFirstFinger(Vector3 from)
+        {
+            var end = At(from) + new Vector2(40, 30);
+            Touch(0, end, TouchPhase.Moved);
+            Touch(0, end, TouchPhase.Ended);
+        }
+
+        private void TapButton(string button, int finger)
+        {
+            Assert.IsTrue(_root.Q(button).enabledInHierarchy, button);
+            Tap(button, finger);
+        }
+
+        private void Tap(string module, int finger = 0)
         {
             var center = _root.Q(module).worldBound.center;
-            Touch(0, center, TouchPhase.Began);
-            Touch(0, center, TouchPhase.Ended);
+            Touch(finger, center, TouchPhase.Began);
+            Touch(finger, center, TouchPhase.Ended);
         }
 
         private Vector2 At(Vector3 point)
