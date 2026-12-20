@@ -257,6 +257,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("0/24", panel.Q<Label>("cargo-count").text);
             text.Use(text.Source);
             Assert.AreEqual("Collect", button.text);
+            yield return null;
+            var emptyTrack = CheckMeterAlignment(panel);
             var cash = resources.Q<Label>("cash");
             Assert.AreEqual("$0", cash.text);
             Assert.Greater(cash.contentRect.width, 10);
@@ -350,6 +352,10 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => !manager.Exists(first));
             yield return CheckUnselectedPickup(manager, ship, panel, simulation, cash);
             yield return AwaitChange(() => button.enabledSelf && panel.Q<Button>("sell").enabledSelf);
+            yield return null;
+            var loadedTrack = CheckMeterAlignment(panel);
+            Assert.AreEqual(emptyTrack.xMin, loadedTrack.xMin, 0.01f);
+            Assert.AreEqual(emptyTrack.width, loadedTrack.width, 0.01f);
             var fuel = manager.GetComponentData<ShipFuel>(ship);
             Assert.AreEqual(fuel.Capacity - flight.TotalDeltaV, fuel.Remaining, 1e-8);
             Assert.AreEqual("75%", percent.text);
@@ -369,6 +375,19 @@ namespace SpaceJunkyard.Tests
             yield return CheckSelection(manager, ship, current, target, panel, cash);
             yield return CheckSale(manager, ship, panel, simulation, cash);
             yield return CheckEclipse(manager, ship, panel);
+        }
+
+        private static Rect CheckMeterAlignment(VisualElement panel)
+        {
+            var track = panel.Q("fuel-fill").parent.worldBound;
+            Assert.Greater(track.width, 0);
+            foreach (var name in new[] { "energy-fill", "cargo-fill" })
+            {
+                var other = panel.Q(name).parent.worldBound;
+                Assert.AreEqual(track.xMin, other.xMin, 0.01f, name);
+                Assert.AreEqual(track.xMax, other.xMax, 0.01f, name);
+            }
+            return track;
         }
 
         private static void CheckPanels(EntityManager manager, Entity ship, bool open)
