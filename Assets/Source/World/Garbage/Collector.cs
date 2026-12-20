@@ -12,7 +12,9 @@ namespace SpaceJunkyard.World.Garbage
         WaitingForDebris,
         FlyingToDepot,
         Refueling,
-        NoFuelRoute
+        NoFuelRoute,
+        PausedPickup,
+        PausedRefill
     }
 
     public struct Collector : IComponentData
@@ -25,7 +27,9 @@ namespace SpaceJunkyard.World.Garbage
         internal double PickupCutoff;
         internal double NextAction;
 
-        public readonly bool VisitingDepot => Phase is CollectionPhase.FlyingToDepot or CollectionPhase.Refueling;
+        public readonly bool VisitingDepot =>
+            Phase is CollectionPhase.FlyingToDepot or CollectionPhase.Refueling or CollectionPhase.PausedRefill;
+        internal readonly bool HasPickup => Phase is CollectionPhase.Collecting or CollectionPhase.PausedPickup;
     }
 
     public struct CollectRequest : IComponentData

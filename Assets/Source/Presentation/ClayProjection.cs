@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Garbage;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
@@ -16,6 +17,9 @@ namespace SpaceJunkyard.Presentation
 
         private readonly Vector4[] _pieces = new Vector4[7];
         private readonly RenderTargetIdentifier[] _targets = new RenderTargetIdentifier[2];
+        private SolarLeafAuthoring[] _leaves;
+        private float _deployment;
+        private bool _open;
         private Material _material;
         private RenderTexture _paint;
         private RenderTexture _shape;
@@ -34,6 +38,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Awake()
         {
+            _leaves = GetComponentsInChildren<SolarLeafAuthoring>();
             // Odd grids keep an exact overhead view at the center on both tiers.
             var mobile = Mobile;
             _grid = mobile ? 9 : 13;
@@ -64,8 +69,19 @@ namespace SpaceJunkyard.Presentation
             Destroy(_material);
         }
 
+        internal void TogglePanels()
+        {
+            _open = !_open;
+        }
+
+        internal void ResetPanels()
+        {
+            _open = false;
+        }
+
         internal void Render(Camera camera, in ClayField field, bool changed, bool dragging, Label status)
         {
+            AnimatePanels();
             if (changed)
             {
                 Upload(field);
@@ -82,6 +98,21 @@ namespace SpaceJunkyard.Presentation
             var fade = _rows == _grid ? Mathf.InverseLerp(near, _farPixels, pixels) : 0;
             _material.SetFloat(Fade, fade);
             ShowMode(status, Mathf.RoundToInt(pixels), fade);
+        }
+
+        private void AnimatePanels()
+        {
+            var step = Time.unscaledDeltaTime / CollectorAuthoring.DefaultFoldSeconds;
+            var next = Mathf.MoveTowards(_deployment, _open ? 1 : 0, step);
+            if (next == _deployment)
+            {
+                return;
+            }
+            _deployment = next;
+            foreach (var leaf in _leaves)
+            {
+                leaf.Preview(next);
+            }
         }
 
         private bool PrepareAtlas()

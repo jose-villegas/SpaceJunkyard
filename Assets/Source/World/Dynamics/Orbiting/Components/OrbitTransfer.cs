@@ -62,8 +62,10 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public double Heading { get; private set; }
         public Orbiter Arrival => _arrival;
 
-        public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8)
+        public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8,
+            double preparation = 0)
         {
+            preparation = math.max(0, preparation);
             var from = ship.Radius;
             var to = target.Radius;
             var phase = Wrap(target.CurrentAngle - ship.CurrentAngle);
@@ -87,16 +89,16 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 duration = period * ratio;
                 axis = to * math.pow(ratio, 2.0 / 3);
                 sweep = Turn;
-                wait = HalfBurn(burnSeconds, duration);
+                wait = HalfBurn(burnSeconds, duration) + preparation;
             }
             else
             {
                 var relativeSpeed = speed - Turn / period;
                 var launchPhase = sweep - Turn * duration / period;
                 // Find the next window whose ignition is still ahead, even near phase wrap.
-                var half = HalfBurn(burnSeconds, duration);
-                var gap = phase - launchPhase - relativeSpeed * half;
-                wait = half + Wrap(gap * math.sign(relativeSpeed)) / math.abs(relativeSpeed);
+                var earliest = HalfBurn(burnSeconds, duration) + preparation;
+                var gap = phase - launchPhase - relativeSpeed * earliest;
+                wait = earliest + Wrap(gap * math.sign(relativeSpeed)) / math.abs(relativeSpeed);
             }
             target.UpdateAngle(default, mass, wait + duration);
             var plan = new OrbitTransfer
@@ -128,11 +130,16 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 var departure = !_ignited && _elapsed + delta >= 0 ? math.abs(_impulses.x) : 0;
                 return departure + (_elapsed + delta >= _duration ? math.abs(_impulses.y) : 0);
             }
-            var start = new double2(-_halfBurn, _duration - _halfBurn);
-            var elapsed = _elapsed - start;
+            var elapsed = -BurnWindows().xz;
             var length = 2 * _halfBurn;
             var fraction = (math.clamp(elapsed + delta, 0, length) - math.clamp(elapsed, 0, length)) / length;
             return math.dot(math.abs(_impulses), fraction);
+        }
+
+        // Ignition and cutoff offsets from the start of this tick, for each powered arc.
+        internal readonly double4 BurnWindows()
+        {
+            return new double4(-_halfBurn, _halfBurn, _duration - _halfBurn, _duration + _halfBurn) - _elapsed;
         }
 
         public void Advance(ref Orbiter ship, double mass, double delta)

@@ -37,20 +37,37 @@ namespace SpaceJunkyard.World.Garbage
                 if (ShouldPlan(ref order, ref request.ValueRW, clock.ElapsedTime) && energy.ValueRO.Powered)
                 {
                     FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body,
-                        body.Mass, fuel.ValueRO, clock.ElapsedTime);
+                        body.Mass, fuel.ValueRO, clock.ElapsedTime, energy.ValueRO.OpenSeconds);
                 }
-                if (power.WorkSeconds <= 0 && !energy.ValueRO.Powered)
-                {
-                    continue;
-                }
+                ServiceTarget(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, power, energy.ValueRO);
+            }
+        }
+
+        private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipFuel fuel,
+            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy)
+        {
+            if (order.Target == Entity.Null)
+            {
+                return;
+            }
+            // A long step can include stowed work followed by a blackout and a recovery coast.
+            var paused = flight.Remaining <= 0 && (energy.OpenSeconds > 0 || energy.Recovering || !energy.Powered);
+            var worked = power.StowOnArrival && power.WorkSeconds > 0;
+            if (worked || (!paused && energy.Powered))
+            {
                 if (order.VisitingDepot)
                 {
-                    VisitDepot(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, power.WorkSeconds);
+                    VisitDepot(ref state, ref order, ref fuel, flight, orbit, power.WorkSeconds);
                 }
-                else if (order.Target != Entity.Null)
+                else
                 {
-                    FollowOrder(ref state, ref order, flight.ValueRO, orbit.ValueRO, power.Blackout);
+                    FollowOrder(ref state, ref order, flight, orbit, power.Unavailable);
                 }
+            }
+            if (paused && order.Target != Entity.Null)
+            {
+                order.Phase = order.VisitingDepot ? CollectionPhase.PausedRefill :
+                    order.HasPickup ? CollectionPhase.PausedPickup : CollectionPhase.WaitingForDebris;
             }
         }
 
@@ -73,7 +90,12 @@ namespace SpaceJunkyard.World.Garbage
             {
                 request.Pending = false;
             }
-            if (order.Phase == CollectionPhase.Collecting)
+            if (interval.MissedLaunch)
+            {
+                order.Target = Entity.Null;
+                order.Phase = CollectionPhase.Searching;
+            }
+            if (order.HasPickup)
             {
                 // Freeze the pickup cadence without moving the cutoff for newly released cells.
                 order.NextAction += delta - interval.WorkSeconds;
@@ -82,7 +104,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FindIntercept(ref SystemState state, ref Collector order, ref OrbitTransfer flight,
-            Orbiter ship, Entity body, double mass, ShipFuel fuel, double now)
+            Orbiter ship, Entity body, double mass, ShipFuel fuel, double now, double preparation)
         {
             order.Phase = CollectionPhase.Searching;
             if (!SystemAPI.HasBuffer<OrbitalAreaBufferEntry>(body))
@@ -98,7 +120,7 @@ namespace SpaceJunkyard.World.Garbage
                     docks.Add(dock);
                 }
             }
-            var route = new CollectionRoute(ship, mass, order.BurnSeconds, fuel, docks);
+            var route = new CollectionRoute(ship, mass, order.BurnSeconds, fuel, docks, preparation);
             foreach (var area in areas)
             {
                 if (!Available(ref state, area.Entity))
@@ -173,7 +195,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FollowOrder(ref SystemState state, ref Collector order, OrbitTransfer flight, Orbiter ship,
-            double blackout)
+            double unavailable)
         {
             if (flight.Remaining > 0)
             {
@@ -183,24 +205,24 @@ namespace SpaceJunkyard.World.Garbage
             if (!Available(ref state, order.Target) || !InFormation(ship, Pocket(ref state, order.Target)))
             {
                 order.Target = Entity.Null;
-                order.Phase = order.Phase == CollectionPhase.Collecting ? CollectionPhase.Idle : CollectionPhase.Searching;
+                order.Phase = order.HasPickup ? CollectionPhase.Idle : CollectionPhase.Searching;
                 return;
             }
 
             var pieces = SystemAPI.GetBuffer<GarbageInstanceEntry>(order.Target);
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
-            if (order.Phase != CollectionPhase.Collecting)
+            if (!order.HasPickup)
             {
-                // A late release cannot be picked up during a blackout at the end of the tick.
-                if (pieces[0].ReadyAt > now - blackout)
+                var cutoff = now - unavailable;
+                if (pieces[0].ReadyAt > cutoff)
                 {
                     order.Phase = CollectionPhase.WaitingForDebris;
                     return;
                 }
-                order.Phase = CollectionPhase.Collecting;
-                order.PickupCutoff = now - blackout;
+                order.PickupCutoff = cutoff;
                 order.NextAction = now;
             }
+            order.Phase = CollectionPhase.Collecting;
             CollectSettled(ref state, ref order, pieces, now);
         }
 

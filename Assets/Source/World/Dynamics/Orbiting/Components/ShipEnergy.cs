@@ -5,31 +5,127 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
     public struct ShipEnergy : IComponentData
     {
+        private readonly double _foldSeconds;
         public double Capacity;
         public double Remaining;
         public float ChargeRate;
         public float DrainRate;
         public bool Sunlit;
+        internal double OpenSeconds;
+        internal bool Recovering;
         internal PowerInterval Interval;
 
         public readonly bool Powered => Remaining > 0;
+        public readonly float Deployment => _foldSeconds > 0 ? (float)(OpenSeconds / _foldSeconds) : 0;
 
-        public ShipEnergy(double capacity, float chargeRate, float drainRate)
+        public ShipEnergy(double capacity, float chargeRate, float drainRate, double foldSeconds = 0)
         {
+            this = default;
             Capacity = Remaining = capacity;
             ChargeRate = chargeRate;
             DrainRate = drainRate;
-            Sunlit = false;
-            Interval = default;
+            OpenSeconds = _foldSeconds = math.max(0, foldSeconds);
         }
 
-        internal void Advance(double start, double seconds, double arrival)
+        internal void Advance(double start, double end, double4 burns)
         {
-            var rate = Sunlit ? ChargeRate : -DrainRate;
-            var powered = rate < 0 ? math.min(seconds, Remaining / -rate) : seconds;
-            Interval.WorkSeconds += math.max(0, powered - math.max(0, arrival - start));
-            Interval.Blackout = powered > 0 ? seconds - powered : Interval.Blackout + seconds;
-            Remaining = math.clamp(Remaining + rate * seconds, 0, Capacity);
+            if (start < burns.w)
+            {
+                var until = math.min(end, burns.w);
+                if (start <= burns.y)
+                {
+                    Approach(start, math.min(until, burns.x), burns.x);
+                }
+                Approach(math.max(start, burns.y), math.min(until, burns.z), burns.z);
+                if (!Sunlit)
+                {
+                    Drain(until - start);
+                }
+                start = until;
+            }
+            if (end > start)
+            {
+                InOrbit(end - start);
+            }
+        }
+
+        private void Approach(double start, double end, double ignition)
+        {
+            if (start < end)
+            {
+                Coast(end - start, ignition - end);
+            }
+            if (end >= ignition)
+            {
+                OpenSeconds = 0;
+            }
+        }
+
+        private void Coast(double seconds, double untilBurn)
+        {
+            // Only the plateau between unfolding and the next fold can generate power.
+            var opening = _foldSeconds - OpenSeconds;
+            var closing = math.max(0, _foldSeconds - untilBurn);
+            OpenSeconds = math.min(math.min(OpenSeconds + seconds, _foldSeconds), untilBurn);
+            if (Sunlit)
+            {
+                var charging = math.max(0, seconds - opening - closing);
+                Remaining = math.min(Capacity, Remaining + ChargeRate * charging);
+            }
+        }
+
+        private void InOrbit(double seconds)
+        {
+            if (!Interval.StowOnArrival)
+            {
+                Recovering = false;
+                Coast(seconds, double.PositiveInfinity);
+                if (!Sunlit)
+                {
+                    Drain(seconds);
+                }
+                return;
+            }
+
+            if (Recovering || !Powered)
+            {
+                seconds -= Recover(seconds);
+            }
+            var powered = Sunlit ? seconds : math.min(seconds, Remaining / DrainRate);
+            var work = powered - OpenSeconds;
+            Interval.WorkSeconds += math.max(0, work);
+            // A cell settling during recovery must wait for the fold to finish.
+            Interval.Unavailable = powered > 0 && work >= 0 ? 0 : Interval.Unavailable + powered;
+            OpenSeconds = math.max(0, OpenSeconds - powered);
+            if (!Sunlit)
+            {
+                Drain(powered);
+                if (seconds > powered)
+                {
+                    Recover(seconds - powered);
+                }
+            }
+        }
+
+        private double Recover(double seconds)
+        {
+            // Coast long enough to survive a fold in shadow, even at the edge of an eclipse.
+            var reserve = math.min(Capacity, DrainRate * math.max(1, _foldSeconds));
+            var needed = _foldSeconds - OpenSeconds + (reserve - Remaining) / ChargeRate;
+            var coast = Sunlit ? math.min(needed, seconds) : seconds;
+            Coast(coast, double.PositiveInfinity);
+            if (!Sunlit)
+            {
+                Drain(coast);
+            }
+            Recovering = !Sunlit || coast < needed;
+            Interval.Unavailable += coast;
+            return coast;
+        }
+
+        private void Drain(double seconds)
+        {
+            Remaining = math.max(0, Remaining - DrainRate * seconds);
         }
     }
 
@@ -37,16 +133,20 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
     internal struct PowerInterval
     {
         internal double WorkSeconds;
-        internal double Blackout;
+        internal double Unavailable;
         internal bool StartedPowered;
         internal bool Sampled;
+        internal bool StowOnArrival;
+        internal bool MissedLaunch;
 
         internal PowerInterval(bool powered, double seconds = 0)
         {
             StartedPowered = powered;
             WorkSeconds = powered ? seconds : 0;
-            Blackout = 0;
+            Unavailable = 0;
             Sampled = true;
+            StowOnArrival = false;
+            MissedLaunch = false;
         }
     }
 }

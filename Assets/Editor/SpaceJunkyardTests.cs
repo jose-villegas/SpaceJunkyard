@@ -278,6 +278,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Sunlight", details.Q<Label>("sun-key").text);
             Assert.AreEqual("Shadow", details.Q<Label>("shadow-key").text);
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
+            CheckPanels(manager, ship, true);
             Submit(toggle);
             yield return AwaitChange(() => details.resolvedStyle.display == DisplayStyle.None);
             Submit(button);
@@ -291,6 +292,7 @@ namespace SpaceJunkyard.Tests
             Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            CheckPanels(manager, ship, false);
             Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed, "Collect must leave the clock alone");
             var status = panel.Q<Label>("status");
             yield return AwaitChange(() => status.text == "Matching orbit" && MaximumRadius(current) > 30);
@@ -317,8 +319,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(44, MaximumRadius(current), 0.01);
             CheckOrbitExposure(manager, ship, current);
             yield return CheckCameraLock(manager, ship, camera);
+            CheckPanels(manager, ship, true);
             Submit(simulation.Q<Button>("speed-10"));
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
+            CheckPanels(manager, ship, false);
             Assert.AreEqual("Matching orbit", status.text);
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
             Submit(simulation.Q<Button>("speed-1"));
@@ -331,6 +335,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(target.enabled);
             yield return AwaitChange(() => details.Q<Label>("arrival-time").text == "Orbit matched");
             Assert.AreEqual("Collecting", status.text);
+            CheckPanels(manager, ship, false);
             for (var i = 0; i < current.positionCount; i++)
             {
                 Assert.AreEqual(44, current.GetPosition(i).magnitude, 0.001f);
@@ -357,6 +362,35 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);
             yield return CheckSelection(manager, ship, current, target, panel, cash);
             yield return CheckEclipse(manager, ship, panel);
+        }
+
+        private static void CheckPanels(EntityManager manager, Entity ship, bool open)
+        {
+            Assert.AreEqual(open ? 1f : 0f, manager.GetComponentData<ShipEnergy>(ship).Deployment);
+            using var query = manager.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalTransform), typeof(ClaySunlight));
+            using var leaves = query.ToEntityArray(Allocator.Temp);
+            Assert.AreEqual(8, leaves.Length);
+            using var lights = manager.CreateEntityQuery(typeof(Sunlight));
+            var light = manager.GetComponentData<LocalToWorld>(lights.GetSingletonEntity()).Position;
+            var direction = math.normalize(light - manager.GetComponentData<LocalToWorld>(ship).Position);
+            foreach (var entity in leaves)
+            {
+                var leaf = manager.GetComponentData<SolarLeaf>(entity);
+                var pose = manager.GetComponentData<LocalTransform>(entity);
+                Assert.AreEqual(ship, leaf.Ship);
+                if (open)
+                {
+                    var world = manager.GetComponentData<LocalToWorld>(entity);
+                    Assert.Greater(math.dot(math.normalize(world.Up), direction), 0.9999f);
+                    Assert.AreEqual((leaf.Index + 0.5f) * leaf.Pitch, math.length(pose.Position), 0.001);
+                }
+                else
+                {
+                    var sign = (leaf.Index & 1) == 0 ? 1 : -1;
+                    Assert.AreEqual(sign * math.sin(math.radians(77f)), pose.Forward().y, 0.001);
+                    Assert.AreEqual(sign * pose.Forward().y * leaf.Pitch / 2, pose.Position.y, 0.001);
+                }
+            }
         }
 
         private static IEnumerator CheckCameraLock(EntityManager manager, Entity ship, Camera camera)
@@ -717,7 +751,14 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(864, material.GetTexture("_PaintAtlas").width);
             Assert.AreEqual(26f, camera.orthographicSize, 0.01f);
             var root = camera.GetComponent<UIDocument>().rootVisualElement;
-            Assert.AreEqual(6, root.Q("touch-controls").childCount);
+            var toolbar = root.Q("touch-controls");
+            Assert.AreEqual(7, toolbar.childCount);
+            var panels = (Button)toolbar[5];
+            Assert.AreEqual("Panels", panels.text);
+            Submit(panels);
+            var tip = GameObject.Find("Projected ship").transform.Find("Solar wings/Port/Pleat 4");
+            yield return AwaitChange(() => tip.localPosition.magnitude > 1);
+            Assert.AreEqual(1, material.GetFloat("_Fade"));
             var screen = Touchscreen.current;
             var center = new Vector2(camera.pixelWidth, camera.pixelHeight) * 0.5f;
             var step = Vector2.right * camera.pixelWidth * 0.05f;
@@ -776,6 +817,13 @@ namespace SpaceJunkyard.Tests
                 yield return PressKey(keyboard, Key.G, () => camera.transform.forward.y < -0.99f);
                 Assert.AreEqual(80.12f, camera.orthographicSize, 0.01f);
                 Assert.AreEqual(1, material.GetFloat("_Fade"));
+                var outer = ship.transform.Find("Solar wings/Starboard/Pleat 4");
+                yield return PressKey(keyboard, Key.P, () => outer.localPosition.magnitude > 1);
+                Assert.AreEqual(1, material.GetFloat("_Fade"), "Folding should keep the existing hull atlas");
+                var light = -RenderSettings.sun.transform.forward;
+                yield return AwaitChange(() => Vector3.Dot(outer.up, light) > 0.9999f);
+                Assert.AreEqual(1, material.GetFloat("_Fade"));
+                Assert.Greater(RenderPixel(camera, outer.position).b, 0.35f, "Missing panel beside the impostor");
                 var tank = Vector3.right * 2.7f;
                 Assert.Less(RenderPixel(camera, tank).r, 0.3f);
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = camera.WorldToScreenPoint(tank) });

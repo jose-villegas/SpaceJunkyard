@@ -4,7 +4,7 @@
 flowchart LR
     Scenes["Five Unity scenes"] --> Player["Isolated Windows player"]
     Player --> Frames["Capture at 1600 × 900"]
-    Frames --> WebP["19 WebP images"]
+    Frames --> WebP["20 WebP images"]
     WebP --> Pages["Showcase and guides"]
 ```
 
@@ -29,7 +29,8 @@ Use the **PC** profile at **30 simulated frames/s**. Each filename below is rela
 - [Launcher](README.md) · Capture `launcher` and then `language` with Settings open. Resize to 1088 × 612.
 - [ClayStudy](../Clay/) · `mochi` is the opening view, center-cropped to 1600 × 775. Press **Space** for `modules`. Reset and zoom in six steps for `detail`. Resize both to 960 × 540.
 - [ClayWorkshop](../Clay/) · Hide controls with **H**, then press **T**. Capture the lower booster attached, detached and rejoined farther forward. Place three 540 px square center crops side by side for `assembly`.
-- [ClayProjection](../Rendering/) · Zoom out seven steps. Add a tank at **(−2.6, 0, −1.7)**. For `comparison`, pair the central 260 × 200 pixels during the edit and after baking, enlarged 2×. Export `_PaintAtlas` and `_ShapeAtlas` from **Projected ship** at 512 × 512 as `paint` and `shape`.
+- [ClayProjection](../Rendering/) · Hide controls and zoom out one step. Press **P**. For `wings`, place 540 px square center crops of the folded, unfolding and light-facing array side by side.
+- Restore controls and zoom out six more steps. Add a tank at **(−2.6, 0, −1.7)**. For `comparison`, pair the central 260 × 200 pixels during the edit and after baking, enlarged 2×. Export `_PaintAtlas` and `_ShapeAtlas` from **Projected ship** at 512 × 512 as `paint` and `shape`.
 - [SampleScene](../Salvage/) · At **1×**, capture `orbit` 1.4 seconds after the ship appears. Capture the habitat again 2 and 8.5 seconds later. For `release`, crop each frame at (1110, 362) to 460 × 395 and place the crops side by side.
 - Open **Orbit** beside **Collect**, then tap **Collect**. Use **1×** for both burns: capture `departure` at apogee 36 and `circularization` at perigee 35. During the coast, use **120×** for `transfer` at 45% of the radial climb and `approach` with 140 simulation seconds remaining. Capture `pickup` at the first payment. Resize full views to 1440 × 810.
 - For `refueling`, reload SampleScene with 0.038 fuel remaining. Tap **Collect**, fast-forward to the depot and capture the gauge halfway through the refill.

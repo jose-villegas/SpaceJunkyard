@@ -33,14 +33,18 @@ Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the who
 
 ## Solar energy
 
+![Solar panels folded, partway open and tracking the light](../Rendering/wings.webp)
+
+Watch at **1×**. Mochi unfolds its wings while coasting, turns the blue faces toward the Sun and charges only when fully open in sunlight. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup or refueling. They stay folded from braking through service.
+
 <img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
 <img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">
 
-Leave Mochi in its starting orbit at **120×** to watch an eclipse. The gold sun means the battery is charging. The blue eclipse means the ship is behind a planet or moon, or outside the Sun’s range. A full battery lasts **180 simulation seconds** in darkness and recharges in **90 seconds** of sunlight.
+Leave Mochi in its starting orbit at **120×** to watch an eclipse. The gold sun means sunlight reaches the ship, even with its panels folded. The blue eclipse means the ship is behind a planet or moon, or outside the Sun’s range. A full battery lasts **180 simulation seconds** in darkness and recharges in **90 seconds** of sunlight with open wings.
 
 Watch the shadow move across the station ring. Ships, stations and drifting cells darken as they cross it. Station windows and engine plumes stay visible on the night side.
 
-At **0%**, new commands are rejected. A ship that has ignited its engines finishes the transfer, including braking. Pickup, refueling and new departures wait for power. Accepted orders resume automatically, with a new route if the ship missed its launch window.
+At **0%**, new commands are rejected. A ship that has ignited its engines finishes the transfer, including braking. If power runs out during service, Mochi pauses, coasts to recover enough charge for one fold in shadow, then stows the wings and resumes. Missed launch windows are replanned.
 
 ## Fuel
 
@@ -78,7 +82,7 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 ## Tune [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity)
 
 - **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
-- **Player → Collector** sets the ship name, price, pickup interval, burn duration, fuel capacity in units of velocity change and battery settings. Mochi stores 180 energy units, gains two per second in sunlight and loses one per second in darkness.
+- **Player → Collector** sets the ship name, price, pickup interval, burn duration, fuel capacity in units of velocity change, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
 - [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
 - [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
