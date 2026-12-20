@@ -77,6 +77,31 @@ namespace SpaceJunkyard.Tests
             Tap("tank.standard");
             Assert.AreEqual("No room for more parts", Status());
             yield return RoomMade();
+
+            // Every place is taken and the habitat says no. Nothing may be lost.
+            SelectPart("tank.standard");
+            Press("remove");
+            Tap("hold.large");
+            Assert.AreEqual(16, Count());
+            Assert.AreNotEqual("$0", _root.Q<Label>("cost").text);
+            var refused = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var snapshot = Snapshot(ship);
+            SetCash(1);
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            Press("launch");
+            yield return Within(5, () => Status() == "The habitat could not refit this ship");
+            Assert.IsTrue(_root.enabledInHierarchy);
+            Assert.AreEqual(1, Cash(World));
+            Assert.AreEqual(snapshot, Snapshot(ship));
+            Assert.AreEqual(64, World.GetComponentData<ShipCargo>(ship).Capacity);
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
+            Assert.AreEqual(refused, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            SetCash(cash);
+            Press("reset");
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            yield return RoomMade();
+
             // One tank makes way for a second hold, below everything else.
             SelectPart("tank.standard");
             Press("remove");
@@ -340,7 +365,7 @@ namespace SpaceJunkyard.Tests
             typeof(ShipyardHud).GetField("_budget", hidden).SetValue(hud, budget);
         }
 
-        // Lays the yard out as on a landscape phone. Batch mode has a screen of its own shape.
+        // Lays the yard out as on a landscape screen of this shape. Batch mode has a screen of its own shape.
         private IEnumerator UsePhone(RenderTexture screen)
         {
             _phone = _yard.GetComponent<UIDocument>().panelSettings;
@@ -349,7 +374,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(10, () =>
             {
                 var size = _root.panel.visualTree.layout.size;
-                return Mathf.Abs(size.x / size.y - 1600f / 720) < 0.01f && _root.Q("tools").worldBound.yMax <= size.y;
+                return Mathf.Abs(size.x / size.y - (float)screen.width / screen.height) < 0.01f && _root.Q("tools").worldBound.yMax <= size.y;
             });
             yield return RoomMade();
         }

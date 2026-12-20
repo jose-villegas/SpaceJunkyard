@@ -93,6 +93,7 @@ namespace SpaceJunkyard.Tests
 
             Tap("hold.large");
             yield return Hear("a part that fits", "Place");
+            yield return FillYard(16);
             Tap("hold.large");
             yield return Hear("a part too many", "Refuse");
             yield return Settle();

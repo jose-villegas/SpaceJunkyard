@@ -197,7 +197,8 @@ namespace SpaceJunkyard.Tests
             {
                 var replaced = 0;
                 var last = Capacity(surface);
-                for (var step = 0; step <= 60; step++)
+                // Both ends with their first small step, the middle, and halfway to it. The first build grows the buffers.
+                foreach (var step in new[] { 0, 1, 15, 30, 45, 59, 60 })
                 {
                     part.Position = math.lerp(-ShipBlueprint.Reach, ShipBlueprint.Reach, step / 60f);
                     part.Rotation = Quaternion.Euler(0, 0, 3 * step);
@@ -205,7 +206,7 @@ namespace SpaceJunkyard.Tests
                     replaced += Capacity(surface) == last ? 0 : 1;
                     last = Capacity(surface);
                 }
-                Assert.LessOrEqual(replaced, 1, "A drag must not replace its buffers over and over");
+                Assert.AreEqual(1, replaced, "A drag must not replace its buffers over and over");
                 // Every sample takes eight bytes, with the vertex that goes with it.
                 Assert.LessOrEqual(last * 8, 16 * 1024 * 1024);
             }

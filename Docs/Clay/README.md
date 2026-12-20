@@ -20,7 +20,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 - Drag a part to move it. **Lift** and **Turn** change what a drag does.
 - **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. With nothing selected, the button sets what new parts start with.
 - Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
-- Drag empty space to look around. Pinch or scroll to zoom. Desktop also has **Delete** and **Ctrl+Z**.
+- Drag empty space to look around. Pinch or scroll to zoom. The view draws back by itself when a part would end up behind the controls, but never while you hold one. Desktop also has **Delete** and **Ctrl+Z**.
 
 The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
 

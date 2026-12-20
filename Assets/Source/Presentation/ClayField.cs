@@ -84,6 +84,21 @@ namespace SpaceJunkyard.Presentation
             return math.abs(axes.c0) * size.x + math.abs(axes.c1) * size.y + math.abs(axes.c2) * size.z;
         }
 
+        // How far the surface reaches from the middle in this direction. The collar of a booster is on one end only.
+        internal readonly float Extent(float3 direction)
+        {
+            var local = math.rotate(math.conjugate(Rotation), direction);
+            var axis = math.abs(local);
+            var across = math.length(axis.yz);
+            var block = Block();
+            return Shape switch
+            {
+                ClayShape.Booster => math.max(0.95f * axis.x + 0.22f * across + 0.39f, 0.89f * local.x + 0.54f * across + 0.115f),
+                ClayShape.Tank => 0.22f * axis.x + 0.55f,
+                _ => math.dot(axis, block.xyz) + block.w
+            };
+        }
+
         // The same box along the piece's own axes.
         internal readonly float3 Size()
         {
