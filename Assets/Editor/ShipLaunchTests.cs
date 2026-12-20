@@ -16,6 +16,10 @@ namespace SpaceJunkyard.Tests
     public class ShipLaunchTests
     {
         private const int Funds = 1000;
+        // Distance calculations allowed for one inspection.
+        private const int MostWork = 250000;
+        // Panels that scrape past each other need a closer look.
+        private const int MostWorkTouching = 500000;
 
         [Test]
         public void ReferenceAndItsUpgradesAreReadyToFly()
@@ -53,7 +57,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(FirstTrip.CanFinish(specs), "Refuels on the way");
             specs.FuelCapacity = 0.15f;
             Assert.IsTrue(FirstTrip.CanFinish(specs));
-            var inspection = ShipInspection.Of(ShipBlueprintTests.Mochi(), new ShipSpecs
+            var inspection = Check(ShipBlueprintTests.Mochi(), new ShipSpecs
             {
                 BurnSeconds = 8, FuelCapacity = 0.037f, EnergyCapacity = 180, SolarChargePerSecond = 2,
                 ShadowDrainPerSecond = 1, SecondsPerPiece = 0.3f, CargoCapacity = 24, PanelFoldSeconds = 8
@@ -229,12 +233,62 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(crossed, 2);
         }
 
-        // The yard inspects on the main thread after each edit. Clear designs take longest, so look for many of them.
+        // Panels side by side almost touch, but they swing together. Every design here costs at most $1,000.
+        [TestCase(2, 1.6f, 0, false)]
+        [TestCase(3, 1.58f, 0, true)]
+        [TestCase(2, 1.6f, 0.02f, false)]
+        [TestCase(2, 1.7f, 0.5f, false)]
+        [TestCase(2, 1.95f, 2, true)]
+        [TestCase(3, 1.7f, 0.5f, true)]
+        [TestCase(2, 2.4f, 5, false)]
+        public void PanelsThatSwingTogetherTakeLittleWork(int count, float spacing, float turn, bool crisp)
+        {
+            var ship = SideBySide(count, spacing, turn, crisp);
+            var inspection = Inspect(ship);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Inspect(ship);
+            Debug.Log($"{count} wings {spacing} apart, turned {turn}: {inspection.Work} calculations, " +
+                $"{clock.Elapsed.TotalMilliseconds:F2} ms, blocked {inspection.WingsBlocked}, loose {inspection.Loose}, " +
+                $"over {inspection.Over}");
+            Assert.LessOrEqual(inspection.Over, 0);
+            Assert.IsFalse(inspection.WingsBlocked, "The panels never touch");
+            Assert.Less(inspection.Work, MostWork);
+        }
+
+        [Test]
+        public void NearlyAlignedPanelsThatTouchAreStillBlocked()
+        {
+            var random = new Unity.Mathematics.Random(9);
+            var touching = 0;
+            for (var i = 0; i < 24; i++)
+            {
+                var ship = SideBySide(2, random.NextFloat(1.1f, 1.7f), 0, i % 2 == 0);
+                foreach (var wings in ship.Parts.FindAll(part => part.Id == "solar.wings"))
+                {
+                    wings.Rotation = Quaternion.Euler(random.NextFloat3(-4, 4));
+                }
+                var pair = ship.Parts.FindAll(part => part.Id == "solar.wings");
+                var inspection = Inspect(ship);
+                Assert.Less(inspection.Work, MostWorkTouching, $"Pair {i}");
+                if (Cross(pair[0], pair[1]))
+                {
+                    touching++;
+                    Assert.IsTrue(inspection.WingsBlocked, $"Pair {i}");
+                }
+            }
+            Assert.Greater(touching, 4);
+        }
+
+        // The yard inspects after each edit. Clear designs take longest, so look for many of them.
         [Test]
         public void InspectionTimeStaysBounded()
         {
             var random = new Unity.Mathematics.Random(3);
-            var designs = new List<ShipBlueprint> { ShipBlueprintTests.Mochi(), Traveller(), SteepWings(false) };
+            var designs = new List<ShipBlueprint>
+            {
+                ShipBlueprintTests.Mochi(), Traveller(), SteepWings(false), SideBySide(2, 1.6f, 0, false),
+                SideBySide(3, 1.58f, 0, true)
+            };
             for (var i = 0; i < 400; i++)
             {
                 var ship = ShipBlueprintTests.Mochi();
@@ -251,26 +305,29 @@ namespace SpaceJunkyard.Tests
             Inspect(designs[0]);
             var slowest = 0.0;
             var clear = 0;
+            var most = 0;
             foreach (var design in designs)
             {
                 var specs = ShipBlueprintTests.Derive(design);
                 var best = double.MaxValue;
-                var blocked = false;
+                var inspection = default(ShipInspection);
                 for (var i = 0; i < 3; i++)
                 {
                     var clock = System.Diagnostics.Stopwatch.StartNew();
-                    blocked = ShipInspection.Of(design, specs, Funds).WingsBlocked;
+                    inspection = Check(design, specs, Funds);
                     best = math.min(best, clock.Elapsed.TotalMilliseconds);
                 }
-                clear += blocked ? 0 : 1;
+                clear += inspection.WingsBlocked ? 0 : 1;
+                most = math.max(most, inspection.Work);
                 if (best > slowest)
                 {
                     slowest = best;
                     Debug.Log($"Slowest inspection so far: {design.Name}, {design.Parts.Count} parts, " +
-                        $"blocked {blocked}, {best:F2} ms");
+                        $"blocked {inspection.WingsBlocked}, {inspection.Work} calculations, {best:F2} ms");
                 }
             }
-            Debug.Log($"{clear} of {designs.Count} designs had clear wings");
+            Debug.Log($"{clear} of {designs.Count} designs had clear wings. Most calculations: {most}");
+            Assert.Less(most, MostWork);
             Assert.Less(slowest, 50);
         }
 
@@ -279,9 +336,9 @@ namespace SpaceJunkyard.Tests
         {
             var ship = ShipBlueprintTests.Mochi("hold.large");
             var specs = ShipBlueprintTests.Derive(ship);
-            Assert.AreEqual(50, ShipInspection.Of(ship, specs, 900).Over);
-            Assert.IsFalse(ShipInspection.Of(ship, specs, 900).Ready);
-            Assert.IsTrue(ShipInspection.Of(ship, specs, 950).Ready, "The last dollar may be spent");
+            Assert.AreEqual(50, Check(ship, specs, 900).Over);
+            Assert.IsFalse(Check(ship, specs, 900).Ready);
+            Assert.IsTrue(Check(ship, specs, 950).Ready, "The last dollar may be spent");
             ship.Parts.RemoveAll(part => part.Id == "collector.scoop");
             var inspection = Inspect(ship);
             Assert.AreEqual(ShipNeeds.Collector, inspection.Missing);
@@ -368,6 +425,23 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
+        internal static ShipBlueprint SideBySide(int count, float spacing, float turn, bool crisp)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Blend = crisp ? 0 : ship.Blend;
+            ship.Parts.RemoveAll(part => part.Id == "solar.wings");
+            if (count > 2)
+            {
+                ship.Parts.Remove(ship.Parts.Find(part => part.Id == "drive.booster"));
+            }
+            for (var i = 0; i < count; i++)
+            {
+                var place = new Vector3(spacing * (i - (count - 1) / 2f), count > 2 ? 0 : 0.305f, 0);
+                ship.Parts.Add(Part("solar.wings", place, Quaternion.Euler(0, i * turn, i * turn / 2)));
+            }
+            return ship;
+        }
+
         private static float DeepestPanel(ShipBlueprint ship, ShipPart wings)
         {
             var field = ShipClay.Build(ship);
@@ -431,9 +505,16 @@ namespace SpaceJunkyard.Tests
             return new ShipPart { Id = id, Position = position, Rotation = rotation ?? Quaternion.identity };
         }
 
+        private static ShipInspection Check(ShipBlueprint blueprint, in ShipSpecs specs, int funds)
+        {
+            var inspection = ShipInspection.Of(specs, funds);
+            new ShipCheck(blueprint).Finish(blueprint, ref inspection);
+            return inspection;
+        }
+
         private static ShipInspection Inspect(ShipBlueprint blueprint)
         {
-            return ShipInspection.Of(blueprint, ShipBlueprintTests.Derive(blueprint), Funds);
+            return Check(blueprint, ShipBlueprintTests.Derive(blueprint), Funds);
         }
 
         private static void AssertReady(ShipBlueprint blueprint)

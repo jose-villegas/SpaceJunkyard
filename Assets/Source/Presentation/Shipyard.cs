@@ -36,15 +36,19 @@ namespace SpaceJunkyard.Presentation
         private ShipBlueprint _example;
         private ShipyardHud _hud;
         private ShipInspection _inspection;
+        private ShipCheck _check;
         private string _inspected;
         private float _size;
         private float _zoom = 1;
         private float _yaw;
         private float _pitch;
         private bool _dirty = true;
+        // Launch was pressed, but the design is still being checked.
+        private bool _launching;
         private bool _launched;
 
         internal ShipDraft Draft => _draft;
+        internal bool Checking => _check.Running;
         internal string DraftPath { get; set; }
 
         private void Awake()
@@ -91,6 +95,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Update()
         {
+            FinishCheck();
             FrameShip();
             _dirty = _surface.Update(_mesh, _field, _dirty);
             ShowTag();
@@ -98,6 +103,7 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDestroy()
         {
+            _check.Dispose();
             _hud?.Dispose();
             _surface?.Dispose();
             // After a launch the ship in orbit owns the mesh.
@@ -134,9 +140,29 @@ namespace SpaceJunkyard.Presentation
             if (design != _inspected)
             {
                 _inspected = design;
-                _inspection = ShipInspection.Of(_draft.Blueprint, _draft.Specs, _funds);
+                _inspection = ShipInspection.Of(_draft.Specs, _funds);
+                // Whatever the last check finds, it is about another design. The same goes for a launch that waits on it.
+                _check.Dispose();
+                _check = new ShipCheck(_draft.Blueprint);
+                _launching = false;
             }
             _hud.Show(_draft, _inspection, _selected >= 0);
+        }
+
+        private void FinishCheck()
+        {
+            // A held part changes the design without a new check until it is dropped.
+            if (_holding || !_check.Done)
+            {
+                return;
+            }
+            _check.Finish(_draft.Blueprint, ref _inspection);
+            _hud.Judge(_draft.Blueprint, _inspection);
+            if (_launching)
+            {
+                _launching = false;
+                TakeOff();
+            }
         }
 
         // Dragging changes only the shape. Prices and capabilities follow the module list.
@@ -279,7 +305,6 @@ namespace SpaceJunkyard.Presentation
             Refresh();
         }
 
-        // The only place that spends money. A rejected design stays on the bench with the reasons next to it.
         private void Launch()
         {
             if (_launched)
@@ -289,6 +314,17 @@ namespace SpaceJunkyard.Presentation
             _hud.CommitName();
             LetGo();
             Refresh();
+            if (_check.Running)
+            {
+                _launching = true;
+                return;
+            }
+            TakeOff();
+        }
+
+        // The only place that spends money. A rejected design stays on the bench with the reasons next to it.
+        private void TakeOff()
+        {
             if (!_inspection.Ready)
             {
                 return;

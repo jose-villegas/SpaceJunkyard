@@ -11,11 +11,15 @@ namespace SpaceJunkyard.Presentation
         // Ranges that move a panel less than this are not split again.
         private const float Finest = 0.05f;
         private const float Quarter = math.PI / 2;
+        // Allows for rounding when stacks are compared as a whole.
+        private const float Touch = 0.001f;
 
         internal ClayField Field;
         internal FixedList512Bytes<ClayPiece> Wings;
+        // Distance calculations so far. Unlike time, this is the same on every device.
+        internal int Work;
 
-        internal readonly bool Blocked()
+        internal bool Blocked()
         {
             for (var i = 0; i < 2 * Wings.Length; i++)
             {
@@ -37,7 +41,7 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        private readonly bool HitsShip(in Stack stack, int wing)
+        private bool HitsShip(in Stack stack, int wing)
         {
             var room = Distance(stack.Hinge, wing);
             var leaves = 0;
@@ -58,8 +62,8 @@ namespace SpaceJunkyard.Presentation
                     {
                         continue;
                     }
-                    var travel = Stack.Travel(i, drift);
-                    var gap = Clearance(stack.Leaf(i, pose), wing, math.csum(travel));
+                    var travel = math.csum(Stack.Travel(i, drift));
+                    var gap = Clearance(stack.Leaf(i, pose), wing, travel);
                     if (gap < 0)
                     {
                         return true;
@@ -71,7 +75,7 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        private static bool Tangles(in Stack a, in Stack b)
+        private bool Tangles(in Stack a, in Stack b)
         {
             var apart = math.distance(a.Hinge, b.Hinge);
             var pairs = 0;
@@ -87,6 +91,13 @@ namespace SpaceJunkyard.Presentation
                 var driftB = b.Drift(range);
                 var poseA = a.At(range.Middle);
                 var poseB = b.At(range.Middle);
+                var unlike = a.Unlike(b, range);
+                var turn = driftA.y + driftA.z;
+                Work++;
+                if (StayApart(a, b, range, poseA, turn, unlike.x))
+                {
+                    continue;
+                }
                 var open = 0;
                 for (var i = 0; i < SolarLeaf.Count * SolarLeaf.Count; i++)
                 {
@@ -94,9 +105,8 @@ namespace SpaceJunkyard.Presentation
                     {
                         continue;
                     }
-                    var travel = Stack.Travel(i / SolarLeaf.Count, driftA) + Stack.Travel(i % SolarLeaf.Count, driftB);
-                    var gap = Clearance(a.Leaf(i / SolarLeaf.Count, poseA), b.Leaf(i % SolarLeaf.Count, poseB),
-                        math.csum(travel));
+                    var travel = Travel(i / SolarLeaf.Count, i % SolarLeaf.Count, driftA, driftB, apart, unlike);
+                    var gap = Clearance(a.Leaf(i / SolarLeaf.Count, poseA), b.Leaf(i % SolarLeaf.Count, poseB), travel);
                     if (gap < 0)
                     {
                         return true;
@@ -140,10 +150,40 @@ namespace SpaceJunkyard.Presentation
             return range;
         }
 
-        private static bool Unsettled(float gap, float2 travel)
+        private static bool Unsettled(float gap, float travel)
         {
-            var total = math.csum(travel);
-            return gap < total && total > Finest;
+            return gap < travel && travel > Finest;
+        }
+
+        // Farthest that a panel of the second stack moves as seen from a panel of the first.
+        private static float Travel(int i, int j, float3 driftA, float3 driftB, float apart, float2 unlike)
+        {
+            var separate = math.csum(Stack.Travel(i, driftA) + Stack.Travel(j, driftB));
+            // Both stacks unfold and follow the Sun together, so the second mostly just circles the first. Neighbouring
+            // pleats also fold against each other.
+            var circling = apart * math.csum(driftA) + unlike.y * Stack.Reach(j);
+            var folding = 2 * (unlike.x * Stack.Reach(j) + SolarLeaf.DefaultPitch * math.abs(i - j) +
+                ((i ^ j) & 1) * math.length(SolarLeaf.Size.yz));
+            return math.min(separate, circling + driftA.x * folding);
+        }
+
+        // True if the stacks stay side by side, or one above the other, through the whole range. Side by side, the
+        // folds do not matter.
+        private static bool StayApart(in Stack a, in Stack b, in Range range, in Pose pose, float turn, float unlike)
+        {
+            var across = b.Hinge - a.Hinge;
+            var local = math.abs(math.rotate(math.conjugate(math.mul(a.Mount, pose.Tilt)), across));
+            var slack = Touch + unlike * (Stack.Reach(SolarLeaf.Count - 1) + SolarLeaf.Size.y);
+            var height = SolarLeaf.Size.z * math.sin(SolarLeaf.FoldAngle(range.Deployment.x)) + SolarLeaf.Size.y;
+            return Least(local.x, local.yz, turn) > 2 * SolarLeaf.Size.x + slack ||
+                Least(local.y, local.xz, turn) > 2 * height + slack;
+        }
+
+        // Shortest that the first side of a triangle gets when its slope turns this far either way.
+        private static float Least(float along, float2 rest, float turn)
+        {
+            var slope = math.atan2(math.length(rest), along) + turn;
+            return math.length(new float3(along, rest)) * math.cos(math.min(slope, Quarter));
         }
 
         // Halve whichever of the two moves the panels more.
@@ -169,8 +209,9 @@ namespace SpaceJunkyard.Presentation
             ranges.Add(high);
         }
 
-        private readonly float Clearance(in ClayPiece leaf, int wing, float enough)
+        private float Clearance(in ClayPiece leaf, int wing, float enough)
         {
+            Work++;
             var gap = Distance(leaf.Center, wing) - math.length(SolarLeaf.Size.xz);
             if (gap > enough)
             {
@@ -179,25 +220,44 @@ namespace SpaceJunkyard.Presentation
             gap = float.MaxValue;
             for (var i = 0; i < 15 && gap >= 0; i++)
             {
+                Work++;
                 gap = math.min(gap, Distance(Sample(leaf, i), wing));
             }
             return gap;
         }
 
-        private static float Clearance(in ClayPiece a, in ClayPiece b, float enough)
+        private float Clearance(in ClayPiece a, in ClayPiece b, float enough)
         {
+            Work++;
             var gap = math.distance(a.Center, b.Center) - 2 * math.length(SolarLeaf.Size);
             if (gap > enough)
+            {
+                return gap;
+            }
+            // Most panels have a face that the other stays in front of, which settles it without sampling.
+            Work += 2;
+            gap = math.max(InFront(a, b), InFront(b, a));
+            if (gap > 0)
             {
                 return gap;
             }
             gap = float.MaxValue;
             for (var i = 0; i < 15 && gap >= 0; i++)
             {
+                Work += 2;
                 gap = math.min(gap, ClayPiece.RoundedBlock(a.Local(Sample(b, i)), SolarLeaf.Size, 0));
                 gap = math.min(gap, ClayPiece.RoundedBlock(b.Local(Sample(a, i)), SolarLeaf.Size, 0));
             }
             return gap;
+        }
+
+        // Farthest that one panel lies in front of any face of the other. Negative if it reaches behind them all.
+        private static float InFront(in ClayPiece panel, in ClayPiece other)
+        {
+            var turn = new float3x3(math.mul(math.conjugate(panel.Rotation), other.Rotation));
+            var reach = math.abs(turn.c0) * SolarLeaf.Size.x + math.abs(turn.c1) * SolarLeaf.Size.y +
+                math.abs(turn.c2) * SolarLeaf.Size.z;
+            return math.cmax(math.abs(panel.Local(other.Center)) - SolarLeaf.Size - reach);
         }
 
         // Three rows of five points over the middle of the panel, out to its edges.
@@ -302,6 +362,38 @@ namespace SpaceJunkyard.Presentation
                 var heading = math.max(Between(light.xz, from.xz), Between(light.xz, to.xz));
                 var total = leaning + 2 * math.sin(math.min(most, math.PI) / 2) * heading;
                 return new float3(folding, sharing, math.max(0, total - sharing));
+            }
+
+            // Most that the tilted stacks can differ in rotation at any one moment in the range, and most that this
+            // difference can change from the middle of the range.
+            internal float2 Unlike(in Stack other, in Range range)
+            {
+                var turn = math.mul(math.conjugate(Mount), other.Mount).value;
+                var apart = 2 * math.atan2(math.length(turn.xyz), math.abs(turn.w));
+                var share = SolarAim.TiltShare(range.Deployment.y);
+                if (share == 0)
+                {
+                    return new float2(apart, 0);
+                }
+                var leans = new float2(Lean(Light(range.Sun.x)), Lean(Light(range.Sun.y)));
+                var most = math.cmax(leans);
+                var steep = math.cmin(math.sin(leans)) - apart;
+                if (steep <= 0)
+                {
+                    // Too close to straight up or down, the two may tilt towards opposite sides.
+                    return math.PI * new float2(1, 2);
+                }
+                var heading = math.asin(math.sin(apart) / (steep + apart));
+                var unlike = apart * (1 + share) + 2 * math.sin(share * most / 2) * heading;
+                // Both turn at speeds that depend smoothly on their mounts, so the speeds differ by at most the angle
+                // between the mounts times the steepest slope. The slope grows as the light nears straight up or down.
+                var slope = 1 / steep;
+                var middle = range.Middle;
+                var shared = SolarAim.TiltShare(middle.x);
+                var sharing = math.max(share - shared, shared - SolarAim.TiltShare(range.Deployment.x));
+                var change = (1 + math.PI * slope) * sharing +
+                    slope * (3 * share + 3 + 5 * slope) * (range.Sun.y - middle.y);
+                return new float2(unlike, math.min(2 * unlike, apart * change));
             }
 
             internal Pose At(float2 moment)

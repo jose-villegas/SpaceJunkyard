@@ -71,6 +71,7 @@ namespace SpaceJunkyard.Tests
                 Tap(id);
             }
             AssertSpecs("$800", "$200", "24", "4");
+            yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
             Assert.IsTrue(_root.Q("status").ClassListContains("done"));
             Assert.AreEqual(8, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
@@ -435,14 +436,14 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            AssertTapped("$675", "24", 1, 1, "hold.standard");
-            AssertTapped("$800", "24", 2, 1, "hold.standard");
-            AssertTapped("$900", "48", 2, 1, "hold.standard", "hold.standard");
-            AssertTapped("$950", "40", 2, 1, "hold.large");
-            AssertTapped("$950", "24", 2, 2, "hold.standard");
-            AssertTapped("$925", "48", 1, 2, "hold.standard", "hold.standard");
-            AssertTapped("$975", "40", 1, 2, "hold.large");
-            AssertTapped("$925", "64", 1, 1, "hold.standard", "hold.large");
+            yield return AssertTapped("$675", "24", 1, 1, "hold.standard");
+            yield return AssertTapped("$800", "24", 2, 1, "hold.standard");
+            yield return AssertTapped("$900", "48", 2, 1, "hold.standard", "hold.standard");
+            yield return AssertTapped("$950", "40", 2, 1, "hold.large");
+            yield return AssertTapped("$950", "24", 2, 2, "hold.standard");
+            yield return AssertTapped("$925", "48", 1, 2, "hold.standard", "hold.standard");
+            yield return AssertTapped("$975", "40", 1, 2, "hold.large");
+            yield return AssertTapped("$925", "64", 1, 1, "hold.standard", "hold.large");
         }
 
         [UnityTest]
@@ -452,19 +453,20 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            AssertRejected("Drag parts onto the hull\nMissing: Booster, Fuel tank, Solar wings, Collector, Hold");
+            yield return AssertRejected("Drag parts onto the hull\nMissing: Booster, Fuel tank, Solar wings, Collector, Hold");
             Press("example");
             Tap("hold.large");
-            AssertRejected("$50 over budget");
+            yield return AssertRejected("$50 over budget");
             AssertSpecs("$1050", "-$50", "64", "4");
 
             var loose = ShipBlueprintTests.Mochi();
             loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
             OpenDesign(loose);
-            AssertRejected("Not attached: Fuel tank");
+            yield return AssertRejected("Not attached: Fuel tank");
             var blocked = ShipBlueprintTests.Mochi();
             blocked.Parts[1].Position = new Vector3(-0.14f, 0.5f, 2.75f);
             OpenDesign(blocked);
+            yield return Settle();
             StringAssert.Contains("The solar wings need room to unfold", Status());
             Press("save");
             Assert.AreEqual("Design saved", Status());
@@ -487,14 +489,54 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             OpenDesign(ShipLaunchTests.CollectorBesideTheDeck());
-            AssertRejected("Not attached: Collector");
+            yield return AssertRejected("Not attached: Collector");
             OpenDesign(ShipLaunchTests.SteepWings(true));
-            AssertRejected("The solar wings need room to unfold");
+            yield return AssertRejected("The solar wings need room to unfold");
             OpenDesign(ShipLaunchTests.SteepWings(false));
             AssertSpecs("$800", "$200", "24", "4");
-            AssertRejected("The solar wings need room to unfold");
+            yield return AssertRejected("The solar wings need room to unfold");
             yield return null;
             Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+        }
+
+        [UnityTest]
+        public IEnumerator EditsDuringACheckDiscardItAndTheLaunchThatWaits()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            yield return Settle();
+            var ready = ShipLaunchTests.SideBySide(3, 1.58f, 0, true);
+            OpenDesign(ready);
+            Assert.IsTrue(_yard.Checking, "The check must not hold up the edit");
+            Assert.AreEqual("...", Status());
+            Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
+            Press("launch");
+            Assert.AreEqual(0, Launches());
+
+            // The design that was launched is fine. The one now on the bench is not.
+            OpenDesign(ShipLaunchTests.SteepWings(false));
+            yield return Settle();
+            yield return null;
+            Assert.AreEqual(0, Launches());
+            yield return AssertRejected("The solar wings need room to unfold");
+
+            // A check that ends keeps the notice on screen.
+            OpenDesign(ready);
+            Press("save");
+            yield return Settle();
+            Assert.AreEqual("Design saved", Status());
+            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
+
+            // Pressing again while the check runs still pays once.
+            _root.Q<TextField>("ship-name").value = "Comet";
+            Press("launch");
+            Press("launch");
+            yield return Settle();
+            Assert.AreEqual(1, Launches());
+            yield return EnterOrbit();
+            Assert.AreEqual(25, Cash(Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager));
         }
 
         [UnityTest]
@@ -509,6 +551,8 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$925", "$75", "48", "8");
             // Launch right away. The clay of the last edit must still reach orbit.
             Press("launch");
+            Assert.AreEqual(0, Launches(), "Nothing is paid before the check is done");
+            yield return Settle();
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
             var vertices = mesh.vertexCount;
             Assert.Greater(vertices, 0);
@@ -595,7 +639,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private void AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
+        private IEnumerator AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
         {
             Press("reset");
             for (var i = 0; i < boosters + tanks; i++)
@@ -608,6 +652,7 @@ namespace SpaceJunkyard.Tests
             {
                 Tap(hold);
             }
+            yield return Settle();
             var design = $"{boosters} boosters, {tanks} tanks, {string.Join(" + ", holds)}";
             Assert.AreEqual("All systems fitted", Status(), design);
             Assert.IsTrue(_root.Q("launch").ClassListContains("ready"), design);
@@ -615,8 +660,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);
         }
 
-        private void AssertRejected(string reason)
+        private IEnumerator AssertRejected(string reason)
         {
+            yield return Settle();
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var left = _root.Q<Label>("left").text;
             Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
@@ -625,6 +671,11 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Assert.AreEqual(left, _root.Q<Label>("left").text);
             Assert.AreEqual(0, Launches());
+        }
+
+        private IEnumerator Settle()
+        {
+            yield return SpaceJunkyardTests.AwaitChange(() => !_yard.Checking);
         }
 
         private void OpenDesign(ShipBlueprint design)

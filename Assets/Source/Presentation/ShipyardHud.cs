@@ -114,19 +114,9 @@ namespace SpaceJunkyard.Presentation
         internal void Show(ShipDraft draft, in ShipInspection inspection, bool selected)
         {
             _notice = null;
-            _inspection = inspection;
             var last = _specs;
             _specs = draft.Specs;
             _bare = draft.Blueprint.Parts.Count == 1;
-            _looseParts.Clear();
-            for (var i = 0; i < draft.Blueprint.Parts.Count; i++)
-            {
-                var id = draft.Blueprint.Parts[i].Id;
-                if ((inspection.Loose >> i & 1) != 0 && !_looseParts.Contains(id))
-                {
-                    _looseParts.Add(id);
-                }
-            }
             _cost.Show(Dollars(_specs.Price), _specs.Price.CompareTo(last.Price));
             _left.Show(Dollars(_funds - _specs.Price), last.Price.CompareTo(_specs.Price));
             _cargo.Show($"{_specs.CargoCapacity}", _specs.CargoCapacity.CompareTo(last.CargoCapacity));
@@ -140,6 +130,22 @@ namespace SpaceJunkyard.Presentation
             _root.Q("undo").SetEnabled(draft.CanUndo);
             _root.Q("remove").SetEnabled(selected);
             _root.Q("blend").EnableInClassList("active", draft.Blueprint.Blend > 0);
+            Judge(draft.Blueprint, inspection);
+        }
+
+        // Updates the verdict on the design. A notice stays until the next edit.
+        internal void Judge(ShipBlueprint blueprint, in ShipInspection inspection)
+        {
+            _inspection = inspection;
+            _looseParts.Clear();
+            for (var i = 0; i < blueprint.Parts.Count; i++)
+            {
+                var id = blueprint.Parts[i].Id;
+                if ((inspection.Loose >> i & 1) != 0 && !_looseParts.Contains(id))
+                {
+                    _looseParts.Add(id);
+                }
+            }
             _root.Q("launch").EnableInClassList("ready", inspection.Ready);
             ShowDetails();
         }
@@ -273,6 +279,11 @@ namespace SpaceJunkyard.Presentation
             if (_inspection.Stranded)
             {
                 lines.Add(_text.Get("yard.stranded"));
+            }
+            if (lines.Count == 0 && _inspection.Checking)
+            {
+                ShowStatus("...", "");
+                return;
             }
             var ready = lines.Count == 0;
             if (lines.Count > MaxProblems)
