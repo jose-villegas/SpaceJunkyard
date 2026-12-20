@@ -11,7 +11,7 @@ namespace SpaceJunkyard.World.Garbage
         {
             public Entity Anchor;
             public Orbiter Orbit;
-            public bool EnablesPickup;
+            public bool EnablesTrip;
         }
 
         private readonly Orbiter _ship;
@@ -19,14 +19,15 @@ namespace SpaceJunkyard.World.Garbage
         private readonly double _burnSeconds;
         private readonly double _preparation;
         private readonly ShipFuel _fuel;
+        private readonly bool _requireOnwardTrip;
         private NativeList<Dock> _docks;
         private double _earliest;
         private Entity _target;
         private OrbitTransfer _flight;
-        private bool _stocked;
+        private bool _hasDestination;
 
         internal CollectionRoute(Orbiter ship, double mass, double burnSeconds, ShipFuel fuel, NativeList<Dock> docks,
-            double preparation)
+            double preparation, bool fixedOrder)
         {
             this = default;
             _ship = ship;
@@ -34,25 +35,26 @@ namespace SpaceJunkyard.World.Garbage
             _burnSeconds = burnSeconds;
             _preparation = preparation;
             _fuel = fuel;
+            _requireOnwardTrip = fixedOrder || fuel.Remaining >= fuel.Capacity;
             _docks = docks;
             _earliest = double.MaxValue;
         }
 
-        internal void Consider(Entity anchor, Orbiter pocket, double readyIn)
+        internal void Consider(Entity anchor, Orbiter destination, double readyIn = 0)
         {
-            _stocked = true;
-            var candidate = OrbitTransfer.Plan(_ship, pocket, _mass, _burnSeconds, _preparation);
+            _hasDestination = true;
+            var candidate = OrbitTransfer.Plan(_ship, destination, _mass, _burnSeconds, _preparation);
             var ready = math.max(math.max(candidate.Remaining, _preparation), readyIn);
             if (ready >= _earliest)
             {
                 return;
             }
-            var reserve = candidate.Remaining > 0 ? Reserve(pocket) : 0;
+            var reserve = candidate.Remaining > 0 ? Reserve(destination) : 0;
             if (!_fuel.CanSpend(candidate.TotalDeltaV + reserve))
             {
-                if (_target == Entity.Null && _fuel.Remaining >= _fuel.Capacity)
+                if (_requireOnwardTrip && _target == Entity.Null)
                 {
-                    CheckReposition(pocket, reserve);
+                    CheckReposition(destination, reserve);
                 }
                 return;
             }
@@ -63,8 +65,16 @@ namespace SpaceJunkyard.World.Garbage
 
         internal void Assign(ref Collector order, ref OrbitTransfer flight)
         {
-            if (!_stocked)
+            if (!_hasDestination)
             {
+                if (order.Selling)
+                {
+                    order.Phase = CollectionPhase.NoBuyer;
+                }
+                else if (order.ReturnPocket != Entity.Null)
+                {
+                    order.Finish();
+                }
                 return;
             }
             if (_target == Entity.Null)
@@ -72,36 +82,40 @@ namespace SpaceJunkyard.World.Garbage
                 FindRefill();
                 order.Phase = _target == Entity.Null ? CollectionPhase.NoFuelRoute : CollectionPhase.FlyingToDepot;
             }
+            else if (order.Selling)
+            {
+                order.Phase = CollectionPhase.FlyingToBuyer;
+            }
             order.Target = _target;
             flight = _flight;
         }
 
-        private readonly double Reserve(Orbiter pocket)
+        private readonly double Reserve(Orbiter destination)
         {
             // Same-ring phase gaps are constant. Between rings the window changes, but the cost does not.
             var minimum = double.MaxValue;
             foreach (var dock in _docks)
             {
-                var reserve = OrbitTransfer.Plan(pocket, dock.Orbit, _mass, _burnSeconds);
+                var reserve = OrbitTransfer.Plan(destination, dock.Orbit, _mass, _burnSeconds);
                 minimum = math.min(minimum, reserve.TotalDeltaV);
             }
             return minimum;
         }
 
-        private void CheckReposition(Orbiter pocket, double reserve)
+        private void CheckReposition(Orbiter destination, double reserve)
         {
-            // A full tank can still benefit from changing rings. Only divert if a pickup becomes possible.
+            // A full tank can still benefit from changing rings.
             for (var i = 0; i < _docks.Length; i++)
             {
                 var dock = _docks[i];
-                if (dock.EnablesPickup)
+                if (dock.EnablesTrip)
                 {
                     continue;
                 }
-                var pickup = OrbitTransfer.Plan(dock.Orbit, pocket, _mass, _burnSeconds);
-                if (_fuel.CanSpend(pickup.TotalDeltaV + reserve))
+                var trip = OrbitTransfer.Plan(dock.Orbit, destination, _mass, _burnSeconds);
+                if (new ShipFuel(_fuel.Capacity).CanSpend(trip.TotalDeltaV + reserve))
                 {
-                    dock.EnablesPickup = true;
+                    dock.EnablesTrip = true;
                     _docks[i] = dock;
                 }
             }
@@ -112,7 +126,8 @@ namespace SpaceJunkyard.World.Garbage
             foreach (var dock in _docks)
             {
                 var candidate = OrbitTransfer.Plan(_ship, dock.Orbit, _mass, _burnSeconds, _preparation);
-                if (_fuel.Remaining >= _fuel.Capacity && (!dock.EnablesPickup || candidate.Remaining == 0))
+                var full = _fuel.Remaining >= _fuel.Capacity;
+                if ((_requireOnwardTrip && !dock.EnablesTrip) || (full && candidate.Remaining == 0))
                 {
                     continue;
                 }

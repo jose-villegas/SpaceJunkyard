@@ -16,7 +16,7 @@ namespace SpaceJunkyard.World.Garbage
         internal const float DefaultFoldSeconds = 8;
 
         [SerializeField] private string _shipName = "Mochi";
-        [SerializeField, Min(1)] private int _price = 10;
+        [SerializeField, Min(1)] private int _cargoCapacity = 24;
         [SerializeField, Min(0.01f)] private float _secondsPerPiece = 0.3f;
         [SerializeField, Min(0.1f)] private float _burnSeconds = 8;
         [SerializeField, Min(0.001f)] private float _fuelCapacity = 0.15f;
@@ -38,9 +38,9 @@ namespace SpaceJunkyard.World.Garbage
                 AddComponent(ship, new ShipEnergy(authoring._energyCapacity, authoring._solarChargePerSecond,
                     authoring._shadowDrainPerSecond, authoring._panelFoldSeconds));
                 AddComponent<CollectRequest>(ship);
+                AddComponent(ship, new ShipCargo { Capacity = Mathf.Max(1, authoring._cargoCapacity) });
                 AddComponent(ship, new Collector
                 {
-                    Price = authoring._price,
                     SecondsPerPiece = authoring._secondsPerPiece,
                     BurnSeconds = authoring._burnSeconds
                 });

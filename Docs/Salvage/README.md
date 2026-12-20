@@ -2,16 +2,16 @@
 
 ![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
 
-- **Resources** (top left) shows the cash all ships earn together during this session.
-- **Selection** (bottom left) shows the ship’s name, activity, fuel, energy and **Collect** action. Ships keep working and earning cash when deselected.
+- **Resources** (top left) shows cash from sales this session.
+- **Selection** (bottom left) shows the ship’s name, activity, fuel, energy, cargo and orders. Deselecting a ship leaves its cargo and current order intact.
 - **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
 - **Simulation** (bottom right) controls time for every ship and station, even with no selection.
 
-The Orbit button and the sun and eclipse icons roll as their state changes. Cash, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
+The Orbit button and the sun and eclipse icons roll as their state changes. Cash, cargo, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
 
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
-The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous. The dashed path shows the orbit Mochi would follow if its engines stopped now. The target orbit stays **solid amber**.
+The **amber dot** tracks the chosen pocket or station berth. The **diamond** marks the rendezvous. The dashed path shows the orbit Mochi would follow if its engines stopped now. The target orbit stays **solid amber**.
 
 On the map and in space, **long cyan dashes** show sunlight and **short blue-violet dashes** show shadow. They follow the current positions of planets and moons. The shadow can move before Mochi gets there.
 
@@ -25,9 +25,18 @@ On the map and in space, **long cyan dashes** show sunlight and **short blue-vio
 
 **Burn 2 · Circularize.** At apogee Mochi is moving too slowly to stay on the ring. A second prograde burn raises perigee to 44 and matches the pocket’s speed and period.
 
-![The amber guide disappears as Mochi matches the pocket and earns the first ten dollars](pickup.webp)
+![The amber guide disappears as Mochi matches the pocket and loads the first cell](pickup.webp)
 
-One order covers the cells that have reached the pocket when collection starts. Later arrivals wait for another order, even when two ships share a pocket. Each cell adds **$10** to the shared balance.
+## Cargo and sales
+
+<img src="loaded.webp" width="49%" alt="Mochi carrying 20 cells with Sell available and no cash earned">
+<img src="sold.webp" width="49%" alt="Mochi at a habitat with an empty hold and $200 in Resources">
+
+Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to fly to a habitat with a partial load. Once Mochi matches the buyer’s berth with power and folded wings, the habitat buys the entire load for **$10 per cell**.
+
+At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
+
+Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 
 Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
 
@@ -35,7 +44,7 @@ Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the who
 
 ![Solar panels folded, partway open and tracking the light](../Rendering/wings.webp)
 
-Watch at **1×**. Mochi unfolds its wings while coasting, turns the blue faces toward the Sun and charges only when fully open in sunlight. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup or refueling. They stay folded from braking through service.
+Watch at **1×**. Mochi unfolds its wings while coasting, turns the blue faces toward the Sun and charges only when fully open in sunlight. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
 
 <img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
 <img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">
@@ -75,6 +84,10 @@ flowchart LR
     Phase --> Match["Circularization burn"]
     Transfer --> Match
     Match --> Pickup["Recover cells"]
+    Pickup -->|Full| Buyer["Fly to a habitat"]
+    Sell["Sell partial load"] --> Buyer
+    Buyer --> Paid["Unload and receive cash"]
+    Paid -->|Original cells remain| Phase
 ```
 
 Later trips change the ship’s period for one revolution. [OrbitTransfer](../../Assets/Source/World/Dynamics/Orbiting/Components/OrbitTransfer.cs) solves Kepler’s equation during coast and approximates each short burn with a cubic curve matching the position and velocity at both ends.
@@ -82,7 +95,8 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 ## Tune [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity)
 
 - **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
-- **Player → Collector** sets the ship name, price, pickup interval, burn duration, fuel capacity in units of velocity change, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
+- **Player → Collector** sets the ship name, cargo capacity, pickup interval, burn duration, fuel capacity in units of velocity change, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
+- [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station and price per cell.
 - [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
 - [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.

@@ -1632,7 +1632,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.CollectorAuthoring
   _shipName: Mochi
-  _price: 10
+  _cargoCapacity: 24
   _secondsPerPiece: 0.3
   _burnSeconds: 8
   _fuelCapacity: 0.15

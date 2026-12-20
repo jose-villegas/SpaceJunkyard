@@ -28,12 +28,21 @@
                 </ui:VisualElement>
                 <ui:Label name="energy-percent" class="percent" />
             </ui:VisualElement>
+            <ui:VisualElement name="cargo" class="row meter">
+                <ui:VisualElement name="package" class="icon" />
+                <ui:Label name="cargo-label" />
+                <ui:VisualElement class="gauge">
+                    <ui:VisualElement name="cargo-fill" class="fill" />
+                </ui:VisualElement>
+                <ui:Label name="cargo-count" class="percent" />
+            </ui:VisualElement>
             <ui:VisualElement class="row">
                 <ui:Button name="orbit-toggle" class="drum">
                     <ui:VisualElement name="orbit-icon" class="face" picking-mode="Ignore" />
                     <ui:VisualElement name="orbit-active" class="face" picking-mode="Ignore" />
                 </ui:Button>
                 <ui:Button name="collect" />
+                <ui:Button name="sell" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="orbit-panel" class="panel" picking-mode="Ignore">

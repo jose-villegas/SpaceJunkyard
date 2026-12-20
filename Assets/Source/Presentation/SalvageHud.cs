@@ -27,6 +27,10 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _targetKey;
         private bool _orbitVisible;
         private Button _collect;
+        private Button _sell;
+        private VisualElement _cargoFill;
+        private NumberDrum _cargo;
+        private int _load;
         private IconDrum _orbitIcon;
         private IconDrum _exposure;
         private NumberDrum _cash;
@@ -58,6 +62,9 @@ namespace SpaceJunkyard.Presentation
             _orbitToggle.clicked += ToggleOrbit;
             SetOrbitVisible(false);
             _collect = _selection.Q<Button>("collect");
+            _sell = _selection.Q<Button>("sell");
+            _cargoFill = _selection.Q("cargo-fill");
+            _cargo = new NumberDrum(_selection.Q<Label>("cargo-count"));
             var simulation = commands.Q("simulation-panel");
             for (var i = 0; i < Rates.Length; i++)
             {
@@ -79,6 +86,7 @@ namespace SpaceJunkyard.Presentation
             _map = new OrbitMap(_orbitPanel);
             _language = GameLanguage.Watch(Translate);
             _collect.clicked += _bridge.RequestCollection;
+            _sell.clicked += _bridge.RequestSale;
             _bridge.CashChanged += ShowCash;
             _bridge.SelectionChanged += ShowSelection;
             _bridge.FuelChanged += ShowFuel;
@@ -96,6 +104,7 @@ namespace SpaceJunkyard.Presentation
             _language.Dispose();
             _orbitToggle.clicked -= ToggleOrbit;
             _collect.clicked -= _bridge.RequestCollection;
+            _sell.clicked -= _bridge.RequestSale;
             _bridge.CashChanged -= ShowCash;
             _bridge.SelectionChanged -= ShowSelection;
             _bridge.FuelChanged -= ShowFuel;
@@ -104,6 +113,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.OrbitChanged -= ShowFlight;
             _map.Dispose();
             _cash.Dispose();
+            _cargo.Dispose();
             _percent.Dispose();
             _energyPercent.Dispose();
             _exposure.Dispose();
@@ -120,6 +130,8 @@ namespace SpaceJunkyard.Presentation
             GameLanguage.ApplyFont(GetComponent<UIDocument>().rootVisualElement, text.Language);
             GameLanguage.ApplyFont(_resources.rootVisualElement, text.Language);
             _collect.text = text.Get("hud.collect");
+            _sell.text = text.Get("hud.sell");
+            _selection.Q<Label>("cargo-label").text = text.Get("hud.cargo");
             _fuel.Q<Label>("fuel-label").text = text.Get("hud.fuel");
             _energy.Q<Label>("energy-label").text = text.Get("hud.energy");
             ShowEnergy();
@@ -152,7 +164,8 @@ namespace SpaceJunkyard.Presentation
         private void ShowSelection()
         {
             var selected = _bridge.Selected != Entity.Null;
-            if (_shownShip != _bridge.Selected)
+            var changed = _shownShip != _bridge.Selected;
+            if (changed)
             {
                 _shownShip = _bridge.Selected;
                 SetOrbitVisible(false, false);
@@ -162,7 +175,20 @@ namespace SpaceJunkyard.Presentation
             }
             _name.text = _bridge.SelectedName;
             _selection.style.display = selected ? DisplayStyle.Flex : DisplayStyle.None;
+            var cargo = _bridge.Cargo;
+            if (selected)
+            {
+                _cargo.Show($"{cargo.Count}/{cargo.Capacity}", changed ? 0 : cargo.Count.CompareTo(_load));
+                _load = cargo.Count;
+                _cargoFill.style.width = Length.Percent(100f * cargo.Count / Mathf.Max(1, cargo.Capacity));
+            }
+            ShowActions();
+        }
+
+        private void ShowActions()
+        {
             _collect.SetEnabled(_bridge.CanCollect);
+            _sell.SetEnabled(_bridge.CanSell);
         }
 
         private void ToggleOrbit()
@@ -201,7 +227,7 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
             _energyFill.style.width = Length.Percent(_bridge.EnergyPercent);
-            _collect.SetEnabled(_bridge.CanCollect);
+            ShowActions();
         }
 
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
@@ -231,6 +257,10 @@ namespace SpaceJunkyard.Presentation
             {
                 return "hud.noEnergy";
             }
+            if (phase == CollectionPhase.FlyingToBuyer)
+            {
+                return "hud.buyer";
+            }
             if (flight.Remaining > 0)
             {
                 return phase == CollectionPhase.FlyingToDepot ? "hud.depot" : "hud.matching";
@@ -243,6 +273,7 @@ namespace SpaceJunkyard.Presentation
                 CollectionPhase.FlyingToDepot => "hud.depot",
                 CollectionPhase.Refueling => "hud.refueling",
                 CollectionPhase.NoFuelRoute => "hud.noFuelRoute",
+                CollectionPhase.NoBuyer => "hud.noBuyer",
                 _ => "hud.idle"
             };
         }
@@ -263,7 +294,10 @@ namespace SpaceJunkyard.Presentation
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }
         internal bool Sunlit { get; private set; }
-        internal bool CanCollect => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
+        internal ShipCargo Cargo { get; private set; }
+        private bool Ready => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
+        internal bool CanCollect => Ready && !Cargo.Full;
+        internal bool CanSell => Ready && Cargo.Count > 0;
         internal Orbiter Destination { get; private set; }
         internal CollectionPhase Phase { get; private set; }
         internal Entity Selected { get; private set; }
@@ -280,6 +314,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     Selected = Entity.Null;
                     SelectedName = null;
+                    Cargo = default;
                     Destination = default;
                     Phase = default;
                     SelectionChanged?.Invoke();
@@ -297,12 +332,25 @@ namespace SpaceJunkyard.Presentation
 
         internal void RequestCollection()
         {
-            if (CanCollect && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
+            Request(false);
+        }
+
+        internal void RequestSale()
+        {
+            Request(true);
+        }
+
+        private void Request(bool sell)
+        {
+            if ((sell ? CanSell : CanCollect) && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
                 selection.Resolve(EntityManager) == Selected && SystemAPI.HasComponent<CollectRequest>(Selected) &&
                 SystemAPI.GetComponent<ShipEnergy>(Selected).Powered)
             {
                 var request = SystemAPI.GetComponentRW<CollectRequest>(Selected);
-                request.ValueRW.Pending = true;
+                if (!request.ValueRO.Pending)
+                {
+                    request.ValueRW = new CollectRequest { Pending = true, Sell = sell };
+                }
             }
         }
 
@@ -330,20 +378,22 @@ namespace SpaceJunkyard.Presentation
             var range = available ? SystemAPI.GetComponent<Sunlight>(sun).Range : 0;
             UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
-            if (entity != Selected || ship.Phase != Phase)
+            var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
+            if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count || cargo.Capacity != Cargo.Capacity)
             {
                 if (entity != Selected)
                 {
                     SelectedName = SystemAPI.TryGetComponent<ShipName>(entity, out var name) ? name.Value.ToString() : null;
                 }
                 Selected = entity;
+                Cargo = cargo;
                 Phase = ship.Phase;
                 SelectionChanged?.Invoke();
             }
             if (OrbitChanged != null)
             {
                 var orbit = SystemAPI.GetComponent<Orbiter>(entity);
-                Destination = ReadDestination(ship.Target, ship.VisitingDepot);
+                Destination = ReadDestination(ship);
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
                 var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
@@ -391,19 +441,27 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private Orbiter ReadDestination(Entity target, bool visitingDepot)
+        private Orbiter ReadDestination(Collector order)
         {
+            var target = order.Target;
             if (target == Entity.Null || !SystemAPI.TryGetComponent<GarbagePatch>(target, out var patch) ||
                 !SystemAPI.TryGetComponent<Orbiter>(target, out var station))
             {
                 return default;
             }
-            if (!visitingDepot)
+            if (!order.VisitingDepot && order.Phase != CollectionPhase.FlyingToBuyer)
             {
                 return patch.PocketOrbit(station);
             }
-            return SystemAPI.TryGetComponent<GarbageSpawnControl>(target, out var source) &&
-                SystemAPI.TryGetComponent<FuelDepot>(source.Station, out var depot) ? depot.Berth(station) : default;
+            if (!SystemAPI.TryGetComponent<GarbageSpawnControl>(target, out var source))
+            {
+                return default;
+            }
+            if (order.VisitingDepot)
+            {
+                return SystemAPI.TryGetComponent<FuelDepot>(source.Station, out var depot) ? depot.Berth(station) : default;
+            }
+            return SystemAPI.TryGetComponent<CargoBuyer>(source.Station, out var buyer) ? buyer.Berth(station) : default;
         }
     }
 }
