@@ -194,6 +194,37 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void DraggingASoftPartPastAHardOneGrowsTheBuffersOnce()
+        {
+            var ship = Mochi();
+            ship.Parts.RemoveAll(part => part.Id is not ("hull.command" or "drive.booster"));
+            ship.Parts[1].Position = new Vector3(0, 0, 2.75f);
+            ship.Parts[1].Join = ClayJoin.Hard;
+            ship.Parts[2].Rotation = Quaternion.Euler(0, 0, 90);
+            var surface = new ClaySurface();
+            try
+            {
+                var samples = default(NativeArray<float>);
+                var cells = default(NativeArray<int>);
+                var replaced = 0;
+                for (var step = 0; step <= 7; step++)
+                {
+                    ship.Parts[2].Position = new Vector3(2.8f, 0.75f, 2.4f + 0.05f * step);
+                    Measure(surface, ShipClay.Build(ship));
+                    var same = samples.Equals(Buffer<float>(surface, "_samples")) && cells.Equals(Buffer<int>(surface, "_cells"));
+                    replaced += same ? 0 : 1;
+                    samples = Buffer<float>(surface, "_samples");
+                    cells = Buffer<int>(surface, "_cells");
+                }
+                Assert.AreEqual(1, replaced, "Buffers after the first growth");
+            }
+            finally
+            {
+                surface.Dispose();
+            }
+        }
+
+        [Test]
         public void SlightlyLongRotationIsSavedExactlyAndTurnsClayAtUnitLength()
         {
             var saved = LongRotation();

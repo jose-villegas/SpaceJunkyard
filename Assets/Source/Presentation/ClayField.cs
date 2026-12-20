@@ -59,6 +59,11 @@ namespace SpaceJunkyard.Presentation
                 ClayShape.Tank => new float3(0.77f, 0.55f, 0.55f),
                 _ => block.xyz + block.w
             };
+            return Turn(size);
+        }
+
+        internal readonly float3 Turn(float3 size)
+        {
             var axes = new float3x3(Rotation);
             return math.abs(axes.c0) * size.x + math.abs(axes.c1) * size.y + math.abs(axes.c2) * size.z;
         }
@@ -108,11 +113,16 @@ namespace SpaceJunkyard.Presentation
         // How far soft pieces flow into each other and the hull.
         internal float Blend;
 
-        // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.
         internal float Distance(float3 point)
         {
+            return math.min(Melted(point, out var hard), hard);
+        }
+
+        // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.
+        private float Melted(float3 point, out float hard)
+        {
             var distance = Hull(point);
-            var hard = float.MaxValue;
+            hard = float.MaxValue;
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var next = Pieces[i].Distance(point);
@@ -124,7 +134,7 @@ namespace SpaceJunkyard.Presentation
                 var overlap = math.max(0, Blend - math.abs(next - distance));
                 distance = math.min(distance, next) - overlap * overlap / math.max(4 * Blend, 0.00001f);
             }
-            return math.min(distance, hard);
+            return distance;
         }
 
         // Room that the piece needs around it for the clay that swells into a seam.
@@ -143,21 +153,33 @@ namespace SpaceJunkyard.Presentation
             return math.normalizesafe(gradient, new float3(0, 1, 0));
         }
 
-        // UV0 carries the closest brush's local position. Signed coverage selects its paint.
+        // UV0 carries the closest brush's local position. Signed coverage selects its paint. Where soft and hard pieces
+        // mix, each surface only takes paint from its own kind. A ship of one kind fades around every seam, as it always did.
         internal float4 PaintCoordinates(float3 point)
         {
-            var nearest = float.MaxValue;
-            var closest = default(ClayPiece);
+            var soft = default(ClayPiece);
+            var hard = default(ClayPiece);
+            var nearestSoft = float.MaxValue;
+            var nearestHard = float.MaxValue;
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var piece = Pieces[i];
                 var distance = piece.Distance(point);
-                if (distance < nearest)
+                if (piece.Hard && distance < nearestHard)
                 {
-                    nearest = distance;
-                    closest = piece;
+                    nearestHard = distance;
+                    hard = piece;
+                }
+                else if (!piece.Hard && distance < nearestSoft)
+                {
+                    nearestSoft = distance;
+                    soft = piece;
                 }
             }
+            var crisp = nearestSoft == float.MaxValue ||
+                nearestHard < float.MaxValue && nearestHard < Melted(point, out _);
+            var closest = crisp ? hard : soft;
+            var nearest = crisp ? nearestHard : nearestSoft;
             var weight = math.saturate(0.5f + 3 * (Hull(point) - nearest));
             return new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);
         }

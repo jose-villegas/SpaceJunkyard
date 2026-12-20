@@ -288,7 +288,14 @@ namespace SpaceJunkyard.Presentation
         private void ToggleJoin()
         {
             LetGo();
+            var known = _draft.Revision == _inspected;
             _draft.ToggleJoin(_selected);
+            if (known && _selected < 0)
+            {
+                // The ship itself is unchanged, so what is known about it still holds.
+                _inspected = _draft.Revision;
+                _launching = false;
+            }
             Refresh();
         }
 

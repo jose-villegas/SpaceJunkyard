@@ -93,7 +93,7 @@ namespace SpaceJunkyard.Presentation
                 for (var i = 0; i < Wings.Length; i++)
                 {
                     // Both arms need a hold. Wings never hold up other parts.
-                    if (Holds(ShipSolid.Spar(Wings[i], 1), fit.Clay) && Holds(ShipSolid.Spar(Wings[i], -1), fit.Clay))
+                    if (HoldsArm(ShipSolid.Spar(Wings[i], 1), fit.Clay) && HoldsArm(ShipSolid.Spar(Wings[i], -1), fit.Clay))
                     {
                         fit.Wings |= 1u << i;
                     }
@@ -108,16 +108,47 @@ namespace SpaceJunkyard.Presentation
                 do
                 {
                     previous = attached;
-                    for (var i = 0; i < Field.Pieces.Length; i++)
+                    attached = Attach(attached, false);
+                    if (attached == previous)
                     {
-                        if ((attached >> i & 1) == 0 && Holds(new ShipSolid { Piece = Field.Pieces[i] }, attached))
-                        {
-                            attached |= 1u << i;
-                        }
+                        // The melted clay takes longer to search, so it only sees what nothing else holds.
+                        attached = Attach(attached, true);
                     }
                 }
                 while (attached != previous);
                 return attached;
+            }
+
+            private readonly uint Attach(uint attached, bool melted)
+            {
+                for (var i = 0; i < Field.Pieces.Length; i++)
+                {
+                    var part = new ShipSolid { Piece = Field.Pieces[i] };
+                    if ((attached >> i & 1) == 0 && (melted ? Sinks(part, attached) : Holds(part, attached)))
+                    {
+                        attached |= 1u << i;
+                    }
+                }
+                return attached;
+            }
+
+            private readonly bool HoldsArm(in ShipSolid arm, uint attached)
+            {
+                return Holds(arm, attached) || Sinks(arm, attached);
+            }
+
+            // Attached soft pieces swell where they melt together. A hard part can rest on that without reaching any of them.
+            private readonly bool Sinks(in ShipSolid part, uint attached)
+            {
+                var melted = new ClayField { Blend = Field.Blend };
+                for (var i = 0; i < Field.Pieces.Length; i++)
+                {
+                    if ((attached >> i & 1) != 0 && !Field.Pieces[i].Hard)
+                    {
+                        melted.Pieces.Add(Field.Pieces[i]);
+                    }
+                }
+                return part.Piece.Hard && melted.Pieces.Length > 0 && part.Meets(melted, Contact);
             }
 
             private readonly bool Holds(in ShipSolid part, uint attached)

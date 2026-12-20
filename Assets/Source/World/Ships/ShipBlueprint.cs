@@ -60,16 +60,21 @@ namespace SpaceJunkyard.World.Ships
         // Expects a blueprint straight from a file. In version 1 a blend of zero made every join hard.
         internal void Upgrade(ShipCatalog catalog)
         {
-            if (Version != 1)
+            var old = Version == 1;
+            if (old)
             {
-                return;
+                Version = CurrentVersion;
+                Join = Blend == 0 ? ClayJoin.Hard : ClayJoin.Soft;
+                Blend = Blend == 0 ? SoftBlend : Blend;
             }
-            Version = CurrentVersion;
-            Join = Blend == 0 ? ClayJoin.Hard : ClayJoin.Soft;
-            Blend = Blend == 0 ? SoftBlend : Blend;
             foreach (var part in Parts)
             {
-                part.Join = catalog.TryFind(part.Id, out var module) && module.HasJoin ? Join : ClayJoin.Soft;
+                part.Join = old ? Join : part.Join;
+                if (part.Join == ClayJoin.Hard && catalog.TryFind(part.Id, out var module) && !module.HasJoin)
+                {
+                    // Nobody could see it or change it back, but it would count as a change to the ship.
+                    part.Join = ClayJoin.Soft;
+                }
             }
         }
 

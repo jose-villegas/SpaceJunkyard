@@ -175,6 +175,66 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClayProjection_PaintsEachSurfaceOfAMixedShip()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            var camera = Camera.main;
+            camera.GetComponent<ClayWorkshop>().enabled = false;
+            camera.transform.SetPositionAndRotation(Vector3.up * 20, Quaternion.Euler(90, 0, 0));
+            camera.orthographicSize = 5;
+            var target = RenderTexture.GetTemporary(1280, 800, 24);
+            camera.targetTexture = target;
+            try
+            {
+                GameObject.Find("Projected ship").transform.Find("Solar wings").gameObject.SetActive(false);
+                var ship = PartJoinTests.SeamBesideBooster(out var booster);
+                // High enough that the camera sees the part of the seam it nearly touches.
+                ship.Parts[1].Position.z = 1;
+                booster.Position = new Vector3(0, 0.24f, 2.099f);
+                var side = booster.Position + 0.3f * Vector3.right;
+                var painted = SeamHues(camera, ship);
+                var barrel = Hue(RenderPixel(camera, side));
+                RenderBlueprint(camera, ShipBlueprintTests.Harden(ship), side, side);
+                Assert.Less(math.distance(Hue(RenderPixel(camera, side)), barrel), 0.02f, "The booster keeps its paint");
+                ship.Parts.Remove(booster);
+                ship.Parts[1].Join = World.Ships.ClayJoin.Soft;
+                var alone = SeamHues(camera, ship);
+                var farthest = 0f;
+                for (var i = 0; i < painted.Length; i++)
+                {
+                    farthest = math.max(farthest, math.distance(painted[i], alone[i]));
+                }
+                Debug.Log($"The booster changes the colour of the seam by up to {farthest}");
+                Assert.Less(farthest, 0.2f, "The soft seam keeps its paint");
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        private static float3[] SeamHues(Camera camera, World.Ships.ShipBlueprint ship)
+        {
+            RenderBlueprint(camera, ship, default, default);
+            var hues = new float3[5];
+            for (var i = 0; i < hues.Length; i++)
+            {
+                hues[i] = Hue(RenderPixel(camera, new Vector3(0.1f * (i - 2), 0, 1.44f)));
+            }
+            return hues;
+        }
+
+        // A neighbour also darkens the clay, so compare colour without brightness. Bright clay still shifts a little.
+        private static float3 Hue(Color color)
+        {
+            return math.normalizesafe(new float3(color.r, color.g, color.b));
+        }
+
+        [UnityTest]
         public IEnumerator SampleSceneOrbitsAndSpawnsDebris()
         {
             yield return new EnterPlayMode();

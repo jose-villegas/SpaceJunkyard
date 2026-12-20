@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
@@ -5,6 +6,9 @@ namespace SpaceJunkyard.Presentation
     // A clay module or one of the fixed shapes around it, with the distance to its surface.
     internal struct ShipSolid
     {
+        // Boxes smaller than this are not searched any further.
+        private const float Finest = 0.01f;
+
         internal ClayPiece Piece;
         // Inner half size and corner radius. Zero for a clay module, which has its own shape.
         internal float4 Block;
@@ -74,6 +78,41 @@ namespace SpaceJunkyard.Presentation
                 point = Pull(point);
             }
             return gap;
+        }
+
+        // True if some of the visible clay is within reach. Melted clay swells past its pieces and can be hollow, so bouncing
+        // could miss it. Neither distance changes faster than the point moves, which rules out whole boxes from the middle.
+        internal readonly bool Meets(ClayField clay, float reach)
+        {
+            var boxes = new FixedList4096Bytes<float3x2>();
+            boxes.Add(new float3x2(Piece.Center, Extents() + reach));
+            while (boxes.Length > 0)
+            {
+                var (center, half) = (boxes[^1].c0, boxes[^1].c1);
+                boxes.Length--;
+                var gap = math.max(Distance(center) - reach, clay.Distance(center));
+                if (gap <= 0)
+                {
+                    return true;
+                }
+                var radius = math.length(half);
+                if (gap > radius || radius < Finest)
+                {
+                    continue;
+                }
+                var longest = math.select(float3.zero, half / 2, half == math.cmax(half));
+                // Equal sides would otherwise be cut together.
+                longest.yz = longest.x > 0 ? 0 : longest.yz;
+                longest.z = longest.y > 0 ? 0 : longest.z;
+                boxes.Add(new float3x2(center - longest, half - longest));
+                boxes.Add(new float3x2(center + longest, half - longest));
+            }
+            return false;
+        }
+
+        private readonly float3 Extents()
+        {
+            return Block.w == 0 ? Piece.Extents() : Piece.Turn(Block.xyz + Block.w);
         }
 
         // Closest point on the surface, or the point itself if it is already inside.

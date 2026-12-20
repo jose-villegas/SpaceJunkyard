@@ -70,6 +70,40 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator ChangingOnlyNewPartsKeepsTheVerdictButNotAWaitingLaunch()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            OpenDesign(ShipBlueprintTests.Mochi());
+            Press("launch");
+            Assert.IsTrue(_yard.Checking);
+            Press("blend");
+            Assert.IsTrue(_yard.Checking, "The check is still about this ship");
+            yield return Settle();
+            yield return null;
+            Assert.AreEqual(0, Launches());
+            Assert.AreEqual("All systems fitted", Status());
+            Press("blend");
+            Assert.IsFalse(_yard.Checking, "Nothing on the ship changed");
+            AssertJoin("New parts soft", true);
+            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
+            Press("undo");
+            AssertJoin("New parts soft", false);
+            yield return Settle();
+
+            // A verdict against the ship stays as well.
+            var loose = ShipBlueprintTests.Mochi();
+            loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+            OpenDesign(loose);
+            yield return Settle();
+            Press("blend");
+            Assert.AreEqual("Not attached: Fuel tank", Status());
+            yield return AssertRejected("Not attached: Fuel tank");
+        }
+
+        [UnityTest]
         public IEnumerator JoinsChangedWithOtherFingersDownAreSafe()
         {
             yield return new EnterPlayMode();

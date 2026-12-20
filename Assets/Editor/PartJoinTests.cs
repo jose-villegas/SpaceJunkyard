@@ -144,6 +144,140 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0u, ShipLaunchTests.Inspect(ship).Loose);
         }
 
+        // Where the tank melts into the hull, the clay swells out to z 1.39. Alone, both end at 1.27.
+        private static ShipBlueprint Swollen(params ShipPart[] others)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 0.72f)));
+            ship.Parts.AddRange(others);
+            return ship;
+        }
+
+        [TestCase(1.86f, 0u)]
+        [TestCase(2, 0b100u)]
+        public void AHardPartHoldsOnToMeltedClay(float z, uint loose)
+        {
+            var tank = ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, z));
+            tank.Join = ClayJoin.Hard;
+            var ship = Swollen(tank);
+            Assert.AreEqual(loose, ShipLaunchTests.Inspect(ship).Loose);
+            ship.Parts.Reverse(1, 2);
+            Assert.AreEqual(loose >> 1, ShipLaunchTests.Inspect(ship).Loose, "Listed the other way round");
+        }
+
+        [Test]
+        public void ArmsOfTheWingsHoldOnToMeltedClay()
+        {
+            var ship = Swollen(ShipLaunchTests.Part("solar.wings", new Vector3(0, -0.14f, 0.41f)));
+            Assert.AreEqual(0u, ShipLaunchTests.Inspect(ship).Loose);
+            ship.Parts[2].Position.z = 0.55f;
+            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose, "Out of reach");
+            ship.Parts[2].Position.z = 0.41f;
+            ship.Parts[1].Join = ClayJoin.Hard;
+            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose, "Hard clay does not swell");
+        }
+
+        [Test]
+        public void HardPartsAreAttachedExactlyWhereTheVisibleClayMeetsThem()
+        {
+            var random = new Unity.Mathematics.Random(31);
+            var ids = new[] { "tank.standard", "drive.booster", "collector.scoop", "hold.standard", "hold.large" };
+            var held = 0;
+            var loose = 0;
+            for (var i = 0; i < 150; i++)
+            {
+                // Low enough to stay clear of the deck and the fin.
+                var part = ShipLaunchTests.Part(ids[i % ids.Length],
+                    random.NextFloat3(new float3(-1.2f, -0.6f, 1.6f), new float3(1.2f, -0.1f, 2.7f)),
+                    random.NextQuaternionRotation());
+                part.Join = ClayJoin.Hard;
+                var ship = Swollen(part);
+                var clay = ShipClay.Build(Swollen());
+                var closest = Closest(clay, Piece(part));
+                var attached = ShipLaunchTests.Inspect(ship).Loose == 0;
+                held += attached ? 1 : 0;
+                loose += attached ? 0 : 1;
+                Assert.IsFalse(attached && closest > 0.045f, $"{i}: {part.Id} floats {closest} away at {part.Position:F3}");
+                Assert.IsFalse(!attached && closest < -0.02f, $"{i}: {part.Id} is {-closest} deep at {part.Position:F3}");
+            }
+            Assert.Greater(held, 20);
+            Assert.Greater(loose, 20);
+        }
+
+        [TestCase("")]
+        [TestCase("\"Blend\":0.2,")]
+        [TestCase("\"Blend\":0,")]
+        public void OldDesignsKeepTheirExactPaint(string saved)
+        {
+            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", saved + "\"Name\"");
+            var field = ShipClay.Build(Parse(json));
+            var random = new Unity.Mathematics.Random(8);
+            for (var i = 0; i < 3000; i++)
+            {
+                var point = random.NextFloat3(-3.2f, 3.2f);
+                var closest = field.Pieces[0];
+                foreach (var piece in field.Pieces)
+                {
+                    closest = piece.Distance(point) < closest.Distance(point) ? piece : closest;
+                }
+                var hull = ClayPiece.RoundedBlock(point - ClayField.HullCenter, ClayField.HullBlock.xyz, ClayField.HullBlock.w);
+                var weight = math.saturate(0.5f + 3 * (hull - closest.Distance(point)));
+                var expected = new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);
+                Assert.Less(math.cmax(math.abs(expected - field.PaintCoordinates(point))), 1e-5f, $"{point}");
+            }
+        }
+
+        [Test]
+        public void EachSurfaceOfAMixedShipWearsItsOwnPaint()
+        {
+            var ship = SeamBesideBooster(out var booster);
+            var field = ShipClay.Build(ship);
+            var seam = new float3(0, -0.14f, 1.39f);
+            Assert.AreEqual(0, field.Distance(seam), 0.001f);
+            Assert.Less(Piece(booster).Distance(seam), 0.07f);
+            ship.Parts.Remove(booster);
+            Assert.Less(math.cmax(math.abs(ShipClay.Build(ship).PaintCoordinates(seam) - field.PaintCoordinates(seam))), 1e-5f);
+
+            var side = new float3(0.2f, -0.14f, 2.06f + 0.61f);
+            Assert.AreEqual(0, field.Distance(side), 0.001f);
+            var paint = field.PaintCoordinates(side);
+            Assert.Less(math.distance(Piece(booster).Local(side), paint.xyz), 1e-5f);
+            Assert.AreEqual(1, paint.w, "Full coverage, and the sign of a booster");
+        }
+
+        // A soft seam that a hard booster almost touches.
+        internal static ShipBlueprint SeamBesideBooster(out ShipPart booster)
+        {
+            booster = ShipLaunchTests.Part("drive.booster", new Vector3(0, -0.14f, 2.06f));
+            booster.Join = ClayJoin.Hard;
+            return Swollen(booster);
+        }
+
+        [Test]
+        public void JoinsOnPartsWithoutOneAreReadAsSoft()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            // New parts go to the end of the list, so a replaced part must start there as well.
+            var wings = ship.Parts.Find(part => part.Id == "solar.wings");
+            ship.Parts.Remove(wings);
+            ship.Parts.Add(wings);
+            var clean = JsonUtility.ToJson(ship);
+            ship.Parts[0].Join = wings.Join = ClayJoin.Hard;
+            var loaded = Parse(JsonUtility.ToJson(ship));
+            Assert.AreEqual(clean, JsonUtility.ToJson(loaded));
+
+            // The same ship, launched and then opened for a refit.
+            using var world = new Unity.Entities.World("Wings");
+            var flying = world.EntityManager.CreateEntity();
+            ShipDesign.Store(world.EntityManager, flying, loaded, 800);
+            var draft = new ShipDraft(ShipBlueprintTests.Catalog(), ShipDesign.Read(world.EntityManager, flying, "Mochi"));
+            draft.Remove(6);
+            Assert.IsTrue(draft.Changed);
+            Assert.IsTrue(draft.TryAdd("solar.wings", wings.Position));
+            Assert.IsFalse(draft.Changed, "Identical wings are no change");
+        }
+
         [Test]
         public void MixedDesignSurvivesSaveAndReopen()
         {
@@ -258,6 +392,29 @@ namespace SpaceJunkyard.Tests
         {
             Assert.AreEqual(32, UnsafeUtility.SizeOf<ClayPiece>());
             Assert.GreaterOrEqual(new FixedList512Bytes<ClayPiece>().Capacity, 15);
+        }
+
+        // Least distance from the piece to a point that is in the clay, seen on a fine grid. Negative if they overlap.
+        private static float Closest(in ClayField clay, in ClayPiece piece)
+        {
+            const float step = 0.04f;
+            var extents = piece.Extents() + step;
+            // The clay of these ships ends well before this.
+            var end = math.min(extents.z, 1.5f - piece.Center.z);
+            var closest = float.MaxValue;
+            for (var x = -extents.x; x <= extents.x; x += step)
+            {
+                for (var y = -extents.y; y <= extents.y; y += step)
+                {
+                    for (var z = -extents.z; z <= end; z += step)
+                    {
+                        var point = piece.Center + new float3(x, y, z);
+                        var gap = piece.Distance(point);
+                        closest = gap < closest ? math.min(closest, math.max(clay.Distance(point), gap)) : closest;
+                    }
+                }
+            }
+            return closest;
         }
 
         private static ClayPiece Piece(ShipPart part)
