@@ -6,6 +6,7 @@ using Unity.Transforms;
 namespace SpaceJunkyard.Tools.Camera
 {
     [UpdateInGroup(typeof(TransformSystemGroup), OrderLast = true)]
+    [UpdateAfter(typeof(LocalToWorldSystem))]
     public partial class CameraTrackerSystem : SystemBase
     {
         private Entity _trackedEntity;
