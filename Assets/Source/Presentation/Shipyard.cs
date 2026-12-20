@@ -80,7 +80,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Debug.LogError($"{_reference.name}: {error}", this);
             }
-            _surface = new ClaySurface();
+            _surface = new ClaySurface(_shell.GetComponent<MeshRenderer>());
             _mesh = new Mesh { name = "Yard clay", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;

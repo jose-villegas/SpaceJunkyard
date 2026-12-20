@@ -13,6 +13,7 @@ Shader "SpaceJunkyard/Pressed Clay"
         [HideInInspector] _SolarOccluder ("Solar occluder", Vector) = (0, 0, 0, 0)
         [Toggle] _PlainClay ("Unpainted sphere", Float) = 0
         [Toggle(_CLAY_FIELD)] _FieldPaint ("Workshop brush coordinates", Float) = 0
+        [HideInInspector][NoScaleOffset] _ClayBrushes ("Piece poses", 2D) = "black" {}
     }
 
     SubShader
@@ -58,17 +59,28 @@ Shader "SpaceJunkyard/Pressed Clay"
             #include "ClayLighting.hlsl"
             #if defined(_CLAY_FIELD)
                 #include "WorkshopPaint.hlsl"
+                TEXTURE2D(_ClayBrushes);
+
+                // The vertex carries its paint weight in w and the piece that paints it in the normal's w. Its place in
+                // that piece's paint is the same rotation the field uses, so it stays exact across large triangles.
+                float4 BrushData(float4 position, float piece)
+                {
+                    int column = (int)round(piece * 127);
+                    float4 center = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 0), 0);
+                    float4 rotation = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 1), 0);
+                    return float4(BrushSpace(position.xyz - center.xyz, rotation), position.w * center.w);
+                }
             #endif
 
             struct ClayInput
             {
                 UNITY_VERTEX_INPUT_INSTANCE_ID
-                float3 positionOS : POSITION;
-                float3 normalOS : NORMAL;
+                float4 positionOS : POSITION;
+                float4 normalOS : NORMAL;
                 #if !defined(_CLAY_FIELD)
                     half4 pigment : COLOR;
+                    float4 data : TEXCOORD0;
                 #endif
-                float4 data : TEXCOORD0;
             };
 
             struct ClaySurface
@@ -114,16 +126,16 @@ Shader "SpaceJunkyard/Pressed Clay"
                 ClaySurface o;
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, o);
-                o.positionOS = input.positionOS;
-                o.positionWS = TransformObjectToWorld(input.positionOS);
+                o.positionOS = input.positionOS.xyz;
+                o.positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 o.solar = SunExposure(o.positionWS, _SolarLight, _SolarOccluder);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalOS = input.normalOS;
-                #if !defined(_CLAY_FIELD)
+                o.normalOS = input.normalOS.xyz;
+                #if defined(_CLAY_FIELD)
+                    o.data = BrushData(input.positionOS, input.normalOS.w);
+                #else
                     o.pigment = half4(PositivePow(input.pigment.rgb, 2.2), input.pigment.a);
-                #endif
-                o.data = input.data;
-                #if !defined(_CLAY_FIELD)
+                    o.data = input.data;
                     if (_PlainClay > 0)
                     {
                         o.pigment = half4(.56h, .53h, .52h, 1);

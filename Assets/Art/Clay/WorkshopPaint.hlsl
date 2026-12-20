@@ -9,6 +9,13 @@ static const half3 Navy = half3(.014, .029, .089);
 static const half3 Paprika = half3(.79, .036, .015);
 static const half3 Orange = half3(1, .18, .02);
 
+// Undo a piece's rotation.
+float3 BrushSpace(float3 p, float4 rotation)
+{
+    float3 turn = 2 * cross(p, rotation.xyz);
+    return p + rotation.w * turn + cross(turn, rotation.xyz);
+}
+
 half PaintMask(float d)
 {
     #if defined(CLAY_TRACE)

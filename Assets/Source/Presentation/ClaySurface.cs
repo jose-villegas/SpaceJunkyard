@@ -5,6 +5,7 @@ using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -20,11 +21,17 @@ namespace SpaceJunkyard.Presentation
         private const int Volume = Side * Side * Side;
         // No piece reaches farther than this from its centre, however it is turned.
         private const float Farthest = 1.37f;
+        // How far the lighter mesh may stray from the full one: a tenth of a cell, under a pixel at the closest view. And
+        // the least cosine between a triangle and the clay's normals at its corners.
+        internal const float Tolerance = 0.005f;
+        internal const float Facing = 0.8f;
         internal static readonly float3 Travel = ShipBlueprint.Reach;
         // Cubes from the middle to each end of the workspace, enough for any design. Jobs get it from here: Burst keeps a
         // copy of static values, which went stale when the workspace changed size.
         private static readonly int3 Half = (int3)math.ceil((Travel + Farthest + MaxBlend) / (Side * Step));
 
+        private readonly Renderer _renderer;
+        private readonly Texture2D _brushes;
         // The place of each cube in the lists below, or -1 if the surface stays away from it.
         private NativeArray<int> _slots;
         // Where each row of cubes starts in the list of cubes.
@@ -32,26 +39,45 @@ namespace SpaceJunkyard.Presentation
         private NativeList<int> _cubes;
         private NativeList<float> _samples;
         private NativeList<int> _cells;
-        private NativeList<float3> _vertices;
-        private NativeList<float3> _normals;
-        private NativeList<float4> _paint;
-        private NativeList<int> _indices;
+        // Every cell the surface crosses, and the lighter mesh made from it once the edits stop.
+        private MeshLists _full;
+        private MeshLists _light;
+        private NativeList<ClayVertex> _packed;
+        private NativeList<ushort> _shortIndices;
+        private NativeList<int> _wideIndices;
+        private NativeArray<float3> _bounds;
+        private ClayField _building;
         private JobHandle _build;
         private bool _pending;
+        private bool _lightening;
+        // Whether the mesh shows the full surface, which still waits to be made lighter.
+        private bool _heavy;
 
-        internal ClaySurface()
+        // The renderer, if any, gets the brushes that paint the mesh.
+        internal ClaySurface(Renderer renderer = null)
         {
             const int cubes = 1024;
+            const int vertices = 40000;
             var size = 2 * Half;
             _slots = new NativeArray<int>(size.x * size.y * size.z, Allocator.Persistent);
             _rows = new NativeArray<int>(size.y * size.z + 1, Allocator.Persistent);
             _cubes = new NativeList<int>(cubes, Allocator.Persistent);
             _samples = new NativeList<float>(cubes * Volume, Allocator.Persistent);
             _cells = new NativeList<int>(cubes * Volume, Allocator.Persistent);
-            _vertices = new NativeList<float3>(40000, Allocator.Persistent);
-            _normals = new NativeList<float3>(40000, Allocator.Persistent);
-            _paint = new NativeList<float4>(40000, Allocator.Persistent);
-            _indices = new NativeList<int>(240000, Allocator.Persistent);
+            _full = new MeshLists(vertices);
+            _light = new MeshLists(vertices / 4);
+            _packed = new NativeList<ClayVertex>(vertices, Allocator.Persistent);
+            _shortIndices = new NativeList<ushort>(6 * vertices, Allocator.Persistent);
+            _wideIndices = new NativeList<int>(Allocator.Persistent);
+            _bounds = new NativeArray<float3>(2, Allocator.Persistent);
+            if (renderer != null)
+            {
+                _renderer = renderer;
+                _brushes = ClayBrushes.Create();
+                var block = new MaterialPropertyBlock();
+                block.SetTexture(ClayBrushes.Property, _brushes);
+                renderer.SetPropertyBlock(block);
+            }
         }
 
         public void Dispose()
@@ -63,13 +89,25 @@ namespace SpaceJunkyard.Presentation
             _cubes.Dispose();
             _samples.Dispose();
             _cells.Dispose();
-            _vertices.Dispose();
-            _normals.Dispose();
-            _paint.Dispose();
-            _indices.Dispose();
+            _full.Dispose();
+            _light.Dispose();
+            _packed.Dispose();
+            _shortIndices.Dispose();
+            _wideIndices.Dispose();
+            _bounds.Dispose();
+            if (_brushes != null)
+            {
+                // The renderer may already be gone with its scene.
+                if (_renderer != null)
+                {
+                    _renderer.SetPropertyBlock(null);
+                }
+                CoreUtils.Destroy(_brushes);
+            }
         }
 
-        // Keep only the latest edit queued while a previous snapshot is being extracted.
+        // Keep only the latest edit queued while a previous snapshot is being extracted. An edit shows the full surface
+        // as soon as it can; once the edits stop, the lighter mesh replaces it.
         internal bool Update(Mesh mesh, in ClayField field, bool dirty)
         {
             if (_pending)
@@ -82,28 +120,37 @@ namespace SpaceJunkyard.Presentation
                 // Return ownership to the main thread only once all jobs are done.
                 _build.Complete();
                 Upload(mesh);
-                _pending = false;
             }
             if (dirty)
             {
                 Schedule(field);
+            }
+            else if (_heavy)
+            {
+                Lighten();
             }
             return false;
         }
 
-        // Waits for the workers, so the mesh shows the latest edit when this returns.
+        // Waits for the workers, so the mesh shows the latest edit, made lighter, when this returns.
         internal void Finish(Mesh mesh, in ClayField field, bool dirty)
         {
-            if (dirty)
-            {
-                _build.Complete();
-                Schedule(field);
-            }
+            _build.Complete();
             if (_pending)
             {
+                Upload(mesh);
+            }
+            if (dirty)
+            {
+                Schedule(field);
                 _build.Complete();
                 Upload(mesh);
-                _pending = false;
+            }
+            if (_heavy)
+            {
+                Lighten();
+                _build.Complete();
+                Upload(mesh);
             }
         }
 
@@ -130,25 +177,73 @@ namespace SpaceJunkyard.Presentation
             var extract = new SurfaceNetsJob
             {
                 Half = Half, Slots = _slots, Rows = _rows, Cubes = _cubes.AsDeferredJobArray(),
-                Samples = _samples.AsDeferredJobArray(), Cells = _cells.AsDeferredJobArray(), Vertices = _vertices,
-                Normals = _normals, Paint = _paint, Indices = _indices
+                Samples = _samples.AsDeferredJobArray(), Cells = _cells.AsDeferredJobArray(), Vertices = _full.Vertices,
+                Normals = _full.Normals, Owners = _full.Owners, Weights = _full.Weights, Indices = _full.Indices
             }.Schedule(sample);
-            _build = new FinishJob
+            var finish = new FinishJob
             {
                 Field = field, Half = Half, Cubes = _cubes.AsDeferredJobArray(), Cells = _cells.AsDeferredJobArray(),
-                Vertices = _vertices.AsDeferredJobArray(), Normals = _normals.AsDeferredJobArray(),
-                Paint = _paint.AsDeferredJobArray()
+                Vertices = _full.Vertices.AsDeferredJobArray(), Normals = _full.Normals.AsDeferredJobArray(),
+                Owners = _full.Owners.AsDeferredJobArray(), Weights = _full.Weights.AsDeferredJobArray()
             }.Schedule(_cubes, 4, extract);
+            _build = Pack(_full, finish);
+            _building = field;
             _pending = true;
+            _lightening = false;
+        }
+
+        // Works from the full surface already built, so the samples are not taken again.
+        private void Lighten()
+        {
+            var copy = new CopyJob { From = _full, To = _light }.Schedule();
+            var reduce = new ClayReductionJob
+            {
+                Error = Tolerance, Facing = Facing, Vertices = _light.Vertices, Normals = _light.Normals,
+                Owners = _light.Owners, Weights = _light.Weights, Indices = _light.Indices
+            }.Schedule(copy);
+            _build = Pack(_light, reduce);
+            _pending = true;
+            _lightening = true;
+        }
+
+        private JobHandle Pack(MeshLists lists, JobHandle after)
+        {
+            return new PackJob
+            {
+                Mesh = lists, Packed = _packed, ShortIndices = _shortIndices, WideIndices = _wideIndices, Bounds = _bounds
+            }.Schedule(after);
         }
 
         private void Upload(Mesh mesh)
         {
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            _pending = false;
+            _heavy = !_lightening;
+            var count = _packed.Length;
+            var wide = _wideIndices.Length > 0;
+            var indices = wide ? _wideIndices.Length : _shortIndices.Length;
             mesh.Clear();
-            mesh.SetVertices(_vertices.AsArray());
-            mesh.SetNormals(_normals.AsArray());
-            mesh.SetUVs(0, _paint.AsArray());
-            mesh.SetIndices(_indices.AsArray(), MeshTopology.Triangles, 0);
+            mesh.SetVertexBufferParams(count, ClayVertex.Layout);
+            mesh.SetVertexBufferData(_packed.AsArray(), 0, 0, count, 0, quiet);
+            if (wide)
+            {
+                mesh.SetIndexBufferParams(indices, IndexFormat.UInt32);
+                mesh.SetIndexBufferData(_wideIndices.AsArray(), 0, 0, indices, quiet);
+            }
+            else
+            {
+                mesh.SetIndexBufferParams(indices, IndexFormat.UInt16);
+                mesh.SetIndexBufferData(_shortIndices.AsArray(), 0, 0, indices, quiet);
+            }
+            var bounds = new Bounds();
+            bounds.SetMinMax(_bounds[0], _bounds[1]);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, indices) { bounds = bounds, vertexCount = count }, quiet);
+            mesh.bounds = bounds;
+            if (_brushes != null)
+            {
+                ClayBrushes.Write(_brushes, _building);
+            }
         }
 
         // The first sample of a cube, counted in steps from the middle of the workspace.
@@ -244,7 +339,8 @@ namespace SpaceJunkyard.Presentation
             public NativeArray<int> Cells;
             public NativeList<float3> Vertices;
             public NativeList<float3> Normals;
-            public NativeList<float4> Paint;
+            public NativeList<int> Owners;
+            public NativeList<float> Weights;
             public NativeList<int> Indices;
 
             // Goes through the whole workspace line by line, so the order of the vertices does not depend on the cubes.
@@ -265,7 +361,8 @@ namespace SpaceJunkyard.Presentation
                     }
                 }
                 Normals.ResizeUninitialized(Vertices.Length);
-                Paint.ResizeUninitialized(Vertices.Length);
+                Owners.ResizeUninitialized(Vertices.Length);
+                Weights.ResizeUninitialized(Vertices.Length);
             }
 
             private void EmitLine(int slot, int start)
@@ -368,24 +465,146 @@ namespace SpaceJunkyard.Presentation
             [ReadOnly] public NativeArray<int> Cells;
             [ReadOnly] public NativeArray<float3> Vertices;
             [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float3> Normals;
-            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float4> Paint;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<int> Owners;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float> Weights;
 
             public void Execute(int slot)
             {
                 // The last cells end one step past the last samples, and normals look a little further still.
                 const float half = Side / 2f;
                 var near = Field.Near((Corner(Cubes[slot], Half) + new float3(half)) * Step,
-                    (half * Step + ClayField.NormalStep) * Diagonal);
+                    (half * Step + ClayField.NormalStep) * Diagonal, out var kept);
                 for (var i = slot * Volume; i < (slot + 1) * Volume; i++)
                 {
                     var vertex = Cells[i];
                     if (vertex >= 0)
                     {
                         Normals[vertex] = near.Normal(Vertices[vertex]);
-                        Paint[vertex] = near.PaintCoordinates(Vertices[vertex]);
+                        Weights[vertex] = math.abs(near.PaintCoordinates(Vertices[vertex], out var owner).w);
+                        Owners[vertex] = Original(kept, owner);
                     }
                 }
             }
+
+            // Where the owner of a pruned field sits among all pieces. Without pieces, the first, which paints nothing.
+            private static int Original(int kept, int owner)
+            {
+                for (var i = 0; i < ClayField.MaxPieces; i++)
+                {
+                    if ((kept >> i & 1) != 0 && owner-- == 0)
+                    {
+                        return i;
+                    }
+                }
+                return 0;
+            }
+        }
+
+        // Half precision is enough within the workspace: under two thousandths of a unit at its far corners.
+        [BurstCompile]
+        private struct PackJob : IJob
+        {
+            public MeshLists Mesh;
+            public NativeList<ClayVertex> Packed;
+            public NativeList<ushort> ShortIndices;
+            public NativeList<int> WideIndices;
+            [WriteOnly] public NativeArray<float3> Bounds;
+
+            public void Execute()
+            {
+                var vertices = Mesh.Vertices;
+                var lower = new float3(float.MaxValue);
+                var upper = new float3(float.MinValue);
+                Packed.ResizeUninitialized(vertices.Length);
+                for (var i = 0; i < vertices.Length; i++)
+                {
+                    Packed[i] = new ClayVertex(vertices[i], Mesh.Weights[i], Mesh.Normals[i], Mesh.Owners[i]);
+                    lower = math.min(lower, vertices[i]);
+                    upper = math.max(upper, vertices[i]);
+                }
+                Bounds[0] = vertices.Length > 0 ? lower : float3.zero;
+                Bounds[1] = vertices.Length > 0 ? upper : float3.zero;
+                ShortIndices.Clear();
+                WideIndices.Clear();
+                if (vertices.Length > ushort.MaxValue + 1)
+                {
+                    WideIndices.CopyFrom(Mesh.Indices);
+                    return;
+                }
+                ShortIndices.ResizeUninitialized(Mesh.Indices.Length);
+                for (var i = 0; i < Mesh.Indices.Length; i++)
+                {
+                    ShortIndices[i] = (ushort)Mesh.Indices[i];
+                }
+            }
+        }
+
+        [BurstCompile]
+        private struct CopyJob : IJob
+        {
+            public MeshLists From;
+            public MeshLists To;
+
+            public void Execute()
+            {
+                To.Vertices.CopyFrom(From.Vertices);
+                To.Normals.CopyFrom(From.Normals);
+                To.Owners.CopyFrom(From.Owners);
+                To.Weights.CopyFrom(From.Weights);
+                To.Indices.CopyFrom(From.Indices);
+            }
+        }
+
+        // A mesh before packing: positions, field normals, the piece that paints each vertex and how much, triangles.
+        private struct MeshLists : IDisposable
+        {
+            public NativeList<float3> Vertices;
+            public NativeList<float3> Normals;
+            public NativeList<int> Owners;
+            public NativeList<float> Weights;
+            public NativeList<int> Indices;
+
+            internal MeshLists(int capacity)
+            {
+                Vertices = new NativeList<float3>(capacity, Allocator.Persistent);
+                Normals = new NativeList<float3>(capacity, Allocator.Persistent);
+                Owners = new NativeList<int>(capacity, Allocator.Persistent);
+                Weights = new NativeList<float>(capacity, Allocator.Persistent);
+                Indices = new NativeList<int>(6 * capacity, Allocator.Persistent);
+            }
+
+            public void Dispose()
+            {
+                Vertices.Dispose();
+                Normals.Dispose();
+                Owners.Dispose();
+                Weights.Dispose();
+                Indices.Dispose();
+            }
+        }
+    }
+
+    // Twelve bytes: position and paint weight in half precision, then the normal and the piece that paints it.
+    internal readonly struct ClayVertex
+    {
+        internal static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new(VertexAttribute.Position, VertexAttributeFormat.Float16, 4),
+            new(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4)
+        };
+
+        private readonly half4 _position;
+        private readonly uint _normal;
+
+        internal float Weight => _position.w;
+
+        internal int Piece => (sbyte)(_normal >> 24);
+
+        internal ClayVertex(float3 position, float weight, float3 normal, int owner)
+        {
+            _position = new half4(new float4(position, weight));
+            var bytes = (uint4)(int4)math.round(new float4(normal * 127, owner)) & 0xff;
+            _normal = bytes.x | bytes.y << 8 | bytes.z << 16 | bytes.w << 24;
         }
     }
 }
