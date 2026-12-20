@@ -1,4 +1,3 @@
-
 using Unity.Entities;
 using UnityEngine;
 
@@ -8,13 +7,12 @@ namespace SpaceJunkyard.Tools.Camera
     {
         [SerializeField] private bool _useLerp;
         [SerializeField] private float _lerpSpeed = 1f;
+        private CameraTrackerSystem _trackerSystem;
+        private float _currentLerpValue;
 
         public bool UseLerp { get => _useLerp; }
         public float LerpSpeed { get => _lerpSpeed; }
         public Vector3 TrackedPosition { get; set; }
-
-        private CameraTrackerSystem _trackerSystem;
-        private float _currentLerpValue;
 
         private void Start()
         {
@@ -22,28 +20,33 @@ namespace SpaceJunkyard.Tools.Camera
             _trackerSystem.OnTrackedEntityChanged += OnTrackedEntityChanged;
         }
 
-        private void OnDestroy()
+        private void LateUpdate()
         {
-            _trackerSystem.OnTrackedEntityChanged -= OnTrackedEntityChanged;
-        }
-
-        private void OnTrackedEntityChanged(object sender, Entity e)
-        {
-            _currentLerpValue = 0f;
-        }
-
-        public void Update()
-        {
-            if (UseLerp && _currentLerpValue <= 1f)
+            // Entities publishes this frame's ship transform after MonoBehaviour.Update.
+            if (_trackerSystem.TrackedEntity == Entity.Null)
+            {
+                return;
+            }
+            Vector3 target = _trackerSystem.TrackedTransform.Position;
+            if (_useLerp && _currentLerpValue < 1f)
             {
                 _currentLerpValue += Time.deltaTime * _lerpSpeed;
-                var target = _trackerSystem.TrackedTransform.Position;
-                transform.position = Vector3.Lerp(transform.position, target, _currentLerpValue);
+                target = Vector3.Lerp(transform.position, target, _currentLerpValue);
             }
-            else
+            transform.position = target;
+        }
+
+        private void OnDestroy()
+        {
+            if (_trackerSystem != null)
             {
-                transform.position = _trackerSystem.TrackedTransform.Position;
+                _trackerSystem.OnTrackedEntityChanged -= OnTrackedEntityChanged;
             }
+        }
+
+        private void OnTrackedEntityChanged(object sender, Entity entity)
+        {
+            _currentLerpValue = 0f;
         }
     }
 }

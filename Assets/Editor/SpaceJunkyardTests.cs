@@ -24,6 +24,23 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace SpaceJunkyard.Tests
 {
+    // Presentation follows LateUpdate even when a batch test has no camera render callbacks.
+    [DisableAutoCreation]
+    internal partial class CameraLockProbe : SystemBase
+    {
+        internal Transform Pivot;
+        internal Entity Ship;
+        internal float Drift;
+        internal int Frames;
+
+        protected override void OnUpdate()
+        {
+            var position = SystemAPI.GetComponent<LocalToWorld>(Ship).Position;
+            Drift = math.max(Drift, math.distance(position, Pivot.position));
+            Frames++;
+        }
+    }
+
     public class SpaceJunkyardTests
     {
         [Test]
@@ -299,7 +316,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 120);
             Assert.AreEqual(44, MaximumRadius(current), 0.01);
             CheckOrbitExposure(manager, ship, current);
-            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining < 100);
+            yield return CheckCameraLock(manager, ship, camera);
             Submit(simulation.Q<Button>("speed-10"));
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
             Assert.AreEqual("Matching orbit", status.text);
@@ -340,6 +357,28 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);
             yield return CheckSelection(manager, ship, current, target, panel, cash);
             yield return CheckEclipse(manager, ship, panel);
+        }
+
+        private static IEnumerator CheckCameraLock(EntityManager manager, Entity ship, Camera camera)
+        {
+            var world = manager.World;
+            var presentation = world.GetExistingSystemManaged<PresentationSystemGroup>();
+            var probe = world.CreateSystemManaged<CameraLockProbe>();
+            probe.Ship = ship;
+            probe.Pivot = camera.transform.parent;
+            presentation.AddSystemToUpdateList(probe);
+            try
+            {
+                yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining < 100);
+                Assert.Greater(probe.Frames, 1, "Expected multiple frames during the 120× transfer");
+                Assert.Less(probe.Drift, 0.0001f, $"Camera pivot lagged the ship over {probe.Frames} frames");
+            }
+            finally
+            {
+                presentation.RemoveSystemFromUpdateList(probe);
+                presentation.SortSystems();
+                world.DestroySystemManaged(probe);
+            }
         }
 
         private static IEnumerator CheckEclipse(EntityManager manager, Entity ship, VisualElement panel)
