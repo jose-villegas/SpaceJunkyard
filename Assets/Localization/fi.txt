@@ -42,7 +42,6 @@ module.solar.wings = Aurinkosiivet
 module.collector.scoop = Keräin
 module.hold.standard = Ruuma
 module.hold.large = Iso ruuma
-yard.parts = Osat
 yard.included = Rungossa on akku ja radio
 yard.name = Oma alus
 yard.cost = Hinta

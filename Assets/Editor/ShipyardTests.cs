@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -238,18 +239,34 @@ namespace SpaceJunkyard.Tests
             var previous = text.Language;
             try
             {
-                foreach (var language in text.Set.All)
+                foreach (var shape in new[] { new Vector2Int(1600, 900), new Vector2Int(1600, 720) })
                 {
-                    text.Use(language);
-                    yield return null;
-                    yield return null;
-                    foreach (var panel in new[] { "tray", "design", "edits", "tools" })
+                    var screen = new RenderTexture(shape.x, shape.y, 24);
+                    try
                     {
-                        CheckFit(_root.Q(panel), language.Code);
+                        yield return UsePhone(screen);
+                        foreach (var language in text.Set.All)
+                        {
+                            text.Use(language);
+                            yield return null;
+                            yield return null;
+                            var where = $"{language.Code} at {shape}";
+                            foreach (var panel in new[] { "tray", "design", "edits", "tools" })
+                            {
+                                CheckFit(_root.Q(panel), where);
+                            }
+                            Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, where);
+                            Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, where);
+                            yield return CheckNames(where);
+                        }
                     }
-                    Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, language.Code);
-                    Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, language.Code);
+                    finally
+                    {
+                        PutPhoneAway(screen);
+                    }
                 }
+                text.Use(text.Source);
+                yield return null;
                 Tap("drive.booster");
                 Assert.IsTrue(_root.Q("blend").enabledSelf);
                 text.Use(text.Set.Find("ja"));
@@ -700,6 +717,33 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.IsTrue(manager.Exists(part.Value));
             }
+        }
+
+        // Every part fits in the tray, and the name of every part and figure fits on the screen beside its panel.
+        private IEnumerator CheckNames(string where)
+        {
+            var tray = _root.Q("tray").worldBound;
+            var screen = _root.panel.visualTree.worldBound;
+            var tip = _root.Q<Label>("name-tip");
+            var named = _root.Q("modules").Children().Concat(_root.Q("design").Query(className: "spec").ToList()
+                .Concat(new[] { _root.Q("charge-row") })).Where(item => item.resolvedStyle.display != DisplayStyle.None);
+            foreach (var item in named)
+            {
+                var home = _root.Q("tray").Contains(item) ? _root.Q("tray") : _root.Q("design");
+                if (home.name == "tray")
+                {
+                    Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
+                        $"{where}: {item.name} is cut off");
+                }
+                // The picture of a part, or the icon of a figure.
+                Point(EventType.MouseMove, (item.Q("thumb") ?? item.Q(className: "icon")).worldBound.center);
+                yield return null;
+                Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}");
+                Assert.GreaterOrEqual(tip.worldBound.xMin, screen.xMin, $"{where}: {tip.text}");
+                Assert.LessOrEqual(tip.worldBound.xMax, screen.xMax, $"{where}: {tip.text}");
+                Assert.IsFalse(tip.worldBound.Overlaps(home.worldBound), $"{where}: {tip.text} covers its panel");
+            }
+            Point(EventType.MouseMove, screen.center);
         }
 
         private static void CheckFit(VisualElement panel, string language)

@@ -42,7 +42,6 @@ module.solar.wings = Cánh mặt trời
 module.collector.scoop = Bộ thu gom
 module.hold.standard = Khoang hàng
 module.hold.large = Khoang lớn
-yard.parts = Bộ phận
 yard.included = Thân tàu có sẵn pin và radio
 yard.name = Tàu của tôi
 yard.cost = Chi phí

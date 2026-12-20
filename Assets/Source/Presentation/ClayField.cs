@@ -161,6 +161,16 @@ namespace SpaceJunkyard.Presentation
         internal float Blend;
         // Set where the hull is too far away to make a difference.
         private bool _clearOfHull;
+        // A part on its own, as on its picture in the tray.
+        private bool _noHull;
+
+        // Only this piece, painted all over as it is where it stands clear of the hull.
+        internal static ClayField Lone(in ClayPiece piece)
+        {
+            var field = new ClayField { _noHull = true };
+            field.Pieces.Add(piece);
+            return field;
+        }
 
         internal float Distance(float3 point)
         {
@@ -179,7 +189,7 @@ namespace SpaceJunkyard.Presentation
             }
             // No distance changes faster than the point moves, so two of them never close in by more than this.
             var room = 2 * radius + Rounding;
-            var near = new ClayField { Blend = Blend };
+            var near = new ClayField { Blend = Blend, _noHull = _noHull };
             var melting = 0;
             var painting = 0;
             var distance = Hull(center);
@@ -283,9 +293,9 @@ namespace SpaceJunkyard.Presentation
             return new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);
         }
 
-        private static float Hull(float3 p)
+        private readonly float Hull(float3 p)
         {
-            return ClayPiece.RoundedBlock(p - HullCenter, HullBlock.xyz, HullBlock.w);
+            return _noHull ? float.MaxValue : ClayPiece.RoundedBlock(p - HullCenter, HullBlock.xyz, HullBlock.w);
         }
     }
 }

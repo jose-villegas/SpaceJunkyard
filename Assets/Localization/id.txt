@@ -42,7 +42,6 @@ module.solar.wings = Sayap surya
 module.collector.scoop = Pengumpul
 module.hold.standard = Palka
 module.hold.large = Palka besar
-yard.parts = Komponen
 yard.included = Lambung punya baterai dan radio
 yard.name = Kapalku
 yard.cost = Biaya

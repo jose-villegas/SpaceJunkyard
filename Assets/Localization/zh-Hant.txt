@@ -42,7 +42,6 @@ module.solar.wings = 太陽能翼
 module.collector.scoop = 收集器
 module.hold.standard = 貨艙
 module.hold.large = 大型貨艙
-yard.parts = 部件
 yard.included = 船體內建電池和無線電
 yard.name = 我的太空船
 yard.cost = 花費

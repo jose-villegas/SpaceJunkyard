@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a8ddfe1df1969e64f9f75f02a031638f, type: 3}
+  m_Name: PartThumbnails
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.PartThumbnails
+  _pictures:
+  - Id: drive.booster
+    Size: 1
+    Picture: {fileID: 21300000, guid: 3c9ec5b119e50a840b4721960453b948, type: 3}
+    Source: fc73995514bc4f3250c2f2bda4f421327d585f62e012a688be9cde3636bbb70e
+  - Id: tank.standard
+    Size: 1
+    Picture: {fileID: 21300000, guid: d76c7e3b53ffa544b848818f46a4e190, type: 3}
+    Source: 9b7b6a15778fe099513721e43b29aa037423c0c7442ab03793fe78c5c55a450e
+  - Id: solar.wings
+    Size: 1
+    Picture: {fileID: 21300000, guid: 3d8895012c4413e47ae4879f003cb443, type: 3}
+    Source: d4b80e37f0a5413e3eabbabd897d25704e574b86d0ccf7e1aea3f3583200d137
+  - Id: collector.scoop
+    Size: 1
+    Picture: {fileID: 21300000, guid: d2c772cfcdf29f645b702c72e4c40865, type: 3}
+    Source: 64dd8bc21f6459e44bd33c6ac6bae31f74a08f00077fd48cf436cf940311376a
+  - Id: hold.standard
+    Size: 1
+    Picture: {fileID: 21300000, guid: 9a369b0fcb6ddcd46b40c9557b86e55e, type: 3}
+    Source: e08056c7291cf2d77782d88b9943b93275e24819d4f7badf07ba986b1a034fed
+  - Id: hold.large
+    Size: 1
+    Picture: {fileID: 21300000, guid: 755a6ae1eaba69f4e85404074007e158, type: 3}
+    Source: d5aebea2d34b10a124666cb1e48e5c8429185685d5a5b4e0b4e7834d14a4cd02

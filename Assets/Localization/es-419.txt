@@ -43,7 +43,6 @@ module.solar.wings = Alas solares
 module.collector.scoop = Recolector
 module.hold.standard = Bodega
 module.hold.large = Bodega grande
-yard.parts = Piezas
 yard.included = El casco trae batería y radio
 yard.name = Mi nave
 yard.cost = Costo

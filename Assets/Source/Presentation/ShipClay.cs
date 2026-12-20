@@ -36,6 +36,12 @@ namespace SpaceJunkyard.Presentation
             return field;
         }
 
+        // The clay of one part without the hull, as the tray pictures it. Null for parts that are not clay.
+        internal static ClayField? Alone(ShipPart part)
+        {
+            return Shape(part.Id) is { } shape ? ClayField.Lone(Piece(part, shape)) : null;
+        }
+
         // Depth along the ray to a movable part, or the limit if the ray misses it.
         internal static float Hit(Ray ray, ShipPart part, float limit)
         {
@@ -79,6 +85,15 @@ namespace SpaceJunkyard.Presentation
         {
             var hinge = wings.transform.GetChild(0).localPosition;
             return new Vector3(hinge.x, hinge.y, 0);
+        }
+
+        // Hangs a copy of the wings prefab from the point where the module attaches. Place the mount like the part.
+        internal static Transform HangWings(GameObject prefab, Transform parent)
+        {
+            var mount = new GameObject("Wing mount").transform;
+            mount.SetParent(parent, false);
+            UnityEngine.Object.Instantiate(prefab, mount).transform.localPosition = -WingRoot(prefab);
+            return mount;
         }
 
         internal static float March(Ray ray, Func<float3, float> distance, float limit)

@@ -42,7 +42,6 @@ module.solar.wings = 太陽電池翼
 module.collector.scoop = 回収機
 module.hold.standard = 貨物室
 module.hold.large = 大型貨物室
-yard.parts = パーツ
 yard.included = 船体に電池と無線を内蔵
 yard.name = マイシップ
 yard.cost = 費用

@@ -77,8 +77,8 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             SwapHold();
             AssertSpecs("$150", $"${earned - 150}", "40", "4");
-            Assert.AreEqual("24 >", _root.Q<Label>("cargo-was").text);
-            Assert.AreEqual("", _root.Q<Label>("flights-was").text);
+            AssertWas("cargo", "24");
+            AssertWas("flights", null);
             Press("launch");
             Press("launch");
             yield return LeaveBay();
@@ -447,7 +447,7 @@ namespace SpaceJunkyard.Tests
                     if (changed == 0)
                     {
                         Tap("tank.standard");
-                        Assert.AreEqual("4 >", _root.Q<Label>("flights-was").text);
+                        AssertWas("flights", "4");
                     }
                 }
                 Press("undo");
@@ -455,6 +455,14 @@ namespace SpaceJunkyard.Tests
             text.Use(text.Source);
             yield return null;
             Assert.AreEqual(start, JsonUtility.ToJson(_yard.Draft.Blueprint));
+        }
+
+        // What the ship had before, then an arrow to what it gets. Nothing when that stays the same.
+        private void AssertWas(string figure, string before)
+        {
+            var was = _root.Q<Label>(figure + "-was");
+            Assert.AreEqual(before ?? "", was.text, figure);
+            Assert.AreEqual(before == null ? DisplayStyle.None : DisplayStyle.Flex, was.style.display.value, figure);
         }
     }
 }

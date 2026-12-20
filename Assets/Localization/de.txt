@@ -42,7 +42,6 @@ module.solar.wings = Solarflügel
 module.collector.scoop = Sammler
 module.hold.standard = Laderaum
 module.hold.large = Großer Laderaum
-yard.parts = Teile
 yard.included = Rumpf mit Akku und Funkgerät
 yard.name = Mein Schiff
 yard.cost = Kosten

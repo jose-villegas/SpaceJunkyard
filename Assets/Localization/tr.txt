@@ -42,7 +42,6 @@ module.solar.wings = Güneş kanatları
 module.collector.scoop = Toplayıcı
 module.hold.standard = Ambar
 module.hold.large = Büyük ambar
-yard.parts = Parçalar
 yard.included = Gövdede batarya ve telsiz var
 yard.name = Gemim
 yard.cost = Maliyet
