@@ -63,6 +63,7 @@ yard.hint = Przeciągnij części na kadłub
 yard.missing = Brakuje: {parts}
 yard.over = {amount} ponad budżet
 yard.complete = Wszystkie systemy gotowe
+yard.checking = Sprawdzanie
 yard.full = Brak miejsca na więcej części
 yard.saved = Projekt zapisany
 yard.saveFailed = Nie udało się zapisać projektu

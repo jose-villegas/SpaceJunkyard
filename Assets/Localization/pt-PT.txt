@@ -63,6 +63,7 @@ yard.hint = Arraste peças para o casco
 yard.missing = Falta: {parts}
 yard.over = {amount} acima do orçamento
 yard.complete = Todos os sistemas instalados
+yard.checking = A verificar
 yard.full = Não cabem mais peças
 yard.saved = Projeto guardado
 yard.saveFailed = Não foi possível guardar o projeto

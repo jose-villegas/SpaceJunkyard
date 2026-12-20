@@ -63,6 +63,7 @@ yard.hint = Перетащите детали на корпус
 yard.missing = Не хватает: {parts}
 yard.over = Сверх бюджета: {amount}
 yard.complete = Все системы установлены
+yard.checking = Проверка
 yard.full = Больше деталей не поместится
 yard.saved = Проект сохранён
 yard.saveFailed = Не удалось сохранить проект

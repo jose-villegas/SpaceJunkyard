@@ -510,8 +510,18 @@ namespace SpaceJunkyard.Tests
             var ready = ShipLaunchTests.SideBySide(3, 1.58f, 0, true);
             OpenDesign(ready);
             Assert.IsTrue(_yard.Checking, "The check must not hold up the edit");
-            Assert.AreEqual("...", Status());
+            Assert.AreEqual("Checking", Status());
+            Assert.IsFalse(_root.Q("status").ClassListContains("done"));
+            Assert.IsFalse(_root.Q("status").ClassListContains("warning"));
             Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
+            var text = (Localizer)LocalizerHost.Current;
+            foreach (var language in text.Set.All)
+            {
+                text.Use(language);
+                Assert.AreEqual(text.Get("yard.checking"), Status(), language.Code);
+                Assert.IsTrue(Regex.IsMatch(Status(), @"^[\p{L}\p{M} ]+$"), $"{language.Code}: no punctuation");
+            }
+            text.Use(text.Source);
             Press("launch");
             Assert.AreEqual(0, Launches());
 

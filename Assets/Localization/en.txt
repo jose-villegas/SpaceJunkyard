@@ -63,6 +63,7 @@ yard.hint = Drag parts onto the hull
 yard.missing = Missing: {parts}
 yard.over = {amount} over budget
 yard.complete = All systems fitted
+yard.checking = Checking
 yard.full = No room for more parts
 yard.saved = Design saved
 yard.saveFailed = Could not save the design

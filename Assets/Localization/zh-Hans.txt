@@ -63,6 +63,7 @@ yard.hint = 将部件拖到船体上
 yard.missing = 缺少：{parts}
 yard.over = 超出预算 {amount}
 yard.complete = 所有系统已安装
+yard.checking = 正在检查
 yard.full = 无法安装更多部件
 yard.saved = 设计已保存
 yard.saveFailed = 无法保存设计

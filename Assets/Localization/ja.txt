@@ -63,6 +63,7 @@ yard.hint = パーツを船体へドラッグ
 yard.missing = 不足：{parts}
 yard.over = 予算を{amount}超過
 yard.complete = 全システム搭載済み
+yard.checking = 確認中
 yard.full = これ以上パーツを付けられません
 yard.saved = 設計を保存しました
 yard.saveFailed = 設計を保存できませんでした

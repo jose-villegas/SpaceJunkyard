@@ -63,6 +63,7 @@ yard.hint = Glissez des pièces sur la coque
 yard.missing = Il manque : {parts}
 yard.over = {amount} de trop
 yard.complete = Tous les systèmes sont installés
+yard.checking = Vérification
 yard.full = Plus de place pour d'autres pièces
 yard.saved = Plan enregistré
 yard.saveFailed = Impossible d'enregistrer le plan

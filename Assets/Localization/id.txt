@@ -63,6 +63,7 @@ yard.hint = Seret komponen ke lambung
 yard.missing = Kurang: {parts}
 yard.over = {amount} melebihi anggaran
 yard.complete = Semua sistem terpasang
+yard.checking = Memeriksa
 yard.full = Tidak muat komponen lagi
 yard.saved = Desain tersimpan
 yard.saveFailed = Desain gagal disimpan

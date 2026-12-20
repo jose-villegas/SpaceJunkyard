@@ -282,7 +282,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (lines.Count == 0 && _inspection.Checking)
             {
-                ShowStatus("...", "");
+                ShowStatus(_text.Get("yard.checking"), "");
                 return;
             }
             var ready = lines.Count == 0;

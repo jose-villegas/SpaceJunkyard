@@ -63,6 +63,7 @@ yard.hint = Ziehe Teile auf den Rumpf
 yard.missing = Es fehlt: {parts}
 yard.over = {amount} über dem Budget
 yard.complete = Alle Systeme eingebaut
+yard.checking = Prüfung läuft
 yard.full = Kein Platz für weitere Teile
 yard.saved = Entwurf gespeichert
 yard.saveFailed = Speichern fehlgeschlagen

@@ -63,6 +63,7 @@ yard.hint = Vedä osia runkoon
 yard.missing = Puuttuu: {parts}
 yard.over = {amount} yli budjetin
 yard.complete = Kaikki järjestelmät asennettu
+yard.checking = Tarkistetaan
 yard.full = Lisää osia ei mahdu
 yard.saved = Suunnitelma tallennettu
 yard.saveFailed = Tallennus epäonnistui
