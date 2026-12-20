@@ -13,14 +13,24 @@ In [ClayWorkshop](../../Assets/Scenes/ClayWorkshop.unity), drag a booster away, 
 
 Burst jobs rebuild the surface from a signed distance field using Surface Nets. The workshop holds seven movable pieces. The cockpit, antenna and fin stay fixed. Edits are temporary; the flight scene uses the authored [Mochi prefab](../../Assets/Art/Clay/Mochi.prefab).
 
+## Build a first ship
+
+Open [Shipyard](../../Assets/Scenes/Shipyard.unity) and enter Play Mode. Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
+
+- Drag a part to move it. **Lift** and **Turn** change what a drag does. **Soft joins** switches between blended and hard seams.
+- Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
+- Drag empty space to look around. Pinch or scroll to zoom. Desktop also has **Delete** and **Ctrl+Z**.
+
+The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back. Launching and paying are not connected yet.
+
 ## One design for the yard and flight
 
-A ship blueprint stores a name and up to eight modules, each with an ID, position and rotation. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
+A ship blueprint stores a name, how softly the clay joins, and up to eight modules, each with an ID, position and rotation. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
 
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
 - [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs).
 
-The workshop and SampleScene do not load blueprints yet.
+The shipyard edits blueprints. The workshop and SampleScene do not load them yet.
 
 ## The hand-pressed look
 

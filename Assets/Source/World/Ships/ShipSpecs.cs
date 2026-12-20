@@ -6,9 +6,23 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Ships
 {
+    [Flags]
+    internal enum ShipNeeds
+    {
+        None = 0,
+        Drive = 1,
+        Fuel = 2,
+        Power = 4,
+        Collector = 8,
+        Hold = 16
+    }
+
     // Authored ships and player blueprints both become flight components here.
     internal struct ShipSpecs
     {
+        // Fuel for one flight from the parking orbit to the first debris ring, in ShipFuel units.
+        internal const double FirstFlightFuel = 0.0374231;
+
         public int Price;
         public int CargoCapacity;
         public float SecondsPerPiece;
@@ -26,9 +40,14 @@ namespace SpaceJunkyard.World.Ships
         internal readonly Collector Collector => new() { SecondsPerPiece = SecondsPerPiece, BurnSeconds = BurnSeconds };
 
         // A draft may still lack a capability that the simulation divides by or waits for.
-        internal readonly bool Flightworthy =>
-            CargoCapacity > 0 && SecondsPerPiece > 0 && BurnSeconds > 0 && FuelCapacity > 0 &&
-            EnergyCapacity > 0 && SolarChargePerSecond > 0 && ShadowDrainPerSecond > 0;
+        internal readonly ShipNeeds Missing =>
+            (BurnSeconds > 0 ? 0 : ShipNeeds.Drive) |
+            (FuelCapacity > 0 ? 0 : ShipNeeds.Fuel) |
+            (EnergyCapacity > 0 && SolarChargePerSecond > 0 && ShadowDrainPerSecond > 0 ? 0 : ShipNeeds.Power) |
+            (SecondsPerPiece > 0 ? 0 : ShipNeeds.Collector) |
+            (CargoCapacity > 0 ? 0 : ShipNeeds.Hold);
+        internal readonly bool Flightworthy => Missing == ShipNeeds.None;
+        internal readonly int FlightsPerRefuel => (int)(FuelCapacity / FirstFlightFuel);
 
         internal void Add(in ShipModule module)
         {

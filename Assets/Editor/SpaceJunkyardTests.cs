@@ -332,6 +332,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
             yield return AwaitChange(() => target.enabled && marker.enabled);
             var flight = manager.GetComponentData<OrbitTransfer>(ship);
+            Assert.AreEqual(World.Ships.ShipSpecs.FirstFlightFuel, flight.TotalDeltaV, 1e-6, "The yard promises this range");
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
             Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
@@ -674,7 +675,7 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(amber.r, amber.b);
         }
 
-        private static void Submit(Button button)
+        internal static void Submit(Button button)
         {
             using var submit = NavigationSubmitEvent.GetPooled();
             submit.target = button;
@@ -1028,7 +1029,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(done);
         }
 
-        private static IEnumerator AwaitChange(System.Func<bool> done)
+        internal static IEnumerator AwaitChange(System.Func<bool> done)
         {
             var deadline = Time.realtimeSinceStartup + 15;
             while (!done())
