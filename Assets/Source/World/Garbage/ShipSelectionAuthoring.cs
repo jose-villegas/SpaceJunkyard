@@ -14,7 +14,7 @@ namespace SpaceJunkyard.World.Garbage
             if (!manager.HasComponent<Collector>(Ship) || !manager.IsEnabled(Ship) ||
                 manager.HasComponent<Prefab>(Ship) || !manager.HasComponent<LocalToWorld>(Ship) ||
                 !manager.HasComponent<Orbiter>(Ship) || !manager.HasComponent<OrbitTransfer>(Ship) ||
-                !manager.HasComponent<ShipFuel>(Ship))
+                !manager.HasComponent<ShipFuel>(Ship) || !manager.HasComponent<ShipEnergy>(Ship))
             {
                 return Entity.Null;
             }

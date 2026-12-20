@@ -34,13 +34,24 @@ float Glint(float3 n, float3 v, float3 l, float roughness)
 }
 
 half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pixel,
-    half4 pigment, half2 finish)
+    half4 pigment, half2 finish, half4 solar)
 {
     half clay = smoothstep(0.25h, 0.54h, finish.x);
     half height;
     half3 n = PressedNormal(positionOS * _Scale, normalize(normalOS), _Grain * clay, height);
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
-    Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS));
+    Light sun = GetMainLight();
+    // A negative exposure keeps the workshop's studio lighting.
+    bool orbital = solar.w >= 0;
+    if (orbital)
+    {
+        sun.direction = solar.xyz;
+        sun.color *= solar.w;
+    }
+    else
+    {
+        sun.shadowAttenuation = MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS));
+    }
     half nl = dot(n, sun.direction);
     half nv = saturate(dot(n, v));
     half roughness = lerp(0.32h, _Roughness, clay);
@@ -53,11 +64,22 @@ half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pix
     half3 scatter = half3(1, .32, .12) * clay * saturate(1 - abs(nl) * 2) * wrap;
     half3 fill = _Fill.rgb * (0.32h + 0.56h * saturate(n.y * .5h + .5h));
     half3 rimDir = normalize(half3(.66, .68, .68));
+    half3 rim = _Rim.rgb;
+    half3 reflection = _Fill.rgb;
+    if (orbital)
+    {
+        // The studio's fixed backlight otherwise paints a bright rim across the night side.
+        half day = solar.w * smoothstep(-.22h, .4h, nl);
+        fill *= lerp(half3(.12h, .17h, .32h), half3(.7h, .78h, .9h), day);
+        rimDir = sun.direction;
+        rim *= solar.w;
+        reflection *= .1h + .9h * day;
+    }
     half edge = (1 - nv) * saturate(dot(n, rimDir));
     half3 color = albedo * (fill + (diffuse + scatter) * key * INV_PI);
     color += Glint(n, v, sun.direction, roughness) * key;
-    color += _Rim.rgb * (albedo + .38h) * edge * edge * 4.5h;
-    color += _Fill.rgb * (1 - clay) * (pow(1 - nv, 3) + .36h * pow(saturate(-n.z), 26));
+    color += rim * (albedo + .38h) * edge * edge * 4.5h;
+    color += reflection * (1 - clay) * (pow(1 - nv, 3) + .36h * pow(saturate(-n.z), 26));
     color *= ao;
     color += finish.y * albedo;
     return half4(color, 1);

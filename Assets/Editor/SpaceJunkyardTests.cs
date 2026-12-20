@@ -1,7 +1,9 @@
 using System.Collections;
 using NUnit.Framework;
 using Shared.Localization;
+using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Tools.Camera;
+using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
@@ -227,6 +229,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("回収", button.text);
             Assert.AreEqual("軌道", toggle.tooltip);
             Assert.AreEqual("燃料", panel.Q<Label>("fuel-label").text);
+            Assert.AreEqual("電力", panel.Q<Label>("energy-label").text);
             text.Use(text.Source);
             Assert.AreEqual("Collect", button.text);
             var cash = resources.Q<Label>("cash");
@@ -325,6 +328,65 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
             Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);
             yield return CheckSelection(manager, ship, current, target, panel, cash);
+            yield return CheckEclipse(manager, ship, panel);
+        }
+
+        private static IEnumerator CheckEclipse(EntityManager manager, Entity ship, VisualElement panel)
+        {
+            var earth = manager.GetComponentData<OrbiterPoint>(ship).Body;
+            var sun = manager.GetComponentData<OrbiterPoint>(earth).Body;
+            Assert.AreEqual(17, manager.GetComponentData<ShadowCaster>(earth).Radius, 0.001);
+            Assert.AreEqual(1400, manager.GetComponentData<Sunlight>(sun).Range);
+            var battery = manager.GetComponentData<ShipEnergy>(ship);
+            Assert.AreEqual(180, battery.Capacity);
+            battery.Remaining = 0.1;
+            manager.SetComponentData(ship, battery);
+            var angle = manager.GetComponentData<Orbiter>(earth).CurrentAngle;
+            manager.SetComponentData(ship, new Orbiter(26, angle));
+            var button = panel.Q<Button>("collect");
+            var energy = panel.Q("energy");
+            var label = energy.Q<Label>("energy-percent");
+            yield return AwaitChange(() => label.text == "0%" && !button.enabledSelf);
+            Assert.AreEqual("No energy", panel.Q<Label>("status").text);
+            Assert.IsFalse(energy.ClassListContains("sunlit"));
+            CheckShipLighting(manager, ship, earth, sun, true);
+            Assert.IsNotNull(energy.Q("exposure").resolvedStyle.backgroundImage.texture);
+            Submit(button);
+            Assert.IsFalse(manager.GetComponentData<CollectRequest>(ship).Pending);
+            manager.SetComponentData(ship, new Orbiter(26, angle + math.PI_DBL));
+            yield return AwaitChange(() => button.enabledSelf && energy.ClassListContains("sunlit"));
+            Assert.AreNotEqual("0%", label.text);
+            CheckShipLighting(manager, ship, earth, sun, false);
+            Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
+        }
+
+        private static void CheckShipLighting(EntityManager manager, Entity ship, Entity earth, Entity sun, bool eclipse)
+        {
+            var position = manager.GetComponentData<LocalToWorld>(ship).Position;
+            var center = manager.GetComponentData<LocalToWorld>(earth).Position;
+            var source = manager.GetComponentData<LocalToWorld>(sun).Position;
+            using var query = manager.CreateEntityQuery(typeof(ClaySunlight), typeof(ClayOccluder), typeof(LocalToWorld));
+            using var meshes = query.ToEntityArray(Allocator.Temp);
+            var foundShip = false;
+            var foundEarth = false;
+            foreach (var mesh in meshes)
+            {
+                var location = manager.GetComponentData<LocalToWorld>(mesh).Position;
+                var light = manager.GetComponentData<ClaySunlight>(mesh).Value;
+                if (math.distance(location, center) < 0.01f)
+                {
+                    Assert.AreEqual(2, light.w, "Earth needs a day/night horizon");
+                    foundEarth = true;
+                }
+                if (math.distance(location, position) < 0.75f)
+                {
+                    Assert.AreEqual(new float4(source, 1), light);
+                    var blocker = manager.GetComponentData<ClayOccluder>(mesh).Value;
+                    Assert.AreEqual(eclipse ? new float4(center, 17) : float4.zero, blocker);
+                    foundShip = true;
+                }
+            }
+            Assert.IsTrue(foundEarth && foundShip, "Earth and Mochi must both use orbital lighting");
         }
 
         private static IEnumerator CheckUnselectedPickup(EntityManager manager, Entity ship, VisualElement panel,
@@ -394,6 +456,7 @@ namespace SpaceJunkyard.Tests
             manager.AddComponentData(second, manager.GetComponentData<OrbiterPoint>(original));
             manager.AddComponentData(second, manager.GetComponentData<Collector>(original));
             manager.AddComponentData(second, new ShipFuel(0.15));
+            manager.AddComponentData(second, new ShipEnergy(180, 2, 1));
             var longName = new string('W', 60);
             manager.AddComponentData(second, new ShipName { Value = new FixedString64Bytes(longName) });
             Submit(panel.Q<Button>("orbit-toggle"));

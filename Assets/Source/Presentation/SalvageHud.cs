@@ -30,6 +30,9 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _fuel;
         private VisualElement _fill;
         private Label _percent;
+        private VisualElement _energy;
+        private VisualElement _energyFill;
+        private Label _energyPercent;
         private OrbitMap _map;
         private System.IDisposable _language;
         private ILocalizer _text;
@@ -60,6 +63,9 @@ namespace SpaceJunkyard.Presentation
             _fuel = _selection.Q("fuel");
             _fill = _fuel.Q("fuel-fill");
             _percent = _fuel.Q<Label>("fuel-percent");
+            _energy = _selection.Q("energy");
+            _energyFill = _energy.Q("energy-fill");
+            _energyPercent = _energy.Q<Label>("energy-percent");
             _message = null;
             _map = new OrbitMap(_orbitPanel);
             _language = GameLanguage.Watch(Translate);
@@ -67,6 +73,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.CashChanged += ShowCash;
             _bridge.SelectionChanged += ShowSelection;
             _bridge.FuelChanged += ShowFuel;
+            _bridge.EnergyChanged += ShowEnergy;
             _bridge.SpeedChanged += ShowSpeed;
             _bridge.OrbitChanged += ShowFlight;
             ShowSpeed(_bridge.Speed);
@@ -83,6 +90,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.CashChanged -= ShowCash;
             _bridge.SelectionChanged -= ShowSelection;
             _bridge.FuelChanged -= ShowFuel;
+            _bridge.EnergyChanged -= ShowEnergy;
             _bridge.SpeedChanged -= ShowSpeed;
             _bridge.OrbitChanged -= ShowFlight;
             _map.Dispose();
@@ -99,6 +107,8 @@ namespace SpaceJunkyard.Presentation
             GameLanguage.ApplyFont(_resources.rootVisualElement, text.Language);
             _collect.text = text.Get("hud.collect");
             _fuel.Q<Label>("fuel-label").text = text.Get("hud.fuel");
+            _energy.Q<Label>("energy-label").text = text.Get("hud.energy");
+            ShowEnergy();
             _orbitToggle.tooltip = text.Get("hud.orbit");
             _orbitPanel.Q<Label>("current").text = "- - -  " + text.Get("hud.current");
             _targetKey.Q<Label>("target").text = text.Get("hud.target");
@@ -132,7 +142,7 @@ namespace SpaceJunkyard.Presentation
             }
             _name.text = _bridge.SelectedName;
             _selection.style.display = selected ? DisplayStyle.Flex : DisplayStyle.None;
-            _collect.SetEnabled(selected && _bridge.Phase == CollectionPhase.Idle);
+            _collect.SetEnabled(_bridge.CanCollect);
         }
 
         private void ToggleOrbit()
@@ -156,6 +166,15 @@ namespace SpaceJunkyard.Presentation
                 : (Color)new Color32(137, 235, 222, 255);
         }
 
+        private void ShowEnergy()
+        {
+            _energy.EnableInClassList("sunlit", _bridge.Sunlit);
+            _energy.tooltip = _text.Get(_bridge.Sunlit ? "hud.sunlight" : "hud.shadow");
+            _energyPercent.text = $"{_bridge.EnergyPercent}%";
+            _energyFill.style.width = Length.Percent(_bridge.EnergyPercent);
+            _collect.SetEnabled(_bridge.CanCollect);
+        }
+
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
         {
             var phase = _bridge.Phase;
@@ -172,11 +191,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private static string Activity(Orbiter orbit, OrbitTransfer flight, CollectionPhase phase)
+        private string Activity(Orbiter orbit, OrbitTransfer flight, CollectionPhase phase)
         {
             if (orbit.Radius == 0)
             {
                 return "hud.none";
+            }
+            if (_bridge.EnergyPercent == 0 && (flight.Remaining <= 0 || flight.Coasting))
+            {
+                return "hud.noEnergy";
             }
             if (flight.Remaining > 0)
             {
@@ -201,11 +224,15 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action<long> CashChanged;
         internal event System.Action SelectionChanged;
         internal event System.Action<int> FuelChanged;
+        internal event System.Action EnergyChanged;
         internal event System.Action<int> SpeedChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
         internal int Speed { get; private set; } = 1;
         internal long Cash { get; private set; }
         internal int FuelPercent { get; private set; }
+        internal int EnergyPercent { get; private set; }
+        internal bool Sunlit { get; private set; }
+        internal bool CanCollect => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
         internal Orbiter Destination { get; private set; }
         internal CollectionPhase Phase { get; private set; }
         internal Entity Selected { get; private set; }
@@ -239,8 +266,9 @@ namespace SpaceJunkyard.Presentation
 
         internal void RequestCollection()
         {
-            if (Selected != Entity.Null && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
-                selection.Resolve(EntityManager) == Selected && SystemAPI.HasComponent<CollectRequest>(Selected))
+            if (CanCollect && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
+                selection.Resolve(EntityManager) == Selected && SystemAPI.HasComponent<CollectRequest>(Selected) &&
+                SystemAPI.GetComponent<ShipEnergy>(Selected).Powered)
             {
                 var request = SystemAPI.GetComponentRW<CollectRequest>(Selected);
                 request.ValueRW.Pending = true;
@@ -265,14 +293,8 @@ namespace SpaceJunkyard.Presentation
 
         private void UpdateSelection(Entity entity)
         {
+            UpdateMeters(entity);
             var ship = SystemAPI.GetComponent<Collector>(entity);
-            var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
-            var percent = fuel.Capacity > 0 ? (int)(100 * fuel.Remaining / fuel.Capacity + 1e-8) : 0;
-            if (percent != FuelPercent)
-            {
-                FuelPercent = percent;
-                FuelChanged?.Invoke(percent);
-            }
             if (entity != Selected || ship.Phase != Phase)
             {
                 if (entity != Selected)
@@ -290,6 +312,26 @@ namespace SpaceJunkyard.Presentation
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
                 OrbitChanged(center, orbit, SystemAPI.GetComponent<OrbitTransfer>(entity));
+            }
+        }
+
+        private void UpdateMeters(Entity entity)
+        {
+            var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
+            var percent = fuel.Capacity > 0 ? (int)(100 * fuel.Remaining / fuel.Capacity + 1e-8) : 0;
+            if (percent != FuelPercent)
+            {
+                FuelPercent = percent;
+                FuelChanged?.Invoke(percent);
+            }
+            var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
+            // Reserve 0% for the exact point where the command receiver shuts down.
+            var charge = battery.Powered ? System.Math.Max(1, (int)(100 * battery.Remaining / battery.Capacity)) : 0;
+            if (charge != EnergyPercent || battery.Sunlit != Sunlit)
+            {
+                EnergyPercent = charge;
+                Sunlit = battery.Sunlit;
+                EnergyChanged?.Invoke();
             }
         }
 

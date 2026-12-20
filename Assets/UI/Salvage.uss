@@ -52,19 +52,36 @@
     color: rgb(137, 235, 222);
     margin: 0;
 }
-#fuel {
-    margin: 6px 3px 9px;
+.meter {
+    margin: 4px 3px 0;
     color: rgb(255, 242, 204);
     font-size: 15px;
 }
-#tank {
-    background-image: url("Lucide/fuel.png");
+.meter .icon {
     width: 17px;
     height: 17px;
     margin-right: 2px;
     -unity-background-image-tint-color: rgb(255, 242, 204);
 }
-#gauge {
+#tank {
+    background-image: url("Lucide/fuel.png");
+}
+#energy {
+    margin-bottom: 9px;
+    color: rgb(180, 193, 255);
+}
+#exposure {
+    background-image: url("Lucide/eclipse.png");
+    -unity-background-image-tint-color: rgb(180, 193, 255);
+}
+#energy.sunlit {
+    color: rgb(255, 213, 122);
+}
+#energy.sunlit #exposure {
+    background-image: url("Lucide/sun.png");
+    -unity-background-image-tint-color: rgb(255, 213, 122);
+}
+.gauge {
     flex-grow: 1;
     min-width: 68px;
     height: 9px;
@@ -72,11 +89,17 @@
     border-radius: 5px;
     background-color: rgb(62, 70, 105);
 }
-#fuel-fill {
+.fill {
     height: 100%;
     border-radius: 5px;
 }
-#fuel-percent {
+#energy-fill {
+    background-color: rgb(161, 177, 255);
+}
+#energy.sunlit #energy-fill {
+    background-color: rgb(255, 207, 100);
+}
+.percent {
     min-width: 42px;
     -unity-text-align: middle-right;
 }

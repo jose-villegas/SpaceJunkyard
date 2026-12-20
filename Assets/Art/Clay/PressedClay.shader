@@ -9,6 +9,9 @@ Shader "SpaceJunkyard/Pressed Clay"
         _Roughness ("Clay roughness", Range(0.35, 1)) = 0.57
         _Fill ("Sky fill", Color) = (0.53, 0.62, 0.79, 1)
         _Rim ("Backlight", Color) = (1, 0.65, 0.39, 1)
+        [HideInInspector] _SolarLight ("Solar light", Vector) = (0, 0, 0, -1)
+        [HideInInspector] _SolarOccluder ("Solar occluder", Vector) = (0, 0, 0, 0)
+        [Toggle] _PlainClay ("Unpainted sphere", Float) = 0
         [Toggle(_CLAY_FIELD)] _FieldPaint ("Workshop brush coordinates", Float) = 0
     }
 
@@ -20,6 +23,9 @@ Shader "SpaceJunkyard/Pressed Clay"
         CBUFFER_START(UnityPerMaterial)
             float4 _Fill;
             float4 _Rim;
+            float4 _SolarLight;
+            float4 _SolarOccluder;
+            float _PlainClay;
             float _Grain;
             float _Scale;
             float _Wrap;
@@ -41,6 +47,14 @@ Shader "SpaceJunkyard/Pressed Clay"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #ifdef UNITY_DOTS_INSTANCING_ENABLED
+                UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
+                    UNITY_DOTS_INSTANCED_PROP(float4, _SolarLight)
+                    UNITY_DOTS_INSTANCED_PROP(float4, _SolarOccluder)
+                UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
+                #define _SolarLight UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SolarLight)
+                #define _SolarOccluder UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SolarOccluder)
+            #endif
             #include "ClayLighting.hlsl"
             #if defined(_CLAY_FIELD)
                 #include "WorkshopPaint.hlsl"
@@ -68,7 +82,32 @@ Shader "SpaceJunkyard/Pressed Clay"
                     half4 pigment : COLOR;
                 #endif
                 float4 data : TEXCOORD3;
+                half4 solar : TEXCOORD4;
             };
+
+            half4 SunExposure(float3 world, float4 source, float4 blocker)
+            {
+                if (source.w <= 0)
+                    return half4(0, 0, 1, source.w);
+
+                float3 ray = source.xyz - world;
+                float3 direction = SafeNormalize(ray);
+                half light = 1;
+                if (source.w > 1)
+                {
+                    // The radial horizon also shadows raised clouds and surface relief.
+                    float3 outward = SafeNormalize(world - TransformObjectToWorld(float3(0, 0, 0)));
+                    light = smoothstep(-.09, .09, dot(outward, direction));
+                }
+                if (blocker.w > 0)
+                {
+                    float3 offset = blocker.xyz - world;
+                    float nearest = saturate(dot(offset, ray) / max(dot(ray, ray), 1e-6));
+                    float separation = length(offset - ray * nearest);
+                    light *= smoothstep(blocker.w * .97, blocker.w * 1.03, separation);
+                }
+                return half4(direction, light);
+            }
 
             ClaySurface ClayVertex(ClayInput input)
             {
@@ -77,12 +116,20 @@ Shader "SpaceJunkyard/Pressed Clay"
                 UNITY_TRANSFER_INSTANCE_ID(input, o);
                 o.positionOS = input.positionOS;
                 o.positionWS = TransformObjectToWorld(input.positionOS);
+                o.solar = SunExposure(o.positionWS, _SolarLight, _SolarOccluder);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalOS = input.normalOS;
                 #if !defined(_CLAY_FIELD)
                     o.pigment = half4(PositivePow(input.pigment.rgb, 2.2), input.pigment.a);
                 #endif
                 o.data = input.data;
+                #if !defined(_CLAY_FIELD)
+                    if (_PlainClay > 0)
+                    {
+                        o.pigment = half4(.56h, .53h, .52h, 1);
+                        o.data.xy = float2(.64, 0);
+                    }
+                #endif
                 return o;
             }
 
@@ -96,7 +143,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                     half4 pigment = input.pigment;
                     half2 finish = input.data.xy;
                 #endif
-                return ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish);
+                return ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish, input.solar);
             }
             ENDHLSL
         }
