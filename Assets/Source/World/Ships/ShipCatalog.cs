@@ -1,0 +1,44 @@
+using System;
+using UnityEngine;
+
+namespace SpaceJunkyard.World.Ships
+{
+    // Zero means the module does not provide that capability.
+    [Serializable]
+    internal struct ShipModule
+    {
+        [Tooltip("Written to player saves. Never rename or reuse an ID.")]
+        public string Id;
+        public bool Root;
+        [Min(0)] public int Price;
+        [Min(0)] public int CargoCapacity;
+        [Min(0)] public float SecondsPerPiece;
+        [Min(0)] public float BurnSeconds;
+        [Min(0)] public float FuelCapacity;
+        [Min(0)] public float EnergyCapacity;
+        [Min(0)] public float SolarChargePerSecond;
+        [Min(0)] public float ShadowDrainPerSecond;
+        [Min(0)] public float PanelFoldSeconds;
+    }
+
+    internal sealed class ShipCatalog : ScriptableObject
+    {
+        [SerializeField] private ShipModule[] _modules = Array.Empty<ShipModule>();
+
+        internal ReadOnlySpan<ShipModule> Modules => _modules;
+
+        internal bool TryFind(string id, out ShipModule module)
+        {
+            foreach (var candidate in _modules)
+            {
+                if (candidate.Id == id)
+                {
+                    module = candidate;
+                    return true;
+                }
+            }
+            module = default;
+            return false;
+        }
+    }
+}

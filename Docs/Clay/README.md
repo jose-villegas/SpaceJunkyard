@@ -13,6 +13,15 @@ In [ClayWorkshop](../../Assets/Scenes/ClayWorkshop.unity), drag a booster away, 
 
 Burst jobs rebuild the surface from a signed distance field using Surface Nets. The workshop holds seven movable pieces. The cockpit, antenna and fin stay fixed. Edits are temporary; the flight scene uses the authored [Mochi prefab](../../Assets/Art/Clay/Mochi.prefab).
 
+## One design for the yard and flight
+
+A ship blueprint stores a name and up to eight modules, each with an ID, position and rotation. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
+
+- [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
+- [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs).
+
+The workshop and SampleScene do not load blueprints yet.
+
 ## The hand-pressed look
 
 <img src="modules.webp" width="49%" alt="Mochi separated into six rounded modules">

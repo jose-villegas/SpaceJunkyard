@@ -1,4 +1,5 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Ships;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
@@ -8,6 +9,13 @@ namespace SpaceJunkyard.World.Garbage
     public struct ShipName : IComponentData
     {
         public FixedString64Bytes Value;
+
+        internal static ShipName From(string text)
+        {
+            var name = new ShipName();
+            FixedStringMethods.CopyFromTruncated(ref name.Value, text);
+            return name;
+        }
     }
 
     [RequireComponent(typeof(OrbiterAuthoring))]
@@ -30,20 +38,24 @@ namespace SpaceJunkyard.World.Garbage
             public override void Bake(CollectorAuthoring authoring)
             {
                 var ship = GetEntity(TransformUsageFlags.Dynamic);
-                var name = new ShipName();
-                FixedStringMethods.CopyFromTruncated(ref name.Value, authoring._shipName);
-                AddComponent(ship, name);
-                AddComponent<OrbitTransfer>(ship);
-                AddComponent(ship, new ShipFuel(authoring._fuelCapacity));
-                AddComponent(ship, new ShipEnergy(authoring._energyCapacity, authoring._solarChargePerSecond,
-                    authoring._shadowDrainPerSecond, authoring._panelFoldSeconds));
-                AddComponent<CollectRequest>(ship);
-                AddComponent(ship, new ShipCargo { Capacity = Mathf.Max(1, authoring._cargoCapacity) });
-                AddComponent(ship, new Collector
+                var specs = new ShipSpecs
                 {
+                    CargoCapacity = Mathf.Max(1, authoring._cargoCapacity),
                     SecondsPerPiece = authoring._secondsPerPiece,
-                    BurnSeconds = authoring._burnSeconds
-                });
+                    BurnSeconds = authoring._burnSeconds,
+                    FuelCapacity = authoring._fuelCapacity,
+                    EnergyCapacity = authoring._energyCapacity,
+                    SolarChargePerSecond = authoring._solarChargePerSecond,
+                    ShadowDrainPerSecond = authoring._shadowDrainPerSecond,
+                    PanelFoldSeconds = authoring._panelFoldSeconds
+                };
+                AddComponent(ship, ShipName.From(authoring._shipName));
+                AddComponent<OrbitTransfer>(ship);
+                AddComponent(ship, specs.Fuel);
+                AddComponent(ship, specs.Energy);
+                AddComponent<CollectRequest>(ship);
+                AddComponent(ship, specs.Cargo);
+                AddComponent(ship, specs.Collector);
             }
         }
     }

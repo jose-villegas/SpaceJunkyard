@@ -59,6 +59,33 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [TestCase("hold.standard", 24)]
+        [TestCase("hold.large", 30)]
+        public void BlueprintHoldDecidesHowMuchOneTripCollects(string hold, int expected)
+        {
+            using var world = new Unity.Entities.World("Blueprint trip");
+            var manager = world.EntityManager;
+            var body = CreateRing(world, 30);
+            AddBuyer(manager, body);
+            var pocket = manager.GetBuffer<OrbitalAreaBufferEntry>(body)[0].Entity;
+            var ship = StartSmallHold(manager, body, pocket);
+            var blueprint = ShipBlueprintTests.Mochi(hold);
+            ShipBlueprintTests.Derive(blueprint).Outfit(manager, ship, blueprint.Name);
+            // Let all thirty cells settle before placing the order.
+            SolarTick(world, 60);
+            Assert.AreEqual(0, Load(manager, ship));
+            manager.SetComponentData(ship, new CollectRequest { Pending = true });
+            var most = 0;
+            for (var i = 0; i < 25; i++)
+            {
+                SolarTick(world, 1);
+                most = math.max(most, Load(manager, ship));
+            }
+            Assert.AreEqual(expected, most);
+            var selling = manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer;
+            Assert.AreEqual(expected == 24, selling, "Only a full hold leaves for the buyer on its own");
+        }
+
         [Test]
         public void ReturnFromBuyerUsesTwoRefillsWhenOnlyTheSecondDepotCanReachThePocket()
         {

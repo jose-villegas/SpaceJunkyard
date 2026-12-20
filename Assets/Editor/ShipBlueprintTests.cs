@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
+using Unity.Entities;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace SpaceJunkyard.Tests
+{
+    public class ShipBlueprintTests
+    {
+        private const string MochiPath = "Assets/Ships/Mochi.json";
+        private const string Pose = "\"Position\":{\"x\":0,\"y\":0,\"z\":0},\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1}";
+        private const string Hull = "{\"Id\":\"hull.command\"," + Pose + "}";
+
+        private string _folder;
+
+        [SetUp]
+        public void CreateFolder()
+        {
+            _folder = Path.Combine(Path.GetTempPath(), "sj-blueprint-" + Guid.NewGuid().ToString("N"));
+        }
+
+        [TearDown]
+        public void DeleteFolder()
+        {
+            if (Directory.Exists(_folder))
+            {
+                Directory.Delete(_folder, true);
+            }
+        }
+
+        internal static ShipCatalog Catalog()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<ShipCatalog>("Assets/Ships/Modules.asset");
+            Assert.IsNotNull(catalog);
+            return catalog;
+        }
+
+        internal static ShipBlueprint Mochi(string hold = "hold.standard")
+        {
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(MochiPath, Catalog(), out var blueprint, out var error), error);
+            blueprint.Parts.Find(part => part.Id == "hold.standard").Id = hold;
+            return blueprint;
+        }
+
+        internal static ShipSpecs Derive(ShipBlueprint blueprint)
+        {
+            Assert.IsTrue(blueprint.TryDerive(Catalog(), out var specs, out var error), error);
+            return specs;
+        }
+
+        internal static void AssertFliesLike(ShipSpecs specs, EntityManager manager, Entity ship)
+        {
+            var fuel = manager.GetComponentData<ShipFuel>(ship);
+            var energy = manager.GetComponentData<ShipEnergy>(ship);
+            var order = manager.GetComponentData<Collector>(ship);
+            Assert.AreEqual(specs.CargoCapacity, manager.GetComponentData<ShipCargo>(ship).Capacity);
+            Assert.AreEqual((double)specs.FuelCapacity, fuel.Capacity);
+            Assert.AreEqual((double)specs.EnergyCapacity, energy.Capacity);
+            Assert.AreEqual(specs.SolarChargePerSecond, energy.ChargeRate);
+            Assert.AreEqual(specs.ShadowDrainPerSecond, energy.DrainRate);
+            Assert.AreEqual(specs.SecondsPerPiece, order.SecondsPerPiece);
+            Assert.AreEqual(specs.BurnSeconds, order.BurnSeconds);
+        }
+
+        [TestCase("hold.standard", "Mochi", 800, 24)]
+        [TestCase("hold.large", "Mochi 大", 950, 40)]
+        public void SavedDesignReloadsExactlyWithItsPriceAndCapacity(string hold, string name, int price, int capacity)
+        {
+            var saved = Mochi(hold);
+            saved.Name = name;
+            saved.Parts[1].Rotation = Quaternion.Euler(13.7f, -41.3f, 88.1f);
+            saved.Parts[1].Position = new Vector3(0.1f, -1f / 3, 2.7182817f);
+            var path = Path.Combine(_folder, "ship.json");
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
+
+            Assert.AreEqual(name, loaded.Name);
+            Assert.AreEqual(saved.Parts.Count, loaded.Parts.Count);
+            for (var i = 0; i < saved.Parts.Count; i++)
+            {
+                Assert.AreEqual(saved.Parts[i].Id, loaded.Parts[i].Id);
+                Assert.IsTrue(saved.Parts[i].Position.Equals(loaded.Parts[i].Position));
+                Assert.IsTrue(saved.Parts[i].Rotation.Equals(loaded.Parts[i].Rotation));
+            }
+            var specs = Derive(loaded);
+            Assert.AreEqual(price, specs.Price);
+            Assert.AreEqual(capacity, specs.CargoCapacity);
+            Assert.IsTrue(specs.Flightworthy);
+        }
+
+        [Test]
+        public void HoldSwapChangesBothTheClayAndTheShipInFlight()
+        {
+            var standard = Mochi();
+            var large = Mochi("hold.large");
+            var small = Measure(ShipClay.Build(standard));
+            var wide = Measure(ShipClay.Build(large));
+            // Only the stern hold grows. The bow and the motors at each side stay put.
+            Assert.Greater(wide.max.x, small.max.x + 0.3f);
+            Assert.AreEqual(small.min.x, wide.min.x, 0.001f);
+            Assert.AreEqual(small.size.z, wide.size.z, 0.001f);
+
+            using var world = new Unity.Entities.World("Hold swap");
+            var manager = world.EntityManager;
+            var ship = manager.CreateEntity();
+            Derive(standard).Outfit(manager, ship, standard.Name);
+            AssertFliesLike(Derive(standard), manager, ship);
+            Assert.AreEqual(24, manager.GetComponentData<ShipCargo>(ship).Capacity);
+            Derive(large).Outfit(manager, ship, "Mochi II");
+            AssertFliesLike(Derive(large), manager, ship);
+            Assert.AreEqual(40, manager.GetComponentData<ShipCargo>(ship).Capacity);
+            Assert.AreEqual("Mochi II", manager.GetComponentData<ShipName>(ship).Value.ToString());
+            Assert.AreEqual(manager.GetComponentData<ShipFuel>(ship).Capacity, manager.GetComponentData<ShipFuel>(ship).Remaining);
+            Assert.AreEqual(1, manager.GetComponentData<ShipEnergy>(ship).Deployment);
+        }
+
+        [Test]
+        public void RotatedPieceKeepsItsWholeSurfaceAtTheEdgeOfTheWorkspace()
+        {
+            var blueprint = Mochi();
+            var motor = blueprint.Parts[1];
+            motor.Position = new Vector3(0, ShipBlueprint.Reach.y, ShipBlueprint.Reach.z);
+            var flat = ShipClay.Build(blueprint);
+            motor.Rotation = Quaternion.Euler(0, 0, 90);
+            var upright = ShipClay.Build(blueprint);
+            Vector3 tip = motor.Position + Vector3.up * 1.2f;
+            Assert.Greater(flat.Distance(tip), 0.4f);
+            Assert.Less(upright.Distance(tip), 0);
+            // Booster paint follows the nozzle, not the ship's axes.
+            Assert.AreEqual(1.2f, upright.PaintCoordinates(tip).x, 0.001f);
+
+            // This piece needs more samples than the workshop's usual grid.
+            var bounds = Measure(upright);
+            Assert.AreEqual(motor.Position.y + 1.34f, bounds.max.y, 0.03f);
+            Assert.AreEqual(motor.Position.z + 0.655f, bounds.max.z, 0.03f);
+        }
+
+        [Test]
+        public void EveryModuleHasAStableIdAndClay()
+        {
+            var ids = new List<string>();
+            foreach (var module in Catalog().Modules)
+            {
+                ids.Add(module.Id);
+                var blueprint = new ShipBlueprint();
+                blueprint.Parts.Add(new ShipPart { Id = module.Id, Position = Vector3.zero, Rotation = Quaternion.identity });
+                var separate = module.Root || module.Id == "solar.wings";
+                Assert.AreEqual(separate ? 0 : 1, ShipClay.Build(blueprint).Pieces.Length, module.Id);
+            }
+            // These names are in player saves. Add to this list, but never change it.
+            CollectionAssert.AreEqual(new[]
+            {
+                "hull.command", "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard",
+                "hold.large"
+            }, ids);
+        }
+
+        [TestCase("", TestName = "Empty file")]
+        [TestCase("null", TestName = "Null document")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[", TestName = "Truncated file")]
+        [TestCase("{\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "No version")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Newer version")]
+        [TestCase("{\"Version\":1,\"Parts\":[" + Hull + "]}", TestName = "No name")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\"}", TestName = "No parts")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "," + Hull + "]}", TestName = "Two hulls")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":\"hold.gone\"," + Pose + "}]}",
+            TestName = "Unknown module")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"}]}", TestName = "No pose")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"," +
+            "\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1}}]}", TestName = "No position")]
+        public void DamagedSaveIsRejectedWithAReason(string json)
+        {
+            Assert.IsFalse(ShipBlueprintFile.TryParse(json, Catalog(), out var blueprint, out var error));
+            Assert.IsNull(blueprint);
+            Assert.IsNotEmpty(error);
+        }
+
+        [Test]
+        public void InvalidPosesAndOversizedDesignsAreRejected()
+        {
+            AssertInvalid(ship => ship.Parts[1].Position.x = float.NaN);
+            AssertInvalid(ship => ship.Parts[1].Position.y = 0.8f);
+            AssertInvalid(ship => ship.Parts[1].Rotation.w = float.NaN);
+            AssertInvalid(ship => ship.Parts[1].Rotation = new Quaternion(0, 0, 0, 2));
+            AssertInvalid(ship => ship.Parts[0].Position.x = 0.1f);
+            AssertInvalid(ship => ship.Parts[0].Rotation = Quaternion.Euler(0, 90, 0));
+            AssertInvalid(ship => ship.Name = new string('大', 21));
+            AssertInvalid(ship => ship.Parts.AddRange(Mochi().Parts.GetRange(1, 2)));
+        }
+
+        [Test]
+        public void FailedSaveKeepsTheLastGoodDesign()
+        {
+            var catalog = Catalog();
+            var path = Path.Combine(_folder, "ship.json");
+            var blueprint = Mochi();
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, blueprint, catalog, out var error), error);
+            var good = File.ReadAllText(path);
+            blueprint.Parts[1].Id = "drive.gone";
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, blueprint, catalog, out error));
+            Assert.AreEqual(good, File.ReadAllText(path));
+
+            // A directory in the draft's place makes the write itself fail.
+            Directory.CreateDirectory(path + ".tmp");
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out error));
+            Assert.IsNotEmpty(error);
+            Assert.AreEqual(good, File.ReadAllText(path));
+            Directory.Delete(path + ".tmp");
+
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out error), error);
+            Assert.AreEqual(1, Directory.GetFiles(_folder).Length);
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out blueprint, out error), error);
+            Assert.AreEqual(40, Derive(blueprint).CargoCapacity);
+        }
+
+        [Test]
+        public void MissingAndOversizedFilesDoNotThrow()
+        {
+            var path = Path.Combine(_folder, "ship.json");
+            Assert.IsFalse(ShipBlueprintFile.TryLoad(path, Catalog(), out _, out var error));
+            Assert.IsNotEmpty(error);
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(path, File.ReadAllText(MochiPath) + new string(' ', 70000));
+            Assert.IsFalse(ShipBlueprintFile.TryLoad(path, Catalog(), out var blueprint, out error));
+            Assert.IsNull(blueprint);
+            Assert.IsNotEmpty(error);
+        }
+
+        [TestCase("drive.booster")]
+        [TestCase("tank.standard")]
+        [TestCase("solar.wings")]
+        [TestCase("collector.scoop")]
+        [TestCase("hold.standard")]
+        public void IncompleteDraftCanBeSavedButCannotFly(string missing)
+        {
+            var draft = Mochi();
+            draft.Parts.RemoveAll(part => part.Id == missing);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(Path.Combine(_folder, "draft.json"), draft, Catalog(), out var error), error);
+            var specs = Derive(draft);
+            Assert.IsFalse(specs.Flightworthy);
+            using var world = new Unity.Entities.World("Incomplete ship");
+            var ship = world.EntityManager.CreateEntity();
+            Assert.Throws<InvalidOperationException>(() => specs.Outfit(world.EntityManager, ship, draft.Name));
+            Assert.IsFalse(world.EntityManager.HasComponent<ShipName>(ship));
+        }
+
+        private static void AssertInvalid(Action<ShipBlueprint> damage)
+        {
+            var blueprint = Mochi();
+            damage(blueprint);
+            Assert.IsFalse(blueprint.TryDerive(Catalog(), out var specs, out var error));
+            Assert.IsNotEmpty(error);
+            Assert.AreEqual(0, specs.Price);
+        }
+
+        private static Bounds Measure(in ClayField field)
+        {
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            var surface = new ClaySurface();
+            try
+            {
+                surface.Update(mesh, field, true);
+                JobHandle.ScheduleBatchedJobs();
+                var clock = Stopwatch.StartNew();
+                while (mesh.vertexCount == 0)
+                {
+                    Assert.Less(clock.Elapsed.TotalSeconds, 60, "The clay surface was not built");
+                    System.Threading.Thread.Yield();
+                    surface.Update(mesh, field, false);
+                }
+                mesh.RecalculateBounds();
+                return mesh.bounds;
+            }
+            finally
+            {
+                surface.Dispose();
+                Object.DestroyImmediate(mesh);
+            }
+        }
+    }
+}

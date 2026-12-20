@@ -95,7 +95,7 @@ namespace SpaceJunkyard.Presentation
                 _displayCount = _field.Pieces.Length;
                 _displayBlend = _field.Blend;
                 var mode = _field.Blend > 0 ? "Soft blend" : "Hard union";
-                _status.text = $"{mode}    /    {_field.Pieces.Length} of {_field.Pieces.Capacity} pieces";
+                _status.text = $"{mode}    /    {_field.Pieces.Length} of {ClayField.MaxPieces} pieces";
             }
             if (_projection != null)
             {
@@ -245,9 +245,12 @@ namespace SpaceJunkyard.Presentation
 
         private void Add(ClayShape shape, float3 position)
         {
-            if (_field.Pieces.Length < _field.Pieces.Capacity)
+            if (_field.Pieces.Length < ClayField.MaxPieces)
             {
-                _field.Pieces.Add(new ClayPiece { Center = Constrain(position), Shape = shape });
+                _field.Pieces.Add(new ClayPiece
+                {
+                    Center = Constrain(position), Shape = shape, Rotation = quaternion.identity
+                });
                 _dirty = true;
             }
         }
