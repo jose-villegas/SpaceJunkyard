@@ -224,6 +224,8 @@ namespace SpaceJunkyard.Tests
             Assert.Less(resources.worldBound.yMax, panel.worldBound.yMin);
             Assert.Less(panel.worldBound.xMax, simulation.worldBound.xMin);
             Assert.AreEqual("100%", percent.text);
+            Assert.IsNotNull(percent.PostProcessTextVertices);
+            Assert.AreEqual(1, icon.style.opacity.value);
             var text = (Localizer)LocalizerHost.Current;
             text.Use(text.Set.Find("ja"));
             Assert.AreEqual("回収", button.text);
@@ -234,6 +236,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Collect", button.text);
             var cash = resources.Q<Label>("cash");
             Assert.AreEqual("$0", cash.text);
+            Assert.Greater(cash.contentRect.width, 10);
+            Assert.LessOrEqual(cash.worldBound.yMax, resources.worldBound.yMax);
             var current = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
             var target = GameObject.Find("Target orbit").GetComponent<LineRenderer>();
             var marker = GameObject.Find("Rendezvous").GetComponent<LineRenderer>();
@@ -249,6 +253,8 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => details.resolvedStyle.display == DisplayStyle.Flex &&
                 tracks.contentRect.height > 0 && details.Q<Label>("arrival-time").text == "Orbit");
             Assert.IsTrue(toggle.ClassListContains("active"));
+            yield return AwaitChange(() => icon.style.opacity.value < 0.001f);
+            Assert.AreEqual(1, toggle.Q("orbit-active").style.opacity.value);
             Assert.Greater(tracks.contentRect.height, 100);
             Assert.Less(details.worldBound.yMax, simulation.worldBound.yMin);
             Assert.AreEqual(DisplayStyle.None, details.Q("target-key").resolvedStyle.display);
@@ -355,12 +361,17 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("No energy", panel.Q<Label>("status").text);
             Assert.IsFalse(energy.ClassListContains("sunlit"));
             CheckShipLighting(manager, ship, earth, sun, true);
-            Assert.IsNotNull(energy.Q("exposure").resolvedStyle.backgroundImage.texture);
+            var eclipse = energy.Q("eclipse");
+            Assert.IsNotNull(eclipse.resolvedStyle.backgroundImage.texture);
+            yield return AwaitChange(() => energy.Q("sun").style.opacity.value < 0.001f);
+            Assert.AreEqual(1, eclipse.style.opacity.value);
             Submit(button);
             Assert.IsFalse(manager.GetComponentData<CollectRequest>(ship).Pending);
             manager.SetComponentData(ship, new Orbiter(26, angle + math.PI_DBL));
             yield return AwaitChange(() => button.enabledSelf && energy.ClassListContains("sunlit"));
             Assert.AreNotEqual("0%", label.text);
+            yield return AwaitChange(() => eclipse.style.opacity.value < 0.001f);
+            Assert.AreEqual(1, energy.Q("sun").style.opacity.value);
             CheckShipLighting(manager, ship, earth, sun, false);
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
             var line = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
@@ -475,6 +486,9 @@ namespace SpaceJunkyard.Tests
             Submit(simulation.Q<Button>("speed-10"));
             yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 10 && cash.text != previous);
             Assert.AreEqual(DisplayStyle.None, panel.resolvedStyle.display);
+            yield return null;
+            Assert.LessOrEqual(cash.worldBound.xMax, cash.parent.worldBound.xMax);
+            Assert.LessOrEqual(cash.worldBound.yMax, cash.parent.worldBound.yMax);
             Submit(simulation.Q<Button>("speed-1"));
             manager.SetComponentData(selection, new ShipSelection { Ship = ship });
         }
@@ -541,6 +555,7 @@ namespace SpaceJunkyard.Tests
             Assert.Less(panel.worldBound.xMax, panel.parent.Q("simulation-panel").worldBound.xMin);
             Assert.IsTrue(name.isElided);
             Assert.IsFalse(panel.Q<Button>("orbit-toggle").ClassListContains("active"));
+            Assert.AreEqual(1, panel.Q("orbit-icon").style.opacity.value);
             Assert.AreEqual(earnings, cash.text);
             Submit(button);
             yield return AwaitChange(() => target.enabled && manager.GetComponentData<Collector>(second).Target != Entity.Null);

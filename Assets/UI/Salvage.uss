@@ -70,14 +70,24 @@
     margin-bottom: 9px;
     color: rgb(180, 193, 255);
 }
-#exposure {
+.drum {
+    overflow: hidden;
+}
+.face {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+#eclipse {
     background-image: url("Lucide/eclipse.png");
     -unity-background-image-tint-color: rgb(180, 193, 255);
 }
 #energy.sunlit {
     color: rgb(255, 213, 122);
 }
-#energy.sunlit #exposure {
+#sun {
     background-image: url("Lucide/sun.png");
     -unity-background-image-tint-color: rgb(255, 213, 122);
 }
@@ -132,17 +142,22 @@
     background-color: rgb(50, 64, 101);
     border-color: rgb(29, 38, 72);
 }
-#orbit-icon {
+#orbit-icon, #orbit-active {
     background-image: url("Lucide/orbit.png");
-    width: 28px;
-    height: 28px;
-    margin: 0;
+    background-size: 28px 28px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+#orbit-icon {
+    background-color: rgb(50, 64, 101);
+    -unity-background-image-tint-color: rgb(137, 235, 222);
 }
 #selection-panel #orbit-toggle.active {
     background-color: rgb(137, 235, 222);
     border-color: rgb(51, 151, 151);
 }
-#orbit-toggle.active #orbit-icon {
+#orbit-active {
+    background-color: rgb(137, 235, 222);
     -unity-background-image-tint-color: rgb(17, 22, 52);
 }
 #orbit-panel {

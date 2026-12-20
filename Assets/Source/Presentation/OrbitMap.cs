@@ -1,4 +1,5 @@
 using Shared.Localization;
+using Shared.Odometer;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
 using UnityEngine;
@@ -12,8 +13,8 @@ namespace SpaceJunkyard.Presentation
         private static readonly Color Current = new Color32(110, 239, 239, 255);
         private static readonly Color Target = new Color32(255, 193, 91, 255);
         private readonly VisualElement _tracks;
-        private readonly Label _radii;
-        private readonly Label _arrivalTime;
+        private readonly NumberDrum _radii;
+        private readonly NumberDrum _arrivalTime;
         private ILocalizer _text;
         private int _seconds = -1;
         private OrbitShape _shape;
@@ -30,14 +31,16 @@ namespace SpaceJunkyard.Presentation
         internal OrbitMap(VisualElement panel)
         {
             _tracks = panel.Q("tracks");
-            _radii = panel.Q<Label>("radii");
-            _arrivalTime = panel.Q<Label>("arrival-time");
+            _radii = new NumberDrum(panel.Q<Label>("radii"));
+            _arrivalTime = new NumberDrum(panel.Q<Label>("arrival-time"));
             _tracks.generateVisualContent += Draw;
         }
 
         public void Dispose()
         {
             _tracks.generateVisualContent -= Draw;
+            _radii.Dispose();
+            _arrivalTime.Dispose();
         }
 
         internal void Translate(ILocalizer text)
@@ -59,8 +62,9 @@ namespace SpaceJunkyard.Presentation
             var shape = exposure.Path;
             if (!_shape.SamePath(shape))
             {
+                var direction = _shape.High > 0 ? (shape.Low + shape.High).CompareTo(_shape.Low + _shape.High) : 0;
                 _shape = shape;
-                _radii.text = _text.Format("map.radii", "p", _shape.Low, "a", _shape.High);
+                _radii.Show(_text.Format("map.radii", "p", _shape.Low, "a", _shape.High), direction);
             }
             else if (_revision == exposure.Revision && _sunlit == sunlit &&
                 flight.Remaining <= 0 && _arrival.Radius == 0 && _scale > 0 &&
@@ -84,10 +88,12 @@ namespace SpaceJunkyard.Presentation
             var seconds = remaining > 0 ? (int)math.ceil(remaining) : collecting ? 0 : -1;
             if (seconds != _seconds)
             {
+                var direction = _seconds > 0 && seconds > 0 ? seconds.CompareTo(_seconds) : 0;
                 _seconds = seconds;
-                _arrivalTime.text = seconds > 0
+                var message = seconds > 0
                     ? _text.Format("map.arrival", "m", seconds / 60, "s", seconds % 60)
                     : _text.Get(seconds == 0 ? "map.matched" : "hud.orbit");
+                _arrivalTime.Show(message, direction);
             }
         }
 

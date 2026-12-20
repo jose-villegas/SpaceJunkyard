@@ -1,4 +1,5 @@
 using Shared.Localization;
+using Shared.Odometer;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -26,14 +27,19 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _targetKey;
         private bool _orbitVisible;
         private Button _collect;
-        private Label _cash;
+        private IconDrum _orbitIcon;
+        private IconDrum _exposure;
+        private NumberDrum _cash;
+        private long _balance;
         private Label _status;
         private VisualElement _fuel;
         private VisualElement _fill;
-        private Label _percent;
+        private NumberDrum _percent;
+        private int _fuelLevel;
         private VisualElement _energy;
         private VisualElement _energyFill;
-        private Label _energyPercent;
+        private NumberDrum _energyPercent;
+        private int _charge;
         private OrbitMap _map;
         private System.IDisposable _language;
         private ILocalizer _text;
@@ -46,6 +52,7 @@ namespace SpaceJunkyard.Presentation
             _selection = commands.Q("selection-panel");
             _name = _selection.Q<Label>("ship-name");
             _orbitToggle = _selection.Q<Button>("orbit-toggle");
+            _orbitIcon = new IconDrum(_orbitToggle, _orbitToggle.Q("orbit-icon"), _orbitToggle.Q("orbit-active"));
             _orbitPanel = commands.Q("orbit-panel");
             _targetKey = _orbitPanel.Q("target-key");
             _orbitToggle.clicked += ToggleOrbit;
@@ -59,14 +66,15 @@ namespace SpaceJunkyard.Presentation
                 _requests[i] = () => _bridge.RequestSpeed(rate);
                 _speeds[i].clicked += _requests[i];
             }
-            _cash = _resources.rootVisualElement.Q<Label>("cash");
+            _cash = new NumberDrum(_resources.rootVisualElement.Q<Label>("cash"));
             _status = _selection.Q<Label>("status");
             _fuel = _selection.Q("fuel");
             _fill = _fuel.Q("fuel-fill");
-            _percent = _fuel.Q<Label>("fuel-percent");
+            _percent = new NumberDrum(_fuel.Q<Label>("fuel-percent"));
             _energy = _selection.Q("energy");
             _energyFill = _energy.Q("energy-fill");
-            _energyPercent = _energy.Q<Label>("energy-percent");
+            _energyPercent = new NumberDrum(_energy.Q<Label>("energy-percent"));
+            _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
             _message = null;
             _map = new OrbitMap(_orbitPanel);
             _language = GameLanguage.Watch(Translate);
@@ -95,6 +103,11 @@ namespace SpaceJunkyard.Presentation
             _bridge.SpeedChanged -= ShowSpeed;
             _bridge.OrbitChanged -= ShowFlight;
             _map.Dispose();
+            _cash.Dispose();
+            _percent.Dispose();
+            _energyPercent.Dispose();
+            _exposure.Dispose();
+            _orbitIcon.Dispose();
             for (var i = 0; i < Rates.Length; i++)
             {
                 _speeds[i].clicked -= _requests[i];
@@ -132,7 +145,8 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowCash(long cash)
         {
-            _cash.text = $"${cash}";
+            _cash.Show($"${cash}", cash.CompareTo(_balance));
+            _balance = cash;
         }
 
         private void ShowSelection()
@@ -141,7 +155,10 @@ namespace SpaceJunkyard.Presentation
             if (_shownShip != _bridge.Selected)
             {
                 _shownShip = _bridge.Selected;
-                SetOrbitVisible(false);
+                SetOrbitVisible(false, false);
+                _percent.Show($"{_bridge.FuelPercent}%", 0);
+                _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
+                _exposure.Show(_bridge.Sunlit, false);
             }
             _name.text = _bridge.SelectedName;
             _selection.style.display = selected ? DisplayStyle.Flex : DisplayStyle.None;
@@ -153,16 +170,22 @@ namespace SpaceJunkyard.Presentation
             SetOrbitVisible(!_orbitVisible && _shownShip != Entity.Null);
         }
 
-        private void SetOrbitVisible(bool visible)
+        private void SetOrbitVisible(bool visible, bool animate = true)
         {
             _orbitVisible = visible;
+            _orbitIcon.Show(visible, animate);
+            if (visible)
+            {
+                _map.Translate(_text);
+            }
             _orbitToggle.EnableInClassList("active", visible);
             _orbitPanel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void ShowFuel(int percent)
         {
-            _percent.text = $"{percent}%";
+            _percent.Show($"{percent}%", percent.CompareTo(_fuelLevel));
+            _fuelLevel = percent;
             _fill.style.width = Length.Percent(percent);
             _fill.style.backgroundColor = percent <= 20
                 ? (Color)new Color32(255, 169, 80, 255)
@@ -173,7 +196,10 @@ namespace SpaceJunkyard.Presentation
         {
             _energy.EnableInClassList("sunlit", _bridge.Sunlit);
             _energy.tooltip = _text.Get(_bridge.Sunlit ? "hud.sunlight" : "hud.shadow");
-            _energyPercent.text = $"{_bridge.EnergyPercent}%";
+            _exposure.Show(_bridge.Sunlit);
+            var charge = _bridge.EnergyPercent;
+            _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
+            _charge = charge;
             _energyFill.style.width = Length.Percent(_bridge.EnergyPercent);
             _collect.SetEnabled(_bridge.CanCollect);
         }
