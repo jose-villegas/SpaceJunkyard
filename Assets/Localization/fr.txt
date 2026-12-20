@@ -68,3 +68,7 @@ yard.saved = Plan enregistré
 yard.saveFailed = Impossible d'enregistrer le plan
 yard.noDraft = Aucun plan enregistré
 yard.openFailed = Impossible d'ouvrir le plan
+yard.launch = Décoller
+yard.loose = Non fixé : {parts}
+yard.blocked = Les ailes solaires manquent de place pour s'ouvrir
+yard.stranded = Pas assez de carburant pour le premier voyage

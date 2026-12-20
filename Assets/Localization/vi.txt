@@ -68,3 +68,7 @@ yard.saved = Đã lưu thiết kế
 yard.saveFailed = Không thể lưu thiết kế
 yard.noDraft = Chưa có thiết kế nào được lưu
 yard.openFailed = Không thể mở thiết kế
+yard.launch = Phóng
+yard.loose = Chưa gắn: {parts}
+yard.blocked = Cánh mặt trời cần chỗ để mở ra
+yard.stranded = Không đủ nhiên liệu cho chuyến đầu tiên

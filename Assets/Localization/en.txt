@@ -68,3 +68,7 @@ yard.saved = Design saved
 yard.saveFailed = Could not save the design
 yard.noDraft = No saved design yet
 yard.openFailed = Could not open the design
+yard.launch = Launch
+yard.loose = Not attached: {parts}
+yard.blocked = The solar wings need room to unfold
+yard.stranded = Not enough fuel for a first trip

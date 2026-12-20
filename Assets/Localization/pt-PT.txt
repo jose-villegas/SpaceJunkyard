@@ -68,3 +68,7 @@ yard.saved = Projeto guardado
 yard.saveFailed = Não foi possível guardar o projeto
 yard.noDraft = Nenhum projeto guardado
 yard.openFailed = Não foi possível abrir o projeto
+yard.launch = Lançar
+yard.loose = Solto: {parts}
+yard.blocked = As asas solares precisam de espaço para abrir
+yard.stranded = Falta combustível para a primeira viagem

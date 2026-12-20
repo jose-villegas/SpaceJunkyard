@@ -1,12 +1,21 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Ships;
+using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -26,6 +35,7 @@ namespace SpaceJunkyard.Tests
         private Shipyard _yard;
         private VisualElement _root;
         private Camera _camera;
+        private ShipSpecs _specs;
 
         [UnityTearDown]
         public IEnumerator LeaveYard()
@@ -417,6 +427,133 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             Assert.IsTrue(Waiting(), "Undo");
         }
+
+        [UnityTest]
+        public IEnumerator DesignsWithinTheBudgetCanBeTappedTogetherAndLaunched()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            AssertTapped("$675", "24", 1, 1, "hold.standard");
+            AssertTapped("$800", "24", 2, 1, "hold.standard");
+            AssertTapped("$900", "48", 2, 1, "hold.standard", "hold.standard");
+            AssertTapped("$950", "40", 2, 1, "hold.large");
+            AssertTapped("$950", "24", 2, 2, "hold.standard");
+            AssertTapped("$925", "48", 1, 2, "hold.standard", "hold.standard");
+            AssertTapped("$975", "40", 1, 2, "hold.large");
+            AssertTapped("$925", "64", 1, 1, "hold.standard", "hold.large");
+        }
+
+        [UnityTest]
+        public IEnumerator RejectedLaunchExplainsWhyAndKeepsTheDesignAndFunds()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            AssertRejected("Drag parts onto the hull\nMissing: Booster, Fuel tank, Solar wings, Collector, Hold");
+            Press("example");
+            Tap("hold.large");
+            AssertRejected("$50 over budget");
+            AssertSpecs("$1050", "-$50", "64", "4");
+
+            var loose = ShipBlueprintTests.Mochi();
+            loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+            OpenDesign(loose);
+            AssertRejected("Not attached: Fuel tank");
+            var blocked = ShipBlueprintTests.Mochi();
+            blocked.Parts[1].Position = new Vector3(-0.14f, 0.5f, 2.75f);
+            OpenDesign(blocked);
+            StringAssert.Contains("The solar wings need room to unfold", Status());
+            Press("save");
+            Assert.AreEqual("Design saved", Status());
+            Press("launch");
+            StringAssert.Contains("The solar wings need room to unfold", Status());
+
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.IsTrue(_root.enabledInHierarchy);
+            Press("undo");
+            Assert.AreEqual(JsonUtility.ToJson(loose), JsonUtility.ToJson(_yard.Draft.Blueprint));
+        }
+
+        [UnityTest]
+        public IEnumerator LaunchedDesignFliesSellsAndLeavesNothingForTheNextGame()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            var design = ShipLaunchTests.Traveller();
+            OpenDesign(design);
+            AssertSpecs("$925", "$75", "48", "8");
+            // Launch right away. The clay of the last edit must still reach orbit.
+            Press("launch");
+            var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
+            var vertices = mesh.vertexCount;
+            Assert.Greater(vertices, 0);
+            Assert.AreEqual(1, Launches(), "Paid for");
+            Assert.IsFalse(_root.Q("launch").enabledInHierarchy);
+            SpaceJunkyardTests.Submit(_root.Q<Button>("launch"));
+            Assert.AreEqual(1, Launches());
+
+            yield return EnterOrbit();
+            var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            var ship = Ship(manager);
+            Assert.AreEqual("Traveller", manager.GetComponentData<ShipName>(ship).Value.ToString());
+            ShipBlueprintTests.AssertFliesLike(_specs, manager, ship);
+            Assert.AreEqual(75, Cash(manager));
+            Assert.IsTrue(mesh != null, "Leaving the yard must not unload the clay");
+            Assert.AreEqual(vertices, mesh.vertexCount);
+            CheckAssembly(manager, ship, design, mesh);
+            yield return SpaceJunkyardTests.AwaitChange(() => Anchors(manager).Count == FirstTrip.Stations);
+            CheckFirstTrip(manager, ship);
+
+            // Give the ship a whole trip: collect, then sell.
+            Clock(manager).ValueRW.RequestedSpeed = 120;
+            manager.SetComponentData(ship, new CollectRequest { Pending = true });
+            yield return Within(30, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            var flame = manager.GetBuffer<ExhaustPlume>(ship)[0].Flame;
+            yield return Within(5, () => manager.GetComponentData<PostTransformMatrix>(flame).Value.c0.x > 1);
+            yield return Within(60, () => manager.GetComponentData<ShipCargo>(ship).Count > 0 &&
+                manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
+            var count = manager.GetComponentData<ShipCargo>(ship).Count;
+            manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = true });
+            yield return Within(60, () => Cash(manager) > 75);
+            Assert.AreEqual(75 + count * 10, Cash(manager));
+            Assert.Greater(manager.GetComponentData<ShipFuel>(ship).Remaining, 0);
+
+            // A second game starts from its own design, money and speed.
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return EnterYard();
+            yield return SpaceJunkyardTests.AwaitChange(() => mesh == null);
+            AssertSpecs("$0", "$1000", "0", "0");
+            Press("example");
+            Press("launch");
+            yield return EnterOrbit();
+            ship = Ship(manager);
+            Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
+            Assert.AreEqual(200, Cash(manager));
+            Assert.AreEqual(1, Clock(manager).ValueRO.RequestedSpeed);
+            Assert.AreEqual(2, manager.GetBuffer<ExhaustPlume>(ship).Length);
+
+            // Opening the scene directly still gives the authored Mochi.
+            yield return SceneManager.LoadSceneAsync("Launcher");
+            using var owned = manager.CreateEntityQuery(typeof(OwnedClay));
+            yield return Within(30, () => owned.IsEmpty);
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return Within(120, () => Ship(manager) != Entity.Null);
+            Assert.IsTrue(owned.IsEmpty);
+            ship = Ship(manager);
+            Assert.Greater(manager.GetBuffer<ReplacedClay>(ship).Length, 0);
+            foreach (var part in manager.GetBuffer<ReplacedClay>(ship).ToNativeArray(Allocator.Temp))
+            {
+                Assert.IsTrue(manager.Exists(part.Value));
+            }
+        }
+
         private static void CheckFit(VisualElement panel, string language)
         {
             var screen = panel.panel.visualTree.worldBound;
@@ -440,6 +577,202 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        private void AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
+        {
+            Press("reset");
+            for (var i = 0; i < boosters + tanks; i++)
+            {
+                Tap(i < boosters ? "drive.booster" : "tank.standard");
+            }
+            Tap("solar.wings");
+            Tap("collector.scoop");
+            foreach (var hold in holds)
+            {
+                Tap(hold);
+            }
+            var design = $"{boosters} boosters, {tanks} tanks, {string.Join(" + ", holds)}";
+            Assert.AreEqual("All systems fitted", Status(), design);
+            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"), design);
+            Assert.AreEqual(cost, _root.Q<Label>("cost").text, design);
+            Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);
+        }
+
+        private void AssertRejected(string reason)
+        {
+            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var left = _root.Q<Label>("left").text;
+            Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
+            Press("launch");
+            Assert.AreEqual(reason, Status());
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Assert.AreEqual(left, _root.Q<Label>("left").text);
+            Assert.AreEqual(0, Launches());
+        }
+
+        private void OpenDesign(ShipBlueprint design)
+        {
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
+            Press("open");
+            _specs = _yard.Draft.Specs;
+        }
+
+        private static int Launches()
+        {
+            var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using var query = manager.CreateEntityQuery(typeof(ShipLaunch), typeof(YardClay));
+            return query.CalculateEntityCount();
+        }
+
+        private static IEnumerator EnterOrbit()
+        {
+            yield return Within(60, () => SceneManager.GetActiveScene().name == "SampleScene");
+            yield return Within(120, () => Launches() == 0);
+            // Let transforms and exhaust see the new parts.
+            yield return null;
+            yield return null;
+        }
+
+        private static IEnumerator Within(float seconds, Func<bool> done)
+        {
+            var deadline = Time.realtimeSinceStartup + seconds;
+            while (!done())
+            {
+                Assert.Less(Time.realtimeSinceStartup, deadline, "The game did not reach the expected state");
+                yield return null;
+            }
+        }
+
+        private static Entity Ship(EntityManager manager)
+        {
+            using var query = manager.CreateEntityQuery(typeof(ShipSelection));
+            return query.IsEmpty ? Entity.Null : query.GetSingleton<ShipSelection>().Resolve(manager);
+        }
+
+        private static long Cash(EntityManager manager)
+        {
+            using var query = manager.CreateEntityQuery(typeof(GameResources));
+            return query.GetSingleton<GameResources>().Cash;
+        }
+
+        private static RefRW<GameDynamics> Clock(EntityManager manager)
+        {
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            return query.GetSingletonRW<GameDynamics>();
+        }
+
+        // Everything the yard showed is in the same place on the ship in orbit.
+        private static void CheckAssembly(EntityManager manager, Entity ship, ShipBlueprint design, Mesh mesh)
+        {
+            var frame = manager.GetComponentData<LocalToWorld>(manager.GetComponentData<ClayShip>(ship).Frame).Value;
+            using var shells = manager.CreateEntityQuery(typeof(OwnedClay), typeof(LocalToWorld));
+            var shell = shells.GetSingletonEntity();
+            Assert.AreEqual(mesh, manager.GetComponentData<OwnedClay>(shell).Mesh.Value);
+            AssertSame(frame, manager.GetComponentData<LocalToWorld>(shell).Value);
+            Assert.AreEqual(0, manager.GetBuffer<ReplacedClay>(ship).Length);
+
+            var boosters = design.Parts.FindAll(part => part.Id == "drive.booster");
+            var plumes = manager.GetBuffer<ExhaustPlume>(ship).ToNativeArray(Allocator.Temp);
+            Assert.AreEqual(boosters.Count, plumes.Length);
+            for (var i = 0; i < plumes.Length; i++)
+            {
+                var pose = manager.GetComponentData<LocalTransform>(plumes[i].Flame);
+                AssertNear(boosters[i].Position, pose.Position);
+                Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
+            }
+
+            var wings = design.Parts.Find(part => part.Id == "solar.wings");
+            using var query = manager.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalToWorld));
+            using var leaves = query.ToEntityArray(Allocator.Temp);
+            Assert.AreEqual(8, leaves.Length, "The authored wings are gone");
+            foreach (var entity in leaves)
+            {
+                Assert.AreEqual(ship, manager.GetComponentData<SolarLeaf>(entity).Ship);
+                var hinge = manager.GetComponentData<LocalToWorld>(manager.GetComponentData<Parent>(entity).Value).Position;
+                var side = math.transform(math.inverse(frame), hinge);
+                var port = wings.Position + wings.Rotation * Vector3.back * 3;
+                var starboard = wings.Position + wings.Rotation * Vector3.forward * 3;
+                Assert.Less(math.min(math.distance(side, port), math.distance(side, starboard)), 0.02f);
+            }
+            AssertFacesSun(manager, ship, leaves);
+        }
+
+        private static void AssertFacesSun(EntityManager manager, Entity ship, NativeArray<Entity> leaves)
+        {
+            using var lights = manager.CreateEntityQuery(typeof(World.Astronomical.Sunlight), typeof(LocalToWorld));
+            var sun = lights.GetSingleton<LocalToWorld>().Position;
+            var direction = math.normalize(sun - manager.GetComponentData<LocalToWorld>(ship).Position);
+            foreach (var entity in leaves)
+            {
+                var up = math.normalize(manager.GetComponentData<LocalToWorld>(entity).Up);
+                Assert.Greater(math.dot(up, direction), 0.999f, "A turned mount must still face the Sun");
+            }
+        }
+
+        private static void AssertSame(float4x4 expected, float4x4 actual)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.Less(math.distance(expected[i], actual[i]), 0.001f);
+            }
+        }
+
+        private static List<Entity> Anchors(EntityManager manager)
+        {
+            using var query = manager.CreateEntityQuery(typeof(GarbagePatch), typeof(GarbageSpawnControl), typeof(Orbiter));
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            var anchors = new List<Entity>();
+            foreach (var entity in entities)
+            {
+                if (manager.GetComponentData<GarbagePatch>(entity).IsActive)
+                {
+                    anchors.Add(entity);
+                }
+            }
+            anchors.Sort((a, b) => manager.GetComponentData<GarbagePatch>(a).PatchIndex
+                .CompareTo(manager.GetComponentData<GarbagePatch>(b).PatchIndex));
+            return anchors;
+        }
+
+        // The yard plans with its own copy of these orbits. It must match the scene.
+        private static void CheckFirstTrip(EntityManager manager, Entity ship)
+        {
+            var planet = manager.GetComponentData<OrbiterPoint>(ship).Body;
+            var mass = (double)manager.GetComponentData<Orbitable>(planet).Mass;
+            Assert.AreEqual(FirstTrip.Mass, mass, FirstTrip.Mass * 1e-5);
+            Assert.AreEqual(FirstTrip.ParkingRadius, manager.GetComponentData<Orbiter>(ship).Radius, 1e-4);
+            var anchors = Anchors(manager);
+            var first = manager.GetComponentData<Orbiter>(anchors[0]).CurrentAngle;
+            var depots = new List<int>();
+            var buyers = new List<int>();
+            for (var i = 0; i < anchors.Count; i++)
+            {
+                var orbit = manager.GetComponentData<Orbiter>(anchors[i]);
+                Assert.AreEqual(FirstTrip.RingRadius, orbit.Radius, 1e-4);
+                var pocket = manager.GetComponentData<GarbagePatch>(anchors[i]).PocketOrbit(orbit);
+                AssertAngle(FirstTrip.Pocket(i).CurrentAngle, pocket.CurrentAngle - first);
+                var station = manager.GetComponentData<GarbageSpawnControl>(anchors[i]).Station;
+                if (manager.HasComponent<FuelDepot>(station))
+                {
+                    depots.Add(i);
+                    AssertAngle(FirstTrip.Berth(i).CurrentAngle,
+                        manager.GetComponentData<FuelDepot>(station).Berth(orbit).CurrentAngle - first);
+                }
+                if (manager.HasComponent<CargoBuyer>(station))
+                {
+                    buyers.Add(i);
+                    AssertAngle(FirstTrip.Berth(i).CurrentAngle,
+                        manager.GetComponentData<CargoBuyer>(station).Berth(orbit).CurrentAngle - first);
+                }
+            }
+            CollectionAssert.AreEqual(new[] { 1, 4, 7 }, depots);
+            CollectionAssert.AreEqual(new[] { 2, 5, 8 }, buyers);
+        }
+
+        private static void AssertAngle(double expected, double actual)
+        {
+            Assert.Greater(math.cos(expected - actual), 1 - 1e-6, $"Expected {expected}, got {actual}");
+        }
+
         private IEnumerator EnterYard()
         {
             yield return SpaceJunkyardTests.AwaitChange(() => GameObject.Find("Shipyard") != null);
@@ -448,7 +781,7 @@ namespace SpaceJunkyard.Tests
             _camera = host.GetComponent<Camera>();
             _root = host.GetComponent<UIDocument>().rootVisualElement;
             // Never touch the design saved by someone playing on this machine.
-            _folder = Path.Combine(Path.GetTempPath(), "sj-yard-" + Guid.NewGuid().ToString("N"));
+            _folder ??= Path.Combine(Path.GetTempPath(), "sj-yard-" + Guid.NewGuid().ToString("N"));
             _yard.DraftPath = Path.Combine(_folder, "draft.json");
             var text = (Localizer)LocalizerHost.Current;
             text.Use(text.Source);

@@ -143,7 +143,7 @@ namespace SpaceJunkyard.Presentation
         private void Play()
         {
             _menu.SetEnabled(false);
-            SceneManager.LoadSceneAsync("SampleScene");
+            SceneManager.LoadSceneAsync("Shipyard");
         }
     }
 }

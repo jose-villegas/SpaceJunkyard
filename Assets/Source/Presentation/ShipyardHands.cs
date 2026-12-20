@@ -78,7 +78,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _selected = part;
                 Grab(ray);
-                _hud.Show(_draft, true);
+                _hud.Show(_draft, _inspection, true);
             }
         }
 
@@ -207,7 +207,7 @@ namespace SpaceJunkyard.Presentation
             {
                 DropPart();
                 // The finished drag can be undone now.
-                _hud.Show(_draft, _selected >= 0);
+                Inspect();
             }
             foreach (var pointer in new List<int>(_fingers.Keys))
             {

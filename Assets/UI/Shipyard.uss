@@ -223,7 +223,19 @@ Button.active {
 }
 #save {
     margin-left: 8px;
+}
+#launch {
+    height: 56px;
+    margin-top: 8px;
+    font-size: 19px;
+    -unity-text-auto-size: best-fit 14px 19px;
+    white-space: nowrap;
+}
+#launch.ready {
     background-color: rgb(255, 190, 84);
     border-color: rgb(184, 96, 59);
     color: rgb(36, 27, 55);
+}
+#launch.ready:hover {
+    background-color: rgb(255, 207, 122);
 }

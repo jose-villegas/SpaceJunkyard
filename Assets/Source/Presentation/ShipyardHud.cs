@@ -10,6 +10,7 @@ namespace SpaceJunkyard.Presentation
 {
     internal sealed class ShipyardHud : IDisposable
     {
+        private const int MaxProblems = 2;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
         {
             [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
@@ -17,7 +18,8 @@ namespace SpaceJunkyard.Presentation
         };
         private static readonly string[] Buttons =
         {
-            "move", "lift", "turn", "remove", "blend", "undo", "reset", "example", "save", "open"
+            "move", "lift", "turn", "remove", "blend", "undo", "reset", "example", "save", "open",
+            "launch"
         };
         private static readonly string[] Tools = { "move", "lift", "turn" };
 
@@ -31,10 +33,12 @@ namespace SpaceJunkyard.Presentation
         private readonly NumberDrum _cargo;
         private readonly NumberDrum _flights;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
+        private readonly List<string> _looseParts = new();
         private readonly int _funds;
         private readonly IDisposable _language;
         private ILocalizer _text;
         private ShipSpecs _specs;
+        private ShipInspection _inspection;
         private bool _bare = true;
         private string _notice;
         private string _tagged;
@@ -107,12 +111,22 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal void Show(ShipDraft draft, bool selected)
+        internal void Show(ShipDraft draft, in ShipInspection inspection, bool selected)
         {
             _notice = null;
+            _inspection = inspection;
             var last = _specs;
             _specs = draft.Specs;
             _bare = draft.Blueprint.Parts.Count == 1;
+            _looseParts.Clear();
+            for (var i = 0; i < draft.Blueprint.Parts.Count; i++)
+            {
+                var id = draft.Blueprint.Parts[i].Id;
+                if ((inspection.Loose >> i & 1) != 0 && !_looseParts.Contains(id))
+                {
+                    _looseParts.Add(id);
+                }
+            }
             _cost.Show(Dollars(_specs.Price), _specs.Price.CompareTo(last.Price));
             _left.Show(Dollars(_funds - _specs.Price), last.Price.CompareTo(_specs.Price));
             _cargo.Show($"{_specs.CargoCapacity}", _specs.CargoCapacity.CompareTo(last.CargoCapacity));
@@ -126,7 +140,14 @@ namespace SpaceJunkyard.Presentation
             _root.Q("undo").SetEnabled(draft.CanUndo);
             _root.Q("remove").SetEnabled(selected);
             _root.Q("blend").EnableInClassList("active", draft.Blueprint.Blend > 0);
+            _root.Q("launch").EnableInClassList("ready", inspection.Ready);
             ShowDetails();
+        }
+
+        // The ship is paid for. Nothing may change while the next scene loads.
+        internal void Lock()
+        {
+            _root.SetEnabled(false);
         }
 
         internal void Notify(string key, bool problem)
@@ -229,9 +250,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var lines = new List<string>();
-            if (_specs.Price > _funds)
+            if (_inspection.Over > 0)
             {
-                lines.Add(_text.Format("yard.over", "amount", Dollars(_specs.Price - _funds)));
+                lines.Add(_text.Format("yard.over", "amount", Dollars(_inspection.Over)));
             }
             if (_bare)
             {
@@ -241,7 +262,24 @@ namespace SpaceJunkyard.Presentation
             {
                 lines.Add(_text.Format("yard.missing", "parts", Missing()));
             }
+            if (_looseParts.Count > 0)
+            {
+                lines.Add(_text.Format("yard.loose", "parts", string.Join(", ", _looseParts.ConvertAll(ModuleName))));
+            }
+            if (_inspection.WingsBlocked)
+            {
+                lines.Add(_text.Get("yard.blocked"));
+            }
+            if (_inspection.Stranded)
+            {
+                lines.Add(_text.Get("yard.stranded"));
+            }
             var ready = lines.Count == 0;
+            if (lines.Count > MaxProblems)
+            {
+                // The rest show up as these are fixed.
+                lines.RemoveRange(MaxProblems, lines.Count - MaxProblems);
+            }
             ShowStatus(ready ? _text.Get("yard.complete") : string.Join("\n", lines), ready ? "done" : "warning");
         }
 

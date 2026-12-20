@@ -57,6 +57,7 @@
                 <ui:Button name="open" />
                 <ui:Button name="save" />
             </ui:VisualElement>
+            <ui:Button name="launch" />
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </ui:UXML>

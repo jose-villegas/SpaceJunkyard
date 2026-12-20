@@ -68,3 +68,7 @@ yard.saved = Ontwerp opgeslagen
 yard.saveFailed = Ontwerp niet opgeslagen
 yard.noDraft = Nog geen ontwerp opgeslagen
 yard.openFailed = Ontwerp kan niet worden geopend
+yard.launch = Lanceren
+yard.loose = Zit los: {parts}
+yard.blocked = De zonnevleugels hebben ruimte nodig om te openen
+yard.stranded = Te weinig brandstof voor de eerste reis

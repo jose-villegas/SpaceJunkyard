@@ -68,6 +68,22 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
+        // Waits for the workers, so the mesh shows the latest edit when this returns.
+        internal void Finish(Mesh mesh, in ClayField field, bool dirty)
+        {
+            if (dirty)
+            {
+                _build.Complete();
+                Schedule(field);
+            }
+            if (_pending)
+            {
+                _build.Complete();
+                Upload(mesh);
+                _pending = false;
+            }
+        }
+
         private static int3 GridSize(float3 reach, float blend)
         {
             var radius = math.max(new float3(2.27f, 1.045f, 1.27f), reach) + blend;

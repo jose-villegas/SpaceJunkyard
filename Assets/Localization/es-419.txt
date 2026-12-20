@@ -69,3 +69,7 @@ yard.saved = Diseño guardado
 yard.saveFailed = No se pudo guardar el diseño
 yard.noDraft = Aún no hay diseños guardados
 yard.openFailed = No se pudo abrir el diseño
+yard.launch = Lanzar
+yard.loose = Sin sujetar: {parts}
+yard.blocked = Las alas solares necesitan espacio para abrirse
+yard.stranded = Falta combustible para el primer viaje

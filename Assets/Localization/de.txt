@@ -68,3 +68,7 @@ yard.saved = Entwurf gespeichert
 yard.saveFailed = Speichern fehlgeschlagen
 yard.noDraft = Noch kein Entwurf gespeichert
 yard.openFailed = Entwurf lässt sich nicht öffnen
+yard.launch = Starten
+yard.loose = Nicht befestigt: {parts}
+yard.blocked = Die Solarflügel brauchen Platz zum Entfalten
+yard.stranded = Zu wenig Treibstoff für den ersten Flug

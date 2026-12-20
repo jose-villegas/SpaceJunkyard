@@ -68,3 +68,7 @@ yard.saved = 设计已保存
 yard.saveFailed = 无法保存设计
 yard.noDraft = 还没有保存的设计
 yard.openFailed = 无法打开设计
+yard.launch = 发射
+yard.loose = 未连接：{parts}
+yard.blocked = 太阳能翼需要空间展开
+yard.stranded = 燃料不足以完成首次飞行

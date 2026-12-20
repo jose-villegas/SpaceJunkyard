@@ -7,7 +7,12 @@ namespace SpaceJunkyard.Presentation
 {
     internal static class ShipClay
     {
+        internal const string Hull = "hull.command";
         internal const string Wings = "solar.wings";
+        internal const string Booster = "drive.booster";
+        // Where each stack of pleats hinges, and the inner half size and corner radius of the arm that carries it.
+        internal const float HingeDistance = 3;
+        internal static readonly float4 Spar = new(0.08f, 0.05f, 1, 0.1f);
 
         // Expects a blueprint that passed TryDerive, so every part has a known ID and a usable pose.
         internal static ClayField Build(ShipBlueprint blueprint)
@@ -34,8 +39,21 @@ namespace SpaceJunkyard.Presentation
             {
                 return limit;
             }
-            var mount = new ClayPiece { Center = part.Position, Rotation = math.normalize(part.Rotation) };
+            var mount = Mount(part);
             return March(ray, point => WingDistance(mount.Local(point)), limit);
+        }
+
+        // Saves may be slightly off unit length. That would stretch distances and tear the mesh.
+        internal static ClayPiece Mount(ShipPart part)
+        {
+            return new ClayPiece { Center = part.Position, Rotation = math.normalize(part.Rotation) };
+        }
+
+        // The wings prefab is modelled around the hull. This is where the module attaches.
+        internal static Vector3 WingRoot(GameObject wings)
+        {
+            var hinge = wings.transform.GetChild(0).localPosition;
+            return new Vector3(hinge.x, hinge.y, 0);
         }
 
         internal static float March(Ray ray, Func<float3, float> distance, float limit)
@@ -57,20 +75,16 @@ namespace SpaceJunkyard.Presentation
         private static float WingDistance(float3 p)
         {
             p.z = math.abs(p.z);
-            var spar = ClayPiece.RoundedBlock(p - new float3(0, 0, 2), new float3(0.08f, 0.05f, 1), 0.1f);
+            var spar = ClayPiece.RoundedBlock(p - new float3(0, 0, 2), Spar.xyz, Spar.w);
             var pleats = ClayPiece.RoundedBlock(p - new float3(0, 0.41f, 3.38f), new float3(0.7f, 0.35f, 0.3f), 0.1f);
             return math.min(spar, pleats);
         }
 
         private static ClayPiece Piece(ShipPart part, ClayShape shape)
         {
-            return new ClayPiece
-            {
-                Center = part.Position,
-                Shape = shape,
-                // Saves may be slightly off unit length. That would stretch distances and tear the mesh.
-                Rotation = math.normalize(part.Rotation)
-            };
+            var piece = Mount(part);
+            piece.Shape = shape;
+            return piece;
         }
 
         private static ClayShape? Shape(string id)
@@ -78,8 +92,8 @@ namespace SpaceJunkyard.Presentation
             return id switch
             {
                 // The field always contains the hull. Solar wings unfold, so they stay separate from the clay.
-                "hull.command" or Wings => null,
-                "drive.booster" => ClayShape.Booster,
+                Hull or Wings => null,
+                Booster => ClayShape.Booster,
                 "tank.standard" => ClayShape.Tank,
                 "collector.scoop" => ClayShape.Collector,
                 "hold.standard" => ClayShape.Hold,

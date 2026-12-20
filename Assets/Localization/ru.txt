@@ -68,3 +68,7 @@ yard.saved = Проект сохранён
 yard.saveFailed = Не удалось сохранить проект
 yard.noDraft = Сохранённых проектов нет
 yard.openFailed = Не удалось открыть проект
+yard.launch = Запуск
+yard.loose = Не закреплено: {parts}
+yard.blocked = Солнечным крыльям нужно место, чтобы раскрыться
+yard.stranded = Не хватает топлива для первого полёта

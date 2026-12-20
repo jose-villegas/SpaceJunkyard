@@ -68,3 +68,7 @@ yard.saved = 설계를 저장했습니다
 yard.saveFailed = 설계를 저장하지 못했습니다
 yard.noDraft = 저장된 설계가 없습니다
 yard.openFailed = 설계를 열지 못했습니다
+yard.launch = 발사
+yard.loose = 연결 안 됨: {parts}
+yard.blocked = 태양광 날개를 펼 공간이 부족합니다
+yard.stranded = 첫 비행을 하기에 연료가 부족합니다

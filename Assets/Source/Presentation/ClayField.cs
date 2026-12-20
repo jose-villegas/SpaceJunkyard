@@ -98,6 +98,9 @@ namespace SpaceJunkyard.Presentation
         // Matches the shader arrays. The command hull is always present and takes no slot.
         internal const int MaxPieces = ShipBlueprint.MaxParts - 1;
 
+        internal static readonly float3 HullCenter = new(-0.12f, -0.14f, 0);
+        internal static readonly float4 HullBlock = new(1.34f, 0.095f, 0.46f, 0.81f);
+
         internal FixedList512Bytes<ClayPiece> Pieces;
         internal float Blend;
 
@@ -144,7 +147,7 @@ namespace SpaceJunkyard.Presentation
 
         private static float Hull(float3 p)
         {
-            return ClayPiece.RoundedBlock(p + new float3(0.12f, 0.14f, 0), new float3(1.34f, 0.095f, 0.46f), 0.81f);
+            return ClayPiece.RoundedBlock(p - HullCenter, HullBlock.xyz, HullBlock.w);
         }
     }
 }

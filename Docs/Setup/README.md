@@ -5,9 +5,9 @@ flowchart LR
     Editor["Unity Hub"] --> Project["Open project"]
     Project --> Launcher["Launcher"]
     Launcher --> Settings["Settings → Language"]
-    Launcher -->|Play| Game["SampleScene → Collect"]
+    Launcher -->|Play| Yard["Shipyard"]
+    Yard -->|Launch| Game["SampleScene → Collect"]
     Project --> Study["ClayStudy"]
-    Project --> Yard["Shipyard"]
     Project --> Build["ClayWorkshop"]
     Project --> Render["ClayProjection"]
 ```
@@ -16,7 +16,7 @@ Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in H
 
 The **Baiyuandian** intro plays once per launch, centered at half size in landscape. For an editor preview, run **Tools → Baiyuandian → Bake preview**. Without a cached video the editor opens the menu directly.
 
-**Settings → Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices. Select **Back → Play** to start salvaging.
+**Settings → Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices. Select **Back → Play** to build your ship, then **Launch** to start salvaging.
 
 <img src="launcher.webp" width="49%" alt="Mochi in the launcher with Play and Settings">
 <img src="language.webp" width="49%" alt="Language choices shown in their native scripts">
@@ -27,7 +27,7 @@ For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). 
 
 ## Build a player
 
-In **File → Build Profiles**, keep `Launcher` first and `SampleScene` second. For construction, build a single [clay preview](../Clay/).
+In **File → Build Profiles**, keep `Launcher` first, followed by `Shipyard` and `SampleScene`. For construction, build a single [clay preview](../Clay/).
 
 The first launcher build needs Node 22+, Chrome and ffmpeg with H.264 and AAC support. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.1/Packages/com.sharedkit.baiyuandian) renders the animation and speech, caches the video across projects and includes it in the player. Set `BAIYUANDIAN_CACHE` for a shared CI cache. Keep generated MP4s out of `Assets`.
 

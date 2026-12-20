@@ -15,13 +15,20 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 
 ## Build a first ship
 
-Open [Shipyard](../../Assets/Scenes/Shipyard.unity) and enter Play Mode. Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
+**Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
 
 - Drag a part to move it. **Lift** and **Turn** change what a drag does. **Soft joins** switches between blended and hard seams.
 - Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
 - Drag empty space to look around. Pinch or scroll to zoom. Desktop also has **Delete** and **Ctrl+Z**.
 
-The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back. Launching and paying are not connected yet.
+The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
+
+**Launch** pays for the ship and flies it in low Earth orbit. The funds left over go with it. A design stays on the bench, with the reason beside it, until:
+
+- it has a booster, fuel tank, solar wings, collector and hold, all within budget
+- every part touches the hull or another attached part
+- the solar panels can unfold and turn without hitting anything
+- its fuel covers a first pickup and sale, with refills on the way
 
 ## One design for the yard and flight
 
@@ -30,7 +37,7 @@ A ship blueprint stores a name, how softly the clay joins, and up to eight modul
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
 - [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs).
 
-The shipyard edits blueprints. The workshop and SampleScene do not load them yet.
+**Launch** hands the blueprint and its clay to SampleScene. Opened directly, SampleScene flies the authored Mochi. The workshop does not load blueprints.
 
 ## The hand-pressed look
 
