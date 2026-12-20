@@ -18,16 +18,20 @@ namespace SpaceJunkyard.Presentation
         };
         private static readonly string[] Buttons =
         {
-            "move", "lift", "turn", "remove", "blend", "undo", "reset", "example", "save", "open",
-            "launch", "cancel"
+            "remove", "blend", "undo", "reset", "example", "save", "open", "launch", "cancel"
         };
-        private static readonly string[] Tools = { "move", "lift", "turn" };
+        private static readonly string[] Tools = { "place", "offset", "turn" };
 
         private readonly VisualElement _root;
         private readonly VisualElement _tray;
+        private readonly VisualElement _design;
+        private readonly VisualElement _edits;
+        private readonly VisualElement _tools;
         private readonly TextField _name;
         private readonly Label _status;
         private readonly Label _tag;
+        private readonly Label _tip;
+        private readonly IVisualElementScheduledItem _tipEnd;
         private readonly NumberDrum _cost;
         private readonly NumberDrum _left;
         private readonly NumberDrum _cargo;
@@ -40,8 +44,6 @@ namespace SpaceJunkyard.Presentation
         private ShipSpecs _specs;
         private ShipInspection _inspection;
         private bool _bare = true;
-        // The join button is about the selected part, or about new ones if there is none.
-        private bool _selecting;
         // The capabilities of the ship as it arrived, if it is here for a refit.
         private ShipSpecs? _aboard;
         private bool _changed;
@@ -50,6 +52,9 @@ namespace SpaceJunkyard.Presentation
 
         internal VisualElement Space { get; }
         internal string DefaultName => _text.Get("yard.name");
+        // What the panels leave free, in points.
+        internal Rect Bench => Rect.MinMaxRect(_tray.worldBound.xMax, _edits.worldBound.yMax, _design.worldBound.xMin,
+            _tools.worldBound.yMin);
 
         internal event Action<string> Tapped;
         internal event Action<string, int, Vector2> DraggedOut;
@@ -61,9 +66,21 @@ namespace SpaceJunkyard.Presentation
             _budget = budget;
             Space = root.Q("space");
             _tray = root.Q("tray");
+            _design = root.Q("design");
+            _edits = root.Q("edits");
+            _tools = root.Q("tools");
             _name = root.Q<TextField>("ship-name");
             _status = root.Q<Label>("status");
             _tag = root.Q<Label>("tag");
+            _tip = root.Q<Label>("tool-tip");
+            _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
+            _tipEnd.Pause();
+            foreach (var name in Tools)
+            {
+                var tool = root.Q(name);
+                tool.RegisterCallback<PointerEnterEvent>(_ => ShowTip(tool));
+                tool.RegisterCallback<FocusEvent>(_ => ShowTip(tool));
+            }
             _cost = new NumberDrum(root.Q<Label>("cost"));
             _left = new NumberDrum(root.Q<Label>("left"));
             _cargo = new NumberDrum(root.Q<Label>("cargo"));
@@ -112,10 +129,9 @@ namespace SpaceJunkyard.Presentation
         {
             var screen = Space.worldBound;
             var half = screen.height / 2;
-            return Rect.MinMaxRect((_tray.worldBound.xMax - screen.center.x) / half,
-                (screen.center.y - _root.Q("tools").worldBound.yMin) / half,
-                (_root.Q("design").worldBound.xMin - screen.center.x) / half,
-                (screen.center.y - _root.Q("edits").worldBound.yMax) / half);
+            var bench = Bench;
+            return Rect.MinMaxRect((bench.xMin - screen.center.x) / half, (screen.center.y - bench.yMax) / half,
+                (bench.xMax - screen.center.x) / half, (screen.center.y - bench.yMin) / half);
         }
 
         internal void MarkTool(string tool)
@@ -160,10 +176,8 @@ namespace SpaceJunkyard.Presentation
             _root.Q("undo").SetEnabled(draft.CanUndo);
             _root.Q("remove").SetEnabled(selected >= 0);
             var soft = draft.IsSoft(selected);
-            _selecting = selected >= 0;
             _root.Q("blend").SetEnabled(soft != null);
             _root.Q("blend").EnableInClassList("active", soft == true);
-            NameJoin();
             Judge(draft.Blueprint, inspection);
         }
 
@@ -267,7 +281,12 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q<Button>(name).text = text.Get("yard." + name);
             }
-            NameJoin();
+            foreach (var name in Tools)
+            {
+                // An icon has no words of its own.
+                _root.Q(name).tooltip = text.Get("yard." + name);
+            }
+            _tip.RemoveFromClassList("shown");
             _root.Q<Label>("parts-label").text = text.Get("yard.parts");
             _root.Q<Label>("included").text = text.Get("yard.included");
             _root.Q<Label>("cost-label").text = text.Get(_aboard == null ? "yard.cost" : "yard.refitCost");
@@ -285,9 +304,12 @@ namespace SpaceJunkyard.Presentation
             ShowDetails();
         }
 
-        private void NameJoin()
+        // Names an icon for a moment when a finger, the mouse or the focus gets there.
+        private void ShowTip(VisualElement tool)
         {
-            _root.Q<Button>("blend").text = _text.Get(_selecting ? "yard.blend" : "yard.blendNew");
+            _tip.text = tool.tooltip;
+            _tip.AddToClassList("shown");
+            _tipEnd.ExecuteLater(1600);
         }
 
         private void ShowDetails()

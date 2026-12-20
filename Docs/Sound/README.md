@@ -16,7 +16,7 @@ flowchart LR
 |---|---|
 | Ambience | After the studio intro, then through every scene |
 | Tap | Any button that only does its own job |
-| Pick, Place, Remove | A part is taken, let go or returned |
+| Pick, Place, Remove | A part is taken, let go or returned. Arrows and rings make only the Place, once they moved something |
 | Refuse | No room, launch not ready, a file or refit problem, no fuel route or buyer |
 | Launch, Refit | The ship leaves the yard, or the habitat has fitted it |
 | Burn | As long as the engines show a flame |
