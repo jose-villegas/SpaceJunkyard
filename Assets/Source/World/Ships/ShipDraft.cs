@@ -20,6 +20,8 @@ namespace SpaceJunkyard.World.Ships
 
         internal ShipBlueprint Blueprint { get; private set; }
         internal ShipSpecs Specs { get; private set; }
+        // Goes up with every edit, so work done for an older design can be told apart.
+        internal int Revision { get; private set; }
         internal bool CanUndo => _history.Count > 0;
         internal bool Full => Blueprint.Parts.Count >= ShipBlueprint.MaxParts;
 
@@ -115,12 +117,15 @@ namespace SpaceJunkyard.World.Ships
             {
                 Blueprint = JsonUtility.FromJson<ShipBlueprint>(_history[^1]);
                 _history.RemoveAt(_history.Count - 1);
+                Revision++;
                 Derive();
             }
         }
 
+        // Comes before every edit.
         private void Record()
         {
+            Revision++;
             if (_recorded)
             {
                 return;

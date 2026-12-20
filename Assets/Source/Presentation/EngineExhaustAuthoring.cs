@@ -22,11 +22,12 @@ namespace SpaceJunkyard.Presentation
                 {
                     return;
                 }
-                AddComponent(GetEntity(TransformUsageFlags.Dynamic), new EngineExhaust
+                var ship = GetEntity(TransformUsageFlags.Dynamic);
+                AddComponent(ship, new EngineExhaust { Duration = authoring._seconds });
+                AddBuffer<ExhaustPlume>(ship).Add(new ExhaustPlume
                 {
-                    Plumes = GetEntity(authoring._plumes, TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale),
-                    NozzleX = authoring._nozzleX,
-                    Duration = authoring._seconds
+                    Flame = GetEntity(authoring._plumes, TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale),
+                    NozzleX = authoring._nozzleX
                 });
             }
         }
@@ -34,11 +35,17 @@ namespace SpaceJunkyard.Presentation
 
     internal struct EngineExhaust : IComponentData
     {
-        public Entity Plumes;
-        public float NozzleX;
         public float Duration;
         public float Remaining;
         public bool Retrograde;
+    }
+
+    // Flames that stretch from one nozzle position along their own X axis.
+    [InternalBufferCapacity(2)]
+    internal struct ExhaustPlume : IBufferElementData
+    {
+        public Entity Flame;
+        public float NozzleX;
     }
 
     [UpdateInGroup(typeof(TransformSystemGroup))]
@@ -70,7 +77,8 @@ namespace SpaceJunkyard.Presentation
             [ReadOnly] public ComponentLookup<ShipEnergy> Batteries;
             public ComponentLookup<PostTransformMatrix> Matrices;
 
-            public void Execute(Entity entity, ref EngineExhaust engine, ref LocalTransform ship, in OrbitTransfer flight)
+            public void Execute(Entity entity, ref EngineExhaust engine, ref LocalTransform ship,
+                in OrbitTransfer flight, in DynamicBuffer<ExhaustPlume> plumes)
             {
                 engine.Remaining = math.max(0, engine.Remaining - Seconds);
                 if (flight.BurnDeltaV != 0)
@@ -89,17 +97,19 @@ namespace SpaceJunkyard.Presentation
                 {
                     ship.Rotation = quaternion.RotateY((float)flight.Heading + math.PI);
                 }
-                if (!Matrices.HasComponent(engine.Plumes))
-                {
-                    return;
-                }
 
                 // Stretch the authored clay flames about the nozzles, keeping their spacing.
                 var power = flight.Burning ? 1 : math.saturate(3 * engine.Remaining / engine.Duration);
                 var length = math.max(0.001f, power * 5);
                 var matrix = float4x4.Scale(length, math.max(0.001f, power * 1.5f), 1);
-                matrix.c3.x = engine.NozzleX * (1 - length);
-                Matrices[engine.Plumes] = new PostTransformMatrix { Value = matrix };
+                foreach (var plume in plumes)
+                {
+                    if (Matrices.HasComponent(plume.Flame))
+                    {
+                        matrix.c3.x = plume.NozzleX * (1 - length);
+                        Matrices[plume.Flame] = new PostTransformMatrix { Value = matrix };
+                    }
+                }
             }
         }
     }

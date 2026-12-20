@@ -41,8 +41,19 @@ namespace SpaceJunkyard.Tests
                 Submit(menu, "back");
                 Assert.AreEqual("Jugar", menu.Q<Button>("play").text);
                 Submit(menu, "play");
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "Shipyard",
+                    System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open the shipyard"));
+                yield return null;
+                var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+                Assert.AreEqual("Lanzar", yard.Q<Button>("launch").text);
+                Submit(yard, "launch");
+                yield return null;
+                Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+                StringAssert.Contains("Falta: Propulsor", yard.Q<Label>("status").text);
+                Submit(yard, "example");
+                Submit(yard, "launch");
                 yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "SampleScene",
-                    System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not enter gameplay"));
+                    System.TimeSpan.FromSeconds(60), () => Assert.Fail("Launch did not enter gameplay"));
                 yield return null;
                 var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
                 Assert.AreEqual("Recolectar", commands.Q<Button>("collect").text);

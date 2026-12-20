@@ -1,14 +1,16 @@
 using System.Collections.Generic;
 using System.IO;
+using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Bridges one draft to the clay surface, the camera and the panels. It never spends money or starts a flight.
+    // Bridges one draft to the clay surface, the camera and the panels, then sends the finished ship to orbit.
     [RequireComponent(typeof(Camera), typeof(UIDocument))]
     internal sealed partial class Shipyard : MonoBehaviour
     {
@@ -33,13 +35,21 @@ namespace SpaceJunkyard.Presentation
         private ShipDraft _draft;
         private ShipBlueprint _example;
         private ShipyardHud _hud;
+        private ShipInspection _inspection;
+        private ShipCheck _check;
+        // Revision of the draft that the inspection or the running check is about.
+        private int _inspected = -1;
         private float _size;
         private float _zoom = 1;
         private float _yaw;
         private float _pitch;
         private bool _dirty = true;
+        // Launch was pressed, but the design is still being checked.
+        private bool _launching;
+        private bool _launched;
 
         internal ShipDraft Draft => _draft;
+        internal bool Checking => _check.Running;
         internal string DraftPath { get; set; }
 
         private void Awake()
@@ -79,12 +89,14 @@ namespace SpaceJunkyard.Presentation
             _hud.On("example", LoadExample);
             _hud.On("save", Save);
             _hud.On("open", Open);
+            _hud.On("launch", Launch);
             ListenForHands();
             Refresh();
         }
 
         private void Update()
         {
+            FinishCheck();
             FrameShip();
             _dirty = _surface.Update(_mesh, _field, _dirty);
             ShowTag();
@@ -92,9 +104,14 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDestroy()
         {
+            _check.Dispose();
             _hud?.Dispose();
             _surface?.Dispose();
-            Destroy(_mesh);
+            // After a launch the ship in orbit owns the mesh.
+            if (!_launched)
+            {
+                Destroy(_mesh);
+            }
         }
 
         private void FrameShip()
@@ -114,7 +131,44 @@ namespace SpaceJunkyard.Presentation
                 _selected = -1;
             }
             Reshape();
-            _hud.Show(_draft, _selected >= 0);
+            Inspect();
+        }
+
+        private void Inspect()
+        {
+            // Camera moves and selection end up here too. Only a changed design needs another look.
+            if (_draft.Revision != _inspected)
+            {
+                _inspected = _draft.Revision;
+                _inspection = ShipInspection.Of(_draft.Specs, _funds);
+                // Whatever the last check finds, it is about another design. The same goes for a launch that waits on it.
+                _check.Dispose();
+                _check = new ShipCheck(_draft.Blueprint);
+                _launching = false;
+            }
+            _hud.Show(_draft, _inspection, _selected >= 0);
+        }
+
+        private void FinishCheck()
+        {
+            // A held part changes the design without a new check until it is dropped.
+            if (_holding || !_check.Done)
+            {
+                return;
+            }
+            if (_draft.Revision != _inspected)
+            {
+                // Never judge a design by the check of another.
+                Inspect();
+                return;
+            }
+            _check.Finish(_draft.Blueprint, ref _inspection);
+            _hud.Judge(_draft.Blueprint, _inspection);
+            if (_launching)
+            {
+                _launching = false;
+                TakeOff();
+            }
         }
 
         // Dragging changes only the shape. Prices and capabilities follow the module list.
@@ -136,7 +190,7 @@ namespace SpaceJunkyard.Presentation
                     // The prefab is authored around the hull. Hang it from the point where the module attaches.
                     var mount = new GameObject("Wing mount").transform;
                     mount.SetParent(_shell.transform.parent, false);
-                    Instantiate(_wingsPrefab, mount).transform.localPosition = -WingRoot();
+                    Instantiate(_wingsPrefab, mount).transform.localPosition = -ShipClay.WingRoot(_wingsPrefab);
                     _wings.Add(mount);
                 }
                 _wings[count].gameObject.SetActive(true);
@@ -147,12 +201,6 @@ namespace SpaceJunkyard.Presentation
             {
                 _wings[count].gameObject.SetActive(false);
             }
-        }
-
-        private Vector3 WingRoot()
-        {
-            var root = _wingsPrefab.transform.GetChild(0).localPosition;
-            return new Vector3(root.x, root.y, 0);
         }
 
         // Another finger may still hold a part. Every edit finishes that drag first, as its own undo step.
@@ -196,7 +244,8 @@ namespace SpaceJunkyard.Presentation
         {
             foreach (var part in _draft.Blueprint.Parts)
             {
-                if (Vector3.Distance(part.Position, spot) < 0.5f)
+                // Every part sits on the hull, so its centre does not count.
+                if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, spot) < 0.5f)
                 {
                     return false;
                 }
@@ -260,6 +309,44 @@ namespace SpaceJunkyard.Presentation
             _draft.Load(blueprint);
             _selected = -1;
             Refresh();
+        }
+
+        private void Launch()
+        {
+            if (_launched)
+            {
+                return;
+            }
+            _hud.CommitName();
+            LetGo();
+            Refresh();
+            if (_check.Running)
+            {
+                _launching = true;
+                return;
+            }
+            TakeOff();
+        }
+
+        // The only place that spends money. A rejected design stays on the bench with the reasons next to it.
+        private void TakeOff()
+        {
+            if (!_inspection.Ready)
+            {
+                return;
+            }
+            _launched = true;
+            _hud.Lock();
+            _surface.Finish(_mesh, _field, _dirty);
+            _dirty = false;
+            var specs = _draft.Specs;
+            var launch = new ShipLaunch
+            {
+                Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Cash = _funds - specs.Price
+            };
+            ClayShipSystem.Send(Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager, launch,
+                _draft.Blueprint, _mesh);
+            SceneManager.LoadSceneAsync("SampleScene");
         }
 
         private void Save()
