@@ -62,7 +62,7 @@ namespace SpaceJunkyard.Tests
 
             Tap("drive.booster");
             yield return Hear("a tray card", "Place");
-            foreach (var button in new[] { "lift", "turn", "move", "undo", "reset", "example", "save" })
+            foreach (var button in new[] { "lift", "turn", "move", "undo", "reset", "blend", "example", "save" })
             {
                 Press(button);
                 yield return Hear($"{button} by keyboard", "Tap");
@@ -114,6 +114,8 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(spot), TouchPhase.Began);
             Touch(0, At(spot), TouchPhase.Ended);
             yield return Hear("selecting it", "Pick");
+            Press("blend");
+            yield return Hear("its join", "Tap");
             Press("remove");
             yield return Hear("Remove", "Remove");
             Press("undo");
@@ -155,9 +157,7 @@ namespace SpaceJunkyard.Tests
                 yield return Within(6, () => _space.volume > 0.1f);
                 yield return SceneManager.LoadSceneAsync("Shipyard");
                 yield return MoorMochi();
-                // A tap right after another one shares its sound.
-                var ready = Time.realtimeSinceStartup + 0.2f;
-                yield return Within(1, () => Time.realtimeSinceStartup > ready);
+                yield return Breathe();
                 _heard.Clear();
                 yield return OpenBay();
                 yield return Within(1, () => Source("Burn") == null);
@@ -169,6 +169,7 @@ namespace SpaceJunkyard.Tests
                 yield return LeaveBay();
                 yield return Hear("a paid refit, with nothing new on the way back", "Refit");
                 yield return OpenBay();
+                yield return Breathe();
                 Press("cancel");
                 yield return LeaveBay();
                 yield return Hear("a look around", "Tap", "Tap");
@@ -482,6 +483,13 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(string.Join(", ", expected), string.Join(", ", _heard.Select(sound => sound.Name)), moment);
             _heard.Clear();
+        }
+
+        // A tap right after another one shares its sound, and a script presses faster than any hand.
+        private static IEnumerator Breathe()
+        {
+            var ready = Time.realtimeSinceStartup + 0.2f;
+            yield return Within(1, () => Time.realtimeSinceStartup > ready);
         }
 
         private int Count(string clip)

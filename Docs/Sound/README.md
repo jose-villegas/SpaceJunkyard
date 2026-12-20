@@ -27,7 +27,7 @@ flowchart LR
 - **One press, one sound.** An action such as Place replaces the tap of the button that caused it.
 - **Only changes are heard.** A ship that comes into view, a scene that loads or a refit that ends brings no news.
 - **Fast-forward** groups cells that arrive together and turns a burn into a puff. Battery warnings keep 30 seconds apart.
-- **Phones** follow the silent switch on iOS and let the player's own music play on.
+- **Phones** keep the player's own music playing. iOS should also obey its silent switch, which is still to be checked on a device. Android has no such switch for games, so its media volume and the settings decide.
 
 ## Change a sound
 
