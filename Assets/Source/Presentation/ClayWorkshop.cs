@@ -262,7 +262,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < _field.Pieces.Length; i++)
             {
                 var piece = _field.Pieces[i];
-                var depth = Hit(ray, piece, nearest);
+                var depth = ShipClay.March(ray, piece.Distance, nearest);
                 if (depth < nearest)
                 {
                     nearest = depth;
@@ -281,21 +281,6 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _grabOffset = (Vector3)_field.Pieces[_held].Center - Project(ray);
-        }
-
-        private static float Hit(Ray ray, ClayPiece piece, float limit)
-        {
-            var depth = 0f;
-            for (var step = 0; step < 48 && depth < limit; step++)
-            {
-                var distance = piece.Distance(ray.GetPoint(depth));
-                if (distance < 0.003f)
-                {
-                    return depth;
-                }
-                depth += distance;
-            }
-            return limit;
         }
 
         private void Move(Ray ray, float wheel)

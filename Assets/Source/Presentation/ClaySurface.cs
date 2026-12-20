@@ -11,7 +11,7 @@ namespace SpaceJunkyard.Presentation
     internal sealed class ClaySurface : IDisposable
     {
         private const float Step = 0.05f;
-        internal const float MaxBlend = 0.5f;
+        internal const float MaxBlend = ShipBlueprint.MaxBlend;
         // Leave an empty border around the largest brush, including the smooth union.
         internal static readonly float3 Travel = ShipBlueprint.Reach;
         private static readonly float3 PieceRadius = new(1.34f, 0.655f, 0.655f);

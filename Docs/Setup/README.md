@@ -7,6 +7,7 @@ flowchart LR
     Launcher --> Settings["Settings → Language"]
     Launcher -->|Play| Game["SampleScene → Collect"]
     Project --> Study["ClayStudy"]
+    Project --> Yard["Shipyard"]
     Project --> Build["ClayWorkshop"]
     Project --> Render["ClayProjection"]
 ```

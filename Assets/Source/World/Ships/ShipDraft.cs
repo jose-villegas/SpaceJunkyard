@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace SpaceJunkyard.World.Ships
+{
+    // A design on the workbench. It may be incomplete or too expensive, but it can always be saved.
+    internal sealed class ShipDraft
+    {
+        internal const int MaxSteps = 64;
+        private const string Hull = "hull.command";
+
+        private readonly ShipCatalog _catalog;
+        private readonly List<string> _history = new();
+        private bool _editing;
+        private bool _recorded;
+
+        internal ShipBlueprint Blueprint { get; private set; }
+        internal ShipSpecs Specs { get; private set; }
+        internal bool CanUndo => _history.Count > 0;
+        internal bool Full => Blueprint.Parts.Count >= ShipBlueprint.MaxParts;
+
+        internal ShipDraft(ShipCatalog catalog, string name)
+        {
+            _catalog = catalog;
+            Blueprint = Bare(Fit(name));
+            Derive();
+        }
+
+        // Everything between Begin and End is undone in one step.
+        internal void Begin()
+        {
+            End();
+            _editing = true;
+        }
+
+        internal void End()
+        {
+            if (_recorded && _history[^1] == JsonUtility.ToJson(Blueprint))
+            {
+                // For example, a part dragged out of the tray and put straight back.
+                _history.RemoveAt(_history.Count - 1);
+            }
+            _editing = _recorded = false;
+        }
+
+        internal bool TryAdd(string id, Vector3 position)
+        {
+            if (Full || !_catalog.TryFind(id, out var module) || module.Root)
+            {
+                return false;
+            }
+            Record();
+            Blueprint.Parts.Add(new ShipPart { Id = id, Position = Constrain(position), Rotation = Quaternion.identity });
+            Derive();
+            return true;
+        }
+
+        internal void Place(int index, Vector3 position, Quaternion rotation)
+        {
+            CheckMovable(index);
+            Record();
+            var part = Blueprint.Parts[index];
+            part.Position = Constrain(position);
+            // Many small turns would otherwise drift off unit length and fail the save.
+            part.Rotation = math.normalize(rotation);
+        }
+
+        internal void Remove(int index)
+        {
+            CheckMovable(index);
+            Record();
+            Blueprint.Parts.RemoveAt(index);
+            Derive();
+        }
+
+        internal void ToggleBlend()
+        {
+            Record();
+            Blueprint.Blend = Blueprint.Blend > 0 ? 0 : ShipBlueprint.SoftBlend;
+        }
+
+        // Keeps the previous name if the new one is blank.
+        internal void Rename(string name)
+        {
+            name = Fit(name);
+            if (name.Length > 0 && name != Blueprint.Name)
+            {
+                Record();
+                Blueprint.Name = name;
+            }
+        }
+
+        internal void Reset()
+        {
+            Load(Bare(Blueprint.Name));
+        }
+
+        internal void Load(ShipBlueprint blueprint)
+        {
+            Begin();
+            Record();
+            Blueprint = blueprint;
+            Derive();
+            End();
+        }
+
+        internal void Undo()
+        {
+            End();
+            if (CanUndo)
+            {
+                Blueprint = JsonUtility.FromJson<ShipBlueprint>(_history[^1]);
+                _history.RemoveAt(_history.Count - 1);
+                Derive();
+            }
+        }
+
+        private void Record()
+        {
+            if (_recorded)
+            {
+                return;
+            }
+            if (_history.Count == MaxSteps)
+            {
+                _history.RemoveAt(0);
+            }
+            _history.Add(JsonUtility.ToJson(Blueprint));
+            _recorded = _editing;
+        }
+
+        private void Derive()
+        {
+            if (!Blueprint.TryDerive(_catalog, out var specs, out var error))
+            {
+                throw new InvalidOperationException(error);
+            }
+            Specs = specs;
+        }
+
+        private void CheckMovable(int index)
+        {
+            if (_catalog.TryFind(Blueprint.Parts[index].Id, out var module) && module.Root)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), index, "The command hull stays in place.");
+            }
+        }
+
+        private static Vector3 Constrain(Vector3 position)
+        {
+            return math.clamp(position, -ShipBlueprint.Reach, ShipBlueprint.Reach);
+        }
+
+        // The save counts UTF-8 bytes. Cut between characters, never through one.
+        private static string Fit(string name)
+        {
+            name = (name ?? "").Trim();
+            while (Encoding.UTF8.GetByteCount(name) > FixedString64Bytes.UTF8MaxLengthInBytes)
+            {
+                var last = name.Length - 1;
+                name = name.Remove(last > 0 && char.IsLowSurrogate(name[last]) ? last - 1 : last);
+            }
+            return name.TrimEnd();
+        }
+
+        private static ShipBlueprint Bare(string name)
+        {
+            return new ShipBlueprint
+            {
+                Version = ShipBlueprint.CurrentVersion,
+                Name = name,
+                Parts = { new ShipPart { Id = Hull, Position = Vector3.zero, Rotation = Quaternion.identity } }
+            };
+        }
+    }
+}

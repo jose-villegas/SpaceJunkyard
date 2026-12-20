@@ -1,0 +1,62 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Shipyard.uss" />
+    <ui:VisualElement name="space" focusable="true" />
+    <ui:Label name="tag" picking-mode="Ignore" />
+    <SpaceJunkyard.Presentation.SafeArea name="yard">
+        <ui:VisualElement name="tray" class="panel">
+            <ui:Label name="parts-label" class="heading" />
+            <ui:VisualElement name="modules" />
+            <ui:Label name="included" />
+        </ui:VisualElement>
+        <ui:VisualElement name="edits" class="bar" picking-mode="Ignore">
+            <ui:Button name="undo" />
+            <ui:Button name="reset" />
+            <ui:Button name="example" />
+        </ui:VisualElement>
+        <ui:VisualElement name="tools" class="bar" picking-mode="Ignore">
+            <ui:Button name="move" />
+            <ui:Button name="lift" />
+            <ui:Button name="turn" />
+            <ui:Button name="blend" />
+            <ui:Button name="remove" />
+        </ui:VisualElement>
+        <ui:VisualElement name="design" class="panel">
+            <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
+            <ui:VisualElement class="row spec">
+                <ui:VisualElement name="coins" class="icon" />
+                <ui:Label name="cost-label" class="caption" />
+                <ui:Label name="cost" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row spec">
+                <ui:VisualElement class="icon" />
+                <ui:Label name="left-label" class="caption" />
+                <ui:Label name="left" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row spec rule">
+                <ui:VisualElement name="package" class="icon" />
+                <ui:Label name="cargo-label" class="caption" />
+                <ui:Label name="cargo" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row spec">
+                <ui:VisualElement name="tank" class="icon" />
+                <ui:Label name="flights-label" class="caption" />
+                <ui:Label name="flights" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row spec">
+                <ui:VisualElement name="sun" class="icon" />
+                <ui:Label name="energy-label" class="caption" />
+                <ui:Label name="energy" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row spec">
+                <ui:VisualElement name="timer" class="icon" />
+                <ui:Label name="burn-label" class="caption" />
+                <ui:Label name="burn" class="value" />
+            </ui:VisualElement>
+            <ui:Label name="status" />
+            <ui:VisualElement class="row">
+                <ui:Button name="open" />
+                <ui:Button name="save" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </SpaceJunkyard.Presentation.SafeArea>
+</ui:UXML>

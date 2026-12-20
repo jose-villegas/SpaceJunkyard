@@ -36,10 +36,14 @@ namespace SpaceJunkyard.World.Ships
         internal const int CurrentVersion = 1;
         // The command hull and seven movable pieces, the most that both clay renderers can draw.
         internal const int MaxParts = 8;
+        internal const float SoftBlend = 0.48f;
+        internal const float MaxBlend = 0.5f;
         internal static readonly float3 Reach = new(2.8f, 0.75f, 2.75f);
 
         public int Version;
         public string Name;
+        // How far neighbouring clay flows together. Saves from before this field keep the soft joins.
+        public float Blend = SoftBlend;
         public List<ShipPart> Parts = new();
 
         internal bool TryDerive(ShipCatalog catalog, out ShipSpecs specs, out string error)
@@ -85,6 +89,11 @@ namespace SpaceJunkyard.World.Ships
                 Encoding.UTF8.GetByteCount(Name) > FixedString64Bytes.UTF8MaxLengthInBytes)
             {
                 return "The ship name is empty or too long.";
+            }
+            // The negated comparison also rejects NaN.
+            if (!(Blend >= 0 && Blend <= MaxBlend))
+            {
+                return $"Invalid blend {Blend}.";
             }
             return Parts == null || Parts.Count > MaxParts ? $"A ship holds up to {MaxParts} modules." : null;
         }
