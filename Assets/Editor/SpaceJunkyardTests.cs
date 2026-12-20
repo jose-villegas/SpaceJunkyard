@@ -103,6 +103,39 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClayProjection_DrawsTheBlueprintHoldAndRotation()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            var camera = Camera.main;
+            camera.GetComponent<ClayWorkshop>().enabled = false;
+            camera.transform.SetPositionAndRotation(Vector3.up * 20, Quaternion.Euler(90, 0, 0));
+            camera.orthographicSize = 5;
+            var target = RenderTexture.GetTemporary(1280, 800, 24);
+            camera.targetTexture = target;
+            try
+            {
+                var stern = new Vector3(3, 0, 0);
+                var side = new Vector3(0.55f, 0, 2.95f);
+                var blueprint = ShipBlueprintTests.Mochi();
+                var before = RenderBlueprint(camera, blueprint, stern, side);
+                Assert.Less(math.cmax(before), 0.3f, "The reference should leave both points empty");
+                blueprint = ShipBlueprintTests.Mochi("hold.large");
+                blueprint.Parts[1].Rotation = Quaternion.Euler(0, 90, 0);
+                var after = RenderBlueprint(camera, blueprint, stern, side);
+                Assert.Greater(after.x, 0.4f, "Missing large hold");
+                Assert.Greater(after.y, 0.4f, "Missing rotated booster");
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator SampleSceneOrbitsAndSpawnsDebris()
         {
             yield return new EnterPlayMode();
@@ -224,6 +257,9 @@ namespace SpaceJunkyard.Tests
 
         private static IEnumerator CheckCollection(EntityManager manager, Entity ship)
         {
+            var reference = ShipBlueprintTests.Mochi();
+            ShipBlueprintTests.AssertFliesLike(ShipBlueprintTests.Derive(reference), manager, ship);
+            Assert.AreEqual(reference.Name, manager.GetComponentData<ShipName>(ship).Value.ToString());
             var camera = Camera.main;
             Assert.That(camera.transform.forward.y, Is.InRange(-0.88f, -0.85f));
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
@@ -887,6 +923,13 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 RenderTexture.ReleaseTemporary(target);
             }
+        }
+
+        private static float2 RenderBlueprint(Camera camera, World.Ships.ShipBlueprint blueprint, Vector3 a, Vector3 b)
+        {
+            // Dragging holds back the atlas, so this reads the field directly.
+            Object.FindAnyObjectByType<ClayProjection>().Render(camera, ShipClay.Build(blueprint), true, true, new Label());
+            return new float2(RenderPixel(camera, a).r, RenderPixel(camera, b).r);
         }
 
         private static Color RenderPixel(Camera camera, Vector3 point)

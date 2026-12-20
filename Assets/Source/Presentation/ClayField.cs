@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Ships;
 using Unity.Collections;
 using Unity.Mathematics;
 
@@ -6,21 +7,30 @@ namespace SpaceJunkyard.Presentation
     internal enum ClayShape
     {
         Booster,
-        Tank
+        Tank,
+        Collector,
+        Hold,
+        LargeHold
     }
 
     internal struct ClayPiece
     {
         internal float3 Center;
         internal ClayShape Shape;
+        internal quaternion Rotation;
 
-        internal float Distance(float3 point)
+        internal readonly float Distance(float3 point)
         {
-            var p = point - Center;
+            var p = Local(point);
             if (Shape == ClayShape.Tank)
             {
                 p.x -= math.clamp(p.x, -0.22f, 0.22f);
                 return math.length(p) - 0.55f;
+            }
+            if (Shape != ClayShape.Booster)
+            {
+                var block = Block();
+                return RoundedBlock(p, block.xyz, block.w);
             }
 
             // Rounded cylinder along the thrust axis, with a raised exhaust collar.
@@ -30,12 +40,65 @@ namespace SpaceJunkyard.Presentation
             var collar = math.length(new float2(p.x - 0.89f, radial - 0.54f)) - 0.115f;
             return math.min(core, collar);
         }
+
+        internal readonly float3 Local(float3 point)
+        {
+            return math.rotate(math.conjugate(Rotation), point - Center);
+        }
+
+        // Half size of the box around the piece, along the ship's axes.
+        internal readonly float3 Extents()
+        {
+            var block = Block();
+            var size = Shape switch
+            {
+                ClayShape.Booster => new float3(1.34f, 0.655f, 0.655f),
+                ClayShape.Tank => new float3(0.77f, 0.55f, 0.55f),
+                _ => block.xyz + block.w
+            };
+            var axes = new float3x3(Rotation);
+            return math.abs(axes.c0) * size.x + math.abs(axes.c1) * size.y + math.abs(axes.c2) * size.z;
+        }
+
+        // Distance from the ship's origin to the far end of a capsule around the piece.
+        internal readonly float Reach()
+        {
+            var block = Block();
+            var (spine, thickness) = Shape switch
+            {
+                ClayShape.Booster => (0.95f, 0.655f),
+                ClayShape.Tank => (0.22f, 0.55f),
+                _ => (block.x, math.length(block.yz) + block.w)
+            };
+            var axis = math.rotate(Rotation, new float3(spine, 0, 0));
+            return math.max(math.length(Center + axis), math.length(Center - axis)) + thickness;
+        }
+
+        internal static float RoundedBlock(float3 p, float3 inner, float radius)
+        {
+            var q = math.abs(p) - inner;
+            return math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - radius;
+        }
+
+        // Inner half size and corner radius.
+        private readonly float4 Block()
+        {
+            return Shape switch
+            {
+                ClayShape.Collector => new float4(0.16f, 0.1f, 0.3f, 0.16f),
+                ClayShape.Hold => new float4(0.42f, 0.2f, 0.32f, 0.3f),
+                _ => new float4(0.75f, 0.3f, 0.5f, 0.34f)
+            };
+        }
     }
 
     // A value snapshot lets the next edit proceed while Burst meshes the previous one.
     internal struct ClayField
     {
-        internal FixedList128Bytes<ClayPiece> Pieces;
+        // Matches the shader arrays. The command hull is always present and takes no slot.
+        internal const int MaxPieces = ShipBlueprint.MaxParts - 1;
+
+        internal FixedList512Bytes<ClayPiece> Pieces;
         internal float Blend;
 
         internal float Distance(float3 point)
@@ -76,13 +139,12 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             var weight = math.saturate(0.5f + 3 * (Hull(point) - nearest));
-            return new float4(point - closest.Center, closest.Shape == ClayShape.Tank ? -weight : weight);
+            return new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);
         }
 
         private static float Hull(float3 p)
         {
-            var q = math.abs(p + new float3(0.12f, 0.14f, 0)) - new float3(1.34f, 0.095f, 0.46f);
-            return math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - 0.81f;
+            return ClayPiece.RoundedBlock(p + new float3(0.12f, 0.14f, 0), new float3(1.34f, 0.095f, 0.46f), 0.81f);
         }
     }
 }

@@ -15,7 +15,8 @@ namespace SpaceJunkyard.Presentation
         [SerializeField, Min(2)] private float _nearPixels = 256;
         [SerializeField, Min(0)] private float _editDelay = 0.15f;
 
-        private readonly Vector4[] _pieces = new Vector4[7];
+        private readonly Vector4[] _pieces = new Vector4[ClayField.MaxPieces];
+        private readonly Vector4[] _rotations = new Vector4[ClayField.MaxPieces];
         private readonly RenderTargetIdentifier[] _targets = new RenderTargetIdentifier[2];
         private SolarLeafAuthoring[] _leaves;
         private float _deployment;
@@ -154,16 +155,16 @@ namespace SpaceJunkyard.Presentation
                 var part = field.Pieces[i];
                 Vector3 p = part.Center;
                 _pieces[i] = new Vector4(p.x, p.y, p.z, (int)part.Shape);
-                var booster = part.Shape == ClayShape.Booster;
-                var extent = booster ? new Vector3(1.34f, 0.655f, 0.655f) : new Vector3(0.77f, 0.55f, 0.55f);
+                _rotations[i] = part.Rotation.value;
+                Vector3 extent = part.Extents();
                 bounds.Encapsulate(p - extent);
                 bounds.Encapsulate(p + extent);
-                p.x = Mathf.Abs(p.x) + (booster ? 0.95f : 0.22f);
-                radius = Mathf.Max(radius, p.magnitude + extent.y + field.Blend);
+                radius = Mathf.Max(radius, part.Reach() + field.Blend);
             }
             _diameter = Mathf.Max(bounds.size.x, bounds.size.z);
             _material.SetFloat("_Radius", radius + 0.08f);
             _material.SetVectorArray("_Pieces", _pieces);
+            _material.SetVectorArray("_Rotations", _rotations);
             _material.SetFloat("_Count", field.Pieces.Length);
             _material.SetFloat("_Blend", field.Blend);
             GetComponent<MeshRenderer>().localBounds = new Bounds(Vector3.zero, Vector3.one * (2 * radius + 0.16f));

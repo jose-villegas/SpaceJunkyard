@@ -3,8 +3,27 @@
 #include "WorkshopPaint.hlsl"
 
 // Keep the editable primitives in sync with ClayField. Both GPU passes use this same field.
+float RoundedBlock(float3 p, float3 inner, float radius)
+{
+    float3 q = abs(p) - inner;
+    return length(max(q, 0)) + min(max(max(q.x, q.y), q.z), 0) - radius;
+}
+
+// Undo the piece's rotation. The booster, tank, collector and two holds are shapes 0 to 4.
+float3 BrushSpace(float3 p, float4 rotation)
+{
+    float3 turn = 2 * cross(p, rotation.xyz);
+    return p + rotation.w * turn + cross(turn, rotation.xyz);
+}
+
 float BrushDistance(float3 p, float shape)
 {
+    if (shape > 1.5)
+    {
+        float4 block = shape > 3.5 ? float4(.75, .3, .5, .34)
+            : shape > 2.5 ? float4(.42, .2, .32, .3) : float4(.16, .1, .3, .16);
+        return RoundedBlock(p, block.xyz, block.w);
+    }
     if (shape > .5)
     {
         p.x -= clamp(p.x, -.22, .22);
@@ -14,12 +33,6 @@ float BrushDistance(float3 p, float shape)
     float2 q = float2(abs(p.x) - .95, r - .22);
     float core = length(max(q, 0)) + min(max(q.x, q.y), 0) - .39;
     return min(core, length(float2(p.x - .89, r - .54)) - .115);
-}
-
-float RoundedBlock(float3 p, float3 inner, float radius)
-{
-    float3 q = abs(p) - inner;
-    return length(max(q, 0)) + min(max(max(q.x, q.y), q.z), 0) - radius;
 }
 
 float3 FinSpace(float3 p)
@@ -39,7 +52,7 @@ float2 ShipField(float3 p, out float4 brush)
     [loop] for (int i = 0; i < _Count; i++)
     {
         float4 piece = _Pieces[i];
-        float3 local = p - piece.xyz;
+        float3 local = BrushSpace(p - piece.xyz, _Rotations[i]);
         float d = BrushDistance(local, piece.w);
         float overlap = max(0, _Blend - abs(d - distance));
         distance = min(distance, d) - overlap * overlap / max(4 * _Blend, .00001);

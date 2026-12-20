@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace SpaceJunkyard.World.Ships
+{
+    // Positions and rotations are relative to the command hull.
+    [Serializable]
+    internal sealed class ShipPart
+    {
+        public string Id;
+        // A pose missing from a damaged save must not pass for the origin.
+        public Vector3 Position = Vector3.positiveInfinity;
+        public Quaternion Rotation;
+
+        internal bool Placed(bool root)
+        {
+            float3 position = Position;
+            var rotation = ((quaternion)Rotation).value;
+            // Negated comparisons also reject NaN.
+            if (!math.all(math.abs(position) <= ShipBlueprint.Reach) || !(math.abs(math.lengthsq(rotation) - 1) < 0.001f))
+            {
+                return false;
+            }
+            return !root || (math.all(position == 0) && math.abs(rotation.w) > 0.99999f);
+        }
+    }
+
+    // The saved design. Price, clay and flight capabilities are always derived, never stored.
+    [Serializable]
+    internal sealed class ShipBlueprint
+    {
+        internal const int CurrentVersion = 1;
+        // The command hull and seven movable pieces, the most that both clay renderers can draw.
+        internal const int MaxParts = 8;
+        internal static readonly float3 Reach = new(2.8f, 0.75f, 2.75f);
+
+        public int Version;
+        public string Name;
+        public List<ShipPart> Parts = new();
+
+        internal bool TryDerive(ShipCatalog catalog, out ShipSpecs specs, out string error)
+        {
+            specs = default;
+            error = CheckHeader();
+            var roots = 0;
+            for (var i = 0; error == null && i < Parts.Count; i++)
+            {
+                error = CheckPart(catalog, Parts[i], out var module);
+                specs.Add(module);
+                roots += module.Root ? 1 : 0;
+            }
+            if (error == null && roots != 1)
+            {
+                error = $"Expected one command hull, found {roots}.";
+            }
+            if (error != null)
+            {
+                specs = default;
+            }
+            return error == null;
+        }
+
+        private static string CheckPart(ShipCatalog catalog, ShipPart part, out ShipModule module)
+        {
+            module = default;
+            if (part == null || !catalog.TryFind(part.Id, out module))
+            {
+                return $"Unknown module '{part?.Id}'.";
+            }
+            return part.Placed(module.Root) ? null : $"Invalid position or rotation for '{part.Id}'.";
+        }
+
+        private string CheckHeader()
+        {
+            if (Version != CurrentVersion)
+            {
+                return $"Unsupported blueprint version {Version}.";
+            }
+            // The flight HUD reads the name from a fixed string. Reject what it would cut short.
+            if (string.IsNullOrWhiteSpace(Name) ||
+                Encoding.UTF8.GetByteCount(Name) > FixedString64Bytes.UTF8MaxLengthInBytes)
+            {
+                return "The ship name is empty or too long.";
+            }
+            return Parts == null || Parts.Count > MaxParts ? $"A ship holds up to {MaxParts} modules." : null;
+        }
+    }
+}

@@ -22,6 +22,7 @@ Shader "SpaceJunkyard/Clay Projection"
             float4 _Fill, _Rim;
             float _Grain, _Scale, _Wrap, _Roughness;
             float4 _Pieces[7];
+            float4 _Rotations[7];
             float _Count;
             float _Radius, _Blend, _Fade, _Grid, _TileSize;
         CBUFFER_END

@@ -1,4 +1,5 @@
 using System;
+using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -12,7 +13,7 @@ namespace SpaceJunkyard.Presentation
         private const float Step = 0.05f;
         internal const float MaxBlend = 0.5f;
         // Leave an empty border around the largest brush, including the smooth union.
-        internal static readonly float3 Travel = new(2.8f, 0.75f, 2.75f);
+        internal static readonly float3 Travel = ShipBlueprint.Reach;
         private static readonly float3 PieceRadius = new(1.34f, 0.655f, 0.655f);
 
         private NativeArray<float> _samples;
@@ -26,10 +27,7 @@ namespace SpaceJunkyard.Presentation
 
         internal ClaySurface()
         {
-            var size = GridSize(Travel, MaxBlend);
-            var count = size.x * size.y * size.z;
-            _samples = new NativeArray<float>(count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            _cells = new NativeArray<int>(count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            Allocate(GridSize(Travel + PieceRadius, MaxBlend));
             _vertices = new NativeList<float3>(40000, Allocator.Persistent);
             _normals = new NativeList<float3>(40000, Allocator.Persistent);
             _paint = new NativeList<float4>(40000, Allocator.Persistent);
@@ -72,8 +70,15 @@ namespace SpaceJunkyard.Presentation
 
         private static int3 GridSize(float3 reach, float blend)
         {
-            var radius = math.max(new float3(2.27f, 1.045f, 1.27f), reach + PieceRadius) + blend;
+            var radius = math.max(new float3(2.27f, 1.045f, 1.27f), reach) + blend;
             return (int3)math.ceil(radius / Step) * 2 + 5;
+        }
+
+        private void Allocate(int3 size)
+        {
+            var count = size.x * size.y * size.z;
+            _samples = new NativeArray<float>(count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _cells = new NativeArray<int>(count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
         }
 
         private void Schedule(in ClayField field)
@@ -81,9 +86,17 @@ namespace SpaceJunkyard.Presentation
             var reach = float3.zero;
             for (var i = 0; i < field.Pieces.Length; i++)
             {
-                reach = math.max(reach, math.abs(field.Pieces[i].Center));
+                var piece = field.Pieces[i];
+                reach = math.max(reach, math.abs(piece.Center) + piece.Extents());
             }
             var size = GridSize(reach, field.Blend);
+            if (size.x * size.y * size.z > _samples.Length)
+            {
+                // A piece turned on end needs a taller grid. No job owns the old buffers here.
+                _samples.Dispose();
+                _cells.Dispose();
+                Allocate(size);
+            }
             var sample = new SampleJob { Field = field, Samples = _samples, Size = size };
             var extract = new SurfaceNetsJob
             {

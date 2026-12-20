@@ -1,0 +1,92 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d47e57c43f0b427589365a8714339107, type: 3}
+  m_Name: Modules
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Ships.ShipCatalog
+  _modules:
+  - Id: hull.command
+    Root: 1
+    Price: 0
+    CargoCapacity: 0
+    SecondsPerPiece: 0
+    BurnSeconds: 0
+    FuelCapacity: 0
+    EnergyCapacity: 180
+    SolarChargePerSecond: 0
+    ShadowDrainPerSecond: 1
+    PanelFoldSeconds: 0
+  - Id: drive.booster
+    Root: 0
+    Price: 125
+    CargoCapacity: 0
+    SecondsPerPiece: 0
+    BurnSeconds: 16
+    FuelCapacity: 0
+    EnergyCapacity: 0
+    SolarChargePerSecond: 0
+    ShadowDrainPerSecond: 0
+    PanelFoldSeconds: 0
+  - Id: tank.standard
+    Root: 0
+    Price: 150
+    CargoCapacity: 0
+    SecondsPerPiece: 0
+    BurnSeconds: 0
+    FuelCapacity: 0.15
+    EnergyCapacity: 0
+    SolarChargePerSecond: 0
+    ShadowDrainPerSecond: 0
+    PanelFoldSeconds: 0
+  - Id: solar.wings
+    Root: 0
+    Price: 150
+    CargoCapacity: 0
+    SecondsPerPiece: 0
+    BurnSeconds: 0
+    FuelCapacity: 0
+    EnergyCapacity: 0
+    SolarChargePerSecond: 2
+    ShadowDrainPerSecond: 0
+    PanelFoldSeconds: 8
+  - Id: collector.scoop
+    Root: 0
+    Price: 150
+    CargoCapacity: 0
+    SecondsPerPiece: 0.3
+    BurnSeconds: 0
+    FuelCapacity: 0
+    EnergyCapacity: 0
+    SolarChargePerSecond: 0
+    ShadowDrainPerSecond: 0
+    PanelFoldSeconds: 0
+  - Id: hold.standard
+    Root: 0
+    Price: 100
+    CargoCapacity: 24
+    SecondsPerPiece: 0
+    BurnSeconds: 0
+    FuelCapacity: 0
+    EnergyCapacity: 0
+    SolarChargePerSecond: 0
+    ShadowDrainPerSecond: 0
+    PanelFoldSeconds: 0
+  - Id: hold.large
+    Root: 0
+    Price: 250
+    CargoCapacity: 40
+    SecondsPerPiece: 0
+    BurnSeconds: 0
+    FuelCapacity: 0
+    EnergyCapacity: 0
+    SolarChargePerSecond: 0
+    ShadowDrainPerSecond: 0
+    PanelFoldSeconds: 0
