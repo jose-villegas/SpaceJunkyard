@@ -24,9 +24,9 @@ namespace SpaceJunkyard.World.Garbage
         public void OnUpdate(ref SystemState state)
         {
             var clock = SystemAPI.GetSingleton<GameDynamics>();
-            foreach (var (collector, request, flight, orbit, point, fuel, energy) in SystemAPI.Query<RefRW<Collector>,
+            foreach (var (collector, request, flight, orbit, point, fuel, energy, ship) in SystemAPI.Query<RefRW<Collector>,
                          RefRW<CollectRequest>, RefRW<OrbitTransfer>, RefRO<Orbiter>, RefRO<OrbiterPoint>,
-                         RefRW<ShipFuel>, RefRO<ShipEnergy>>())
+                         RefRW<ShipFuel>, RefRO<ShipEnergy>>().WithAll<ShipCargo>().WithEntityAccess())
             {
                 ref var order = ref collector.ValueRW;
                 var power = WorkInterval(ref order, ref request.ValueRW, energy.ValueRO, clock.DeltaTime);
@@ -34,16 +34,18 @@ namespace SpaceJunkyard.World.Garbage
                 {
                     continue;
                 }
-                if (ShouldPlan(ref order, ref request.ValueRW, clock.ElapsedTime) && energy.ValueRO.Powered)
+                ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
+                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime) && energy.ValueRO.Powered)
                 {
                     FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body,
                         body.Mass, fuel.ValueRO, clock.ElapsedTime, energy.ValueRO.OpenSeconds);
                 }
-                ServiceTarget(ref state, ref order, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO, power, energy.ValueRO);
+                ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
+                    power, energy.ValueRO);
             }
         }
 
-        private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipFuel fuel,
+        private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipCargo cargo, ref ShipFuel fuel,
             in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy)
         {
             if (order.Target == Entity.Null)
@@ -51,19 +53,35 @@ namespace SpaceJunkyard.World.Garbage
                 return;
             }
             // A long step can include stowed work followed by a blackout and a recovery coast.
-            var paused = flight.Remaining <= 0 && (energy.OpenSeconds > 0 || energy.Recovering || !energy.Powered);
+            var arrived = flight.Remaining <= 0;
+            var paused = arrived && (energy.OpenSeconds > 0 || energy.Recovering || !energy.Powered);
             var worked = power.StowOnArrival && power.WorkSeconds > 0;
-            if (worked || (!paused && energy.Powered))
+            if (order.Phase == CollectionPhase.FlyingToBuyer)
             {
-                if (order.VisitingDepot)
+                if (arrived && (!paused || worked))
                 {
-                    VisitDepot(ref state, ref order, ref fuel, flight, orbit, power.WorkSeconds);
+                    SellCargo(ref state, ref order, ref cargo, orbit);
                 }
-                else
-                {
-                    FollowOrder(ref state, ref order, flight, orbit, power.Unavailable);
-                }
+                return;
             }
+            if (!worked && (paused || !energy.Powered))
+            {
+                PauseService(ref order, paused);
+                return;
+            }
+            if (order.VisitingDepot)
+            {
+                VisitDepot(ref state, ref order, ref fuel, flight, orbit, power.WorkSeconds);
+            }
+            else
+            {
+                FollowOrder(ref state, ref order, ref cargo, flight, orbit, power.Unavailable);
+            }
+            PauseService(ref order, paused);
+        }
+
+        private static void PauseService(ref Collector order, bool paused)
+        {
             if (paused && order.Target != Entity.Null)
             {
                 order.Phase = order.VisitingDepot ? CollectionPhase.PausedRefill :
@@ -71,15 +89,17 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
-        private static bool ShouldPlan(ref Collector order, ref CollectRequest request, double now)
+        private static bool ShouldPlan(ref Collector order, ref CollectRequest request, ShipCargo cargo, double now)
         {
-            if (request.Pending && order.Phase == CollectionPhase.Idle)
+            var accepted = request.Pending && (!request.Sell || cargo.Count > 0);
+            if (order.Phase == CollectionPhase.Idle && (accepted || cargo.Full))
             {
+                order.Selling = cargo.Full || request.Sell;
                 order.Phase = CollectionPhase.Searching;
             }
-            request.Pending = false;
+            request = default;
             return order.Phase == CollectionPhase.Searching ||
-                (order.Phase == CollectionPhase.NoFuelRoute && now >= order.NextAction);
+                (order.Phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer && now >= order.NextAction);
         }
 
         private static PowerInterval WorkInterval(ref Collector order, ref CollectRequest request,
@@ -88,7 +108,7 @@ namespace SpaceJunkyard.World.Garbage
             var interval = energy.Interval.Sampled ? energy.Interval : new PowerInterval(energy.Powered, delta);
             if (!interval.StartedPowered)
             {
-                request.Pending = false;
+                request = default;
             }
             if (interval.MissedLaunch)
             {
@@ -120,21 +140,74 @@ namespace SpaceJunkyard.World.Garbage
                     docks.Add(dock);
                 }
             }
-            var route = new CollectionRoute(ship, mass, order.BurnSeconds, fuel, docks, preparation);
+            var fixedOrder = order.Selling || order.ReturnPocket != Entity.Null;
+            var route = new CollectionRoute(ship, mass, order.BurnSeconds, fuel, docks, preparation, fixedOrder);
+            FindDestinations(ref state, ref route, areas, order, now);
+            route.Assign(ref order, ref flight);
+            if (order.Phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
+            {
+                // Retry offline stations without continually solving the same orbits.
+                order.NextAction = now + 5;
+            }
+        }
+
+        private void FindDestinations(ref SystemState state, ref CollectionRoute route,
+            DynamicBuffer<OrbitalAreaBufferEntry> areas, in Collector order, double now)
+        {
             foreach (var area in areas)
             {
-                if (!Available(ref state, area.Entity))
+                var anchor = area.Entity;
+                if (order.Selling)
+                {
+                    if (TryBuyer(ref state, anchor, out var berth, out _))
+                    {
+                        route.Consider(anchor, berth);
+                    }
+                    continue;
+                }
+                if (order.ReturnPocket != Entity.Null && anchor != order.ReturnPocket)
                 {
                     continue;
                 }
-                var first = SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[area.Entity][0];
-                route.Consider(area.Entity, Pocket(ref state, area.Entity), first.ReadyAt - now);
+                if (Available(ref state, anchor))
+                {
+                    var first = SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[anchor][0];
+                    if (order.ReturnPocket == Entity.Null || first.ReadyAt <= order.PickupCutoff)
+                    {
+                        route.Consider(anchor, Pocket(ref state, anchor), first.ReadyAt - now);
+                    }
+                }
             }
-            route.Assign(ref order, ref flight);
-            if (order.Phase == CollectionPhase.NoFuelRoute)
+        }
+
+        private bool TryBuyer(ref SystemState state, Entity anchor, out Orbiter berth, out CargoBuyer buyer)
+        {
+            buyer = default;
+            berth = default;
+            if (!Online(ref state, anchor, out var source) ||
+                !SystemAPI.TryGetComponent(source.Station, out buyer) || buyer.Price <= 0)
             {
-                // Retry a temporarily offline depot without continually solving the same orbits.
-                order.NextAction = now + 5;
+                return false;
+            }
+            berth = buyer.Berth(SystemAPI.GetComponent<Orbiter>(anchor));
+            return true;
+        }
+
+        private void SellCargo(ref SystemState state, ref Collector order, ref ShipCargo cargo, Orbiter ship)
+        {
+            var anchor = order.Target;
+            order.Target = Entity.Null;
+            order.Phase = CollectionPhase.Searching;
+            if (!TryBuyer(ref state, anchor, out var berth, out var buyer) || !InFormation(ship, berth))
+            {
+                return;
+            }
+            SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash += (long)cargo.Count * buyer.Price;
+            cargo.Count = 0;
+            order.Selling = false;
+            if (order.ReturnPocket == Entity.Null)
+            {
+                order.Finish();
             }
         }
 
@@ -194,8 +267,8 @@ namespace SpaceJunkyard.World.Garbage
             return patch.PocketOrbit(orbit);
         }
 
-        private void FollowOrder(ref SystemState state, ref Collector order, OrbitTransfer flight, Orbiter ship,
-            double unavailable)
+        private void FollowOrder(ref SystemState state, ref Collector order, ref ShipCargo cargo,
+            OrbitTransfer flight, Orbiter ship, double unavailable)
         {
             if (flight.Remaining > 0)
             {
@@ -205,7 +278,14 @@ namespace SpaceJunkyard.World.Garbage
             if (!Available(ref state, order.Target) || !InFormation(ship, Pocket(ref state, order.Target)))
             {
                 order.Target = Entity.Null;
-                order.Phase = order.HasPickup ? CollectionPhase.Idle : CollectionPhase.Searching;
+                if (order.HasPickup)
+                {
+                    order.Finish();
+                }
+                else
+                {
+                    order.Phase = CollectionPhase.Searching;
+                }
                 return;
             }
 
@@ -213,17 +293,19 @@ namespace SpaceJunkyard.World.Garbage
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
             if (!order.HasPickup)
             {
-                var cutoff = now - unavailable;
-                if (pieces[0].ReadyAt > cutoff)
+                if (order.ReturnPocket == Entity.Null)
                 {
-                    order.Phase = CollectionPhase.WaitingForDebris;
-                    return;
+                    order.PickupCutoff = now - unavailable;
+                    if (!HasEligibleCell(pieces, order.PickupCutoff))
+                    {
+                        order.Phase = CollectionPhase.WaitingForDebris;
+                        return;
+                    }
                 }
-                order.PickupCutoff = cutoff;
                 order.NextAction = now;
             }
             order.Phase = CollectionPhase.Collecting;
-            CollectSettled(ref state, ref order, pieces, now);
+            CollectSettled(ref state, ref order, ref cargo, pieces, now);
         }
 
         private static bool HasEligibleCell(DynamicBuffer<GarbageInstanceEntry> pieces, double cutoff)
@@ -232,7 +314,7 @@ namespace SpaceJunkyard.World.Garbage
             return !pieces.IsEmpty && pieces[0].ReadyAt <= cutoff;
         }
 
-        private void CollectSettled(ref SystemState state, ref Collector order,
+        private void CollectSettled(ref SystemState state, ref Collector order, ref ShipCargo cargo,
             DynamicBuffer<GarbageInstanceEntry> pieces, double now)
         {
             if (now < order.NextAction)
@@ -242,8 +324,7 @@ namespace SpaceJunkyard.World.Garbage
 
             var commands = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged);
-            var resources = SystemAPI.GetSingletonRW<GameResources>();
-            while (now >= order.NextAction && HasEligibleCell(pieces, order.PickupCutoff))
+            while (!cargo.Full && now >= order.NextAction && HasEligibleCell(pieces, order.PickupCutoff))
             {
                 var piece = pieces[0].Entity;
                 pieces.RemoveAt(0);
@@ -255,13 +336,20 @@ namespace SpaceJunkyard.World.Garbage
                 commands.DestroyEntity(piece);
                 if (SystemAPI.HasComponent<LocalTransform>(piece) && !SystemAPI.HasComponent<Disabled>(piece))
                 {
-                    resources.ValueRW.Cash += order.Price;
+                    cargo.Count++;
                 }
             }
-            if (!HasEligibleCell(pieces, order.PickupCutoff))
+            var more = HasEligibleCell(pieces, order.PickupCutoff);
+            if (cargo.Full)
             {
-                order.Phase = CollectionPhase.Idle;
+                order.ReturnPocket = more ? order.Target : Entity.Null;
+                order.Selling = true;
                 order.Target = Entity.Null;
+                order.Phase = CollectionPhase.Searching;
+            }
+            else if (!more)
+            {
+                order.Finish();
             }
         }
 
