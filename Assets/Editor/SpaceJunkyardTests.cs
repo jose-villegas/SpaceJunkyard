@@ -240,6 +240,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
             Assert.AreEqual(26f, current.GetPosition(0).magnitude, 0.01f);
             CheckLineStyles(current, target);
+            CheckOrbitExposure(manager, ship, current);
             using var clock = manager.CreateEntityQuery(typeof(GameDynamics));
             using var balance = manager.CreateEntityQuery(typeof(GameResources));
             Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed);
@@ -251,6 +252,8 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(tracks.contentRect.height, 100);
             Assert.Less(details.worldBound.yMax, simulation.worldBound.yMin);
             Assert.AreEqual(DisplayStyle.None, details.Q("target-key").resolvedStyle.display);
+            Assert.AreEqual("Sunlight", details.Q<Label>("sun-key").text);
+            Assert.AreEqual("Shadow", details.Q<Label>("shadow-key").text);
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
             Submit(toggle);
             yield return AwaitChange(() => details.resolvedStyle.display == DisplayStyle.None);
@@ -281,6 +284,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => details.Q<Label>("arrival-time").text.StartsWith("Arrivée"));
             Assert.That(details.Q<Label>("radii").text, Does.StartWith("Périgée"));
             Assert.AreEqual("Cible", details.Q<Label>("target").text);
+            Assert.AreEqual("À l’ombre", details.Q<Label>("shadow-key").text);
             text.Use(text.Source);
             yield return AwaitChange(() => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
             yield return AwaitChange(() => status.text == "Matching orbit");
@@ -288,6 +292,7 @@ namespace SpaceJunkyard.Tests
             Submit(simulation.Q<Button>("speed-120"));
             yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 120);
             Assert.AreEqual(44, MaximumRadius(current), 0.01);
+            CheckOrbitExposure(manager, ship, current);
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining < 100);
             Submit(simulation.Q<Button>("speed-10"));
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
@@ -358,6 +363,73 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual("0%", label.text);
             CheckShipLighting(manager, ship, earth, sun, false);
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
+            var line = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
+            var original = manager.GetComponentData<Sunlight>(sun);
+            battery.Remaining = 90;
+            manager.SetComponentData(ship, battery);
+            manager.SetComponentData(sun, new Sunlight { Range = 1 });
+            yield return AwaitChange(() => !energy.ClassListContains("sunlit"));
+            Assert.IsTrue(button.enabledSelf, "Exposure can change before the battery empties");
+            foreach (var sample in ReadExposure(line).GetPixels32())
+            {
+                Assert.AreEqual(0, sample.r);
+            }
+            manager.SetComponentData(sun, original);
+            yield return AwaitChange(() => energy.ClassListContains("sunlit"));
+            CheckOrbitExposure(manager, ship, line);
+            var arrow = GameObject.Find("Direction of travel").GetComponent<LineRenderer>();
+            var properties = new MaterialPropertyBlock();
+            manager.SetEnabled(sun, false);
+            yield return null;
+            yield return null;
+            arrow.GetPropertyBlock(properties);
+            var shadow = properties.GetColor("_Tint");
+            Assert.Greater(shadow.b, shadow.g);
+            Assert.IsFalse(energy.ClassListContains("sunlit"));
+            manager.SetEnabled(sun, true);
+            yield return AwaitChange(() => energy.ClassListContains("sunlit"));
+            arrow.GetPropertyBlock(properties);
+            Assert.Greater(properties.GetColor("_Tint").g, shadow.g);
+        }
+
+        private static Texture2D ReadExposure(LineRenderer line)
+        {
+            var properties = new MaterialPropertyBlock();
+            line.GetPropertyBlock(properties);
+            var texture = properties.GetTexture("_Exposure") as Texture2D;
+            Assert.IsNotNull(texture);
+            Assert.AreEqual(line.positionCount, texture.width);
+            Assert.AreEqual(LineTextureMode.DistributePerSegment, line.textureMode);
+            return texture;
+        }
+
+        private static void CheckOrbitExposure(EntityManager manager, Entity ship, LineRenderer line)
+        {
+            var earth = manager.GetComponentData<OrbiterPoint>(ship).Body;
+            var sun = manager.GetComponentData<OrbiterPoint>(earth).Body;
+            var center = manager.GetComponentData<LocalToWorld>(earth).Position;
+            var source = manager.GetComponentData<LocalToWorld>(sun).Position;
+            var radius = manager.GetComponentData<ShadowCaster>(earth).Radius;
+            var samples = ReadExposure(line).GetPixels32();
+            var lit = 0;
+            var dark = 0;
+            for (var i = 0; i < samples.Length; i++)
+            {
+                var position = (float3)line.transform.TransformPoint(line.GetPosition(i));
+                var ray = math.normalize(source - position);
+                var nearest = position + ray * math.max(0, math.dot(center - position, ray));
+                if (math.distance(nearest, center) < radius - 0.01f)
+                {
+                    Assert.AreEqual(0, samples[i].r, $"Sunlight behind Earth at vertex {i}");
+                    dark++;
+                }
+                if (samples[i].r > 0)
+                {
+                    lit++;
+                }
+            }
+            Assert.Greater(lit, samples.Length / 2);
+            Assert.Greater(dark, 10);
         }
 
         private static void CheckShipLighting(EntityManager manager, Entity ship, Entity earth, Entity sun, bool eclipse)

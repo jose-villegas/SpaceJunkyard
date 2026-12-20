@@ -170,7 +170,28 @@
     border-top-color: rgb(62, 70, 105);
     justify-content: center;
 }
-#current {
+#light-key {
+    justify-content: center;
+    margin-top: 3px;
+}
+#light-key .icon {
+    width: 15px;
+    height: 15px;
+    margin-right: 2px;
+}
+#sun-icon {
+    background-image: url("Lucide/sun.png");
+    -unity-background-image-tint-color: rgb(110, 239, 239);
+}
+#shadow-icon {
+    margin-left: 14px;
+    background-image: url("Lucide/eclipse.png");
+    -unity-background-image-tint-color: rgb(161, 177, 255);
+}
+#shadow-key {
+    color: rgb(161, 177, 255);
+}
+#current, #sun-key {
     color: rgb(110, 239, 239);
 }
 #target-line {

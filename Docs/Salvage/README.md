@@ -9,10 +9,12 @@
 
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
-The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous. The map shows the orbit Mochi would follow if its engines stopped now (**dashed cyan**) and the target orbit (**solid amber**).
+The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous. The dashed path shows the orbit Mochi would follow if its engines stopped now. The target orbit stays **solid amber**.
+
+On the map and in space, **long cyan dashes** show sunlight and **short blue-violet dashes** show shadow. They follow the current positions of planets and moons. The shadow can move before Mochi gets there.
 
 <img src="orbit.webp" width="49%" alt="Mochi in low Earth orbit before the order">
-<img src="transfer.webp" width="49%" alt="After the burn, the cyan orbit stretches toward the outer ring">
+<img src="transfer.webp" width="49%" alt="The dashed transfer orbit changes from cyan to blue-violet behind Earth">
 
 **Burn 1 · Raise apogee.** The farthest point (apogee) rises from 26 to 44. The closest point (perigee) stays at 26. Mochi coasts halfway around the ellipse.
 

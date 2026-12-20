@@ -1,4 +1,5 @@
 using Shared.Localization;
+using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
@@ -111,6 +112,8 @@ namespace SpaceJunkyard.Presentation
             ShowEnergy();
             _orbitToggle.tooltip = text.Get("hud.orbit");
             _orbitPanel.Q<Label>("current").text = "- - -  " + text.Get("hud.current");
+            _orbitPanel.Q<Label>("sun-key").text = text.Get("hud.sunlight");
+            _orbitPanel.Q<Label>("shadow-key").text = text.Get("hud.shadow");
             _targetKey.Q<Label>("target").text = text.Get("hud.target");
             _map.Translate(text);
             _message = null;
@@ -187,7 +190,8 @@ namespace SpaceJunkyard.Presentation
             if (_orbitVisible)
             {
                 _targetKey.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                _map.Show(orbit, flight, _bridge.Destination, phase == CollectionPhase.Collecting);
+                _map.Show(orbit, flight, _bridge.Destination, phase == CollectionPhase.Collecting,
+                    _bridge.Exposure, _bridge.Sunlit);
             }
         }
 
@@ -227,6 +231,7 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action EnergyChanged;
         internal event System.Action<int> SpeedChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
+        internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = 1;
         internal long Cash { get; private set; }
         internal int FuelPercent { get; private set; }
@@ -293,7 +298,11 @@ namespace SpaceJunkyard.Presentation
 
         private void UpdateSelection(Entity entity)
         {
-            UpdateMeters(entity);
+            var source = default(Orbitable);
+            var available = SystemAPI.TryGetSingletonEntity<Sunlight>(out var sun) &&
+                SystemAPI.TryGetComponent(sun, out source) && source.Available;
+            var range = available ? SystemAPI.GetComponent<Sunlight>(sun).Range : 0;
+            UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
             if (entity != Selected || ship.Phase != Phase)
             {
@@ -311,11 +320,30 @@ namespace SpaceJunkyard.Presentation
                 Destination = ReadDestination(ship.Target, ship.VisitingDepot);
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
-                OrbitChanged(center, orbit, SystemAPI.GetComponent<OrbitTransfer>(entity));
+                var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
+                Exposure.Begin(flight.Remaining > 0 ? flight.Shape : new OrbitShape(orbit.Radius),
+                    source.Center - center, range);
+                UpdateExposure(center, range);
+                OrbitChanged(center, orbit, flight);
             }
         }
 
-        private void UpdateMeters(Entity entity)
+        private void UpdateExposure(Unity.Mathematics.float3 center, float range)
+        {
+            if (range > 0)
+            {
+                foreach (var (body, shadow) in SystemAPI.Query<RefRO<Orbitable>, RefRO<ShadowCaster>>())
+                {
+                    if (body.ValueRO.Available)
+                    {
+                        Exposure.Include(body.ValueRO.Center - center, shadow.ValueRO.Radius);
+                    }
+                }
+            }
+            Exposure.Sample();
+        }
+
+        private void UpdateMeters(Entity entity, bool hasSun)
         {
             var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
             var percent = fuel.Capacity > 0 ? (int)(100 * fuel.Remaining / fuel.Capacity + 1e-8) : 0;
@@ -327,10 +355,12 @@ namespace SpaceJunkyard.Presentation
             var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
             // Reserve 0% for the exact point where the command receiver shuts down.
             var charge = battery.Powered ? System.Math.Max(1, (int)(100 * battery.Remaining / battery.Capacity)) : 0;
-            if (charge != EnergyPercent || battery.Sunlit != Sunlit)
+            // Suspended orbital ancestry freezes the last battery reading.
+            var sunlit = hasSun && battery.Sunlit;
+            if (charge != EnergyPercent || sunlit != Sunlit)
             {
                 EnergyPercent = charge;
-                Sunlit = battery.Sunlit;
+                Sunlit = sunlit;
                 EnergyChanged?.Invoke();
             }
         }
