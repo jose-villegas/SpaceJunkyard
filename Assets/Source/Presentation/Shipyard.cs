@@ -37,7 +37,8 @@ namespace SpaceJunkyard.Presentation
         private ShipyardHud _hud;
         private ShipInspection _inspection;
         private ShipCheck _check;
-        private string _inspected;
+        // Revision of the draft that the inspection or the running check is about.
+        private int _inspected = -1;
         private float _size;
         private float _zoom = 1;
         private float _yaw;
@@ -136,10 +137,9 @@ namespace SpaceJunkyard.Presentation
         private void Inspect()
         {
             // Camera moves and selection end up here too. Only a changed design needs another look.
-            var design = JsonUtility.ToJson(_draft.Blueprint);
-            if (design != _inspected)
+            if (_draft.Revision != _inspected)
             {
-                _inspected = design;
+                _inspected = _draft.Revision;
                 _inspection = ShipInspection.Of(_draft.Specs, _funds);
                 // Whatever the last check finds, it is about another design. The same goes for a launch that waits on it.
                 _check.Dispose();
@@ -154,6 +154,12 @@ namespace SpaceJunkyard.Presentation
             // A held part changes the design without a new check until it is dropped.
             if (_holding || !_check.Done)
             {
+                return;
+            }
+            if (_draft.Revision != _inspected)
+            {
+                // Never judge a design by the check of another.
+                Inspect();
                 return;
             }
             _check.Finish(_draft.Blueprint, ref _inspection);

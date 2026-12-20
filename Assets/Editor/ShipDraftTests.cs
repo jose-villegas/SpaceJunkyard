@@ -253,6 +253,38 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [Test]
+        public void OnlyEditsChangeTheRevision()
+        {
+            var draft = Draft(true);
+            var last = draft.Revision;
+            draft.Begin();
+            draft.End();
+            draft.Rename(draft.Blueprint.Name);
+            Assert.AreEqual(last, draft.Revision);
+            var part = draft.Blueprint.Parts.FindIndex(item => item.Id == "hold.standard");
+            var edits = new System.Action[]
+            {
+                () => draft.Begin(),
+                () => draft.Place(part, Vector3.one, Quaternion.identity),
+                () => draft.Place(part, Vector3.up, Quaternion.identity),
+                () => draft.End(),
+                () => draft.ToggleBlend(),
+                () => draft.Rename("Comet"),
+                () => draft.Remove(part),
+                () => Assert.IsTrue(draft.TryAdd("hold.standard", Vector3.one)),
+                () => draft.Undo(),
+                () => draft.Reset()
+            };
+            foreach (var change in edits)
+            {
+                var before = Json(draft);
+                last = draft.Revision;
+                change();
+                Assert.AreEqual(before != Json(draft), last != draft.Revision);
+            }
+        }
+
         private static void SwapHold(ShipDraft draft)
         {
             var index = draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");

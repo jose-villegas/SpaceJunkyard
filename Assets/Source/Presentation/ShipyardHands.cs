@@ -203,12 +203,7 @@ namespace SpaceJunkyard.Presentation
 
         private void LetGo()
         {
-            if (_holding)
-            {
-                DropPart();
-                // The finished drag can be undone now.
-                Inspect();
-            }
+            DropPart();
             foreach (var pointer in new List<int>(_fingers.Keys))
             {
                 _fingers.Remove(pointer);
@@ -223,6 +218,8 @@ namespace SpaceJunkyard.Presentation
             {
                 _holding = false;
                 _draft.End();
+                // The finished drag can be undone now, and the moved part needs a check even if a pinch follows.
+                Inspect();
             }
         }
 

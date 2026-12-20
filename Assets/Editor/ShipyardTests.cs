@@ -550,6 +550,76 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator PinchDuringADragChecksTheMovedPartBeforeLaunch()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            OpenDesign(ShipBlueprintTests.Mochi());
+            var hold = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
+            var home = Part(hold).Position;
+            var goal = new Vector3(-2.6f, -0.14f, -2.7f);
+            Assert.IsTrue(_yard.Checking);
+            Press("launch");
+            HoldAndMove(home, goal);
+            var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
+            Touch(1, empty, TouchPhase.Began);
+
+            // Both fingers stay down.
+            AssertNear(goal, Part(hold).Position);
+            for (var i = 0; i < 5; i++)
+            {
+                yield return null;
+            }
+            yield return Settle();
+            yield return null;
+            Assert.AreEqual(0, Launches(), "The moved design was never checked");
+            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual("Not attached: Hold", Status());
+            Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
+            AssertSpecs("$800", "$200", "24", "4");
+            AssertNear(goal, Part(hold).Position);
+
+            Touch(1, empty, TouchPhase.Ended);
+            Touch(0, At(goal), TouchPhase.Ended);
+            yield return AssertRejected("Not attached: Hold");
+            Press("undo");
+            AssertNear(home, Part(hold).Position);
+            Press("launch");
+            yield return Settle();
+            Assert.AreEqual(1, Launches());
+        }
+
+        [UnityTest]
+        public IEnumerator CameraMovesKeepTheCheckAndTheWaitingLaunch()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            OpenDesign(ShipBlueprintTests.Mochi());
+            yield return Settle();
+            var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
+            Drag(empty, empty + Vector2.right * 20);
+            Assert.IsFalse(_yard.Checking, "Camera");
+            Touch(0, At(Part(1).Position), TouchPhase.Began);
+            Touch(1, empty, TouchPhase.Began);
+            Touch(1, empty + Vector2.right * 20, TouchPhase.Moved);
+            Touch(1, empty + Vector2.right * 20, TouchPhase.Ended);
+            Touch(0, At(Part(1).Position), TouchPhase.Ended);
+            Assert.IsTrue(_root.Q("remove").enabledSelf);
+            Assert.IsFalse(_yard.Checking, "Pinch that starts on a part");
+
+            OpenDesign(ShipLaunchTests.SideBySide(3, 1.58f, 0, true));
+            Press("launch");
+            Drag(empty, empty + Vector2.right * 20);
+            Assert.AreEqual(0, Launches());
+            yield return Settle();
+            Assert.AreEqual(1, Launches());
+        }
+
+        [UnityTest]
         public IEnumerator LaunchedDesignFliesSellsAndLeavesNothingForTheNextGame()
         {
             yield return new EnterPlayMode();
