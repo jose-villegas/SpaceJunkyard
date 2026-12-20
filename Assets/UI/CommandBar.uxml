@@ -43,6 +43,12 @@
                     <ui:Label name="target" />
                 </ui:VisualElement>
             </ui:VisualElement>
+            <ui:VisualElement name="light-key" class="row">
+                <ui:VisualElement name="sun-icon" class="icon" />
+                <ui:Label name="sun-key" />
+                <ui:VisualElement name="shadow-icon" class="icon" />
+                <ui:Label name="shadow-key" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="simulation-panel" class="panel row">
             <ui:VisualElement name="timer" class="icon" />

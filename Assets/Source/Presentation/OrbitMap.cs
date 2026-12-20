@@ -17,6 +17,9 @@ namespace SpaceJunkyard.Presentation
         private ILocalizer _text;
         private int _seconds = -1;
         private OrbitShape _shape;
+        private OrbitExposure _exposure;
+        private int _revision = -1;
+        private bool _sunlit;
         private Orbiter _arrival;
         private Orbiter _pocket;
         private float3 _ship;
@@ -44,7 +47,8 @@ namespace SpaceJunkyard.Presentation
             _shape = default;
         }
 
-        internal void Show(Orbiter ship, OrbitTransfer flight, Orbiter pocket, bool collecting)
+        internal void Show(Orbiter ship, OrbitTransfer flight, Orbiter pocket, bool collecting,
+            OrbitExposure exposure, bool sunlit)
         {
             if (ship.Radius <= 0)
             {
@@ -52,18 +56,22 @@ namespace SpaceJunkyard.Presentation
             }
             UpdateArrival(flight.Remaining, collecting);
             var position = ship.CalculateCurrentEllipticalPosition(default);
-            var shape = flight.Remaining > 0 ? flight.Shape : new OrbitShape(ship.Radius);
+            var shape = exposure.Path;
             if (!_shape.SamePath(shape))
             {
                 _shape = shape;
                 _radii.text = _text.Format("map.radii", "p", _shape.Low, "a", _shape.High);
             }
-            else if (flight.Remaining <= 0 && _arrival.Radius == 0 && _scale > 0 &&
+            else if (_revision == exposure.Revision && _sunlit == sunlit &&
+                flight.Remaining <= 0 && _arrival.Radius == 0 && _scale > 0 &&
                 math.distancesq(position, _ship) * _scale * _scale < 0.0625f)
             {
                 // Skip subpixel motion on a circular orbit.
                 return;
             }
+            _exposure = exposure;
+            _revision = exposure.Revision;
+            _sunlit = sunlit;
             _ship = position;
             _pocket = pocket;
             _arrival = flight.Arrival;
@@ -111,24 +119,36 @@ namespace SpaceJunkyard.Presentation
                 pen.fillColor = Target;
                 pen.Fill();
             }
-            pen.strokeColor = Current;
-            pen.lineWidth = 3;
-            pen.BeginPath();
-            const int dashes = 44;
-            for (var i = 0; i < dashes; i++)
-            {
-                pen.MoveTo(Project(_shape.Point(2 * math.PI_DBL * i / dashes)));
-                pen.LineTo(Project(_shape.Point(2 * math.PI_DBL * (i + 0.62) / dashes)));
-            }
-            pen.Stroke();
+            DrawDashes(pen, true);
+            DrawDashes(pen, false);
             if (_arrival.Radius > 0 && _pocket.Radius > 0)
             {
                 var position = Project(_pocket.CalculateCurrentEllipticalPosition(default));
                 Disc(pen, position, 7, new Color32(12, 17, 43, 255));
                 Disc(pen, position, 5, Target);
             }
-            Disc(pen, Project(_ship), 7, _burning ? Target : Current);
+            Disc(pen, Project(_ship), 7, _burning ? Target : _sunlit ? Current : OrbitExposure.Shadow);
             Disc(pen, Project(_ship), 4, Color.white);
+        }
+
+        private void DrawDashes(Painter2D pen, bool sunlit)
+        {
+            const int dashes = 44;
+            var halfWidth = sunlit ? 0.31 : 0.20;
+            pen.strokeColor = sunlit ? Current : OrbitExposure.Shadow;
+            pen.lineWidth = 3;
+            pen.BeginPath();
+            for (var i = 0; i < dashes; i++)
+            {
+                var sample = (int)math.round(OrbitExposure.Samples * (i + 0.5) / dashes);
+                if ((_exposure.Light[sample] > 0) != sunlit)
+                {
+                    continue;
+                }
+                pen.MoveTo(Project(_shape.Point(2 * math.PI_DBL * (i + 0.5 - halfWidth) / dashes)));
+                pen.LineTo(Project(_shape.Point(2 * math.PI_DBL * (i + 0.5 + halfWidth) / dashes)));
+            }
+            pen.Stroke();
         }
 
         private Vector2 Project(float3 point)

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
 using UnityEngine;
@@ -5,16 +7,100 @@ using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation
 {
+    // Both guides index the same snapshot by eccentric anomaly, including during a burn.
+    internal sealed class OrbitExposure
+    {
+        internal const int Samples = 256;
+        internal static readonly Color Shadow = new Color32(161, 177, 255, 255);
+        private readonly List<float4> _blockers = new(4);
+        private float3 _sun;
+        private float _range;
+
+        internal Vector3[] Points { get; } = new Vector3[Samples];
+        internal byte[] Light { get; } = new byte[Samples];
+        internal OrbitShape Path { get; private set; }
+        internal int Revision { get; private set; }
+
+        internal static void Trace(OrbitShape path, Vector3[] points)
+        {
+            for (var i = 0; i < Samples; i++)
+            {
+                points[i] = path.Point(2 * math.PI_DBL * i / Samples);
+            }
+        }
+
+        internal void Begin(OrbitShape path, float3 sun, float range)
+        {
+            if (!Path.SamePath(path))
+            {
+                Path = path;
+                Trace(path, Points);
+            }
+            _sun = sun;
+            _range = range;
+            _blockers.Clear();
+        }
+
+        internal void Include(float3 center, float radius)
+        {
+            // Every ray from the orbit lies within one apoapsis of the center-to-Sun segment.
+            var reach = (float)Path.High + radius;
+            if (ShadowCaster.SeparationSquared(center, _sun, math.max(math.lengthsq(_sun), 1e-12f)) <= reach * reach)
+            {
+                _blockers.Add(new float4(center, radius));
+            }
+        }
+
+        internal void Sample()
+        {
+            var changed = false;
+            for (var i = 0; i < Samples; i++)
+            {
+                var value = Illuminated(Points[i]) ? byte.MaxValue : (byte)0;
+                changed |= Light[i] != value;
+                Light[i] = value;
+            }
+            if (changed)
+            {
+                Revision++;
+            }
+        }
+
+        private bool Illuminated(float3 point)
+        {
+            var ray = _sun - point;
+            var distance = math.lengthsq(ray);
+            if (_range <= 0 || distance > _range * _range)
+            {
+                return false;
+            }
+            foreach (var blocker in _blockers)
+            {
+                if (distance > 0 && ShadowCaster.SeparationSquared(blocker.xyz - point, ray, distance) < blocker.w * blocker.w)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
     internal sealed class OrbitGuide : MonoBehaviour
     {
-        private const int Samples = 256;
         private static readonly int Tint = Shader.PropertyToID("_Tint");
         private static readonly int Dashed = Shader.PropertyToID("_Dashed");
         private static readonly int Marker = Shader.PropertyToID("_Marker");
+        private static readonly int Exposure = Shader.PropertyToID("_Exposure");
+        private static readonly int ShadowTint = Shader.PropertyToID("_ShadowTint");
+        private static readonly int DashCount = Shader.PropertyToID("_DashCount");
         [SerializeField] private Material _material;
         [SerializeField] private Color _currentColor = new(0.43f, 0.94f, 0.94f, 0.86f);
         [SerializeField] private Color _targetColor = new(1, 0.76f, 0.36f, 0.95f);
-        private readonly Vector3[] _points = new Vector3[Samples];
+        private readonly Vector3[] _points = new Vector3[OrbitExposure.Samples];
+        private MaterialPropertyBlock _properties;
+        private Texture2D _exposure;
+        private int _revision = -1;
+        private bool? _sunlit;
         private SalvageHudSystem _bridge;
         private LineRenderer _current;
         private LineRenderer _target;
@@ -25,6 +111,12 @@ namespace SpaceJunkyard.Presentation
 
         private void Awake()
         {
+            _properties = new MaterialPropertyBlock();
+            _exposure = new Texture2D(OrbitExposure.Samples, 1, TextureFormat.R8, false, true)
+            {
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
             _current = Line("Current orbit", _currentColor, 0.16f, true);
             _current.sortingOrder = 1;
             _target = Line("Target orbit", _targetColor, 0.13f);
@@ -51,6 +143,11 @@ namespace SpaceJunkyard.Presentation
             Draw(default, default, default);
         }
 
+        private void OnDestroy()
+        {
+            Destroy(_exposure);
+        }
+
         private LineRenderer Line(string label, Color color, float width, bool dashed = false, bool marker = false)
         {
             var line = new GameObject(label).AddComponent<LineRenderer>();
@@ -59,16 +156,21 @@ namespace SpaceJunkyard.Presentation
             line.useWorldSpace = false;
             line.loop = true;
             line.widthMultiplier = width;
-            line.positionCount = Samples;
-            line.textureMode = LineTextureMode.Tile;
+            line.positionCount = OrbitExposure.Samples;
+            line.textureMode = LineTextureMode.DistributePerSegment;
             line.shadowCastingMode = ShadowCastingMode.Off;
             line.receiveShadows = false;
             line.sharedMaterial = _material;
-            var properties = new MaterialPropertyBlock();
-            properties.SetColor(Tint, color);
-            properties.SetFloat(Dashed, dashed ? 1 : 0);
-            properties.SetFloat(Marker, marker ? 1 : 0);
-            line.SetPropertyBlock(properties);
+            _properties.Clear();
+            _properties.SetColor(Tint, color);
+            _properties.SetFloat(Dashed, dashed ? 1 : 0);
+            _properties.SetFloat(Marker, marker ? 1 : 0);
+            if (dashed)
+            {
+                _properties.SetTexture(Exposure, _exposure);
+                _properties.SetColor(ShadowTint, OrbitExposure.Shadow);
+            }
+            line.SetPropertyBlock(_properties);
             return line;
         }
 
@@ -90,32 +192,43 @@ namespace SpaceJunkyard.Presentation
             _direction.transform.localPosition = (Vector3)ship.CalculateCurrentEllipticalPosition(default)
                 + direction * Vector3.right * 2;
 
-            // Rebuild the curves only at a burn or a change of plan.
-            var path = matching ? flight.Shape : new OrbitShape(ship.Radius);
-            if (!_path.SamePath(path))
-            {
-                _path = path;
-                SetOrbit(_current, path);
-            }
+            UpdateCurrent(_bridge.Exposure);
             if (matching)
             {
                 var arrival = flight.Arrival;
                 if (_targetRadius != arrival.Radius)
                 {
                     _targetRadius = arrival.Radius;
-                    SetOrbit(_target, new OrbitShape(_targetRadius));
+                    OrbitExposure.Trace(new OrbitShape(_targetRadius), _points);
+                    _target.SetPositions(_points);
                 }
                 _intercept.transform.localPosition = arrival.CalculateCurrentEllipticalPosition(default);
             }
         }
 
-        private void SetOrbit(LineRenderer line, OrbitShape path)
+        private void UpdateCurrent(OrbitExposure exposure)
         {
-            for (var i = 0; i < Samples; i++)
+            if (!_path.SamePath(exposure.Path))
             {
-                _points[i] = path.Point(2 * math.PI_DBL * i / Samples);
+                _path = exposure.Path;
+                _current.SetPositions(exposure.Points);
+                _current.GetPropertyBlock(_properties);
+                _properties.SetFloat(DashCount, (float)math.round(math.PI_DBL * (_path.Low + _path.High)));
+                _current.SetPropertyBlock(_properties);
             }
-            line.SetPositions(_points);
+            if (_revision != exposure.Revision)
+            {
+                _revision = exposure.Revision;
+                _exposure.SetPixelData(exposure.Light, 0);
+                _exposure.Apply(false);
+            }
+            if (_sunlit != _bridge.Sunlit)
+            {
+                _sunlit = _bridge.Sunlit;
+                _direction.GetPropertyBlock(_properties);
+                _properties.SetColor(Tint, _bridge.Sunlit ? _currentColor : OrbitExposure.Shadow);
+                _direction.SetPropertyBlock(_properties);
+            }
         }
     }
 }

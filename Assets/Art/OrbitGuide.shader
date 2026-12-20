@@ -5,6 +5,9 @@ Shader "SpaceJunkyard/Orbit Guide"
         _Tint ("Color", Color) = (1,1,1,1)
         _Dashed ("Dashed", Float) = 0
         _Marker ("Rendezvous marker", Float) = 0
+        _Exposure ("Orbit sunlight", 2D) = "white" {}
+        _ShadowTint ("Shadow", Color) = (0.63,0.69,1,1)
+        _DashCount ("Dashes", Float) = 1
     }
 
     SubShader
@@ -20,8 +23,13 @@ Shader "SpaceJunkyard/Orbit Guide"
             #pragma fragment Fragment
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+            TEXTURE2D(_Exposure);
+            SAMPLER(sampler_Exposure);
             CBUFFER_START(UnityPerMaterial)
                 half4 _Tint;
+                half4 _ShadowTint;
+                float4 _Exposure_TexelSize;
+                float _DashCount;
                 float _Dashed;
                 float _Marker;
             CBUFFER_END
@@ -44,12 +52,22 @@ Shader "SpaceJunkyard/Orbit Guide"
 
             half4 Fragment(Output i) : SV_Target
             {
-                float2 aa = max(fwidth(i.uv), 0.001);
+                float dash = i.uv.x * _DashCount;
+                float2 aa = max(fwidth(float2(dash, i.uv.y)), 0.001);
                 float edge = abs(i.uv.y - 0.5);
-                float gap = abs(frac(i.uv.x) - 0.5);
                 half core = saturate((0.32 - edge) / aa.y + 0.5);
+                if (_Dashed > 0)
+                {
+                    // Texel zero sits on vertex zero. Wrap around the closing segment.
+                    float2 uv = float2(i.uv.x + 0.5 * _Exposure_TexelSize.x, 0.5);
+                    half light = SAMPLE_TEXTURE2D(_Exposure, sampler_Exposure, uv).r;
+                    half4 tint = lerp(_ShadowTint, _Tint, light);
+                    float gap = abs(frac(dash) - 0.5);
+                    float length = lerp(0.20, 0.31, light);
+                    tint.a *= core * saturate((length - gap) / aa.x + 0.5);
+                    return tint;
+                }
                 half alpha = lerp(core, 1, _Marker);
-                alpha *= lerp(1, saturate((0.31 - gap) / aa.x + 0.5), _Dashed);
                 return half4(lerp(_Tint.rgb, half3(0.02, 0.02, 0.06), _Marker * (1 - core)), alpha * _Tint.a);
             }
             ENDHLSL
