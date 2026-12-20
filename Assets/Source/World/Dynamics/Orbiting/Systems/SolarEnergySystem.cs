@@ -55,12 +55,13 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
             public void Execute(ref ShipEnergy energy, ref OrbitTransfer flight, in Orbiter ship, in OrbiterPoint point)
             {
+                // A suspended orbit has no work time, even if the previous tick was fully powered.
+                energy.Interval = new PowerInterval(energy.Powered);
                 if (!point.TryResolve(Bodies, out var body))
                 {
                     return;
                 }
 
-                energy.Interval = new PowerInterval(energy.Powered);
                 var path = new Path { Parent = point.Body, Mass = body.Mass, Orbit = ship, Flight = flight };
                 path.MaxSpeed = RelativeSpeedBound(path);
                 var clearance = Clearance(path, 0);

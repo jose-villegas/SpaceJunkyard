@@ -51,21 +51,44 @@ namespace SpaceJunkyard.Tests
             {
                 using var world = new Unity.Entities.World("Pickup across eclipse boundary");
                 var manager = world.EntityManager;
-                world.CreateSystem<GameInitializer>();
-                world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
-                var body = CreateBody(manager, 0);
-                var config = new GarbagePatchesSpawnerConfiguration(6, Vector2.one * 20, Vector2Int.one, 6);
-                var patch = SetUpStation(manager, body, config);
-                var ship = SetUpShip(manager, body, patch);
-                manager.AddComponentData(patch, new OrbiterPoint(body));
-                manager.AddComponentData(patch, LocalTransform.Identity);
-                world.CreateSystem<GarbageSpawnSystem>().Update(world.Unmanaged);
-                SolarTick(world, 10);
-                Assert.AreEqual(10, Cash(manager));
+                var (body, ship) = StartPickup(world);
                 manager.SetComponentData(ship, new ShipEnergy(1, 2, 1) { Remaining = sunrise ? 0 : 1 });
                 CrossShadow(world, body, manager.GetComponentData<Orbiter>(ship), sunrise, steps);
                 Assert.AreEqual(expected, Cash(manager));
             }
+        }
+
+        [Test]
+        public void Energy_SuspendedOrbitDoesNotReusePreviousPickupTime()
+        {
+            using var world = new Unity.Entities.World("Suspended pickup");
+            var manager = world.EntityManager;
+            var (body, ship) = StartPickup(world);
+            manager.SetEnabled(body, false);
+            SolarTick(world, 20);
+            manager.SetEnabled(body, true);
+            SolarTick(world, 0.5f);
+            Assert.AreEqual(10, Cash(manager));
+            Assert.AreEqual(CollectionPhase.Collecting, manager.GetComponentData<Collector>(ship).Phase);
+            SolarTick(world, 0.5f);
+            Assert.AreEqual(20, Cash(manager));
+        }
+
+        private static (Entity body, Entity ship) StartPickup(Unity.Entities.World world)
+        {
+            var manager = world.EntityManager;
+            world.CreateSystem<GameInitializer>();
+            world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
+            var body = CreateBody(manager, 0);
+            var config = new GarbagePatchesSpawnerConfiguration(6, Vector2.one * 20, Vector2Int.one, 6);
+            var patch = SetUpStation(manager, body, config);
+            var ship = SetUpShip(manager, body, patch);
+            manager.AddComponentData(patch, new OrbiterPoint(body));
+            manager.AddComponentData(patch, LocalTransform.Identity);
+            world.CreateSystem<GarbageSpawnSystem>().Update(world.Unmanaged);
+            SolarTick(world, 10);
+            Assert.AreEqual(10, Cash(manager));
+            return (body, ship);
         }
 
         private static void CrossShadow(Unity.Entities.World world, Entity body, Orbiter orbit, bool sunrise, int steps)
@@ -445,15 +468,18 @@ namespace SpaceJunkyard.Tests
             var manager = world.EntityManager;
             var body = CreateRing(world);
             var ship = RequestShip(manager, body, new Orbiter(26));
-            var collect = world.CreateSystem<CollectionSystem>();
+            manager.AddComponentData(CreateBody(manager, 1000), new Sunlight { Range = 1100 });
+            manager.SetComponentData(ship, new ShipEnergy(10, 2, 1) { Remaining = 0 });
+            SolarTick(world, 1);
+            Assert.IsFalse(manager.GetComponentData<CollectRequest>(ship).Pending);
+            Assert.IsTrue(manager.GetComponentData<ShipEnergy>(ship).Powered);
+            manager.SetComponentData(ship, new CollectRequest { Pending = true });
             manager.AddComponent<Disabled>(body);
-            StepOrbits(world, 1);
-            collect.Update(world.Unmanaged);
+            SolarTick(world, 0.1f);
             Assert.IsTrue(manager.GetComponentData<CollectRequest>(ship).Pending);
             Assert.AreEqual(Entity.Null, manager.GetComponentData<Collector>(ship).Target);
             manager.RemoveComponent<Disabled>(body);
-            StepOrbits(world, 1);
-            collect.Update(world.Unmanaged);
+            SolarTick(world, 1);
             var target = manager.GetComponentData<Collector>(ship).Target;
             Assert.AreEqual(body, manager.GetComponentData<OrbiterPoint>(target).Body);
         }
