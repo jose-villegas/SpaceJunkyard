@@ -59,10 +59,16 @@ namespace SpaceJunkyard.Presentation
         public float Pitch;
         internal quaternion Mount;
 
+        // How far each pleat stands up from the open panel.
+        internal static float FoldAngle(float deployment)
+        {
+            return math.radians(77f) * (1 - math.smoothstep(0, 0.75f, deployment));
+        }
+
         internal readonly LocalTransform Pose(float deployment, quaternion tilt)
         {
             // Alternating mountain and valley folds keep adjacent edges on a common hinge.
-            var angle = math.radians(77f) * (1 - math.smoothstep(0, 0.75f, deployment));
+            var angle = FoldAngle(deployment);
             math.sincos(angle, out var rise, out var run);
             var center = Pitch * new float3(0, 0.5f * rise, (Index + 0.5f) * run);
             var hinge = quaternion.RotateX((Index & 1) == 0 ? -angle : angle);
@@ -87,12 +93,17 @@ namespace SpaceJunkyard.Presentation
         // Direction in the ship's frame. Each mount turns its own panels towards it.
         internal float3 Light;
 
+        internal static float TiltShare(float deployment)
+        {
+            return math.smoothstep(TiltStart, 1, deployment);
+        }
+
         internal static quaternion Tilt(float3 light, float deployment)
         {
             var normal = math.normalizesafe(light, math.up());
             var axis = math.normalizesafe(math.cross(math.up(), normal), new float3(1, 0, 0));
             var angle = math.acos(math.clamp(normal.y, -1, 1));
-            return quaternion.AxisAngle(axis, angle * math.smoothstep(TiltStart, 1, deployment));
+            return quaternion.AxisAngle(axis, angle * TiltShare(deployment));
         }
     }
 

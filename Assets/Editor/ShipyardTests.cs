@@ -480,6 +480,24 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator HiddenGapsAndSwingingPanelsNeverCostMoney()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            OpenDesign(ShipLaunchTests.CollectorBesideTheDeck());
+            AssertRejected("Not attached: Collector");
+            OpenDesign(ShipLaunchTests.SteepWings(true));
+            AssertRejected("The solar wings need room to unfold");
+            OpenDesign(ShipLaunchTests.SteepWings(false));
+            AssertSpecs("$800", "$200", "24", "4");
+            AssertRejected("The solar wings need room to unfold");
+            yield return null;
+            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+        }
+
+        [UnityTest]
         public IEnumerator LaunchedDesignFliesSellsAndLeavesNothingForTheNextGame()
         {
             yield return new EnterPlayMode();

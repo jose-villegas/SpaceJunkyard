@@ -36,6 +36,7 @@ namespace SpaceJunkyard.Presentation
         private ShipBlueprint _example;
         private ShipyardHud _hud;
         private ShipInspection _inspection;
+        private string _inspected;
         private float _size;
         private float _zoom = 1;
         private float _yaw;
@@ -128,7 +129,13 @@ namespace SpaceJunkyard.Presentation
 
         private void Inspect()
         {
-            _inspection = ShipInspection.Of(_draft.Blueprint, _draft.Specs, _funds);
+            // Camera moves and selection end up here too. Only a changed design needs another look.
+            var design = JsonUtility.ToJson(_draft.Blueprint);
+            if (design != _inspected)
+            {
+                _inspected = design;
+                _inspection = ShipInspection.Of(_draft.Blueprint, _draft.Specs, _funds);
+            }
             _hud.Show(_draft, _inspection, _selected >= 0);
         }
 

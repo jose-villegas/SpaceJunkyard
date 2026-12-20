@@ -120,6 +120,161 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void PartBesideTheRoundedFlightDeckIsLoose()
+        {
+            var ship = CollectorBesideTheDeck();
+            var collector = ship.Parts.FindIndex(part => part.Id == "collector.scoop");
+            Assert.AreEqual(1u << collector, Inspect(ship).Loose);
+            Assert.IsFalse(Inspect(ship).Ready);
+        }
+
+        [Test]
+        public void PartsHangOnlyOnDetailsTheyReallyTouch()
+        {
+            var meshes = new[] { "Flight deck", "Tail" };
+            var random = new Unity.Mathematics.Random(11);
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Blend = 0;
+            ship.Parts.RemoveAll(part => part.Id is not ("hull.command" or "collector.scoop"));
+            var loose = 0;
+            var held = 0;
+            foreach (var mesh in meshes)
+            {
+                var surface = UnityEditor.AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/Art/Clay/{mesh}.asset");
+                var vertices = surface.vertices;
+                for (var i = 0; i < 150; i++)
+                {
+                    var reach = surface.bounds.extents + Vector3.one * 0.5f;
+                    var place = surface.bounds.center + (Vector3)random.NextFloat3(-reach, reach);
+                    place.y = math.max(place.y, 0.5f);
+                    place = math.clamp(place, -ShipBlueprint.Reach, ShipBlueprint.Reach);
+                    ship.Parts[1].Position = place;
+                    ship.Parts[1].Rotation = random.NextQuaternionRotation();
+                    var piece = ShipClay.Build(ship).Pieces[0];
+                    var gap = float.MaxValue;
+                    foreach (var vertex in vertices)
+                    {
+                        gap = math.min(gap, piece.Distance(vertex));
+                    }
+                    var hull = new ShipSolid(ClayField.HullCenter, ClayField.HullBlock);
+                    if (new ShipSolid { Piece = piece }.Gap(hull) < 0.05f)
+                    {
+                        continue;
+                    }
+                    var attached = Inspect(ship).Loose == 0;
+                    held += attached ? 1 : 0;
+                    loose += attached ? 0 : 1;
+                    Assert.IsFalse(attached && gap > 0.1f, $"{mesh}: floats {gap} away at {place:F3}");
+                    Assert.IsFalse(!attached && gap < -0.25f, $"{mesh}: sunk {-gap} deep at {place:F3}");
+                }
+            }
+            Assert.Greater(loose, 10);
+            Assert.Greater(held, 10);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void SteepWingsThatSwingThroughTheHullAreBlocked(bool crisp)
+        {
+            var inspection = Inspect(SteepWings(crisp));
+            Assert.AreEqual(0u, inspection.Loose, "Both arms reach the hull");
+            Assert.IsTrue(inspection.WingsBlocked);
+            Assert.IsFalse(inspection.Ready);
+        }
+
+        // Follows the flight formulas in half-degree steps and ignores everything but the panel centres.
+        [Test]
+        public void NoMountHidesAPanelThatPassesThroughTheShip()
+        {
+            var random = new Unity.Mathematics.Random(7);
+            var blocked = 0;
+            for (var i = 0; i < 60; i++)
+            {
+                var ship = ShipBlueprintTests.Mochi();
+                var wings = ship.Parts.Find(part => part.Id == "solar.wings");
+                wings.Position = random.NextFloat3(new float3(-1, -0.3f, -0.4f), new float3(1, 0.5f, 0.4f));
+                wings.Rotation = i % 2 == 0 ? random.NextQuaternionRotation()
+                    : Quaternion.Euler(random.NextFloat(80, 100), random.NextFloat(360), 0);
+                if (DeepestPanel(ship, wings) < -0.06f)
+                {
+                    blocked++;
+                    Assert.IsTrue(Inspect(ship).WingsBlocked, $"{i}: {wings.Position:F3} {wings.Rotation.eulerAngles:F2}");
+                }
+            }
+            Assert.Greater(blocked, 10);
+        }
+
+        [Test]
+        public void WingsThatCrossInAnySunlightAreBlocked()
+        {
+            var random = new Unity.Mathematics.Random(5);
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            ship.Parts.Add(Part("solar.wings", default));
+            ship.Parts.Add(Part("solar.wings", default));
+            var crossed = 0;
+            for (var i = 0; i < 12; i++)
+            {
+                foreach (var wings in ship.Parts.GetRange(1, 2))
+                {
+                    wings.Position = random.NextFloat3(new float3(-2, 0, -0.5f), new float3(2, 0.7f, 0.5f));
+                    wings.Rotation = Quaternion.Euler(random.NextFloat3(-25, 25));
+                }
+                if (Cross(ship.Parts[1], ship.Parts[2]))
+                {
+                    crossed++;
+                    Assert.IsTrue(Inspect(ship).WingsBlocked, $"Pair {i}");
+                }
+            }
+            Assert.Greater(crossed, 2);
+        }
+
+        // The yard inspects on the main thread after each edit. Clear designs take longest, so look for many of them.
+        [Test]
+        public void InspectionTimeStaysBounded()
+        {
+            var random = new Unity.Mathematics.Random(3);
+            var designs = new List<ShipBlueprint> { ShipBlueprintTests.Mochi(), Traveller(), SteepWings(false) };
+            for (var i = 0; i < 400; i++)
+            {
+                var ship = ShipBlueprintTests.Mochi();
+                ship.Name = $"Random {i}";
+                ship.Parts.RemoveAll(part => part.Id == "solar.wings" || (i % 2 == 0 && part.Id != "hull.command"));
+                for (var wings = 0; wings <= i % 3 && ship.Parts.Count < ShipBlueprint.MaxParts; wings++)
+                {
+                    ship.Parts.Add(Part("solar.wings", random.NextFloat3(-ShipBlueprint.Reach, ShipBlueprint.Reach),
+                        Quaternion.Euler(random.NextFloat3(-30, 30))));
+                }
+                designs.Add(ship);
+            }
+            // Let Burst finish compiling before the clock starts.
+            Inspect(designs[0]);
+            var slowest = 0.0;
+            var clear = 0;
+            foreach (var design in designs)
+            {
+                var specs = ShipBlueprintTests.Derive(design);
+                var best = double.MaxValue;
+                var blocked = false;
+                for (var i = 0; i < 3; i++)
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    blocked = ShipInspection.Of(design, specs, Funds).WingsBlocked;
+                    best = math.min(best, clock.Elapsed.TotalMilliseconds);
+                }
+                clear += blocked ? 0 : 1;
+                if (best > slowest)
+                {
+                    slowest = best;
+                    Debug.Log($"Slowest inspection so far: {design.Name}, {design.Parts.Count} parts, " +
+                        $"blocked {blocked}, {best:F2} ms");
+                }
+            }
+            Debug.Log($"{clear} of {designs.Count} designs had clear wings");
+            Assert.Less(slowest, 50);
+        }
+
+        [Test]
         public void PriceAndMissingPartsAreReported()
         {
             var ship = ShipBlueprintTests.Mochi("hold.large");
@@ -191,6 +346,84 @@ namespace SpaceJunkyard.Tests
                 Part("hold.standard", new Vector3(0.55f, -0.2f, -1.7f))
             });
             return ship;
+        }
+
+        // Level with the deck and inside its bounding box, but the deck curves away from it.
+        internal static ShipBlueprint CollectorBesideTheDeck()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Blend = 0;
+            ship.Parts.Find(part => part.Id == "collector.scoop").Position = new Vector3(-2.5f, 0.75f, 1.55f);
+            return ship;
+        }
+
+        // Nearly upright mounts whip the panels round within a few degrees of sunlight.
+        internal static ShipBlueprint SteepWings(bool crisp)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Blend = crisp ? 0 : ship.Blend;
+            var wings = ship.Parts.Find(part => part.Id == "solar.wings");
+            wings.Position = crisp ? new Vector3(-0.9f, -0.14f, 0) : Vector3.zero;
+            wings.Rotation = Quaternion.Euler(crisp ? 85 : 87, 7.5f, 0);
+            return ship;
+        }
+
+        private static float DeepestPanel(ShipBlueprint ship, ShipPart wings)
+        {
+            var field = ShipClay.Build(ship);
+            var deepest = float.MaxValue;
+            foreach (var deployment in new[] { 0.55f, 0.7f, 0.85f, 1 })
+            {
+                for (var angle = 0f; angle < 360; angle += 0.5f)
+                {
+                    foreach (var panel in Panels(wings, deployment, angle))
+                    {
+                        deepest = math.min(deepest, field.Distance(panel.Center));
+                    }
+                }
+            }
+            return deepest;
+        }
+
+        // True if the middle of one wing's panel passes well inside a panel of the other.
+        private static bool Cross(ShipPart a, ShipPart b)
+        {
+            var inside = SolarLeaf.Size - 0.06f * new float3(1, 0.5f, 1);
+            for (var angle = 0f; angle < 360; angle += 0.5f)
+            {
+                foreach (var one in Panels(a, 1, angle))
+                {
+                    foreach (var other in Panels(b, 1, angle))
+                    {
+                        if (math.all(math.abs(one.Local(other.Center)) < inside))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static List<ClayPiece> Panels(ShipPart wings, float deployment, float angle)
+        {
+            var sun = Quaternion.Euler(0, angle, 0) * Vector3.forward;
+            var panels = new List<ClayPiece>();
+            foreach (var turn in new[] { 0, 180 })
+            {
+                var mount = wings.Rotation * Quaternion.Euler(0, turn, 0);
+                var tilt = SolarAim.Tilt(Quaternion.Inverse(mount) * sun, deployment);
+                for (var leaf = 0; leaf < 4; leaf++)
+                {
+                    var pose = new SolarLeaf { Index = leaf, Pitch = 0.84f }.Pose(deployment, tilt);
+                    panels.Add(new ClayPiece
+                    {
+                        Center = wings.Position + mount * (Vector3.forward * 3 + (Vector3)pose.Position),
+                        Rotation = mount * (Quaternion)pose.Rotation
+                    });
+                }
+            }
+            return panels;
         }
 
         private static ShipPart Part(string id, Vector3 position, Quaternion? rotation = null)

@@ -69,44 +69,10 @@ namespace SpaceJunkyard.Presentation
             internal bool Blocked;
         }
 
-        private struct Solid
-        {
-            internal ClayPiece Piece;
-            // Inner half size and corner radius. Zero for a clay module, which has its own shape.
-            internal float4 Block;
-
-            internal readonly float Distance(float3 point)
-            {
-                return Block.w > 0
-                    ? ClayPiece.RoundedBlock(Piece.Local(point), Block.xyz, Block.w)
-                    : Piece.Distance(point);
-            }
-
-            // Closest point on the surface, or the point itself if it is already inside.
-            internal readonly float3 Pull(float3 point)
-            {
-                var distance = Distance(point);
-                if (distance <= 0)
-                {
-                    return point;
-                }
-                var slope = float3.zero;
-                for (var axis = 0; axis < 3; axis++)
-                {
-                    var step = float3.zero;
-                    step[axis] = 0.002f;
-                    slope[axis] = Distance(point + step) - Distance(point - step);
-                }
-                return point - distance * math.normalizesafe(slope);
-            }
-        }
-
         [BurstCompile]
         private struct FitJob : IJob
         {
             private const float Contact = 0.01f;
-            private const int Turns = 24;
-            private const int Steps = 6;
 
             internal ClayField Field;
             internal FixedList512Bytes<ClayPiece> Wings;
@@ -114,15 +80,17 @@ namespace SpaceJunkyard.Presentation
 
             public void Execute()
             {
-                var fit = new Fit { Clay = AttachClay() };
+                var fit = new Fit
+                {
+                    Clay = AttachClay(), Blocked = new WingClearance { Field = Field, Wings = Wings }.Blocked()
+                };
                 for (var i = 0; i < Wings.Length; i++)
                 {
                     // Both arms need a hold. Wings never hold up other parts.
-                    if (Holds(Spar(Wings[i], 1), fit.Clay, 0) && Holds(Spar(Wings[i], -1), fit.Clay, 0))
+                    if (Holds(ShipSolid.Spar(Wings[i], 1), fit.Clay, 0) && Holds(ShipSolid.Spar(Wings[i], -1), fit.Clay, 0))
                     {
                         fit.Wings |= 1u << i;
                     }
-                    fit.Blocked |= Blocked(i);
                 }
                 Result.Value = fit;
             }
@@ -138,7 +106,8 @@ namespace SpaceJunkyard.Presentation
                     previous = attached;
                     for (var i = 0; i < Field.Pieces.Length; i++)
                     {
-                        if ((attached >> i & 1) == 0 && Holds(new Solid { Piece = Field.Pieces[i] }, attached, bridge))
+                        if ((attached >> i & 1) == 0 &&
+                            Holds(new ShipSolid { Piece = Field.Pieces[i] }, attached, bridge))
                         {
                             attached |= 1u << i;
                         }
@@ -148,165 +117,22 @@ namespace SpaceJunkyard.Presentation
                 return attached;
             }
 
-            private readonly bool Holds(in Solid part, uint attached, float bridge)
+            private readonly bool Holds(in ShipSolid part, uint attached, float bridge)
             {
-                if (Gap(part, Fixed(ClayField.HullCenter, ClayField.HullBlock)) <= bridge + Contact ||
-                    Gap(part, Cabin()) <= Contact || Gap(part, Tail()) <= Contact)
+                if (part.Gap(new ShipSolid(ClayField.HullCenter, ClayField.HullBlock)) <= bridge + Contact ||
+                    part.Gap(ShipSolid.Deck) <= Contact || part.Gap(ShipSolid.Fin) <= Contact)
                 {
                     return true;
                 }
                 for (var i = 0; i < Field.Pieces.Length; i++)
                 {
                     if ((attached >> i & 1) != 0 &&
-                        Gap(part, new Solid { Piece = Field.Pieces[i] }) <= bridge + Contact)
+                        part.Gap(new ShipSolid { Piece = Field.Pieces[i] }) <= bridge + Contact)
                     {
                         return true;
                     }
                 }
                 return false;
-            }
-
-            // Bouncing between the two surfaces closes in on the shortest gap.
-            private static float Gap(in Solid a, in Solid b)
-            {
-                var point = a.Piece.Center;
-                var gap = float.MaxValue;
-                for (var i = 0; i < 40 && gap > 0.001f; i++)
-                {
-                    point = b.Pull(point);
-                    gap = math.min(gap, math.max(0, a.Distance(point)));
-                    point = a.Pull(point);
-                }
-                return gap;
-            }
-
-            // Follows the panels from folded to open while the Sun circles the ship.
-            private readonly bool Blocked(int wing)
-            {
-                for (var step = 0; step <= Steps; step++)
-                {
-                    var deployment = (float)step / Steps;
-                    // The folded stack ignores the Sun.
-                    var turns = deployment > SolarAim.TiltStart ? Turns : 1;
-                    for (var turn = 0; turn < turns; turn++)
-                    {
-                        math.sincos(math.PI2 * turn / turns, out var x, out var z);
-                        var sun = new float3(x, 0, z);
-                        for (var leaf = 0; leaf < 2 * SolarLeaf.Count; leaf++)
-                        {
-                            if (Collides(wing, Leaf(Wings[wing], leaf, deployment, sun), deployment, sun))
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                }
-                return false;
-            }
-
-            private readonly bool Collides(int wing, in ClayPiece leaf, float deployment, float3 sun)
-            {
-                var reach = math.length(SolarLeaf.Size);
-                var nearShip = Obstacle(leaf.Center) < reach;
-                for (var x = -2; x <= 2 && nearShip; x++)
-                {
-                    for (var z = -1; z <= 1; z++)
-                    {
-                        if (Obstacle(Sample(leaf, x, z)) < 0)
-                        {
-                            return true;
-                        }
-                    }
-                }
-                for (var i = 0; i < Wings.Length; i++)
-                {
-                    if (i != wing && Tangles(leaf, Wings[i], deployment, sun))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
-            private static bool Tangles(in ClayPiece leaf, in ClayPiece other, float deployment, float3 sun)
-            {
-                var near = Spar(other, 1);
-                var far = Spar(other, -1);
-                for (var i = 0; i < 2 * SolarLeaf.Count; i++)
-                {
-                    var blade = Leaf(other, i, deployment, sun);
-                    for (var x = -2; x <= 2; x++)
-                    {
-                        for (var z = -1; z <= 1; z++)
-                        {
-                            var point = Sample(leaf, x, z);
-                            if (math.all(math.abs(blade.Local(point)) < SolarLeaf.Size) ||
-                                near.Distance(point) < 0 || far.Distance(point) < 0)
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                }
-                return false;
-            }
-
-            // A grid over the middle of the panel, out to its edges.
-            private static float3 Sample(in ClayPiece leaf, int x, int z)
-            {
-                return leaf.Center + math.rotate(leaf.Rotation, new float3(0.5f * x, 0, z) * SolarLeaf.Size);
-            }
-
-            private readonly float Obstacle(float3 point)
-            {
-                return math.min(math.min(Field.Distance(point), Cabin().Distance(point)),
-                    math.min(Tail().Distance(point), Antenna().Distance(point)));
-            }
-
-            private static ClayPiece Leaf(in ClayPiece wing, int index, float deployment, float3 sun)
-            {
-                var side = index < SolarLeaf.Count ? 1 : -1;
-                var mount = math.mul(wing.Rotation, quaternion.RotateY(side > 0 ? 0 : math.PI));
-                var tilt = SolarAim.Tilt(math.rotate(math.conjugate(mount), sun), deployment);
-                var pose = new SolarLeaf { Index = index % SolarLeaf.Count, Pitch = SolarLeaf.DefaultPitch }
-                    .Pose(deployment, tilt);
-                return new ClayPiece
-                {
-                    Center = wing.Center + math.rotate(wing.Rotation, new float3(0, 0, side * ShipClay.HingeDistance)) +
-                        math.rotate(mount, pose.Position),
-                    Rotation = math.mul(mount, pose.Rotation)
-                };
-            }
-
-            private static Solid Spar(in ClayPiece wing, int side)
-            {
-                var spar = Fixed(wing.Center + math.rotate(wing.Rotation, new float3(0, 0, 2 * side)), ShipClay.Spar);
-                spar.Piece.Rotation = wing.Rotation;
-                return spar;
-            }
-
-            // The details modelled onto every hull, as rounded boxes around their meshes.
-            private static Solid Cabin()
-            {
-                return Fixed(new float3(-0.92f, 1, 0), new float4(0.9f, 0.2f, 0.73f, 0.6f));
-            }
-
-            private static Solid Tail()
-            {
-                return Fixed(new float3(1.42f, 0.98f, 0), new float4(0.54f, 0.66f, 0.04f, 0.2f));
-            }
-
-            private static Solid Antenna()
-            {
-                return Fixed(new float3(0.07f, 2.1f, 0.17f), new float4(0.1f, 0.33f, 0.01f, 0.2f));
-            }
-
-            private static Solid Fixed(float3 center, float4 block)
-            {
-                return new Solid
-                {
-                    Piece = new ClayPiece { Center = center, Rotation = quaternion.identity }, Block = block
-                };
             }
         }
     }
