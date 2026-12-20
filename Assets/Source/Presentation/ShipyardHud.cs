@@ -107,6 +107,17 @@ namespace SpaceJunkyard.Presentation
             return _tray.worldBound.Contains(position);
         }
 
+        // What the controls leave of the screen, measured from its middle in halves of its height, with up as positive.
+        internal Rect FreeSpace()
+        {
+            var screen = Space.worldBound;
+            var half = screen.height / 2;
+            return Rect.MinMaxRect((_tray.worldBound.xMax - screen.center.x) / half,
+                (screen.center.y - _root.Q("tools").worldBound.yMin) / half,
+                (_root.Q("design").worldBound.xMin - screen.center.x) / half,
+                (screen.center.y - _root.Q("edits").worldBound.yMax) / half);
+        }
+
         internal void MarkTool(string tool)
         {
             foreach (var name in Tools)
@@ -382,7 +393,7 @@ namespace SpaceJunkyard.Presentation
 
         private string Seconds(float seconds)
         {
-            return _text.Format("yard.seconds", "n", seconds);
+            return _text.Format("yard.seconds", "n", Mathf.Round(seconds * 100) / 100);
         }
 
         private static string Dollars(long amount)

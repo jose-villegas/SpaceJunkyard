@@ -134,6 +134,12 @@ namespace SpaceJunkyard.Tests
         public void PartsHangOnlyOnDetailsTheyReallyTouch()
         {
             var meshes = new[] { "Flight deck", "Tail" };
+            // A part high up beside one detail can also rest on the other.
+            var details = new List<Vector3>();
+            foreach (var mesh in meshes)
+            {
+                details.AddRange(UnityEditor.AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/Art/Clay/{mesh}.asset").vertices);
+            }
             var random = new Unity.Mathematics.Random(11);
             var ship = ShipBlueprintTests.Mochi();
             ShipBlueprintTests.Harden(ship);
@@ -143,7 +149,6 @@ namespace SpaceJunkyard.Tests
             foreach (var mesh in meshes)
             {
                 var surface = UnityEditor.AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/Art/Clay/{mesh}.asset");
-                var vertices = surface.vertices;
                 for (var i = 0; i < 150; i++)
                 {
                     var reach = surface.bounds.extents + Vector3.one * 0.5f;
@@ -154,7 +159,7 @@ namespace SpaceJunkyard.Tests
                     ship.Parts[1].Rotation = random.NextQuaternionRotation();
                     var piece = ShipClay.Build(ship).Pieces[0];
                     var gap = float.MaxValue;
-                    foreach (var vertex in vertices)
+                    foreach (var vertex in details)
                     {
                         gap = math.min(gap, piece.Distance(vertex));
                     }

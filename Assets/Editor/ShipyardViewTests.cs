@@ -1,0 +1,206 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // Every legal part stays in sight and in reach, and tapped parts never hide each other.
+    public partial class ShipyardTests
+    {
+        private static readonly Quaternion Upright = Quaternion.Euler(0, 0, 90);
+
+        [UnityTest]
+        public IEnumerator PartsAtEveryLimitStayBetweenTheControls()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            var designs = new[]
+            {
+                new[] { Far("tank.standard", 2.8f, 0.8f, -2.75f) }, new[] { Far("tank.standard", 2.8f, 2, -2.75f) },
+                new[] { Far("drive.booster", -2.8f, -1.2f, -2.75f) },
+                new[] { Far("drive.booster", 2.8f, 2, 2.75f), Far("drive.booster", -2.8f, -2, -2.75f) },
+                new[] { Far("drive.booster", -2.8f, 2, -2.75f), Far("drive.booster", 2.8f, -2, 2.75f) },
+                new[] { Far("drive.booster", -2.8f, 1.2f, 2.75f), Far("hold.large", 2.8f, -0.8f, -2.75f) }
+            };
+            foreach (var size in new[] { new Vector2Int(1600, 900), new Vector2Int(1200, 900), new Vector2Int(1600, 720) })
+            {
+                var screen = new RenderTexture(size.x, size.y, 24);
+                try
+                {
+                    // The last design is still on the bench, so this also has to follow the new layout.
+                    yield return UsePhone(screen);
+                    AssertInSight($"{size} after a change of layout");
+                    OpenDesign(ShipBlueprintTests.Mochi());
+                    yield return RoomMade();
+                    Assert.AreEqual(Mathf.Max(3.94f, 7f * size.y / size.x), _camera.orthographicSize, 1e-4f, "The usual view");
+                    AssertInSight($"{size} Mochi");
+                    foreach (var parts in designs)
+                    {
+                        var design = ShipBlueprintTests.Mochi();
+                        design.Parts.RemoveRange(1, design.Parts.Count - 1);
+                        design.Parts.AddRange(parts);
+                        OpenDesign(design);
+                        yield return RoomMade();
+                        AssertInSight($"{size}");
+                        Press("move");
+                        for (var i = 1; i < Count(); i++)
+                        {
+                            yield return DragInwards(i);
+                        }
+                    }
+
+                    // The bare middle of the hull never gets hold of a part. The view follows the turn, and the last one
+                    // goes all the way back.
+                    foreach (var turn in new[] { new Vector2(140, 30), new Vector2(140, -60), new Vector2(-280, 30) })
+                    {
+                        Drag(At(Vector3.zero), At(Vector3.zero) + turn);
+                        yield return RoomMade();
+                        AssertInSight($"{size} turned to {_camera.transform.eulerAngles}");
+                    }
+                }
+                finally
+                {
+                    PutPhoneAway(screen);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TappedPartsNeverShareASpot()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large" })
+            {
+                Press("reset");
+                for (var i = 1; i <= 15; i++)
+                {
+                    Tap(id);
+                }
+                Assert.AreEqual(16, Count());
+                Assert.AreEqual(0, CrowdedParts(), $"15 times {id}");
+            }
+
+            // A hold that was dragged to a place where tapped parts go.
+            var design = ShipBlueprintTests.Mochi();
+            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(-1.25f, -0.2f, -1.55f);
+            OpenDesign(design);
+            while (Count() < 16)
+            {
+                Tap("tank.standard");
+            }
+            // Mochi carries its wings close to the tank.
+            Assert.AreEqual(0, CrowdedParts(), "With a spot taken by hand");
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status(), "Every tank found a hold");
+        }
+
+        [Test]
+        public void ViewGrowsOnlyWhereTheShipMeetsTheEdge()
+        {
+            var free = Rect.MinMaxRect(-1, -0.5f, 2, 0.8f);
+            Assert.AreEqual(3, Shipyard.ViewFor(Rect.MinMaxRect(-3, -1, 4, 1), free), 1e-5f, "Left");
+            Assert.AreEqual(4, Shipyard.ViewFor(Rect.MinMaxRect(-3, -1, 8, 1), free), 1e-5f, "Right");
+            Assert.AreEqual(6, Shipyard.ViewFor(Rect.MinMaxRect(-3, -3, 4, 1), free), 1e-5f, "Below");
+            Assert.AreEqual(5, Shipyard.ViewFor(Rect.MinMaxRect(-3, -1, 4, 4), free), 1e-5f, "Above");
+            Assert.AreEqual(0, Shipyard.ViewFor(default, free));
+            foreach (var unknown in new[] { default, new Rect(float.NaN, float.NaN, float.NaN, float.NaN), Rect.MinMaxRect(0.1f, -1, 1, 1) })
+            {
+                Assert.AreEqual(0, Shipyard.ViewFor(Rect.MinMaxRect(-3, -3, 3, 3), unknown), $"{unknown} leaves the usual view");
+            }
+        }
+
+        // Parallel rays just outside the outline miss the part, and some just inside hit it.
+        [Test]
+        public void PartsReachExactlyAsFarAsRaysHitThem([Values("drive.booster", "tank.standard", "collector.scoop",
+            "hold.standard", "hold.large", "solar.wings")] string id)
+        {
+            var random = new Unity.Mathematics.Random(7);
+            for (var i = 0; i < 8; i++)
+            {
+                var part = ShipLaunchTests.Part(id, random.NextFloat3(-2, 2), i == 0 ? Quaternion.identity : random.NextQuaternionRotation());
+                var view = (Quaternion)random.NextQuaternionRotation();
+                var direction = view * Vector3.right;
+                var span = ShipClay.Span(part, direction);
+                Assert.IsFalse(AnyRayHits(part, view, span.x - 0.02f), $"Before {span.x} of {JsonUtility.ToJson(part)}");
+                Assert.IsTrue(AnyRayHits(part, view, span.x + 0.03f), $"After {span.x} of {JsonUtility.ToJson(part)}");
+                Assert.IsTrue(AnyRayHits(part, view, span.y - 0.03f), $"Before {span.y} of {JsonUtility.ToJson(part)}");
+                Assert.IsFalse(AnyRayHits(part, view, span.y + 0.02f), $"After {span.y} of {JsonUtility.ToJson(part)}");
+            }
+        }
+
+        private static bool AnyRayHits(ShipPart part, Quaternion view, float across)
+        {
+            var middle = Vector3.Dot(part.Position, view * Vector3.up);
+            for (var along = -4.5f; along <= 4.5f; along += 0.03f)
+            {
+                var from = view * new Vector3(across, middle + along, -12);
+                if (ShipClay.Hit(new Ray(from, view * Vector3.forward), part, 24) < 24)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static ShipPart Far(string id, float x, float y, float z)
+        {
+            return ShipLaunchTests.Part(id, new Vector3(x, y, z), id == "drive.booster" ? Upright : Quaternion.identity);
+        }
+
+        private Rect FreeSpace()
+        {
+            return Rect.MinMaxRect(_root.Q("tray").worldBound.xMax, _root.Q("edits").worldBound.yMax,
+                _root.Q("design").worldBound.xMin, _root.Q("tools").worldBound.yMin);
+        }
+
+        // Looks at the outermost points of each part: both tips of a booster, and the sides that the camera sees.
+        private void AssertInSight(string moment)
+        {
+            var free = FreeSpace();
+            for (var i = 1; i < Count(); i++)
+            {
+                var part = Part(i);
+                if (part.Id == "solar.wings")
+                {
+                    continue;
+                }
+                var side = part.Id == "drive.booster" ? 0.6f : 0.25f;
+                var points = new List<Vector3>();
+                foreach (var sign in new[] { -1, 1 })
+                {
+                    points.Add(part.Position + sign * side * _camera.transform.right);
+                    points.Add(part.Position + sign * side * _camera.transform.up);
+                    points.Add(part.Position + sign * (part.Id == "drive.booster" ? 1.33f : 0.3f) * (part.Rotation * Vector3.right));
+                }
+                foreach (var point in points)
+                {
+                    var spot = At(point);
+                    Assert.IsTrue(free.Contains(spot), $"{moment}: {part.Id} at {part.Position} reaches {spot}, outside {free}");
+                }
+            }
+        }
+
+        // With one finger, and only the part that was touched may follow it.
+        private IEnumerator DragInwards(int index)
+        {
+            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var from = Part(index).Position;
+            var goal = from - 0.2f * Mathf.Sign(from.x) * Vector3.right;
+            Drag(At(from), At(goal));
+            AssertNear(goal, Part(index).Position);
+            for (var i = 1; i < Count(); i++)
+            {
+                Assert.IsTrue(i == index || JsonUtility.FromJson<ShipBlueprint>(before).Parts[i].Position == Part(i).Position);
+            }
+            Press("undo");
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            yield return RoomMade();
+        }
+    }
+}

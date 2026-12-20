@@ -231,7 +231,11 @@ namespace SpaceJunkyard.Tests
             {
                 farthest = Mathf.Max(farthest, Mathf.Abs(field.Distance(vertex)));
             }
-            Assert.Less(farthest, 0.03f);
+            // Where hard edges meet, a vertex lies a little off the surface, but never by a whole sample.
+            Assert.Less(farthest, 0.05f);
+            var whole = ShipBlueprintTests.Measure(field);
+            Assert.Less(Vector3.Distance(whole.min, Clay().bounds.min), 0.01f, "Some of the ship is missing");
+            Assert.Less(Vector3.Distance(whole.max, Clay().bounds.max), 0.01f, "Some of the ship is missing");
         }
 
         private void AssertJoin(string label, bool soft)

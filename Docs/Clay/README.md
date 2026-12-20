@@ -11,7 +11,7 @@ In [ClayWorkshop](../../Assets/Scenes/ClayWorkshop.unity), drag a booster away, 
 - **1 / 2** add a booster or tank at the cursor. **Right-click** removes a piece.
 - **Space** toggles blending. **T** changes view. **R** resets. **H** hides the controls.
 
-Burst jobs rebuild the surface from a signed distance field using Surface Nets. The workshop holds seven movable pieces. The cockpit, antenna and fin stay fixed. Edits are temporary; the flight scene uses the authored [Mochi prefab](../../Assets/Art/Clay/Mochi.prefab).
+Burst jobs rebuild the surface from a signed distance field using Surface Nets. The workshop holds fifteen movable pieces. The cockpit, antenna and fin stay fixed. Edits are temporary; the flight scene uses the authored [Mochi prefab](../../Assets/Art/Clay/Mochi.prefab).
 
 ## Build a first ship
 
@@ -20,7 +20,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 - Drag a part to move it. **Lift** and **Turn** change what a drag does.
 - **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. With nothing selected, the button sets what new parts start with.
 - Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
-- Drag empty space to look around. Pinch or scroll to zoom. Desktop also has **Delete** and **Ctrl+Z**.
+- Drag empty space to look around. Pinch or scroll to zoom. The view draws back by itself when a part would end up behind the controls, but never while you hold one. Desktop also has **Delete** and **Ctrl+Z**.
 
 The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
 
@@ -40,14 +40,15 @@ After a sale, tap **Refit** while the ship waits in the habitat's berth. The yar
 - Each visit pays for one design. **Cancel** changes nothing. **Reset** goes back to the ship that arrived.
 - The tank keeps its fill level and the battery its charge. The ship needs enough fuel to reach a depot.
 
-A ship with eight parts has no room left, so take one off first. The Mochi in a directly opened SampleScene has no blueprint and cannot be refitted.
+A ship with sixteen parts has no room left, so take one off first. The Mochi in a directly opened SampleScene has no blueprint and cannot be refitted.
 
 ## One design for the yard and flight
 
-A ship blueprint stores a name, how far soft clay flows, and up to eight modules, each with an ID, position, rotation and join. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
+A ship blueprint stores a name, how far soft clay flows, and up to sixteen modules, each with an ID, position, rotation and join. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
 
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
 - Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
+- Part centers stay within 2.8 fore and aft, 2.75 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75 refuse a bigger ship and leave its file alone.
 - [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs).
 
 **Launch** hands the blueprint and its clay to SampleScene. Opened directly, SampleScene flies the authored Mochi. The workshop does not load blueprints.

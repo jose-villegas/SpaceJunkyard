@@ -13,6 +13,9 @@ namespace SpaceJunkyard.Presentation
         // Where each stack of pleats hinges, and the inner half size and corner radius of the arm that carries it.
         internal const float HingeDistance = 3;
         internal static readonly float4 Spar = new(0.08f, 0.05f, 1, 0.1f);
+        // The folded stack, in the same way, and where it sits on one side.
+        private static readonly float4 Pleats = new(0.7f, 0.35f, 0.3f, 0.1f);
+        private static readonly float3 PleatsCenter = new(0, 0.41f, 3.38f);
 
         // Expects a blueprint that passed TryDerive, so every part has a known ID and a usable pose.
         internal static ClayField Build(ShipBlueprint blueprint)
@@ -48,6 +51,23 @@ namespace SpaceJunkyard.Presentation
             return March(ray, point => WingDistance(mount.Local(point)), limit);
         }
 
+        // From where to where a movable part reaches along a direction, measured from the ship's origin.
+        internal static float2 Span(ShipPart part, float3 direction)
+        {
+            var mount = Mount(part);
+            var middle = math.dot(mount.Center, direction);
+            if (Shape(part.Id) is { } shape)
+            {
+                var piece = Piece(part, shape);
+                return new float2(middle - piece.Extent(-direction), middle + piece.Extent(direction));
+            }
+            var local = math.rotate(math.conjugate(mount.Rotation), direction);
+            var spar = 2 * math.abs(local.z) + math.dot(math.abs(local), Spar.xyz) + Spar.w;
+            var pleats = PleatsCenter.z * math.abs(local.z) + math.dot(math.abs(local), Pleats.xyz) + Pleats.w;
+            var raised = PleatsCenter.y * local.y;
+            return new float2(middle + math.min(-spar, raised - pleats), middle + math.max(spar, raised + pleats));
+        }
+
         // Saves may be slightly off unit length. That would stretch distances and tear the mesh.
         internal static ClayPiece Mount(ShipPart part)
         {
@@ -81,7 +101,7 @@ namespace SpaceJunkyard.Presentation
         {
             p.z = math.abs(p.z);
             var spar = ClayPiece.RoundedBlock(p - new float3(0, 0, 2), Spar.xyz, Spar.w);
-            var pleats = ClayPiece.RoundedBlock(p - new float3(0, 0.41f, 3.38f), new float3(0.7f, 0.35f, 0.3f), 0.1f);
+            var pleats = ClayPiece.RoundedBlock(p - PleatsCenter, Pleats.xyz, Pleats.w);
             return math.min(spar, pleats);
         }
 

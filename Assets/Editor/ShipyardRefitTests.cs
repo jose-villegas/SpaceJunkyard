@@ -130,7 +130,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator FullShipSwapsPartsAndARefusalLeavesItUntouched()
+        public IEnumerator RefitSwapsPartsAndARefusalLeavesTheShipUntouched()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -146,8 +146,8 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             Tap("tank.standard");
-            Assert.AreEqual("No room for more parts", Status());
-            Assert.AreEqual(8, Count());
+            Assert.AreEqual(9, Count(), "There is room for more than it left with");
+            Press("undo");
 
             // Both holds for one large one: $250 of parts against $200 already aboard.
             SwapHold();
