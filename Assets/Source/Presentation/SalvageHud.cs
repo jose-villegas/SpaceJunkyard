@@ -30,7 +30,7 @@ namespace SpaceJunkyard.Presentation
         private Button _sell;
         private VisualElement _cargoFill;
         private NumberDrum _cargo;
-        private int _load;
+        private ShipCargo _shownCargo;
         private IconDrum _orbitIcon;
         private IconDrum _exposure;
         private NumberDrum _cash;
@@ -54,6 +54,7 @@ namespace SpaceJunkyard.Presentation
             _bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             var commands = GetComponent<UIDocument>().rootVisualElement;
             _selection = commands.Q("selection-panel");
+            _shownShip = Entity.Null;
             _name = _selection.Q<Label>("ship-name");
             _orbitToggle = _selection.Q<Button>("orbit-toggle");
             _orbitIcon = new IconDrum(_orbitToggle, _orbitToggle.Q("orbit-icon"), _orbitToggle.Q("orbit-active"));
@@ -176,10 +177,10 @@ namespace SpaceJunkyard.Presentation
             _name.text = _bridge.SelectedName;
             _selection.style.display = selected ? DisplayStyle.Flex : DisplayStyle.None;
             var cargo = _bridge.Cargo;
-            if (selected)
+            if (selected && (changed || cargo.Count != _shownCargo.Count || cargo.Capacity != _shownCargo.Capacity))
             {
-                _cargo.Show($"{cargo.Count}/{cargo.Capacity}", changed ? 0 : cargo.Count.CompareTo(_load));
-                _load = cargo.Count;
+                _cargo.Show($"{cargo.Count}/{cargo.Capacity}", changed ? 0 : cargo.Count.CompareTo(_shownCargo.Count));
+                _shownCargo = cargo;
                 _cargoFill.style.width = Length.Percent(100f * cargo.Count / Mathf.Max(1, cargo.Capacity));
             }
             ShowActions();
