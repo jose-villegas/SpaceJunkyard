@@ -18,7 +18,10 @@
                 <ui:Label name="fuel-percent" class="percent" />
             </ui:VisualElement>
             <ui:VisualElement name="energy" class="row meter">
-                <ui:VisualElement name="exposure" class="icon" />
+                <ui:VisualElement name="exposure" class="icon drum">
+                    <ui:VisualElement name="eclipse" class="face" picking-mode="Ignore" />
+                    <ui:VisualElement name="sun" class="face" picking-mode="Ignore" />
+                </ui:VisualElement>
                 <ui:Label name="energy-label" />
                 <ui:VisualElement class="gauge">
                     <ui:VisualElement name="energy-fill" class="fill" />
@@ -26,8 +29,9 @@
                 <ui:Label name="energy-percent" class="percent" />
             </ui:VisualElement>
             <ui:VisualElement class="row">
-                <ui:Button name="orbit-toggle">
-                    <ui:VisualElement name="orbit-icon" class="icon" picking-mode="Ignore" />
+                <ui:Button name="orbit-toggle" class="drum">
+                    <ui:VisualElement name="orbit-icon" class="face" picking-mode="Ignore" />
+                    <ui:VisualElement name="orbit-active" class="face" picking-mode="Ignore" />
                 </ui:Button>
                 <ui:Button name="collect" />
             </ui:VisualElement>

@@ -7,6 +7,8 @@
 - **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
 - **Simulation** (bottom right) controls time for every ship and station, even with no selection.
 
+The Orbit button and the sun and eclipse icons roll as their state changes. Cash, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
+
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
 The **amber dot** tracks the chosen pocket. The **diamond** marks the rendezvous. The dashed path shows the orbit Mochi would follow if its engines stopped now. The target orbit stays **solid amber**.
