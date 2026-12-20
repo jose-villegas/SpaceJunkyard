@@ -283,6 +283,11 @@ namespace SpaceJunkyard.Tests
         [TestCase("{\"Version\":1,\"Parts\":[" + Hull + "]}", TestName = "No name")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\"}", TestName = "No parts")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",null]}", TestName = "Null part beside the hull")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts in version 1")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts")]
+        [TestCase("{\"Version\":1,\"Blend\":0,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":null," + Pose + "}]}",
+            TestName = "Hard part without an ID")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "," + Hull + "]}", TestName = "Two hulls")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":\"hold.gone\"," + Pose + "}]}",
             TestName = "Unknown module")]

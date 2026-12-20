@@ -145,7 +145,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Where the tank melts into the hull, the clay swells out to z 1.39. Alone, both end at 1.27.
-        private static ShipBlueprint Swollen(params ShipPart[] others)
+        internal static ShipBlueprint Swollen(params ShipPart[] others)
         {
             var ship = ShipBlueprintTests.Mochi();
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
@@ -417,7 +417,7 @@ namespace SpaceJunkyard.Tests
             return closest;
         }
 
-        private static ClayPiece Piece(ShipPart part)
+        internal static ClayPiece Piece(ShipPart part)
         {
             var ship = new ShipBlueprint();
             ship.Parts.Add(part);

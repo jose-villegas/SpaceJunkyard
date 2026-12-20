@@ -25,23 +25,50 @@ namespace SpaceJunkyard.Presentation
         internal readonly float Distance(float3 point)
         {
             var p = Local(point);
+            return Shape == ClayShape.Booster ? math.min(Core(p), Collar(p)) : Rounded(p);
+        }
+
+        // Never more than the distance from any point of a box. The columns are half its sides.
+        internal readonly float Nearest(float3 center, float3x3 sides)
+        {
+            var corner = Corner(center, sides);
+            if (Shape != ClayShape.Booster)
+            {
+                return Rounded(corner);
+            }
+            var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
+            return math.min(Core(corner), Collar(Local(center)) - radius);
+        }
+
+        // As close to the middle of the piece as the box can come along each axis. All shapes but the collar only grow
+        // away from there.
+        internal readonly float3 Corner(float3 center, float3x3 sides)
+        {
+            var local = math.mul(math.transpose(new float3x3(Rotation)), sides);
+            return math.max(math.abs(Local(center)) - math.abs(local.c0) - math.abs(local.c1) - math.abs(local.c2), 0);
+        }
+
+        private readonly float Rounded(float3 p)
+        {
             if (Shape == ClayShape.Tank)
             {
                 p.x -= math.clamp(p.x, -0.22f, 0.22f);
                 return math.length(p) - 0.55f;
             }
-            if (Shape != ClayShape.Booster)
-            {
-                var block = Block();
-                return RoundedBlock(p, block.xyz, block.w);
-            }
+            var block = Block();
+            return RoundedBlock(p, block.xyz, block.w);
+        }
 
-            // Rounded cylinder along the thrust axis, with a raised exhaust collar.
-            var radial = math.length(p.yz);
-            var q = new float2(math.abs(p.x) - 0.95f, radial - 0.22f);
-            var core = math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - 0.39f;
-            var collar = math.length(new float2(p.x - 0.89f, radial - 0.54f)) - 0.115f;
-            return math.min(core, collar);
+        // Rounded cylinder along the thrust axis, with a raised exhaust collar.
+        private static float Core(float3 p)
+        {
+            var q = new float2(math.abs(p.x) - 0.95f, math.length(p.yz) - 0.22f);
+            return math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - 0.39f;
+        }
+
+        private static float Collar(float3 p)
+        {
+            return math.length(new float2(p.x - 0.89f, math.length(p.yz) - 0.54f)) - 0.115f;
         }
 
         internal readonly float3 Local(float3 point)
@@ -52,20 +79,21 @@ namespace SpaceJunkyard.Presentation
         // Half size of the box around the piece, along the ship's axes.
         internal readonly float3 Extents()
         {
+            var size = Size();
+            var axes = new float3x3(Rotation);
+            return math.abs(axes.c0) * size.x + math.abs(axes.c1) * size.y + math.abs(axes.c2) * size.z;
+        }
+
+        // The same box along the piece's own axes.
+        internal readonly float3 Size()
+        {
             var block = Block();
-            var size = Shape switch
+            return Shape switch
             {
                 ClayShape.Booster => new float3(1.34f, 0.655f, 0.655f),
                 ClayShape.Tank => new float3(0.77f, 0.55f, 0.55f),
                 _ => block.xyz + block.w
             };
-            return Turn(size);
-        }
-
-        internal readonly float3 Turn(float3 size)
-        {
-            var axes = new float3x3(Rotation);
-            return math.abs(axes.c0) * size.x + math.abs(axes.c1) * size.y + math.abs(axes.c2) * size.z;
         }
 
         // Distance from the ship's origin to the far end of a capsule around the piece.
@@ -131,10 +159,16 @@ namespace SpaceJunkyard.Presentation
                     hard = math.min(hard, next);
                     continue;
                 }
-                var overlap = math.max(0, Blend - math.abs(next - distance));
-                distance = math.min(distance, next) - overlap * overlap / math.max(4 * Blend, 0.00001f);
+                distance = Melt(distance, next, Blend);
             }
             return distance;
+        }
+
+        // Grows with both distances, so the least of each gives the least result.
+        internal static float Melt(float distance, float next, float blend)
+        {
+            var overlap = math.max(0, blend - math.abs(next - distance));
+            return math.min(distance, next) - overlap * overlap / math.max(4 * blend, 0.00001f);
         }
 
         // Room that the piece needs around it for the clay that swells into a seam.

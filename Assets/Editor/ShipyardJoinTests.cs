@@ -90,7 +90,19 @@ namespace SpaceJunkyard.Tests
             AssertJoin("New parts soft", true);
             Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
             Press("undo");
+            Assert.IsFalse(_yard.Checking, "Undone, and still the same ship");
             AssertJoin("New parts soft", false);
+            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
+            OpenDesign(ShipBlueprintTests.Mochi("hold.large"));
+            Press("blend");
+            Press("launch");
+            Press("undo");
+            Assert.IsTrue(_yard.Checking);
+            yield return Settle();
+            yield return null;
+            Assert.AreEqual(0, Launches(), "Undo cancels a waiting launch");
+            Press("undo");
+            Assert.IsTrue(_yard.Checking, "The last ship is back");
             yield return Settle();
 
             // A verdict against the ship stays as well.

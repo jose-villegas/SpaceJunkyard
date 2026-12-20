@@ -37,10 +37,7 @@ namespace SpaceJunkyard.World.Ships
                 if (_compared != Revision)
                 {
                     _compared = Revision;
-                    // What new parts start with changes nothing on the ship.
-                    var start = JsonUtility.FromJson<ShipBlueprint>(_start);
-                    start.Join = Blueprint.Join;
-                    _changed = JsonUtility.ToJson(Blueprint) != JsonUtility.ToJson(start);
+                    _changed = !IsSameShip(JsonUtility.FromJson<ShipBlueprint>(_start));
                 }
                 return _changed;
             }
@@ -171,16 +168,27 @@ namespace SpaceJunkyard.World.Ships
             End();
         }
 
-        internal void Undo()
+        // False if the ship itself stayed the same.
+        internal bool Undo()
         {
             End();
-            if (CanUndo)
+            if (!CanUndo)
             {
-                Blueprint = JsonUtility.FromJson<ShipBlueprint>(_history[^1]);
-                _history.RemoveAt(_history.Count - 1);
-                Revision++;
-                Derive();
+                return false;
             }
+            var last = Blueprint;
+            Blueprint = JsonUtility.FromJson<ShipBlueprint>(_history[^1]);
+            _history.RemoveAt(_history.Count - 1);
+            Revision++;
+            Derive();
+            return !IsSameShip(last);
+        }
+
+        // What new parts start with changes nothing on the ship. Expects a copy that nobody else needs.
+        private bool IsSameShip(ShipBlueprint other)
+        {
+            other.Join = Blueprint.Join;
+            return JsonUtility.ToJson(Blueprint) == JsonUtility.ToJson(other);
         }
 
         // Comes before every edit.

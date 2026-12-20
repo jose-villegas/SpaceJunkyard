@@ -292,9 +292,7 @@ namespace SpaceJunkyard.Presentation
             _draft.ToggleJoin(_selected);
             if (known && _selected < 0)
             {
-                // The ship itself is unchanged, so what is known about it still holds.
-                _inspected = _draft.Revision;
-                _launching = false;
+                KeepVerdict();
             }
             Refresh();
         }
@@ -302,9 +300,20 @@ namespace SpaceJunkyard.Presentation
         private void Undo()
         {
             LetGo();
-            _draft.Undo();
+            var known = _draft.Revision == _inspected;
+            if (!_draft.Undo() && known)
+            {
+                KeepVerdict();
+            }
             _selected = -1;
             Refresh();
+        }
+
+        // After an edit that left the ship itself alone. What is known about it still holds.
+        private void KeepVerdict()
+        {
+            _inspected = _draft.Revision;
+            _launching = false;
         }
 
         private void ResetDraft()
