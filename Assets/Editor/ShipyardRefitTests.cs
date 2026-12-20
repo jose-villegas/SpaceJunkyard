@@ -238,13 +238,14 @@ namespace SpaceJunkyard.Tests
             var cash = Cash(World);
             yield return OpenBay();
             yield return Settle();
+            SelectPart("hold.standard");
             Press("blend");
             Assert.IsTrue(_yard.Checking);
             Press("launch");
             Press("cancel");
             yield return LeaveBay();
             Assert.AreEqual(cash, Cash(World));
-            Assert.AreEqual(ShipBlueprint.SoftBlend, World.GetComponentData<ShipDesign>(ship).Blend);
+            Assert.IsTrue(ShipDesign.Read(World, ship, "Mochi").Parts.TrueForAll(part => part.Join == ClayJoin.Soft));
 
             // Nothing changed, so leaving through Launch costs nothing either.
             yield return OpenBay();

@@ -53,6 +53,7 @@ yard.move = Move
 yard.lift = Lift
 yard.turn = Turn
 yard.blend = Soft joins
+yard.blendNew = New parts soft
 yard.remove = Remove
 yard.undo = Undo
 yard.reset = Reset

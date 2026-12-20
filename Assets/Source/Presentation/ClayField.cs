@@ -4,7 +4,8 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    internal enum ClayShape
+    // One byte, so a piece has room for its join.
+    internal enum ClayShape : byte
     {
         Booster,
         Tank,
@@ -17,6 +18,8 @@ namespace SpaceJunkyard.Presentation
     {
         internal float3 Center;
         internal ClayShape Shape;
+        // Crisp against everything, whatever the other side prefers.
+        internal bool Hard;
         internal quaternion Rotation;
 
         internal readonly float Distance(float3 point)
@@ -102,18 +105,32 @@ namespace SpaceJunkyard.Presentation
         internal static readonly float4 HullBlock = new(1.34f, 0.095f, 0.46f, 0.81f);
 
         internal FixedList512Bytes<ClayPiece> Pieces;
+        // How far soft pieces flow into each other and the hull.
         internal float Blend;
 
+        // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.
         internal float Distance(float3 point)
         {
             var distance = Hull(point);
+            var hard = float.MaxValue;
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var next = Pieces[i].Distance(point);
+                if (Pieces[i].Hard)
+                {
+                    hard = math.min(hard, next);
+                    continue;
+                }
                 var overlap = math.max(0, Blend - math.abs(next - distance));
                 distance = math.min(distance, next) - overlap * overlap / math.max(4 * Blend, 0.00001f);
             }
-            return distance;
+            return math.min(distance, hard);
+        }
+
+        // Room that the piece needs around it for the clay that swells into a seam.
+        internal readonly float Margin(in ClayPiece piece)
+        {
+            return piece.Hard ? 0 : Blend;
         }
 
         internal float3 Normal(float3 point)

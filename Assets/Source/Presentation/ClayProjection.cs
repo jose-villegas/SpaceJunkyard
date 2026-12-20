@@ -9,6 +9,8 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(MeshRenderer))]
     internal sealed class ClayProjection : MonoBehaviour
     {
+        // Added to the shape of a hard piece. Matches ShipField.hlsl.
+        private const float HardJoin = 8;
         private static readonly int Fade = Shader.PropertyToID("_Fade");
 
         [SerializeField, Min(1)] private float _farPixels = 192;
@@ -154,12 +156,12 @@ namespace SpaceJunkyard.Presentation
             {
                 var part = field.Pieces[i];
                 Vector3 p = part.Center;
-                _pieces[i] = new Vector4(p.x, p.y, p.z, (int)part.Shape);
+                _pieces[i] = new Vector4(p.x, p.y, p.z, (int)part.Shape + (part.Hard ? HardJoin : 0));
                 _rotations[i] = part.Rotation.value;
                 Vector3 extent = part.Extents();
                 bounds.Encapsulate(p - extent);
                 bounds.Encapsulate(p + extent);
-                radius = Mathf.Max(radius, part.Reach() + field.Blend);
+                radius = Mathf.Max(radius, part.Reach() + field.Margin(part));
             }
             _diameter = Mathf.Max(bounds.size.x, bounds.size.z);
             _material.SetFloat("_Radius", radius + 0.08f);

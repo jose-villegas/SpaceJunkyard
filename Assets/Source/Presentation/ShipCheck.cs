@@ -93,7 +93,7 @@ namespace SpaceJunkyard.Presentation
                 for (var i = 0; i < Wings.Length; i++)
                 {
                     // Both arms need a hold. Wings never hold up other parts.
-                    if (Holds(ShipSolid.Spar(Wings[i], 1), fit.Clay, 0) && Holds(ShipSolid.Spar(Wings[i], -1), fit.Clay, 0))
+                    if (Holds(ShipSolid.Spar(Wings[i], 1), fit.Clay) && Holds(ShipSolid.Spar(Wings[i], -1), fit.Clay))
                     {
                         fit.Wings |= 1u << i;
                     }
@@ -103,8 +103,6 @@ namespace SpaceJunkyard.Presentation
 
             private readonly uint AttachClay()
             {
-                // Soft clay bridges a gap of half the blend distance. Stop a little short of the thinnest thread.
-                var bridge = 0.45f * Field.Blend;
                 var attached = 0u;
                 uint previous;
                 do
@@ -112,8 +110,7 @@ namespace SpaceJunkyard.Presentation
                     previous = attached;
                     for (var i = 0; i < Field.Pieces.Length; i++)
                     {
-                        if ((attached >> i & 1) == 0 &&
-                            Holds(new ShipSolid { Piece = Field.Pieces[i] }, attached, bridge))
+                        if ((attached >> i & 1) == 0 && Holds(new ShipSolid { Piece = Field.Pieces[i] }, attached))
                         {
                             attached |= 1u << i;
                         }
@@ -123,22 +120,29 @@ namespace SpaceJunkyard.Presentation
                 return attached;
             }
 
-            private readonly bool Holds(in ShipSolid part, uint attached, float bridge)
+            private readonly bool Holds(in ShipSolid part, uint attached)
             {
-                if (part.Gap(new ShipSolid(ClayField.HullCenter, ClayField.HullBlock)) <= bridge + Contact ||
+                if (Meets(part, new ShipSolid(ClayField.HullCenter, ClayField.HullBlock)) ||
                     part.Gap(ShipSolid.Deck) <= Contact || part.Gap(ShipSolid.Fin) <= Contact)
                 {
                     return true;
                 }
                 for (var i = 0; i < Field.Pieces.Length; i++)
                 {
-                    if ((attached >> i & 1) != 0 &&
-                        part.Gap(new ShipSolid { Piece = Field.Pieces[i] }) <= bridge + Contact)
+                    if ((attached >> i & 1) != 0 && Meets(part, new ShipSolid { Piece = Field.Pieces[i] }))
                     {
                         return true;
                     }
                 }
                 return false;
+            }
+
+            // Soft clay bridges a gap of half the blend distance, but only towards other soft clay. Stop a little short
+            // of the thinnest thread.
+            private readonly bool Meets(in ShipSolid part, in ShipSolid other)
+            {
+                var bridge = part.Piece.Hard || other.Piece.Hard ? 0 : 0.45f * Field.Blend;
+                return part.Gap(other) <= bridge + Contact;
             }
         }
     }

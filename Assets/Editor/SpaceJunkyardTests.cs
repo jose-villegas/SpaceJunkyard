@@ -136,6 +136,45 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClayProjection_MeltsOnlySoftNeighboursTogether()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            var camera = Camera.main;
+            camera.GetComponent<ClayWorkshop>().enabled = false;
+            camera.transform.SetPositionAndRotation(Vector3.up * 20, Quaternion.Euler(90, 0, 0));
+            camera.orthographicSize = 5;
+            var target = RenderTexture.GetTemporary(1280, 800, 24);
+            camera.targetTexture = target;
+            try
+            {
+                // An arm hangs over one of the gaps.
+                GameObject.Find("Projected ship").transform.Find("Solar wings").gameObject.SetActive(false);
+                var ship = PartJoinTests.Chain(out var first, out var second);
+                var inner = PartJoinTests.Inner(first);
+                var outer = PartJoinTests.Outer(first);
+                var soft = RenderBlueprint(camera, ship, inner, outer);
+                Assert.Greater(math.cmin(soft), 0.4f, "Soft clay fills both gaps");
+                second.Join = World.Ships.ClayJoin.Hard;
+                var mixed = RenderBlueprint(camera, ship, inner, outer);
+                Assert.Greater(mixed.x, 0.4f, "The soft seam stays");
+                Assert.Less(mixed.y, 0.3f, "The hard part stands clear");
+                Assert.Greater(RenderPixel(camera, second.Position).r, 0.4f, "It is still drawn");
+                first.Join = World.Ships.ClayJoin.Hard;
+                second.Join = World.Ships.ClayJoin.Soft;
+                mixed = RenderBlueprint(camera, ship, inner, outer);
+                Assert.Less(math.cmax(mixed), 0.3f, "A hard part in the middle splits both seams");
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator SampleSceneOrbitsAndSpawnsDebris()
         {
             yield return new EnterPlayMode();

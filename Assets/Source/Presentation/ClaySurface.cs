@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Presentation
 
         internal ClaySurface()
         {
-            Allocate(GridSize(Travel + PieceRadius, MaxBlend));
+            Allocate(GridSize(Travel + PieceRadius + MaxBlend, MaxBlend));
             _vertices = new NativeList<float3>(40000, Allocator.Persistent);
             _normals = new NativeList<float3>(40000, Allocator.Persistent);
             _paint = new NativeList<float4>(40000, Allocator.Persistent);
@@ -84,9 +84,10 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // The hull takes part in every soft seam. The reach already includes a margin for each piece.
         private static int3 GridSize(float3 reach, float blend)
         {
-            var radius = math.max(new float3(2.27f, 1.045f, 1.27f), reach) + blend;
+            var radius = math.max(new float3(2.27f, 1.045f, 1.27f) + blend, reach);
             return (int3)math.ceil(radius / Step) * 2 + 5;
         }
 
@@ -103,7 +104,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < field.Pieces.Length; i++)
             {
                 var piece = field.Pieces[i];
-                reach = math.max(reach, math.abs(piece.Center) + piece.Extents());
+                reach = math.max(reach, math.abs(piece.Center) + piece.Extents() + field.Margin(piece));
             }
             var size = GridSize(reach, field.Blend);
             if (size.x * size.y * size.z > _samples.Length)

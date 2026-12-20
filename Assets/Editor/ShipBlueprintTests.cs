@@ -55,6 +55,16 @@ namespace SpaceJunkyard.Tests
             return blueprint;
         }
 
+        // Every join hard, as a version 1 save without blending.
+        internal static ShipBlueprint Harden(ShipBlueprint blueprint)
+        {
+            foreach (var part in blueprint.Parts)
+            {
+                part.Join = part.Id is "hull.command" or "solar.wings" ? ClayJoin.Soft : ClayJoin.Hard;
+            }
+            return blueprint;
+        }
+
         internal static ShipSpecs Derive(ShipBlueprint blueprint)
         {
             Assert.IsTrue(blueprint.TryDerive(Catalog(), out var specs, out var error), error);
@@ -238,7 +248,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("null", TestName = "Null document")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[", TestName = "Truncated file")]
         [TestCase("{\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "No version")]
-        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Newer version")]
+        [TestCase("{\"Version\":3,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Newer version")]
         [TestCase("{\"Version\":1,\"Parts\":[" + Hull + "]}", TestName = "No name")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\"}", TestName = "No parts")]
         [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
@@ -357,7 +367,7 @@ namespace SpaceJunkyard.Tests
             Assert.Throws<ObjectDisposedException>(() => _ = buffer[0]);
         }
 
-        private static Bounds Measure(in ClayField field)
+        internal static Bounds Measure(in ClayField field)
         {
             var surface = new ClaySurface();
             try

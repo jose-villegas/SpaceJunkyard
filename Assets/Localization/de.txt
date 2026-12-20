@@ -53,6 +53,7 @@ yard.move = Bewegen
 yard.lift = Heben
 yard.turn = Drehen
 yard.blend = Weich
+yard.blendNew = Neue weich
 yard.remove = Entfernen
 yard.undo = Zurück
 yard.reset = Leeren

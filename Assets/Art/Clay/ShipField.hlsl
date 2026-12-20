@@ -47,21 +47,33 @@ float2 ShipField(float3 p, out float4 brush)
 {
     float hull = RoundedBlock(p + float3(.12, .14, 0), float3(1.34, .095, .46), .81);
     float distance = hull;
+    float hard = 100;
     float closest = 100;
     brush = 0;
     [loop] for (int i = 0; i < _Count; i++)
     {
         float4 piece = _Pieces[i];
+        // Hard pieces add 8 to their shape. They are cut in after the soft ones have melted together.
+        bool crisp = piece.w > 7.5;
+        float shape = crisp ? piece.w - 8 : piece.w;
         float3 local = BrushSpace(p - piece.xyz, _Rotations[i]);
-        float d = BrushDistance(local, piece.w);
-        float overlap = max(0, _Blend - abs(d - distance));
-        distance = min(distance, d) - overlap * overlap / max(4 * _Blend, .00001);
+        float d = BrushDistance(local, shape);
+        if (crisp)
+        {
+            hard = min(hard, d);
+        }
+        else
+        {
+            float overlap = max(0, _Blend - abs(d - distance));
+            distance = min(distance, d) - overlap * overlap / max(4 * _Blend, .00001);
+        }
         if (d < closest)
         {
             closest = d;
-            brush = float4(local, saturate(.5 + 3 * (hull - d)) * (piece.w > .5 ? -1 : 1));
+            brush = float4(local, saturate(.5 + 3 * (hull - d)) * (shape > .5 ? -1 : 1));
         }
     }
+    distance = min(distance, hard);
 
     float2 surface = float2(distance, 0);
     float cabin = RoundedBlock(p - float3(-.72, .98, 0), float3(.64, .09, .43), .68);

@@ -53,6 +53,7 @@ yard.move = 移動
 yard.lift = 上下
 yard.turn = 回転
 yard.blend = なめらか
+yard.blendNew = 新規はなめらか
 yard.remove = 外す
 yard.undo = 元に戻す
 yard.reset = リセット

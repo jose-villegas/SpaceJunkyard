@@ -54,6 +54,7 @@ yard.move = Mover
 yard.lift = Elevar
 yard.turn = Girar
 yard.blend = Fundir
+yard.blendNew = Fundir nuevas
 yard.remove = Quitar
 yard.undo = Deshacer
 yard.reset = Reiniciar

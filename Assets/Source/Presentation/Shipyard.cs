@@ -94,7 +94,7 @@ namespace SpaceJunkyard.Presentation
             _hud.DraggedOut += TakeFromTray;
             _hud.Renamed += Rename;
             _hud.On("remove", RemoveSelected);
-            _hud.On("blend", ToggleBlend);
+            _hud.On("blend", ToggleJoin);
             _hud.On("undo", Undo);
             _hud.On("reset", ResetDraft);
             _hud.On("example", LoadExample);
@@ -159,7 +159,7 @@ namespace SpaceJunkyard.Presentation
                 _check = new ShipCheck(_draft.Blueprint);
                 _launching = false;
             }
-            _hud.Show(_draft, _inspection, _selected >= 0);
+            _hud.Show(_draft, _inspection, _selected);
         }
 
         private void FinishCheck()
@@ -285,10 +285,10 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void ToggleBlend()
+        private void ToggleJoin()
         {
             LetGo();
-            _draft.ToggleBlend();
+            _draft.ToggleJoin(_selected);
             Refresh();
         }
 
@@ -313,7 +313,10 @@ namespace SpaceJunkyard.Presentation
             if (_example != null)
             {
                 // The draft edits its blueprint in place, so never hand out the shared example.
-                Replace(JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example)));
+                var example = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example));
+                // It has no opinion on parts that are still to come.
+                example.Join = _draft.Blueprint.Join;
+                Replace(example);
             }
         }
 

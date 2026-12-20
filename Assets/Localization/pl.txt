@@ -53,6 +53,7 @@ yard.move = Przesuń
 yard.lift = Unieś
 yard.turn = Obróć
 yard.blend = Miękko
+yard.blendNew = Nowe miękko
 yard.remove = Usuń
 yard.undo = Cofnij
 yard.reset = Wyczyść
