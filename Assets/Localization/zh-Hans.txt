@@ -6,6 +6,8 @@
 
 menu.play = 开始游戏
 menu.settings = 设置
+menu.effects = 音效
+menu.ambience = 环境音
 menu.language = 语言
 menu.auto = 自动
 menu.back = 返回

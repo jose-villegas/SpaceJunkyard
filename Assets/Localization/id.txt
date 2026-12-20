@@ -6,6 +6,8 @@
 
 menu.play = Main
 menu.settings = Pengaturan
+menu.effects = Efek
+menu.ambience = Suasana
 menu.language = Bahasa
 menu.auto = Otomatis
 menu.back = Kembali

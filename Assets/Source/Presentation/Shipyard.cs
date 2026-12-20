@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Shared.Sound;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
@@ -42,6 +43,7 @@ namespace SpaceJunkyard.Presentation
         private ShipDraft _draft;
         private ShipBlueprint _example;
         private ShipyardHud _hud;
+        private ButtonTaps _taps;
         private ShipInspection _inspection;
         private ShipCheck _check;
         // Revision of the draft that the inspection is about.
@@ -114,6 +116,8 @@ namespace SpaceJunkyard.Presentation
             _hud.On("cancel", Leave);
             ListenForHands();
             Refresh();
+            _taps = new ButtonTaps(GetComponent<UIDocument>().rootVisualElement, GameSound.Tap);
+            GameSound.StartAmbience();
         }
 
         private void Update()
@@ -131,6 +135,7 @@ namespace SpaceJunkyard.Presentation
             var sold = Undock();
             _check.Dispose();
             _hud?.Dispose();
+            _taps?.Dispose();
             _surface?.Dispose();
             if (!sold)
             {
@@ -268,6 +273,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
+            GameSound.Act(GameSound.Book.Place);
             Refresh();
         }
 
@@ -322,6 +328,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _draft.Remove(_selected);
                 _selected = -1;
+                GameSound.Act(GameSound.Book.Remove);
                 Refresh();
             }
         }
@@ -397,6 +404,11 @@ namespace SpaceJunkyard.Presentation
             Refresh();
             if (_check.Running)
             {
+                // The verdict speaks for the press that waits for it. Pressing again is only a tap.
+                if (!_launching)
+                {
+                    GameSound.Await();
+                }
                 _launching = true;
                 return;
             }
@@ -406,8 +418,13 @@ namespace SpaceJunkyard.Presentation
         // The only place that spends money. A rejected design stays on the bench with the reasons next to it.
         private void TakeOff()
         {
-            if (Closed || !_inspection.Ready)
+            if (Closed)
             {
+                return;
+            }
+            if (!_inspection.Ready)
+            {
+                GameSound.Act(GameSound.Book.Refuse);
                 return;
             }
             _surface.Finish(_mesh, _field, _dirty);
@@ -418,6 +435,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _launched = true;
+            GameSound.Act(GameSound.Book.Launch);
             _hud.Lock(true);
             var specs = _draft.Specs;
             var launch = new ShipLaunch

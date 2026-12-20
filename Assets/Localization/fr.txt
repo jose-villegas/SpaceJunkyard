@@ -6,6 +6,8 @@
 
 menu.play = Jouer
 menu.settings = Paramètres
+menu.effects = Effets
+menu.ambience = Ambiance
 menu.language = Langue
 menu.auto = Automatique
 menu.back = Retour

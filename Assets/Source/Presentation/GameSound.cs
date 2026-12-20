@@ -1,0 +1,170 @@
+using System;
+using Shared.Sound;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace SpaceJunkyard.Presentation
+{
+    // The one player and the one pair of ears, kept from the first scene to the last.
+    internal static class GameSound
+    {
+        internal const string Effects = "Effects";
+        internal const string Ambience = "Ambience";
+        private const string Preference = "SpaceJunkyard.Volume.";
+        private const int Voices = 12;
+
+        private static AudioListener _ears;
+        private static bool _pressing;
+        private static bool _answered;
+        private static bool _unsaved;
+
+        // Raised for every sound that really starts.
+        internal static event Action<Sound> Played;
+
+        internal static SoundBook Book { get; private set; }
+        internal static SoundPlayer Player { get; private set; }
+
+        internal static SoundHandle Play(Sound sound, float volume = 1, float pitch = 1)
+        {
+            if (Player == null)
+            {
+                return SoundHandle.None;
+            }
+            var handle = Player.Play(sound, volume, pitch);
+            if (handle.IsValid)
+            {
+                Played?.Invoke(sound);
+            }
+            return handle;
+        }
+
+        // Does a button's own work. What that says is the button's answer and takes the place of its tap.
+        internal static void Press(Action work)
+        {
+            _answered = false;
+            _pressing = true;
+            var done = false;
+            try
+            {
+                work();
+                done = true;
+            }
+            finally
+            {
+                _pressing = false;
+                // No tap follows work that failed, so the next one must not find its answer.
+                _answered &= done;
+            }
+        }
+
+        // What the player's hand just did, with a button or on the ship itself.
+        internal static void Act(Sound sound)
+        {
+            Await();
+            Play(sound);
+        }
+
+        // The button being pressed is answered, or will be by whoever finds out.
+        internal static void Await()
+        {
+            _answered |= _pressing;
+        }
+
+        // Follows the work of every button.
+        internal static void Tap()
+        {
+            if (!_answered)
+            {
+                Play(Book.Tap);
+            }
+            _answered = false;
+        }
+
+        // Every scene asks for it. It starts once and carries on.
+        internal static void StartAmbience()
+        {
+            Player?.Play(Book.Ambience);
+        }
+
+        internal static void Use(SoundBook book)
+        {
+            Player?.Dispose();
+            Player = new SoundPlayer(Voices, new Volumes(), Effects, Ambience);
+            // Without the asset the game is silent, not broken.
+            Book = book != null ? book : ScriptableObject.CreateInstance<SoundBook>();
+            _answered = _pressing = _unsaved = false;
+        }
+
+        // A volume changes at once but is written down only now, as that may take a moment.
+        internal static void SaveVolumes()
+        {
+            if (!_unsaved)
+            {
+                return;
+            }
+            _unsaved = false;
+            PlayerPrefs.SetFloat(Preference + Effects, Player.GetVolume(Effects));
+            PlayerPrefs.SetFloat(Preference + Ambience, Player.GetVolume(Ambience));
+            PlayerPrefs.Save();
+        }
+
+        // Loads the clips before the first scene, so that no sound has to wait for one.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Begin()
+        {
+            Player = null;
+            Played = null;
+            Use(Resources.Load<SoundBook>("GameSounds"));
+            // Cameras come and go with their scenes, and two are loaded while the yard opens over a flight.
+            var ears = new GameObject("Ears");
+            ears.SetActive(false);
+            _ears = ears.AddComponent<AudioListener>();
+            _ears.enabled = false;
+            ears.SetActive(true);
+            UnityEngine.Object.DontDestroyOnLoad(ears);
+            SceneManager.sceneLoaded -= ListenAfterLoad;
+            SceneManager.sceneLoaded += ListenAfterLoad;
+            SceneManager.sceneUnloaded -= ListenAfterUnload;
+            SceneManager.sceneUnloaded += ListenAfterUnload;
+        }
+
+        private static void ListenAfterLoad(Scene scene, LoadSceneMode mode)
+        {
+            Listen();
+        }
+
+        private static void ListenAfterUnload(Scene scene)
+        {
+            Listen();
+        }
+
+        // The game's scenes have no ears of their own. One that does, such as a new scene in the editor, keeps them.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Listen()
+        {
+            if (_ears == null)
+            {
+                return;
+            }
+            var needed = true;
+            foreach (var listener in UnityEngine.Object.FindObjectsByType<AudioListener>())
+            {
+                needed &= listener == _ears || !listener.isActiveAndEnabled;
+            }
+            _ears.enabled = needed;
+        }
+
+        private sealed class Volumes : IVolumeStore
+        {
+            public float Load(string group, float fallback)
+            {
+                return PlayerPrefs.GetFloat(Preference + group, fallback);
+            }
+
+            public void Save(string group, float volume)
+            {
+                _unsaved = true;
+            }
+        }
+    }
+}

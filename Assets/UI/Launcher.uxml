@@ -11,9 +11,20 @@
         </ui:VisualElement>
         <ui:VisualElement name="sheet">
             <ui:VisualElement name="header">
-                <ui:Label name="language" />
+                <ui:Label name="heading" />
                 <ui:Button name="back" class="action" />
             </ui:VisualElement>
+            <ui:VisualElement name="volumes">
+                <ui:VisualElement class="volume">
+                    <ui:Label name="effects-label" />
+                    <ui:SliderInt name="effects" low-value="0" high-value="10" />
+                </ui:VisualElement>
+                <ui:VisualElement class="volume">
+                    <ui:Label name="ambience-label" />
+                    <ui:SliderInt name="ambience" low-value="0" high-value="10" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="language" />
             <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden" />
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>

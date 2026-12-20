@@ -65,12 +65,66 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
 }
-#language {
+#volumes {
+    flex-direction: row;
+    justify-content: space-between;
+}
+.volume {
+    flex-direction: row;
+    align-items: center;
+    width: 48%;
+}
+.volume Label {
+    width: 104px;
+    font-size: 18px;
+    color: rgb(255, 242, 204);
+    margin: 0 8px 0 4px;
+    padding: 0;
+}
+.volume SliderInt {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0;
+}
+/* The whole height answers to a finger, not just the thin track. */
+.volume #unity-drag-container {
+    height: 70px;
+}
+.volume #unity-tracker {
+    height: 12px;
+    margin-top: -6px;
+}
+.volume #unity-dragger {
+    width: 32px;
+    height: 32px;
+    margin-top: -16px;
+    border-radius: 16px;
+}
+#sheet #unity-tracker, #sheet #unity-dragger {
+    background-image: none;
+    border-width: 0;
+}
+.volume #unity-tracker {
+    border-radius: 6px;
+    background-color: rgb(49, 62, 103);
+}
+.volume #unity-dragger {
+    background-color: rgb(126, 234, 215);
+}
+.volume SliderInt:focus #unity-dragger {
+    background-color: rgb(255, 194, 80);
+}
+#heading {
     font-size: 28px;
     -unity-font-style: bold;
     color: rgb(255, 242, 204);
+}
+#language {
+    font-size: 18px;
+    color: rgb(255, 242, 204);
+    margin: 0 4px 4px;
+    padding: 0;
 }
 #menu #back {
     min-width: 148px;

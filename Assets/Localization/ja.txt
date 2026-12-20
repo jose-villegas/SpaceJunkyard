@@ -6,6 +6,8 @@
 
 menu.play = プレイ
 menu.settings = 設定
+menu.effects = 効果音
+menu.ambience = 環境音
 menu.language = 言語
 menu.auto = 自動
 menu.back = 戻る
