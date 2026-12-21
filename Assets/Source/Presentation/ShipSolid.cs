@@ -81,14 +81,20 @@ namespace SpaceJunkyard.Presentation
             return gap;
         }
 
+        // Once a bounce comes back to the very point it began from, every later one would too, so it stops there.
         private readonly float Gap(in ShipSolid other, float3 point)
         {
             var gap = float.MaxValue;
             for (var i = 0; i < 40 && gap > 0.001f; i++)
             {
+                var start = point;
                 point = other.Pull(point);
                 gap = math.min(gap, math.max(0, Distance(point)));
                 point = Pull(point);
+                if (math.all(math.asuint(point) == math.asuint(start)))
+                {
+                    break;
+                }
             }
             return gap;
         }

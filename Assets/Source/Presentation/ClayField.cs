@@ -144,6 +144,12 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
+        // Radius of a ball around the middle that holds the whole piece, as its box does.
+        internal readonly float Bound()
+        {
+            return math.length(Size());
+        }
+
         // The same box along the piece's own axes.
         internal readonly float3 Size()
         {
@@ -251,9 +257,30 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
+        // The same, bit for bit, as the least of the melted soft pieces and the hard ones, but a piece is only measured if
+        // its bounds come close enough to matter. Soft clay melts in only within a blend of what melted before, and the
+        // melt never grows, so a hard piece farther than both cannot be the nearest.
         internal readonly float Distance(float3 point)
         {
-            return math.min(Melted(point, out var hard), hard);
+            var distance = _clearOfHull ? float.MaxValue : Hull(point);
+            var hard = float.MaxValue;
+            for (var i = 0; i < Pieces.Length; i++)
+            {
+                var piece = Pieces[i];
+                var beyond = math.distance(point, piece.Center) - piece.Bound() - Rounding;
+                if (piece.Hard)
+                {
+                    if (beyond < math.min(hard, distance))
+                    {
+                        hard = math.min(hard, piece.Distance(point));
+                    }
+                }
+                else if (beyond < distance + Blend)
+                {
+                    distance = Melt(distance, piece.Distance(point), Blend);
+                }
+            }
+            return math.min(distance, hard);
         }
 
         // Only the pieces that make a difference within this radius. Distances, normals and paint there stay the same to

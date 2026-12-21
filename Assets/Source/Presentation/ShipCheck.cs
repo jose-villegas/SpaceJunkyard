@@ -7,10 +7,13 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Looks for loose parts and blocked wings on a worker thread. Wings that nearly touch can take many frames.
+    // Looks for loose parts and blocked wings on the workers: the clay on one, the wings' tasks on any. Wings that nearly
+    // touch can take many frames.
     internal struct ShipCheck : IDisposable
     {
         private NativeReference<Fit> _fit;
+        // Whether each of the wings' tasks found them blocked, and the work it took.
+        private NativeArray<int2> _wings;
         private JobHandle _job;
 
         internal bool Running => _fit.IsCreated;
@@ -19,15 +22,20 @@ namespace SpaceJunkyard.Presentation
         internal ShipCheck(ShipBlueprint blueprint)
         {
             _fit = new NativeReference<Fit>(Allocator.Persistent);
-            var job = new FitJob { Field = ShipClay.Build(blueprint), Result = _fit };
+            var field = ShipClay.Build(blueprint);
+            var wings = new FixedList512Bytes<ClayPiece>();
             foreach (var part in blueprint.Parts)
             {
                 if (part.Id == ShipClay.Wings)
                 {
-                    job.Wings.Add(ShipClay.Mount(part));
+                    wings.Add(ShipClay.Mount(part));
                 }
             }
-            _job = job.Schedule();
+            var clearance = new WingClearance { Field = field, Wings = wings };
+            _wings = new NativeArray<int2>(clearance.Tasks, Allocator.Persistent);
+            var tasks = new ClearanceJob { Clearance = clearance, Results = _wings }.Schedule(_wings.Length, 1);
+            var clay = new FitJob { Field = field, Wings = wings, Result = _fit }.Schedule();
+            _job = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
             JobHandle.ScheduleBatchedJobs();
         }
 
@@ -37,6 +45,7 @@ namespace SpaceJunkyard.Presentation
             if (Running)
             {
                 _fit.Dispose(_job);
+                _wings.Dispose(_job);
             }
             this = default;
         }
@@ -83,6 +92,41 @@ namespace SpaceJunkyard.Presentation
             internal int Pairs;
         }
 
+        // One of the wings' tasks, on its own.
+        [BurstCompile]
+        private struct ClearanceJob : IJobParallelFor
+        {
+            internal WingClearance Clearance;
+            [WriteOnly] internal NativeArray<int2> Results;
+
+            public void Execute(int index)
+            {
+                var clearance = Clearance;
+                var blocked = clearance.Blocks(index);
+                Results[index] = new int2(blocked ? 1 : 0, clearance.Work);
+            }
+        }
+
+        // The tasks in order up to the first that finds the wings blocked, so the work is what one thread doing them in
+        // turn would have counted.
+        [BurstCompile]
+        private struct VerdictJob : IJob
+        {
+            [ReadOnly] internal NativeArray<int2> Wings;
+            internal NativeReference<Fit> Result;
+
+            public void Execute()
+            {
+                var fit = Result.Value;
+                for (var i = 0; i < Wings.Length && !fit.Blocked; i++)
+                {
+                    fit.Blocked = Wings[i].x != 0;
+                    fit.Work += Wings[i].y;
+                }
+                Result.Value = fit;
+            }
+        }
+
         [BurstCompile]
         private struct FitJob : IJob
         {
@@ -92,8 +136,7 @@ namespace SpaceJunkyard.Presentation
 
             public void Execute()
             {
-                var clearance = new WingClearance { Field = Field, Wings = Wings };
-                var fit = new Fit { Blocked = clearance.Blocked(), Work = clearance.Work };
+                var fit = new Fit();
                 var attachment = new Attachment(Field);
                 fit.Clay = attachment.AttachClay();
                 for (var i = 0; i < Wings.Length; i++)
@@ -278,9 +321,20 @@ namespace SpaceJunkyard.Presentation
                 return within && hard.Meets(clay, Contact, ref Boxes);
             }
 
+            // Only what comes within reach of the hull, the deck or the fin, as far as boxes around them tell, is
+            // searched for a hold on them.
             private bool HoldsHull(in ShipSolid part)
             {
-                return Meets(part, ShipSolid.Hull) || Near(part, ShipSolid.Deck, Contact) || Near(part, ShipSolid.Fin, Contact);
+                var box = Box(part.Piece.Rotation, part.Block.w == 0 ? part.Piece.Size() : part.Block.xyz + part.Block.w);
+                var hull = ShipSolid.Hull;
+                return Within(part, box, hull, Reach(part.Piece, hull.Piece)) && Meets(part, hull) ||
+                    Within(part, box, ShipSolid.DeckBounds, Contact) && Near(part, ShipSolid.Deck, Contact) ||
+                    Within(part, box, ShipSolid.FinBounds, Contact) && Near(part, ShipSolid.Fin, Contact);
+            }
+
+            private static bool Within(in ShipSolid part, float3 box, in ShipSolid bounds, float reach)
+            {
+                return Apart(part.Piece.Center, box, bounds.Piece.Center, bounds.Block.xyz + bounds.Block.w) <= reach + Slack;
             }
 
             // A piece by its place, or a wing's arm, against the others within reach.
