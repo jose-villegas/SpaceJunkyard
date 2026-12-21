@@ -63,6 +63,7 @@ namespace SpaceJunkyard.Presentation
         // Bricks the surface passes through, and how many of them the last edit meshed again. Once the build is done.
         internal int ActiveBricks => _bricks.Active;
         internal int MeshedBricks => _bricks.Meshed;
+        internal long BrickBytes => _bricks.RetainedBytes();
         // The renderer, if any, gets the brushes that paint the mesh.
         internal ClaySurface(Renderer renderer = null)
         {

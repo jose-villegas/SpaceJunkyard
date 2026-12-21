@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Tests
     public class BigShipTests
     {
         private const float Step = 0.05f;
+        // What the bricks may keep between edits once a part has been dragged across the whole workspace.
+        private const long MostBrickBytes = 24L * 1024 * 1024;
 
         // A ring of six boosters with tanks and holds around the hull, and nothing left over.
         internal static ShipBlueprint Full()
@@ -211,8 +213,17 @@ namespace SpaceJunkyard.Tests
                     last = Capacity(surface);
                 }
                 Assert.AreEqual(1, replaced, "A drag must not replace its buffers over and over");
-                // Every sample takes eight bytes, with the vertex that goes with it.
-                Assert.LessOrEqual(last * 8, 16 * 1024 * 1024);
+                // Everything the bricks keep between edits, at its real capacity. A smaller design afterwards reuses it.
+                // Bricks reused by another design may still grow their own lists to the most that design needs.
+                var dragged = surface.BrickBytes;
+                var slots = Slots(surface);
+                surface.Finish(mesh, ShipClay.Build(ShipBlueprintTests.Mochi()), true);
+                var smaller = surface.BrickBytes;
+                TestContext.WriteLine($"Bricks keep {dragged / 1048576.0:F2} MiB in {slots} slots after the drag, " +
+                    $"{smaller / 1048576.0:F2} MiB with a smaller design using {surface.ActiveBricks} of them");
+                Assert.AreEqual(slots, Slots(surface), "A smaller design takes no new bricks");
+                Assert.LessOrEqual(dragged, MostBrickBytes);
+                Assert.LessOrEqual(smaller, MostBrickBytes);
             }
             finally
             {
@@ -431,6 +442,11 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(inspection.WingsBlocked);
             ship.Parts[^1].Position = ship.Parts[^3].Position + new Vector3(0.4f, 0, 0);
             Assert.IsTrue(ShipLaunchTests.Inspect(ship).WingsBlocked);
+        }
+
+        private static int Slots(ClaySurface surface)
+        {
+            return ShipBlueprintTests.Kept<NativeList<int3>>(surface, "_places").Length;
         }
 
         private static int Capacity(ClaySurface surface)

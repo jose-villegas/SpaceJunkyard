@@ -96,6 +96,31 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Bytes held between edits: every list at its capacity, each brick's own lists, and the hash tables by entry.
+        internal readonly long RetainedBytes()
+        {
+            long bytes = _samples.Capacity * sizeof(float);
+            bytes += (long)(_sampled.Capacity + _finished.Capacity) * UnsafeUtility.SizeOf<ClayField>();
+            bytes += (long)_kept.Capacity * UnsafeUtility.SizeOf<PartSet>();
+            bytes += (long)_lines.Capacity * UnsafeUtility.SizeOf<int2>();
+            bytes += (long)_cellVertex.Capacity * sizeof(ushort) + (long)_cellIndex.Capacity * sizeof(int);
+            bytes += (long)_places.Capacity * UnsafeUtility.SizeOf<int3>() + (long)_seen.Capacity * sizeof(int);
+            bytes += _new.Capacity + _changed.Capacity + _refinish.Capacity + _remesh.Capacity;
+            bytes += (long)(_active.Capacity + _free.Capacity) * sizeof(int);
+            bytes += (long)_candidates.Capacity * UnsafeUtility.SizeOf<int3>() + _activity.Capacity;
+            bytes += (long)_meshes.Capacity * UnsafeUtility.SizeOf<BrickMesh>();
+            foreach (var mesh in _meshes)
+            {
+                bytes += (long)mesh.Vertices.Capacity * UnsafeUtility.SizeOf<BrickVertex>();
+                bytes += (long)mesh.Quads.Capacity * UnsafeUtility.SizeOf<int4>();
+            }
+            // A key, a value or none, the next entry and two buckets for each.
+            const int link = 3 * sizeof(int);
+            bytes += (long)_slots.Capacity * (UnsafeUtility.SizeOf<int3>() + sizeof(int) + link);
+            bytes += (long)(_found.Capacity + _removed.Capacity) * (UnsafeUtility.SizeOf<int3>() + link);
+            return bytes;
+        }
+
         public void Dispose()
         {
             foreach (var mesh in _meshes)
@@ -293,19 +318,13 @@ namespace SpaceJunkyard.Presentation
                 Removed.Clear();
                 for (var i = 0; i < Candidates.Length; i++)
                 {
-                    if (Activity[i] == 0)
+                    if (Activity[i] != 0 && Slots.TryGetValue(Candidates[i], out var slot))
                     {
-                        continue;
+                        New[slot] = 0;
+                        Seen[slot] = generation;
                     }
-                    var place = Candidates[i];
-                    var fresh = !Slots.TryGetValue(place, out var slot);
-                    if (fresh)
-                    {
-                        slot = Allocate(place);
-                    }
-                    New[slot] = (byte)(fresh ? 1 : 0);
-                    Seen[slot] = generation;
                 }
+                // Bricks the surface left go first, so the new ones take their slots instead of growing the lists.
                 foreach (var slot in Active)
                 {
                     if (Seen[slot] != generation)
@@ -313,6 +332,15 @@ namespace SpaceJunkyard.Presentation
                         Slots.Remove(Places[slot]);
                         Removed.Add(Places[slot]);
                         Free.Add(slot);
+                    }
+                }
+                for (var i = 0; i < Candidates.Length; i++)
+                {
+                    if (Activity[i] != 0 && !Slots.ContainsKey(Candidates[i]))
+                    {
+                        var slot = Allocate(Candidates[i]);
+                        New[slot] = 1;
+                        Seen[slot] = generation;
                     }
                 }
                 var order = new NativeList<long>(Slots.Count, Allocator.Temp);
