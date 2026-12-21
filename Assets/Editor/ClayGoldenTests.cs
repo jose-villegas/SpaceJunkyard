@@ -36,13 +36,14 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(entry.Light, light, "The lighter mesh changed");
         }
 
-        [Test]
-        public void RecordTheHashes()
+        // Not a test, so ordinary runs never skip anything. Unity.exe -batchmode -quit -projectPath . -executeMethod
+        // SpaceJunkyard.Tests.ClayGoldenTests.RecordTheHashes, with the variable set to the file to write.
+        public static void RecordTheHashes()
         {
             var path = Environment.GetEnvironmentVariable(RecordVariable);
             if (string.IsNullOrEmpty(path))
             {
-                Assert.Ignore($"Set {RecordVariable} to a file to record the hashes.");
+                throw new InvalidOperationException($"Set {RecordVariable} to a file to record the hashes.");
             }
             var text = new StringBuilder();
             foreach (var design in Designs())
