@@ -62,12 +62,15 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, as the lighter mesh the yard shows once a ship is left alone and with the paint its surface hands the renderer. It then photographs it with the yard's material, light and camera angle on a transparent 256-pixel square. That is at least twice the size the tray shows on a 1600 by 900 screen. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
 
+Each part sits on a soft contact shadow, so it rests on a floor that is never drawn. The bake presses the part flat onto the plane under its lowest point and spreads it a little around its middle. It photographs that footprint with the same camera, blurs it, and puts it under the part as black coverage only. Before the shadow goes under the part, any colour where the part has no coverage, such as post-processing glow, is cleared. Pixels that are solid in the picture are made exactly solid, so the shadow only darkens what is behind the part and never changes the part's own colours. Framing and the shadow both use only the renderers that show, which are the same ones the source describes. Strength, spread and softness live on `ThumbnailStudio` and are the same for every part. Spread and softness are shares of each part's footprint. The part keeps the size its fill gives it, and the frame moves towards the shadow as far as the part stays whole. Any shadow that reaches the outer 4% of the square fades out there, so no picture has a cut edge.
+
 Each picture stores a hash of what it is made of:
 
 - the generated mesh as drawn, and any paint the renderer carries;
 - the material, shader and include files, and how its textures are imported;
 - every setting of the light, the camera and its URP data, and the render pipeline;
 - the default volume profile and the quality level's profile, with every effect in them;
+- the shadow's strength, spread and softness;
 - the angle, the framing and the size.
 
 Pictures are always baked and checked at the PC quality level. The bake switches to it and then restores the editor's level, so a Mobile editor still sees PC pictures as fresh.
