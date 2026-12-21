@@ -8,8 +8,8 @@ namespace SpaceJunkyard.Presentation
     {
         internal ShipNeeds Missing;
         internal long Over;
-        // One bit for each entry in the blueprint's parts list.
-        internal uint Loose;
+        // Places in the blueprint's parts list.
+        internal PartSet Loose;
         internal bool WingsBlocked;
         internal bool Stranded;
         // The fuel aboard a ship in service would not reach a depot.
@@ -24,7 +24,7 @@ namespace SpaceJunkyard.Presentation
         internal int Pairs;
 
         internal readonly bool Ready =>
-            !Checking && Missing == ShipNeeds.None && Over <= 0 && Loose == 0 && !WingsBlocked && !Stranded && !Dry;
+            !Checking && Missing == ShipNeeds.None && Over <= 0 && Loose.IsEmpty && !WingsBlocked && !Stranded && !Dry;
 
         // What the specs alone can tell. A ship check adds the rest.
         internal static ShipInspection Of(in ShipSpecs specs, in YardBudget budget, ShipFuel? aboard = null)

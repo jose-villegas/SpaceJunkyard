@@ -178,17 +178,17 @@ namespace SpaceJunkyard.Tests
             {
                 Measure(surface, reference);
                 var firstSamples = Buffer<float>(surface, "_samples");
-                var firstCells = Buffer<int>(surface, "_cells");
+                var firstCells = Buffer<int>(surface, "_cellIndex");
                 Measure(surface, ShipClay.Build(wide));
                 samples = Buffer<float>(surface, "_samples");
-                cells = Buffer<int>(surface, "_cells");
+                cells = Buffer<int>(surface, "_cellIndex");
                 Assert.IsFalse(samples.Equals(firstSamples));
                 Assert.IsFalse(cells.Equals(firstCells));
 
                 // The smaller ship must ignore whatever the wide one left behind.
                 Assert.AreEqual(expected, Measure(surface, reference));
                 Assert.IsTrue(samples.Equals(Buffer<float>(surface, "_samples")));
-                Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cells")));
+                Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cellIndex")));
             }
             finally
             {
@@ -218,10 +218,10 @@ namespace SpaceJunkyard.Tests
                     if (step > 0)
                     {
                         Assert.IsTrue(samples.Equals(Buffer<float>(surface, "_samples")), $"Samples at step {step}");
-                        Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cells")), $"Cells at step {step}");
+                        Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cellIndex")), $"Cells at step {step}");
                     }
                     samples = Buffer<float>(surface, "_samples");
-                    cells = Buffer<int>(surface, "_cells");
+                    cells = Buffer<int>(surface, "_cellIndex");
                 }
             }
             finally
@@ -400,9 +400,18 @@ namespace SpaceJunkyard.Tests
         // The start of the list's memory, which tells a kept buffer from a new one of the same size.
         private static NativeArray<T> Buffer<T>(ClaySurface surface, string name) where T : unmanaged
         {
-            var field = typeof(ClaySurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            return Kept<NativeList<T>>(surface, name).AsArray().GetSubArray(0, 1);
+        }
+
+        // A list the surface keeps in its bricks.
+        internal static T Kept<T>(ClaySurface surface, string name)
+        {
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var bricks = typeof(ClaySurface).GetField("_bricks", hidden);
+            Assert.IsNotNull(bricks);
+            var field = typeof(ClayBricks).GetField(name, hidden);
             Assert.IsNotNull(field, name);
-            return ((NativeList<T>)field.GetValue(surface)).AsArray().GetSubArray(0, 1);
+            return (T)field.GetValue(bricks.GetValue(surface));
         }
 
         private static void AssertDisposed<T>(NativeArray<T> buffer) where T : unmanaged

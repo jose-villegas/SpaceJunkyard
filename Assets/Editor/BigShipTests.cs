@@ -361,7 +361,7 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(x, -0.14f, 2.65f)));
             }
             var inspection = ShipLaunchTests.Inspect(ship);
-            Assert.AreEqual(0b11111100u, inspection.Loose);
+            Assert.AreEqual(0b11111100u, inspection.Loose.Mask);
             Assert.Greater(inspection.Boxes, 0);
             Assert.Less(inspection.Boxes, 1500);
         }
@@ -417,7 +417,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(20, specs.FlightsPerRefuel);
             Assert.AreEqual(16f / 6, specs.BurnSeconds, 1e-5f);
             var inspection = ShipLaunchTests.Inspect(ship);
-            Assert.AreEqual(0u, inspection.Loose);
+            Assert.AreEqual(0u, inspection.Loose.Mask);
             Assert.IsFalse(inspection.WingsBlocked);
             Assert.IsFalse(inspection.Stranded);
         }
@@ -427,7 +427,7 @@ namespace SpaceJunkyard.Tests
         {
             var ship = ManyWings();
             var inspection = ShipLaunchTests.Inspect(ship);
-            Assert.AreEqual(0u, inspection.Loose);
+            Assert.AreEqual(0u, inspection.Loose.Mask);
             Assert.IsFalse(inspection.WingsBlocked);
             ship.Parts[^1].Position = ship.Parts[^3].Position + new Vector3(0.4f, 0, 0);
             Assert.IsTrue(ShipLaunchTests.Inspect(ship).WingsBlocked);
@@ -435,9 +435,7 @@ namespace SpaceJunkyard.Tests
 
         private static int Capacity(ClaySurface surface)
         {
-            var field = typeof(ClaySurface).GetField("_samples", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(field);
-            return ((NativeList<float>)field.GetValue(surface)).Capacity;
+            return ShipBlueprintTests.Kept<NativeList<float>>(surface, "_samples").Capacity;
         }
 
         private static void WithMesh(in ClayField field, Action<Mesh> check)

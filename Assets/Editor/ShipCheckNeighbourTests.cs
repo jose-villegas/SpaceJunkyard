@@ -105,7 +105,7 @@ namespace SpaceJunkyard.Tests
 
         private static uint Loose(in ShipInspection inspection)
         {
-            return inspection.Loose;
+            return inspection.Loose.Mask;
         }
     }
 }
