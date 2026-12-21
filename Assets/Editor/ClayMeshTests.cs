@@ -161,6 +161,28 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(large, 1.5f * small, "A larger ball still needs more vertices to stay round");
         }
 
+        // A mesh still over its budget once the error is met takes the cheapest costlier merges, only until it fits, and
+        // stays closed. A budget the error already meets changes nothing.
+        [Test]
+        public void AMeshOverItsBudgetTakesCostlierMergesUntilItFits()
+        {
+            var free = Reduce(1.2f, 5, out _);
+            Assert.AreEqual(free, Reduce(1.2f, 5, out _, free), "A budget already met");
+            var mesh = new Mesh();
+            try
+            {
+                var fitted = Reduce(1.2f, 5, out _, free / 3, mesh);
+                TestContext.WriteLine($"{free} vertices within the error, {fitted} within a budget of {free / 3}");
+                Assert.LessOrEqual(fitted, free / 3);
+                Assert.Greater(fitted, free / 4, "Only as far as the budget needs");
+                AssertSolid(mesh);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
         // A part held still may move again any moment, so the lighter mesh waits until it is let go.
         [Test]
         public void AHeldPartIsMadeLighterOnlyOnceLetGo()
@@ -1042,8 +1064,9 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A ball of triangles about as long as the cells of the surface, made lighter. Returns the vertices left.
-        private static int Reduce(float radius, int divisions, out int input)
+        // A ball of triangles about as long as the cells of the surface, made lighter, within a budget if one is given.
+        // Returns the vertices left, and uploads them if given a mesh.
+        private static int Reduce(float radius, int divisions, out int input, int budget = 0, Mesh result = null)
         {
             var (vertices, indices) = Ball(divisions);
             using var points = new NativeList<float3>(Allocator.TempJob);
@@ -1065,9 +1088,13 @@ namespace SpaceJunkyard.Tests
             input = points.Length;
             new ClayReductionJob
             {
-                Error = ClaySurface.Tolerance, Facing = ClaySurface.Facing, Vertices = points, Normals = normals, Owners = owners, Weights = weights,
-                Indices = triangles
+                Error = ClaySurface.Tolerance, Facing = ClaySurface.Facing, Budget = budget, Vertices = points, Normals = normals,
+                Owners = owners, Weights = weights, Indices = triangles
             }.Run();
+            if (result != null)
+            {
+                ClaySurface.Write(result, points, normals, owners, weights, triangles);
+            }
             return points.Length;
         }
 

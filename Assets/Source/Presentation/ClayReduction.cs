@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly ProfilerMarker Marker = new("Clay.Reduce");
         internal float Error;
         internal float Facing;
+        internal int Budget;
         internal NativeList<float3> Vertices;
         internal NativeList<float3> Normals;
         internal NativeList<int> Owners;
@@ -29,8 +30,8 @@ namespace SpaceJunkyard.Presentation
             using var timing = Marker.Auto();
             new ClayReduction
             {
-                Error = Error, Facing = Facing, Vertices = Vertices, Normals = Normals, Owners = Owners, Weights = Weights,
-                Indices = Indices
+                Error = Error, Facing = Facing, Budget = Budget, Vertices = Vertices, Normals = Normals, Owners = Owners,
+                Weights = Weights, Indices = Indices
             }.Run();
         }
     }
@@ -52,6 +53,8 @@ namespace SpaceJunkyard.Presentation
         internal float Error;
         // Least cosine between a new triangle and the field normal at each of its corners.
         internal float Facing;
+        // Most vertices the mesh should end with, or 0 for no limit.
+        internal int Budget;
         internal NativeList<float3> Vertices;
         internal NativeList<float3> Normals;
         internal NativeList<int> Owners;

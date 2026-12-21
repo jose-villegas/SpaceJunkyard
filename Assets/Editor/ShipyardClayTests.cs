@@ -97,9 +97,10 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // The ship leaves with the lighter clay of its last edit, made while the yard keeps drawing frames.
+        // The ship leaves with the whole clay of its last edit as soon as that is built, while the yard keeps drawing
+        // frames. The lighter clay replaces it on the ship once made, after the yard is gone.
         [UnityTest]
-        public IEnumerator LaunchRightAfterAnEditWaitsForItsClayWithoutStoppingTheYard()
+        public IEnumerator LaunchRightAfterAnEditLeavesWithItsClayAndLightensItOnTheWay()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -108,6 +109,15 @@ namespace SpaceJunkyard.Tests
             var design = ShipLaunchTests.Traveller();
             OpenDesign(design);
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
+            var whole = 0;
+            var light = "";
+            var lightCount = 0;
+            ClayMeshTests.WithWhole(ShipClay.Build(design), fresh => whole = fresh.vertexCount);
+            ClayMeshTests.WithLight(ShipClay.Build(design), fresh =>
+            {
+                light = BigShipTests.Fingerprint(fresh);
+                lightCount = fresh.vertexCount;
+            });
             Press("launch");
             Press("launch");
             var start = Time.realtimeSinceStartup;
@@ -125,8 +135,16 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, Launches(), "Paid once");
             Assert.Greater(frames, 1);
             Assert.Less(longest, 0.25f, "A frame waited for the clay");
-            ClayMeshTests.WithLight(ShipClay.Build(design),
-                fresh => Assert.AreEqual(BigShipTests.Fingerprint(fresh), BigShipTests.Fingerprint(mesh)));
+            Assert.Greater(whole, lightCount);
+            Assert.AreEqual(whole, mesh.vertexCount, "Left with the whole clay of the last edit, without waiting for the lighter");
+
+            while (BigShipTests.Fingerprint(mesh) != light)
+            {
+                Assert.Less(Time.realtimeSinceStartup - start, 30, "The lighter clay never reached the ship");
+                Assert.IsTrue(mesh != null, "The ship's clay is gone");
+                yield return null;
+            }
+            TestContext.WriteLine($"Lighter clay on the ship {Time.realtimeSinceStartup - last:0.000} s after leaving");
         }
     }
 }
