@@ -222,7 +222,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Every brick whose middle may lie near the surface. Each soft piece can pull the melted surface out by a quarter
-        // of the blend at most, so the bounds of every piece and of the hull grow by that much for each of them.
+        // of the blend at most, and all of them together by less than one blend: below the nearest piece or the hull, the
+        // gap that melting opens closes in on the blend but never reaches it. So the bounds of every piece and of the hull
+        // grow by the smaller of the two.
         [BurstCompile]
         private struct CandidateJob : IJob
         {
@@ -241,7 +243,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     soft += piece.Hard ? 0 : 1;
                 }
-                var margin = (Side + 1) / 2f * Step * Diagonal + soft * Field.Blend / 4 + 2 * Step;
+                var margin = (Side + 1) / 2f * Step * Diagonal + math.min(soft * Field.Blend / 4, Field.Blend) + 2 * Step;
                 if (Field.HasHull)
                 {
                     var hull = ClayField.HullBlock.xyz + ClayField.HullBlock.w;
