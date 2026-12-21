@@ -17,6 +17,9 @@ namespace SpaceJunkyard.Tests
 {
     public partial class FlightZoomTests
     {
+        // A frame on a busy machine.
+        private const float LongFrame = 0.25f;
+
         private static SalvageHudSystem Bridge =>
             Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
 
@@ -92,6 +95,7 @@ namespace SpaceJunkyard.Tests
             yield return Fly();
             var ship = _tracker.TrackedEntity;
             var bridge = Bridge;
+            yield return Landed();
             // Paused with the wings folded, as close as the ship allows.
             Time.timeScale = 0;
             var energy = Manager.GetComponentData<ShipEnergy>(ship);
@@ -107,28 +111,39 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Manager.GetComponentData<SolarAim>(ship).Deployment, "The wings opened before the test could look");
             var worst = float.MaxValue;
             var frames = 0;
+            var spill = float.MinValue;
+            var drawn = true;
             System.Action check = () =>
             {
                 frames++;
                 worst = math.min(worst, Distance - FlightView.Near(bridge.ShipRadius, _camera.fieldOfView, _camera.aspect));
+                if (drawn)
+                {
+                    // As this frame is drawn.
+                    spill = math.max(spill, Spill(_camera, ship));
+                }
             };
             bridge.Updated += check;
             try
             {
-                // The wings open in a few frames at 120x.
+                // The wings open at 120x in frames a quarter of a second long, as on a busy machine, so that the wings
+                // and the ship move far between two frames.
                 Time.timeScale = 1;
+                Time.captureDeltaTime = LongFrame;
                 bridge.RequestSpeed(120);
                 var deadline = Time.realtimeSinceStartup + 20;
                 yield return new WaitUntil(() => Manager.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
                     Manager.GetComponentData<SolarAim>(ship).Deployment == 1 || Time.realtimeSinceStartup > deadline);
                 Assert.Less(Time.realtimeSinceStartup, deadline, "The wings never opened");
+                Time.captureDeltaTime = 0;
                 bridge.RequestSpeed(1);
                 Assert.Greater(bridge.ShipRadius, open * 1.1f, "Open wings reach further");
                 Assert.GreaterOrEqual(worst, -1e-3f, $"Inside the near limit while the wings opened, over {frames} frames");
-                // At 1x again, so that the view has caught up with the ship before it is framed.
                 yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 1);
                 yield return null;
                 yield return Settled();
+                drawn = false;
+                Assert.LessOrEqual(spill, 0, $"Cut off while the wings opened, over {frames} frames");
                 AssertShipFits(_camera, ship, 0.4f);
 
                 // Another ship twice the size, seen from as close as this one allows.
@@ -147,6 +162,7 @@ namespace SpaceJunkyard.Tests
                 deadline = Time.realtimeSinceStartup + 10;
                 yield return new WaitUntil(() => bridge.ShipRadius > 1.5f * small || Time.realtimeSinceStartup > deadline);
                 Assert.Greater(bridge.ShipRadius, 1.5f * small, "The bigger ship was never measured");
+                yield return Landed();
                 yield return Settled();
                 Assert.GreaterOrEqual(worst, -1e-3f, $"Inside the bigger ship's near limit, over {frames} frames");
                 AssertShipFits(_camera, big, 0.4f);
@@ -247,6 +263,16 @@ namespace SpaceJunkyard.Tests
         private IEnumerator HoldOut()
         {
             yield return Hold(Key.Minus);
+        }
+
+        // The camera glides onto a newly followed ship over a second of game time, which stands still while paused,
+        // and trails the ship until it arrives.
+        private IEnumerator Landed()
+        {
+            var deadline = Time.realtimeSinceStartup + 10;
+            yield return new WaitUntil(() => _camera.transform.parent.position == (Vector3)_tracker.TrackedTransform.Position ||
+                Time.realtimeSinceStartup > deadline);
+            Assert.Less(Time.realtimeSinceStartup, deadline, "The camera never reached the ship");
         }
 
         private IEnumerator Hold(Key key)
