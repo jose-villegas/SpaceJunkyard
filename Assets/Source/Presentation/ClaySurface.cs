@@ -585,7 +585,7 @@ namespace SpaceJunkyard.Presentation
     }
 
     // Twelve bytes: position and paint weight in half precision, then the normal and the piece that paints it.
-    internal readonly struct ClayVertex
+    internal readonly struct ClayVertex : IEquatable<ClayVertex>
     {
         internal static readonly VertexAttributeDescriptor[] Layout =
         {
@@ -605,6 +605,21 @@ namespace SpaceJunkyard.Presentation
             _position = new half4(new float4(position, weight));
             var bytes = (uint4)(int4)math.round(new float4(normal * 127, owner)) & 0xff;
             _normal = bytes.x | bytes.y << 8 | bytes.z << 16 | bytes.w << 24;
+        }
+
+        public bool Equals(ClayVertex other)
+        {
+            return _position.Equals(other._position) && _normal == other._normal;
+        }
+
+        public override bool Equals(object other)
+        {
+            return other is ClayVertex vertex && Equals(vertex);
+        }
+
+        public override int GetHashCode()
+        {
+            return (int)math.hash(new uint3(math.hash(_position), _normal, 0));
         }
     }
 }

@@ -9,8 +9,9 @@ namespace SpaceJunkyard.Presentation
     // Merges vertices of the Surface Nets mesh wherever that moves the surface less than Error. Flat and gently curved
     // clay needs few triangles; creases, melts and paint borders keep theirs. A vertex only ever moves onto a neighbour,
     // so every vertex left keeps the normal and paint the field gave it. Single threaded and in a fixed order, so the
-    // same field always gives the same mesh.
-    [BurstCompile]
+    // same field always gives the same mesh. Compiled before its first run in the editor too: without Burst it takes
+    // seconds.
+    [BurstCompile(CompileSynchronously = true)]
     internal struct ClayReductionJob : IJob
     {
         internal float Error;
