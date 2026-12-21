@@ -1,0 +1,803 @@
+using System;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
+using Unity.Mathematics;
+using Unity.Profiling;
+
+namespace SpaceJunkyard.Presentation
+{
+    // The samples and surface of the clay in bricks of 8 x 8 x 8 samples, kept between edits. Only bricks that the surface
+    // passes through exist, found from the bounds of the pieces. An edit samples a brick again only where the pieces that
+    // shape it changed, and meshes it again only where its samples, or those of a brick just above it, really changed.
+    // The bricks are then merged in the order of the whole grid, so the mesh is the same, byte for byte, as one made in
+    // a single pass over every sample.
+    internal struct ClayBricks : IDisposable
+    {
+        private const float Step = 0.05f;
+        // Samples along one side of a brick.
+        private const int Side = 8;
+        private const int Volume = Side * Side * Side;
+        private const int LineCount = Side * Side;
+        private const float Diagonal = 1.7321f;
+
+        // The slot of each brick, by its place in the grid counted in bricks from the middle of the workspace.
+        private NativeHashMap<int3, int> _slots;
+        // Slots in the order of the grid: by z, then y, then x.
+        private NativeList<int> _active;
+        private NativeList<int3> _candidates;
+        private NativeList<byte> _activity;
+        private NativeHashSet<int3> _found;
+        private NativeHashSet<int3> _removed;
+        private NativeList<int> _free;
+        private NativeReference<int> _generation;
+        // Everything below has an entry for each slot, or a run of entries of fixed length.
+        private NativeList<int3> _places;
+        private NativeList<int> _seen;
+        private NativeList<float> _samples;
+        // The pieces that shape the samples, and those that give the normals and paint with where they sit in the field.
+        private NativeList<ClayField> _sampled;
+        private NativeList<ClayField> _finished;
+        private NativeList<PartSet> _kept;
+        private NativeList<BrickMesh> _meshes;
+        // Where each line of cells starts in the vertices and quads of its brick.
+        private NativeList<int2> _lines;
+        // One more than the vertex of each cell in its brick, or 0. Then where that vertex went in the merged mesh.
+        private NativeList<ushort> _cellVertex;
+        private NativeList<int> _cellIndex;
+        private NativeList<byte> _new;
+        private NativeList<byte> _changed;
+        private NativeList<byte> _refinish;
+        private NativeList<byte> _remesh;
+
+        internal ClayBricks(int capacity)
+        {
+            _slots = new NativeHashMap<int3, int>(capacity, Allocator.Persistent);
+            _active = new NativeList<int>(capacity, Allocator.Persistent);
+            _candidates = new NativeList<int3>(4 * capacity, Allocator.Persistent);
+            _activity = new NativeList<byte>(4 * capacity, Allocator.Persistent);
+            _found = new NativeHashSet<int3>(4 * capacity, Allocator.Persistent);
+            _removed = new NativeHashSet<int3>(capacity, Allocator.Persistent);
+            _free = new NativeList<int>(capacity, Allocator.Persistent);
+            _generation = new NativeReference<int>(Allocator.Persistent);
+            _places = new NativeList<int3>(capacity, Allocator.Persistent);
+            _seen = new NativeList<int>(capacity, Allocator.Persistent);
+            _samples = new NativeList<float>(capacity * Volume, Allocator.Persistent);
+            _sampled = new NativeList<ClayField>(capacity, Allocator.Persistent);
+            _finished = new NativeList<ClayField>(capacity, Allocator.Persistent);
+            _kept = new NativeList<PartSet>(capacity, Allocator.Persistent);
+            _meshes = new NativeList<BrickMesh>(capacity, Allocator.Persistent);
+            _lines = new NativeList<int2>(capacity * (LineCount + 1), Allocator.Persistent);
+            _cellVertex = new NativeList<ushort>(capacity * Volume, Allocator.Persistent);
+            _cellIndex = new NativeList<int>(capacity * Volume, Allocator.Persistent);
+            _new = new NativeList<byte>(capacity, Allocator.Persistent);
+            _changed = new NativeList<byte>(capacity, Allocator.Persistent);
+            _refinish = new NativeList<byte>(capacity, Allocator.Persistent);
+            _remesh = new NativeList<byte>(capacity, Allocator.Persistent);
+        }
+
+        internal int Active
+        {
+            get { return _active.Length; }
+        }
+
+        // Bricks that the last edit meshed again.
+        internal int Meshed
+        {
+            get
+            {
+                var count = 0;
+                foreach (var slot in _active)
+                {
+                    count += _remesh[slot];
+                }
+                return count;
+            }
+        }
+
+        // Bytes held between edits: every list at its capacity, each brick's own lists, and the hash tables by entry.
+        internal readonly long RetainedBytes()
+        {
+            long bytes = _samples.Capacity * sizeof(float);
+            bytes += (long)(_sampled.Capacity + _finished.Capacity) * UnsafeUtility.SizeOf<ClayField>();
+            bytes += (long)_kept.Capacity * UnsafeUtility.SizeOf<PartSet>();
+            bytes += (long)_lines.Capacity * UnsafeUtility.SizeOf<int2>();
+            bytes += (long)_cellVertex.Capacity * sizeof(ushort) + (long)_cellIndex.Capacity * sizeof(int);
+            bytes += (long)_places.Capacity * UnsafeUtility.SizeOf<int3>() + (long)_seen.Capacity * sizeof(int);
+            bytes += _new.Capacity + _changed.Capacity + _refinish.Capacity + _remesh.Capacity;
+            bytes += (long)(_active.Capacity + _free.Capacity) * sizeof(int);
+            bytes += (long)_candidates.Capacity * UnsafeUtility.SizeOf<int3>() + _activity.Capacity;
+            bytes += (long)_meshes.Capacity * UnsafeUtility.SizeOf<BrickMesh>();
+            foreach (var mesh in _meshes)
+            {
+                bytes += (long)mesh.Vertices.Capacity * UnsafeUtility.SizeOf<BrickVertex>();
+                bytes += (long)mesh.Quads.Capacity * UnsafeUtility.SizeOf<int4>();
+            }
+            // A key, a value or none, the next entry and two buckets for each.
+            const int link = 3 * sizeof(int);
+            bytes += (long)_slots.Capacity * (UnsafeUtility.SizeOf<int3>() + sizeof(int) + link);
+            bytes += (long)(_found.Capacity + _removed.Capacity) * (UnsafeUtility.SizeOf<int3>() + link);
+            return bytes;
+        }
+
+        public void Dispose()
+        {
+            foreach (var mesh in _meshes)
+            {
+                mesh.Dispose();
+            }
+            _slots.Dispose();
+            _active.Dispose();
+            _candidates.Dispose();
+            _activity.Dispose();
+            _found.Dispose();
+            _removed.Dispose();
+            _free.Dispose();
+            _generation.Dispose();
+            _places.Dispose();
+            _seen.Dispose();
+            _samples.Dispose();
+            _sampled.Dispose();
+            _finished.Dispose();
+            _kept.Dispose();
+            _meshes.Dispose();
+            _lines.Dispose();
+            _cellVertex.Dispose();
+            _cellIndex.Dispose();
+            _new.Dispose();
+            _changed.Dispose();
+            _refinish.Dispose();
+            _remesh.Dispose();
+        }
+
+        // Fills the full lists with the surface of this field. Only the merge waits for whoever still reads those lists.
+        internal readonly JobHandle Schedule(in ClayField field, int3 half, ClaySurface.MeshLists full, JobHandle reading)
+        {
+            var candidates = new CandidateJob
+            {
+                Field = field, Half = half, Candidates = _candidates, Activity = _activity, Found = _found
+            }.Schedule();
+            var measure = new MeasureJob
+            {
+                Field = field, Candidates = _candidates.AsDeferredJobArray(), Activity = _activity.AsDeferredJobArray()
+            }.Schedule(_candidates, 16, candidates);
+            var slots = new SlotJob
+            {
+                Candidates = _candidates, Activity = _activity, Slots = _slots, Active = _active, Removed = _removed,
+                Free = _free, Generation = _generation, Places = _places, Seen = _seen, Samples = _samples,
+                Sampled = _sampled, Finished = _finished, Kept = _kept, Meshes = _meshes, Lines = _lines,
+                CellVertex = _cellVertex, CellIndex = _cellIndex, New = _new, Changed = _changed, Refinish = _refinish,
+                Remesh = _remesh
+            }.Schedule(measure);
+            var sample = new SampleJob
+            {
+                Field = field, Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(),
+                New = _new.AsDeferredJobArray(), Samples = _samples.AsDeferredJobArray(),
+                Sampled = _sampled.AsDeferredJobArray(), Finished = _finished.AsDeferredJobArray(),
+                Kept = _kept.AsDeferredJobArray(), Changed = _changed.AsDeferredJobArray(),
+                Refinish = _refinish.AsDeferredJobArray()
+            }.Schedule(_active, 4, slots);
+            var mark = new MarkJob
+            {
+                Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(), Slots = _slots,
+                Removed = _removed, Changed = _changed.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray()
+            }.Schedule(_active, 16, sample);
+            var mesh = new MeshJob
+            {
+                Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(), Slots = _slots,
+                Samples = _samples.AsDeferredJobArray(), Finished = _finished.AsDeferredJobArray(),
+                Kept = _kept.AsDeferredJobArray(), Meshes = _meshes.AsDeferredJobArray(),
+                Lines = _lines.AsDeferredJobArray(), CellVertex = _cellVertex.AsDeferredJobArray(),
+                Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray()
+            }.Schedule(_active, 2, mark);
+            return new MergeJob
+            {
+                Active = _active, Places = _places, Slots = _slots, Meshes = _meshes, Lines = _lines,
+                CellVertex = _cellVertex, CellIndex = _cellIndex, Full = full
+            }.Schedule(JobHandle.CombineDependencies(mesh, reading));
+        }
+
+        // The first sample of a brick, counted in steps from the middle of the workspace.
+        private static int3 Corner(int3 place)
+        {
+            return place * Side;
+        }
+
+        private static int3 Local(int index)
+        {
+            return new int3(index % Side, index / Side % Side, index / (Side * Side));
+        }
+
+        // One step up or down along each axis whose bit is set: x, y, z.
+        private static int3 Offset(int code)
+        {
+            return new int3(code & 1, code >> 1 & 1, code >> 2 & 1);
+        }
+
+        // Every brick whose middle may lie near the surface. Each soft piece can pull the melted surface out by a quarter
+        // of the blend at most, so the bounds of every piece and of the hull grow by that much for each of them.
+        [BurstCompile]
+        private struct CandidateJob : IJob
+        {
+            public ClayField Field;
+            public int3 Half;
+            public NativeList<int3> Candidates;
+            public NativeList<byte> Activity;
+            public NativeHashSet<int3> Found;
+
+            public void Execute()
+            {
+                Candidates.Clear();
+                Found.Clear();
+                var soft = 0;
+                foreach (var piece in Field.Pieces)
+                {
+                    soft += piece.Hard ? 0 : 1;
+                }
+                var margin = (Side + 1) / 2f * Step * Diagonal + soft * Field.Blend / 4 + 2 * Step;
+                if (Field.HasHull)
+                {
+                    var hull = ClayField.HullBlock.xyz + ClayField.HullBlock.w;
+                    Add(ClayField.HullCenter - hull, ClayField.HullCenter + hull, margin);
+                }
+                foreach (var piece in Field.Pieces)
+                {
+                    var extents = piece.Extents();
+                    Add(piece.Center - extents, piece.Center + extents, margin);
+                }
+                Activity.ResizeUninitialized(Candidates.Length);
+            }
+
+            private void Add(float3 lower, float3 upper, float margin)
+            {
+                const float middle = (Side - 1) / 2f;
+                var from = math.max((int3)math.ceil(((lower - margin) / Step - middle) / Side), -Half);
+                var to = math.min((int3)math.floor(((upper + margin) / Step - middle) / Side), Half - 1);
+                for (var z = from.z; z <= to.z; z++)
+                {
+                    for (var y = from.y; y <= to.y; y++)
+                    {
+                        for (var x = from.x; x <= to.x; x++)
+                        {
+                            if (Found.Add(new int3(x, y, z)))
+                            {
+                                Candidates.Add(new int3(x, y, z));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Only cells that the surface cuts count, and their corners lie within one diagonal of it.
+        [BurstCompile]
+        private struct MeasureJob : IJobParallelForDefer
+        {
+            public ClayField Field;
+            [ReadOnly] public NativeArray<int3> Candidates;
+            [WriteOnly] public NativeArray<byte> Activity;
+
+            public void Execute(int index)
+            {
+                const float half = (Side - 1) / 2f;
+                var distance = Field.Distance((Corner(Candidates[index]) + new float3(half)) * Step);
+                Activity[index] = (byte)(math.abs(distance) <= (half + 1) * Step * Diagonal + ClayField.Rounding ? 1 : 0);
+            }
+        }
+
+        // Gives each brick the surface passes through a slot, frees the slots of the others, and puts them in grid order.
+        [BurstCompile]
+        private struct SlotJob : IJob
+        {
+            [ReadOnly] public NativeList<int3> Candidates;
+            [ReadOnly] public NativeList<byte> Activity;
+            public NativeHashMap<int3, int> Slots;
+            public NativeList<int> Active;
+            public NativeHashSet<int3> Removed;
+            public NativeList<int> Free;
+            public NativeReference<int> Generation;
+            public NativeList<int3> Places;
+            public NativeList<int> Seen;
+            public NativeList<float> Samples;
+            public NativeList<ClayField> Sampled;
+            public NativeList<ClayField> Finished;
+            public NativeList<PartSet> Kept;
+            public NativeList<BrickMesh> Meshes;
+            public NativeList<int2> Lines;
+            public NativeList<ushort> CellVertex;
+            public NativeList<int> CellIndex;
+            public NativeList<byte> New;
+            public NativeList<byte> Changed;
+            public NativeList<byte> Refinish;
+            public NativeList<byte> Remesh;
+
+            public void Execute()
+            {
+                var generation = ++Generation.Value;
+                Removed.Clear();
+                for (var i = 0; i < Candidates.Length; i++)
+                {
+                    if (Activity[i] != 0 && Slots.TryGetValue(Candidates[i], out var slot))
+                    {
+                        New[slot] = 0;
+                        Seen[slot] = generation;
+                    }
+                }
+                // Bricks the surface left go first, so the new ones take their slots instead of growing the lists.
+                foreach (var slot in Active)
+                {
+                    if (Seen[slot] != generation)
+                    {
+                        Slots.Remove(Places[slot]);
+                        Removed.Add(Places[slot]);
+                        Free.Add(slot);
+                    }
+                }
+                for (var i = 0; i < Candidates.Length; i++)
+                {
+                    if (Activity[i] != 0 && !Slots.ContainsKey(Candidates[i]))
+                    {
+                        var slot = Allocate(Candidates[i]);
+                        New[slot] = 1;
+                        Seen[slot] = generation;
+                    }
+                }
+                var order = new NativeList<long>(Slots.Count, Allocator.Temp);
+                foreach (var pair in Slots)
+                {
+                    order.Add(Order(pair.Key, pair.Value));
+                }
+                order.Sort();
+                Active.Clear();
+                foreach (var key in order)
+                {
+                    Active.Add((int)(key & uint.MaxValue));
+                }
+            }
+
+            private int Allocate(int3 place)
+            {
+                int slot;
+                if (Free.Length > 0)
+                {
+                    slot = Free[^1];
+                    Free.Length--;
+                }
+                else
+                {
+                    slot = Places.Length;
+                    Places.Add(default);
+                    Seen.Add(0);
+                    Samples.ResizeUninitialized(Samples.Length + Volume);
+                    Sampled.Add(default);
+                    Finished.Add(default);
+                    Kept.Add(default);
+                    Meshes.Add(new BrickMesh(Allocator.Persistent));
+                    Lines.ResizeUninitialized(Lines.Length + LineCount + 1);
+                    CellVertex.Resize(CellVertex.Length + Volume, NativeArrayOptions.ClearMemory);
+                    CellIndex.ResizeUninitialized(CellIndex.Length + Volume);
+                    New.Add(0);
+                    Changed.Add(0);
+                    Refinish.Add(0);
+                    Remesh.Add(0);
+                }
+                Places[slot] = place;
+                Slots.Add(place, slot);
+                return slot;
+            }
+
+            // Grid order as one number: z, then y, then x, each with room for 512 bricks either side of the middle.
+            private static long Order(int3 place, int slot)
+            {
+                var key = (long)(place.z + 512) << 20 | (long)(place.y + 512) << 10 | (long)(place.x + 512);
+                return key << 32 | (uint)slot;
+            }
+        }
+
+        // Samples a brick again only if the pieces that shape it changed, and tells whether any sample did. Also finds the
+        // pieces that give its normals and paint.
+        [BurstCompile]
+        private struct SampleJob : IJobParallelForDefer
+        {
+            private static readonly ProfilerMarker Marker = new("Clay.Sample");
+            public ClayField Field;
+            [ReadOnly] public NativeArray<int> Active;
+            [ReadOnly] public NativeArray<int3> Places;
+            [ReadOnly] public NativeArray<byte> New;
+            [NativeDisableParallelForRestriction] public NativeArray<float> Samples;
+            [NativeDisableParallelForRestriction] public NativeArray<ClayField> Sampled;
+            [NativeDisableParallelForRestriction] public NativeArray<ClayField> Finished;
+            [NativeDisableParallelForRestriction] public NativeArray<PartSet> Kept;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> Changed;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> Refinish;
+
+            public void Execute(int index)
+            {
+                using var timing = Marker.Auto();
+                const float half = (Side - 1) / 2f;
+                var slot = Active[index];
+                var corner = Corner(Places[slot]);
+                var fresh = New[slot] != 0;
+                var near = Field.Near((corner + new float3(half)) * Step, half * Step * Diagonal);
+                var changed = fresh;
+                if (fresh || !near.Same(Sampled[slot]))
+                {
+                    Sampled[slot] = near;
+                    for (var i = 0; i < Volume; i++)
+                    {
+                        var sample = near.Distance((float3)(corner + Local(i)) * Step);
+                        // Bit for bit, so that even a zero that changes sign counts.
+                        changed |= math.asuint(sample) != math.asuint(Samples[slot * Volume + i]);
+                        Samples[slot * Volume + i] = sample;
+                    }
+                }
+                Changed[slot] = (byte)(changed ? 1 : 0);
+                // The last cells end one step past the last samples, and normals look a little further still.
+                const float edge = Side / 2f;
+                var finished = Field.Near((corner + new float3(edge)) * Step, (edge * Step + ClayField.NormalStep) * Diagonal,
+                    out var kept);
+                var refinish = fresh || kept != Kept[slot] || !finished.Same(Finished[slot]);
+                if (refinish)
+                {
+                    Finished[slot] = finished;
+                    Kept[slot] = kept;
+                }
+                Refinish[slot] = (byte)(refinish ? 1 : 0);
+            }
+        }
+
+        // A brick's cells read the samples of the bricks just above it along each axis, so it is meshed again when any
+        // of those changed, came or went.
+        [BurstCompile]
+        private struct MarkJob : IJobParallelForDefer
+        {
+            [ReadOnly] public NativeArray<int> Active;
+            [ReadOnly] public NativeArray<int3> Places;
+            [ReadOnly] public NativeHashMap<int3, int> Slots;
+            [ReadOnly] public NativeHashSet<int3> Removed;
+            [ReadOnly] public NativeArray<byte> Changed;
+            [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> Remesh;
+
+            public void Execute(int index)
+            {
+                var slot = Active[index];
+                var remesh = Changed[slot] != 0;
+                for (var code = 1; code < 8 && !remesh; code++)
+                {
+                    var above = Places[slot] + Offset(code);
+                    remesh = Removed.Contains(above) || Slots.TryGetValue(above, out var other) && Changed[other] != 0;
+                }
+                Remesh[slot] = (byte)(remesh ? 1 : 0);
+            }
+        }
+
+        // Surface Nets within one brick, then normals and paint for its vertices. Quads name their corners by cell, so
+        // they can be put together in any order.
+        [BurstCompile]
+        private struct MeshJob : IJobParallelForDefer
+        {
+            private static readonly ProfilerMarker SurfaceNetsMarker = new("Clay.SurfaceNets");
+            private static readonly ProfilerMarker FinishMarker = new("Clay.Finish");
+            [ReadOnly] public NativeArray<int> Active;
+            [ReadOnly] public NativeArray<int3> Places;
+            [ReadOnly] public NativeHashMap<int3, int> Slots;
+            [ReadOnly] public NativeArray<float> Samples;
+            [ReadOnly] public NativeArray<ClayField> Finished;
+            [ReadOnly] public NativeArray<PartSet> Kept;
+            [NativeDisableParallelForRestriction] public NativeArray<BrickMesh> Meshes;
+            [NativeDisableParallelForRestriction] public NativeArray<int2> Lines;
+            [NativeDisableParallelForRestriction] public NativeArray<ushort> CellVertex;
+            [ReadOnly] public NativeArray<byte> Refinish;
+            [ReadOnly] public NativeArray<byte> Remesh;
+
+            public void Execute(int index)
+            {
+                var slot = Active[index];
+                if (Remesh[slot] == 0 && Refinish[slot] == 0)
+                {
+                    return;
+                }
+                var mesh = Meshes[slot];
+                if (Remesh[slot] != 0)
+                {
+                    using var timing = SurfaceNetsMarker.Auto();
+                    Extract(slot, ref mesh);
+                }
+                using (FinishMarker.Auto())
+                {
+                    Finish(slot, mesh);
+                }
+                Meshes[slot] = mesh;
+            }
+
+            private void Extract(int slot, ref BrickMesh mesh)
+            {
+                var place = Places[slot];
+                // This brick and the ones above it, by the same bits as Offset.
+                var above = new FixedList64Bytes<int> { slot };
+                for (var code = 1; code < 8; code++)
+                {
+                    above.Add(Slots.TryGetValue(place + Offset(code), out var other) ? other : -1);
+                }
+                mesh.Vertices.Clear();
+                mesh.Quads.Clear();
+                for (var line = 0; line < LineCount; line++)
+                {
+                    Lines[slot * (LineCount + 1) + line] = new int2(mesh.Vertices.Length, mesh.Quads.Length);
+                    for (var i = line * Side; i < (line + 1) * Side; i++)
+                    {
+                        CellVertex[slot * Volume + i] = 0;
+                        // A distance greater than the cell diagonal cannot cross zero here.
+                        if (math.abs(Samples[slot * Volume + i]) <= 1.733f * Step)
+                        {
+                            EmitCell(Corner(place), i, above, ref mesh, slot);
+                        }
+                    }
+                }
+                Lines[slot * (LineCount + 1) + LineCount] = new int2(mesh.Vertices.Length, mesh.Quads.Length);
+            }
+
+            private void EmitCell(int3 corner, int index, in FixedList64Bytes<int> above, ref BrickMesh mesh, int slot)
+            {
+                var local = Local(index);
+                if (!Corners(local, 0, above, out var lower) || !Corners(local, 1, above, out var upper) ||
+                    math.all(math.min(lower, upper) >= 0) || math.all(math.max(lower, upper) < 0))
+                {
+                    return;
+                }
+
+                // Process the four parallel edges of each axis together.
+                var count = Crossings(lower, upper, out var z);
+                count += Crossings(new float4(lower.xz, upper.xz), new float4(lower.yw, upper.yw), out var x);
+                count += Crossings(new float4(lower.xy, upper.xy), new float4(lower.zw, upper.zw), out var y);
+                var sum = x.zxy + y.xzy + z;
+
+                // One vertex per crossing cell. All four cells at each low edge come earlier in the grid.
+                CellVertex[slot * Volume + index] = (ushort)(mesh.Vertices.Length + 1);
+                var quads = mesh.Quads.Length;
+                var right = new int3(1, 0, 0);
+                Quad(ref mesh, local, lower.x, lower.y, right.yxz, right.yzx);
+                Quad(ref mesh, local, lower.x, lower.z, right.yzx, right);
+                Quad(ref mesh, local, lower.x, upper.x, right, right.yxz);
+                mesh.Vertices.Add(new BrickVertex
+                {
+                    Position = Snap(corner + local, sum * (Step / count)), Cell = (short)index,
+                    Quads = (byte)(mesh.Quads.Length - quads)
+                });
+            }
+
+            // Four corners of a cell. Without a sample for one of them the surface cannot cut this cell.
+            private readonly bool Corners(int3 local, int z, in FixedList64Bytes<int> above, out float4 corners)
+            {
+                var places = new int4(Sample(local + new int3(0, 0, z), above), Sample(local + new int3(1, 0, z), above),
+                    Sample(local + new int3(0, 1, z), above), Sample(local + new int3(1, 1, z), above));
+                var found = math.all(places >= 0);
+                corners = found
+                    ? new float4(Samples[places.x], Samples[places.y], Samples[places.z], Samples[places.w])
+                    : default;
+                return found;
+            }
+
+            // A sample of this brick or one above it, from its place counted from this brick's first sample.
+            private static int Sample(int3 local, in FixedList64Bytes<int> above)
+            {
+                var slot = above[local.x / Side | local.y / Side << 1 | local.z / Side << 2];
+                local %= Side;
+                return slot < 0 ? -1 : slot * Volume + (local.z * Side + local.y) * Side + local.x;
+            }
+
+            private static void Quad(ref BrickMesh mesh, int3 cell, float from, float to, int3 u, int3 v)
+            {
+                var inside = from < 0;
+                if (inside == (to < 0))
+                {
+                    return;
+                }
+                mesh.Quads.Add(new int4(Cell(cell), Cell(cell - (inside ? u : v)), Cell(cell - u - v),
+                    Cell(cell - (inside ? v : u))));
+            }
+
+            // A cell of this brick or one below it: its place in that brick, and which way that brick lies.
+            private static int Cell(int3 local)
+            {
+                var below = math.select(int3.zero, new int3(1), local < 0);
+                local &= Side - 1;
+                return (local.z * Side + local.y) * Side + local.x | (below.x | below.y << 1 | below.z << 2) << 9;
+            }
+
+            private readonly void Finish(int slot, BrickMesh mesh)
+            {
+                var near = Finished[slot];
+                var kept = Kept[slot];
+                for (var i = 0; i < mesh.Vertices.Length; i++)
+                {
+                    ref var vertex = ref mesh.Vertices.ElementAt(i);
+                    vertex.Normal = near.Normal(vertex.Position);
+                    vertex.Weight = math.abs(near.PaintCoordinates(vertex.Position, out var owner).w);
+                    vertex.Owner = Original(kept, owner);
+                }
+            }
+
+            // Where the owner of a pruned field sits among all pieces. Without pieces, the first, which paints nothing.
+            private static int Original(in PartSet kept, int owner)
+            {
+                for (var i = kept.Next(-1); i < PartSet.Capacity; i = kept.Next(i))
+                {
+                    if (owner-- == 0)
+                    {
+                        return i;
+                    }
+                }
+                return 0;
+            }
+
+            // Where the vertex is drawn: in half precision, and first kept just over half a rounding step inside its own
+            // cell, so that vertices of neighbouring cells stay more than a step apart and never meet once rounded. Every
+            // later check, the normal and the bounds see these positions.
+            private static float3 Snap(int3 cell, float3 offset)
+            {
+                var low = (float3)cell * Step;
+                var margin = 0.51f * HalfStep(math.max(math.abs(low), math.abs(low + Step)));
+                return new half3(low + math.clamp(offset, margin, Step - margin));
+            }
+
+            // The gap between neighbouring half values below this size.
+            private static float3 HalfStep(float3 size)
+            {
+                var power = math.asfloat(math.asuint(size) & 0x7F800000u);
+                return math.max(power / 1024, 1f / (1 << 24));
+            }
+
+            private static float Crossings(float4 a, float4 b, out float3 sum)
+            {
+                var crosses = (a < 0) != (b < 0);
+                var mask = math.select(0f, 1f, crosses);
+                var t = a / math.select(1f, a - b, crosses);
+                sum = new float3(mask.y + mask.w, mask.z + mask.w, math.dot(t, mask));
+                return math.csum(mask);
+            }
+        }
+
+        // Goes through the whole grid line by line, so the order of the vertices and triangles does not depend on the
+        // bricks: the same as one pass over every sample.
+        [BurstCompile]
+        private struct MergeJob : IJob
+        {
+            private static readonly ProfilerMarker Marker = new("Clay.Merge");
+            [ReadOnly] public NativeList<int> Active;
+            [ReadOnly] public NativeList<int3> Places;
+            [ReadOnly] public NativeHashMap<int3, int> Slots;
+            [ReadOnly] public NativeList<BrickMesh> Meshes;
+            [ReadOnly] public NativeList<int2> Lines;
+            [ReadOnly] public NativeList<ushort> CellVertex;
+            public NativeList<int> CellIndex;
+            public ClaySurface.MeshLists Full;
+
+            public void Execute()
+            {
+                using var timing = Marker.Auto();
+                Full.Vertices.Clear();
+                Full.Normals.Clear();
+                Full.Owners.Clear();
+                Full.Weights.Clear();
+                Full.Indices.Clear();
+                // Each brick and the ones below it, by the same bits as Offset.
+                var below = new NativeArray<int>(Active.Length * 8, Allocator.Temp);
+                for (var i = 0; i < Active.Length; i++)
+                {
+                    for (var code = 0; code < 8; code++)
+                    {
+                        below[i * 8 + code] = code == 0 ? Active[i]
+                            : Slots.TryGetValue(Places[Active[i]] - Offset(code), out var other) ? other : -1;
+                    }
+                }
+                // A slab is every brick at one height along z; a row, those of a slab at one height along y.
+                for (var slab = 0; slab < Active.Length;)
+                {
+                    var slabEnd = End(slab, Active.Length, 2);
+                    for (var z = 0; z < Side; z++)
+                    {
+                        for (var row = slab; row < slabEnd;)
+                        {
+                            var rowEnd = End(row, slabEnd, 1);
+                            EmitRow(row, rowEnd, z, below);
+                            row = rowEnd;
+                        }
+                    }
+                    slab = slabEnd;
+                }
+            }
+
+            // The first brick past this one that lies elsewhere along this axis.
+            private readonly int End(int start, int end, int axis)
+            {
+                var next = start;
+                while (next < end && Places[Active[next]][axis] == Places[Active[start]][axis])
+                {
+                    next++;
+                }
+                return next;
+            }
+
+            private void EmitRow(int row, int rowEnd, int z, NativeArray<int> below)
+            {
+                for (var y = 0; y < Side; y++)
+                {
+                    for (var brick = row; brick < rowEnd; brick++)
+                    {
+                        EmitLine(brick, z * Side + y, below);
+                    }
+                }
+            }
+
+            private void EmitLine(int brick, int line, NativeArray<int> below)
+            {
+                var slot = Active[brick];
+                var mesh = Meshes[slot];
+                var start = Lines[slot * (LineCount + 1) + line];
+                var end = Lines[slot * (LineCount + 1) + line + 1].x;
+                var quad = start.y;
+                for (var i = start.x; i < end; i++)
+                {
+                    var vertex = mesh.Vertices[i];
+                    CellIndex[slot * Volume + vertex.Cell] = Full.Vertices.Length;
+                    Full.Vertices.Add(vertex.Position);
+                    Full.Normals.Add(vertex.Normal);
+                    Full.Owners.Add(vertex.Owner);
+                    Full.Weights.Add(vertex.Weight);
+                    for (var j = 0; j < vertex.Quads; j++)
+                    {
+                        var corners = mesh.Quads[quad++];
+                        var a = Find(brick, corners.x, below);
+                        var c = Find(brick, corners.z, below);
+                        Full.Indices.Add(a);
+                        Full.Indices.Add(Find(brick, corners.y, below));
+                        Full.Indices.Add(c);
+                        Full.Indices.Add(a);
+                        Full.Indices.Add(c);
+                        Full.Indices.Add(Find(brick, corners.w, below));
+                    }
+                }
+            }
+
+            // The merged vertex of a cell that came earlier in the grid.
+            private readonly int Find(int brick, int cell, NativeArray<int> below)
+            {
+                var slot = below[brick * 8 + (cell >> 9)];
+                var at = slot * Volume + (cell & (Volume - 1));
+                return slot < 0 || CellVertex[at] == 0 ? -1 : CellIndex[at];
+            }
+        }
+
+        private struct BrickVertex
+        {
+            internal float3 Position;
+            internal float3 Normal;
+            internal int Owner;
+            internal float Weight;
+            // Its cell in the brick, and how many quads follow it.
+            internal short Cell;
+            internal byte Quads;
+        }
+
+        // What Surface Nets made of one brick, in the order of its cells.
+        private struct BrickMesh : IDisposable
+        {
+            internal UnsafeList<BrickVertex> Vertices;
+            internal UnsafeList<int4> Quads;
+
+            internal BrickMesh(Allocator allocator)
+            {
+                Vertices = new UnsafeList<BrickVertex>(64, allocator);
+                Quads = new UnsafeList<int4>(128, allocator);
+            }
+
+            public void Dispose()
+            {
+                Vertices.Dispose();
+                Quads.Dispose();
+            }
+        }
+    }
+}

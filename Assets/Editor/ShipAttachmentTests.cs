@@ -45,7 +45,7 @@ namespace SpaceJunkyard.Tests
         {
             var tank = ShipLaunchTests.Part("tank.standard", new Vector3(0.1660361f, -0.14f, z), Quaternion.Euler(0, -41, 0));
             tank.Join = ClayJoin.Hard;
-            Assert.AreEqual(loose, ShipLaunchTests.Inspect(PartJoinTests.Swollen(tank)).Loose);
+            Assert.AreEqual(loose, ShipLaunchTests.Inspect(PartJoinTests.Swollen(tank)).Loose.Mask);
         }
 
         // The raised collar of a booster reaches further than its body.
@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests
         {
             var booster = ShipLaunchTests.Part("drive.booster", new Vector3(0, 0.378f, z));
             booster.Join = ClayJoin.Hard;
-            Assert.AreEqual(loose, ShipLaunchTests.Inspect(Ship(booster)).Loose);
+            Assert.AreEqual(loose, ShipLaunchTests.Inspect(Ship(booster)).Loose.Mask);
         }
 
         [TestCase(2.69f, true)]
@@ -113,10 +113,10 @@ namespace SpaceJunkyard.Tests
             var hard = ShipLaunchTests.Part(id, soft.Position + rotation * new Vector3(0, 0, apart), rotation);
             hard.Join = ClayJoin.Hard;
             var inspection = ShipLaunchTests.Inspect(Ship(soft, hard));
-            Assert.AreEqual(0b100u, inspection.Loose);
+            Assert.AreEqual(0b100u, inspection.Loose.Mask);
             Assert.Less(inspection.Boxes, 200);
             hard.Position -= rotation * new Vector3(0, 0, 0.001f);
-            Assert.AreEqual(0u, ShipLaunchTests.Inspect(Ship(soft, hard)).Loose, "Within reach");
+            Assert.AreEqual(0u, ShipLaunchTests.Inspect(Ship(soft, hard)).Loose.Mask, "Within reach");
         }
 
         // The first two are the ships that were compared when eight parts and this height were the limit.
@@ -172,7 +172,7 @@ namespace SpaceJunkyard.Tests
         // Attached pieces, one bit each. The hull comes first and is no piece.
         private static uint Held(ShipBlueprint ship)
         {
-            return ~(ShipLaunchTests.Inspect(ship).Loose >> 1) & (1u << ship.Parts.Count - 1) - 1;
+            return ~(ShipLaunchTests.Inspect(ship).Loose.Mask >> 1) & (1u << ship.Parts.Count - 1) - 1;
         }
 
         private static Comparison Compare(IReadOnlyList<ShipBlueprint> ships, IReadOnlyList<uint> held)
@@ -367,7 +367,7 @@ namespace SpaceJunkyard.Tests
         private static List<ShipPart> Loose(params ShipPart[] parts)
         {
             var ship = Ship(parts);
-            var loose = ShipLaunchTests.Inspect(ship).Loose;
+            var loose = ShipLaunchTests.Inspect(ship).Loose.Mask;
             return ship.Parts.FindAll(part => (loose >> ship.Parts.IndexOf(part) & 1) != 0);
         }
 

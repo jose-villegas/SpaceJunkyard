@@ -222,7 +222,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < blueprint.Parts.Count; i++)
             {
                 var id = blueprint.Parts[i].Id;
-                if ((inspection.Loose >> i & 1) != 0 && !_looseParts.Contains(id))
+                if (inspection.Loose.Contains(i) && !_looseParts.Contains(id))
                 {
                     _looseParts.Add(id);
                 }
