@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _surface = new ClaySurface();
+            _surface = new ClaySurface(_shell.GetComponent<MeshRenderer>());
             _mesh = new Mesh { name = "Clay surface", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;
@@ -104,7 +104,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                _dirty = _surface.Update(_mesh, _field, _dirty);
+                _dirty = _surface.Update(_mesh, _field, _dirty, _held >= 0 ? float.PositiveInfinity : ClaySurface.Rest);
             }
         }
 

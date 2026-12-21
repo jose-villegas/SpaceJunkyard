@@ -9,13 +9,7 @@ float RoundedBlock(float3 p, float3 inner, float radius)
     return length(max(q, 0)) + min(max(max(q.x, q.y), q.z), 0) - radius;
 }
 
-// Undo the piece's rotation. The booster, tank, collector and two holds are shapes 0 to 4.
-float3 BrushSpace(float3 p, float4 rotation)
-{
-    float3 turn = 2 * cross(p, rotation.xyz);
-    return p + rotation.w * turn + cross(turn, rotation.xyz);
-}
-
+// The booster, tank, collector and two holds are shapes 0 to 4.
 float BrushDistance(float3 p, float shape)
 {
     if (shape > 1.5)

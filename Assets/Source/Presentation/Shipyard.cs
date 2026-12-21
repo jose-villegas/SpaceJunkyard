@@ -61,6 +61,10 @@ namespace SpaceJunkyard.Presentation
         private bool _dirty = true;
         // Launch was pressed, but the design is still being checked.
         private bool _launching;
+        // The design passed, and leaves as soon as its lighter clay is ready.
+        private bool _departing;
+        // The design as a key press left it. While it stays so, another press may follow as the key repeats.
+        private int _nudged = -1;
         private bool _launched;
         private bool _leaving;
 
@@ -68,6 +72,8 @@ namespace SpaceJunkyard.Presentation
         private bool Closed => _launched || _leaving || _request != Entity.Null;
         internal ShipDraft Draft => _draft;
         internal bool Checking => _check.Running;
+        // Nothing left to check, and the yard shows the lighter clay of the latest edit.
+        internal bool Settled => !_check.Running && !_dirty && _surface.Light;
         internal string DraftPath { get; set; }
 
         private void Awake()
@@ -81,7 +87,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Debug.LogError($"{_reference.name}: {error}", this);
             }
-            _surface = new ClaySurface();
+            _surface = new ClaySurface(_shell.GetComponent<MeshRenderer>());
             _mesh = new Mesh { name = "Yard clay", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;
@@ -129,7 +135,10 @@ namespace SpaceJunkyard.Presentation
             MakeRoom();
             FrameShip();
             AimGizmo();
-            _dirty = _surface.Update(_mesh, _field, _dirty);
+            // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
+            var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
+            _dirty = _surface.Update(_mesh, _field, _dirty, rest);
+            Depart();
             ShowTag();
             AwaitRefit();
         }
@@ -227,7 +236,7 @@ namespace SpaceJunkyard.Presentation
                 _inspected = _draft.Revision;
                 _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null);
                 // A launch that waits is about another design.
-                _launching = false;
+                _launching = _departing = false;
                 StartCheck();
             }
             _hud.Show(_draft, _inspection, _selected);
@@ -476,8 +485,26 @@ namespace SpaceJunkyard.Presentation
                 GameSound.Act(GameSound.Book.Refuse);
                 return;
             }
-            _surface.Finish(_mesh, _field, _dirty);
-            _dirty = false;
+            // The yard keeps running while the lighter clay of the last edit is made. Nothing is paid until then, and the
+            // leaving speaks for the press that waits for it.
+            if (!_departing)
+            {
+                GameSound.Await();
+            }
+            _departing = true;
+            Depart();
+        }
+
+        // Only the design that was judged leaves: nothing in hand, no check under way, no change since. A change cancels
+        // the departure when it is looked at; a part picked up and put back unchanged does not.
+        private void Depart()
+        {
+            if (!_departing || _dirty || !_surface.Light || Closed || _holding || _check.Running ||
+                _draft.Revision != _inspected)
+            {
+                return;
+            }
+            _departing = false;
             if (Refitting)
             {
                 SendRefit();
