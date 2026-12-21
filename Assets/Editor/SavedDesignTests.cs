@@ -45,7 +45,7 @@ namespace SpaceJunkyard.Tests
         {
             var specs = ShipBlueprintTests.Derive(ship);
             var inspection = ShipLaunchTests.Inspect(ship);
-            return $"ready {inspection.Ready}, loose {Convert.ToString(inspection.Loose, 2)}, " +
+            return $"ready {inspection.Ready}, loose {Convert.ToString(inspection.Loose.Mask, 2)}, " +
                 $"blocked {inspection.WingsBlocked}, ${specs.Price}, cargo {specs.CargoCapacity}, " +
                 $"fuel {specs.FuelCapacity:0.####}, energy {specs.EnergyCapacity:0.####}, " +
                 $"{specs.SecondsPerPiece:0.####} s a piece, burn {specs.BurnSeconds:0.####} s";
