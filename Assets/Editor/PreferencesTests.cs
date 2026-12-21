@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -9,13 +10,14 @@ namespace SpaceJunkyard.Tests
 {
     public class PreferencesTests
     {
-        // Keys of this test alone, so that it changes nothing that a player or another run has saved.
-        private const string Prefix = "SpaceJunkyard.Tests.Preferences.";
-        // Every worktree and the editor of the person at this machine share one PlayerPrefs store, so only the store
-        // the game installs, and this file's own check of it, may reach it.
+        // Keys of this run alone, so that it changes nothing a player or another run has saved, even its own test.
+        private static readonly string Prefix = $"SpaceJunkyard.Tests.Preferences.{Guid.NewGuid():N}.";
+        // Every worktree and the editor of the person at this machine share one PlayerPrefs store, so only the game's
+        // store, the run that refuses it and this file's own check of it may name it.
         private static readonly string[] Allowed =
         {
-            "Assets/Source/Presentation/Preferences.cs", "Assets/Editor/PreferencesTests.cs"
+            "Assets/Source/Presentation/Preferences.cs", "Assets/Editor/TestRunPreferences.cs",
+            "Assets/Editor/PreferencesTests.cs"
         };
 
         [Test]
@@ -24,10 +26,19 @@ namespace SpaceJunkyard.Tests
             var reaching = new[] { "Assets/Source", "Assets/Editor" }
                 .SelectMany(folder => Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories))
                 .Select(path => path.Replace('\\', '/'))
-                .Where(path => !Allowed.Contains(path) && Regex.IsMatch(File.ReadAllText(path), @"\bPlayerPrefs"))
+                .Where(path => !Allowed.Contains(path) && Regex.IsMatch(File.ReadAllText(path), @"\bPlayerPref"))
                 .ToList();
             CollectionAssert.IsEmpty(reaching);
-            Assert.IsNotInstanceOf<PlayerPreferences>(Preferences.Store, "The tests keep what they choose in memory");
+        }
+
+        [Test]
+        public void RealStoreRefusesWorkWhileTestsRun()
+        {
+            var real = new PlayerPreferences();
+            Assert.Throws<InvalidOperationException>(() => real.Has(Prefix + "Refused"));
+            Assert.Throws<InvalidOperationException>(() => real.SetInt(Prefix + "Refused", 1));
+            Assert.Throws<InvalidOperationException>(real.Save);
+            Assert.IsFalse(PlayerPrefs.HasKey(Prefix + "Refused"));
         }
 
         [Test]
@@ -35,6 +46,7 @@ namespace SpaceJunkyard.Tests
         {
             var store = new PlayerPreferences();
             var keys = new[] { Prefix + "Size", Prefix + "Volume", Prefix + "Language" };
+            PlayerPreferences.Refused = false;
             try
             {
                 store.SetInt(keys[0], 130);
@@ -63,6 +75,7 @@ namespace SpaceJunkyard.Tests
                     PlayerPrefs.DeleteKey(key);
                 }
                 PlayerPrefs.Save();
+                PlayerPreferences.Refused = true;
             }
         }
     }
