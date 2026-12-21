@@ -43,7 +43,9 @@ namespace SpaceJunkyard.Presentation
 
         private bool HitsShip(in Stack stack, int wing)
         {
-            var room = Distance(stack.Hinge, wing);
+            // Every panel of the stack stays within its reach of the hinge, so only the pieces near it matter there.
+            var near = Field.Near(stack.Hinge, Stack.Reach(SolarLeaf.Count - 1) + Touch);
+            var room = Distance(near, stack.Hinge, wing);
             var leaves = 0;
             for (var i = 0; i < SolarLeaf.Count; i++)
             {
@@ -63,7 +65,7 @@ namespace SpaceJunkyard.Presentation
                         continue;
                     }
                     var travel = math.csum(Stack.Travel(i, drift));
-                    var gap = Clearance(stack.Leaf(i, pose), wing, travel);
+                    var gap = Clearance(near, stack.Leaf(i, pose), wing, travel);
                     if (gap < 0)
                     {
                         return true;
@@ -209,10 +211,10 @@ namespace SpaceJunkyard.Presentation
             ranges.Add(high);
         }
 
-        private float Clearance(in ClayPiece leaf, int wing, float enough)
+        private float Clearance(in ClayField near, in ClayPiece leaf, int wing, float enough)
         {
             Work++;
-            var gap = Distance(leaf.Center, wing) - math.length(SolarLeaf.Size.xz);
+            var gap = Distance(near, leaf.Center, wing) - math.length(SolarLeaf.Size.xz);
             if (gap > enough)
             {
                 return gap;
@@ -221,7 +223,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < 15 && gap >= 0; i++)
             {
                 Work++;
-                gap = math.min(gap, Distance(Sample(leaf, i), wing));
+                gap = math.min(gap, Distance(near, Sample(leaf, i), wing));
             }
             return gap;
         }
@@ -267,10 +269,10 @@ namespace SpaceJunkyard.Presentation
             return leaf.Center + math.rotate(leaf.Rotation, place * SolarLeaf.Size);
         }
 
-        // To everything that stays put, except the wing's own arms.
-        private readonly float Distance(float3 point, int wing)
+        // To everything that stays put, except the wing's own arms. The clay is only what lies near the point.
+        private readonly float Distance(in ClayField near, float3 point, int wing)
         {
-            var distance = math.min(math.min(Field.Distance(point), ShipSolid.DeckBounds.Distance(point)),
+            var distance = math.min(math.min(near.Distance(point), ShipSolid.DeckBounds.Distance(point)),
                 math.min(ShipSolid.FinBounds.Distance(point), ShipSolid.AntennaBounds.Distance(point)));
             for (var i = 0; i < Wings.Length; i++)
             {

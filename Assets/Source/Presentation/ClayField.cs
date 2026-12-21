@@ -251,7 +251,7 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        internal float Distance(float3 point)
+        internal readonly float Distance(float3 point)
         {
             return math.min(Melted(point, out var hard), hard);
         }
@@ -311,7 +311,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.
-        private float Melted(float3 point, out float hard)
+        private readonly float Melted(float3 point, out float hard)
         {
             var distance = _clearOfHull ? float.MaxValue : Hull(point);
             hard = float.MaxValue;
