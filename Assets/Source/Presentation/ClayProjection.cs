@@ -150,7 +150,7 @@ namespace SpaceJunkyard.Presentation
         private void Upload(in ClayField field)
         {
             // A conservative sphere for the proxy, and the longest layout axis for LOD.
-            var radius = 2.7f;
+            var radius = field.Reach();
             var bounds = new Bounds(new Vector3(-0.12f, 0.75f, 0), new Vector3(4.3f, 3.6f, 2.54f));
             for (var i = 0; i < field.Pieces.Length; i++)
             {
@@ -161,7 +161,6 @@ namespace SpaceJunkyard.Presentation
                 Vector3 extent = part.Extents();
                 bounds.Encapsulate(p - extent);
                 bounds.Encapsulate(p + extent);
-                radius = Mathf.Max(radius, part.Reach() + field.Margin(part));
             }
             _diameter = Mathf.Max(bounds.size.x, bounds.size.z);
             _material.SetFloat("_Radius", radius + 0.08f);

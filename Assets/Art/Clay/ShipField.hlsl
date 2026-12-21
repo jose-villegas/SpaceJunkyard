@@ -9,9 +9,19 @@ float RoundedBlock(float3 p, float3 inner, float radius)
     return length(max(q, 0)) + min(max(max(q.x, q.y), q.z), 0) - radius;
 }
 
-// The booster, tank, collector and two holds are shapes 0 to 4.
+// A square bar with five raised bands.
+float Beam(float3 p)
+{
+    float bar = RoundedBlock(p, float3(1.1, .06, .06), .09);
+    p.x -= .55 * clamp(round(p.x / .55), -2, 2);
+    return min(bar, RoundedBlock(p, float3(.03, .14, .14), .06));
+}
+
+// The booster, tank, collector, two holds and the beam are shapes 0 to 5.
 float BrushDistance(float3 p, float shape)
 {
+    if (shape > 4.5)
+        return Beam(p);
     if (shape > 1.5)
     {
         float4 block = shape > 3.5 ? float4(.75, .3, .5, .34)
@@ -53,7 +63,7 @@ float2 ShipField(float3 p, out float4 brush)
         float shape = crisp ? piece.w - 8 : piece.w;
         float3 local = BrushSpace(p - piece.xyz, _Rotations[i]);
         float d = BrushDistance(local, shape);
-        float4 paint = float4(local, saturate(.5 + 3 * (hull - d)) * (shape > .5 ? -1 : 1));
+        float4 paint = float4(local + float3(0, shape > 4.5 ? BeamMark : 0, 0), saturate(.5 + 3 * (hull - d)) * (shape > .5 ? -1 : 1));
         if (crisp)
         {
             if (d < hard) hardBrush = paint;

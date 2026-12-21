@@ -89,6 +89,30 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void LargerRefitWaitsAndSellsInItsOwnBerth()
+        {
+            Moor(ShipBlueprintTests.Mochi());
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship));
+            var larger = ShipBlueprintTests.Mochi();
+            larger.Name = "Wide Mochi";
+            // A ship that reaches one unit farther than any before waits one unit farther ahead of the station.
+            Assert.IsTrue(Ask(larger, StationBerth.SnugReach + 1));
+            RefitBay.Close(_manager);
+            var ahead = _manager.GetComponentData<Orbiter>(_ship).CurrentAngle - Berth().CurrentAngle;
+            Assert.AreEqual(1 / Berth().Radius, math.atan2(math.sin(ahead), math.cos(ahead)), 1e-9, "Moved while the flight stood still");
+            CollectionTests.SolarTick(_world, 1);
+            Assert.IsTrue(Order().Berthed, "Waiting for its next order");
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship), "And for the next refit");
+            RefitBay.Close(_manager);
+
+            _manager.SetComponentData(_ship, new ShipCargo { Count = 5, Capacity = 24 });
+            Fly(true);
+            Assert.AreEqual(2, Order().LastSale.Number);
+            Assert.IsTrue(StationBerth.InFormation(_manager.GetComponentData<Orbiter>(_ship), Berth(StationBerth.SnugReach + 1)));
+            Assert.IsTrue(Order().Berthed);
+        }
+
+        [Test]
         public void RefitPaysTheDifferenceOnceAndKeepsEverythingElse()
         {
             Moor(ShipBlueprintTests.Mochi());
@@ -384,10 +408,10 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        private Orbiter Berth()
+        private Orbiter Berth(float reach = 0)
         {
             var station = _manager.GetComponentData<GarbageSpawnControl>(_buyer).Station;
-            return _manager.GetComponentData<CargoBuyer>(station).Berth(_manager.GetComponentData<Orbiter>(_buyer));
+            return _manager.GetComponentData<CargoBuyer>(station).Berth(_manager.GetComponentData<Orbiter>(_buyer), reach);
         }
 
         private void Visit(ShipBlueprint design)
@@ -398,14 +422,14 @@ namespace SpaceJunkyard.Tests
             CollectionTests.SolarTick(_world, 0.01f);
         }
 
-        private bool Ask(ShipBlueprint design)
+        private bool Ask(ShipBlueprint design, float reach = 0)
         {
             design.TryDerive(ShipBlueprintTests.Catalog(), out var specs, out _);
             var request = ShipRefit.Request(_manager, new ShipRefit
             {
                 Ship = _ship, Name = ShipName.From(design.Name), Specs = specs
             });
-            ShipDesign.Store(_manager, request, design, specs.Price);
+            ShipDesign.Store(_manager, request, design, specs.Price, reach);
             _world.GetOrCreateSystem<ShipRefitSystem>().Update(_world.Unmanaged);
             var answer = _manager.GetComponentData<ShipRefit>(request);
             Assert.AreNotEqual(answer.Accepted, answer.Refused);

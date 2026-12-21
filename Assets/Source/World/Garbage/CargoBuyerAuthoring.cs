@@ -9,9 +9,10 @@ namespace SpaceJunkyard.World.Garbage
         public float DockDistance;
         public int Price;
 
-        public readonly Orbiter Berth(Orbiter station)
+        // Reach is the ship's, see ShipDesign.
+        public readonly Orbiter Berth(Orbiter station, float reach = 0)
         {
-            return station.Offset(DockDistance / station.Radius);
+            return station.Offset(StationBerth.Dock(DockDistance, reach) / station.Radius);
         }
     }
 

@@ -90,3 +90,14 @@ MonoBehaviour:
     SolarChargePerSecond: 0
     ShadowDrainPerSecond: 0
     PanelFoldSeconds: 0
+  - Id: frame.beam
+    Root: 0
+    Price: 50
+    CargoCapacity: 0
+    SecondsPerPiece: 0
+    BurnSeconds: 0
+    FuelCapacity: 0
+    EnergyCapacity: 0
+    SolarChargePerSecond: 0
+    ShadowDrainPerSecond: 0
+    PanelFoldSeconds: 0

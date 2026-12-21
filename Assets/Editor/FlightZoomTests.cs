@@ -134,10 +134,12 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void TodaysShipsStartInTheUsualViewAndBiggerOnesFurther()
         {
-            // Open wings at the far corner of the build area are as far as a ship of today reaches. In orbit every design
-            // is drawn at a quarter of its size in the yard.
-            var widest = FlightView.Near(0.245f * (ShipBlueprintReach() + 7), 60, 16f / 9);
+            // Open wings at the far corner of the build area before it grew are as far as a ship of today reaches. In
+            // orbit every design is drawn at a quarter of its size in the yard.
+            var widest = FlightView.Near(0.245f * (math.length(new float3(2.8f, 2, 2.75f)) + 7), 60, 16f / 9);
             Assert.AreEqual(34, FlightView.Start(widest, 34));
+            // Wings at the far corner of the larger area start farther out.
+            Assert.Greater(FlightView.Start(FlightView.Near(0.245f * (ShipBlueprintReach() + 7), 60, 16f / 9), 34), 34);
             Assert.Greater(FlightView.Start(2.5f * widest, 34), 34);
             Assert.GreaterOrEqual(FlightView.Farthest(10 * widest, 34, 100), FlightView.Start(10 * widest, 34));
             var far = FlightView.Far(FlightView.Reach(new OrbitShape(26), 0, 44), 60, 16f / 9, 60);

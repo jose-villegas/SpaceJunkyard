@@ -23,15 +23,16 @@ namespace SpaceJunkyard.World.Ships
         private const int Depot = 1;
         private const int Buyer = 2;
 
-        internal static bool CanFinish(in ShipSpecs specs)
+        // Reach is the ship's, see ShipDesign. It decides how far from a station the ship berths.
+        internal static bool CanFinish(in ShipSpecs specs, float reach = 0)
         {
             for (var i = 0; i < Stations; i++)
             {
                 var ship = new Orbiter(ParkingRadius);
                 var fuel = specs.Fuel;
                 // Which pocket comes first depends on when the player leaves, so every one of them has to work.
-                if (!Visit(specs, ref ship, ref fuel, i, Stations, false) ||
-                    !Visit(specs, ref ship, ref fuel, Buyer, Kinds, true))
+                if (!Visit(specs, ref ship, ref fuel, i, Stations, false, reach) ||
+                    !Visit(specs, ref ship, ref fuel, Buyer, Kinds, true, reach))
                 {
                     return false;
                 }
@@ -41,11 +42,11 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // Every habitat has its depots at the same distances, so any of their berths will do.
-        internal static bool CanReachDepot(in ShipSpecs specs, ShipFuel fuel)
+        internal static bool CanReachDepot(in ShipSpecs specs, ShipFuel fuel, float reach = 0)
         {
             for (var i = Depot; i < Stations; i += Kinds)
             {
-                if (fuel.CanSpend(OrbitTransfer.Plan(Berth(Buyer), Berth(i), Mass, specs.BurnSeconds).TotalDeltaV))
+                if (fuel.CanSpend(OrbitTransfer.Plan(Berth(Buyer, reach), Berth(i, reach), Mass, specs.BurnSeconds).TotalDeltaV))
                 {
                     return true;
                 }
@@ -54,9 +55,9 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // Stations share one orbit, so the angles between them never change and arrival times do not matter.
-        internal static Orbiter Berth(int station)
+        internal static Orbiter Berth(int station, float reach = 0)
         {
-            return Station(station).Offset(DockDistance / RingRadius);
+            return Station(station).Offset(StationBerth.Dock(DockDistance, reach) / RingRadius);
         }
 
         internal static Orbiter Pocket(int station)
@@ -70,13 +71,13 @@ namespace SpaceJunkyard.World.Ships
         }
 
         private static bool Visit(in ShipSpecs specs, ref Orbiter ship, ref ShipFuel fuel, int first, int step,
-            bool selling)
+            bool selling, float reach)
         {
             // One refill at each depot is the longest detour the planner can ask for.
             for (var stop = 0; stop <= Stations / Kinds; stop++)
             {
                 var order = new Collector { Selling = selling };
-                var flight = Plan(specs, ship, fuel, first, step, ref order);
+                var flight = Plan(specs, ship, fuel, first, step, reach, ref order);
                 if (order.Phase == CollectionPhase.NoFuelRoute)
                 {
                     return false;
@@ -85,28 +86,28 @@ namespace SpaceJunkyard.World.Ships
                 if (!order.VisitingDepot)
                 {
                     fuel.Remaining -= flight.TotalDeltaV;
-                    ship = selling ? Berth(target) : Pocket(target);
+                    ship = selling ? Berth(target, reach) : Pocket(target);
                     return true;
                 }
                 fuel = specs.Fuel;
-                ship = Berth(target);
+                ship = Berth(target, reach);
             }
             return false;
         }
 
-        private static OrbitTransfer Plan(in ShipSpecs specs, Orbiter ship, ShipFuel fuel, int first, int step,
+        private static OrbitTransfer Plan(in ShipSpecs specs, Orbiter ship, ShipFuel fuel, int first, int step, float reach,
             ref Collector order)
         {
             using var docks = new NativeList<CollectionRoute.Dock>(Stations, Allocator.Temp);
             for (var i = Depot; i < Stations; i += Kinds)
             {
-                docks.Add(new CollectionRoute.Dock { Anchor = Anchor(i), Orbit = Berth(i) });
+                docks.Add(new CollectionRoute.Dock { Anchor = Anchor(i), Orbit = Berth(i, reach) });
             }
             var route = new CollectionRoute(ship, Mass, specs.BurnSeconds, fuel, docks, specs.PanelFoldSeconds,
                 order.Selling);
             for (var i = first; i < Stations; i += step)
             {
-                route.Consider(Anchor(i), order.Selling ? Berth(i) : Pocket(i));
+                route.Consider(Anchor(i), order.Selling ? Berth(i, reach) : Pocket(i));
             }
             var flight = default(OrbitTransfer);
             route.Assign(ref order, ref flight);

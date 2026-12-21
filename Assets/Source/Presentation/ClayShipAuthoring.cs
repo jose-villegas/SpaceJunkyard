@@ -203,7 +203,7 @@ namespace SpaceJunkyard.Presentation
             // The yard closes before the ship wears the mesh. Nothing else keeps it loaded in between.
             clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
             manager.AddComponentData(request, new YardClay { Mesh = clay });
-            ShipDesign.Store(manager, request, blueprint, price);
+            ShipDesign.Store(manager, request, blueprint, price, ShipClay.FlightReach(ShipClay.Build(blueprint)));
         }
 
         // The ship to dress, once its design has been paid for.

@@ -238,6 +238,9 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(Quaternion.identity, Part(2).Rotation, "One step");
                 yield return null;
                 AssertNoHandles("Nothing is selected after an undo");
+                // The fingers also carried the view along. Look at the hull again.
+                _root.Q("space").Focus();
+                Key(KeyCode.Home);
 
                 // A button pressed meanwhile finishes it too, and so does the system.
                 Choose(second);
@@ -313,9 +316,12 @@ namespace SpaceJunkyard.Tests
                     yield return Hear("pushing on at the limit");
                     Assert.AreEqual(revision, _yard.Draft.Revision, "Nothing changed, so nothing is checked or kept");
                 }
+                // The far ends of the area are out of the usual view until it draws back.
                 Press("undo");
+                yield return RoomMade();
                 Choose(Part(1).Position);
                 Press("undo");
+                yield return RoomMade();
                 Choose(Part(1).Position);
             }
 

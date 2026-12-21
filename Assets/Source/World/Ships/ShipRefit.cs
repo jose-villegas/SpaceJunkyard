@@ -95,7 +95,7 @@ namespace SpaceJunkyard.World.Ships
             {
                 return;
             }
-            refit.Accepted = TryPay(ref state, refit);
+            refit.Accepted = TryPay(ref state, refit, request);
             refit.Refused = !refit.Accepted;
             SystemAPI.SetComponent(request, refit);
             if (refit.Accepted)
@@ -105,11 +105,11 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // The only place that charges for a refit. The yard checks the same things, but this one decides.
-        private bool TryPay(ref SystemState state, in ShipRefit refit)
+        private bool TryPay(ref SystemState state, in ShipRefit refit, Entity request)
         {
             var manager = state.EntityManager;
             if (!SystemAPI.TryGetSingletonRW<RefitBay>(out var bay) || bay.ValueRO.Paid ||
-                bay.ValueRO.Ship != refit.Ship || !RefitBay.Admits(manager, refit.Ship) || !CanFly(manager, refit))
+                bay.ValueRO.Ship != refit.Ship || !RefitBay.Admits(manager, refit.Ship) || !CanFly(manager, refit, request))
             {
                 return false;
             }
@@ -124,11 +124,13 @@ namespace SpaceJunkyard.World.Ships
             return true;
         }
 
-        private static bool CanFly(EntityManager manager, in ShipRefit refit)
+        // With the berths of the new design, which may be larger.
+        private static bool CanFly(EntityManager manager, in ShipRefit refit, Entity request)
         {
             var specs = refit.Specs;
             var fuel = manager.GetComponentData<ShipFuel>(refit.Ship).Resize(specs.FuelCapacity);
-            return specs.Flightworthy && FirstTrip.CanFinish(specs) && FirstTrip.CanReachDepot(specs, fuel) &&
+            var reach = StationBerth.Reach(manager, request);
+            return specs.Flightworthy && FirstTrip.CanFinish(specs, reach) && FirstTrip.CanReachDepot(specs, fuel, reach) &&
                 manager.GetComponentData<ShipCargo>(refit.Ship).Count <= specs.CargoCapacity;
         }
 
@@ -144,6 +146,7 @@ namespace SpaceJunkyard.World.Ships
             manager.SetComponentData(ship, refit.Name);
             refit.Specs.Refit(manager, ship);
             ShipDesign.Copy(manager, request, ship);
+            StationBerth.Moor(manager, ship);
         }
     }
 }
