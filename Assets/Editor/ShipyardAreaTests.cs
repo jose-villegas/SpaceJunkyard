@@ -48,20 +48,41 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     Assert.AreEqual(farthest, _camera.orthographicSize, $"{size}: no farther");
 
-                    // Every corner of the area, as far as a part can reach beyond it, is between the panels, and the view
-                    // is no larger than it takes.
+                    // The view is no larger than it takes.
                     var free = FreeSpace();
-                    var fill = 0f;
-                    for (var corner = 0; corner < 8; corner++)
+                    Assert.Greater(AssertAreaInSight(free, $"{size} at the farthest"), 0.9f, $"{size}: the area fills the space");
+
+                    // Zoomed out about a point aside from the middle, by wheel or by fingers, and dragged about, it all
+                    // stays in sight.
+                    var aside = middle + new Vector2(0.6f * middle.y, 0);
+                    Key(KeyCode.Home);
+                    yield return RoomMade();
+                    for (var i = 0; i < 40; i++)
                     {
-                        var side = new Vector3((corner & 1) * 2 - 1, (corner >> 1 & 1) * 2 - 1, (corner >> 2) * 2 - 1);
-                        var spot = At(Vector3.Scale(side, reach + Vector3.one * 1.37f));
-                        Assert.IsTrue(Grown(free, 1).Contains(spot), $"{size}: corner {side} at {spot}, outside {free}");
-                        fill = Mathf.Max(fill, Mathf.Max(Mathf.Abs(spot.x - free.center.x) / (free.width / 2),
-                            Mathf.Abs(spot.y - free.center.y) / (free.height / 2)));
+                        Wheel(aside, 1);
                     }
-                    Assert.Greater(fill, 0.9f, $"{size}: the area fills the space");
-                    AssertWholePartsInSight(free, $"{size} at the farthest");
+                    yield return RoomMade();
+                    AssertAreaInSight(free, $"{size} zoomed out aside");
+                    foreach (var by in new[] { new Vector2(900, 500), new Vector2(-1800, -1000), new Vector2(1800, 0) })
+                    {
+                        MouseDrag(1, middle, middle + by);
+                        AssertAreaInSight(free, $"{size} dragged by {by}");
+                    }
+                    Key(KeyCode.Home);
+                    yield return RoomMade();
+                    var pinch = new Vector2(free.center.x + 0.25f * free.width, free.center.y);
+                    var apart = new Vector2(0.2f * free.width, 0);
+                    for (var i = 0; i < 6; i++)
+                    {
+                        Touch(0, pinch - apart, TouchPhase.Began);
+                        Touch(1, pinch + apart, TouchPhase.Began);
+                        var (a, b) = MoveFingers(pinch - apart, pinch + apart, pinch - apart / 10, pinch + apart / 10);
+                        Touch(0, a, TouchPhase.Ended);
+                        Touch(1, b, TouchPhase.Ended);
+                    }
+                    yield return RoomMade();
+                    Assert.AreEqual(farthest, _camera.orthographicSize, 1e-4f, $"{size}: pinched as far as it goes");
+                    AssertAreaInSight(free, $"{size} pinched aside");
 
                     for (var i = 0; i < 80; i++)
                     {
@@ -209,6 +230,130 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Pressing a part at the edge only takes hold of it, until the finger moves. Another finger zooms.
+        [UnityTest]
+        public IEnumerator APartPressedAtTheEdgeStaysWhereItIs()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                OpenDesign(ShipBlueprintTests.Mochi());
+                yield return RoomMade();
+                Press("place");
+                var index = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
+                var free = FreeSpace();
+                var from = At(Part(index).Position);
+                var edge = new Vector2(free.xMax - 6, from.y);
+                MouseDrag(1, from, edge);
+                AssertClose(edge, At(Part(index).Position), "In the band along the edge");
+                foreach (var second in new[] { false, true })
+                {
+                    var (place, look, revision, undo) = (Part(index).Position, LookPoint(), _yard.Draft.Revision, _yard.Draft.CanUndo);
+                    Touch(0, edge, TouchPhase.Began);
+                    for (var i = 0; i < 10; i++)
+                    {
+                        yield return null;
+                    }
+                    if (second)
+                    {
+                        Touch(1, free.center, TouchPhase.Began);
+                        yield return null;
+                        Touch(1, free.center, TouchPhase.Ended);
+                    }
+                    Touch(0, edge, TouchPhase.Ended);
+                    var moment = second ? "Then another finger" : "Let go";
+                    Assert.AreEqual(place, Part(index).Position, moment);
+                    Assert.AreEqual(look, LookPoint(), moment);
+                    Assert.AreEqual(revision, _yard.Draft.Revision, moment);
+                    Assert.AreEqual(undo, _yard.Draft.CanUndo, moment);
+                }
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
+        // However the screen orders the two fingers, and however near a limit, two fingers that move together only pan.
+        [UnityTest]
+        public IEnumerator FingersThatMoveTogetherNeverZoom()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                OpenDesign(Bare());
+                yield return RoomMade();
+                var free = FreeSpace();
+                var middle = _root.panel.visualTree.layout.size / 2;
+                foreach (var notches in new[] { -1, 1 })
+                {
+                    for (var i = 0; i < 80; i++)
+                    {
+                        Wheel(middle, notches);
+                    }
+                    yield return RoomMade();
+                    foreach (var first in new[] { 0, 1 })
+                    {
+                        var size = _camera.orthographicSize;
+                        var fingers = new[] { new Vector2(free.center.x - 60, free.yMin + 60), new Vector2(free.center.x + 60, free.yMin + 60) };
+                        var by = new Vector2(-60, 0);
+                        Touch(0, fingers[0], TouchPhase.Began);
+                        Touch(1, fingers[1], TouchPhase.Began);
+                        Touch(first, fingers[first] + by, TouchPhase.Moved);
+                        Touch(1 - first, fingers[1 - first] + by, TouchPhase.Moved);
+                        Touch(0, fingers[0] + by, TouchPhase.Ended);
+                        Touch(1, fingers[1] + by, TouchPhase.Ended);
+                        Assert.AreEqual(size, _camera.orthographicSize, 1e-4f, $"Zoomed {(notches < 0 ? "in" : "out")}, finger {first} first");
+                    }
+                }
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
+        // A notch that moves from one side to the other moves the whole yard and the panels with it.
+        [UnityTest]
+        public IEnumerator TheViewFollowsTheSafeAreaFromSideToSide()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            var screen = new RenderTexture(1200, 900, 24);
+            var yard = _root.Q("yard");
+            try
+            {
+                yield return UsePhone(screen);
+                var (x, y, z) = (ShipBlueprint.Reach.x, ShipBlueprint.Reach.y, ShipBlueprint.Reach.z);
+                // On one side only, so the view it takes depends on which side has more room.
+                var design = Bare();
+                design.Parts.Add(Far("drive.booster", x, y, z));
+                yard.style.left = 120;
+                OpenDesign(design);
+                yield return RoomMade();
+                AssertWholePartsInSight(FreeSpace(), "Notch on the left");
+                foreach (var left in new[] { false, true })
+                {
+                    yard.style.left = left ? 120 : 0;
+                    yard.style.right = left ? 0 : 120;
+                    yield return null;
+                    yield return RoomMade();
+                    AssertWholePartsInSight(FreeSpace(), left ? "Back on the left" : "Notch on the right");
+                }
+            }
+            finally
+            {
+                yard.style.left = yard.style.right = 0;
+                PutPhoneAway(screen);
+            }
+        }
+
         [UnityTest]
         public IEnumerator AHeldPartKeepsTheViewWhenTheScreenChangesShape()
         {
@@ -338,6 +483,24 @@ namespace SpaceJunkyard.Tests
         private static void AssertClose(Vector2 expected, Vector2 actual, string moment)
         {
             Assert.Less(Vector2.Distance(expected, actual), 2, $"{moment}: expected {expected}, got {actual}");
+        }
+
+        // Every corner of the area, as far as a part can reach beyond it, and every part are between the panels. Returns
+        // how far toward the edges of the space the corners come, from 0 in the middle to 1 at an edge.
+        private float AssertAreaInSight(Rect free, string moment)
+        {
+            Vector3 reach = (float3)ShipBlueprint.Reach;
+            var fill = 0f;
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var side = new Vector3((corner & 1) * 2 - 1, (corner >> 1 & 1) * 2 - 1, (corner >> 2) * 2 - 1);
+                var spot = At(Vector3.Scale(side, reach + Vector3.one * 1.37f));
+                Assert.IsTrue(Grown(free, 1).Contains(spot), $"{moment}: corner {side} at {spot}, outside {free}");
+                fill = Mathf.Max(fill, Mathf.Max(Mathf.Abs(spot.x - free.center.x) / (free.width / 2),
+                    Mathf.Abs(spot.y - free.center.y) / (free.height / 2)));
+            }
+            AssertWholePartsInSight(free, moment);
+            return fill;
         }
 
         // The whole of every part, wings too, as far as the camera sees it, is between the panels.

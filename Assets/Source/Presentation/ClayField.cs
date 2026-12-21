@@ -25,6 +25,9 @@ namespace SpaceJunkyard.Presentation
 
         // Beams have a raised band every this far along them, at both ends too.
         internal const float BandStep = 0.55f;
+        // Inner half size and corner radius of a beam's bar and of each band.
+        private static readonly float4 Bar = new(1.1f, 0.06f, 0.06f, 0.09f);
+        private static readonly float4 Band = new(0.03f, 0.14f, 0.14f, 0.06f);
 
         internal readonly float Distance(float3 point)
         {
@@ -40,10 +43,13 @@ namespace SpaceJunkyard.Presentation
         // Never more than the distance from any point of a box. The columns are half its sides.
         internal readonly float Nearest(float3 center, float3x3 sides)
         {
+            if (Shape == ClayShape.Beam)
+            {
+                return BeamNearest(center, sides);
+            }
             var corner = Corner(center, sides);
             if (Shape != ClayShape.Booster)
             {
-                // The bands of a beam come and go along it, so the box around them stands in for it.
                 return Rounded(corner);
             }
             var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
@@ -54,8 +60,29 @@ namespace SpaceJunkyard.Presentation
         // away from there.
         internal readonly float3 Corner(float3 center, float3x3 sides)
         {
+            return math.max(math.abs(Local(center)) - Spread(sides), 0);
+        }
+
+        // Half the box along the piece's own axes.
+        private readonly float3 Spread(float3x3 sides)
+        {
             var local = math.mul(math.transpose(new float3x3(Rotation)), sides);
-            return math.max(math.abs(Local(center)) - math.abs(local.c0) - math.abs(local.c1) - math.abs(local.c2), 0);
+            return math.abs(local.c0) + math.abs(local.c1) + math.abs(local.c2);
+        }
+
+        // The bands come and go along a beam, but the bar and each band only grow away from their own middle. So each
+        // takes its own corner, and for a point this is the beam's exact distance.
+        private readonly float BeamNearest(float3 center, float3x3 sides)
+        {
+            var local = Local(center);
+            var spread = Spread(sides);
+            var nearest = RoundedBlock(math.max(math.abs(local) - spread, 0), Bar.xyz, Bar.w);
+            for (var band = -2; band <= 2; band++)
+            {
+                var p = math.abs(local - new float3(BandStep * band, 0, 0)) - spread;
+                nearest = math.min(nearest, RoundedBlock(math.max(p, 0), Band.xyz, Band.w));
+            }
+            return nearest;
         }
 
         private readonly float Rounded(float3 p)
@@ -84,9 +111,9 @@ namespace SpaceJunkyard.Presentation
         // A square bar 0.3 thick and five bands 0.4 across, 2.38 from end to end.
         private static float Beam(float3 p)
         {
-            var bar = RoundedBlock(p, new float3(1.1f, 0.06f, 0.06f), 0.09f);
+            var bar = RoundedBlock(p, Bar.xyz, Bar.w);
             p.x -= BandStep * math.clamp(math.round(p.x / BandStep), -2, 2);
-            return math.min(bar, RoundedBlock(p, new float3(0.03f, 0.14f, 0.14f), 0.06f));
+            return math.min(bar, RoundedBlock(p, Band.xyz, Band.w));
         }
 
         internal readonly float3 Local(float3 point)

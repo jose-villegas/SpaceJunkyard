@@ -39,7 +39,13 @@ namespace SpaceJunkyard.Presentation
         private int _selected = -1;
         private bool _holding;
         private bool _pinched;
+        // Where two fingers began to pinch, how far apart they were, and the zoom and pivot then. Any finger that comes
+        // or goes begins anew.
+        private (Vector2 Between, float Apart, float Zoom, Vector3 Pivot)? _pinch;
         private bool _moved;
+        // A held part is carried once the finger moves farther than a tap, or at once when it came from the tray. Only a
+        // carried part slides the view.
+        private bool _carried;
         private Vector2 _pressed;
         private Vector3 _grabOffset;
 
@@ -91,6 +97,7 @@ namespace SpaceJunkyard.Presentation
             _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
             _fingers[evt.pointerId] = evt.position;
+            _pinch = null;
             if (_fingers.Count > 1)
             {
                 // A second finger always zooms. Keep what the first one did so far.
@@ -98,7 +105,7 @@ namespace SpaceJunkyard.Presentation
                 _pinched = true;
                 return;
             }
-            _moved = false;
+            _moved = _carried = false;
             _pressed = evt.position;
             // Only Place takes hold of the part itself. Elsewhere a drag that misses the handles looks around.
             if (TakeHandle(evt.position, evt.pointerType) || _tool != Tool.Place)
@@ -128,7 +135,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
-            _holding = _moved = true;
+            _holding = _moved = _carried = true;
             _grabOffset = Vector3.zero;
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
@@ -154,6 +161,7 @@ namespace SpaceJunkyard.Presentation
             _moved |= _holding && _handle < 0
                 ? delta != Vector2.zero
                 : Vector2.Distance(position, _pressed) > TapSlop;
+            _carried |= _holding && Vector2.Distance(position, _pressed) > TapSlop;
             if (_fingers.Count == 2)
             {
                 Pinch(evt.pointerId, last, position);
@@ -171,21 +179,23 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Two fingers carry the view along with them and zoom about the point between them.
+        // Two fingers carry the view along with them and zoom about the point between them. Each finger moves on its own,
+        // so the view follows both of them from where they were when the pinch began, and fingers that move together
+        // never zoom, not even at a limit.
         private void Pinch(int pointer, Vector2 last, Vector2 position)
         {
             foreach (var finger in _fingers)
             {
                 if (finger.Key != pointer)
                 {
+                    _pinch ??= ((last + finger.Value) / 2, Vector2.Distance(last, finger.Value), _zoom, _pivot);
+                    var start = _pinch.Value;
                     var between = (position + finger.Value) / 2;
-                    Pan(between - (last + finger.Value) / 2);
-                    var before = Vector2.Distance(last, finger.Value);
-                    var after = Vector2.Distance(position, finger.Value);
-                    if (before > 1 && after > 1)
-                    {
-                        Zoom(before / after, between);
-                    }
+                    var apart = Vector2.Distance(position, finger.Value);
+                    var at = start.Pivot + start.Zoom * Unzoomed() * Across(start.Between);
+                    var zoom = start.Apart > 1 && apart > 1 ? start.Zoom * start.Apart / apart : start.Zoom;
+                    _zoom = Mathf.Clamp(zoom, ClosestZoom, FarthestZoom());
+                    LookAt(at - _zoom * Unzoomed() * Across(between));
                 }
             }
         }
@@ -217,9 +227,12 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _space.ReleasePointer(evt.pointerId);
+            _pinch = null;
             var handle = _handle >= 0;
             var tapped = !_moved && !_pinched && (handle || !_holding);
-            if (tapped && !handle && Pick(RayAt(evt.position)) < 0)
+            // Picked before a double tap turns the view.
+            var part = tapped ? Pick(RayAt(evt.position)) : -1;
+            if (tapped && !handle && part < 0)
             {
                 TapEmpty(evt.position);
             }
@@ -231,7 +244,7 @@ namespace SpaceJunkyard.Presentation
             DropPart();
             if (tapped)
             {
-                ChooseAt(evt.position, handle);
+                ChooseAt(part, evt.position, handle);
             }
             _pinched &= _fingers.Count > 0;
             Refresh();
@@ -246,6 +259,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (_fingers.Remove(evt.pointerId))
             {
+                _pinch = null;
                 DropPart();
                 _pinched &= _fingers.Count > 0;
                 Refresh();
@@ -267,6 +281,7 @@ namespace SpaceJunkyard.Presentation
                 _panner = -1;
             }
             _pinched = false;
+            _pinch = null;
         }
 
         private void DropPart(bool heard = true)
@@ -336,12 +351,17 @@ namespace SpaceJunkyard.Presentation
         // What is under this point of the screen stays there.
         private void Zoom(float factor, Vector2 about)
         {
-            var before = _zoom * Unzoomed();
+            var at = _pivot + _zoom * Unzoomed() * Across(about);
             _zoom = Mathf.Clamp(_zoom * factor, ClosestZoom, FarthestZoom());
-            var after = _zoom * Unzoomed();
+            LookAt(at - _zoom * Unzoomed() * Across(about));
+        }
+
+        // How far a point of the screen is from the middle of the view, for a view one unit high.
+        private Vector3 Across(Vector2 position)
+        {
             var size = PanelSize();
-            var from = (about - size / 2) / (size.y / 2);
-            LookAt(_pivot + (before - after) * (transform.right * from.x - transform.up * from.y));
+            var from = (position - size / 2) / (size.y / 2);
+            return transform.right * from.x - transform.up * from.y;
         }
 
         // Carries the view along with a pointer that moved this many points.
@@ -351,14 +371,9 @@ namespace SpaceJunkyard.Presentation
             LookAt(_pivot - (transform.right * by.x - transform.up * by.y) * scale);
         }
 
-        // The middle of the view never leaves the build area. The view looks the same from anywhere along its line of
-        // sight, so the point it turns about stays at the height of the hull's middle.
         private void LookAt(Vector3 point)
         {
-            var forward = transform.forward;
-            point += forward * ((Middle.y - point.y) / forward.y);
-            var reach = ShipBlueprint.Reach;
-            _pivot = new Vector3(Mathf.Clamp(point.x, -reach.x, reach.x), Middle.y, Mathf.Clamp(point.z, -reach.z, reach.z));
+            _pivot = point;
             FrameShip();
         }
 
@@ -383,7 +398,7 @@ namespace SpaceJunkyard.Presentation
         // A part carried to the edge of the free space slides the view that way, as long as the part can follow.
         private void Slide()
         {
-            if (!_holding || _handle >= 0 || _fingers.Count != 1)
+            if (!_holding || !_carried || _handle >= 0 || _fingers.Count != 1)
             {
                 return;
             }

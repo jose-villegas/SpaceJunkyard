@@ -188,7 +188,13 @@ namespace SpaceJunkyard.Tests
         public void TappedPartsLookForRoomOnlyAroundTheHull()
         {
             var example = ShipBlueprintTests.Mochi();
-            Shipyard.FreeSpot("tank.standard", BigShipTests.Full(), example, out var tried);
+            var full = BigShipTests.Full();
+            while (full.Parts.Count < ShipBlueprint.MaxParts)
+            {
+                full.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
+            }
+            Assert.AreEqual(ShipBlueprint.MaxParts, full.Parts.Count);
+            Shipyard.FreeSpot("tank.standard", full, example, out var tried);
             Assert.AreEqual(0, tried, "A full ship has no room to look for");
 
             // Every good spot taken. The search covers the hull and a little around it, however large the area.
@@ -213,20 +219,28 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void SoftSeamsStayWithinTheOutlineThatTheViewFrames()
         {
-            // Two soft tanks in one place swell by a quarter of the blend all round, the most that one seam can. Above
-            // and behind the hull, so the clay's far sides are theirs.
+            // Soft tanks in one place swell all round, two by a quarter of the blend, the most that one seam can, and
+            // three farther still. Above and behind the hull, so the clay's far sides are theirs.
             var ship = ShipBlueprintTests.Mochi();
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
-            ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(2.5f, 1, 0)));
-            ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(2.5f, 1, 0)));
-            var clay = ShipBlueprintTests.Measure(ShipClay.Build(ship));
-            Assert.Greater(clay.max.x, 2.5f + 0.77f + 0.1f, "The seam swells");
-            Assert.Greater(clay.max.y, 1 + 0.55f + 0.1f, "Up too");
-            var outline = Shipyard.PartsInView(ship, Quaternion.identity);
-            Assert.LessOrEqual(clay.max.x, outline.xMax + 0.01f, "Right");
-            Assert.LessOrEqual(clay.max.y - 0.26f, outline.yMax + 0.01f, "Top");
+            foreach (var (count, swell) in new[] { (2, 0.1f), (3, 0.16f) })
+            {
+                while (ship.Parts.Count <= count)
+                {
+                    ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(2.5f, 1, 0)));
+                }
+                var clay = ShipBlueprintTests.Measure(ShipClay.Build(ship));
+                Assert.Greater(clay.max.x, 2.5f + 0.77f + swell, $"{count} swell");
+                Assert.Greater(clay.max.y, 1 + 0.55f + swell, $"{count} swell up too");
+                var outline = Shipyard.PartsInView(ship, Quaternion.identity);
+                Assert.LessOrEqual(clay.max.x, outline.xMax + 0.01f, $"Right of {count}");
+                Assert.LessOrEqual(clay.max.y - 0.26f, outline.yMax + 0.01f, $"Top of {count}");
+            }
             // Hard parts never swell.
-            ship.Parts[1].Join = ship.Parts[2].Join = ClayJoin.Hard;
+            foreach (var part in ship.Parts)
+            {
+                part.Join = ClayJoin.Hard;
+            }
             Assert.AreEqual(2.5f + 0.77f, Shipyard.PartsInView(ship, Quaternion.identity).xMax, 1e-4f);
         }
     }

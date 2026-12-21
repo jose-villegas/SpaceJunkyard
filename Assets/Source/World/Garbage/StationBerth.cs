@@ -10,7 +10,8 @@ namespace SpaceJunkyard.World.Garbage
     // Which stations are open and who is docked there, as of now. Sales and refits follow the same rules.
     internal static class StationBerth
     {
-        // In orbit no design of the old build area reached farther from its centre than this.
+        // How far a ship may reach from its centre in orbit and still keep its station's own distance. Designs of the old
+        // build area reached no farther, except with a part pushed into a corner.
         internal const float SnugReach = 1.5f;
 
         // How far ahead of its station a ship that reaches this far waits. Ships of the old size keep the station's own
@@ -41,9 +42,14 @@ namespace SpaceJunkyard.World.Garbage
         // Idle in the berth of the habitat that made the last payment.
         internal static bool Waiting(EntityManager manager, Entity ship)
         {
+            return Waiting(manager, ship, Reach(manager, ship));
+        }
+
+        internal static bool Waiting(EntityManager manager, Entity ship, float reach)
+        {
             var order = manager.GetComponentData<Collector>(ship);
             return order.Phase == CollectionPhase.Idle && InOrbit(manager, ship) &&
-                TryBuyer(manager, order.LastSale.Buyer, Reach(manager, ship), out var berth, out _) &&
+                TryBuyer(manager, order.LastSale.Buyer, reach, out var berth, out _) &&
                 InFormation(manager.GetComponentData<Orbiter>(ship), berth);
         }
 

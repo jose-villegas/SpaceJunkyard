@@ -44,7 +44,7 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
                     power, energy.ValueRO, reach);
-                order.Berthed = StationBerth.Waiting(state.EntityManager, ship);
+                order.Berthed = StationBerth.Waiting(state.EntityManager, ship, reach);
             }
         }
 

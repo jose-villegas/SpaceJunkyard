@@ -63,6 +63,9 @@ namespace SpaceJunkyard.Presentation
         // The views that show the ship and the whole build area, and the design, angle and layout they were made for.
         private float _room;
         private float _farthest;
+        // The free space, and the box around the build area and every part, as the camera sees them from the middle.
+        private Rect _free;
+        private Rect _bounds;
         private (int Revision, float Pitch, float Yaw, int Layout) _roomFor = (-1, 0, 0, -1);
         private bool _dirty = true;
         // Launch was pressed, but the design is still being checked.
@@ -180,13 +183,19 @@ namespace SpaceJunkyard.Presentation
             {
                 _roomFor = key;
                 var rotation = Quaternion.Euler(_pitch, _yaw, 0);
-                var free = _hud.FreeSpace();
-                _room = ViewFor(PartsInView(_draft.Blueprint, rotation), free);
-                _farthest = ViewFor(AreaInView(rotation), free);
+                _free = _hud.FreeSpace();
+                var parts = PartsInView(_draft.Blueprint, rotation);
+                var area = AreaInView(rotation);
+                _bounds = Rect.MinMaxRect(Mathf.Min(parts.xMin, area.xMin), Mathf.Min(parts.yMin, area.yMin),
+                    Mathf.Max(parts.xMax, area.xMax), Mathf.Max(parts.yMax, area.yMax));
+                _room = ViewFor(parts, _free);
+                _farthest = ViewFor(_bounds, _free);
             }
             var usual = UsualView();
             var view = Mathf.Max(usual, _room);
-            _view = Mathf.MoveTowards(Mathf.Max(_view, usual), Panned ? Mathf.Min(view, _view) : view, 4 * Time.unscaledDeltaTime);
+            var goal = Panned ? Mathf.Min(view, _view) : view;
+            // A view twice as large travels twice as fast, so drawing back takes as long at any size.
+            _view = Mathf.MoveTowards(Mathf.Max(_view, usual), goal, 4 * Mathf.Max(1, goal / usual) * Time.unscaledDeltaTime);
         }
 
         // Half the height of a view that shows the ship within the free space. The ship is measured in units of the yard,
@@ -203,17 +212,24 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The box around all parts as a camera turned this way sees them, from the middle. The hull fits every view. Soft
-        // parts melt into a seam that swells by up to a quarter of the blend.
+        // parts melt into seams that swell past them.
         internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation)
         {
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
+            var soft = 0;
+            foreach (var part in blueprint.Parts)
+            {
+                soft += Melts(part) ? 1 : 0;
+            }
+            // The hull melts first.
+            var seam = Swell(soft + 1, blueprint.Blend);
             var low = float2.zero;
             var high = float2.zero;
             foreach (var part in blueprint.Parts)
             {
                 if (part.Id != ShipClay.Hull)
                 {
-                    var swell = part.Id != ShipClay.Wings && part.Join == ClayJoin.Soft ? blueprint.Blend / 4 : 0;
+                    var swell = Melts(part) ? seam : 0;
                     var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
                     var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
                     low = math.min(low, new float2(across.x, along.x) - swell);
@@ -221,6 +237,24 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+        }
+
+        private static bool Melts(ShipPart part)
+        {
+            return part.Id != ShipClay.Hull && part.Id != ShipClay.Wings && part.Join == ClayJoin.Soft;
+        }
+
+        // How far this many soft pieces, melted one after another, swell past the nearest of them at most. That is when
+        // they all lie in one place, each melt adding less than the one before, and it never reaches the blend.
+        internal static float Swell(int soft, float blend)
+        {
+            var swell = 0f;
+            for (var i = 1; i < soft && blend > 0; i++)
+            {
+                var left = 1 - swell / blend;
+                swell += left * left * blend / 4;
+            }
+            return swell;
         }
 
         // The box around the build area, as far as a part can reach beyond it, as a camera turned this way sees it.
@@ -251,6 +285,36 @@ namespace SpaceJunkyard.Presentation
             return Mathf.Max(_view, UsualView());
         }
 
+        // Where the view may look, as the camera turned this way sees it. The middle of the view stays above the area, at
+        // the height of the hull's middle, from where the view looks the same as from anywhere along its line of sight.
+        // Looking at the hull, the view is framed to show the ship, and the whole area as far out as it goes.
+        private Vector3 Keep(Vector3 point, Quaternion rotation)
+        {
+            if (point == Middle)
+            {
+                return point;
+            }
+            var (right, up, forward) = (rotation * Vector3.right, rotation * Vector3.up, rotation * Vector3.forward);
+            point -= forward * (point.y - Middle.y) / forward.y;
+            var reach = ShipBlueprint.Reach;
+            point = new Vector3(Mathf.Clamp(point.x, -reach.x, reach.x), Middle.y, Mathf.Clamp(point.z, -reach.z, reach.z));
+            // Then whatever has to stay in sight.
+            var size = _camera.orthographicSize;
+            var seen = new Rect(_free.position * size, _free.size * size);
+            var offset = new Vector2(Vector3.Dot(point - Middle, right), Vector3.Dot(point - Middle, up));
+            offset.x = Fit(offset.x, _bounds.xMin, _bounds.xMax, seen.xMin, seen.xMax);
+            offset.y = Fit(offset.y, _bounds.yMin, _bounds.yMax, seen.yMin, seen.yMax);
+            point = Middle + right * offset.x + up * offset.y;
+            return point - forward * (point.y - Middle.y) / forward.y;
+        }
+
+        // Once the free space is wide enough for the area and every part between low and high, all of them stay in it.
+        // Zoomed out as far as it goes, that is the case at least one way.
+        private static float Fit(float offset, float low, float high, float seenLow, float seenHigh)
+        {
+            return seenHigh - seenLow < high - low ? offset : Mathf.Clamp(offset, high - seenHigh, low - seenLow);
+        }
+
         // Zoomed out as far as it goes, the whole build area is in sight.
         private float FarthestZoom()
         {
@@ -260,16 +324,16 @@ namespace SpaceJunkyard.Presentation
         // A held part stays under the finger, so the view keeps its size until it is dropped, whatever the screen does.
         private void FrameShip()
         {
-            var rotation = Quaternion.Euler(_pitch, _yaw, 0);
-            transform.SetPositionAndRotation(_pivot - rotation * Vector3.forward * 20, rotation);
-            if (_holding)
+            if (!_holding)
             {
-                return;
+                _zoom = Mathf.Clamp(_zoom, ClosestZoom, FarthestZoom());
+                var size = _zoom * Unzoomed();
+                _camera.orthographicSize = size;
+                _sky.localScale = new Vector3(_camera.aspect, 1, 1) * (2.01f * size);
             }
-            _zoom = Mathf.Clamp(_zoom, ClosestZoom, FarthestZoom());
-            var size = _zoom * Unzoomed();
-            _camera.orthographicSize = size;
-            _sky.localScale = new Vector3(_camera.aspect, 1, 1) * (2.01f * size);
+            var rotation = Quaternion.Euler(_pitch, _yaw, 0);
+            _pivot = Keep(_pivot, rotation);
+            transform.SetPositionAndRotation(_pivot - rotation * Vector3.forward * 20, rotation);
         }
 
         private void Refresh()
