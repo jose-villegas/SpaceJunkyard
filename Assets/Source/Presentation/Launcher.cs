@@ -20,6 +20,7 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _home;
         private VisualElement _sheet;
         private ScrollView _choices;
+        private EdgeFades _fades;
         private Button _play;
         private Button _settings;
         private Button _back;
@@ -41,6 +42,7 @@ namespace SpaceJunkyard.Presentation
             _home = _menu.Q("home");
             _sheet = _menu.Q("sheet");
             _choices = _sheet.Q<ScrollView>("choices");
+            _fades = EdgeFades.Watch(_choices);
             _play = _home.Q<Button>("play");
             _settings = _home.Q<Button>("settings");
             _back = _sheet.Q<Button>("back");
@@ -52,6 +54,11 @@ namespace SpaceJunkyard.Presentation
             _back.clicked += CloseSettings;
             _menu.RegisterCallback<GeometryChangedEvent>(FrameShip);
             _automatic = AddChoice(null);
+            foreach (var percent in UiSize.Choices)
+            {
+                _sheet.Q("sizes").Add(new Button(() => ChooseSize(percent)) { name = $"size-{percent}", userData = percent });
+            }
+            MarkSize();
             _language = GameLanguage.Watch(Translate);
             foreach (var language in GameLanguage.Selection.Languages)
             {
@@ -84,6 +91,7 @@ namespace SpaceJunkyard.Presentation
             _ambience.UnregisterValueChangedCallback(ChangeAmbience);
             _menu.UnregisterCallback<GeometryChangedEvent>(FrameShip);
             _choices.Clear();
+            _sheet.Q("sizes").Clear();
             _play.clicked -= Play;
             _settings.clicked -= OpenSettings;
             _back.clicked -= CloseSettings;
@@ -155,6 +163,21 @@ namespace SpaceJunkyard.Presentation
             MarkSelection();
         }
 
+        // Bigger buttons and words everywhere, saved at once.
+        private void ChooseSize(int percent)
+        {
+            UiSize.Choose(percent);
+            MarkSize();
+        }
+
+        private void MarkSize()
+        {
+            foreach (var button in _sheet.Q("sizes").Children())
+            {
+                button.EnableInClassList("selected", (int)button.userData == UiSize.Percent);
+            }
+        }
+
         private void MarkSelection()
         {
             foreach (var button in _choices.contentContainer.Children())
@@ -172,8 +195,15 @@ namespace SpaceJunkyard.Presentation
             _sheet.Q<Label>("effects-label").text = text.Get("menu.effects");
             _sheet.Q<Label>("ambience-label").text = text.Get("menu.ambience");
             _sheet.Q<Label>("language").text = text.Get("menu.language");
+            _sheet.Q<Label>("size-label").text = text.Get("menu.size");
+            foreach (var button in _sheet.Q("sizes").Query<Button>().ToList())
+            {
+                button.text = text.Format("menu.percent", "n", (int)button.userData);
+            }
             _automatic.text = text.Get("menu.auto");
             _back.text = text.Get("menu.back");
+            // Names in another language take another width, and the list may reach further.
+            _fades.Refresh();
         }
 
         private void OpenSettings()

@@ -198,21 +198,40 @@ namespace SpaceJunkyard.Tests
             yield return null;
             var gizmo = Hidden<YardGizmo>("_gizmo");
             var rings = Enumerable.Range(0, 3).Select(axis => Enumerable.Range(0, 720).Select(i => Ring(axis, i / 2f)).ToArray()).ToArray();
+            // Only the half of a ring towards the viewer can be taken.
+            var near = Enumerable.Range(0, 3).Select(axis => Enumerable.Range(0, 720).Select(i =>
+                Vector3.Dot(Handle(axis).TransformPoint(Quaternion.AngleAxis(i / 2f, Vector3.up) * Vector3.right * 92) -
+                    Handle(axis).position, _camera.transform.forward) < 0).ToArray()).ToArray();
 
             float Nearest(int axis, Vector2 point)
             {
                 return rings[axis].Min(each => Vector2.Distance(each, point));
             }
 
+            float NearestTaken(int axis, Vector2 point)
+            {
+                return rings[axis].Where((_, i) => near[axis][i]).Min(each => Vector2.Distance(each, point));
+            }
+
             var checks = 0;
+            var far = 0;
             for (var axis = 0; axis < 3; axis++)
             {
                 var others = Enumerable.Range(0, 3).Where(other => other != axis).ToArray();
                 for (var i = 0; i < 720; i += 2)
                 {
                     var point = rings[axis][i];
+                    if (!near[axis][i])
+                    {
+                        if (Enumerable.Range(0, 3).Min(other => NearestTaken(other, point)) > 14 + 5)
+                        {
+                            Assert.AreEqual(-1, gizmo.Find(point, 14), $"Ring {axis} at {i / 2f} degrees is on the far side");
+                            far++;
+                        }
+                        continue;
+                    }
                     // Even where rings cross, the one under the pointer wins.
-                    if (others.Min(other => Nearest(other, point)) > 2)
+                    if (others.Min(other => NearestTaken(other, point)) > 2)
                     {
                         Assert.AreEqual(axis, gizmo.Find(point, 14), $"Ring {axis} at {i / 2f} degrees");
                         checks++;
@@ -224,7 +243,7 @@ namespace SpaceJunkyard.Tests
                     {
                         var inside = point + normal * (reach - 0.6f);
                         var outside = point + normal * (reach + 0.6f);
-                        if (i % 10 != 0 || others.Min(other => Mathf.Min(Nearest(other, inside), Nearest(other, outside))) < reach + 5 ||
+                        if (i % 10 != 0 || others.Min(other => Mathf.Min(NearestTaken(other, inside), NearestTaken(other, outside))) < reach + 5 ||
                             Nearest(axis, outside) < reach + 0.4f)
                         {
                             continue;
@@ -235,7 +254,8 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
-            Assert.Greater(checks, 500);
+            Assert.Greater(checks, 250);
+            Assert.Greater(far, 50);
         }
 
         [UnityTest]

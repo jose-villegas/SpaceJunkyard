@@ -1,0 +1,70 @@
+{
+    "friendlyName": "Google Pixel 9 Pro (2142x960, density 360)",
+    "version": 1,
+    "screens": [
+        {
+            "width": 960,
+            "height": 2142,
+            "navigationBarHeight": 0,
+            "dpi": 360.0,
+            "orientations": [
+                {
+                    "orientation": 1,
+                    "safeArea": { "x": 0.0, "y": 0.0, "width": 960.0, "height": 2032.0 },
+                    "cutouts": [ { "x": 435.0, "y": 2052.0, "width": 90.0, "height": 70.0 } ]
+                },
+                {
+                    "orientation": 3,
+                    "safeArea": { "x": 110.0, "y": 0.0, "width": 2032.0, "height": 960.0 },
+                    "cutouts": [ { "x": 20.0, "y": 435.0, "width": 70.0, "height": 90.0 } ]
+                },
+                {
+                    "orientation": 4,
+                    "safeArea": { "x": 0.0, "y": 0.0, "width": 2032.0, "height": 960.0 },
+                    "cutouts": [ { "x": 2052.0, "y": 435.0, "width": 70.0, "height": 90.0 } ]
+                }
+            ]
+        }
+    ],
+    "systemInfo": {
+        "deviceModel": "Google Pixel 9 Pro",
+        "deviceType": 1,
+        "operatingSystem": "Android OS 17 / API-37",
+        "operatingSystemFamily": 0,
+        "processorCount": 8,
+        "processorFrequency": 3100,
+        "processorType": "ARM64 FP ASIMD AES",
+        "supportsAccelerometer": true,
+        "supportsAudio": true,
+        "supportsGyroscope": true,
+        "supportsLocationService": true,
+        "supportsVibration": true,
+        "systemMemorySize": 15500,
+        "graphicsDependentData": [
+            {
+                "graphicsDeviceType": 21,
+                "graphicsMemorySize": 2048,
+                "graphicsDeviceName": "Mali-G715",
+                "graphicsDeviceVendor": "ARM",
+                "graphicsDeviceVersion": "Vulkan 1.3",
+                "graphicsShaderLevel": 50,
+                "supportsShadows": true,
+                "supportsComputeShaders": true,
+                "supportsInstancing": true,
+                "maxTextureSize": 16384
+            },
+            {
+                "graphicsDeviceType": 11,
+                "graphicsMemorySize": 2048,
+                "graphicsDeviceName": "Mali-G715",
+                "graphicsDeviceVendor": "ARM",
+                "graphicsDeviceVersion": "OpenGL ES 3.2",
+                "graphicsShaderLevel": 50,
+                "supportsShadows": true,
+                "supportsComputeShaders": true,
+                "supportsInstancing": true,
+                "maxTextureSize": 16384
+            }
+        ]
+    }
+}

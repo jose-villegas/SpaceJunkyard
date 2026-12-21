@@ -16,6 +16,14 @@ namespace SpaceJunkyard.Presentation
         // Holding a part this long only names it.
         private const long LongPress = 450;
         private const int Keys = -1;
+        // In the compact layout, the width that takes both side panels and a bench for the handles between them.
+        private const float RoomForBoth = 640;
+        // How long the verdict is kept in view after a launch, while the panel opens and the verdict comes in.
+        private const long RevealTime = 600;
+        // The least width of a button in the bottom bar, as high as the bar, in points.
+        private const float FingerWidth = 48;
+        // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
+        private const float SlideSlop = 8;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
         {
             [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
@@ -26,6 +34,8 @@ namespace SpaceJunkyard.Presentation
             "remove", "blend", "undo", "reset", "example", "save", "open", "launch", "cancel"
         };
         private static readonly string[] Tools = { "place", "offset", "turn" };
+        // The buttons between the mode buttons and Launch. Launch gives up room before their words go below 11 points.
+        private static readonly string[] Middle = { "blend", "remove" };
         // The words beside the icons of the design panel. Each part in the tray shows the icon of the line it adds to.
         private static readonly Dictionary<string, string> Figures = new()
         {
@@ -35,12 +45,19 @@ namespace SpaceJunkyard.Presentation
         };
 
         private readonly VisualElement _root;
+        private readonly VisualElement _yard;
         private readonly VisualElement _tray;
+        private readonly VisualElement _shelf;
+        private readonly VisualElement _stock;
+        private readonly Button _launch;
         private readonly VisualElement _design;
         private readonly VisualElement _edits;
         private readonly VisualElement _tools;
         private readonly TextField _name;
+        private readonly ScrollView _details;
         private readonly Label _status;
+        private readonly IVisualElementScheduledItem _revealEnd;
+        private readonly EdgeFades _trayFades;
         private readonly Label _tag;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
@@ -55,6 +72,8 @@ namespace SpaceJunkyard.Presentation
         private readonly List<string> _looseParts = new();
         // The latest press of each finger or mouse on a card, kept until that pointer presses again.
         private readonly Dictionary<int, CardPress> _presses = new();
+        // Each finger or mouse pressed on the tray: where it started and was last, and whether it slid the tray.
+        private readonly Dictionary<int, (Vector2 Start, Vector2 Last, bool Slid)> _strokes = new();
         private readonly YardBudget _budget;
         private readonly IDisposable _language;
         private ILocalizer _text;
@@ -68,14 +87,20 @@ namespace SpaceJunkyard.Presentation
         private string _tagged;
         // The pointer whose release is activating a card, or keys.
         private int _activatedBy = Keys;
+        private bool _compact;
+        // How far the tray has slid up, in points.
+        private float _slid;
+        // A launch keeps the verdict in view.
+        private bool _revealing;
 
         internal VisualElement Space { get; }
+        internal bool Compact => _compact;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");
-        // What the panels leave free, in points.
-        internal Rect Bench => Rect.MinMaxRect(_tray.worldBound.xMax, _edits.worldBound.yMax, _design.worldBound.xMin,
-            _tools.worldBound.yMin);
+        // What the panels leave free, in points. A folded side panel leaves its side free.
+        internal Rect Bench => Rect.MinMaxRect(Shown(_tray) ? _tray.worldBound.xMax : _yard.worldBound.xMin,
+            _edits.worldBound.yMax, Shown(_design) ? _design.worldBound.xMin : _yard.worldBound.xMax, _tools.worldBound.yMin);
 
         internal event Action<string> Tapped;
         internal event Action<string, int, Vector2> DraggedOut;
@@ -86,16 +111,44 @@ namespace SpaceJunkyard.Presentation
             _root = root;
             _budget = budget;
             Space = root.Q("space");
+            _yard = root.Q("yard");
             _tray = root.Q("tray");
+            _shelf = root.Q("shelf");
+            _stock = root.Q("stock");
             _design = root.Q("design");
             _edits = root.Q("edits");
             _tools = root.Q("tools");
+            _launch = root.Q<Button>("launch");
+            // After the safe area has marked itself compact or not.
+            _yard.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
+            root.Q<Button>("tray-toggle").clicked += () => Fold("tray");
+            root.Q<Button>("design-toggle").clicked += () => Fold("design");
+            _shelf.RegisterCallback<GeometryChangedEvent>(_ => Slide(0));
+            _shelf.RegisterCallback<WheelEvent>(evt =>
+            {
+                Slide(evt.delta.y * 24);
+                evt.StopPropagation();
+            });
+            _shelf.RegisterCallback<PointerDownEvent>(evt => _strokes[evt.pointerId] = (evt.position, evt.position, false),
+                TrickleDown.TrickleDown);
+            _shelf.RegisterCallback<PointerMoveEvent>(Stroke, TrickleDown.TrickleDown);
+            _trayFades = new EdgeFades(_shelf, _shelf, _stock, () => _slid);
             foreach (var part in new[] { Space, _tray, _design, _edits, _tools })
             {
                 part.RegisterCallback<GeometryChangedEvent>(_ => Layout++);
             }
             _name = root.Q<TextField>("ship-name");
+            _details = root.Q<ScrollView>("details");
+            EdgeFades.Watch(_details);
             _status = root.Q<Label>("status");
+            _revealEnd = _status.schedule.Execute(() => _revealing = false);
+            _revealEnd.Pause();
+            _status.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
+            _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
+            foreach (var name in Middle)
+            {
+                KeepRoomForWords(root.Q<Button>(name));
+            }
             _tag = root.Q<Label>("tag");
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -154,7 +207,25 @@ namespace SpaceJunkyard.Presentation
 
         internal bool OverTray(Vector2 position)
         {
-            return _tray.worldBound.Contains(position);
+            return Shown(_tray) && _tray.worldBound.Contains(position);
+        }
+
+        // In the compact layout the design panel may be folded. A launch shows what it found there.
+        internal void ShowVerdict()
+        {
+            if (_compact && !IsOpen("design"))
+            {
+                Fold("design");
+            }
+            RevealVerdict();
+        }
+
+        // Scrolls the verdict into view once the panel is laid out, and again if it changes for a moment after.
+        internal void RevealVerdict()
+        {
+            _revealing = true;
+            _revealEnd.ExecuteLater(RevealTime);
+            _status.schedule.Execute(RevealStatus);
         }
 
         // What the controls leave of the screen, measured from its middle in halves of its height, with up as positive.
@@ -304,14 +375,17 @@ namespace SpaceJunkyard.Presentation
             card.RegisterCallback<PointerCancelEvent>(evt => Lift(evt.pointerId), TrickleDown.TrickleDown);
             card.RegisterCallback<PointerCaptureOutEvent>(evt => Lift(evt.pointerId));
             card.RegisterCallback<PointerMoveEvent>(evt => PullOut(card, module.Id, evt));
+            card.RegisterCallback<FocusEvent>(_ => Reveal(card));
             _root.Q("modules").Add(card);
             _cards.Add((module, card));
         }
 
         private void Take(Button card, string id)
         {
-            // Keys and controllers always fit the part. A pointer that held this card until it was named does not.
-            if (_activatedBy != Keys && _presses.TryGetValue(_activatedBy, out var held) && held.Card == card && held.Named)
+            // Keys and controllers always fit the part. A pointer that held this card until it was named does not, nor one
+            // that slid the tray.
+            if (_activatedBy != Keys && (Slid(_activatedBy) ||
+                _presses.TryGetValue(_activatedBy, out var held) && held.Card == card && held.Named))
             {
                 return;
             }
@@ -331,7 +405,7 @@ namespace SpaceJunkyard.Presentation
 
         private void LongPressed(CardPress press, int pointer)
         {
-            if (press.Down && press.Card.HasPointerCapture(pointer))
+            if (press.Down && press.Card.HasPointerCapture(pointer) && !Slid(pointer))
             {
                 press.Named = true;
                 ShowName(press.Card);
@@ -357,7 +431,10 @@ namespace SpaceJunkyard.Presentation
 
         private void PullOut(Button card, string id, PointerMoveEvent evt)
         {
-            if (card.HasPointerCapture(evt.pointerId) && !OverTray(evt.position))
+            // A card that holds the pointer gets its moves alone, so it tells the tray. The tray may have them already,
+            // which changes nothing.
+            Stroke(evt);
+            if (card.HasPointerCapture(evt.pointerId) && !OverTray(evt.position) && !Slid(evt.pointerId))
             {
                 // A part in hand needs no name.
                 if (_presses.TryGetValue(evt.pointerId, out var press))
@@ -368,6 +445,126 @@ namespace SpaceJunkyard.Presentation
                 card.ReleasePointer(evt.pointerId);
                 _nameTip.RemoveFromClassList("shown");
                 DraggedOut?.Invoke(id, evt.pointerId, evt.position);
+            }
+        }
+
+        // Up and down a tray taller than its window, a finger or the mouse slides it once it has clearly gone that way.
+        // Sideways it still carries a part out.
+        private void Stroke(PointerMoveEvent evt)
+        {
+            // A mouse may pass over the tray with no button down. A finger is always down while it moves.
+            if (!_strokes.TryGetValue(evt.pointerId, out var stroke) ||
+                evt.pointerType == UnityEngine.UIElements.PointerType.mouse && evt.pressedButtons == 0)
+            {
+                return;
+            }
+            Vector2 position = evt.position;
+            var gone = position - stroke.Start;
+            // A quick flick may leave the tray in its first move. It began on the tray, so it slides it all the same.
+            if (!stroke.Slid && Mathf.Abs(gone.y) > SlideSlop && Mathf.Abs(gone.y) > Mathf.Abs(gone.x) &&
+                _stock.layout.height > _shelf.layout.height + 1)
+            {
+                stroke.Slid = true;
+                stroke.Last = stroke.Start;
+            }
+            if (stroke.Slid)
+            {
+                Slide(stroke.Last.y - position.y);
+                stroke.Last = position;
+            }
+            _strokes[evt.pointerId] = stroke;
+        }
+
+        private bool Slid(int pointer)
+        {
+            return _strokes.TryGetValue(pointer, out var stroke) && stroke.Slid;
+        }
+
+        // Nothing slides where everything fits.
+        private void Slide(float by)
+        {
+            _slid = Mathf.Clamp(_slid + by, 0, Mathf.Max(0, _stock.layout.height - _shelf.layout.height));
+            _stock.style.translate = new Translate(0, -_slid);
+            _trayFades.Update();
+        }
+
+        // Keys may go to a card that has slid out of sight.
+        private void Reveal(VisualElement card)
+        {
+            var window = _shelf.worldBound;
+            var place = card.worldBound;
+            Slide(place.yMin < window.yMin ? place.yMin - window.yMin : Mathf.Max(0, place.yMax - window.yMax));
+        }
+
+        // The compact layout carries the launch button in the bottom bar, where it stays whatever folds, and folds the
+        // design panel while both side panels do not fit.
+        private void Arrange()
+        {
+            var compact = _yard.ClassListContains("compact");
+            if (compact == _compact)
+            {
+                if (compact && IsOpen("tray") && IsOpen("design") && _yard.layout.width < RoomForBoth)
+                {
+                    _yard.AddToClassList("design-shut");
+                    MarkFolds();
+                }
+                return;
+            }
+            _compact = compact;
+            (compact ? _tools : _design).Add(_launch);
+            _yard.RemoveFromClassList("tray-shut");
+            _yard.EnableInClassList("design-shut", compact && _yard.layout.width < RoomForBoth);
+            MarkFolds();
+        }
+
+        // Opens or folds a side panel. Where there is no room for both, opening one folds the other.
+        private void Fold(string side)
+        {
+            var open = !IsOpen(side);
+            _yard.EnableInClassList(side + "-shut", !open);
+            if (open && _yard.layout.width < RoomForBoth)
+            {
+                _yard.AddToClassList((side == "tray" ? "design" : "tray") + "-shut");
+            }
+            MarkFolds();
+        }
+
+        private bool IsOpen(string side)
+        {
+            return !_yard.ClassListContains(side + "-shut");
+        }
+
+        private void MarkFolds()
+        {
+            _root.Q("tray-toggle").EnableInClassList("active", IsOpen("tray"));
+            _root.Q("design-toggle").EnableInClassList("active", IsOpen("design"));
+        }
+
+        private static bool Shown(VisualElement panel)
+        {
+            return panel.resolvedStyle.display != DisplayStyle.None;
+        }
+
+        // An unseen copy of the button's words at 11 points, the least they shrink to, keeps the button that wide, and never
+        // narrower than a finger.
+        private static void KeepRoomForWords(Button button)
+        {
+            var words = new Label { name = button.name + "-least", pickingMode = PickingMode.Ignore };
+            words.AddToClassList("least");
+            button.Add(words);
+            words.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                var sides = button.resolvedStyle.paddingLeft + button.resolvedStyle.paddingRight +
+                    button.resolvedStyle.borderLeftWidth + button.resolvedStyle.borderRightWidth;
+                button.style.minWidth = Mathf.Max(FingerWidth, evt.newRect.width + sides);
+            });
+        }
+
+        private void RevealStatus()
+        {
+            if (_revealing && _details.contentViewport.layout.height > 0)
+            {
+                _details.ScrollTo(_status);
             }
         }
 
@@ -427,6 +624,10 @@ namespace SpaceJunkyard.Presentation
             foreach (var name in Buttons)
             {
                 _root.Q<Button>(name).text = text.Get("yard." + name);
+            }
+            foreach (var name in Middle)
+            {
+                _root.Q<Label>(name + "-least").text = text.Get("yard." + name);
             }
             foreach (var name in Tools)
             {

@@ -60,6 +60,9 @@ namespace SpaceJunkyard.Presentation
         private float _pitch;
         // What the camera looks at and turns around. The middle of the hull, until the player looks elsewhere.
         private Vector3 _pivot = Middle;
+        // Where on the screen the pivot shows: the middle of the bench, in halves of the screen's height from the middle of
+        // the screen, with up as positive.
+        private Vector2 _aim;
         // The views that show the ship and the whole build area, and the design, angle and layout they were made for.
         private float _room;
         private float _farthest;
@@ -175,12 +178,17 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            // A folded panel in the compact layout leaves the bench to one side of the screen. The ship goes with it.
+            var free = _hud.FreeSpace();
+            var aim = _hud.Compact && free.width > 0 && free.height > 0 ? free.center : Vector2.zero;
+            _aim = Vector2.MoveTowards(_aim, aim, 4 * Time.unscaledDeltaTime);
             var key = (_draft.Revision, _pitch, _yaw, _hud.Layout);
             if (key != _roomFor)
             {
                 _roomFor = key;
                 var rotation = Quaternion.Euler(_pitch, _yaw, 0);
-                var free = _hud.FreeSpace();
+                // Measured from the middle of the bench.
+                free.position -= aim;
                 var parts = PartsInView(_draft.Blueprint, rotation);
                 var area = AreaInView(rotation);
                 var bounds = Rect.MinMaxRect(Mathf.Min(parts.xMin, area.xMin), Mathf.Min(parts.yMin, area.yMin),
@@ -313,7 +321,8 @@ namespace SpaceJunkyard.Presentation
             }
             var rotation = Quaternion.Euler(_pitch, _yaw, 0);
             _pivot = Keep(_pivot, rotation);
-            transform.SetPositionAndRotation(_pivot - rotation * Vector3.forward * 20, rotation);
+            var aside = _aim * _camera.orthographicSize;
+            transform.SetPositionAndRotation(_pivot - rotation * new Vector3(aside.x, aside.y, 20), rotation);
         }
 
         private void Refresh()
@@ -574,6 +583,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _hud.CommitName();
+            _hud.ShowVerdict();
             LetGo();
             Refresh();
             if (_check.Running)
@@ -598,6 +608,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (!_inspection.Ready)
             {
+                _hud.RevealVerdict();
                 GameSound.Act(GameSound.Book.Refuse);
                 return;
             }

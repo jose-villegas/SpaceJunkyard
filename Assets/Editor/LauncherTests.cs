@@ -80,6 +80,94 @@ namespace SpaceJunkyard.Tests
             yield return new ExitPlayMode();
         }
 
+        [UnityTest]
+        public IEnumerator Launcher_UiSizeIsSavedAndScalesEveryPanel()
+        {
+            const string size = "SpaceJunkyard.UiSize";
+            var previous = PlayerPrefs.HasKey(size) ? PlayerPrefs.GetInt(size) : (int?)null;
+            PlayerPrefs.DeleteKey(size);
+            yield return new EnterPlayMode();
+            try
+            {
+                yield return SceneManager.LoadSceneAsync(0);
+                yield return null;
+                var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+                yield return CheckIntro(menu);
+                var usual = menu.panel.visualTree.layout.width;
+                Submit(menu, "settings");
+                yield return null;
+                Assert.AreEqual("UI size", menu.Q<Label>("size-label").text);
+                CollectionAssert.AreEqual(new[] { "100%", "115%", "130%" },
+                    menu.Q("sizes").Query<Button>().ToList().ConvertAll(button => button.text));
+                Assert.IsTrue(menu.Q("size-100").ClassListContains("selected"));
+                Submit(menu, "size-130");
+                Assert.AreEqual(130, PlayerPrefs.GetInt(size));
+                Assert.IsTrue(menu.Q("size-130").ClassListContains("selected"));
+                Assert.IsFalse(menu.Q("size-100").ClassListContains("selected"));
+                yield return null;
+                yield return null;
+                Assert.AreEqual(usual / 1.3f, menu.panel.visualTree.layout.width, 1, "Everything is drawn larger");
+                Submit(menu, "back");
+                Submit(menu, "play");
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "Shipyard",
+                    System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open the shipyard"));
+                yield return null;
+                yield return null;
+                var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+                Assert.AreEqual(usual / 1.3f, yard.panel.visualTree.layout.width, 1, "The yard too");
+                yield return new ExitPlayMode();
+                yield return new EnterPlayMode();
+                Assert.AreEqual(130, Presentation.UiSize.Percent, "Kept for the next game");
+            }
+            finally
+            {
+                if (previous == null)
+                {
+                    PlayerPrefs.DeleteKey(size);
+                }
+                else
+                {
+                    PlayerPrefs.SetInt(size, previous.Value);
+                }
+                PlayerPrefs.Save();
+            }
+            yield return new ExitPlayMode();
+        }
+
+        // The editor may enter Play Mode in the open scene without loading it, as a phone loads its first scene.
+        [UnityTest]
+        public IEnumerator Launcher_UiSizeReachesTheSceneOpenBeforePlay()
+        {
+            const string size = "SpaceJunkyard.UiSize";
+            var previous = PlayerPrefs.HasKey(size) ? PlayerPrefs.GetInt(size) : (int?)null;
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Launcher.unity");
+            var settings = Object.FindAnyObjectByType<UIDocument>().panelSettings;
+            var own = settings.scale;
+            PlayerPrefs.SetInt(size, 130);
+            yield return new EnterPlayMode();
+            try
+            {
+                yield return null;
+                yield return null;
+                Assert.AreEqual(130, Presentation.UiSize.Percent);
+                Assert.AreEqual(own * 1.3f, settings.scale, 0.01f, "The launcher is drawn larger too");
+            }
+            finally
+            {
+                if (previous == null)
+                {
+                    PlayerPrefs.DeleteKey(size);
+                }
+                else
+                {
+                    PlayerPrefs.SetInt(size, previous.Value);
+                }
+                PlayerPrefs.Save();
+            }
+            yield return new ExitPlayMode();
+            Assert.AreEqual(own, settings.scale, "The asset gets its own size back");
+        }
+
         private static IEnumerator CheckIntro(VisualElement menu)
         {
             var play = menu.Q<Button>("play");
