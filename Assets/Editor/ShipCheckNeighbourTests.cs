@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(blocked, 10);
         }
 
-        // Parts far apart are never compared: the costly contact tests stay close to the number of parts that touch.
+        // Parts far apart are never compared, and no pair twice: the costly contact tests stay within the pairs that touch.
         [TestCase("tall mochi")]
         [TestCase("far from the hull")]
         public void OnlyNeighboursAreCompared(string name)
@@ -60,7 +60,10 @@ namespace SpaceJunkyard.Tests
             new ShipCheck(ship).Finish(ship, ref inspection);
             TestContext.WriteLine($"{name}: {inspection.Pairs} contact tests, {neighbours} neighbouring pairs, " +
                 $"{field.Pieces.Length} pieces");
-            Assert.LessOrEqual(inspection.Pairs, 4 * neighbours + field.Pieces.Length);
+            // Each neighbouring pair once and each piece against the hull once. Each arm of a wing may also meet the hull
+            // and every piece once; the far design has no wings, so for it this is exactly the pairs and the pieces.
+            var arms = 2 * ship.Parts.FindAll(part => part.Id == ShipClay.Wings).Count;
+            Assert.LessOrEqual(inspection.Pairs, neighbours + field.Pieces.Length + arms * (field.Pieces.Length + 1));
         }
 
         // Fifteen tanks in rows away from the hull, end to end along each row, so most of them are loose.
