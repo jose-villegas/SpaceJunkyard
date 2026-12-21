@@ -81,6 +81,10 @@ namespace SpaceJunkyard.Presentation
         internal int MeshedBricks => _bricks.Meshed;
         internal int CandidateBricks => _bricks.Candidates;
         internal long BrickBytes => _bricks.RetainedBytes();
+        // The latest edit is drawn, in units while edits come, and how many units there are and how many it uploaded.
+        internal bool Drawn => Built;
+        internal int Units => 0;
+        internal int UploadedUnits => 0;
         // The renderer, if any, gets the brushes that paint the mesh.
         internal ClaySurface(Renderer renderer = null)
         {
@@ -125,6 +129,12 @@ namespace SpaceJunkyard.Presentation
                 }
                 CoreUtils.Destroy(_brushes);
             }
+        }
+
+        // The mesh of one unit, by its place in the list.
+        internal Mesh UnitMesh(int unit)
+        {
+            return null;
         }
 
         // Keep only the latest edit queued while a previous snapshot is being extracted. An edit shows the full surface

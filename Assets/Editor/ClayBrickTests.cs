@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -244,6 +245,85 @@ namespace SpaceJunkyard.Tests
             }
             TestContext.WriteLine($"All soft: {counts[0]} looked at, {active[0]} used; four soft: {counts[1]} looked at, {active[1]} used");
             Assert.AreEqual(counts[1], counts[0], "Bricks looked at");
+        }
+
+        // While parts are edited, the clay is drawn in units of 8 x 8 x 8 bricks. A drag step uploads only the units its
+        // part reaches, and together the units hold exactly the triangles of the whole surface.
+        [TestCase(3)]
+        [TestCase(10)]
+        public void ADragStepUploadsOnlyTheUnitsItReaches(int index)
+        {
+            var ship = BigShipTests.Scattered(5);
+            var surface = new ClaySurface();
+            var mesh = new Mesh();
+            var whole = new Mesh();
+            try
+            {
+                Drag(surface, mesh, ShipClay.Build(ship));
+                var all = surface.Units;
+                Assert.AreEqual(all, surface.UploadedUnits, "A first build uploads every unit");
+                ship.Parts[index].Position += new Vector3(0.05f, 0, 0.02f);
+                Drag(surface, mesh, ShipClay.Build(ship));
+                TestContext.WriteLine($"{surface.UploadedUnits} of {all} units uploaded again");
+                Assert.Greater(surface.UploadedUnits, 0);
+                Assert.Less(surface.UploadedUnits, all / 2, "Only the units the part reaches");
+                surface.ShowWhole(whole);
+                var expected = Triangles(whole);
+                var drawn = new List<string>();
+                for (var unit = 0; unit < surface.Units; unit++)
+                {
+                    drawn.AddRange(Triangles(surface.UnitMesh(unit)));
+                }
+                drawn.Sort(string.CompareOrdinal);
+                Assert.Greater(expected.Count, 0);
+                Assert.AreEqual(expected.Count, drawn.Count, "Triangles");
+                CollectionAssert.AreEqual(expected, drawn, "The units are the whole surface");
+            }
+            finally
+            {
+                surface.Dispose();
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(whole);
+            }
+        }
+
+        // An edit shown whole, as while a part is held.
+        private static void Drag(ClaySurface surface, Mesh mesh, in ClayField field)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
+            while (dirty || !surface.Drawn)
+            {
+                Assert.Less(clock.Elapsed.TotalSeconds, 60, "Never drawn");
+                Unity.Jobs.JobHandle.ScheduleBatchedJobs();
+                System.Threading.Thread.Yield();
+                dirty = surface.Update(mesh, field, dirty, float.PositiveInfinity);
+            }
+        }
+
+        // Each triangle as its three corners from the lowest, in their turn, so the order of vertices does not matter.
+        private static List<string> Triangles(Mesh mesh)
+        {
+            var corners = mesh.vertices;
+            var indices = mesh.triangles;
+            var triangles = new List<string>();
+            for (var i = 0; i < indices.Length; i += 3)
+            {
+                var names = new[] { Name(corners[indices[i]]), Name(corners[indices[i + 1]]), Name(corners[indices[i + 2]]) };
+                var first = 0;
+                for (var k = 1; k < 3; k++)
+                {
+                    first = string.CompareOrdinal(names[k], names[first]) < 0 ? k : first;
+                }
+                triangles.Add($"{names[first]} {names[(first + 1) % 3]} {names[(first + 2) % 3]}");
+            }
+            triangles.Sort(string.CompareOrdinal);
+            return triangles;
+        }
+
+        private static string Name(Vector3 corner)
+        {
+            return $"{math.asuint(corner.x):X8}{math.asuint(corner.y):X8}{math.asuint(corner.z):X8}";
         }
 
         // The whole surface of the latest edit, from a copy of the surface's own lists, without making it lighter.
