@@ -386,6 +386,7 @@ Button.active {
 .least {
     position: absolute;
     visibility: hidden;
+    -unity-text-auto-size: none;
     font-size: 11px;
     white-space: nowrap;
 }

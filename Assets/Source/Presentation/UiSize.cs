@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
         internal static float PixelsPerPoint(PanelSettings settings, Vector2 screen, float dpi, float platform, int percent)
         {
             var finger = dpi > 0 ? dpi / 160 * FingerDp / SmallestButton : 0;
-            return Mathf.Max(Usual(settings, screen), finger, platform) * percent / 100;
+            return Mathf.Max(Usual(settings, screen), Mathf.Max(finger, platform)) * percent / 100;
         }
 
         // What the panel settings alone give, as UI Toolkit works it out.
@@ -71,7 +71,8 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
-        private static void Apply()
+        // Every frame, so it makes no garbage.
+        internal static void Apply()
         {
             Panels.RemoveAll(settings => settings == null);
             foreach (var settings in Panels)

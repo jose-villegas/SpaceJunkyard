@@ -275,6 +275,32 @@
 #menu.compact #size {
     margin: 0 0 4px;
 }
+/* Below 320 points the list of languages would keep less than a row, so its name goes beside it, as the UI size's does,
+   and the rows above it close up. */
+#languages {
+    flex-shrink: 1;
+    min-height: 0;
+}
+#menu.compact.slim #languages {
+    flex-direction: row;
+    align-items: flex-start;
+}
+#menu.compact.slim #language {
+    width: 104px;
+    margin: 14px 8px 0 4px;
+    white-space: normal;
+}
+#menu.compact.slim #choices {
+    flex-grow: 1;
+    flex-shrink: 1;
+    align-self: stretch;
+}
+#menu.compact.slim #size {
+    margin: 0 0 2px;
+}
+#menu.compact.slim #sheet {
+    padding: 6px 10px;
+}
 #menu.compact #sizes Button, #menu.compact #choices Button {
     min-width: 0;
     font-size: 16px;

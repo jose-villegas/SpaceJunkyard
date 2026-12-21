@@ -4,12 +4,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using Is = UnityEngine.TestTools.Constraints.Is;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
@@ -336,29 +339,12 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             yield return null;
                             var where = $"{phone.Name} at {size}%, {language.Code}";
-                            var screen = _root.panel.visualTree.worldBound;
-                            var panels = new[] { _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
-                                resources.rootVisualElement.Q("resources-panel") };
-                            var ship = ShipOnScreen(camera, tracker.TrackedEntity);
-                            Assert.IsTrue(Inside(screen, ship), $"{where}: the ship at {ship} leaves {screen}");
-                            foreach (var panel in panels)
-                            {
-                                Assert.AreNotEqual(DisplayStyle.None, panel.resolvedStyle.display, $"{where}: {panel.name}");
-                                Assert.IsTrue(Inside(screen, panel.worldBound), $"{where}: {panel.name} at {panel.worldBound} leaves {screen}");
-                                Assert.IsFalse(panel.worldBound.Overlaps(ship), $"{where}: {panel.name} at {panel.worldBound} covers the ship at {ship}");
-                                foreach (var other in panels.Where(other => other != panel))
-                                {
-                                    Assert.IsFalse(panel.worldBound.Overlaps(other.worldBound), $"{where}: {panel.name} at {panel.worldBound} covers {other.name} at {other.worldBound}");
-                                }
-                            }
+                            var (ship, panels) = CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, where);
                             if (language == text.Source)
                             {
                                 CheckFingers(_root, where);
                                 CheckFingers(resources.rootVisualElement, where);
                             }
-                            CheckFit(_root.Q("selection-panel"), where);
-                            CheckFit(_root.Q("simulation-panel"), where);
-                            CheckFit(_root.Q("orbit-panel"), where);
 
                             // What the tip says: what to do next, the receipt of a sale with the refit it allows, and what a
                             // refit changed.
@@ -379,14 +365,7 @@ namespace SpaceJunkyard.Tests
                                 yield return null;
                                 yield return null;
                                 Assert.AreEqual(words, message.text, $"{where}, {state}: the ship changed what the tip says");
-                                var at = tip.worldBound;
-                                Assert.IsTrue(Inside(screen, at), $"{where}, {state}: the tip at {at} leaves {screen}");
-                                Assert.IsFalse(at.Overlaps(ship), $"{where}, {state}: the tip at {at} covers the ship at {ship}");
-                                foreach (var panel in panels.Where(panel => panel.name != "selection-panel"))
-                                {
-                                    Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}, {state}: the tip at {at} covers {panel.name} at {panel.worldBound}");
-                                }
-                                CheckFit(tip, $"{where}, {state}");
+                                CheckTip(tip, ship, panels, $"{where}, {state}");
                                 tips++;
                             }
                         }
@@ -401,6 +380,172 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             Assert.AreEqual(Phones.Length * UiSize.Choices.Length * text.Set.All.Count * 5, tips);
+        }
+
+        // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
+        // in every language, readable and clear of the other panels and the ship. An empty ship in its berth shows Collect and
+        // Refit with their words whole.
+        [UnityTest]
+        public IEnumerator SlimFlightSaysWhyAndKeepsBothOrders()
+        {
+            yield return new EnterPlayMode();
+            // Launched from the yard, so the ship has a berth to come back to.
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            Press("example");
+            Press("launch");
+            yield return EnterFlight();
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var tracker = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Tools.Camera.CameraTrackerSystem>();
+            var camera = Camera.main;
+            var ship = Ship(World);
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var checks = 0;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, camera, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Within(10, () => tracker.TrackedEntity != Entity.Null);
+                Assert.IsNotNull(_root.Q(className: "slim"), "The smallest phone at 130 % is slim");
+                // With the orbit open, the most the screen has to hold.
+                SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
+                HoldBattery(ship);
+
+                // Collect with an empty tank finds no route to fuel.
+                yield return SetCells(ship, 5);
+                SetFuel(ship, 0);
+                PressFlight("collect");
+                yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoFuelRoute);
+                SetPhase(ship, CollectionPhase.NoFuelRoute);
+                yield return CheckSlimFlight("hud.noFuelRoute", resources, camera, tracker, () => checks++);
+
+                // Sell with every buyer closed finds no buyer.
+                var order = World.GetComponentData<Collector>(ship);
+                order.Finish();
+                World.SetComponentData(ship, order);
+                SetFuel(ship, 1);
+                yield return Within(5, () => _flight.Q("sell").enabledSelf);
+                OpenBuyers(false);
+                PressFlight("sell");
+                yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
+                SetPhase(ship, CollectionPhase.NoBuyer);
+                yield return CheckSlimFlight("hud.noBuyer", resources, camera, tracker, () => checks++);
+                order = World.GetComponentData<Collector>(ship);
+                order.Finish();
+                World.SetComponentData(ship, order);
+                OpenBuyers(true);
+
+                // A flat battery, as after a long eclipse.
+                yield return SetCharge(ship, 0);
+                yield return CheckSlimFlight("hud.noEnergy", resources, camera, tracker, () => checks++);
+                yield return SetCharge(ship, 0.9);
+
+                // Sold out, the empty ship waits in its berth with Collect and Refit.
+                yield return Sell(ship, 5);
+                Assert.IsTrue(Shown(_flight.Q("refit")), "Refit in the berth");
+                yield return CheckSlimFlight(null, resources, camera, tracker, () => checks++);
+            }
+            finally
+            {
+                ((Localizer)LocalizerHost.Current).Use(((Localizer)LocalizerHost.Current).Source);
+                commands.panelSettings.targetTexture = null;
+                camera.targetTexture = null;
+                LeavePhone(saved);
+            }
+            Assert.AreEqual(4 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
+        }
+
+        private IEnumerator CheckSlimFlight(string why, VisualElement resources, Camera camera,
+            Tools.Camera.CameraTrackerSystem tracker, Action counted)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            // The camera follows the ship onto this screen first.
+            yield return Within(10, () => tracker.TrackedEntity != Entity.Null &&
+                camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
+            yield return null;
+            yield return null;
+            foreach (var language in text.Set.All)
+            {
+                text.Use(language);
+                yield return null;
+                yield return null;
+                var where = $"iPhone SE at 130%, {language.Code}, {why ?? "berth"}";
+                var status = _root.Q<Label>("status");
+                if (why != null)
+                {
+                    Assert.AreEqual(text.Get(why), status.text, where);
+                }
+                var (ship, panels) = CheckFlightPanels(resources, camera, tracker.TrackedEntity, where);
+                Assert.GreaterOrEqual(status.resolvedStyle.fontSize * DpPerPoint, 10.95f, $"{where}: the status is {status.resolvedStyle.fontSize} points");
+                var tip = _root.Q("tip");
+                if (Shown(tip))
+                {
+                    CheckTip(tip, ship, panels, where);
+                }
+                counted();
+            }
+            text.Use(text.Source);
+        }
+
+        // The panels of the flight on the screen and clear of each other and of the ship it follows, with every word whole.
+        // Whatever a narrow layout folds, the ship keeps its state, its meters and its orders in sight.
+        private (Rect Ship, VisualElement[] Panels) CheckFlightPanels(VisualElement resources, Camera camera, Entity tracked, string where)
+        {
+            var screen = _root.panel.visualTree.worldBound;
+            var selection = _root.Q("selection-panel");
+            var panels = new[] { selection, _root.Q("orbit-panel"), _root.Q("simulation-panel"), resources.Q("resources-panel") };
+            var ship = ShipOnScreen(camera, tracked);
+            Assert.IsTrue(Inside(screen, ship), $"{where}: the ship at {ship} leaves {screen}");
+            foreach (var panel in panels)
+            {
+                Assert.AreNotEqual(DisplayStyle.None, panel.resolvedStyle.display, $"{where}: {panel.name}");
+                Assert.IsTrue(Inside(screen, panel.worldBound), $"{where}: {panel.name} at {panel.worldBound} leaves {screen}");
+                Assert.IsFalse(panel.worldBound.Overlaps(ship), $"{where}: {panel.name} at {panel.worldBound} covers the ship at {ship}");
+                foreach (var other in panels.Where(other => other != panel))
+                {
+                    Assert.IsFalse(panel.worldBound.Overlaps(other.worldBound), $"{where}: {panel.name} at {panel.worldBound} covers {other.name} at {other.worldBound}");
+                }
+            }
+            foreach (var name in new[] { "status", "fuel-percent", "energy-percent", "cargo-count", "orbit-toggle", "collect" })
+            {
+                var item = _root.Q(name);
+                Assert.IsTrue(Shown(item), $"{where}: {name} is hidden");
+                Assert.IsTrue(Inside(selection.worldBound, item.worldBound), $"{where}: {name} at {item.worldBound} leaves {selection.worldBound}");
+            }
+            Assert.IsFalse(string.IsNullOrEmpty(_root.Q<Label>("status").text), $"{where}: the ship says nothing");
+            Assert.AreNotEqual(Shown(_root.Q("sell")), Shown(_root.Q("refit")), $"{where}: Sell or Refit");
+            CheckFit(selection, where);
+            CheckFit(_root.Q("simulation-panel"), where);
+            CheckFit(_root.Q("orbit-panel"), where);
+            return (ship, panels);
+        }
+
+        // The tip on the screen, above the ship's panel and clear of the others and of the ship, with its words whole.
+        private static void CheckTip(VisualElement tip, Rect ship, VisualElement[] panels, string where)
+        {
+            var screen = tip.panel.visualTree.worldBound;
+            var at = tip.worldBound;
+            Assert.IsTrue(Inside(screen, at), $"{where}: the tip at {at} leaves {screen}");
+            Assert.IsFalse(at.Overlaps(ship), $"{where}: the tip at {at} covers the ship at {ship}");
+            foreach (var panel in panels.Where(panel => panel.name != "selection-panel"))
+            {
+                Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the tip at {at} covers {panel.name} at {panel.worldBound}");
+            }
+            CheckFit(tip, where);
+        }
+
+        // How wide a button must be for its words at 11 points, the least they shrink to, measured as CheckFit measures them
+        // rather than as the game does, and never narrower than a finger.
+        private static IEnumerator MeasureLeast(Button button, Action<float> width)
+        {
+            yield return null;
+            var style = button.resolvedStyle;
+            var words = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x *
+                11 / style.fontSize;
+            width(Mathf.Max(48, words + style.paddingLeft + style.paddingRight + style.borderLeftWidth + style.borderRightWidth));
         }
 
         // Where the rendered parts of a ship are on the panel, in points.
@@ -464,7 +609,11 @@ namespace SpaceJunkyard.Tests
             var lined = 0;
             var screens = Phones.SelectMany(phone => UiSize.Choices.Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, size)))
                 // As high as an iPhone SE, from 495 to 630 points wide.
-                .Concat(new[] { 1100, 1150, 1200, 1250, 1300, 1400 }.Select(width => ($"{width}x750", width, 750, 326f, 100)));
+                .Concat(new[] { 1100, 1150, 1200, 1250, 1300, 1400 }.Select(width => ($"{width}x750", width, 750, 326f, 100)))
+                // The Pixel's own safe area, either side of the width that takes both side panels at 130 %.
+                .Append(("Pixel 9 Pro safe area", 2032, 960, 360f, 130))
+                // The iPhone 12's safe area at 130 %, where both buttons and the whole Launch fit in English.
+                .Append(("iPhone 12 safe area", 2250, 1107, 460f, 130));
             try
             {
                 foreach (var (name, width, height, dpi, size) in screens)
@@ -475,6 +624,11 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
+                        var blend = _root.Q<Button>("blend");
+                        var remove = _root.Q<Button>("remove");
+                        var least = new float[2];
+                        yield return MeasureLeast(blend, width => least[0] = width);
+                        yield return MeasureLeast(remove, width => least[1] = width);
                         foreach (var drawer in new[] { "tray", "design" })
                         {
                             yield return Open(drawer);
@@ -495,16 +649,23 @@ namespace SpaceJunkyard.Tests
                             if (Shown(design))
                             {
                                 Assert.AreEqual(design.worldBound.xMax, launch.xMax, pixel, $"{where}: launch right");
-                                // Launch is narrower only where a button beside it is down to the room its words need.
-                                var pinched = new[] { "blend", "remove" }.Select(each => _root.Q(each))
-                                    .Any(each => each.layout.width <= each.resolvedStyle.minWidth.value + pixel);
-                                if (!pinched)
+                                // Launch is as wide as the design panel wherever the buttons beside it still fit their words
+                                // at 11 points, and gives up only what they need.
+                                var reach = blend.worldBound.xMin + least[0] + blend.resolvedStyle.marginRight +
+                                    remove.resolvedStyle.marginLeft + least[1] + remove.resolvedStyle.marginRight;
+                                if (reach <= design.worldBound.xMin + pixel)
                                 {
-                                    Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel, $"{where}: launch left");
+                                    Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel,
+                                        $"{where}: launch left; the words beside it need up to {reach}");
                                     lined++;
                                 }
-                                // Every phone but the smallest has the room at the usual size.
-                                Assert.IsTrue(!pinched || size != 100 || name == "iPhone SE" || name.EndsWith("x750"), $"{where}: launch gave way");
+                                else
+                                {
+                                    Assert.LessOrEqual(launch.xMin, Mathf.Max(design.worldBound.xMin, reach) + 1,
+                                        $"{where}: Launch gave up more than the words beside it need, up to {reach}");
+                                }
+                                Assert.GreaterOrEqual(blend.layout.width, least[0] - pixel, $"{where}: blend narrower than its words");
+                                Assert.GreaterOrEqual(remove.layout.width, least[1] - pixel, $"{where}: remove narrower than its words");
                             }
                             // A folded panel leaves its controls where they were.
                             Assert.AreEqual(8, modes.xMin, pixel, $"{where}: modes stay");
@@ -655,6 +816,46 @@ namespace SpaceJunkyard.Tests
                     yield return CheckFades(choices, () => choices.scrollOffset.y, offset => choices.scrollOffset = new Vector2(0, offset),
                         choices.contentViewport, choices.contentContainer, $"languages at {size}%");
                 }
+
+                // The smallest phone at the largest size: the languages go on below at first, both ways halfway, and only above
+                // at the last one, which the keys reach. Another screen or language measures them again.
+                var list = menu.Q<ScrollView>("choices");
+                var viewport = list.contentViewport;
+                var items = list.contentContainer;
+                UiSize.Choose(130);
+                yield return UsePanelScreen(settings, null, menu, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                list.scrollOffset = Vector2.zero;
+                yield return FadesSettle();
+                var range = Reach(items) - viewport.layout.height;
+                Assert.Greater(range, 20, "The languages go on out of sight");
+                Assert.IsTrue(list.Q(className: "fade-bottom").ClassListContains("shown"), "Fade below at the first language");
+                CheckFadesNow(list, list.scrollOffset.y, viewport, items, "first language");
+                list.scrollOffset = new Vector2(0, range / 2);
+                yield return FadesSettle();
+                Assert.IsTrue(list.Q(className: "fade-top").ClassListContains("shown") && list.Q(className: "fade-bottom").ClassListContains("shown"),
+                    "Both fades halfway");
+                CheckFadesNow(list, list.scrollOffset.y, viewport, items, "halfway");
+                var last = items.Children().Last();
+                last.Focus();
+                yield return FadesSettle();
+                Assert.AreEqual(last, menu.panel.focusController.focusedElement);
+                Assert.IsTrue(Inside(viewport.worldBound, last.worldBound), $"Keys bring {last.worldBound} into {viewport.worldBound}");
+                Assert.IsTrue(list.Q(className: "fade-top").ClassListContains("shown"), "Fade above at the last language");
+                Assert.IsFalse(list.Q(className: "fade-bottom").ClassListContains("shown"), "No fade below at the last language");
+                CheckFadesNow(list, list.scrollOffset.y, viewport, items, "last language");
+                yield return UsePanelScreen(settings, null, menu, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
+                yield return FadesSettle();
+                CheckFadesNow(list, list.scrollOffset.y, viewport, items, "on a wider screen");
+                yield return UsePanelScreen(settings, null, menu, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                var text = (Localizer)LocalizerHost.Current;
+                foreach (var language in text.Set.All.Take(4))
+                {
+                    text.Use(language);
+                    list.scrollOffset = Vector2.zero;
+                    yield return FadesSettle();
+                    CheckFadesNow(list, list.scrollOffset.y, viewport, items, $"in {language.Code}");
+                }
+                text.Use(text.Source);
             }
             finally
             {
@@ -691,11 +892,13 @@ namespace SpaceJunkyard.Tests
                             text.Use(language);
                             var where = $"{phone.Name} at {size}%, {language.Code}";
                             yield return Open("design");
+                            // How the fades look once they have run, in one language; where they show, in all.
+                            var settle = language == text.Source;
                             yield return CheckFades(details, () => details.scrollOffset.y, offset => details.scrollOffset = new Vector2(0, offset),
-                                details.contentViewport, details.contentContainer, where + ", design");
+                                details.contentViewport, details.contentContainer, where + ", design", settle);
                             yield return Open("tray");
                             yield return CheckFades(shelf, () => (float)slid.GetValue(hud),
-                                offset => slide.Invoke(hud, new object[] { offset - (float)slid.GetValue(hud) }), shelf, stock, where + ", tray");
+                                offset => slide.Invoke(hud, new object[] { offset - (float)slid.GetValue(hud) }), shelf, stock, where + ", tray", settle);
                         }
                     }
                 }
@@ -765,8 +968,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("design")));
                 StringAssert.Contains("Missing", Status());
-                Assert.IsTrue(details.contentViewport.worldBound.Overlaps(status.worldBound),
-                    $"The reasons at {status.worldBound} are out of sight of {details.contentViewport.worldBound}");
+                AssertReasonsInSight(details, status, "At once");
 
                 // A new part starts a check, and Launch waits for it.
                 yield return Open("tray");
@@ -786,8 +988,41 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("design")));
                 StringAssert.Contains("Missing", Status());
-                Assert.IsTrue(details.contentViewport.worldBound.Overlaps(status.worldBound),
-                    $"The later reasons at {status.worldBound} are out of sight of {details.contentViewport.worldBound}");
+                AssertReasonsInSight(details, status, "Later");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        // The verdict and the first reason under it are whole in sight, not a sliver at an edge.
+        private static void AssertReasonsInSight(ScrollView details, VisualElement status, string moment)
+        {
+            var view = details.contentViewport.worldBound;
+            var at = status.worldBound;
+            var lines = Mathf.Min(at.height, 2.4f * status.resolvedStyle.fontSize);
+            Assert.IsTrue(at.yMin >= view.yMin - 0.5f && at.yMin + lines <= view.yMax + 0.5f,
+                $"{moment}: the first {lines} points of the reasons at {at} are out of sight of {view}");
+        }
+
+        // Following the screen every frame makes no garbage once the panels are known.
+        [UnityTest]
+        public IEnumerator FollowingTheScreenMakesNoGarbage()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return null;
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            try
+            {
+                // A phone and an iPhone's 2x points, so every way to the size is taken.
+                UiSize.Dpi = 326;
+                UiSize.Scale = 2;
+                UiSize.Choose(130);
+                yield return null;
+                UiSize.Apply();
+                Assert.That(() => UiSize.Apply(), Is.Not.AllocatingGCMemory());
             }
             finally
             {
@@ -875,31 +1110,82 @@ namespace SpaceJunkyard.Tests
             yield return null;
         }
 
-        // The fade at the top shows only while something is above, the one at the bottom only while something is below.
+        // The fade at the top shows only while something is above, the one at the bottom only while something is below, as
+        // far as the content truly reaches.
         private static IEnumerator CheckFades(VisualElement host, Func<float> offset, Action<float> scroll, VisualElement window,
-            VisualElement content, string where)
+            VisualElement content, string where, bool settle = true)
         {
             if (host is ScrollView view)
             {
                 Assert.IsFalse(Shown(view.verticalScroller), $"{where}: a scroll bar shows");
             }
-            var top = host.Q(className: "fade-top");
-            var bottom = host.Q(className: "fade-bottom");
-            Assert.IsNotNull(top, $"{where}: no fade above");
-            Assert.IsNotNull(bottom, $"{where}: no fade below");
-            var room = content.layout.height - window.layout.height;
+            var room = Reach(content) - window.layout.height;
             var stops = room > 4 ? new[] { 0, room / 2, room } : room > 0.5f ? new[] { 0, room } : new[] { 0f };
             foreach (var stop in stops)
             {
                 scroll(stop);
-                yield return null;
-                yield return null;
-                var above = offset() > 0.5f;
-                var below = room - offset() > 0.5f;
-                Assert.AreEqual(above, top.ClassListContains("shown"), $"{where}: fade above at {offset()} of {room}");
-                Assert.AreEqual(below, bottom.ClassListContains("shown"), $"{where}: fade below at {offset()} of {room}");
+                if (settle)
+                {
+                    yield return FadesSettle();
+                }
+                else
+                {
+                    yield return null;
+                    yield return null;
+                }
+                CheckFadesNow(host, offset(), window, content, $"{where}, at {stop}", settle);
             }
             scroll(0);
+            yield return null;
+        }
+
+        // Each edge fades exactly while there is more beyond it, drawn over the list, solid or clear once its fade has run.
+        private static void CheckFadesNow(VisualElement host, float offset, VisualElement window, VisualElement content, string where,
+            bool settled = true)
+        {
+            var top = host.Q(className: "fade-top");
+            var bottom = host.Q(className: "fade-bottom");
+            Assert.IsNotNull(top, $"{where}: no fade above");
+            Assert.IsNotNull(bottom, $"{where}: no fade below");
+            var under = content;
+            while (under.hierarchy.parent != host)
+            {
+                under = under.hierarchy.parent;
+            }
+            var room = Reach(content) - window.layout.height;
+            foreach (var (fade, shown, edge) in new[] { (top, offset > 0.5f, "above"), (bottom, room - offset > 0.5f, "below") })
+            {
+                var state = $"{where}: fade {edge} at {offset} of {room}";
+                Assert.Greater(host.hierarchy.IndexOf(fade), host.hierarchy.IndexOf(under), $"{state} is under the list");
+                Assert.IsTrue(fade.worldBound.Overlaps(window.worldBound), $"{state} at {fade.worldBound} is off {window.worldBound}");
+                Assert.AreEqual(shown, fade.ClassListContains("shown"), state);
+                if (settled)
+                {
+                    Assert.AreEqual(shown ? 1 : 0, fade.resolvedStyle.opacity, 0.01f, $"{state}: opacity");
+                }
+            }
+        }
+
+        // How far below its top the content goes: to the bottom of its lowest item, which may lie past its own box.
+        private static float Reach(VisualElement content)
+        {
+            var reach = content.layout.height;
+            foreach (var item in content.Children().Where(item => item.resolvedStyle.display != DisplayStyle.None))
+            {
+                reach = Mathf.Max(reach, item.worldBound.yMax - content.worldBound.yMin);
+            }
+            return reach;
+        }
+
+        // Until a fade that changed has run its course.
+        private static IEnumerator FadesSettle()
+        {
+            var until = Time.realtimeSinceStartup + 0.35f;
+            yield return null;
+            while (Time.realtimeSinceStartup < until)
+            {
+                yield return null;
+            }
             yield return null;
         }
 

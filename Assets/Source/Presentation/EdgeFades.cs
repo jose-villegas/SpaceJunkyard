@@ -16,6 +16,8 @@ namespace SpaceJunkyard.Presentation
         private readonly Func<float> _offset;
         private readonly VisualElement _top;
         private readonly VisualElement _bottom;
+        // Measures again once the panel has laid out whatever just changed.
+        private readonly IVisualElementScheduledItem _later;
 
         // The fades lie over the window from a host that stays put while the content scrolls by the given offset.
         internal EdgeFades(VisualElement host, VisualElement window, VisualElement content, Func<float> offset)
@@ -25,15 +27,22 @@ namespace SpaceJunkyard.Presentation
             _offset = offset;
             _top = Add(host, "fade-top", true);
             _bottom = Add(host, "fade-bottom", false);
-            window.RegisterCallback<GeometryChangedEvent>(_ => Update());
-            content.RegisterCallback<GeometryChangedEvent>(_ => Update());
+            _later = host.schedule.Execute(Update);
+            _later.Pause();
+            window.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
+            content.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
         }
 
-        // A scroll view that hides its scroll bar and fades instead.
+        // A scroll view that hides its scroll bar and fades instead, once however often it is asked.
         internal static EdgeFades Watch(ScrollView view)
         {
+            if (view.userData is EdgeFades known)
+            {
+                return known;
+            }
             view.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             var fades = new EdgeFades(view, view.contentViewport, view.contentContainer, () => view.scrollOffset.y);
+            view.userData = fades;
             view.verticalScroller.valueChanged += _ => fades.Update();
             // Keys and controllers may reach an item out of sight.
             view.RegisterCallback<FocusInEvent>(evt =>
@@ -46,11 +55,35 @@ namespace SpaceJunkyard.Presentation
             return fades;
         }
 
+        // Now, and again once the panel has laid out what changed, such as words in another language.
+        internal void Refresh()
+        {
+            Update();
+            _later.ExecuteLater(0);
+        }
+
         internal void Update()
         {
             var offset = _offset();
             _top.EnableInClassList("shown", offset > Slack);
-            _bottom.EnableInClassList("shown", _content.layout.height - _window.layout.height - offset > Slack);
+            _bottom.EnableInClassList("shown", Reach() - _window.layout.height - offset > Slack);
+        }
+
+        // How far below its top the content goes: to the bottom of its lowest item, which may lie past the content's own box,
+        // as far as a scroll view lets it scroll.
+        private float Reach()
+        {
+            var reach = _content.layout.height;
+            var top = _content.worldBound.yMin;
+            for (var i = 0; i < _content.childCount; i++)
+            {
+                var item = _content[i];
+                if (item.resolvedStyle.display != DisplayStyle.None)
+                {
+                    reach = Mathf.Max(reach, item.worldBound.yMax - top);
+                }
+            }
+            return reach;
         }
 
         private static VisualElement Add(VisualElement host, string name, bool top)

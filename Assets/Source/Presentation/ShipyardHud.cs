@@ -556,7 +556,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var sides = button.resolvedStyle.paddingLeft + button.resolvedStyle.paddingRight +
                     button.resolvedStyle.borderLeftWidth + button.resolvedStyle.borderRightWidth;
-                button.style.minWidth = Mathf.Max(FingerWidth, Mathf.Ceil(evt.newRect.width + sides + 1));
+                button.style.minWidth = Mathf.Max(FingerWidth, evt.newRect.width + sides);
             });
         }
 

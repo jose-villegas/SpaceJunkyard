@@ -20,6 +20,7 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _home;
         private VisualElement _sheet;
         private ScrollView _choices;
+        private EdgeFades _fades;
         private Button _play;
         private Button _settings;
         private Button _back;
@@ -41,7 +42,7 @@ namespace SpaceJunkyard.Presentation
             _home = _menu.Q("home");
             _sheet = _menu.Q("sheet");
             _choices = _sheet.Q<ScrollView>("choices");
-            EdgeFades.Watch(_choices);
+            _fades = EdgeFades.Watch(_choices);
             _play = _home.Q<Button>("play");
             _settings = _home.Q<Button>("settings");
             _back = _sheet.Q<Button>("back");
@@ -201,6 +202,8 @@ namespace SpaceJunkyard.Presentation
             }
             _automatic.text = text.Get("menu.auto");
             _back.text = text.Get("menu.back");
+            // Names in another language take another width, and the list may reach further.
+            _fades.Refresh();
         }
 
         private void OpenSettings()

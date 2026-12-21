@@ -416,12 +416,14 @@
     margin-left: 8px;
 }
 /* A small phone, or a larger size on one: the ship's panel keeps to the left of the followed ship and leaves room above it
-   for the tip, and the orbit to its right. The panel folds the name, which the selection already shows on the ship, and
-   the words and bars of its meters, which keep their icons and figures on a single line. */
+   for the tip, and the orbit to its right. The panel folds the name and rocket, which the selection already shows on the
+   ship, but keeps what the ship is doing, and folds the words and bars of its meters, which keep their icons and figures
+   on a single line. Sell and Refit, the longer words in most languages, take more of their row than Collect. */
 .compact.slim #selection-panel {
-    width: 200px;
+    width: 206px;
+    padding: 6px;
 }
-.compact.slim #ship-heading, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
+.compact.slim #rocket, .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge {
     display: none;
 }
@@ -444,6 +446,9 @@
 }
 .compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     padding: 0 3px;
+}
+.compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
+    flex-grow: 1.2;
 }
 .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     margin-left: 2px;
