@@ -184,6 +184,68 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // However many pieces melt together, the surface never lies more than one blend outside all of them and the hull.
+        // An equality of bounds, with no surface involved: the reason the bricks need only look one blend around each.
+        [Test]
+        public void MeltingNeverReachesMoreThanOneBlendPastEveryPiece()
+        {
+            var random = new Unity.Mathematics.Random(31);
+            var closest = float.MaxValue;
+            for (var seed = 1u; seed <= 40; seed++)
+            {
+                var ship = BigShipTests.Scattered(seed, random.NextFloat(0.05f, ShipBlueprint.MaxBlend));
+                foreach (var part in ship.Parts)
+                {
+                    part.Join = seed % 4 == 0 && random.NextBool() ? ClayJoin.Hard : ClayJoin.Soft;
+                }
+                var field = ShipClay.Build(ship);
+                for (var point = 0; point < 500; point++)
+                {
+                    var p = random.NextFloat3(-(float3)ShipBlueprint.Reach - 1, (float3)ShipBlueprint.Reach + 1);
+                    var nearest = ClayPiece.RoundedBlock(p - ClayField.HullCenter, ClayField.HullBlock.xyz, ClayField.HullBlock.w);
+                    foreach (var piece in field.Pieces)
+                    {
+                        nearest = math.min(nearest, piece.Distance(p));
+                    }
+                    var below = nearest - field.Distance(p);
+                    Assert.Less(below, field.Blend, $"Ship {seed} at {p}");
+                    closest = math.min(closest, field.Blend - below);
+                }
+            }
+            TestContext.WriteLine($"Closest to the bound: {closest} under a blend");
+        }
+
+        // Bricks are only looked at within one blend of the pieces, so making more pieces soft does not widen the search.
+        [Test]
+        public void MoreSoftPiecesDoNotWidenTheSearchForBricks()
+        {
+            var counts = new int[2];
+            var active = new int[2];
+            for (var mixed = 0; mixed < 2; mixed++)
+            {
+                var ship = BigShipTests.Scattered(5, ShipBlueprint.MaxBlend);
+                for (var i = 1; i < ship.Parts.Count; i++)
+                {
+                    ship.Parts[i].Join = mixed == 0 || i <= 4 ? ClayJoin.Soft : ClayJoin.Hard;
+                }
+                var surface = new ClaySurface();
+                var mesh = new Mesh();
+                try
+                {
+                    surface.Finish(mesh, ShipClay.Build(ship), true);
+                    counts[mixed] = surface.CandidateBricks;
+                    active[mixed] = surface.ActiveBricks;
+                }
+                finally
+                {
+                    surface.Dispose();
+                    Object.DestroyImmediate(mesh);
+                }
+            }
+            TestContext.WriteLine($"All soft: {counts[0]} looked at, {active[0]} used; four soft: {counts[1]} looked at, {active[1]} used");
+            Assert.AreEqual(counts[1], counts[0], "Bricks looked at");
+        }
+
         // The whole surface of the latest edit, from a copy of the surface's own lists, without making it lighter.
         private static string WholeOf(ClaySurface surface)
         {

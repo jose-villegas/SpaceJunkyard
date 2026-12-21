@@ -82,6 +82,12 @@ namespace SpaceJunkyard.Presentation
             get { return _active.Length; }
         }
 
+        // Bricks that the last edit looked at, the surface may or may not pass through them.
+        internal int Candidates
+        {
+            get { return _candidates.Length; }
+        }
+
         // Bricks that the last edit meshed again.
         internal int Meshed
         {
