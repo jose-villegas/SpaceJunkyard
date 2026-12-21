@@ -623,6 +623,8 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             yield return Settle();
             Assert.AreEqual(1, Launches());
+            // Leaving Play Mode while the flight loads finds no world.
+            yield return EnterOrbit();
         }
 
         [UnityTest]
@@ -651,6 +653,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Launches());
             yield return Settle();
             Assert.AreEqual(1, Launches());
+            yield return EnterOrbit();
         }
 
         [UnityTest]
