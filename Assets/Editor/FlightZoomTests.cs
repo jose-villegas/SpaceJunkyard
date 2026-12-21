@@ -49,7 +49,6 @@ namespace SpaceJunkyard.Tests
                 InputSystem.settings.editorInputBehaviorInPlayMode = _routing;
                 _screen = null;
             }
-            Time.captureDeltaTime = 0;
             if (Application.isPlaying)
             {
                 Time.timeScale = 1;
