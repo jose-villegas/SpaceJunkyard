@@ -218,20 +218,29 @@ Button.active {
 #ship-name:focus .unity-base-text-field__input {
     border-color: rgb(137, 235, 222);
 }
+.pair {
+    align-items: flex-start;
+    margin-bottom: 8px;
+}
 .spec {
-    height: 31px;
-    font-size: 15px;
+    flex-grow: 1;
+    flex-basis: 0;
+    padding-right: 6px;
 }
 .rule {
-    margin-top: 6px;
-    padding-top: 6px;
-    height: 38px;
+    padding-top: 8px;
     border-top-width: 1px;
     border-top-color: rgb(62, 70, 105);
 }
 .caption {
-    flex-grow: 1;
-    flex-shrink: 1;
+    margin-top: 1px;
+    padding-left: 25px;
+    font-size: 12px;
+    white-space: normal;
+    color: rgb(179, 187, 216);
+}
+.money .value {
+    font-size: 21px;
 }
 .icon {
     width: 19px;

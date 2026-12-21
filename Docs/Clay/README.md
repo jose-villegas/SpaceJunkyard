@@ -17,7 +17,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 
 **Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
 
-- Each part in the tray shows its picture, the one thing it adds and its price. The design panel lists cost, funds left, cargo, flights per refuel, energy, sunlight charge, burn time and collection time, each with its icon. A part's icon in the tray is the icon of the line it adds to.
+- Each part in the tray shows its picture, the one thing it adds and its price. The design panel shows each figure as an icon and number with its name under it, in pairs: cost and funds left, cargo and collection time, flights per refuel and burn time, energy and sunlight charge. A part's icon in the tray is the icon of the line it adds to.
 - Point at a part or its icon, touch it or move the focus to it, and its name shows beside the tray. A long press on a part only names it. A selected part also carries its name on the bench.
 
 - The three icons choose how to work on a part. **Place** drags it freely across the bench. **Offset** shows three arrows that slide the selected part along the ship, across it, or up and down. **Turn** shows three rings that turn it around the same axes.

@@ -111,6 +111,35 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator DesignPanelPairsItsFiguresByPurpose()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var pairs = new[]
+            {
+                ("cost-row", "left-row"), ("cargo-row", "collect-row"), ("flights-row", "burn-row"),
+                ("energy-row", "charge-row")
+            };
+            var above = float.MinValue;
+            foreach (var (first, second) in pairs)
+            {
+                var (a, b) = (_root.Q(first).worldBound, _root.Q(second).worldBound);
+                Assert.AreEqual(a.y, b.y, 0.5f, $"{first} and {second} side by side");
+                Assert.LessOrEqual(a.xMax, b.xMin + 0.5f, first);
+                Assert.Greater(a.y, above, "Money, then haul, travel and power, from the top");
+                above = a.y;
+                foreach (var tile in new[] { first, second })
+                {
+                    var value = _root.Q(tile).Q(className: "value").worldBound;
+                    Assert.LessOrEqual(value.yMax, _root.Q(tile).Q(className: "caption").worldBound.yMin + 0.5f,
+                        $"{tile}: the number first, its words under it");
+                }
+            }
+            Assert.Greater(_root.Q<Label>("cost").resolvedStyle.fontSize, _root.Q<Label>("cargo").resolvedStyle.fontSize,
+                "Money reads first");
+        }
+
+        [UnityTest]
         public IEnumerator EveryIconHasANameInEveryLanguage()
         {
             yield return new EnterPlayMode();
