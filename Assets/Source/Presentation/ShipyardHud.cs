@@ -18,8 +18,8 @@ namespace SpaceJunkyard.Presentation
         private const int Keys = -1;
         // In the compact layout, the width that takes both side panels and a bench for the handles between them.
         private const float RoomForBoth = 640;
-        // In the compact layout, the width that takes a Launch as wide as the design panel beside the other buttons.
-        private const float RoomForWideLaunch = 520;
+        // How long the verdict is kept in view after a launch, while the panel opens and the verdict comes in.
+        private const long RevealTime = 600;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
@@ -32,6 +32,8 @@ namespace SpaceJunkyard.Presentation
             "remove", "blend", "undo", "reset", "example", "save", "open", "launch", "cancel"
         };
         private static readonly string[] Tools = { "place", "offset", "turn" };
+        // The buttons between the mode buttons and Launch. Launch gives up room before their words go below 11 points.
+        private static readonly string[] Middle = { "blend", "remove" };
         // The words beside the icons of the design panel. Each part in the tray shows the icon of the line it adds to.
         private static readonly Dictionary<string, string> Figures = new()
         {
@@ -50,7 +52,10 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _edits;
         private readonly VisualElement _tools;
         private readonly TextField _name;
+        private readonly ScrollView _details;
         private readonly Label _status;
+        private readonly IVisualElementScheduledItem _revealEnd;
+        private readonly EdgeFades _trayFades;
         private readonly Label _tag;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
@@ -83,8 +88,11 @@ namespace SpaceJunkyard.Presentation
         private bool _compact;
         // How far the tray has slid up, in points.
         private float _slid;
+        // A launch keeps the verdict in view.
+        private bool _revealing;
 
         internal VisualElement Space { get; }
+        internal bool Compact => _compact;
         internal string DefaultName => _text.Get("yard.name");
         // What the panels leave free, in points. A folded side panel leaves its side free.
         internal Rect Bench => Rect.MinMaxRect(Shown(_tray) ? _tray.worldBound.xMax : _yard.worldBound.xMin,
@@ -120,8 +128,19 @@ namespace SpaceJunkyard.Presentation
             _shelf.RegisterCallback<PointerDownEvent>(evt => _strokes[evt.pointerId] = (evt.position, evt.position, false),
                 TrickleDown.TrickleDown);
             _shelf.RegisterCallback<PointerMoveEvent>(Stroke, TrickleDown.TrickleDown);
+            _trayFades = new EdgeFades(_shelf, _shelf, _stock, () => _slid);
             _name = root.Q<TextField>("ship-name");
+            _details = root.Q<ScrollView>("details");
+            EdgeFades.Watch(_details);
             _status = root.Q<Label>("status");
+            _revealEnd = _status.schedule.Execute(() => _revealing = false);
+            _revealEnd.Pause();
+            _status.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
+            _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
+            foreach (var name in Middle)
+            {
+                KeepRoomForWords(root.Q<Button>(name));
+            }
             _tag = root.Q<Label>("tag");
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -188,6 +207,15 @@ namespace SpaceJunkyard.Presentation
             {
                 Fold("design");
             }
+            RevealVerdict();
+        }
+
+        // Scrolls the verdict into view once the panel is laid out, and again if it changes for a moment after.
+        internal void RevealVerdict()
+        {
+            _revealing = true;
+            _revealEnd.ExecuteLater(RevealTime);
+            _status.schedule.Execute(RevealStatus);
         }
 
         // What the controls leave of the screen, measured from its middle in halves of its height, with up as positive.
@@ -422,7 +450,8 @@ namespace SpaceJunkyard.Presentation
             }
             Vector2 position = evt.position;
             var gone = position - stroke.Start;
-            if (!stroke.Slid && Mathf.Abs(gone.y) > SlideSlop && Mathf.Abs(gone.y) > Mathf.Abs(gone.x) && OverTray(position) &&
+            // A quick flick may leave the tray in its first move. It began on the tray, so it slides it all the same.
+            if (!stroke.Slid && Mathf.Abs(gone.y) > SlideSlop && Mathf.Abs(gone.y) > Mathf.Abs(gone.x) &&
                 _stock.layout.height > _shelf.layout.height + 1)
             {
                 stroke.Slid = true;
@@ -446,6 +475,7 @@ namespace SpaceJunkyard.Presentation
         {
             _slid = Mathf.Clamp(_slid + by, 0, Mathf.Max(0, _stock.layout.height - _shelf.layout.height));
             _stock.style.translate = new Translate(0, -_slid);
+            _trayFades.Update();
         }
 
         // Keys may go to a card that has slid out of sight.
@@ -457,12 +487,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The compact layout carries the launch button in the bottom bar, where it stays whatever folds, and folds the
-        // design panel while both side panels do not fit. A narrow yard has no room for a launch button as wide as the
-        // design panel.
+        // design panel while both side panels do not fit.
         private void Arrange()
         {
             var compact = _yard.ClassListContains("compact");
-            _yard.EnableInClassList("narrow", compact && _yard.layout.width < RoomForWideLaunch);
             if (compact == _compact)
             {
                 if (compact && IsOpen("tray") && IsOpen("design") && _yard.layout.width < RoomForBoth)
@@ -505,6 +533,28 @@ namespace SpaceJunkyard.Presentation
         private static bool Shown(VisualElement panel)
         {
             return panel.resolvedStyle.display != DisplayStyle.None;
+        }
+
+        // An unseen copy of the button's words at 11 points, the least they shrink to, keeps the button that wide.
+        private static void KeepRoomForWords(Button button)
+        {
+            var words = new Label { name = button.name + "-least", pickingMode = PickingMode.Ignore };
+            words.AddToClassList("least");
+            button.Add(words);
+            words.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                var sides = button.resolvedStyle.paddingLeft + button.resolvedStyle.paddingRight +
+                    button.resolvedStyle.borderLeftWidth + button.resolvedStyle.borderRightWidth;
+                button.style.minWidth = Mathf.Ceil(evt.newRect.width + sides + 1);
+            });
+        }
+
+        private void RevealStatus()
+        {
+            if (_revealing && _details.contentViewport.layout.height > 0)
+            {
+                _details.ScrollTo(_status);
+            }
         }
 
         // Names a part, or what its icon stands for, for a moment when a finger, the mouse or the focus gets there.
@@ -563,6 +613,10 @@ namespace SpaceJunkyard.Presentation
             foreach (var name in Buttons)
             {
                 _root.Q<Button>(name).text = text.Get("yard." + name);
+            }
+            foreach (var name in Middle)
+            {
+                _root.Q<Label>(name + "-least").text = text.Get("yard." + name);
             }
             foreach (var name in Tools)
             {

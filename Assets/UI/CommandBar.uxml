@@ -3,7 +3,7 @@
     <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>
         <ui:VisualElement name="selection-panel" class="panel">
-            <ui:VisualElement class="row">
+            <ui:VisualElement name="ship-heading" class="row">
                 <ui:VisualElement name="rocket" class="icon" />
                 <ui:VisualElement>
                     <ui:Label name="ship-name" />

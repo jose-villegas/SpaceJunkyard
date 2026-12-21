@@ -7,12 +7,15 @@ using Screen = UnityEngine.Device.Screen;
 namespace SpaceJunkyard.Presentation
 {
     // Keeps its panels clear of notches and rounded corners, and marks itself compact when there is less room than the
-    // usual layout needs, as on a phone or at a larger UI size.
+    // usual layout needs, as on a phone or at a larger UI size. Slim is less room still: a small phone, or a larger size on
+    // one.
     [UxmlElement]
     internal partial class SafeArea : VisualElement
     {
         internal const float RoomyWidth = 1000;
         internal const float RoomyHeight = 560;
+        internal const float SlimWidth = 600;
+        internal const float SlimHeight = 320;
 
         private Rect _insets;
 
@@ -32,6 +35,7 @@ namespace SpaceJunkyard.Presentation
         private void Measure(GeometryChangedEvent evt)
         {
             EnableInClassList("compact", evt.newRect.width < RoomyWidth || evt.newRect.height < RoomyHeight);
+            EnableInClassList("slim", evt.newRect.width < SlimWidth || evt.newRect.height < SlimHeight);
         }
 
         private void ApplyInsets()

@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Presentation
         internal const float SmallestButton = 44;
         internal const float FingerDp = 48;
         private const string Preference = "SpaceJunkyard.UiSize";
+        // Apple's 3x screens have 400 dots or more to the inch, its 2x screens 326 or fewer.
+        private const float SharpestDpi = 400;
 
         internal static readonly int[] Choices = { 100, 115, 130 };
         private static readonly Dictionary<PanelSettings, float> Own = new();
@@ -26,6 +28,13 @@ namespace SpaceJunkyard.Presentation
         internal static int Percent { get; private set; } = 100;
         // Dots per inch of a phone or tablet that a test or a capture stands in for.
         internal static float? Dpi { get; set; }
+        // Pixels for each point of the platform on a phone or tablet that a test stands in for.
+        internal static float? Scale { get; set; }
+        // Pixels for each of Apple's points, which its controls need 44 of: two, or three on the sharpest iPhones. Other
+        // platforms count in dp, which the finger size already covers.
+        internal static float PlatformScale => Scale ?? (Application.platform == RuntimePlatform.IPhonePlayer
+            ? Screen.dpi >= SharpestDpi ? 3 : 2
+            : 0);
         // Dots per inch of a touch screen. A desktop gets 0, as its mouse needs no buttons the size of a finger.
         internal static float TouchDpi => Dpi ?? (Application.isMobilePlatform ? Screen.dpi : 0);
 
@@ -38,11 +47,12 @@ namespace SpaceJunkyard.Presentation
             Apply();
         }
 
-        // Pixels for each point of the panel on a screen of this size and density.
-        internal static float PixelsPerPoint(PanelSettings settings, Vector2 screen, float dpi, int percent)
+        // Pixels for each point of the panel on a screen of this size and density, and with this many pixels for each point
+        // of its platform. The smallest button is as many of the platform's points as of the panel's.
+        internal static float PixelsPerPoint(PanelSettings settings, Vector2 screen, float dpi, float platform, int percent)
         {
             var finger = dpi > 0 ? dpi / 160 * FingerDp / SmallestButton : 0;
-            return Mathf.Max(Usual(settings, screen), finger) * percent / 100;
+            return Mathf.Max(Usual(settings, screen), finger, platform) * percent / 100;
         }
 
         // What the panel settings alone give, as UI Toolkit works it out.
@@ -73,7 +83,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                var scale = Own[settings] * PixelsPerPoint(settings, screen, TouchDpi, Percent) / usual;
+                var scale = Own[settings] * PixelsPerPoint(settings, screen, TouchDpi, PlatformScale, Percent) / usual;
                 if (Mathf.Abs(settings.scale - scale) > 1e-4f)
                 {
                     settings.scale = scale;

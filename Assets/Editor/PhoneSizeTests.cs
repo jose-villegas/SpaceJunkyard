@@ -6,6 +6,7 @@ using System.Reflection;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using Unity.Entities;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -290,6 +291,8 @@ namespace SpaceJunkyard.Tests
             Assert.GreaterOrEqual(right, 0.9f * tries, string.Join("\n", misses.Take(20)));
         }
 
+        // Every panel of the flight on the screen and clear of the others and of the ship it follows, at the usual zoom. So
+        // is the tip above the ship's panel in each of the things it says, as long as they are, in every language.
         [UnityTest]
         public IEnumerator FlightHudFitsPhonesAtEverySize()
         {
@@ -299,47 +302,92 @@ namespace SpaceJunkyard.Tests
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>();
             _root = commands.rootVisualElement;
             yield return Within(120, () => _root.Q("selection-panel").worldBound.width > 0);
+            var tracker = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Tools.Camera.CameraTrackerSystem>();
+            var camera = Camera.main;
+            yield return Within(10, () => tracker.TrackedEntity != Entity.Null &&
+                camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
             SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
             var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var settings = commands.panelSettings;
+            var tip = _root.Q("tip");
+            var message = tip.Q<Label>("tip-message");
+            var amount = tip.Q<Label>("tip-amount");
+            var tips = 0;
             try
             {
                 foreach (var phone in Phones)
                 {
-                    foreach (var size in new[] { 100, 130 })
+                    foreach (var size in UiSize.Choices)
                     {
                         UiSize.Choose(size);
                         _dpi = phone.Dpi;
                         UiSize.Dpi = phone.Dpi;
-                        _screen?.Release();
+                        DropScreen();
                         _screen = new RenderTexture(phone.Width, phone.Height, 24);
                         settings.targetTexture = _screen;
+                        camera.targetTexture = _screen;
                         yield return Within(10, () => Mathf.Abs(_root.panel.visualTree.layout.width / _root.panel.visualTree.layout.height -
                             (float)phone.Width / phone.Height) < 0.01f);
-                        foreach (var language in size == 130 && phone.Name == "iPhone SE" ? text.Set.All : new[] { text.Source })
+                        foreach (var language in text.Set.All)
                         {
                             text.Use(language);
                             yield return null;
                             yield return null;
                             var where = $"{phone.Name} at {size}%, {language.Code}";
-                            CheckFingers(_root, where);
-                            CheckFingers(resources.rootVisualElement, where);
                             var screen = _root.panel.visualTree.worldBound;
                             var panels = new[] { _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
                                 resources.rootVisualElement.Q("resources-panel") };
+                            var ship = ShipOnScreen(camera, tracker.TrackedEntity);
+                            Assert.IsTrue(Inside(screen, ship), $"{where}: the ship at {ship} leaves {screen}");
                             foreach (var panel in panels)
                             {
                                 Assert.AreNotEqual(DisplayStyle.None, panel.resolvedStyle.display, $"{where}: {panel.name}");
                                 Assert.IsTrue(Inside(screen, panel.worldBound), $"{where}: {panel.name} at {panel.worldBound} leaves {screen}");
+                                Assert.IsFalse(panel.worldBound.Overlaps(ship), $"{where}: {panel.name} at {panel.worldBound} covers the ship at {ship}");
                                 foreach (var other in panels.Where(other => other != panel))
                                 {
                                     Assert.IsFalse(panel.worldBound.Overlaps(other.worldBound), $"{where}: {panel.name} at {panel.worldBound} covers {other.name} at {other.worldBound}");
                                 }
                             }
+                            if (language == text.Source)
+                            {
+                                CheckFingers(_root, where);
+                                CheckFingers(resources.rootVisualElement, where);
+                            }
                             CheckFit(_root.Q("selection-panel"), where);
                             CheckFit(_root.Q("simulation-panel"), where);
                             CheckFit(_root.Q("orbit-panel"), where);
+
+                            // What the tip says: what to do next, the receipt of a sale with the refit it allows, and what a
+                            // refit changed.
+                            var says = new (string State, string Message, string Amount)[]
+                            {
+                                ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
+                                ("buyer", text.Get("tip.buyer"), null),
+                                ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240"),
+                                ("refitted", $"{text.Get("hud.cargo")}  24 > 40\n{text.Get("yard.flights")}  4 > 6", null)
+                            };
+                            foreach (var (state, words, paid) in says)
+                            {
+                                tip.style.display = DisplayStyle.Flex;
+                                tip.EnableInClassList("paid", paid != null);
+                                amount.style.display = paid != null ? DisplayStyle.Flex : DisplayStyle.None;
+                                amount.text = paid ?? "";
+                                message.text = words;
+                                yield return null;
+                                yield return null;
+                                Assert.AreEqual(words, message.text, $"{where}, {state}: the ship changed what the tip says");
+                                var at = tip.worldBound;
+                                Assert.IsTrue(Inside(screen, at), $"{where}, {state}: the tip at {at} leaves {screen}");
+                                Assert.IsFalse(at.Overlaps(ship), $"{where}, {state}: the tip at {at} covers the ship at {ship}");
+                                foreach (var panel in panels.Where(panel => panel.name != "selection-panel"))
+                                {
+                                    Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}, {state}: the tip at {at} covers {panel.name} at {panel.worldBound}");
+                                }
+                                CheckFit(tip, $"{where}, {state}");
+                                tips++;
+                            }
                         }
                     }
                 }
@@ -348,8 +396,26 @@ namespace SpaceJunkyard.Tests
             {
                 text.Use(text.Source);
                 settings.targetTexture = null;
+                camera.targetTexture = null;
                 LeavePhone(saved);
             }
+            Assert.AreEqual(Phones.Length * UiSize.Choices.Length * text.Set.All.Count * 5, tips);
+        }
+
+        // Where the rendered parts of a ship are on the panel, in points.
+        private Rect ShipOnScreen(Camera camera, Entity ship)
+        {
+            var size = _root.panel.visualTree.layout.size;
+            var low = new Vector2(float.MaxValue, float.MaxValue);
+            var high = new Vector2(float.MinValue, float.MinValue);
+            foreach (var corner in FlightZoomTests.Corners(ship))
+            {
+                var view = camera.WorldToViewportPoint(corner);
+                var point = new Vector2(view.x, 1 - view.y) * size;
+                low = Vector2.Min(low, point);
+                high = Vector2.Max(high, point);
+            }
+            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
         }
 
         [UnityTest]
@@ -360,7 +426,8 @@ namespace SpaceJunkyard.Tests
             var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
             try
             {
-                PlayerPrefs.DeleteKey(SizePreference);
+                // Play Mode has already read whatever size was saved.
+                UiSize.Choose(100);
                 yield return UseScreen(1600, 900, 96);
                 var size = _root.panel.visualTree.layout.size;
                 // 1080 by 608 points, give or take the rounding of a screen that is not quite as wide. Edges fall on whole
@@ -382,8 +449,10 @@ namespace SpaceJunkyard.Tests
         }
 
         // In the compact yard the mode buttons are as wide as the tray above them and Launch as wide as the design panel,
-        // edge to edge within a pixel, in every language. They keep that place while their panel is folded. Only a yard
-        // narrower than 520 points has no room for such a Launch beside the other buttons, and there it keeps its right edge.
+        // edge to edge within a pixel, in every language. They keep that place while their panel is folded. Where the words
+        // of the buttons between them need the room, Launch gives up its width but keeps its right edge, and every word of
+        // the bar still fits at 11 points or more. That is so on the phones at every size, and on screens just around where
+        // Launch starts to give way.
         [UnityTest]
         public IEnumerator BottomControlsLineUpWithTheSidePanels()
         {
@@ -392,47 +461,49 @@ namespace SpaceJunkyard.Tests
             var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var lined = 0;
+            var screens = Phones.SelectMany(phone => UiSize.Choices.Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, size)))
+                // As high as an iPhone SE, from 495 to 630 points wide.
+                .Concat(new[] { 1100, 1150, 1200, 1250, 1300, 1400 }.Select(width => ($"{width}x750", width, 750, 326f, 100)));
             try
             {
-                foreach (var phone in Phones)
+                foreach (var (name, width, height, dpi, size) in screens)
                 {
-                    foreach (var size in UiSize.Choices)
+                    UiSize.Choose(size);
+                    yield return UseScreen(width, height, dpi);
+                    var pixel = 1 / (_screen.height / _root.panel.visualTree.layout.height);
+                    foreach (var language in text.Set.All)
                     {
-                        UiSize.Choose(size);
-                        yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
-                        var pixel = 1 / (_screen.height / _root.panel.visualTree.layout.height);
-                        var wide = _root.Q("yard").layout.width >= 520;
-                        foreach (var language in text.Set.All)
+                        text.Use(language);
+                        foreach (var drawer in new[] { "tray", "design" })
                         {
-                            text.Use(language);
-                            foreach (var drawer in new[] { "tray", "design" })
+                            yield return Open(drawer);
+                            var where = $"{name} at {size}%, {language.Code}, {drawer} open, yard {_root.Q("yard").layout.width}";
+                            var modes = _root.Q("modes").worldBound;
+                            var launch = _root.Q("launch").worldBound;
+                            var tray = _root.Q("tray");
+                            var design = _root.Q("design");
+                            Assert.IsTrue(_root.Q("tools").Contains(_root.Q("launch")), where);
+                            CheckFit(_root.Q("tools"), where);
+                            CheckFingers(_root.Q("tools"), where);
+                            if (Shown(tray))
                             {
-                                yield return Open(drawer);
-                                var where = $"{phone.Name} at {size}%, {language.Code}, {drawer} open";
-                                var modes = _root.Q("modes").worldBound;
-                                var launch = _root.Q("launch").worldBound;
-                                var tray = _root.Q("tray");
-                                var design = _root.Q("design");
-                                Assert.IsTrue(_root.Q("tools").Contains(_root.Q("launch")), where);
-                                if (Shown(tray))
+                                Assert.AreEqual(tray.worldBound.xMin, modes.xMin, pixel, $"{where}: modes left");
+                                Assert.AreEqual(tray.worldBound.xMax, modes.xMax, pixel, $"{where}: modes right");
+                                lined++;
+                            }
+                            if (Shown(design))
+                            {
+                                Assert.AreEqual(design.worldBound.xMax, launch.xMax, pixel, $"{where}: launch right");
+                                // Every phone has the room at the usual size, and all but the smallest at every size.
+                                if (size == 100 || name != "iPhone SE")
                                 {
-                                    Assert.AreEqual(tray.worldBound.xMin, modes.xMin, pixel, $"{where}: modes left");
-                                    Assert.AreEqual(tray.worldBound.xMax, modes.xMax, pixel, $"{where}: modes right");
+                                    Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel, $"{where}: launch left");
                                     lined++;
                                 }
-                                if (Shown(design))
-                                {
-                                    Assert.AreEqual(design.worldBound.xMax, launch.xMax, pixel, $"{where}: launch right");
-                                    if (wide)
-                                    {
-                                        Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel, $"{where}: launch left");
-                                        lined++;
-                                    }
-                                }
-                                // A folded panel leaves its controls where they were.
-                                Assert.AreEqual(8, modes.xMin, pixel, $"{where}: modes stay");
-                                Assert.AreEqual(_root.Q("yard").layout.width - 8, launch.xMax, pixel, $"{where}: launch stays");
                             }
+                            // A folded panel leaves its controls where they were.
+                            Assert.AreEqual(8, modes.xMin, pixel, $"{where}: modes stay");
+                            Assert.AreEqual(_root.Q("yard").layout.width - 8, launch.xMax, pixel, $"{where}: launch stays");
                         }
                     }
                 }
@@ -442,7 +513,317 @@ namespace SpaceJunkyard.Tests
                 text.Use(text.Source);
                 LeavePhone(saved);
             }
-            Assert.Greater(lined, 200, "Enough layouts with a panel shown");
+            Assert.Greater(lined, 300, "Enough layouts with a panel shown");
+        }
+
+        // Whichever side panel is open, or neither, the camera settles on Mochi in the middle of the bench they leave, big
+        // enough to take hold of its parts.
+        [UnityTest]
+        public IEnumerator TheShipStaysLargeBetweenWhateverPanelsAreOpen()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            try
+            {
+                Press("example");
+                foreach (var (phone, size) in new[] { (Phones[0], 115), (Phones[0], 130), (Phones[1], 130), (Phones[2], 130) })
+                {
+                    UiSize.Choose(size);
+                    yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
+                    foreach (var open in new[] { "design", "tray", null })
+                    {
+                        if (open != null)
+                        {
+                            yield return Open(open);
+                        }
+                        else
+                        {
+                            foreach (var drawer in new[] { "tray", "design" }.Where(drawer => Shown(_root.Q(drawer))))
+                            {
+                                Press(drawer + "-toggle");
+                                yield return null;
+                                yield return null;
+                            }
+                        }
+                        yield return Within(10, () => _yard.Settled);
+                        yield return FramingSettles();
+                        var where = $"{phone.Name} at {size}%, {open ?? "both folded"}";
+                        var bench = Bench();
+                        var ship = YardShipOnScreen();
+                        Assert.IsTrue(Rect.MinMaxRect(bench.xMin + bench.width / 4, bench.yMin + bench.height / 4,
+                            bench.xMax - bench.width / 4, bench.yMax - bench.height / 4).Contains(ship.center),
+                            $"{where}: the ship at {ship} is off the middle of the bench {bench}");
+                        var fills = Mathf.Max(ship.width / bench.width, ship.height / bench.height);
+                        Assert.Greater(fills, 0.5f, $"{where}: the ship at {ship} is lost on the bench {bench}");
+                        Assert.Greater(Mathf.Min(ship.width, ship.height) * DpPerPoint, 90, $"{where}: the ship at {ship} is too small to take hold of");
+                    }
+                }
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        // An iPad draws two pixels for each of Apple's points and has 264 pixels to the inch, so fingers alone would leave its
+        // controls a little short of Apple's 44 points. They are 44 or more in whole pixels, and its words 11.
+        [UnityTest]
+        public IEnumerator TabletsGetApplePointTargetsAndText()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var checks = 0;
+            try
+            {
+                UiSize.Scale = 2;
+                foreach (var size in UiSize.Choices)
+                {
+                    UiSize.Choose(size);
+                    yield return UseScreen(2048, 1536, 264);
+                    var pixels = _screen.height / _root.panel.visualTree.layout.height;
+                    var compact = _root.Q("yard").ClassListContains("compact");
+                    foreach (var drawer in compact ? new[] { "tray", "design" } : new string[] { null })
+                    {
+                        if (drawer != null)
+                        {
+                            yield return Open(drawer);
+                        }
+                        var where = $"iPad at {size}%{(drawer != null ? ", " + drawer : "")}";
+                        foreach (var control in _root.Query<VisualElement>().Where(item => item is Button or TextField && Shown(item)).ToList())
+                        {
+                            var whole = control.layout.size * pixels;
+                            var points = Mathf.Floor(Mathf.Min(whole.x, whole.y) + 0.05f) / 2;
+                            Assert.GreaterOrEqual(points, 44, $"{where}: {control.name} is {control.layout.size} panel points");
+                            checks++;
+                        }
+                        foreach (var label in _root.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Shown(item)).ToList())
+                        {
+                            Assert.GreaterOrEqual(label.resolvedStyle.fontSize * pixels / 2, 10.99f, $"{where}: '{label.text}'");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+            Assert.Greater(checks, 40);
+        }
+
+        // The title, Play and Settings stay whole inside the safe area of every phone at every size. In Settings, the list of
+        // languages shows no scroll bar but fades where it goes on.
+        [UnityTest]
+        public IEnumerator LauncherFitsPhonesAtEverySize()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return null;
+            var document = GameObject.Find("Launcher").GetComponent<UIDocument>();
+            var menu = document.rootVisualElement;
+            var settings = document.panelSettings;
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            try
+            {
+                foreach (var phone in Phones)
+                {
+                    foreach (var size in UiSize.Choices)
+                    {
+                        UiSize.Choose(size);
+                        yield return UsePanelScreen(settings, null, menu, phone.Width, phone.Height, phone.Dpi);
+                        var safe = menu.Q("menu").worldBound;
+                        foreach (var name in new[] { "space", "junkyard", "play", "settings" })
+                        {
+                            var at = menu.Q(name).worldBound;
+                            Assert.IsTrue(Inside(safe, at), $"{phone.Name} at {size}%: {name} at {at} leaves {safe}");
+                        }
+                    }
+                }
+                yield return Within(30, () => menu.Q<Button>("settings").enabledInHierarchy);
+                SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
+                foreach (var size in UiSize.Choices)
+                {
+                    UiSize.Choose(size);
+                    yield return UsePanelScreen(settings, null, menu, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                    var choices = menu.Q<ScrollView>("choices");
+                    yield return CheckFades(choices, () => choices.scrollOffset.y, offset => choices.scrollOffset = new Vector2(0, offset),
+                        choices.contentViewport, choices.contentContainer, $"languages at {size}%");
+                }
+            }
+            finally
+            {
+                settings.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // The design panel and the tray show no scroll bar. Where more of them goes on above or below, that edge fades, and
+        // only that one. A wheel, a finger and the keys still scroll the design panel.
+        [UnityTest]
+        public IEnumerator ScrollingPanelsFadeWhereTheyGoOn()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var details = _root.Q<ScrollView>("details");
+            var shelf = _root.Q("shelf");
+            var stock = _root.Q("stock");
+            var hud = Hidden<ShipyardHud>("_hud");
+            var slide = typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic);
+            var slid = typeof(ShipyardHud).GetField("_slid", BindingFlags.Instance | BindingFlags.NonPublic);
+            try
+            {
+                foreach (var phone in Phones)
+                {
+                    foreach (var size in UiSize.Choices)
+                    {
+                        UiSize.Choose(size);
+                        yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
+                        foreach (var language in text.Set.All)
+                        {
+                            text.Use(language);
+                            var where = $"{phone.Name} at {size}%, {language.Code}";
+                            yield return Open("design");
+                            yield return CheckFades(details, () => details.scrollOffset.y, offset => details.scrollOffset = new Vector2(0, offset),
+                                details.contentViewport, details.contentContainer, where + ", design");
+                            yield return Open("tray");
+                            yield return CheckFades(shelf, () => (float)slid.GetValue(hud),
+                                offset => slide.Invoke(hud, new object[] { offset - (float)slid.GetValue(hud) }), shelf, stock, where + ", tray");
+                        }
+                    }
+                }
+
+                // The smallest phone at the largest size has the most to scroll.
+                text.Use(text.Source);
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Open("design");
+                var viewport = details.contentViewport;
+                Assert.Greater(details.contentContainer.layout.height, viewport.layout.height + 40, "Enough to scroll");
+                details.scrollOffset = Vector2.zero;
+                yield return null;
+                var wheel = WheelEvent.GetPooled(new Event { type = EventType.ScrollWheel, delta = new Vector2(0, 3),
+                    mousePosition = viewport.worldBound.center });
+                _root.panel.visualTree.SendEvent(wheel);
+                wheel.Dispose();
+                yield return null;
+                Assert.Greater(details.scrollOffset.y, 1, "The wheel scrolls");
+                details.scrollOffset = Vector2.zero;
+                yield return null;
+                var from = viewport.worldBound.center + Vector2.down * 10;
+                Touch(0, from, TouchPhase.Began);
+                for (var step = 1; step <= 6; step++)
+                {
+                    Touch(0, from + Vector2.down * (10 * step), TouchPhase.Moved);
+                    yield return null;
+                }
+                Touch(0, from + Vector2.down * 60, TouchPhase.Ended);
+                yield return null;
+                Assert.Greater(details.scrollOffset.y, 20, "A finger scrolls");
+                details.scrollOffset = Vector2.zero;
+                yield return null;
+                var save = _root.Q("save");
+                save.Focus();
+                yield return null;
+                yield return null;
+                Assert.AreEqual(save, _root.panel.focusController.focusedElement);
+                Assert.IsTrue(Inside(viewport.worldBound, save.worldBound), $"Keys bring {save.worldBound} into {viewport.worldBound}");
+            }
+            finally
+            {
+                text.Use(text.Source);
+                LeavePhone(saved);
+            }
+        }
+
+        // A launch that cannot leave opens the design panel at its reasons, both when the check had already finished and
+        // when its verdict comes later.
+        [UnityTest]
+        public IEnumerator RejectedLaunchShowsItsReasons()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                var details = _root.Q<ScrollView>("details");
+                var status = _root.Q("status");
+                Assert.IsFalse(Shown(_root.Q("design")), "Folded for the tray");
+                yield return Within(10, () => _yard.Settled);
+                Press("launch");
+                yield return null;
+                yield return null;
+                yield return null;
+                Assert.IsTrue(Shown(_root.Q("design")));
+                StringAssert.Contains("Missing", Status());
+                Assert.IsTrue(details.contentViewport.worldBound.Overlaps(status.worldBound),
+                    $"The reasons at {status.worldBound} are out of sight of {details.contentViewport.worldBound}");
+
+                // A new part starts a check, and Launch waits for it.
+                yield return Open("tray");
+                details.scrollOffset = Vector2.zero;
+                Tap("tank.standard");
+                Assert.IsTrue(_yard.Checking);
+                Press("launch");
+                yield return null;
+                if (_yard.Checking)
+                {
+                    // Whatever the press showed, the verdict shows again.
+                    details.scrollOffset = Vector2.zero;
+                }
+                yield return Within(10, () => !_yard.Checking);
+                yield return null;
+                yield return null;
+                yield return null;
+                Assert.IsTrue(Shown(_root.Q("design")));
+                StringAssert.Contains("Missing", Status());
+                Assert.IsTrue(details.contentViewport.worldBound.Overlaps(status.worldBound),
+                    $"The later reasons at {status.worldBound} are out of sight of {details.contentViewport.worldBound}");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        // A quick flick up or down the tray slides it, even when its first move already leaves the tray, and carries no part
+        // out.
+        [UnityTest]
+        public IEnumerator AFlickOffTheTrayEndSlidesIt()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Open("tray");
+                var tray = _root.Q("tray").worldBound;
+                var shelf = _root.Q("shelf").worldBound;
+                var bench = Bench();
+                var card = _root.Q("modules").Children().Where(item => item.worldBound.center.x > tray.center.x &&
+                        shelf.Contains(item.worldBound.center)).OrderBy(item => Mathf.Abs(item.worldBound.center.y - bench.center.y))
+                    .First().worldBound.center;
+                var across = tray.xMax + 6 - card.x;
+                var to = new Vector2(tray.xMax + 6, card.y - 1.5f * across > bench.yMin + 2 ? card.y - 1.5f * across : card.y + 1.5f * across);
+                Assert.IsTrue(bench.Contains(to), $"The flick ends on the bench {bench} at {to}");
+                var count = Count();
+                Touch(0, card, TouchPhase.Began);
+                Touch(0, to, TouchPhase.Moved);
+                Touch(0, to, TouchPhase.Ended);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(count, Count(), "Nothing was carried out of the tray");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
         }
 
         // Words that shrink to fit their button never go below 11 points, which the finger sizes keep at 12 dp or more.
@@ -466,24 +847,104 @@ namespace SpaceJunkyard.Tests
         // Lays the yard out as on this screen.
         private IEnumerator UseScreen(int width, int height, float dpi)
         {
+            yield return UsePanelScreen(_yard.GetComponent<UIDocument>().panelSettings, _camera, _root, width, height, dpi);
+        }
+
+        private IEnumerator UsePanelScreen(PanelSettings settings, Camera camera, VisualElement root, int width, int height, float dpi)
+        {
             _dpi = dpi;
             UiSize.Dpi = dpi;
-            _screen?.Release();
+            DropScreen();
             _screen = new RenderTexture(width, height, 24);
-            _yard.GetComponent<UIDocument>().panelSettings.targetTexture = _screen;
-            _camera.targetTexture = _screen;
+            settings.targetTexture = _screen;
+            if (camera != null)
+            {
+                camera.targetTexture = _screen;
+            }
             yield return Within(10, () =>
             {
-                var size = _root.panel.visualTree.layout.size;
+                var size = root.panel.visualTree.layout.size;
                 return Mathf.Abs(size.x / size.y - (float)width / height) < 0.01f;
             });
             yield return null;
             yield return null;
         }
 
+        // The fade at the top shows only while something is above, the one at the bottom only while something is below.
+        private static IEnumerator CheckFades(VisualElement host, Func<float> offset, Action<float> scroll, VisualElement window,
+            VisualElement content, string where)
+        {
+            if (host is ScrollView view)
+            {
+                Assert.IsFalse(Shown(view.verticalScroller), $"{where}: a scroll bar shows");
+            }
+            var top = host.Q(className: "fade-top");
+            var bottom = host.Q(className: "fade-bottom");
+            Assert.IsNotNull(top, $"{where}: no fade above");
+            Assert.IsNotNull(bottom, $"{where}: no fade below");
+            var room = content.layout.height - window.layout.height;
+            var stops = room > 4 ? new[] { 0, room / 2, room } : room > 0.5f ? new[] { 0, room } : new[] { 0f };
+            foreach (var stop in stops)
+            {
+                scroll(stop);
+                yield return null;
+                yield return null;
+                var above = offset() > 0.5f;
+                var below = room - offset() > 0.5f;
+                Assert.AreEqual(above, top.ClassListContains("shown"), $"{where}: fade above at {offset()} of {room}");
+                Assert.AreEqual(below, bottom.ClassListContains("shown"), $"{where}: fade below at {offset()} of {room}");
+            }
+            scroll(0);
+            yield return null;
+        }
+
+        // Until the camera has stopped drawing back and turning towards the bench.
+        private IEnumerator FramingSettles()
+        {
+            var deadline = Time.realtimeSinceStartup + 10;
+            var still = 0;
+            var size = float.NaN;
+            var place = Vector3.positiveInfinity;
+            while (still < 3)
+            {
+                Assert.Less(Time.realtimeSinceStartup, deadline, "The view kept moving");
+                yield return null;
+                still = size.Equals(_camera.orthographicSize) && place == _camera.transform.position ? still + 1 : 0;
+                size = _camera.orthographicSize;
+                place = _camera.transform.position;
+            }
+        }
+
+        // Where the clay of the ship is on the panel, in points.
+        private Rect YardShipOnScreen()
+        {
+            var bounds = Hidden<MeshFilter>("_shell").GetComponent<MeshRenderer>().bounds;
+            var low = new Vector2(float.MaxValue, float.MaxValue);
+            var high = new Vector2(float.MinValue, float.MinValue);
+            for (var i = 0; i < 8; i++)
+            {
+                var corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1) * 2 - Vector3.one);
+                var point = At(corner);
+                low = Vector2.Min(low, point);
+                high = Vector2.Max(high, point);
+            }
+            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+        }
+
+        // A screen left by another test may be gone with its Play Mode.
+        private void DropScreen()
+        {
+            if (_screen != null)
+            {
+                _screen.Release();
+            }
+            _screen = null;
+        }
+
         private void LeavePhone(int? saved)
         {
             UiSize.Dpi = null;
+            UiSize.Scale = null;
             UiSize.Choose(saved ?? 100);
             if (saved == null)
             {
@@ -498,8 +959,7 @@ namespace SpaceJunkyard.Tests
             {
                 _camera.targetTexture = null;
             }
-            _screen?.Release();
-            _screen = null;
+            DropScreen();
         }
 
         // In compact layouts one side panel may be folded. This opens the one asked for.

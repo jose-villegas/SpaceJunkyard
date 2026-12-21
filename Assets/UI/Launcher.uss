@@ -133,21 +133,24 @@
     flex-direction: row;
     flex-wrap: wrap;
 }
-#choices .unity-scroller--vertical {
-    width: 14px;
-    background-color: rgba(0, 0, 0, 0);
+/* Where more languages go on out of sight, a soft edge in the colour of the sheet, in place of a scroll bar. */
+.fade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 28px;
+    color: rgb(15, 21, 54);
+    opacity: 0;
+    transition: opacity 0.15s;
 }
-#choices .unity-scroller__low-button, #choices .unity-scroller__high-button {
-    display: none;
+.fade-top {
+    top: 0;
 }
-#choices #unity-tracker, #choices #unity-dragger {
-    background-image: none;
-    border-width: 0;
-    border-radius: 8px;
-    background-color: rgb(38, 48, 85);
+.fade-bottom {
+    bottom: 0;
 }
-#choices #unity-dragger {
-    background-color: rgb(126, 234, 215);
+.fade.shown {
+    opacity: 1;
 }
 #choices Button {
     font-size: 18px;
@@ -207,6 +210,11 @@
 /* Phones, and larger UI sizes. */
 #menu.compact {
     padding-left: 3%;
+}
+/* As wide as the title and Play need, from the left of the safe area. */
+#menu.compact #home {
+    align-self: flex-start;
+    width: auto;
 }
 #menu.compact #title {
     margin-bottom: 10px;

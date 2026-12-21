@@ -415,3 +415,40 @@
 .compact #shadow-icon {
     margin-left: 8px;
 }
+/* A small phone, or a larger size on one: the ship's panel keeps to the left of the followed ship and leaves room above it
+   for the tip, and the orbit to its right. The panel folds the name, which the selection already shows on the ship, and
+   the words of its meters, which keep their icons, into a single line of figures. */
+.compact.slim #selection-panel {
+    width: 196px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+.compact.slim #selection-panel > .row {
+    width: 100%;
+}
+.compact.slim #selection-panel > .meter {
+    width: auto;
+    margin: 0 0 6px;
+}
+.compact.slim #ship-heading, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
+.compact.slim .gauge {
+    display: none;
+}
+.compact.slim .percent {
+    width: auto;
+    margin-left: 3px;
+}
+.compact.slim #selection-panel #orbit-toggle {
+    width: 44px;
+    margin-right: 4px;
+}
+.compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
+    padding: 0 3px;
+}
+.compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
+    margin-left: 4px;
+}
+.compact.slim #orbit-panel {
+    width: 196px;
+}

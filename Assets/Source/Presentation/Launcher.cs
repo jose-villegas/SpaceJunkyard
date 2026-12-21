@@ -41,6 +41,7 @@ namespace SpaceJunkyard.Presentation
             _home = _menu.Q("home");
             _sheet = _menu.Q("sheet");
             _choices = _sheet.Q<ScrollView>("choices");
+            EdgeFades.Watch(_choices);
             _play = _home.Q<Button>("play");
             _settings = _home.Q<Button>("settings");
             _back = _sheet.Q<Button>("back");

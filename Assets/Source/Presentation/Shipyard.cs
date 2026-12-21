@@ -58,6 +58,9 @@ namespace SpaceJunkyard.Presentation
         private float _zoom = 1;
         private float _yaw;
         private float _pitch;
+        // Where the camera keeps the ship: the middle of the bench, in halves of the screen's height from the middle of the
+        // screen, with up as positive.
+        private Vector2 _aim;
         private bool _dirty = true;
         // Launch was pressed, but the design is still being checked.
         private bool _launching;
@@ -165,8 +168,12 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            var free = _hud.FreeSpace();
+            // A folded panel in the compact layout leaves the bench to one side of the screen. The ship goes with it.
+            _aim = Vector2.MoveTowards(_aim, _hud.Compact && free.width > 0 && free.height > 0 ? free.center : Vector2.zero,
+                4 * Time.unscaledDeltaTime);
             var usual = UsualView();
-            var view = Mathf.Max(usual, ViewFor(PartsInView(), _hud.FreeSpace()));
+            var view = Mathf.Max(usual, ViewFor(PartsInView(), new Rect(free.position - _aim, free.size)));
             _view = Mathf.MoveTowards(Mathf.Max(_view, usual), view, 4 * Time.unscaledDeltaTime);
         }
 
@@ -212,8 +219,8 @@ namespace SpaceJunkyard.Presentation
         private void FrameShip()
         {
             var rotation = Quaternion.Euler(_pitch, _yaw, 0);
-            transform.SetPositionAndRotation(Middle - rotation * Vector3.forward * 20, rotation);
             var size = _zoom * Mathf.Max(_view, UsualView());
+            transform.SetPositionAndRotation(Middle - rotation * new Vector3(_aim.x * size, _aim.y * size, 20), rotation);
             _camera.orthographicSize = size;
             _sky.localScale = new Vector3(_camera.aspect, 1, 1) * (2.01f * size);
         }
@@ -480,6 +487,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (!_inspection.Ready)
             {
+                _hud.RevealVerdict();
                 GameSound.Act(GameSound.Book.Refuse);
                 return;
             }
