@@ -7,7 +7,9 @@ using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Presentation.Editor;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
@@ -16,10 +18,13 @@ namespace SpaceJunkyard.Tests
     public class PartThumbnailTests
     {
         private const string Hold = "hold.standard";
+        private const string Wings = "solar.wings";
         private const string Impressions = "Assets/Art/Clay/Impressions.png";
         private const string Unrelated = "Assets/UI/Lucide/wallet.png";
         // Both pipeline assets apply it after the default profile.
         private const string QualityProfile = "Assets/Settings/SampleSceneProfile.asset";
+        // A scene without the yard's camera, light and clay.
+        private const string NotAYard = "Assets/Scenes/SampleScene.unity";
 
         [Test]
         public void EveryPartHasAFreshPicture()
@@ -50,9 +55,13 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(image.LoadImage(File.ReadAllBytes(file)), file);
                     var pixels = image.GetPixels32();
                     var last = PartThumbnailBake.Pixels - 1;
-                    foreach (var (x, y) in new[] { (0, 0), (last, 0), (0, last), (last, last) })
+                    // Nothing, the shadow included, is cut off at the edge.
+                    for (var i = 0; i <= last; i++)
                     {
-                        Assert.AreEqual(0, image.GetPixel(x, y).a, $"{file} at {x}, {y}");
+                        foreach (var (x, y) in new[] { (i, 0), (i, last), (0, i), (last, i) })
+                        {
+                            Assert.AreEqual(0, pixels[y * PartThumbnailBake.Pixels + x].a, $"{file} at {x}, {y}");
+                        }
                     }
                     var solid = pixels.Count(pixel => pixel.a == 255) / (float)pixels.Length;
                     // The thin wings cover the least.
@@ -64,6 +73,162 @@ namespace SpaceJunkyard.Tests
                     Object.DestroyImmediate(image);
                 }
             }
+        }
+
+        [Test]
+        public void EveryPictureSitsOnASoftShadow()
+        {
+            foreach (var file in Directory.GetFiles(PartThumbnailBake.Folder, "*.png"))
+            {
+                var image = new Texture2D(2, 2);
+                try
+                {
+                    Assert.IsTrue(image.LoadImage(File.ReadAllBytes(file)), file);
+                    var pixels = image.GetPixels32();
+                    var size = PartThumbnailBake.Pixels;
+                    // Shadow alone is black and never solid. The part is solid.
+                    var shadow = Enumerable.Range(0, pixels.Length).Where(i =>
+                        pixels[i].a > 0 && pixels[i].a < 255 && Math.Max(pixels[i].r, Math.Max(pixels[i].g, pixels[i].b)) <= 8).ToList();
+                    var part = Enumerable.Range(0, pixels.Length).Where(i => pixels[i].a == 255).ToList();
+                    Assert.Greater(shadow.Count, pixels.Length / 100, $"{file} has no shadow");
+                    Assert.Less(shadow.Average(i => i / size), part.Average(i => i / size), $"{file}: the shadow is not below the part");
+                    Assert.Less(shadow.Max(i => pixels[i].a), 230, $"{file}: the shadow has a hard core");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(image);
+                }
+            }
+        }
+
+        [Test]
+        public void TheShadowsSettingsArePartOfEveryPicture()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
+            var before = PartThumbnailBake.Source(studio, Hold, fill);
+            var strength = studio.ShadowStrength;
+            var spread = studio.ShadowSpread;
+            var softness = studio.ShadowSoftness;
+            try
+            {
+                studio.ShadowStrength = strength / 2;
+                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "A lighter shadow");
+                studio.ShadowStrength = strength;
+                studio.ShadowSpread = spread * 2;
+                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "A wider shadow");
+                studio.ShadowSpread = spread;
+                studio.ShadowSoftness = softness * 2;
+                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "A softer shadow");
+            }
+            finally
+            {
+                studio.ShadowStrength = strength;
+                studio.ShadowSpread = spread;
+                studio.ShadowSoftness = softness;
+            }
+            Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Put back");
+        }
+
+        [Test]
+        public void AShadowOnlyDarkensWhatIsBehindIt()
+        {
+            using var studio = new ThumbnailStudio();
+            var strength = studio.ShadowStrength;
+            foreach (var (id, fill) in PartThumbnailBake.Fills(studio))
+            {
+                Color32[] bare;
+                Color32[] shaded;
+                using (var subject = studio.Place(id))
+                {
+                    try
+                    {
+                        studio.ShadowStrength = 0;
+                        bare = Pixels(studio.Photograph(subject, 2 * PartThumbnailBake.Pixels, fill, 2));
+                    }
+                    finally
+                    {
+                        studio.ShadowStrength = strength;
+                    }
+                    shaded = Pixels(studio.Photograph(subject, 2 * PartThumbnailBake.Pixels, fill, 2));
+                }
+                var indices = Enumerable.Range(0, bare.Length).ToList();
+                // Where nothing of the part shows, only black may appear.
+                var halo = indices.Where(i => bare[i].a == 0 && shaded[i].a > 0 && Brightest(shaded[i]) > 2);
+                CollectionAssert.IsEmpty(halo.Take(3).Select(i => $"{i % PartThumbnailBake.Pixels}, {i / PartThumbnailBake.Pixels}: {shaded[i]}"), id);
+                var changed = indices.Where(i => bare[i].a == 255 && !bare[i].Equals(shaded[i]));
+                CollectionAssert.IsEmpty(changed.Take(3).Select(i => $"{bare[i]} became {shaded[i]}"), $"{id}: the part's own colours");
+            }
+        }
+
+        [Test]
+        public void EveryShadowFadesOverManyPixels()
+        {
+            using var studio = new ThumbnailStudio();
+            var size = PartThumbnailBake.Pixels;
+            foreach (var (id, fill) in PartThumbnailBake.Fills(studio))
+            {
+                Color32[] pixels;
+                using (var subject = studio.Place(id))
+                {
+                    pixels = Pixels(studio.Photograph(subject, 2 * size, fill, 2));
+                }
+                // Straight down from the lowest point of the part, rows counting up from the bottom.
+                var lowest = Enumerable.Range(0, pixels.Length).Where(i => pixels[i].a == 255).Min(i => i / size);
+                var x = Enumerable.Range(0, size).First(column => pixels[lowest * size + column].a == 255);
+                var shadow = Enumerable.Range(0, lowest).Reverse().Select(y => pixels[y * size + x])
+                    .SkipWhile(pixel => Brightest(pixel) > 8).TakeWhile(pixel => pixel.a > 0).Select(pixel => (int)pixel.a).ToList();
+                Assert.GreaterOrEqual(shadow.Distinct().Count(), 6, $"{id}: the shadow ends at once ({string.Join(" ", shadow)})");
+                var steepest = shadow.Zip(shadow.Skip(1).Append(0), (a, b) => Math.Abs(a - b)).Max();
+                Assert.Less(steepest, 40, $"{id}: the shadow has a hard edge ({string.Join(" ", shadow)})");
+            }
+        }
+
+        [Test]
+        public void AHiddenMeshChangesNothing()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Wings).Fill;
+            using var subject = studio.Place(Wings);
+            var source = PartThumbnailBake.Source(studio, subject, fill);
+            var before = Pixels(studio.Photograph(subject, PartThumbnailBake.Pixels, fill, 1));
+            // Below the wing, where it would move the frame and cast a shadow if it counted.
+            var hidden = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            hidden.transform.SetParent(subject.Root.transform, false);
+            hidden.transform.localPosition = Vector3.down * 3;
+            hidden.transform.localScale = Vector3.one * 2;
+            hidden.GetComponent<Renderer>().enabled = false;
+            Assert.AreEqual(source, PartThumbnailBake.Source(studio, subject, fill), "Source");
+            CollectionAssert.AreEqual(before, Pixels(studio.Photograph(subject, PartThumbnailBake.Pixels, fill, 1)),
+                "Framing and shadow");
+        }
+
+        [Test]
+        public void OneBrushTexelIsPartOfThePicture()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
+            using var subject = studio.Place(Hold);
+            var before = PartThumbnailBake.Source(studio, subject, fill);
+            var block = new MaterialPropertyBlock();
+            subject.Root.GetComponent<Renderer>().GetPropertyBlock(block);
+            var brushes = (Texture2D)block.GetTexture("_ClayBrushes");
+            // The mesh stays as it is; only the paint changes.
+            brushes.SetPixel(0, 0, brushes.GetPixel(0, 0) + new Color(0.01f, 0, 0, 0));
+            brushes.Apply(false, false);
+            Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, subject, fill));
+        }
+
+        [Test]
+        public void AStudioThatFailsToOpenLeavesNothingBehind()
+        {
+            var previews = EditorSceneManager.previewSceneCount;
+            var scenes = SceneManager.sceneCount;
+            var level = QualitySettings.GetQualityLevel();
+            Assert.Catch(() => new ThumbnailStudio(NotAYard).Dispose());
+            Assert.AreEqual(previews, EditorSceneManager.previewSceneCount, "Stages");
+            Assert.AreEqual(scenes, SceneManager.sceneCount, "Scenes");
+            Assert.AreEqual(level, QualitySettings.GetQualityLevel(), "Quality level");
         }
 
         [Test]
@@ -190,16 +355,19 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void PhotographsLeaveNoMeshesBehind()
+        public void PhotographsLeaveNoMeshesOrTexturesBehind()
         {
             using var studio = new ThumbnailStudio();
             var fills = PartThumbnailBake.Fills(studio);
             // The pipeline keeps one mesh of its own from its first render on a new stage.
             Bake(studio, fills);
             var meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
+            var textures = Resources.FindObjectsOfTypeAll<Texture2D>().Length;
             Bake(studio, fills);
             Bake(studio, fills);
             Assert.AreEqual(meshes, Resources.FindObjectsOfTypeAll<Mesh>().Length, "Repeated bakes keep no meshes");
+            // Such as the brushes each clay surface paints with.
+            Assert.AreEqual(textures, Resources.FindObjectsOfTypeAll<Texture2D>().Length, "Repeated bakes keep no textures");
         }
 
         private static void Bake(ThumbnailStudio studio, System.Collections.Generic.List<(string Id, float Fill)> fills)
@@ -210,6 +378,23 @@ namespace SpaceJunkyard.Tests
                 PartThumbnailBake.Source(studio, subject, fill);
                 Object.DestroyImmediate(studio.Photograph(subject, 64, fill, 1));
             }
+        }
+
+        private static Color32[] Pixels(Texture2D picture)
+        {
+            try
+            {
+                return picture.GetPixels32();
+            }
+            finally
+            {
+                Object.DestroyImmediate(picture);
+            }
+        }
+
+        private static int Brightest(Color32 pixel)
+        {
+            return Math.Max(pixel.r, Math.Max(pixel.g, pixel.b));
         }
 
         // The source after a change to the stage, with the stage put back.
