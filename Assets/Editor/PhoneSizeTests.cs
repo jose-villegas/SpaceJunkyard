@@ -381,6 +381,70 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // In the compact yard the mode buttons are as wide as the tray above them and Launch as wide as the design panel,
+        // edge to edge within a pixel, in every language. They keep that place while their panel is folded. Only a yard
+        // narrower than 520 points has no room for such a Launch beside the other buttons, and there it keeps its right edge.
+        [UnityTest]
+        public IEnumerator BottomControlsLineUpWithTheSidePanels()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var lined = 0;
+            try
+            {
+                foreach (var phone in Phones)
+                {
+                    foreach (var size in UiSize.Choices)
+                    {
+                        UiSize.Choose(size);
+                        yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
+                        var pixel = 1 / (_screen.height / _root.panel.visualTree.layout.height);
+                        var wide = _root.Q("yard").layout.width >= 520;
+                        foreach (var language in text.Set.All)
+                        {
+                            text.Use(language);
+                            foreach (var drawer in new[] { "tray", "design" })
+                            {
+                                yield return Open(drawer);
+                                var where = $"{phone.Name} at {size}%, {language.Code}, {drawer} open";
+                                var modes = _root.Q("modes").worldBound;
+                                var launch = _root.Q("launch").worldBound;
+                                var tray = _root.Q("tray");
+                                var design = _root.Q("design");
+                                Assert.IsTrue(_root.Q("tools").Contains(_root.Q("launch")), where);
+                                if (Shown(tray))
+                                {
+                                    Assert.AreEqual(tray.worldBound.xMin, modes.xMin, pixel, $"{where}: modes left");
+                                    Assert.AreEqual(tray.worldBound.xMax, modes.xMax, pixel, $"{where}: modes right");
+                                    lined++;
+                                }
+                                if (Shown(design))
+                                {
+                                    Assert.AreEqual(design.worldBound.xMax, launch.xMax, pixel, $"{where}: launch right");
+                                    if (wide)
+                                    {
+                                        Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel, $"{where}: launch left");
+                                        lined++;
+                                    }
+                                }
+                                // A folded panel leaves its controls where they were.
+                                Assert.AreEqual(8, modes.xMin, pixel, $"{where}: modes stay");
+                                Assert.AreEqual(_root.Q("yard").layout.width - 8, launch.xMax, pixel, $"{where}: launch stays");
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+                LeavePhone(saved);
+            }
+            Assert.Greater(lined, 200, "Enough layouts with a panel shown");
+        }
+
         // Words that shrink to fit their button never go below 11 points, which the finger sizes keep at 12 dp or more.
         [Test]
         public void ShrinkingWordsStopAtElevenPoints()

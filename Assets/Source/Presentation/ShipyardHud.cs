@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Presentation
         private const int Keys = -1;
         // In the compact layout, the width that takes both side panels and a bench for the handles between them.
         private const float RoomForBoth = 640;
+        // In the compact layout, the width that takes a Launch as wide as the design panel beside the other buttons.
+        private const float RoomForWideLaunch = 520;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
@@ -455,10 +457,12 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The compact layout carries the launch button in the bottom bar, where it stays whatever folds, and folds the
-        // design panel while both side panels do not fit.
+        // design panel while both side panels do not fit. A narrow yard has no room for a launch button as wide as the
+        // design panel.
         private void Arrange()
         {
             var compact = _yard.ClassListContains("compact");
+            _yard.EnableInClassList("narrow", compact && _yard.layout.width < RoomForWideLaunch);
             if (compact == _compact)
             {
                 if (compact && IsOpen("tray") && IsOpen("design") && _yard.layout.width < RoomForBoth)

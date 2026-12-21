@@ -420,13 +420,18 @@ Button.active {
 .compact #design-toggle {
     margin-left: auto;
 }
+/* The mode buttons are as wide as the tray above them, at its edges. */
 .compact #modes {
+    flex-shrink: 0;
+    width: 166px;
     margin: 0 8px 0 0;
     padding: 2px;
     border-radius: 18px;
 }
 .compact #modes Button {
-    width: 46px;
+    flex-grow: 1;
+    flex-basis: 0;
+    width: auto;
     height: 44px;
     margin: 0 2px;
 }
@@ -506,16 +511,25 @@ Button.active {
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
 }
+/* Launch is as wide as the design panel above it, at its edges. A narrow yard keeps only its right edge. */
 .compact #tools #launch {
     flex-grow: 0;
+    flex-shrink: 0;
     flex-basis: auto;
-    min-width: 96px;
-    max-width: 150px;
+    width: 216px;
+    min-width: 0;
+    max-width: none;
     height: 48px;
     margin: 0 0 0 auto;
     padding: 0 14px;
     font-size: 17px;
     -unity-text-auto-size: best-fit 12px 17px;
+}
+.compact.narrow #tools #launch {
+    flex-shrink: 1;
+    width: auto;
+    min-width: 96px;
+    max-width: 150px;
 }
 .compact.tray-shut #tray, .compact.design-shut #design {
     display: none;
