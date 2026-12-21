@@ -42,7 +42,6 @@ module.solar.wings = Solar wings
 module.collector.scoop = Collector
 module.hold.standard = Hold
 module.hold.large = Large hold
-yard.parts = Parts
 yard.included = Your hull has a battery and radio
 yard.name = My ship
 yard.cost = Cost

@@ -42,7 +42,6 @@ module.solar.wings = Солнечные крылья
 module.collector.scoop = Сборщик
 module.hold.standard = Трюм
 module.hold.large = Большой трюм
-yard.parts = Детали
 yard.included = В корпусе есть батарея и радио
 yard.name = Мой корабль
 yard.cost = Цена

@@ -17,6 +17,9 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 
 **Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
 
+- Each part in the tray shows its picture, the one thing it adds and its price. The design panel shows each figure as an icon and number with its name under it, in pairs: cost and funds left, cargo and collection time, flights per refuel and burn time, energy and sunlight charge. A part's icon in the tray is the icon of the line it adds to.
+- Point at a part or its icon, touch it or move the focus to it, and its name shows beside the tray. A long press on a part only names it. A selected part also carries its name on the bench.
+
 - The three icons choose how to work on a part. **Place** drags it freely across the bench. **Offset** shows three arrows that slide the selected part along the ship, across it, or up and down. **Turn** shows three rings that turn it around the same axes.
 - The arrows and rings rest lightly on every quarter unit and every 15°, and everything in between is possible too. In both modes a tap selects another part, and a drag beside the handles looks around.
 - **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the join you chose last.
@@ -37,7 +40,7 @@ The remaining $200 covers one $150 upgrade: a second tank for eight flights per 
 After a sale, tap **Refit** while the ship waits in the habitat's berth. The yard opens with the ship as it flies, and the simulation stops until you leave.
 
 - You pay only the difference. Parts you replace count towards the price, but removing them never returns cash. Moving parts and changing joins is free.
-- **Cargo** and **Flights per refuel** show the old value beside the new one.
+- Cost becomes the refit cost. Cargo and flights per refuel show the old value, an arrow, then the new one.
 - Each visit pays for one design. **Cancel** changes nothing. **Reset** goes back to the ship that arrived.
 - The tank keeps its fill level and the battery its charge. The ship needs enough fuel to reach a depot.
 
@@ -50,7 +53,29 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
 - Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
 - Part centers stay within 2.8 fore and aft, 2.75 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75 refuse a bigger ship and leave its file alone.
-- [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs).
+- [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs), then rebake the tray pictures.
+
+### Tray pictures
+
+The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, as the lighter mesh the yard shows once a ship is left alone and with the paint its surface hands the renderer. It then photographs it with the yard's material, light and camera angle on a transparent 256-pixel square. That is at least twice the size the tray shows on a 1600 by 900 screen. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
+
+Each picture stores a hash of what it is made of:
+
+- the generated mesh as drawn, and any paint the renderer carries;
+- the material, shader and include files, and how its textures are imported;
+- every setting of the light, the camera and its URP data, and the render pipeline;
+- the default volume profile and the quality level's profile, with every effect in them;
+- the angle, the framing and the size.
+
+Pictures are always baked and checked at the PC quality level. The bake switches to it and then restores the editor's level, so a Mobile editor still sees PC pictures as fresh.
+
+It also stores which PNG file it wrote and a hash of that file. `PartThumbnailTests` fails when a picture is stale or its record names another file. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed:
+
+```powershell
+& "C:\Program Files\Unity\Hub\Editor\6000.6.3f1\Editor\Unity.exe" -batchmode -quit -projectPath . -executeMethod SpaceJunkyard.Presentation.Editor.PartThumbnailBake.Bake
+```
+
+Commit the PNG files and [PartThumbnails](../../Assets/UI/Resources/PartThumbnails.asset) together. A size is stored with each picture for resizable parts. Today every part has size 1.
 
 **Launch** hands the blueprint and its clay to SampleScene. Opened directly, SampleScene flies the authored Mochi. The workshop does not load blueprints.
 
@@ -76,5 +101,7 @@ Cost follows detail, not size: a ball twice as wide needs about twice the vertic
 In [ClayStudy](../../Assets/Scenes/ClayStudy.unity), use **Space** to separate the modules, **arrows** to rotate, **scroll** to zoom and **R** to reset.
 
 Keep the silhouette readable from 30° off vertical. Use broad blocks of color, rounded seams and soft highlights. Save the gloss for glass. [Dough](../../Assets/Art/Clay/Dough.mat) controls surface relief, impression scale, diffuse wrap and roughness.
+
+Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)
 
 [Showcase](../../README.md) · [Run the scenes](../Setup/) · [Rendering close up and at a distance](../Rendering/)

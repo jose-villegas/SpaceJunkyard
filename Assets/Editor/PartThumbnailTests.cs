@@ -1,0 +1,273 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Editor;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace SpaceJunkyard.Tests
+{
+    public class PartThumbnailTests
+    {
+        private const string Hold = "hold.standard";
+        private const string Impressions = "Assets/Art/Clay/Impressions.png";
+        private const string Unrelated = "Assets/UI/Lucide/wallet.png";
+        // Both pipeline assets apply it after the default profile.
+        private const string QualityProfile = "Assets/Settings/SampleSceneProfile.asset";
+
+        [Test]
+        public void EveryPartHasAFreshPicture()
+        {
+            var pictures = PartThumbnails.Load();
+            Assert.IsNotNull(pictures, PartThumbnailBake.HowToRebake);
+            var sources = PartThumbnailBake.CurrentSources();
+            CollectionAssert.AreEquivalent(sources.Keys, pictures.Pictures.Select(item => item.Id),
+                $"Every module needs exactly one picture. {PartThumbnailBake.HowToRebake}");
+            foreach (var (id, source) in sources)
+            {
+                var picture = pictures.Pictures.Single(item => item.Id == id);
+                Assert.AreEqual(1, picture.Size, id);
+                CollectionAssert.IsEmpty(PartThumbnailBake.Problems(picture, source), $"{id}: {PartThumbnailBake.HowToRebake}");
+                Assert.AreEqual(PartThumbnailBake.Pixels, picture.Picture.texture.width, id);
+                Assert.AreEqual(PartThumbnailBake.Pixels, picture.Picture.texture.height, id);
+            }
+        }
+
+        [Test]
+        public void PicturesShowThePartAloneOnATransparentSquare()
+        {
+            foreach (var file in Directory.GetFiles(PartThumbnailBake.Folder, "*.png"))
+            {
+                var image = new Texture2D(2, 2);
+                try
+                {
+                    Assert.IsTrue(image.LoadImage(File.ReadAllBytes(file)), file);
+                    var pixels = image.GetPixels32();
+                    var last = PartThumbnailBake.Pixels - 1;
+                    foreach (var (x, y) in new[] { (0, 0), (last, 0), (0, last), (last, last) })
+                    {
+                        Assert.AreEqual(0, image.GetPixel(x, y).a, $"{file} at {x}, {y}");
+                    }
+                    var solid = pixels.Count(pixel => pixel.a == 255) / (float)pixels.Length;
+                    // The thin wings cover the least.
+                    Assert.Greater(solid, 0.05f, $"{file} shows too little of its part");
+                    Assert.Less(solid, 0.8f, $"{file} has no room around its part");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(image);
+                }
+            }
+        }
+
+        [Test]
+        public void EachRecordNamesItsOwnPictureFile()
+        {
+            var pictures = PartThumbnails.Load().Pictures;
+            var sources = PartThumbnailBake.CurrentSources();
+            var small = Array.FindIndex(pictures, item => item.Id == Hold);
+            var large = Array.FindIndex(pictures, item => item.Id == "hold.large");
+            var swapped = (PartThumbnail[])pictures.Clone();
+            (swapped[small].Picture, swapped[large].Picture) = (pictures[large].Picture, pictures[small].Picture);
+            CollectionAssert.IsNotEmpty(PartThumbnailBake.Problems(swapped[small], sources[Hold]), "The pictures swapped");
+            CollectionAssert.IsNotEmpty(PartThumbnailBake.Problems(swapped[large], sources["hold.large"]));
+            var copied = pictures[small];
+            copied.Output = pictures[large].Output;
+            CollectionAssert.IsNotEmpty(PartThumbnailBake.Problems(copied, sources[Hold]), "Another file's pixels");
+            copied = pictures[small];
+            copied.PicturePath = pictures[large].PicturePath;
+            CollectionAssert.IsNotEmpty(PartThumbnailBake.Problems(copied, sources[Hold]), "Another file's name");
+        }
+
+        [Test]
+        public void AnyChangeToWhatAPictureShowsMakesItStale()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
+            var before = PartThumbnailBake.Source(studio, Hold, fill);
+            Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Repeatable");
+            Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, "hold.large", fill), "Another shape");
+            Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill * 1.05f), "Other framing");
+
+            // Whatever the camera or the light do to the picture.
+            Assert.AreNotEqual(before, Changed(studio, fill, () => studio.Light.shadows = LightShadows.None), "Light shadows");
+            foreach (var setting in new[] { "m_RenderShadows", "m_RenderPostProcessing", "m_Antialiasing" })
+            {
+                Assert.AreNotEqual(before, Changed(studio, fill, () => SetCamera(studio, setting)), setting);
+            }
+            Assert.AreNotEqual(before, Changed(studio, fill, () => studio.Light.intensity = 1), "Light intensity");
+
+            // The mesh as generated, not only the shape it was made from.
+            using (var subject = studio.Place(Hold))
+            {
+                var mesh = subject.Root.GetComponent<MeshFilter>().sharedMesh;
+                Assert.AreEqual(before, PartThumbnailBake.Source(studio, subject, fill), "Placed alike");
+                mesh.normals = mesh.normals.Select(normal => -normal).ToArray();
+                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, subject, fill), "Normals");
+            }
+
+            // How the clay's texture is read.
+            Assert.AreNotEqual(before, Imported(Impressions, importer => importer.sRGBTexture = !importer.sRGBTexture,
+                () => PartThumbnailBake.Source(studio, Hold, fill)), "Colour space of the clay's impressions");
+
+            // Not what the picture is made without, nor the photographs taken before it.
+            using (var booster = studio.Place("drive.booster"))
+            {
+                Object.DestroyImmediate(studio.Photograph(booster, 64, fill, 1));
+            }
+            Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "After another photograph");
+            Assert.AreEqual(before, Changed(studio, fill, () => studio.Camera.backgroundColor = Color.magenta),
+                "The bake sets its own backgrounds");
+            Assert.AreEqual(before, Imported(Unrelated, importer => importer.mipmapEnabled = !importer.mipmapEnabled,
+                () => PartThumbnailBake.Source(studio, Hold, fill)), "A texture the clay does not use");
+            var culture = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("fi-FI");
+                Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Decimal commas");
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("ar-SA");
+                Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Other digits and calendar");
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = culture;
+            }
+        }
+
+        [Test]
+        public void TheQualityLevelsVolumeProfileIsPartOfEveryPicture()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
+            var before = PartThumbnailBake.Source(studio, Hold, fill);
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(QualityProfile);
+            var effect = profile.components.Single(item => item.GetType().Name == "Tonemapping");
+            var fields = new SerializedObject(effect);
+            var mode = fields.FindProperty("mode.m_Value");
+            var original = mode.intValue;
+            // So the editor does not save the profile again on its way out.
+            var dirty = EditorUtility.IsDirty(effect);
+            try
+            {
+                mode.intValue = original == 1 ? 2 : 1;
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Another tonemapping");
+            }
+            finally
+            {
+                mode.intValue = original;
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                if (!dirty)
+                {
+                    EditorUtility.ClearDirty(effect);
+                }
+            }
+            Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Put back");
+        }
+
+        [Test]
+        public void TheEditorsQualityLevelDoesNotChangeTheVerdict()
+        {
+            var sources = PartThumbnailBake.CurrentSources();
+            var level = QualitySettings.GetQualityLevel();
+            var other = Array.FindIndex(QualitySettings.names, name => name != ThumbnailStudio.Quality);
+            try
+            {
+                QualitySettings.SetQualityLevel(other, false);
+                CollectionAssert.AreEquivalent(sources, PartThumbnailBake.CurrentSources(), QualitySettings.names[other]);
+                Assert.AreEqual(other, QualitySettings.GetQualityLevel(), "The bake puts the editor's level back");
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(level, false);
+            }
+        }
+
+        [Test]
+        public void PhotographsLeaveNoMeshesBehind()
+        {
+            using var studio = new ThumbnailStudio();
+            var fills = PartThumbnailBake.Fills(studio);
+            // The pipeline keeps one mesh of its own from its first render on a new stage.
+            Bake(studio, fills);
+            var meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
+            Bake(studio, fills);
+            Bake(studio, fills);
+            Assert.AreEqual(meshes, Resources.FindObjectsOfTypeAll<Mesh>().Length, "Repeated bakes keep no meshes");
+        }
+
+        private static void Bake(ThumbnailStudio studio, System.Collections.Generic.List<(string Id, float Fill)> fills)
+        {
+            foreach (var (id, fill) in fills)
+            {
+                using var subject = studio.Place(id);
+                PartThumbnailBake.Source(studio, subject, fill);
+                Object.DestroyImmediate(studio.Photograph(subject, 64, fill, 1));
+            }
+        }
+
+        // The source after a change to the stage, with the stage put back.
+        private static string Changed(ThumbnailStudio studio, float fill, Action change)
+        {
+            var light = EditorJsonUtility.ToJson(studio.Light);
+            var camera = studio.Camera.gameObject.GetComponents<Component>().Select(EditorJsonUtility.ToJson).ToList();
+            try
+            {
+                change();
+                return PartThumbnailBake.Source(studio, Hold, fill);
+            }
+            finally
+            {
+                EditorJsonUtility.FromJsonOverwrite(light, studio.Light);
+                var parts = studio.Camera.gameObject.GetComponents<Component>();
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    EditorJsonUtility.FromJsonOverwrite(camera[i], parts[i]);
+                }
+            }
+        }
+
+        // Flips a setting the yard camera's URP data holds.
+        private static void SetCamera(ThumbnailStudio studio, string setting)
+        {
+            var data = studio.Camera.GetComponents<MonoBehaviour>()
+                .Single(item => item.GetType().Name == "UniversalAdditionalCameraData");
+            var fields = new SerializedObject(data);
+            var property = fields.FindProperty(setting);
+            Assert.IsNotNull(property, setting);
+            if (property.propertyType == SerializedPropertyType.Boolean)
+            {
+                property.boolValue = !property.boolValue;
+            }
+            else
+            {
+                property.intValue = property.intValue == 0 ? 1 : 0;
+            }
+            fields.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // The source with a texture imported another way, then imported as before.
+        private static string Imported(string path, Action<TextureImporter> change, Func<string> source)
+        {
+            var meta = File.ReadAllText(path + ".meta");
+            try
+            {
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                change(importer);
+                importer.SaveAndReimport();
+                return source();
+            }
+            finally
+            {
+                File.WriteAllText(path + ".meta", meta);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+        }
+    }
+}

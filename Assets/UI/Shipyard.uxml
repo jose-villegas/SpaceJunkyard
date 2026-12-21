@@ -4,7 +4,6 @@
     <ui:Label name="tag" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.SafeArea name="yard">
         <ui:VisualElement name="tray" class="panel">
-            <ui:Label name="parts-label" class="heading" />
             <ui:VisualElement name="modules" />
             <ui:Label name="included" />
         </ui:VisualElement>
@@ -25,37 +24,72 @@
         </ui:VisualElement>
         <ui:VisualElement name="design" class="panel">
             <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
-            <ui:VisualElement class="row spec">
-                <ui:VisualElement name="coins" class="icon" />
-                <ui:Label name="cost-label" class="caption" />
-                <ui:Label name="cost" class="value" />
+            <!-- Money, then what the ship hauls, how far it goes and its power: a number first, its words under it. -->
+            <ui:VisualElement class="row pair money">
+                <ui:VisualElement name="cost-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon coins" picking-mode="Ignore" />
+                        <ui:Label name="cost" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="left-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
+                        <ui:Label name="left" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement class="row spec">
-                <ui:VisualElement class="icon" />
-                <ui:Label name="left-label" class="caption" />
-                <ui:Label name="left" class="value" />
+            <ui:VisualElement class="row pair rule">
+                <ui:VisualElement name="cargo-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon package" picking-mode="Ignore" />
+                        <ui:Label name="cargo-was" class="was" />
+                        <ui:Label name="cargo" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="collect-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon magnet" picking-mode="Ignore" />
+                        <ui:Label name="collect" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement class="row spec rule">
-                <ui:VisualElement name="package" class="icon" />
-                <ui:Label name="cargo-label" class="caption" />
-                <ui:Label name="cargo-was" class="was" />
-                <ui:Label name="cargo" class="value" />
+            <ui:VisualElement class="row pair">
+                <ui:VisualElement name="flights-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon tank" picking-mode="Ignore" />
+                        <ui:Label name="flights-was" class="was" />
+                        <ui:Label name="flights" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="burn-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon timer" picking-mode="Ignore" />
+                        <ui:Label name="burn" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement class="row spec">
-                <ui:VisualElement name="tank" class="icon" />
-                <ui:Label name="flights-label" class="caption" />
-                <ui:Label name="flights-was" class="was" />
-                <ui:Label name="flights" class="value" />
-            </ui:VisualElement>
-            <ui:VisualElement class="row spec">
-                <ui:VisualElement name="sun" class="icon" />
-                <ui:Label name="energy-label" class="caption" />
-                <ui:Label name="energy" class="value" />
-            </ui:VisualElement>
-            <ui:VisualElement class="row spec">
-                <ui:VisualElement name="timer" class="icon" />
-                <ui:Label name="burn-label" class="caption" />
-                <ui:Label name="burn" class="value" />
+            <ui:VisualElement class="row pair">
+                <ui:VisualElement name="energy-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon battery" picking-mode="Ignore" />
+                        <ui:Label name="energy" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="charge-row" class="spec">
+                    <ui:VisualElement class="row">
+                        <ui:VisualElement class="icon sun" picking-mode="Ignore" />
+                        <ui:Label name="charge" class="value" />
+                    </ui:VisualElement>
+                    <ui:Label class="caption" picking-mode="Ignore" />
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:Label name="status" />
             <ui:VisualElement class="row">
@@ -66,4 +100,5 @@
             <ui:Button name="launch" />
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
+    <ui:Label name="name-tip" picking-mode="Ignore" />
 </ui:UXML>

@@ -77,8 +77,9 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             SwapHold();
             AssertSpecs("$150", $"${earned - 150}", "40", "4");
-            Assert.AreEqual("24 >", _root.Q<Label>("cargo-was").text);
-            Assert.AreEqual("", _root.Q<Label>("flights-was").text);
+            AssertWas("cargo", "24");
+            AssertWas("flights", null);
+            Assert.AreEqual("Refit cost", _root.Q("cost-row").Q<Label>(className: "caption").text);
             Press("launch");
             Press("launch");
             yield return LeaveBay();
@@ -438,16 +439,13 @@ namespace SpaceJunkyard.Tests
                 {
                     yield return null;
                     yield return null;
-                    // A rolling number keeps its old digits in an extra label until the turn ends.
-                    yield return Within(5, () => _root.Q("design").Query<Label>().Where(item =>
-                        item.resolvedStyle.position == Position.Absolute &&
-                        item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
+                    yield return Rolled();
                     CheckFit(_root.Q("design"), language.Code);
                     CheckFit(_root.Q("edits"), language.Code);
                     if (changed == 0)
                     {
                         Tap("tank.standard");
-                        Assert.AreEqual("4 >", _root.Q<Label>("flights-was").text);
+                        AssertWas("flights", "4");
                     }
                 }
                 Press("undo");
@@ -455,6 +453,14 @@ namespace SpaceJunkyard.Tests
             text.Use(text.Source);
             yield return null;
             Assert.AreEqual(start, JsonUtility.ToJson(_yard.Draft.Blueprint));
+        }
+
+        // What the ship had before, then an arrow to what it gets. Nothing when that stays the same.
+        private void AssertWas(string figure, string before)
+        {
+            var was = _root.Q<Label>(figure + "-was");
+            Assert.AreEqual(before ?? "", was.text, figure);
+            Assert.AreEqual(before == null ? DisplayStyle.None : DisplayStyle.Flex, was.style.display.value, figure);
         }
     }
 }

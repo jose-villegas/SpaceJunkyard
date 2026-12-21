@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Shared.Localization;
 using Shared.Odometer;
 using SpaceJunkyard.World.Ships;
@@ -11,6 +12,10 @@ namespace SpaceJunkyard.Presentation
     internal sealed class ShipyardHud : IDisposable
     {
         private const int MaxProblems = 2;
+        private const long NameShown = 1600;
+        // Holding a part this long only names it.
+        private const long LongPress = 450;
+        private const int Keys = -1;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
         {
             [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
@@ -21,6 +26,13 @@ namespace SpaceJunkyard.Presentation
             "remove", "blend", "undo", "reset", "example", "save", "open", "launch", "cancel"
         };
         private static readonly string[] Tools = { "place", "offset", "turn" };
+        // The words beside the icons of the design panel. Each part in the tray shows the icon of the line it adds to.
+        private static readonly Dictionary<string, string> Figures = new()
+        {
+            ["left-row"] = "yard.left", ["cargo-row"] = "hud.cargo", ["flights-row"] = "yard.flights",
+            ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn",
+            ["collect-row"] = "hud.collect"
+        };
 
         private readonly VisualElement _root;
         private readonly VisualElement _tray;
@@ -32,12 +44,17 @@ namespace SpaceJunkyard.Presentation
         private readonly Label _tag;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
+        private readonly Label _nameTip;
+        private readonly IVisualElementScheduledItem _nameEnd;
+        private readonly PartThumbnails _thumbnails;
         private readonly NumberDrum _cost;
         private readonly NumberDrum _left;
         private readonly NumberDrum _cargo;
         private readonly NumberDrum _flights;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
         private readonly List<string> _looseParts = new();
+        // The latest press of each finger or mouse on a card, kept until that pointer presses again.
+        private readonly Dictionary<int, CardPress> _presses = new();
         private readonly YardBudget _budget;
         private readonly IDisposable _language;
         private ILocalizer _text;
@@ -49,6 +66,8 @@ namespace SpaceJunkyard.Presentation
         private bool _changed;
         private string _notice;
         private string _tagged;
+        // The pointer whose release is activating a card, or keys.
+        private int _activatedBy = Keys;
 
         internal VisualElement Space { get; }
         internal string DefaultName => _text.Get("yard.name");
@@ -81,11 +100,17 @@ namespace SpaceJunkyard.Presentation
                 tool.RegisterCallback<PointerEnterEvent>(_ => ShowTip(tool));
                 tool.RegisterCallback<FocusEvent>(_ => ShowTip(tool));
             }
+            _nameTip = root.Q<Label>("name-tip");
+            _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
+            _nameEnd.Pause();
+            root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
+            root.RegisterCallback<FocusInEvent>(evt => Name(evt.target as VisualElement));
             _cost = new NumberDrum(root.Q<Label>("cost"));
             _left = new NumberDrum(root.Q<Label>("left"));
             _cargo = new NumberDrum(root.Q<Label>("cargo"));
             _flights = new NumberDrum(root.Q<Label>("flights"));
             _name.RegisterValueChangedCallback(ReadName);
+            _thumbnails = PartThumbnails.Load();
             foreach (var module in catalog.Modules)
             {
                 if (!module.Root)
@@ -240,32 +265,146 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // A picture of the part, what it adds and its price. Its name shows when asked for.
         private void AddCard(ShipModule module)
         {
-            var card = new Button(() => GameSound.Press(() => Tapped?.Invoke(module.Id))) { name = module.Id };
+            var card = new Button { name = module.Id };
+            // Before the button's tap, which a placed part answers with its own sound.
+            card.clicked += () => Take(card, module.Id);
             card.AddToClassList("card");
-            card.Add(new Label { name = "title", pickingMode = PickingMode.Ignore });
-            var line = new VisualElement { pickingMode = PickingMode.Ignore };
-            line.AddToClassList("row");
-            line.Add(new Label { name = "effect", pickingMode = PickingMode.Ignore });
-            line.Add(new Label(Dollars(module.Price)) { name = "price", pickingMode = PickingMode.Ignore });
-            card.Add(line);
-            card.RegisterCallback<PointerMoveEvent>(evt =>
+            var thumb = new VisualElement { name = "thumb", pickingMode = PickingMode.Ignore };
+            thumb.AddToClassList("thumb");
+            if (_thumbnails != null && _thumbnails.Find(module.Id) is { } picture)
             {
-                if (card.HasPointerCapture(evt.pointerId) && !OverTray(evt.position))
-                {
-                    // Losing the pointer also cancels the button's tap.
-                    card.ReleasePointer(evt.pointerId);
-                    DraggedOut?.Invoke(module.Id, evt.pointerId, evt.position);
-                }
-            });
+                thumb.style.backgroundImage = new StyleBackground(picture);
+            }
+            card.Add(thumb);
+            // Its icon is drawn in front of the value.
+            var effect = new Label { name = "effect" };
+            effect.AddToClassList("effect");
+            card.Add(effect);
+            card.Add(new Label(Dollars(module.Price)) { name = "price", pickingMode = PickingMode.Ignore });
+            // Before the button takes the pointer.
+            card.RegisterCallback<PointerDownEvent>(evt => Press(card, evt.pointerId), TrickleDown.TrickleDown);
+            // A click comes only from one of these two, after they trickle down.
+            card.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                _activatedBy = evt.pointerId;
+                Lift(evt.pointerId);
+            }, TrickleDown.TrickleDown);
+            card.RegisterCallback<NavigationSubmitEvent>(_ => _activatedBy = Keys, TrickleDown.TrickleDown);
+            card.RegisterCallback<PointerCancelEvent>(evt => Lift(evt.pointerId), TrickleDown.TrickleDown);
+            card.RegisterCallback<PointerCaptureOutEvent>(evt => Lift(evt.pointerId));
+            card.RegisterCallback<PointerMoveEvent>(evt => PullOut(card, module.Id, evt));
             _root.Q("modules").Add(card);
             _cards.Add((module, card));
         }
 
+        private void Take(Button card, string id)
+        {
+            // Keys and controllers always fit the part. A pointer that held this card until it was named does not.
+            if (_activatedBy != Keys && _presses.TryGetValue(_activatedBy, out var held) && held.Card == card && held.Named)
+            {
+                return;
+            }
+            GameSound.Press(() => Tapped?.Invoke(id));
+        }
+
+        private void Press(Button card, int pointer)
+        {
+            if (_presses.TryGetValue(pointer, out var earlier))
+            {
+                earlier.Timer.Pause();
+            }
+            var press = new CardPress { Card = card, Down = true };
+            press.Timer = card.schedule.Execute(() => LongPressed(press, pointer)).StartingIn(LongPress);
+            _presses[pointer] = press;
+        }
+
+        private void LongPressed(CardPress press, int pointer)
+        {
+            if (press.Down && press.Card.HasPointerCapture(pointer))
+            {
+                press.Named = true;
+                ShowName(press.Card);
+                // Named for as long as the finger rests.
+                _nameEnd.Pause();
+            }
+        }
+
+        // The finger lifted, the system took it back or the card lost it. A name it asked for fades after a moment.
+        private void Lift(int pointer)
+        {
+            if (!_presses.TryGetValue(pointer, out var press) || !press.Down)
+            {
+                return;
+            }
+            press.Down = false;
+            press.Timer.Pause();
+            if (press.Named && !_presses.Values.Any(other => other.Down && other.Named))
+            {
+                _nameEnd.ExecuteLater(NameShown);
+            }
+        }
+
+        private void PullOut(Button card, string id, PointerMoveEvent evt)
+        {
+            if (card.HasPointerCapture(evt.pointerId) && !OverTray(evt.position))
+            {
+                // A part in hand needs no name.
+                if (_presses.TryGetValue(evt.pointerId, out var press))
+                {
+                    press.Named = false;
+                }
+                // Losing the pointer also cancels the button's tap.
+                card.ReleasePointer(evt.pointerId);
+                _nameTip.RemoveFromClassList("shown");
+                DraggedOut?.Invoke(id, evt.pointerId, evt.position);
+            }
+        }
+
+        // Names a part, or what its icon stands for, for a moment when a finger, the mouse or the focus gets there.
+        // The design panel writes its own names.
+        private void Name(VisualElement target)
+        {
+            for (var item = target; item != null && item != _root; item = item.parent)
+            {
+                if (!string.IsNullOrEmpty(item.tooltip) && _tray.Contains(item))
+                {
+                    ShowName(item);
+                    _nameEnd.ExecuteLater(NameShown);
+                    return;
+                }
+            }
+        }
+
+        // Beside the tray, so the finger that asked does not cover it.
+        private void ShowName(VisualElement item)
+        {
+            var at = _nameTip.parent.WorldToLocal(new Vector2(_tray.worldBound.xMax + 10, item.worldBound.center.y));
+            _nameTip.text = item.tooltip;
+            _nameTip.style.left = at.x;
+            _nameTip.style.top = at.y;
+            _nameTip.AddToClassList("shown");
+        }
+
+        // Written beside the icon of a figure, and its name for whoever asks for it.
+        private void Caption(string figure, string words)
+        {
+            var row = _root.Q(figure);
+            row.tooltip = words;
+            if (row.Q<Label>(className: "caption") is { } caption)
+            {
+                caption.text = words;
+            }
+        }
+
+        // What the ship had before, with an arrow to what it gets now. Nothing if that stays the same.
         private void Compare(string label, int before, int after)
         {
-            _root.Q<Label>(label).text = before == after ? "" : $"{before} >";
+            var was = _root.Q<Label>(label);
+            was.text = before == after ? "" : $"{before}";
+            was.style.display = before == after ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
         private void ReadName(ChangeEvent<string> evt)
@@ -287,18 +426,21 @@ namespace SpaceJunkyard.Presentation
                 _root.Q(name).tooltip = text.Get("yard." + name);
             }
             _tip.RemoveFromClassList("shown");
-            _root.Q<Label>("parts-label").text = text.Get("yard.parts");
+            _nameTip.RemoveFromClassList("shown");
             _root.Q<Label>("included").text = text.Get("yard.included");
-            _root.Q<Label>("cost-label").text = text.Get(_aboard == null ? "yard.cost" : "yard.refitCost");
-            _root.Q<Label>("left-label").text = text.Get("yard.left");
-            _root.Q<Label>("cargo-label").text = text.Get("hud.cargo");
-            _root.Q<Label>("flights-label").text = text.Get("yard.flights");
-            _root.Q<Label>("energy-label").text = text.Get("hud.energy");
-            _root.Q<Label>("burn-label").text = text.Get("yard.burn");
+            Caption("cost-row", text.Get(_aboard == null ? "yard.cost" : "yard.refitCost"));
+            foreach (var (figure, key) in Figures)
+            {
+                Caption(figure, text.Get(key));
+            }
             foreach (var (module, card) in _cards)
             {
-                card.Q<Label>("title").text = ModuleName(module.Id);
-                card.Q<Label>("effect").text = Effect(module);
+                var (icon, name, value) = Effect(module);
+                card.tooltip = ModuleName(module.Id);
+                var effect = card.Q<Label>("effect");
+                effect.tooltip = text.Get(name);
+                effect.AddToClassList(icon);
+                effect.text = value;
             }
             _tagged = null;
             ShowDetails();
@@ -314,13 +456,10 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowDetails()
         {
-            var energy = $"{_specs.EnergyCapacity:0}";
-            if (_specs.SolarChargePerSecond > 0)
-            {
-                energy += "  " + _text.Format("yard.charge", "n", _specs.SolarChargePerSecond);
-            }
-            _root.Q<Label>("energy").text = energy;
+            _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
+            _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
             _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds(_specs.BurnSeconds) : "-";
+            _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
             if (_notice != null)
             {
                 _status.text = _text.Get(_notice);
@@ -394,18 +533,24 @@ namespace SpaceJunkyard.Presentation
             return string.Join(", ", names);
         }
 
-        private string Effect(in ShipModule module)
+        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much.
+        private (string Icon, string Name, string Value) Effect(in ShipModule module)
         {
             var specs = new ShipSpecs();
             specs.Add(module);
             return specs switch
             {
-                { CargoCapacity: > 0 } => $"{_text.Get("hud.cargo")} +{specs.CargoCapacity}",
-                { FuelCapacity: > 0 } => _text.Get("hud.fuel"),
-                { SolarChargePerSecond: > 0 } => _text.Get("hud.energy"),
-                { BurnSeconds: > 0 } => _text.Get("yard.burn"),
-                _ => _text.Get("hud.collect")
+                { CargoCapacity: > 0 } => ("package", "hud.cargo", $"+{specs.CargoCapacity}"),
+                { FuelCapacity: > 0 } => ("tank", "yard.flights", $"+{specs.FlightsPerRefuel}"),
+                { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
+                { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
+                _ => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece))
             };
+        }
+
+        private string Charge(float perSecond)
+        {
+            return _text.Format("yard.charge", "n", perSecond);
         }
 
         private string ModuleName(string id)
@@ -421,6 +566,15 @@ namespace SpaceJunkyard.Presentation
         private static string Dollars(long amount)
         {
             return amount < 0 ? $"-${-amount}" : $"${amount}";
+        }
+
+        // A finger or the mouse on a card. Resting there long enough names the part instead of fitting it.
+        private sealed class CardPress
+        {
+            internal Button Card;
+            internal IVisualElementScheduledItem Timer;
+            internal bool Down;
+            internal bool Named;
         }
     }
 }

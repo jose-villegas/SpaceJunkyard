@@ -42,7 +42,6 @@ module.solar.wings = Asas solares
 module.collector.scoop = Coletor
 module.hold.standard = Porão
 module.hold.large = Porão grande
-yard.parts = Peças
 yard.included = O casco tem bateria e rádio
 yard.name = A minha nave
 yard.cost = Custo

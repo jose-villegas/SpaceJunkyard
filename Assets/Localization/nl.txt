@@ -42,7 +42,6 @@ module.solar.wings = Zonnevleugels
 module.collector.scoop = Verzamelaar
 module.hold.standard = Laadruim
 module.hold.large = Groot laadruim
-yard.parts = Onderdelen
 yard.included = Romp met accu en radio
 yard.name = Mijn schip
 yard.cost = Kosten

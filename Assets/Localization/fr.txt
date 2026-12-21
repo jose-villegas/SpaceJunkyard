@@ -42,7 +42,6 @@ module.solar.wings = Ailes solaires
 module.collector.scoop = Collecteur
 module.hold.standard = Soute
 module.hold.large = Grande soute
-yard.parts = Pièces
 yard.included = Coque avec batterie et radio
 yard.name = Mon vaisseau
 yard.cost = Coût

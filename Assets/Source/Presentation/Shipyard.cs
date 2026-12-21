@@ -296,10 +296,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (count == _wings.Count)
                 {
-                    // The prefab is authored around the hull. Hang it from the point where the module attaches.
-                    var mount = new GameObject("Wing mount").transform;
-                    mount.SetParent(_shell.transform.parent, false);
-                    Instantiate(_wingsPrefab, mount).transform.localPosition = -ShipClay.WingRoot(_wingsPrefab);
+                    var mount = ShipClay.HangWings(_wingsPrefab, _shell.transform.parent);
                     MoveToYard(mount.gameObject);
                     _wings.Add(mount);
                 }

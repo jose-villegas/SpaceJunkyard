@@ -42,7 +42,6 @@ module.solar.wings = 태양광 날개
 module.collector.scoop = 수집기
 module.hold.standard = 화물칸
 module.hold.large = 대형 화물칸
-yard.parts = 부품
 yard.included = 선체에 배터리와 무전기 내장
 yard.name = 내 우주선
 yard.cost = 비용

@@ -42,7 +42,6 @@ module.solar.wings = Ali solari
 module.collector.scoop = Raccoglitore
 module.hold.standard = Stiva
 module.hold.large = Stiva grande
-yard.parts = Pezzi
 yard.included = Scafo con batteria e radio
 yard.name = La mia nave
 yard.cost = Costo

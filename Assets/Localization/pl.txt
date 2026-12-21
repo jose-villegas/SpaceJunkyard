@@ -42,7 +42,6 @@ module.solar.wings = Skrzydła słoneczne
 module.collector.scoop = Zbieracz
 module.hold.standard = Ładownia
 module.hold.large = Duża ładownia
-yard.parts = Części
 yard.included = Kadłub ma baterię i radio
 yard.name = Mój statek
 yard.cost = Koszt

@@ -1,0 +1,338 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Shared.Localization;
+using SpaceJunkyard.Presentation;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // The tray and the design panel show pictures and icons. Each one still has a name for the finger, the mouse and the
+    // keys, in every language.
+    public partial class ShipyardTests
+    {
+        private static readonly Dictionary<string, (string Icon, string Name, string Value, string Price)> Tray = new()
+        {
+            ["drive.booster"] = ("timer", "yard.burn", "16 s", "$125"),
+            ["tank.standard"] = ("tank", "yard.flights", "+4", "$150"),
+            ["solar.wings"] = ("sun", "hud.sunlight", "+2/s", "$150"),
+            ["collector.scoop"] = ("magnet", "hud.collect", "0.3 s", "$150"),
+            ["hold.standard"] = ("package", "hud.cargo", "+24", "$100"),
+            ["hold.large"] = ("package", "hud.cargo", "+40", "$250")
+        };
+        private static readonly Dictionary<string, string> Rows = new()
+        {
+            ["cost-row"] = "yard.cost", ["left-row"] = "yard.left", ["cargo-row"] = "hud.cargo",
+            ["flights-row"] = "yard.flights", ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight",
+            ["burn-row"] = "yard.burn", ["collect-row"] = "hud.collect"
+        };
+
+        [UnityTest]
+        public IEnumerator TrayShowsEachPartAsPictureEffectAndPrice()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var pictures = PartThumbnails.Load();
+            var text = LocalizerHost.Current;
+            Assert.IsNull(_root.Q("parts-label"), "The pictures speak for themselves");
+            foreach (var (id, (icon, name, value, price)) in Tray)
+            {
+                var card = _root.Q<Button>(id);
+                Assert.IsNotNull(pictures.Find(id), id);
+                Assert.AreEqual(pictures.Find(id), card.Q("thumb").resolvedStyle.backgroundImage.sprite, id);
+                var effect = card.Q<Label>("effect");
+                Assert.IsTrue(effect.ClassListContains(icon), id);
+                Assert.AreEqual(text.Get(name), effect.tooltip, id);
+                Assert.AreEqual(value, effect.text, id);
+                // The same icon, with its words, on the line of the design panel that the part adds to.
+                var line = _root.Q("design").Query(className: "spec").ToList()
+                    .Single(row => row.Q(className: "icon").ClassListContains(icon));
+                Assert.AreEqual(text.Get(name), line.Q<Label>(className: "caption").text, id);
+                Assert.AreEqual(price, card.Q<Label>("price").text, id);
+                Assert.AreEqual(text.Get("module." + id), card.tooltip, id);
+                CollectionAssert.DoesNotContain(card.Query<TextElement>().ToList().Select(item => item.text), card.tooltip,
+                    "The name only shows when asked for");
+                Assert.IsTrue(_root.Q("tray").worldBound.Contains(card.worldBound.min), id);
+                Assert.IsTrue(_root.Q("tray").worldBound.Contains(card.worldBound.max), id);
+            }
+            Assert.Less(_root.Q("hold.large").worldBound.yMax, _root.Q("included").worldBound.yMin);
+        }
+
+        [UnityTest]
+        public IEnumerator FingersMouseAndKeysNamePartsAndIcons()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var tip = _root.Q<Label>("name-tip");
+            var tray = _root.Q("tray").worldBound;
+            var hold = _root.Q("hold.standard").worldBound.center;
+
+            // A finger on a part names it, and a short tap still adds it.
+            Touch(0, hold, TouchPhase.Began);
+            AssertNamed("Hold");
+            yield return null;
+            Assert.Greater(tip.worldBound.xMin, tray.xMax, "Beside the tray, not under the finger");
+            Touch(0, hold, TouchPhase.Ended);
+            Assert.AreEqual(2, Count());
+
+            // A long press only names it, and it stays named while the finger rests.
+            Touch(0, hold, TouchPhase.Began);
+            yield return Wait(0.8f);
+            AssertNamed("Hold");
+            Touch(0, hold, TouchPhase.Ended);
+            Assert.AreEqual(2, Count(), "A long press adds nothing");
+            yield return Wait(2.2f);
+            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes away by itself");
+
+            // After a long press the part can still be pulled out.
+            var booster = _root.Q("drive.booster").worldBound.center;
+            Touch(0, booster, TouchPhase.Began);
+            yield return Wait(0.8f);
+            Touch(0, At(Vector3.zero), TouchPhase.Moved);
+            Assert.IsFalse(tip.ClassListContains("shown"), "A part in hand needs no name");
+            Touch(0, At(new Vector3(0.4f, -0.13f, -1.8f)), TouchPhase.Moved);
+            Touch(0, At(new Vector3(0.4f, -0.13f, -1.8f)), TouchPhase.Ended);
+            Assert.AreEqual(3, Count());
+
+            // The figures of the design panel say their names already.
+            Point(EventType.MouseMove, _root.Q("cargo-row").worldBound.center);
+            Assert.IsFalse(tip.ClassListContains("shown"), "Cargo is written beside its icon");
+            Point(EventType.MouseMove, _root.Q("tank.standard").worldBound.center);
+            AssertNamed("Fuel tank");
+
+            // So does the focus, for keys and controllers.
+            _root.Q("collector.scoop").Focus();
+            AssertNamed("Collector");
+        }
+
+        [UnityTest]
+        public IEnumerator PicturesHaveTwiceThePixelsTheyShowOnADesktop()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                var pixels = screen.width / _root.panel.visualTree.worldBound.width;
+                foreach (var card in _root.Q("modules").Children())
+                {
+                    var thumb = card.Q("thumb");
+                    var sprite = thumb.resolvedStyle.backgroundImage.sprite;
+                    Assert.GreaterOrEqual(sprite.rect.width, 2 * thumb.worldBound.width * pixels, card.name);
+                    Assert.GreaterOrEqual(sprite.rect.height, 2 * thumb.worldBound.height * pixels, card.name);
+                }
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ThreeDigitRefitValuesStayInTheirTilesInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var text = (Localizer)LocalizerHost.Current;
+            var widest = new Dictionary<string, string>
+            {
+                ["cost"] = "$8,888", ["left"] = "-$8,888", ["cargo-was"] = "888", ["cargo"] = "888",
+                ["collect"] = "8.8 s", ["flights-was"] = "888", ["flights"] = "888", ["burn"] = "88 s",
+                ["energy"] = "888", ["charge"] = "+8.8/s"
+            };
+            try
+            {
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    // Set after the language, which writes the ship's own values again.
+                    foreach (var (label, value) in widest)
+                    {
+                        _root.Q<Label>(label).text = value;
+                        _root.Q<Label>(label).style.display = DisplayStyle.Flex;
+                    }
+                    yield return null;
+                    yield return null;
+                    CheckTiles(language.Code);
+                    CheckFit(_root.Q("design"), language.Code);
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EachLongPressBelongsToItsOwnFingerAndEndsWithIt()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var tip = _root.Q<Label>("name-tip");
+            var hold = _root.Q("hold.standard").worldBound.center;
+            var scoop = _root.Q("collector.scoop").worldBound.center;
+            var start = Parts();
+
+            // One finger rests on the hold until it is named while another taps the tank: only the tank is fitted.
+            Touch(0, hold, TouchPhase.Began);
+            yield return Wait(0.8f);
+            AssertNamed("Hold");
+            Tap("tank.standard", 1);
+            Touch(0, hold, TouchPhase.Ended);
+            AssertParts(start, "tank.standard");
+            yield return AssertNameGoes(tip);
+
+            // A long press the system cancels fits nothing, its name still goes, and keys still fit the part.
+            Touch(0, hold, TouchPhase.Began);
+            yield return Wait(0.8f);
+            AssertNamed("Hold");
+            Touch(0, hold, TouchPhase.Canceled);
+            AssertParts(start, "tank.standard");
+            yield return AssertNameGoes(tip);
+            SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            AssertParts(start, "tank.standard", "hold.standard");
+
+            // A long press let go over another card of the tray fits neither, and leaves later presses alone.
+            Touch(0, hold, TouchPhase.Began);
+            yield return Wait(0.8f);
+            Touch(0, scoop, TouchPhase.Moved);
+            Touch(0, scoop, TouchPhase.Ended);
+            AssertParts(start, "tank.standard", "hold.standard");
+            yield return AssertNameGoes(tip);
+            SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            Tap("collector.scoop");
+            AssertParts(start, "tank.standard", "hold.standard", "hold.standard", "collector.scoop");
+        }
+
+        [UnityTest]
+        public IEnumerator DesignPanelPairsItsFiguresByPurpose()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var pairs = new[]
+            {
+                ("cost-row", "left-row"), ("cargo-row", "collect-row"), ("flights-row", "burn-row"),
+                ("energy-row", "charge-row")
+            };
+            var above = float.MinValue;
+            foreach (var (first, second) in pairs)
+            {
+                var (a, b) = (_root.Q(first).worldBound, _root.Q(second).worldBound);
+                Assert.AreEqual(a.y, b.y, 0.5f, $"{first} and {second} side by side");
+                Assert.LessOrEqual(a.xMax, b.xMin + 0.5f, first);
+                Assert.Greater(a.y, above, "Money, then haul, travel and power, from the top");
+                above = a.y;
+                foreach (var tile in new[] { first, second })
+                {
+                    var value = _root.Q(tile).Q(className: "value").worldBound;
+                    Assert.LessOrEqual(value.yMax, _root.Q(tile).Q(className: "caption").worldBound.yMin + 0.5f,
+                        $"{tile}: the number first, its words under it");
+                }
+            }
+            Assert.Greater(_root.Q<Label>("cost").resolvedStyle.fontSize, _root.Q<Label>("cargo").resolvedStyle.fontSize,
+                "Money reads first");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryIconHasANameInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            Tap("solar.wings");
+            var text = (Localizer)LocalizerHost.Current;
+            try
+            {
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    foreach (var panel in new[] { "tray", "design" })
+                    {
+                        foreach (var icon in _root.Q(panel).Query(className: "icon").ToList())
+                        {
+                            var named = icon;
+                            while (string.IsNullOrEmpty(named.tooltip) && named.name != panel)
+                            {
+                                named = named.parent;
+                            }
+                            Assert.IsFalse(string.IsNullOrEmpty(named.tooltip), $"{language.Code}: {icon.parent.name}");
+                        }
+                    }
+                    foreach (var (row, key) in Rows)
+                    {
+                        Assert.AreEqual(text.Get(key), _root.Q(row).tooltip, $"{language.Code}: {row}");
+                    }
+                    // The design panel keeps its words beside the icons.
+                    foreach (var (row, key) in Rows)
+                    {
+                        var caption = _root.Q(row).Q<Label>(className: "caption");
+                        Assert.AreEqual(text.Get(key), caption?.text, $"{language.Code}: {row}");
+                        Assert.AreEqual(DisplayStyle.Flex, caption.resolvedStyle.display, $"{language.Code}: {row}");
+                    }
+                    foreach (var (id, (_, name, _, _)) in Tray)
+                    {
+                        Assert.AreEqual(text.Get("module." + id), _root.Q(id).tooltip, language.Code);
+                        Assert.AreEqual(text.Get(name), _root.Q(id).Q(className: "effect").tooltip, language.Code);
+                    }
+                }
+                text.Use(text.Set.Find("ja"));
+                Assert.AreEqual("16秒", _root.Q("drive.booster").Q<Label>("effect").text);
+                Assert.AreEqual("+2/秒", _root.Q<Label>("charge").text);
+                Assert.AreEqual("太陽電池翼", _root.Q("solar.wings").tooltip);
+            }
+            finally
+            {
+                text.Use(text.Source);
+            }
+        }
+
+        private IEnumerator OpenTray()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+        }
+
+        private List<string> Parts()
+        {
+            return _yard.Draft.Blueprint.Parts.Select(part => part.Id).ToList();
+        }
+
+        private void AssertParts(List<string> start, params string[] added)
+        {
+            CollectionAssert.AreEqual(start.Concat(added).ToList(), Parts());
+        }
+
+        // Still there as the finger lifts, gone a moment later.
+        private static IEnumerator AssertNameGoes(Label tip)
+        {
+            Assert.IsTrue(tip.ClassListContains("shown"), "Named until the finger lifts");
+            yield return Wait(2.2f);
+            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes away by itself");
+        }
+
+        private void AssertNamed(string name)
+        {
+            var tip = _root.Q<Label>("name-tip");
+            Assert.AreEqual(name, tip.text);
+            Assert.IsTrue(tip.ClassListContains("shown"), name);
+        }
+
+        // Real time, as the panel counts a long press in it.
+        private static IEnumerator Wait(float seconds)
+        {
+            var until = Time.realtimeSinceStartup + seconds;
+            for (var frame = 0; frame < 10000 && Time.realtimeSinceStartup < until; frame++)
+            {
+                yield return null;
+            }
+        }
+    }
+}

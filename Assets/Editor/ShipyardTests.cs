@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -238,18 +239,45 @@ namespace SpaceJunkyard.Tests
             var previous = text.Language;
             try
             {
-                foreach (var language in text.Set.All)
+                foreach (var shape in new[] { new Vector2Int(1600, 900), new Vector2Int(1600, 720) })
                 {
-                    text.Use(language);
-                    yield return null;
-                    yield return null;
-                    foreach (var panel in new[] { "tray", "design", "edits", "tools" })
+                    var screen = new RenderTexture(shape.x, shape.y, 24);
+                    try
                     {
-                        CheckFit(_root.Q(panel), language.Code);
+                        yield return UsePhone(screen);
+                        foreach (var language in text.Set.All)
+                        {
+                            text.Use(language);
+                            // The bare hull lists every missing part; wings add a charge to the sunlight tile.
+                            foreach (var winged in new[] { false, true })
+                            {
+                                if (winged)
+                                {
+                                    Tap("solar.wings");
+                                }
+                                yield return null;
+                                yield return null;
+                                yield return Rolled();
+                                var where = $"{language.Code} at {shape}{(winged ? " with wings" : "")}";
+                                foreach (var panel in new[] { "tray", "design", "edits", "tools" })
+                                {
+                                    CheckFit(_root.Q(panel), where);
+                                }
+                                CheckTiles(where);
+                                Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, where);
+                                Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, where);
+                            }
+                            yield return CheckNames(language.Code);
+                            Press("undo");
+                        }
                     }
-                    Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, language.Code);
-                    Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, language.Code);
+                    finally
+                    {
+                        PutPhoneAway(screen);
+                    }
                 }
+                text.Use(text.Source);
+                yield return null;
                 Tap("drive.booster");
                 Assert.IsTrue(_root.Q("blend").enabledSelf);
                 text.Use(text.Set.Find("ja"));
@@ -703,6 +731,50 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.IsTrue(manager.Exists(part.Value));
             }
+        }
+
+        // A rolling number keeps its old digits in an extra label until the turn ends.
+        private IEnumerator Rolled()
+        {
+            yield return Within(5, () => _root.Q("design").Query<Label>().Where(item =>
+                item.resolvedStyle.position == Position.Absolute &&
+                item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
+        }
+
+        // Every number, old value and caption of the design panel stays inside its own tile.
+        private void CheckTiles(string where)
+        {
+            foreach (var tile in _root.Q("design").Query(className: "spec").ToList())
+            {
+                // A rolling number's old digits sit in an extra label for a moment.
+                foreach (var label in tile.Query<Label>().ToList().Where(item => item.resolvedStyle.display != DisplayStyle.None &&
+                    item.resolvedStyle.position != Position.Absolute))
+                {
+                    Assert.LessOrEqual(label.worldBound.xMax, tile.worldBound.xMax + 0.5f, $"{where}: {tile.name} '{label.text}'");
+                    Assert.GreaterOrEqual(label.worldBound.xMin, tile.worldBound.xMin - 0.5f, $"{where}: {tile.name} '{label.text}'");
+                    Assert.LessOrEqual(label.worldBound.yMax, tile.worldBound.yMax + 0.5f, $"{where}: {tile.name} '{label.text}'");
+                }
+            }
+        }
+
+        // Every part fits in the tray, and its name fits on the screen beside the tray.
+        private IEnumerator CheckNames(string where)
+        {
+            var tray = _root.Q("tray").worldBound;
+            var screen = _root.panel.visualTree.worldBound;
+            var tip = _root.Q<Label>("name-tip");
+            foreach (var item in _root.Q("modules").Children())
+            {
+                Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
+                    $"{where}: {item.name} is cut off");
+                Point(EventType.MouseMove, item.Q("thumb").worldBound.center);
+                yield return null;
+                Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}");
+                Assert.GreaterOrEqual(tip.worldBound.xMin, screen.xMin, $"{where}: {tip.text}");
+                Assert.LessOrEqual(tip.worldBound.xMax, screen.xMax, $"{where}: {tip.text}");
+                Assert.IsFalse(tip.worldBound.Overlaps(tray), $"{where}: {tip.text} covers the tray");
+            }
+            Point(EventType.MouseMove, screen.center);
         }
 
         private static void CheckFit(VisualElement panel, string language)

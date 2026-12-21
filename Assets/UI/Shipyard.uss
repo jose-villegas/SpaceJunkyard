@@ -60,46 +60,66 @@ Button.active {
     bottom: 18px;
     width: 214px;
 }
-.heading {
-    font-size: 18px;
-    color: rgb(137, 235, 222);
-    margin: 0 4px 6px;
-}
 #modules {
     flex-grow: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-content: flex-start;
 }
 .card {
-    flex-grow: 1;
-    flex-basis: 0;
-    max-height: 84px;
-    margin-bottom: 7px;
-    padding: 0 12px;
-    justify-content: center;
-    align-items: stretch;
+    width: 92px;
+    height: 124px;
+    margin-bottom: 8px;
+    padding: 2px 4px 6px;
+    justify-content: space-between;
+    align-items: center;
 }
-.card #title {
-    font-size: 16px;
-    -unity-text-align: middle-left;
+.thumb {
+    width: 72px;
+    height: 72px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+.effect {
+    -unity-background-image-tint-color: rgb(137, 235, 222);
 }
 .card #effect {
-    flex-grow: 1;
-    flex-shrink: 1;
-    font-size: 13px;
-    color: rgb(179, 187, 216);
-    -unity-text-align: middle-left;
+    padding-left: 20px;
+    font-size: 15px;
+    white-space: nowrap;
+    background-size: 16px 16px;
+    background-position-x: left 0;
+    background-repeat: no-repeat;
 }
 .card #price {
-    font-size: 16px;
+    font-size: 15px;
     color: rgb(255, 198, 93);
 }
 .card #price.over {
     color: rgb(255, 148, 112);
+    opacity: 0.7;
 }
 #included {
     margin: 2px 4px 0;
     font-size: 13px;
     white-space: normal;
     color: rgb(179, 187, 216);
+}
+#name-tip {
+    position: absolute;
+    padding: 4px 12px;
+    border-radius: 12px;
+    background-color: rgb(17, 22, 52);
+    color: rgb(137, 235, 222);
+    font-size: 15px;
+    white-space: nowrap;
+    translate: 0 -50%;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+#name-tip.shown {
+    opacity: 1;
 }
 .bar {
     position: absolute;
@@ -198,55 +218,82 @@ Button.active {
 #ship-name:focus .unity-base-text-field__input {
     border-color: rgb(137, 235, 222);
 }
+.pair {
+    align-items: flex-start;
+    margin-bottom: 8px;
+}
 .spec {
-    height: 31px;
-    font-size: 15px;
+    flex-grow: 1;
+    flex-basis: 0;
+    padding-right: 6px;
 }
 .rule {
-    margin-top: 6px;
-    padding-top: 6px;
-    height: 38px;
+    padding-top: 8px;
     border-top-width: 1px;
     border-top-color: rgb(62, 70, 105);
+}
+.caption {
+    margin-top: 1px;
+    padding-left: 25px;
+    font-size: 12px;
+    white-space: normal;
+    color: rgb(179, 187, 216);
+}
+.money .value {
+    font-size: 21px;
 }
 .icon {
     width: 19px;
     height: 19px;
-    margin-right: 7px;
+    margin-right: 6px;
     flex-shrink: 0;
     -unity-background-image-tint-color: rgb(137, 235, 222);
 }
-#coins {
+.coins {
     background-image: url("Lucide/coins.png");
     -unity-background-image-tint-color: rgb(255, 198, 93);
 }
-#package {
+.wallet {
+    background-image: url("Lucide/wallet.png");
+    -unity-background-image-tint-color: rgb(255, 198, 93);
+}
+.package {
     background-image: url("Lucide/package.png");
     -unity-background-image-tint-color: rgb(255, 193, 169);
 }
-#tank {
+.tank {
     background-image: url("Lucide/fuel.png");
 }
-#sun {
+.battery {
+    background-image: url("Lucide/battery-full.png");
+}
+.sun {
     background-image: url("Lucide/sun.png");
     -unity-background-image-tint-color: rgb(255, 213, 122);
 }
-#timer {
+.timer {
     background-image: url("Lucide/timer.png");
 }
-.caption {
-    flex-grow: 1;
-    flex-shrink: 1;
+.magnet {
+    background-image: url("Lucide/magnet.png");
 }
 .value {
     font-size: 17px;
     flex-shrink: 0;
-    -unity-text-align: middle-right;
+    white-space: nowrap;
 }
 .was {
-    margin-right: 6px;
+    display: none;
+    margin-right: 4px;
+    padding-right: 18px;
     flex-shrink: 0;
+    font-size: 15px;
     color: rgb(179, 187, 216);
+    background-image: url("Lucide/arrow-right.png");
+    background-size: 14px 14px;
+    background-position-x: right 0;
+    background-repeat: no-repeat;
+    -unity-background-image-tint-color: rgb(179, 187, 216);
 }
 #cost, #left {
     color: rgb(255, 198, 93);
