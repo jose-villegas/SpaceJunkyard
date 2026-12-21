@@ -21,13 +21,14 @@
       "hash": "7c91b48a9a1b060a84964abb542fe11cbef70d08"
     },
     "com.sharedkit.localization": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.1.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.2.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
+        "com.unity.modules.uielements": "1.0.0",
         "com.unity.ugui": "2.0.0"
       },
-      "hash": "6c63b22c2509976e30c31f952caf5e713657d0da"
+      "hash": "7b37ee0c6c5a5c8984a170c6d83345d82962c257"
     },
     "com.sharedkit.odometer": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",
