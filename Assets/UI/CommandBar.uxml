@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Salvage.uss" />
+    <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>
         <ui:VisualElement name="selection-panel" class="panel">
             <ui:VisualElement class="row">
