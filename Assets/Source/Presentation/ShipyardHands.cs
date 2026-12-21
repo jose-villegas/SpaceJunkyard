@@ -356,11 +356,11 @@ namespace SpaceJunkyard.Presentation
             LookAt(at - _zoom * Unzoomed() * Across(about));
         }
 
-        // How far a point of the screen is from the middle of the view, for a view one unit high.
+        // How far a point of the screen is from where the pivot shows, for a view one unit high.
         private Vector3 Across(Vector2 position)
         {
             var size = PanelSize();
-            var from = (position - size / 2) / (size.y / 2);
+            var from = (position - size / 2) / (size.y / 2) - new Vector2(_aim.x, -_aim.y);
             return transform.right * from.x - transform.up * from.y;
         }
 

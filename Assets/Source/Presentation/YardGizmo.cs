@@ -8,16 +8,20 @@ namespace SpaceJunkyard.Presentation
     // Three arrows or three rings around the selected part. It shows and measures, and the yard moves the part.
     internal sealed class YardGizmo : IDisposable
     {
-        // All sizes are in points of the panel, so the handles look the same at every zoom.
+        // All sizes are in points of the panel, so the handles look the same at every zoom. A small bench shrinks them.
         private const float Gap = 30;
         private const float Tip = 112;
         private const float Radius = 92;
         private const float Edge = 14;
+        // However small the bench, a ring stays this big, in dp: about 18 mm across, wider than two fingertips.
+        private const float LeastRadiusDp = 56;
         // How far an arrow may point into the screen, and how far a ring has to face the viewer.
         private const float Deepest = 0.866f;
         private const float Flattest = 0.4f;
         // Segments of a ring, as drawn and as measured.
         private const int RingSteps = 72;
+        // The near half of a ring, and a little more where it meets the far half. Only that much can be taken.
+        private const float NearHalf = 96;
 
         internal static readonly Vector3[] Axes = { Vector3.right, Vector3.up, Vector3.forward };
 
@@ -26,12 +30,15 @@ namespace SpaceJunkyard.Presentation
         {
             new(1, 0.4f, 0.33f), new(0.42f, 0.96f, 0.86f), new(0.74f, 0.58f, 1)
         };
+        private static readonly Color Night = new(0.07f, 0.09f, 0.2f);
         private static readonly int Paint = Shader.PropertyToID("_Color");
 
         private readonly Mesh _arrow;
-        private readonly Mesh _ring;
+        private readonly Mesh _arch;
+        private readonly Mesh _hoop;
         private readonly MeshFilter[] _shapes = new MeshFilter[3];
         private readonly MeshRenderer[] _handles = new MeshRenderer[3];
+        private readonly MeshRenderer[] _backs = new MeshRenderer[3];
         private readonly Vector3[] _shown = new Vector3[3];
         private readonly MaterialPropertyBlock _look = new();
         private Transform _camera;
@@ -41,9 +48,12 @@ namespace SpaceJunkyard.Presentation
         // What the handles were last drawn for.
         private bool _drawnTurning;
         private int _drawnHeld = -2;
+        private Vector3 _drawnView;
         private Vector2 _start;
         private Vector2 _last;
         private float _turned;
+        // How much of their usual size the handles have room for.
+        private float _size = 1;
 
         internal GameObject Root { get; }
         internal bool Visible => Root.activeSelf;
@@ -53,7 +63,8 @@ namespace SpaceJunkyard.Presentation
         internal YardGizmo(Material clay)
         {
             _arrow = Revolve("Yard arrow", ArrowOutline(), 24);
-            _ring = Revolve("Yard ring", Arc(Radius, 0, 5.5f, 0, 360, 14), RingSteps);
+            _arch = Arch("Yard ring", Radius, 5.5f, NearHalf, 14);
+            _hoop = Revolve("Yard far ring", Arc(Radius, 0, 2.5f, 0, 360, 8), RingSteps);
             Root = new GameObject("Yard handles");
             Root.SetActive(false);
             for (var i = 0; i < _handles.Length; i++)
@@ -61,17 +72,20 @@ namespace SpaceJunkyard.Presentation
                 var handle = new GameObject("Handle " + "XYZ"[i]);
                 handle.transform.SetParent(Root.transform, false);
                 _shapes[i] = handle.AddComponent<MeshFilter>();
-                _handles[i] = handle.AddComponent<MeshRenderer>();
-                _handles[i].sharedMaterial = clay;
-                _handles[i].shadowCastingMode = ShadowCastingMode.Off;
-                _handles[i].receiveShadows = false;
+                _handles[i] = Paintable(handle, clay);
+                // The far half of a ring, thin and dark, so the near half stands out as the one to take.
+                var back = new GameObject("Far side");
+                back.transform.SetParent(handle.transform, false);
+                back.AddComponent<MeshFilter>().sharedMesh = _hoop;
+                _backs[i] = Paintable(back, clay);
             }
         }
 
         public void Dispose()
         {
             UnityEngine.Object.Destroy(_arrow);
-            UnityEngine.Object.Destroy(_ring);
+            UnityEngine.Object.Destroy(_arch);
+            UnityEngine.Object.Destroy(_hoop);
             UnityEngine.Object.Destroy(Root);
         }
 
@@ -83,20 +97,24 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The bench is the free space between the panels. A part outside it still has its handles inside.
-        internal void Show(Camera camera, Vector3 part, bool turning, Vector2 panel, Rect bench)
+        // The bench is the free space between the panels. A part outside it still has its handles inside. A bench too
+        // small for them shrinks them, but never below a size a finger can tell apart, given in dp for each point.
+        internal void Show(Camera camera, Vector3 part, bool turning, Vector2 panel, Rect bench, float dpPerPoint)
         {
             _camera = camera.transform;
             _turning = turning;
+            var reach = (turning ? Radius : Tip) + Edge;
+            var least = dpPerPoint > 0 ? LeastRadiusDp / (Radius * dpPerPoint) : 0.5f;
+            _size = Mathf.Clamp(Mathf.Min(bench.width, bench.height) / (2 * reach), Mathf.Min(least, 1), 1);
             PerPoint = 2 * camera.orthographicSize / panel.y;
             var view = camera.WorldToViewportPoint(part);
             var spot = new Vector2(view.x, 1 - view.y) * panel;
-            var margin = (turning ? Radius : Tip) + Edge;
+            var margin = reach * _size;
             _center = new Vector2(Keep(spot.x, bench.xMin, bench.xMax, margin), Keep(spot.y, bench.yMin, bench.yMax, margin));
             var shift = (_center - spot) * PerPoint;
             Root.transform.position = part + _camera.right * shift.x - _camera.up * shift.y;
-            Root.transform.localScale = Vector3.one * PerPoint;
-            var redraw = turning != _drawnTurning || _held != _drawnHeld;
+            Root.transform.localScale = Vector3.one * (PerPoint * _size);
+            var redraw = turning != _drawnTurning || _held != _drawnHeld || _camera.forward != _drawnView;
             for (var i = 0; i < _handles.Length; i++)
             {
                 var shown = turning ? Lean(Axes[i], Flattest, 1) : Lean(Axes[i] * Side(i), 0, Deepest);
@@ -107,6 +125,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _drawnTurning = turning;
                 _drawnHeld = _held;
+                _drawnView = _camera.forward;
                 for (var i = 0; i < _handles.Length; i++)
                 {
                     Draw(i);
@@ -138,6 +157,39 @@ namespace SpaceJunkyard.Presentation
             return found;
         }
 
+        // More than one handle is within reach, as where two rings cross.
+        internal bool Crowded(Vector2 position, float reach)
+        {
+            var count = 0;
+            for (var i = 0; i < _handles.Length; i++)
+            {
+                if (Visible && Distance(i, position) <= reach)
+                {
+                    count++;
+                }
+            }
+            return count > 1;
+        }
+
+        // Of the handles within reach of where a drag began, the one the finger has kept to since. Where two rings cross
+        // almost the same way, they part only a little further on.
+        internal int Steer(Vector2 from, Vector2 to, float reach)
+        {
+            var found = -1;
+            var best = float.MaxValue;
+            for (var i = 0; i < _handles.Length; i++)
+            {
+                var apart = Distance(i, to);
+                if (Distance(i, from) <= reach && apart < best)
+                {
+                    best = apart;
+                    found = i;
+                }
+            }
+            return found;
+        }
+
+        // The handle in hand lights up and the others go, so a wrong one shows before it moves anything.
         internal void Hold(int axis, Vector2 position)
         {
             _held = axis;
@@ -168,11 +220,28 @@ namespace SpaceJunkyard.Presentation
         private void Draw(int axis)
         {
             // The others would only be in the way of the one in hand.
-            _handles[axis].enabled = _held < 0 || _held == axis;
-            _shapes[axis].sharedMesh = _turning ? _ring : _arrow;
-            _handles[axis].transform.localRotation = Quaternion.FromToRotation(Vector3.up, _shown[axis]);
-            _look.SetColor(Paint, _held == axis ? Color.Lerp(Paints[axis], Color.white, 0.35f) : Paints[axis]);
+            var shown = _held < 0 || _held == axis;
+            _handles[axis].enabled = shown;
+            _backs[axis].enabled = shown && _turning;
+            _shapes[axis].sharedMesh = _turning ? _arch : _arrow;
+            _handles[axis].transform.localRotation = Facing(axis);
+            var paint = _held == axis ? Color.Lerp(Paints[axis], Color.white, 0.35f) : Paints[axis];
+            _look.SetColor(Paint, paint);
             _handles[axis].SetPropertyBlock(_look);
+            _look.SetColor(Paint, Color.Lerp(paint, Night, 0.55f));
+            _backs[axis].SetPropertyBlock(_look);
+        }
+
+        // An arrow along its axis. A ring around its axis, turned so that its near half faces the viewer.
+        private Quaternion Facing(int axis)
+        {
+            var turn = Quaternion.FromToRotation(Vector3.up, _shown[axis]);
+            if (!_turning)
+            {
+                return turn;
+            }
+            var toward = Quaternion.Inverse(turn) * -_camera.forward;
+            return turn * Quaternion.AngleAxis(Mathf.Atan2(-toward.z, toward.x) * Mathf.Rad2Deg, Vector3.up);
         }
 
         // Level arrows point towards the viewer, so they never lie on top of the one that points up.
@@ -195,25 +264,34 @@ namespace SpaceJunkyard.Presentation
             return new Vector2(Vector3.Dot(direction, _camera.right), -Vector3.Dot(direction, _camera.up));
         }
 
+        // How far a point is from a handle as drawn. Only the near half of a ring counts.
         private float Distance(int axis, Vector2 position)
         {
             if (!_turning)
             {
                 var along = Across(_shown[axis]);
                 var share = Vector2.Dot(position - _center, along) / along.sqrMagnitude;
-                return Vector2.Distance(position, _center + along * Mathf.Clamp(share, Gap, Tip));
+                var closest = _center + along * (_size * Mathf.Clamp(share / _size, Gap, Tip));
+                return Vector2.Distance(position, closest);
             }
             RingSides(axis, out var u, out var v);
+            var radius = Radius * _size;
             var nearest = float.MaxValue;
-            var last = _center + Radius * u;
-            for (var i = 1; i <= RingSteps; i++)
+            var last = Spoke(u, v, -NearHalf) * radius + _center;
+            for (var i = 1; i <= RingSteps / 2; i++)
             {
-                var angle = i * 2 * Mathf.PI / RingSteps;
-                var next = _center + Radius * (Mathf.Cos(angle) * u + Mathf.Sin(angle) * v);
+                var next = Spoke(u, v, Mathf.Lerp(-NearHalf, NearHalf, 2f * i / RingSteps)) * radius + _center;
                 nearest = Mathf.Min(nearest, Apart(position, last, next));
                 last = next;
             }
             return Mathf.Sqrt(nearest);
+        }
+
+        // A point on a ring as seen on screen, at this angle in degrees from the middle of its near half.
+        private static Vector2 Spoke(Vector2 u, Vector2 v, float angle)
+        {
+            angle *= Mathf.Deg2Rad;
+            return Mathf.Cos(angle) * u + Mathf.Sin(angle) * v;
         }
 
         // Squared distance from a point to a segment.
@@ -237,7 +315,7 @@ namespace SpaceJunkyard.Presentation
         // A positive turn leads from the first to the second.
         private void RingSides(int axis, out Vector2 u, out Vector2 v)
         {
-            var turn = Quaternion.FromToRotation(Vector3.up, _shown[axis]);
+            var turn = Facing(axis);
             u = Across(turn * Vector3.right);
             v = Across(turn * Vector3.back);
         }
@@ -245,6 +323,15 @@ namespace SpaceJunkyard.Presentation
         private static float Keep(float value, float from, float to, float margin)
         {
             return to - from < 2 * margin ? (from + to) / 2 : Mathf.Clamp(value, from + margin, to - margin);
+        }
+
+        private static MeshRenderer Paintable(GameObject item, Material clay)
+        {
+            var renderer = item.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = clay;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return renderer;
         }
 
         // Points on an outline. The third value is the angle that the surface faces there.
@@ -275,6 +362,37 @@ namespace SpaceJunkyard.Presentation
             return points;
         }
 
+        // Part of a ring around the Y axis, from -half to half degrees, closing to a round end on both sides.
+        private static Mesh Arch(string name, float radius, float thickness, float half, int around)
+        {
+            const float rounding = 8;
+            var steps = Mathf.CeilToInt(half / 2.5f) * 2;
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var indices = new List<int>();
+            for (var i = 0; i <= steps; i++)
+            {
+                var angle = Mathf.Lerp(-half, half, (float)i / steps);
+                var end = Mathf.Clamp01((half - Mathf.Abs(angle)) / rounding);
+                var tube = thickness * Mathf.Sqrt(end * (2 - end));
+                var spin = Quaternion.AngleAxis(angle, Vector3.up);
+                for (var j = 0; j <= around; j++)
+                {
+                    var face = 2 * Mathf.PI * j / around;
+                    var normal = new Vector3(Mathf.Cos(face), Mathf.Sin(face), 0);
+                    vertices.Add(spin * (Vector3.right * radius + normal * tube));
+                    normals.Add(spin * normal);
+                    if (i < steps && j < around)
+                    {
+                        var a = i * (around + 1) + j;
+                        var b = a + around + 1;
+                        indices.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
+                    }
+                }
+            }
+            return Build(name, vertices, normals, indices);
+        }
+
         // Spins an outline around the Y axis.
         private static Mesh Revolve(string name, List<Vector3> outline, int segments)
         {
@@ -297,6 +415,11 @@ namespace SpaceJunkyard.Presentation
                     }
                 }
             }
+            return Build(name, vertices, normals, indices);
+        }
+
+        private static Mesh Build(string name, List<Vector3> vertices, List<Vector3> normals, List<int> indices)
+        {
             var mesh = new Mesh { name = name };
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);

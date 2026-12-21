@@ -24,8 +24,14 @@
                     <ui:SliderInt name="ambience" low-value="0" high-value="10" />
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="language" />
-            <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+            <ui:VisualElement name="size">
+                <ui:Label name="size-label" />
+                <ui:VisualElement name="sizes" />
+            </ui:VisualElement>
+            <ui:VisualElement name="languages">
+                <ui:Label name="language" />
+                <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+            </ui:VisualElement>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </ui:UXML>

@@ -125,7 +125,7 @@ namespace SpaceJunkyard.Tests
                 yield return DragRing(1, 20, 7.5f);
                 Assert.AreEqual(52.5f, Part(1).Rotation.eulerAngles.y, 4);
                 Assert.Greater(Quaternion.Angle(Quaternion.Euler(0, 45, 0), Part(1).Rotation), 2);
-                yield return DragRing(0, 200, 90);
+                yield return DragRing(0, -30, 90);
                 Assert.Less(Quaternion.Angle(Part(1).Rotation, Quaternion.AngleAxis(90, Vector3.right) *
                     Quaternion.Euler(0, 52.5f, 0)), 6, "Around the ship's axis, not its own");
             }
@@ -667,8 +667,14 @@ namespace SpaceJunkyard.Tests
                     }
                     if (turning)
                     {
-                        // Wherever rings cross, one of them may win. Start where this one is alone.
-                        var lone = Enumerable.Range(0, 24).Select(i => i * 15f).OrderByDescending(angle => Enumerable.Range(0, 3)
+                        // Wherever rings cross, one of them may win. Start where this one is alone, on its half towards the
+                        // viewer, which is the half that can be taken.
+                        var handle = Handle(axis);
+                        float Depth(float angle) => Vector3.Dot(handle.TransformPoint(Quaternion.AngleAxis(angle, Vector3.up) *
+                            Vector3.right * 92) - handle.position, _camera.transform.forward);
+                        var deepest = Enumerable.Range(0, 24).Max(i => Mathf.Abs(Depth(i * 15f)));
+                        var lone = Enumerable.Range(0, 24).Select(i => i * 15f).Where(angle => Depth(angle) <= -0.25f * deepest)
+                            .OrderByDescending(angle => Enumerable.Range(0, 3)
                             .Where(other => other != axis).Min(other => rings[other]
                                 .Min(point => Vector2.Distance(rings[axis][(int)angle / 5], point)))).First();
                         var last = JsonUtility.ToJson(Part(1));

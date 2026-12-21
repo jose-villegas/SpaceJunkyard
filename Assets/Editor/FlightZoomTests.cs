@@ -495,7 +495,7 @@ namespace SpaceJunkyard.Tests
             return reach;
         }
 
-        private static List<Vector3> Corners(Entity ship)
+        internal static List<Vector3> Corners(Entity ship)
         {
             var flames = new HashSet<Entity>();
             if (Manager.HasBuffer<ExhaustPlume>(ship))

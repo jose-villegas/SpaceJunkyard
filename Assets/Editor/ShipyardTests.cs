@@ -784,8 +784,8 @@ namespace SpaceJunkyard.Tests
             var screen = panel.panel.visualTree.worldBound;
             Assert.LessOrEqual(panel.worldBound.xMax, screen.xMax, language);
             Assert.LessOrEqual(panel.worldBound.yMax, screen.yMax, language);
-            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) &&
-                item.resolvedStyle.display != DisplayStyle.None).ToList())
+            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item))
+                         .ToList())
             {
                 var where = $"{language}: {label.name} '{label.text}'";
                 Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where);
@@ -801,6 +801,19 @@ namespace SpaceJunkyard.Tests
                 Assert.LessOrEqual(size.x * shrink, room.width + 1, where);
                 Assert.LessOrEqual(size.y * shrink, room.height + 2, where);
             }
+        }
+
+        // Neither the element nor a row that holds it is hidden.
+        private static bool Displayed(VisualElement element)
+        {
+            for (var item = element; item != null; item = item.parent)
+            {
+                if (item.resolvedStyle.display == DisplayStyle.None)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private IEnumerator AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
