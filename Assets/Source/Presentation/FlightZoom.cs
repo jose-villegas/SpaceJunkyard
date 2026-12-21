@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -93,14 +94,19 @@ namespace SpaceJunkyard.Presentation
         private void Update()
         {
             var seconds = Time.unscaledDeltaTime;
-            if (_space.enabledInHierarchy)
-            {
-                ReadKeys(seconds);
-            }
-            else if (_fingers.Count + _others.Count > 0)
+            if (!_space.enabledInHierarchy && _fingers.Count + _others.Count > 0)
             {
                 // The yard is opening over the flight.
                 LetGo();
+            }
+            if (_bridge.Selected == Entity.Null)
+            {
+                // Nothing to frame, or the ship is switched off. The chosen distance waits for the next one.
+                return;
+            }
+            if (_space.enabledInHierarchy)
+            {
+                ReadKeys(seconds);
             }
             var near = FlightView.Near(_bridge.ShipRadius, _camera.fieldOfView, _camera.aspect);
             if (!_started && _bridge.ShipRadius > 0)

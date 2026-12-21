@@ -51,6 +51,9 @@ namespace SpaceJunkyard.Tests
             yield return new WaitUntil(() => Manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0 ||
                 Time.realtimeSinceStartup > deadline);
             var checks = 0;
+            var ellipses = 0;
+            var targets = 0;
+            var target = GameObject.Find("Target orbit").GetComponent<LineRenderer>();
             InputSystem.QueueStateEvent(_keys, new KeyboardState(Key.Minus));
             while (Manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0)
             {
@@ -58,14 +61,28 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 var settled = Distance;
                 yield return null;
-                if (settled == Distance && Manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0)
+                var flight = Manager.GetComponentData<OrbitTransfer>(ship);
+                if (settled == Distance && flight.Remaining > 0)
                 {
-                    AssertAllInView(guide, $"Transfer at {Manager.GetComponentData<OrbitTransfer>(ship).Remaining:F1}");
+                    var where = $"Transfer at {flight.Remaining:F1}";
+                    AssertAllInView(guide, where);
+                    if (target.enabled)
+                    {
+                        AssertLineInView(target, $"Target orbit, {where}");
+                        targets++;
+                    }
                     checks++;
+                    // Along the half ellipse itself, not while waiting to set off.
+                    if (flight.Shape.High - flight.Shape.Low > 1)
+                    {
+                        ellipses++;
+                    }
                 }
             }
             InputSystem.QueueStateEvent(_keys, new KeyboardState());
             Assert.Greater(checks, 3, "The transfer was too quick to look at");
+            Assert.Greater(ellipses, 0, "No settled look along the transfer ellipse");
+            Assert.Greater(targets, 0, "The target orbit was never shown");
         }
 
         [UnityTest]
@@ -140,6 +157,46 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator AChosenDistanceOutlastsAMomentWithoutAShip()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            var ship = _tracker.TrackedEntity;
+            InputSystem.QueueStateEvent(_keys, new KeyboardState(Key.Minus));
+            yield return new WaitForSecondsRealtime(0.5f);
+            InputSystem.QueueStateEvent(_keys, new KeyboardState());
+            yield return Settled();
+            var chosen = Distance;
+            Assert.Greater(chosen, 40, "Minus drew back");
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+
+            // Nothing selected for a few frames, then another ship.
+            selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.AreEqual(chosen, Distance, 0.001f, $"Without a ship, frame {frame}");
+            }
+            var other = Copy(ship, Entity.Null);
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return new WaitUntil(() => Bridge.Selected == other && Bridge.ShipRadius > 0);
+            yield return Settled();
+            Assert.AreEqual(chosen, Distance, 0.001f, "Another ship after none");
+
+            // The selected ship switched off for a few frames, then on again.
+            Manager.SetEnabled(other, false);
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.AreEqual(chosen, Distance, 0.001f, $"With the ship switched off, frame {frame}");
+            }
+            Manager.SetEnabled(other, true);
+            yield return new WaitUntil(() => Bridge.Selected == other && Bridge.ShipRadius > 0);
+            yield return Settled();
+            Assert.AreEqual(chosen, Distance, 0.001f, "The same ship switched on again");
+        }
+
         // The entity and everything below it, hung from another parent. Returns the copy of the entity itself.
         private static Entity Copy(Entity entity, Entity parent)
         {
@@ -164,14 +221,19 @@ namespace SpaceJunkyard.Tests
         private void AssertAllInView(LineRenderer guide, string where)
         {
             Assert.IsTrue(guide.enabled, where);
-            for (var i = 0; i < guide.positionCount; i += 4)
-            {
-                AssertInView(guide.transform.TransformPoint(guide.GetPosition(i)), $"Orbit point {i}, {where}");
-            }
+            AssertLineInView(guide, where);
             using var pockets = Manager.CreateEntityQuery(typeof(GarbageSpawnControl), typeof(LocalToWorld));
             foreach (var pocket in pockets.ToComponentDataArray<LocalToWorld>(Allocator.Temp))
             {
                 AssertInView(pocket.Position, $"Pocket, {where}");
+            }
+        }
+
+        private void AssertLineInView(LineRenderer line, string where)
+        {
+            for (var i = 0; i < line.positionCount; i += 4)
+            {
+                AssertInView(line.transform.TransformPoint(line.GetPosition(i)), $"Point {i}, {where}");
             }
         }
 

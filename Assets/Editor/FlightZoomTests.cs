@@ -297,6 +297,40 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
             Assert.Greater(_sounds, 0, "Collect answers as before");
 
+            // A finger resting on a label leaves a tap elsewhere on the controls alone while the two hardly move apart.
+            var rest = Middle(_hud.Q("ship-name"));
+            var ten = Middle(_hud.Q("speed-10"));
+            _sounds = 0;
+            var still = Distance;
+            Touch(9, rest, TouchPhase.Began);
+            yield return null;
+            Touch(10, ten, TouchPhase.Began);
+            yield return null;
+            Touch(10, ten + new Vector2(3, 2), TouchPhase.Moved);
+            yield return null;
+            Touch(10, ten + new Vector2(3, 2), TouchPhase.Ended);
+            yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 10);
+            Assert.AreEqual(1, _sounds, "One tap, one sound");
+            Assert.AreEqual(still, Distance, 0.001f, "A resting finger and a tap are no pinch");
+
+            // Moved further apart, they are a pinch, and the button under the second finger never fires.
+            var thirty = Middle(_hud.Q("speed-30"));
+            _sounds = 0;
+            Touch(11, thirty, TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 4; step++)
+            {
+                Touch(11, thirty + new Vector2(0, 15 * step), TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(11, thirty + new Vector2(0, 60), TouchPhase.Ended);
+            yield return null;
+            Touch(9, rest, TouchPhase.Ended);
+            yield return Settled();
+            Assert.AreEqual(10, Clock().RequestedSpeed, "The pinch pressed 30x");
+            Assert.AreEqual(0, _sounds, "A pinch makes no sound");
+            Assert.AreNotEqual(still, Distance, "Fingers that move apart pinch");
+
             // A held key moves the view every frame, without leaving anything for the garbage collector.
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
             var zoom = typeof(SalvageHud).GetField("_zoom", hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());
