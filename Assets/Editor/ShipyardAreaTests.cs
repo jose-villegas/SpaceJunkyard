@@ -295,9 +295,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ShipClay.FlightScale, World.GetComponentData<LocalTransform>(frame).Scale, 1e-6f,
                 "The flight draws the ship at the scale its reach was measured in");
 
-            yield return CollectPocket();
-            PressFlight("sell");
-            yield return AwaitBerth();
+            yield return Sell(ship, 20);
             var order = World.GetComponentData<Collector>(ship);
             Assert.IsTrue(StationBerth.TryBuyer(World, order.LastSale.Buyer, reach, out var berth, out var buyer));
             Assert.IsTrue(StationBerth.InFormation(World.GetComponentData<Orbiter>(ship), berth));

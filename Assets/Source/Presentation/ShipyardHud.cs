@@ -124,6 +124,8 @@ namespace SpaceJunkyard.Presentation
                     AddCard(module);
                 }
             }
+            // The note about the hull takes the cell after the last card, so seven cards and the note fit four rows.
+            root.Q("modules").Add(root.Q("included"));
             _language = GameLanguage.Watch(Translate);
         }
 

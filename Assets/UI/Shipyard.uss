@@ -101,7 +101,10 @@ Button.active {
     opacity: 0.7;
 }
 #included {
-    margin: 2px 4px 0;
+    width: 92px;
+    height: 124px;
+    padding: 0 4px;
+    -unity-text-align: middle-left;
     font-size: 13px;
     white-space: normal;
     color: rgb(179, 187, 216);
