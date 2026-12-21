@@ -11,8 +11,9 @@ namespace SpaceJunkyard.Presentation
     // The samples and surface of the clay in bricks of 8 x 8 x 8 samples, kept between edits. Only bricks that the surface
     // passes through exist, found from the bounds of the pieces. An edit samples a brick again only where the pieces that
     // shape it changed, and meshes it again only where its samples, or those of a brick just above it, really changed.
-    // The bricks are then merged in the order of the whole grid, so the mesh is the same, byte for byte, as one made in
-    // a single pass over every sample.
+    // While parts are edited, only the units of bricks that an edit reached are put together again, to be drawn on their
+    // own. Once the edits stop, the bricks are merged in the order of the whole grid, so that mesh is the same, byte for
+    // byte, as one made in a single pass over every sample.
     internal struct ClayBricks : IDisposable
     {
         private const float Step = 0.05f;
@@ -21,6 +22,9 @@ namespace SpaceJunkyard.Presentation
         private const int Volume = Side * Side * Side;
         private const int LineCount = Side * Side;
         private const float Diagonal = 1.7321f;
+        // Bricks along one side of a unit, as a shift.
+        private const int UnitShift = 3;
+        private const int UnitSide = 1 << UnitShift;
 
         // The slot of each brick, by its place in the grid counted in bricks from the middle of the workspace.
         private NativeHashMap<int3, int> _slots;
@@ -50,6 +54,11 @@ namespace SpaceJunkyard.Presentation
         private NativeList<byte> _changed;
         private NativeList<byte> _refinish;
         private NativeList<byte> _remesh;
+        // Units of bricks, by their place counted in units, and the ones the last edit changed, one after another.
+        private NativeHashMap<int3, int> _unitSlots;
+        private NativeList<UnitRange> _dirtyUnits;
+        private NativeList<ClayVertex> _unitVertices;
+        private NativeList<int> _unitIndices;
 
         internal ClayBricks(int capacity)
         {
@@ -75,11 +84,37 @@ namespace SpaceJunkyard.Presentation
             _changed = new NativeList<byte>(capacity, Allocator.Persistent);
             _refinish = new NativeList<byte>(capacity, Allocator.Persistent);
             _remesh = new NativeList<byte>(capacity, Allocator.Persistent);
+            _unitSlots = new NativeHashMap<int3, int>(64, Allocator.Persistent);
+            _dirtyUnits = new NativeList<UnitRange>(64, Allocator.Persistent);
+            _unitVertices = new NativeList<ClayVertex>(16 * capacity, Allocator.Persistent);
+            _unitIndices = new NativeList<int>(96 * capacity, Allocator.Persistent);
         }
 
         internal int Active
         {
             get { return _active.Length; }
+        }
+
+        // Units there have ever been, and the ones the last edit changed. Once its work is done.
+        internal int Units
+        {
+            get { return _unitSlots.Count; }
+        }
+
+        internal NativeArray<UnitRange> DirtyUnits
+        {
+            get { return _dirtyUnits.AsArray(); }
+        }
+
+        // The vertices and triangles of the units the last edit changed, each unit's after the one before.
+        internal NativeList<ClayVertex> UnitVertices
+        {
+            get { return _unitVertices; }
+        }
+
+        internal NativeList<int> UnitIndices
+        {
+            get { return _unitIndices; }
         }
 
         // Bricks that the last edit looked at, the surface may or may not pass through them.
@@ -120,10 +155,13 @@ namespace SpaceJunkyard.Presentation
                 bytes += (long)mesh.Vertices.Capacity * UnsafeUtility.SizeOf<BrickVertex>();
                 bytes += (long)mesh.Quads.Capacity * UnsafeUtility.SizeOf<int4>();
             }
+            bytes += (long)_dirtyUnits.Capacity * UnsafeUtility.SizeOf<UnitRange>();
+            bytes += (long)_unitVertices.Capacity * UnsafeUtility.SizeOf<ClayVertex>() + (long)_unitIndices.Capacity * sizeof(int);
             // A key, a value or none, the next entry and two buckets for each.
             const int link = 3 * sizeof(int);
             bytes += (long)_slots.Capacity * (UnsafeUtility.SizeOf<int3>() + sizeof(int) + link);
             bytes += (long)(_found.Capacity + _removed.Capacity) * (UnsafeUtility.SizeOf<int3>() + link);
+            bytes += (long)_unitSlots.Capacity * (UnsafeUtility.SizeOf<int3>() + sizeof(int) + link);
             return bytes;
         }
 
@@ -133,6 +171,10 @@ namespace SpaceJunkyard.Presentation
             {
                 mesh.Dispose();
             }
+            _unitSlots.Dispose();
+            _dirtyUnits.Dispose();
+            _unitVertices.Dispose();
+            _unitIndices.Dispose();
             _slots.Dispose();
             _active.Dispose();
             _candidates.Dispose();
@@ -157,13 +199,13 @@ namespace SpaceJunkyard.Presentation
             _remesh.Dispose();
         }
 
-        // Fills the full lists with the surface of this field. Only the merge waits for whoever still reads those lists.
-        internal readonly JobHandle Schedule(in ClayField field, int3 half, ClaySurface.MeshLists full, JobHandle reading)
+        // Brings the bricks and the units they changed up to this field, once whoever still reads the bricks is done.
+        internal readonly JobHandle Schedule(in ClayField field, int3 half, JobHandle reading)
         {
             var candidates = new CandidateJob
             {
                 Field = field, Half = half, Candidates = _candidates, Activity = _activity, Found = _found
-            }.Schedule();
+            }.Schedule(reading);
             var measure = new MeasureJob
             {
                 Field = field, Candidates = _candidates.AsDeferredJobArray(), Activity = _activity.AsDeferredJobArray()
@@ -197,12 +239,28 @@ namespace SpaceJunkyard.Presentation
                 Lines = _lines.AsDeferredJobArray(), CellVertex = _cellVertex.AsDeferredJobArray(),
                 Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray()
             }.Schedule(_active, 2, mark);
+            var units = new UnitMarkJob
+            {
+                Active = _active, Places = _places, Removed = _removed, Refinish = _refinish, Remesh = _remesh,
+                UnitSlots = _unitSlots, Dirty = _dirtyUnits
+            }.Schedule(mesh);
+            return new UnitJob
+            {
+                Dirty = _dirtyUnits, Slots = _slots, Meshes = _meshes, CellVertex = _cellVertex, Vertices = _unitVertices,
+                Indices = _unitIndices
+            }.Schedule(units);
+        }
+
+        // Fills the full lists with the whole surface, in the order of the grid, after the given work.
+        internal readonly JobHandle Merge(ClaySurface.MeshLists full, JobHandle after)
+        {
             return new MergeJob
             {
                 Active = _active, Places = _places, Slots = _slots, Meshes = _meshes, Lines = _lines,
                 CellVertex = _cellVertex, CellIndex = _cellIndex, Full = full
-            }.Schedule(JobHandle.CombineDependencies(mesh, reading));
+            }.Schedule(after);
         }
+
 
         // The first sample of a brick, counted in steps from the middle of the workspace.
         private static int3 Corner(int3 place)
@@ -667,6 +725,164 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // A brick that changed or went changes its own unit, and those of the bricks just above it: their quads reach
+        // into it. Units are made as the surface first reaches them, and kept.
+        [BurstCompile]
+        private struct UnitMarkJob : IJob
+        {
+            [ReadOnly] public NativeList<int> Active;
+            [ReadOnly] public NativeList<int3> Places;
+            [ReadOnly] public NativeHashSet<int3> Removed;
+            [ReadOnly] public NativeList<byte> Refinish;
+            [ReadOnly] public NativeList<byte> Remesh;
+            public NativeHashMap<int3, int> UnitSlots;
+            public NativeList<UnitRange> Dirty;
+
+            public void Execute()
+            {
+                var marked = new NativeHashSet<int3>(64, Allocator.Temp);
+                foreach (var slot in Active)
+                {
+                    if (Remesh[slot] != 0 || Refinish[slot] != 0)
+                    {
+                        Mark(Places[slot], ref marked);
+                    }
+                }
+                foreach (var place in Removed)
+                {
+                    Mark(place, ref marked);
+                }
+                Dirty.Clear();
+                foreach (var unit in marked)
+                {
+                    if (!UnitSlots.TryGetValue(unit, out var slot))
+                    {
+                        slot = UnitSlots.Count;
+                        UnitSlots.Add(unit, slot);
+                    }
+                    Dirty.Add(new UnitRange { Unit = slot, Place = unit });
+                }
+                Dirty.Sort();
+            }
+
+            private static void Mark(int3 place, ref NativeHashSet<int3> marked)
+            {
+                for (var code = 0; code < 8; code++)
+                {
+                    marked.Add(place + Offset(code) >> UnitShift);
+                }
+            }
+        }
+
+        // The vertices of a unit's own bricks, then their quads, with a copy of each vertex they share with a brick of
+        // a unit below. Each quad belongs to one brick, so the units together hold every triangle once.
+        [BurstCompile]
+        private struct UnitJob : IJob
+        {
+            private static readonly ProfilerMarker Marker = new("Clay.Units");
+            public NativeList<UnitRange> Dirty;
+            [ReadOnly] public NativeHashMap<int3, int> Slots;
+            [ReadOnly] public NativeList<BrickMesh> Meshes;
+            [ReadOnly] public NativeList<ushort> CellVertex;
+            public NativeList<ClayVertex> Vertices;
+            public NativeList<int> Indices;
+
+            public void Execute()
+            {
+                using var timing = Marker.Auto();
+                Vertices.Clear();
+                Indices.Clear();
+                // Where each vertex of the unit went, by its slot and cell.
+                var local = new NativeHashMap<int, int>(4096, Allocator.Temp);
+                for (var d = 0; d < Dirty.Length; d++)
+                {
+                    var unit = Dirty[d];
+                    unit.Vertices.x = Vertices.Length;
+                    unit.Indices.x = Indices.Length;
+                    unit.Lower = new float3(float.MaxValue);
+                    unit.Upper = new float3(float.MinValue);
+                    local.Clear();
+                    Emit(ref unit, ref local);
+                    unit.Vertices.y = Vertices.Length - unit.Vertices.x;
+                    unit.Indices.y = Indices.Length - unit.Indices.x;
+                    Dirty[d] = unit;
+                }
+            }
+
+            private void Emit(ref UnitRange unit, ref NativeHashMap<int, int> local)
+            {
+                var origin = unit.Place * UnitSide;
+                for (var i = 0; i < UnitSide * UnitSide * UnitSide; i++)
+                {
+                    if (Slots.TryGetValue(origin + Unit(i), out var slot))
+                    {
+                        var mesh = Meshes[slot];
+                        for (var v = 0; v < mesh.Vertices.Length; v++)
+                        {
+                            Add(ref unit, ref local, slot * Volume + mesh.Vertices[v].Cell, mesh.Vertices[v]);
+                        }
+                    }
+                }
+                var below = new FixedList64Bytes<int>();
+                for (var i = 0; i < UnitSide * UnitSide * UnitSide; i++)
+                {
+                    var place = origin + Unit(i);
+                    if (!Slots.TryGetValue(place, out var slot))
+                    {
+                        continue;
+                    }
+                    below.Clear();
+                    for (var code = 0; code < 8; code++)
+                    {
+                        below.Add(code == 0 ? slot : Slots.TryGetValue(place - Offset(code), out var other) ? other : -1);
+                    }
+                    var mesh = Meshes[slot];
+                    for (var q = 0; q < mesh.Quads.Length; q++)
+                    {
+                        var corners = mesh.Quads[q];
+                        var a = Find(ref unit, ref local, below, corners.x);
+                        var c = Find(ref unit, ref local, below, corners.z);
+                        Indices.Add(a);
+                        Indices.Add(Find(ref unit, ref local, below, corners.y));
+                        Indices.Add(c);
+                        Indices.Add(a);
+                        Indices.Add(c);
+                        Indices.Add(Find(ref unit, ref local, below, corners.w));
+                    }
+                }
+            }
+
+            private static int3 Unit(int index)
+            {
+                return new int3(index % UnitSide, index / UnitSide % UnitSide, index / (UnitSide * UnitSide));
+            }
+
+            // The vertex of a cell of this brick or one below it, copied in if it belongs to another unit. Counted from
+            // the unit's first vertex.
+            private int Find(ref UnitRange unit, ref NativeHashMap<int, int> local, in FixedList64Bytes<int> below, int cell)
+            {
+                var slot = below[cell >> 9];
+                var key = slot * Volume + (cell & (Volume - 1));
+                if (slot < 0 || CellVertex[key] == 0)
+                {
+                    return -1;
+                }
+                return local.TryGetValue(key, out var found)
+                    ? found
+                    : Add(ref unit, ref local, key, Meshes[slot].Vertices[CellVertex[key] - 1]);
+            }
+
+            private int Add(ref UnitRange unit, ref NativeHashMap<int, int> local, int key, in BrickVertex vertex)
+            {
+                var index = Vertices.Length - unit.Vertices.x;
+                Vertices.Add(new ClayVertex(vertex.Position, vertex.Weight, vertex.Normal, vertex.Owner));
+                unit.Lower = math.min(unit.Lower, vertex.Position);
+                unit.Upper = math.max(unit.Upper, vertex.Position);
+                local.Add(key, index);
+                return index;
+            }
+        }
+
         // Goes through the whole grid line by line, so the order of the vertices and triangles does not depend on the
         // bricks: the same as one pass over every sample.
         [BurstCompile]
@@ -787,6 +1003,23 @@ namespace SpaceJunkyard.Presentation
             // Its cell in the brick, and how many quads follow it.
             internal short Cell;
             internal byte Quads;
+        }
+
+        // A unit that an edit changed: which it is, where, where its vertices and indices start and how many there are,
+        // and the corners of its bounds. Sorted by unit.
+        internal struct UnitRange : IComparable<UnitRange>
+        {
+            internal int Unit;
+            internal int3 Place;
+            internal int2 Vertices;
+            internal int2 Indices;
+            internal float3 Lower;
+            internal float3 Upper;
+
+            public readonly int CompareTo(UnitRange other)
+            {
+                return Unit.CompareTo(other.Unit);
+            }
         }
 
         // What Surface Nets made of one brick, in the order of its cells.

@@ -448,12 +448,13 @@ namespace SpaceJunkyard.Tests
                 mesh.Clear();
                 JobHandle.ScheduleBatchedJobs();
                 var clock = Stopwatch.StartNew();
-                while (mesh.vertexCount == 0)
+                while (!surface.Drawn)
                 {
                     Assert.Less(clock.Elapsed.TotalSeconds, 60, "The clay surface was not built");
                     System.Threading.Thread.Yield();
                     surface.Update(mesh, field, false);
                 }
+                surface.ShowWhole(mesh);
                 AssertClosed(mesh);
                 var vertices = mesh.vertices;
                 var bounds = new Bounds(vertices[0], Vector3.zero);

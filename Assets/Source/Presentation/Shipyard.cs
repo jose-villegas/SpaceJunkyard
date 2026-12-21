@@ -627,6 +627,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _departing = false;
+            _surface.ShowBuilt(_mesh);
             if (Refitting)
             {
                 SendRefit();

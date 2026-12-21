@@ -21,29 +21,31 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             Tap("drive.booster");
             yield return Settle();
-            var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
+            var shell = GameObject.Find("SDF shell");
+            var mesh = shell.GetComponent<MeshFilter>().sharedMesh;
+            var surface = Hidden<ClaySurface>("_surface");
             var light = mesh.vertexCount;
             var home = Part(1).Position;
             var goal = home + new Vector3(-0.3f, 0, 0.2f);
             HoldAndMove(home, goal);
-            yield return SpaceJunkyardTests.AwaitChange(() => mesh.vertexCount > 2 * light);
+            yield return SpaceJunkyardTests.AwaitChange(() => ClayMeshTests.ShownVertices(surface, mesh) > 2 * light);
+            Assert.IsTrue(shell.GetComponent<MeshRenderer>().forceRenderingOff, "The shell is drawn under the units");
 
             // Held still for longer than the yard ever rests.
             var until = Time.realtimeSinceStartup + 4 * ClaySurface.Rest;
             for (var frames = 0; frames < 10 || Time.realtimeSinceStartup < until; frames++)
             {
-                Assert.Greater(mesh.vertexCount, 2 * light, $"Made lighter while held, after {frames} frames");
+                Assert.Greater(ClayMeshTests.ShownVertices(surface, mesh), 2 * light, $"Made lighter while held, after {frames} frames");
                 yield return null;
             }
             var further = goal + new Vector3(0, 0, 0.2f);
-            var before = BigShipTests.Fingerprint(mesh);
+            var before = ClayMeshTests.Shown(surface, mesh);
             Touch(0, At(further), TouchPhase.Moved);
-            yield return SpaceJunkyardTests.AwaitChange(() => BigShipTests.Fingerprint(mesh) != before);
-            Assert.Greater(mesh.vertexCount, 2 * light);
+            yield return SpaceJunkyardTests.AwaitChange(() => ClayMeshTests.Shown(surface, mesh) != before);
+            Assert.Greater(ClayMeshTests.ShownVertices(surface, mesh), 2 * light);
 
             Touch(0, At(further), TouchPhase.Ended);
             // Let go, it is made lighter at once: only a key, which may repeat, waits for the yard to rest.
-            var surface = Hidden<ClaySurface>("_surface");
             var released = Time.realtimeSinceStartup;
             while (!ClayMeshTests.Reducing(surface) && !surface.Light)
             {
@@ -54,6 +56,8 @@ namespace SpaceJunkyard.Tests
             TestContext.WriteLine($"Made lighter {(Time.realtimeSinceStartup - released) * 1000:0} ms after letting go");
             yield return Settle();
             Assert.Less(mesh.vertexCount, 2 * light);
+            Assert.IsFalse(surface.ShowingUnits);
+            Assert.IsFalse(shell.GetComponent<MeshRenderer>().forceRenderingOff, "The shell is drawn again once light");
             ClayMeshTests.WithLight(ShipClay.Build(_yard.Draft.Blueprint),
                 fresh => Assert.AreEqual(BigShipTests.Fingerprint(fresh), BigShipTests.Fingerprint(mesh)));
         }

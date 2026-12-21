@@ -88,8 +88,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // While a part is dragged, each edit shows the whole surface as soon as it can. The lighter mesh follows once
-        // the edits stop, and then nothing more is built.
+        // While a part is dragged, each edit draws the whole surface, in units, as soon as it can. The lighter mesh
+        // follows once the edits stop, and then nothing more is built.
         [Test]
         public void AnEditShowsTheWholeSurfaceAndThenTheLighterOne()
         {
@@ -102,10 +102,10 @@ namespace SpaceJunkyard.Tests
             try
             {
                 var dirty = surface.Update(mesh, field, true);
-                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0);
-                Assert.Greater(mesh.vertexCount, 40000, "The whole surface comes first");
-                var whole = mesh.vertexCount;
-                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount != whole);
+                Await(surface, mesh, field, ref dirty, () => ShownVertices(surface, mesh) > 0);
+                Assert.IsTrue(surface.ShowingUnits, "The whole surface comes first");
+                Assert.Greater(ShownVertices(surface, mesh), 40000, "The whole surface comes first");
+                Await(surface, mesh, field, ref dirty, () => !surface.ShowingUnits);
                 Assert.AreEqual(light, BigShipTests.Fingerprint(mesh));
                 for (var i = 0; i < 20; i++)
                 {
@@ -119,7 +119,7 @@ namespace SpaceJunkyard.Tests
                 ship.Parts[1].Position.y += 0.1f;
                 var moved = ShipClay.Build(ship);
                 dirty = surface.Update(mesh, field, true);
-                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 40000);
+                Await(surface, mesh, field, ref dirty, () => ShownVertices(surface, mesh) > 40000);
                 var clock = Stopwatch.StartNew();
                 while (surface.Update(mesh, field, false, 0) || !Reducing(surface))
                 {
@@ -130,7 +130,7 @@ namespace SpaceJunkyard.Tests
                 var shown = new List<string>();
                 Await(surface, mesh, moved, ref dirty, () =>
                 {
-                    var print = BigShipTests.Fingerprint(mesh);
+                    var print = Shown(surface, mesh);
                     if (shown.Count == 0 || shown[^1] != print)
                     {
                         shown.Add(print);
@@ -195,8 +195,8 @@ namespace SpaceJunkyard.Tests
             try
             {
                 var dirty = surface.Update(mesh, field, true, held);
-                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0, held);
-                var whole = BigShipTests.Fingerprint(mesh);
+                Await(surface, mesh, field, ref dirty, () => surface.Drawn, held);
+                var whole = Shown(surface, mesh);
                 var clock = Stopwatch.StartNew();
                 while (clock.Elapsed.TotalSeconds < 3 * ClaySurface.Rest + 0.5f)
                 {
@@ -204,13 +204,13 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(Reducing(surface), "Made lighter while held");
                     System.Threading.Thread.Yield();
                 }
-                Assert.AreEqual(whole, BigShipTests.Fingerprint(mesh));
+                Assert.AreEqual(whole, Shown(surface, mesh));
 
                 ship.Parts[1].Position.y += 0.1f;
                 field = ShipClay.Build(ship);
                 dirty = surface.Update(mesh, field, true, held);
                 Await(surface, mesh, field, ref dirty, () => !Building(surface), held);
-                Assert.AreNotEqual(whole, BigShipTests.Fingerprint(mesh), "The moved part is shown");
+                Assert.AreNotEqual(whole, Shown(surface, mesh), "The moved part is shown");
                 Assert.IsFalse(Reducing(surface), "Made lighter while held");
 
                 // Let go.
@@ -243,7 +243,7 @@ namespace SpaceJunkyard.Tests
                 WithLight(field, made => old = BigShipTests.Fingerprint(made));
                 var dirty = surface.Update(mesh, field, true, 0);
                 Await(surface, mesh, field, ref dirty, () => Reducing(surface), 0);
-                var whole = BigShipTests.Fingerprint(mesh);
+                var whole = Shown(surface, mesh);
                 // Done on the workers, not yet looked at.
                 var reduce = (JobHandle)typeof(ClaySurface).GetField("_reduce", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(surface);
                 reduce.Complete();
@@ -251,19 +251,19 @@ namespace SpaceJunkyard.Tests
                 if (held)
                 {
                     Assert.IsFalse(surface.Update(mesh, field, false, float.PositiveInfinity));
-                    Assert.AreEqual(whole, BigShipTests.Fingerprint(mesh), "Made lighter while held");
+                    Assert.AreEqual(whole, Shown(surface, mesh), "Made lighter while held");
                 }
                 else
                 {
                     ship.Parts[1].Position.y += 0.1f;
                     next = ShipClay.Build(ship);
                     dirty = surface.Update(mesh, next, true, 0);
-                    Assert.AreNotEqual(old, BigShipTests.Fingerprint(mesh), "The lighter mesh of the edit before was shown");
+                    Assert.AreNotEqual(old, Shown(surface, mesh), "The lighter mesh of the edit before was shown");
                 }
                 var shown = new List<string>();
                 Await(surface, mesh, next, ref dirty, () =>
                 {
-                    shown.Add(BigShipTests.Fingerprint(mesh));
+                    shown.Add(Shown(surface, mesh));
                     return surface.Light;
                 }, 0);
                 string fresh = null;
@@ -337,7 +337,8 @@ namespace SpaceJunkyard.Tests
             try
             {
                 var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
-                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0, float.PositiveInfinity);
+                Await(surface, mesh, field, ref dirty, () => surface.Drawn, float.PositiveInfinity);
+                surface.ShowWhole(mesh);
                 Assert.Greater(mesh.vertexCount, ushort.MaxValue);
                 Assert.AreEqual(IndexFormat.UInt32, mesh.indexFormat);
                 Await(surface, mesh, field, ref dirty, () => surface.Light, 0);
@@ -1041,7 +1042,8 @@ namespace SpaceJunkyard.Tests
             try
             {
                 var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
-                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0, float.PositiveInfinity);
+                Await(surface, mesh, field, ref dirty, () => surface.Drawn, float.PositiveInfinity);
+                surface.ShowWhole(mesh);
                 check(mesh);
             }
             finally
@@ -1049,6 +1051,36 @@ namespace SpaceJunkyard.Tests
                 surface.Dispose();
                 UnityEngine.Object.DestroyImmediate(mesh);
             }
+        }
+
+        // What is drawn: the units while parts are edited, the mesh otherwise.
+        internal static string Shown(ClaySurface surface, Mesh mesh)
+        {
+            if (!surface.ShowingUnits)
+            {
+                return mesh.vertexCount == 0 ? "" : BigShipTests.Fingerprint(mesh);
+            }
+            var prints = new List<string> { "units" };
+            for (var i = 0; i < surface.Units; i++)
+            {
+                var unit = surface.UnitMesh(i);
+                prints.Add(unit.vertexCount == 0 ? "" : BigShipTests.Fingerprint(unit));
+            }
+            return string.Join(" ", prints);
+        }
+
+        internal static int ShownVertices(ClaySurface surface, Mesh mesh)
+        {
+            if (!surface.ShowingUnits)
+            {
+                return mesh.vertexCount;
+            }
+            var vertices = 0;
+            for (var i = 0; i < surface.Units; i++)
+            {
+                vertices += surface.UnitMesh(i).vertexCount;
+            }
+            return vertices;
         }
 
         private static void Await(ClaySurface surface, Mesh mesh, in ClayField field, ref bool dirty, Func<bool> done,
