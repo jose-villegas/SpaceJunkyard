@@ -417,23 +417,22 @@
 }
 /* A small phone, or a larger size on one: the ship's panel keeps to the left of the followed ship and leaves room above it
    for the tip, and the orbit to its right. The panel folds the name, which the selection already shows on the ship, and
-   the words of its meters, which keep their icons, into a single line of figures. */
+   the words and bars of its meters, which keep their icons and figures on a single line. */
 .compact.slim #selection-panel {
-    width: 196px;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: space-between;
-}
-.compact.slim #selection-panel > .row {
-    width: 100%;
-}
-.compact.slim #selection-panel > .meter {
-    width: auto;
-    margin: 0 0 6px;
+    width: 200px;
 }
 .compact.slim #ship-heading, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge {
     display: none;
+}
+.compact.slim #meters {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+.compact.slim .meter, .compact.slim #cargo {
+    margin: 0;
 }
 .compact.slim .percent {
     width: auto;
@@ -441,13 +440,13 @@
 }
 .compact.slim #selection-panel #orbit-toggle {
     width: 44px;
-    margin-right: 4px;
+    margin-right: 2px;
 }
 .compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     padding: 0 3px;
 }
 .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
-    margin-left: 4px;
+    margin-left: 2px;
 }
 .compact.slim #orbit-panel {
     width: 196px;

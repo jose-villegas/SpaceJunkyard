@@ -238,6 +238,22 @@
     min-width: 240px;
     font-size: 25px;
 }
+/* A phone under 320 points high at a larger size: the tilted title and Play give up a little height to fit it. */
+#menu.compact.slim #title {
+    margin-bottom: 4px;
+}
+#menu.compact.slim #space {
+    font-size: 54px;
+    height: 58px;
+}
+#menu.compact.slim #title #junkyard {
+    font-size: 41px;
+    height: 47px;
+}
+#menu.compact.slim #play {
+    height: 52px;
+    font-size: 22px;
+}
 #menu.compact #sheet {
     width: 94%;
     max-height: 96%;

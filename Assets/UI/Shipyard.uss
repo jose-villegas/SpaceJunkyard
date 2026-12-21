@@ -474,6 +474,10 @@ Button.active {
     font-size: 13px;
     background-size: 14px 14px;
 }
+/* A part that adds to no figure says so in a word, which may need the least size words shrink to. */
+.compact .card #effect.beam {
+    font-size: 11px;
+}
 .compact .card #price {
     font-size: 13px;
 }

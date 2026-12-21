@@ -436,11 +436,13 @@ namespace SpaceJunkyard.Tests
         // Waits until the camera has finished drawing back or coming closer.
         private IEnumerator RoomMade()
         {
-            var last = -1f;
+            // The zoom, and where the camera stands, which follows the bench aside in the compact layout.
+            var last = (-1f, Vector3.positiveInfinity);
             yield return Within(10, () =>
             {
-                var still = last == _camera.orthographicSize;
-                last = _camera.orthographicSize;
+                var now = (_camera.orthographicSize, _camera.transform.position);
+                var still = last == now;
+                last = now;
                 return still;
             });
         }

@@ -20,6 +20,8 @@ namespace SpaceJunkyard.Presentation
         private const float RoomForBoth = 640;
         // How long the verdict is kept in view after a launch, while the panel opens and the verdict comes in.
         private const long RevealTime = 600;
+        // The least width of a button in the bottom bar, as high as the bar, in points.
+        private const float FingerWidth = 48;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
@@ -543,7 +545,8 @@ namespace SpaceJunkyard.Presentation
             return panel.resolvedStyle.display != DisplayStyle.None;
         }
 
-        // An unseen copy of the button's words at 11 points, the least they shrink to, keeps the button that wide.
+        // An unseen copy of the button's words at 11 points, the least they shrink to, keeps the button that wide, and never
+        // narrower than a finger.
         private static void KeepRoomForWords(Button button)
         {
             var words = new Label { name = button.name + "-least", pickingMode = PickingMode.Ignore };
@@ -553,7 +556,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var sides = button.resolvedStyle.paddingLeft + button.resolvedStyle.paddingRight +
                     button.resolvedStyle.borderLeftWidth + button.resolvedStyle.borderRightWidth;
-                button.style.minWidth = Mathf.Ceil(evt.newRect.width + sides + 1);
+                button.style.minWidth = Mathf.Max(FingerWidth, Mathf.Ceil(evt.newRect.width + sides + 1));
             });
         }
 

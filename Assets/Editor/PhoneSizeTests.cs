@@ -123,8 +123,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(Shown(tray));
 
                 // A drag up and down the tray slides it, and fits nothing.
-                var last = _root.Q("hold.large");
-                Assert.Greater(last.worldBound.yMax, tray.worldBound.yMax, "Six cards are more than a small phone shows");
+                // The last card, before the note about the hull.
+                var last = _root.Q("modules").Children().Last(item => item.name != "included");
+                Assert.Greater(last.worldBound.yMax, tray.worldBound.yMax, "Every card is more than a small phone shows");
                 var window = _root.Q("shelf").worldBound;
                 for (var stroke = 0; stroke < 4; stroke++)
                 {
@@ -142,12 +143,12 @@ namespace SpaceJunkyard.Tests
                 var stock = _root.Q("stock");
                 Assert.AreEqual(1, Count(), $"Sliding is not fitting: stock {stock.layout.height} in {window.height}, slid " +
                     $"{stock.resolvedStyle.translate}, strokes {Strokes()}");
-                Assert.Less(last.worldBound.yMax, window.yMax + 0.5f, "The last card came into view");
-                Tap("hold.large");
+                Assert.IsTrue(Inside(window, last.worldBound), $"The last card came into view: {last.worldBound} in {window}");
+                Tap(last.name);
                 Assert.AreEqual(2, Count(), "A card in view still fits");
 
                 // Out of the tray sideways, a part is carried as before, here from a card that slid into view.
-                var card = _root.Q("hold.large").worldBound.center;
+                var card = last.worldBound.center;
                 var middle = Bench().center;
                 Touch(0, card, TouchPhase.Began);
                 Touch(0, card + Vector2.right * 20, TouchPhase.Moved);
@@ -494,12 +495,16 @@ namespace SpaceJunkyard.Tests
                             if (Shown(design))
                             {
                                 Assert.AreEqual(design.worldBound.xMax, launch.xMax, pixel, $"{where}: launch right");
-                                // Every phone has the room at the usual size, and all but the smallest at every size.
-                                if (size == 100 || name != "iPhone SE")
+                                // Launch is narrower only where a button beside it is down to the room its words need.
+                                var pinched = new[] { "blend", "remove" }.Select(each => _root.Q(each))
+                                    .Any(each => each.layout.width <= each.resolvedStyle.minWidth.value + pixel);
+                                if (!pinched)
                                 {
                                     Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel, $"{where}: launch left");
                                     lined++;
                                 }
+                                // Every phone but the smallest has the room at the usual size.
+                                Assert.IsTrue(!pinched || size != 100 || name == "iPhone SE" || name.EndsWith("x750"), $"{where}: launch gave way");
                             }
                             // A folded panel leaves its controls where they were.
                             Assert.AreEqual(8, modes.xMin, pixel, $"{where}: modes stay");
