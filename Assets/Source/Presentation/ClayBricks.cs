@@ -248,11 +248,17 @@ namespace SpaceJunkyard.Presentation
                 Active = _active, Places = _places, Removed = _removed, Refinish = _refinish, Remesh = _remesh,
                 UnitSlots = _unitSlots, Dirty = _dirtyUnits
             }.Schedule(mesh);
+            var room = new UnitRoomJob
+            {
+                Dirty = _dirtyUnits.AsDeferredJobArray(), Slots = _slots, Meshes = _meshes.AsDeferredJobArray()
+            }.Schedule(_dirtyUnits, 1, units);
+            var start = new UnitStartJob { Dirty = _dirtyUnits, Vertices = _unitVertices, Indices = _unitIndices }.Schedule(room);
             return new UnitJob
             {
-                Dirty = _dirtyUnits, Slots = _slots, Meshes = _meshes, CellVertex = _cellVertex, Vertices = _unitVertices,
-                Indices = _unitIndices
-            }.Schedule(units);
+                Dirty = _dirtyUnits.AsDeferredJobArray(), Slots = _slots, Meshes = _meshes.AsDeferredJobArray(),
+                CellVertex = _cellVertex.AsDeferredJobArray(), Vertices = _unitVertices.AsDeferredJobArray(),
+                Indices = _unitIndices.AsDeferredJobArray()
+            }.Schedule(_dirtyUnits, 1, start);
         }
 
         // Fills the full lists with the whole surface, in the order of the grid, after the given work.
@@ -783,42 +789,91 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The vertices of a unit's own bricks, then their quads, with a copy of each vertex they share with a brick of
-        // a unit below. Each quad belongs to one brick, so the units together hold every triangle once.
+        // Most that a unit can take: every vertex of its own bricks and of those just below them, and two triangles for
+        // each quad of its own.
         [BurstCompile]
-        private struct UnitJob : IJob
+        private struct UnitRoomJob : IJobParallelForDefer
         {
-            private static readonly ProfilerMarker Marker = new("Clay.Units");
-            public NativeList<UnitRange> Dirty;
+            [NativeDisableParallelForRestriction] public NativeArray<UnitRange> Dirty;
             [ReadOnly] public NativeHashMap<int3, int> Slots;
-            [ReadOnly] public NativeList<BrickMesh> Meshes;
-            [ReadOnly] public NativeList<ushort> CellVertex;
+            [ReadOnly] public NativeArray<BrickMesh> Meshes;
+
+            public void Execute(int index)
+            {
+                var unit = Dirty[index];
+                var origin = unit.Place * UnitSide;
+                unit.Vertices.y = 0;
+                unit.Indices.y = 0;
+                for (var i = 0; i < (UnitSide + 1) * (UnitSide + 1) * (UnitSide + 1); i++)
+                {
+                    var local = new int3(i % (UnitSide + 1), i / (UnitSide + 1) % (UnitSide + 1),
+                        i / ((UnitSide + 1) * (UnitSide + 1))) - 1;
+                    if (Slots.TryGetValue(origin + local, out var slot))
+                    {
+                        unit.Vertices.y += Meshes[slot].Vertices.Length;
+                        unit.Indices.y += math.all(local >= 0) ? 6 * Meshes[slot].Quads.Length : 0;
+                    }
+                }
+                Dirty[index] = unit;
+            }
+        }
+
+        // Where each unit's room starts, one after another, and the lists grown to hold them all.
+        [BurstCompile]
+        private struct UnitStartJob : IJob
+        {
+            public NativeList<UnitRange> Dirty;
             public NativeList<ClayVertex> Vertices;
             public NativeList<int> Indices;
 
             public void Execute()
             {
-                using var timing = Marker.Auto();
-                Vertices.Clear();
-                Indices.Clear();
-                // Where each vertex of the unit went, by its slot and cell.
-                var local = new NativeHashMap<int, int>(4096, Allocator.Temp);
+                var vertices = 0;
+                var indices = 0;
                 for (var d = 0; d < Dirty.Length; d++)
                 {
                     var unit = Dirty[d];
-                    unit.Vertices.x = Vertices.Length;
-                    unit.Indices.x = Indices.Length;
-                    unit.Lower = new float3(float.MaxValue);
-                    unit.Upper = new float3(float.MinValue);
-                    local.Clear();
-                    Emit(ref unit, ref local);
-                    unit.Vertices.y = Vertices.Length - unit.Vertices.x;
-                    unit.Indices.y = Indices.Length - unit.Indices.x;
+                    unit.Vertices.x = vertices;
+                    unit.Indices.x = indices;
+                    vertices += unit.Vertices.y;
+                    indices += unit.Indices.y;
                     Dirty[d] = unit;
                 }
+                Vertices.ResizeUninitialized(vertices);
+                Indices.ResizeUninitialized(indices);
+            }
+        }
+
+        // The vertices of a unit's own bricks, then their quads, with a copy of each vertex they share with a brick of
+        // a unit below. Each quad belongs to one brick, so the units together hold every triangle once. Each unit fills
+        // the start of its own room, so they go side by side.
+        [BurstCompile]
+        private struct UnitJob : IJobParallelForDefer
+        {
+            private static readonly ProfilerMarker Marker = new("Clay.Units");
+            [NativeDisableParallelForRestriction] public NativeArray<UnitRange> Dirty;
+            [ReadOnly] public NativeHashMap<int3, int> Slots;
+            [ReadOnly] public NativeArray<BrickMesh> Meshes;
+            [ReadOnly] public NativeArray<ushort> CellVertex;
+            [NativeDisableParallelForRestriction] public NativeArray<ClayVertex> Vertices;
+            [NativeDisableParallelForRestriction] public NativeArray<int> Indices;
+
+            public void Execute(int index)
+            {
+                using var timing = Marker.Auto();
+                var unit = Dirty[index];
+                unit.Lower = new float3(float.MaxValue);
+                unit.Upper = new float3(float.MinValue);
+                // Where each vertex of the unit went, by its slot and cell, and how many vertices and indices it has.
+                var local = new NativeHashMap<int, int>(1024, Allocator.Temp);
+                var counts = int2.zero;
+                Emit(ref unit, ref local, ref counts);
+                unit.Vertices.y = counts.x;
+                unit.Indices.y = counts.y;
+                Dirty[index] = unit;
             }
 
-            private void Emit(ref UnitRange unit, ref NativeHashMap<int, int> local)
+            private void Emit(ref UnitRange unit, ref NativeHashMap<int, int> local, ref int2 counts)
             {
                 var origin = unit.Place * UnitSide;
                 for (var i = 0; i < UnitSide * UnitSide * UnitSide; i++)
@@ -828,7 +883,7 @@ namespace SpaceJunkyard.Presentation
                         var mesh = Meshes[slot];
                         for (var v = 0; v < mesh.Vertices.Length; v++)
                         {
-                            Add(ref unit, ref local, slot * Volume + mesh.Vertices[v].Cell, mesh.Vertices[v]);
+                            Add(ref unit, ref local, ref counts, slot * Volume + mesh.Vertices[v].Cell, mesh.Vertices[v]);
                         }
                     }
                 }
@@ -849,14 +904,18 @@ namespace SpaceJunkyard.Presentation
                     for (var q = 0; q < mesh.Quads.Length; q++)
                     {
                         var corners = mesh.Quads[q];
-                        var a = Find(ref unit, ref local, below, corners.x);
-                        var c = Find(ref unit, ref local, below, corners.z);
-                        Indices.Add(a);
-                        Indices.Add(Find(ref unit, ref local, below, corners.y));
-                        Indices.Add(c);
-                        Indices.Add(a);
-                        Indices.Add(c);
-                        Indices.Add(Find(ref unit, ref local, below, corners.w));
+                        var a = Find(ref unit, ref local, ref counts, below, corners.x);
+                        var c = Find(ref unit, ref local, ref counts, below, corners.z);
+                        var b = Find(ref unit, ref local, ref counts, below, corners.y);
+                        var d = Find(ref unit, ref local, ref counts, below, corners.w);
+                        var at = unit.Indices.x + counts.y;
+                        Indices[at] = a;
+                        Indices[at + 1] = b;
+                        Indices[at + 2] = c;
+                        Indices[at + 3] = a;
+                        Indices[at + 4] = c;
+                        Indices[at + 5] = d;
+                        counts.y += 6;
                     }
                 }
             }
@@ -868,7 +927,9 @@ namespace SpaceJunkyard.Presentation
 
             // The vertex of a cell of this brick or one below it, copied in if it belongs to another unit. Counted from
             // the unit's first vertex.
-            private int Find(ref UnitRange unit, ref NativeHashMap<int, int> local, in FixedList64Bytes<int> below, int cell)
+
+            private int Find(ref UnitRange unit, ref NativeHashMap<int, int> local, ref int2 counts,
+                in FixedList64Bytes<int> below, int cell)
             {
                 var slot = below[cell >> 9];
                 var key = slot * Volume + (cell & (Volume - 1));
@@ -878,13 +939,14 @@ namespace SpaceJunkyard.Presentation
                 }
                 return local.TryGetValue(key, out var found)
                     ? found
-                    : Add(ref unit, ref local, key, Meshes[slot].Vertices[CellVertex[key] - 1]);
+                    : Add(ref unit, ref local, ref counts, key, Meshes[slot].Vertices[CellVertex[key] - 1]);
             }
 
-            private int Add(ref UnitRange unit, ref NativeHashMap<int, int> local, int key, in BrickVertex vertex)
+            private int Add(ref UnitRange unit, ref NativeHashMap<int, int> local, ref int2 counts, int key,
+                in BrickVertex vertex)
             {
-                var index = Vertices.Length - unit.Vertices.x;
-                Vertices.Add(new ClayVertex(vertex.Position, vertex.Weight, vertex.Normal, vertex.Owner));
+                var index = counts.x++;
+                Vertices[unit.Vertices.x + index] = new ClayVertex(vertex.Position, vertex.Weight, vertex.Normal, vertex.Owner);
                 unit.Lower = math.min(unit.Lower, vertex.Position);
                 unit.Upper = math.max(unit.Upper, vertex.Position);
                 local.Add(key, index);
