@@ -16,36 +16,36 @@ MonoBehaviour:
   - Id: drive.booster
     Size: 1
     Picture: {fileID: 21300000, guid: 3c9ec5b119e50a840b4721960453b948, type: 3}
-    Source: cc3c6e3bec1860b18b7a11873cde69e7e200d59580bd32aa4b9c3986575a9fe5
+    Source: 13ec14a7bba0d585fdba822bf69b5a1af006f840905db3c4b3496e419e4e7d7e
     PicturePath: Assets/UI/Parts/drive.booster.png
-    Output: 2e90b94246c2838a58c66ec0f5fbb23c1863ebf220d13b42a330b7fb220282c6
+    Output: e2773786d3f04ee0a38a7e4142eab25f9a802e524cf93d6e92ae02bb207afde5
   - Id: tank.standard
     Size: 1
     Picture: {fileID: 21300000, guid: d76c7e3b53ffa544b848818f46a4e190, type: 3}
-    Source: 1eaaaabb3125ea55127791c84d92b3509a8d87f32c61c3f461987828da4813bd
+    Source: 3dcde2712e2a357dacea218e56eacdf96fe3469beabcb5b423bf022a0fb82101
     PicturePath: Assets/UI/Parts/tank.standard.png
-    Output: b788cdb6a1a4b4be2df0f5d4b8637d5af29e8bf8a2315d6cfd6807b4e050fd58
+    Output: 841d61b2071d9954b4b9b53c0e1921728b5c18c187d0401a72bdeaab20382d8a
   - Id: solar.wings
     Size: 1
     Picture: {fileID: 21300000, guid: 3d8895012c4413e47ae4879f003cb443, type: 3}
-    Source: 6d3b798cb575801fd4842a4c03a67a6c9530a6342d365b91f20b4348c7c305b4
+    Source: 277d442064a147810265623bc722d6fc6e4510f41309cb920f557c5868c2ef9c
     PicturePath: Assets/UI/Parts/solar.wings.png
     Output: 470726aa0d843beaeb8858bba13722849c361174a18c68fcee6eee989055f1ab
   - Id: collector.scoop
     Size: 1
     Picture: {fileID: 21300000, guid: d2c772cfcdf29f645b702c72e4c40865, type: 3}
-    Source: 96e97a081a901814a54ed3bfd73d133b6bf7658509d6b636277de113876a2369
+    Source: 605f5f20f25159d9c39ca04daa2491780f13387744918b5e68135645597da734
     PicturePath: Assets/UI/Parts/collector.scoop.png
-    Output: c550c0e59fc88df48c2e670534841b17fb56eeb51f0b398e1ed7f7451ae17eda
+    Output: 91057fdc3b893472582512fe87ecb64f5e2556d0323df870cbf1fb876a4f00f1
   - Id: hold.standard
     Size: 1
     Picture: {fileID: 21300000, guid: 9a369b0fcb6ddcd46b40c9557b86e55e, type: 3}
-    Source: 41b7c9338bf9b003fb3b4038562b24c513aec9df8debea821590db0caa742f08
+    Source: 544fe92cb3820ca094cf206ed35b762183e68dc1998bb5e9905f016a95cb7ffb
     PicturePath: Assets/UI/Parts/hold.standard.png
-    Output: 46a15cbee57d52bb24fa68315301dad5899b0f32cef9dfbbc85d786ebd966cba
+    Output: 6ec834d99a6666f4cea74066ff625a2e2198aee9475987580c1e6b01e4a1a27a
   - Id: hold.large
     Size: 1
     Picture: {fileID: 21300000, guid: 755a6ae1eaba69f4e85404074007e158, type: 3}
-    Source: 66fed831297695059c8d7fe2a306e6a1aab25976cd4e15d94845c41ab5d961cb
+    Source: baaa16e8f48ccba6b34997904660ed3eb24a8783442fd91f137dff6f6329f7f7
     PicturePath: Assets/UI/Parts/hold.large.png
-    Output: 18eb4fd7fae8de7d9bad33163653b1f73391ae4d31146214d735c28c9a215316
+    Output: 31bce00132d0013cb7b7e1825498ab180c824d783fbb3155894769ac83398d27

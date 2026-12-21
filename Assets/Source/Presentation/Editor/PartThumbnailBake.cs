@@ -263,6 +263,11 @@ namespace SpaceJunkyard.Presentation.Editor
 
         internal ThumbnailStudio()
         {
+            var canonical = Array.IndexOf(QualitySettings.names, Quality);
+            if (canonical < 0)
+            {
+                throw new InvalidOperationException($"Part thumbnails are baked at the {Quality} quality level, which is gone.");
+            }
             var yard = SceneManager.GetSceneByPath(YardPath);
             var opened = !yard.isLoaded;
             if (opened)
@@ -287,6 +292,15 @@ namespace SpaceJunkyard.Presentation.Editor
                 Camera.transform.rotation = Quaternion.Euler(angles.x, angles.y, 0);
                 Camera.scene = _stage;
             }
+            catch
+            {
+                // A studio that fails to open leaves no stage behind.
+                if (_stage.IsValid())
+                {
+                    EditorSceneManager.ClosePreviewScene(_stage);
+                }
+                throw;
+            }
             finally
             {
                 if (opened)
@@ -296,18 +310,19 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             // Last, so a studio that fails to open leaves the editor's level alone.
             _level = QualitySettings.GetQualityLevel();
-            var canonical = Array.IndexOf(QualitySettings.names, Quality);
-            if (canonical < 0)
-            {
-                throw new InvalidOperationException($"Part thumbnails are baked at the {Quality} quality level, which is gone.");
-            }
             QualitySettings.SetQualityLevel(canonical, false);
         }
 
         public void Dispose()
         {
-            EditorSceneManager.ClosePreviewScene(_stage);
-            QualitySettings.SetQualityLevel(_level, false);
+            try
+            {
+                EditorSceneManager.ClosePreviewScene(_stage);
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(_level, false);
+            }
         }
 
         // The light, the camera and the pipeline that renders for them, as they are now.
@@ -345,10 +360,12 @@ namespace SpaceJunkyard.Presentation.Editor
             // The renderer first, for a surface that hands it what it paints with, and the mesh keeps the bounds the
             // surface gives it.
             var filter = root.AddComponent<MeshFilter>();
-            root.AddComponent<MeshRenderer>().sharedMaterial = Clay;
-            var mesh = new Mesh { name = id, indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.DontSave };
+            var renderer = root.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = Clay;
+            var mesh = new Mesh { name = id, hideFlags = HideFlags.DontSave };
             filter.sharedMesh = mesh;
-            var surface = new ClaySurface();
+            // Finished, it shows the lighter mesh, as the yard does once a ship is left alone.
+            var surface = new ClaySurface(renderer);
             // Owned before it is built, so a build that fails still lets go of them.
             var subject = new ThumbnailSubject(id, root, mesh, surface);
             try

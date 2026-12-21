@@ -57,7 +57,7 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 ### Tray pictures
 
-The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, then photographs it with the yard's material, light and camera angle on a transparent 256-pixel square. That is at least twice the size the tray shows on a 1600 by 900 screen. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
+The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, as the lighter mesh the yard shows once a ship is left alone and with the paint its surface hands the renderer. It then photographs it with the yard's material, light and camera angle on a transparent 256-pixel square. That is at least twice the size the tray shows on a 1600 by 900 screen. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
 
 Each picture stores a hash of what it is made of:
 
