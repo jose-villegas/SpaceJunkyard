@@ -63,8 +63,11 @@ Each picture stores a hash of what it is made of:
 
 - the generated mesh as drawn, and any paint the renderer carries;
 - the material, shader and include files, and how its textures are imported;
-- every setting of the light, the camera and its URP data, the render pipeline and its default volume profile;
+- every setting of the light, the camera and its URP data, and the render pipeline;
+- the default volume profile and the quality level's profile, with every effect in them;
 - the angle, the framing and the size.
+
+Pictures are always baked and checked at the PC quality level. The bake switches to it and then restores the editor's level, so a Mobile editor still sees PC pictures as fresh.
 
 It also stores which PNG file it wrote and a hash of that file. `PartThumbnailTests` fails when a picture is stale or its record names another file. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed:
 

@@ -16,36 +16,36 @@ MonoBehaviour:
   - Id: drive.booster
     Size: 1
     Picture: {fileID: 21300000, guid: 3c9ec5b119e50a840b4721960453b948, type: 3}
-    Source: bd2f1ccbe28d557570627c9ead90d6abd34a89a9892de9d7e6033fe3a0f566db
+    Source: cc3c6e3bec1860b18b7a11873cde69e7e200d59580bd32aa4b9c3986575a9fe5
     PicturePath: Assets/UI/Parts/drive.booster.png
     Output: 2e90b94246c2838a58c66ec0f5fbb23c1863ebf220d13b42a330b7fb220282c6
   - Id: tank.standard
     Size: 1
     Picture: {fileID: 21300000, guid: d76c7e3b53ffa544b848818f46a4e190, type: 3}
-    Source: 33ca5502a10d34fd793f09ca302565ea18c0c20ba968a30efcf4d7b1a2806d60
+    Source: 1eaaaabb3125ea55127791c84d92b3509a8d87f32c61c3f461987828da4813bd
     PicturePath: Assets/UI/Parts/tank.standard.png
     Output: b788cdb6a1a4b4be2df0f5d4b8637d5af29e8bf8a2315d6cfd6807b4e050fd58
   - Id: solar.wings
     Size: 1
     Picture: {fileID: 21300000, guid: 3d8895012c4413e47ae4879f003cb443, type: 3}
-    Source: 202bd14807d58d2eb2e6aec20b1583f8fd0e53057a625ce1ecb0174d492c7f2d
+    Source: 6d3b798cb575801fd4842a4c03a67a6c9530a6342d365b91f20b4348c7c305b4
     PicturePath: Assets/UI/Parts/solar.wings.png
     Output: 470726aa0d843beaeb8858bba13722849c361174a18c68fcee6eee989055f1ab
   - Id: collector.scoop
     Size: 1
     Picture: {fileID: 21300000, guid: d2c772cfcdf29f645b702c72e4c40865, type: 3}
-    Source: 0dc83b646a45b23a4fb3ab602f4477eaa3b5c01929fa611137ca5d913dd04d8d
+    Source: 96e97a081a901814a54ed3bfd73d133b6bf7658509d6b636277de113876a2369
     PicturePath: Assets/UI/Parts/collector.scoop.png
     Output: c550c0e59fc88df48c2e670534841b17fb56eeb51f0b398e1ed7f7451ae17eda
   - Id: hold.standard
     Size: 1
     Picture: {fileID: 21300000, guid: 9a369b0fcb6ddcd46b40c9557b86e55e, type: 3}
-    Source: cd3d802d141861db102bca7734796fc79e05de41ae4359b0b73565472b40f07e
+    Source: 41b7c9338bf9b003fb3b4038562b24c513aec9df8debea821590db0caa742f08
     PicturePath: Assets/UI/Parts/hold.standard.png
     Output: 46a15cbee57d52bb24fa68315301dad5899b0f32cef9dfbbc85d786ebd966cba
   - Id: hold.large
     Size: 1
     Picture: {fileID: 21300000, guid: 755a6ae1eaba69f4e85404074007e158, type: 3}
-    Source: 0c593a65b0efa90a08ea7944012b0c5917f946d278f44c5eed9188a3fb905a08
+    Source: 66fed831297695059c8d7fe2a306e6a1aab25976cd4e15d94845c41ab5d961cb
     PicturePath: Assets/UI/Parts/hold.large.png
     Output: 18eb4fd7fae8de7d9bad33163653b1f73391ae4d31146214d735c28c9a215316

@@ -146,18 +146,26 @@ namespace SpaceJunkyard.Presentation.Editor
                     }
                 }
             }
-            // No volume stands on the stage, so post-processing comes from the default profile alone.
+            // No volume stands on the stage, so post-processing comes from the default profile and then the one of
+            // the quality level, which the pipeline asset names.
             foreach (var guid in AssetDatabase.FindAssets("t:RenderPipelineGlobalSettings"))
             {
                 var settings = AssetDatabase.LoadMainAssetAtPath(AssetDatabase.GUIDToAssetPath(guid));
                 Settings(text, settings);
-                foreach (var profile in Referenced<VolumeProfile>(settings))
+                Profiles(text, settings);
+            }
+            Profiles(text, pipeline);
+        }
+
+        // Every volume profile an asset names, with each of its effects.
+        private static void Profiles(StringBuilder text, Object owner)
+        {
+            foreach (var profile in Referenced<VolumeProfile>(owner))
+            {
+                Settings(text, profile);
+                foreach (var effect in profile.components)
                 {
-                    Settings(text, profile);
-                    foreach (var effect in profile.components)
-                    {
-                        Settings(text, effect);
-                    }
+                    Settings(text, effect);
                 }
             }
         }

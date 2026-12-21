@@ -243,6 +243,9 @@ namespace SpaceJunkyard.Presentation.Editor
     // The light, camera angle, clay material and wings of the yard, on an empty stage of their own.
     internal sealed class ThumbnailStudio : IDisposable
     {
+        // Pictures are rendered and checked at this quality level, whichever one the editor shows, and the editor's
+        // own is put back afterwards.
+        internal const string Quality = "PC";
         private const string YardPath = "Assets/Scenes/Shipyard.unity";
         // Set for each photograph, so they say nothing about how it looks.
         private static readonly HashSet<string> Framing = new(StringComparer.Ordinal)
@@ -251,6 +254,7 @@ namespace SpaceJunkyard.Presentation.Editor
         };
 
         private readonly Scene _stage;
+        private readonly int _level;
 
         internal Material Clay { get; }
         internal GameObject Wings { get; }
@@ -290,11 +294,20 @@ namespace SpaceJunkyard.Presentation.Editor
                     EditorSceneManager.CloseScene(yard, true);
                 }
             }
+            // Last, so a studio that fails to open leaves the editor's level alone.
+            _level = QualitySettings.GetQualityLevel();
+            var canonical = Array.IndexOf(QualitySettings.names, Quality);
+            if (canonical < 0)
+            {
+                throw new InvalidOperationException($"Part thumbnails are baked at the {Quality} quality level, which is gone.");
+            }
+            QualitySettings.SetQualityLevel(canonical, false);
         }
 
         public void Dispose()
         {
             EditorSceneManager.ClosePreviewScene(_stage);
+            QualitySettings.SetQualityLevel(_level, false);
         }
 
         // The light, the camera and the pipeline that renders for them, as they are now.
@@ -336,8 +349,18 @@ namespace SpaceJunkyard.Presentation.Editor
             var mesh = new Mesh { name = id, indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.DontSave };
             filter.sharedMesh = mesh;
             var surface = new ClaySurface();
-            surface.Finish(mesh, field, true);
-            return new ThumbnailSubject(id, root, mesh, surface);
+            // Owned before it is built, so a build that fails still lets go of them.
+            var subject = new ThumbnailSubject(id, root, mesh, surface);
+            try
+            {
+                surface.Finish(mesh, field, true);
+            }
+            catch
+            {
+                subject.Dispose();
+                throw;
+            }
+            return subject;
         }
 
         // The part on its own in the middle of a transparent square, seen from the same angle as every other one.

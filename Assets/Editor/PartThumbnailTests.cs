@@ -8,6 +8,7 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Presentation.Editor;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Tests
@@ -17,6 +18,8 @@ namespace SpaceJunkyard.Tests
         private const string Hold = "hold.standard";
         private const string Impressions = "Assets/Art/Clay/Impressions.png";
         private const string Unrelated = "Assets/UI/Lucide/wallet.png";
+        // Both pipeline assets apply it after the default profile.
+        private const string QualityProfile = "Assets/Settings/SampleSceneProfile.asset";
 
         [Test]
         public void EveryPartHasAFreshPicture()
@@ -134,6 +137,55 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 Thread.CurrentThread.CurrentCulture = culture;
+            }
+        }
+
+        [Test]
+        public void TheQualityLevelsVolumeProfileIsPartOfEveryPicture()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
+            var before = PartThumbnailBake.Source(studio, Hold, fill);
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(QualityProfile);
+            var effect = profile.components.Single(item => item.GetType().Name == "Tonemapping");
+            var fields = new SerializedObject(effect);
+            var mode = fields.FindProperty("mode.m_Value");
+            var original = mode.intValue;
+            // So the editor does not save the profile again on its way out.
+            var dirty = EditorUtility.IsDirty(effect);
+            try
+            {
+                mode.intValue = original == 1 ? 2 : 1;
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Another tonemapping");
+            }
+            finally
+            {
+                mode.intValue = original;
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                if (!dirty)
+                {
+                    EditorUtility.ClearDirty(effect);
+                }
+            }
+            Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Put back");
+        }
+
+        [Test]
+        public void TheEditorsQualityLevelDoesNotChangeTheVerdict()
+        {
+            var sources = PartThumbnailBake.CurrentSources();
+            var level = QualitySettings.GetQualityLevel();
+            var other = Array.FindIndex(QualitySettings.names, name => name != ThumbnailStudio.Quality);
+            try
+            {
+                QualitySettings.SetQualityLevel(other, false);
+                CollectionAssert.AreEquivalent(sources, PartThumbnailBake.CurrentSources(), QualitySettings.names[other]);
+                Assert.AreEqual(other, QualitySettings.GetQualityLevel(), "The bake puts the editor's level back");
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(level, false);
             }
         }
 
