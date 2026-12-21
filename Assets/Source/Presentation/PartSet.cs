@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
@@ -41,13 +42,21 @@ namespace SpaceJunkyard.Presentation
             return new PartSet { _a = mask };
         }
 
+        // A place outside the set is never in it, in any build.
         internal readonly bool Contains(int index)
         {
-            return (Word(index >> 6) >> (index & 63) & 1) != 0;
+            CheckPlace(index);
+            return (uint)index < Capacity && (Word(index >> 6) >> (index & 63) & 1) != 0;
         }
 
+        // A place outside the set is refused, never folded onto another one: checked builds throw, others ignore it.
         internal void Add(int index)
         {
+            CheckPlace(index);
+            if ((uint)index >= Capacity)
+            {
+                return;
+            }
             var bit = 1ul << (index & 63);
             switch (index >> 6)
             {
@@ -128,6 +137,16 @@ namespace SpaceJunkyard.Presentation
                 text.Append(text.Length > 1 ? ", " : "").Append(i);
             }
             return text.Append('}').ToString();
+        }
+
+        // The same conditions as the checks of Unity's own collections, so it costs nothing where they are off.
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        private static void CheckPlace(int index)
+        {
+            if ((uint)index >= Capacity)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), "A part set holds places 0 to 255");
+            }
         }
 
         private readonly ulong Word(int word)
