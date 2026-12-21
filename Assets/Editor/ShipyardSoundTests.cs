@@ -66,7 +66,7 @@ namespace SpaceJunkyard.Tests
 
             Tap("drive.booster");
             yield return Hear("a tray card", "Place");
-            foreach (var button in new[] { "offset", "turn", "place", "undo", "reset", "example", "save" })
+            foreach (var button in new[] { "offset", "turn", "place", "undo", "reset", "ask-cancel", "open", "design-mochi", "save" })
             {
                 Press(button);
                 yield return Hear($"{button} by keyboard", "Tap");
@@ -101,12 +101,16 @@ namespace SpaceJunkyard.Tests
             yield return Hear("a launch over budget", "Refuse");
             Press("undo");
             yield return Hear("undo", "Tap");
-            System.IO.File.Delete(_yard.DraftPath);
+            System.IO.File.WriteAllText(_yard.DraftPath, "not a design");
             Press("open");
-            yield return Hear("a draft that is not there", "Refuse");
+            yield return Hear("the list of designs", "Tap");
+            Press("design-saved");
+            yield return Hear("a design that does not read", "Refuse");
 
             Press("reset");
             yield return Hear("reset", "Tap");
+            Press("ask-reset");
+            yield return Hear("its answer", "Tap");
             var spot = new Vector3(0.4f, -0.13f, -1.8f);
             var card = _root.Q("drive.booster").worldBound.center;
             Touch(0, card, TouchPhase.Began);
@@ -131,9 +135,9 @@ namespace SpaceJunkyard.Tests
             Touch(0, card, TouchPhase.Ended);
             yield return Hear("putting it back", "Remove");
 
-            Press("example");
+            LoadMochi();
             yield return Settle();
-            yield return Hear("the example", "Tap");
+            yield return Hear("Mochi from the list", "Tap", "Tap");
             Press("launch");
             yield return EnterFlight();
             yield return Hear("a launch and a new flight", "Launch");
@@ -422,8 +426,8 @@ namespace SpaceJunkyard.Tests
             }
             yield return EnterYard();
             yield return Hear("a second Play");
-            Press("example");
-            yield return Hear("the yard at zero volume", "Tap");
+            LoadMochi();
+            yield return Hear("the yard at zero volume", "Tap", "Tap");
         }
 
         [UnityTest]
@@ -437,7 +441,7 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             Tap("drive.booster");
             Press("remove");
-            Press("example");
+            LoadMochi();
             yield return Settle();
             Press("launch");
             yield return EnterFlight();

@@ -95,12 +95,12 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$950", "$50", "40", "4");
             Assert.IsTrue(_yard.Draft.Specs.Flightworthy);
 
-            Press("reset");
+            StartOver();
             AssertSpecs("$0", "$1000", "0", "0");
             Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
             Press("undo");
             AssertSpecs("$950", "$50", "40", "4");
-            Press("example");
+            LoadMochi();
             AssertSpecs("$800", "$200", "24", "4");
             Assert.AreEqual("Mochi", _root.Q<TextField>("ship-name").value);
             Assert.AreEqual(JsonUtility.ToJson(ShipBlueprintTests.Mochi()), JsonUtility.ToJson(_yard.Draft.Blueprint));
@@ -190,9 +190,11 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
+            // Nothing saved yet: Open lists only Mochi.
             Press("open");
-            Assert.AreEqual("No saved design yet", Status());
-            Press("example");
+            Assert.AreEqual(DisplayStyle.None, _root.Q("design-saved").style.display.value);
+            Press("designs-cancel");
+            LoadMochi();
             Tap("hold.large");
             AssertSpecs("$1050", "-$50", "64", "4");
             Assert.AreEqual("$50 over budget", Status());
@@ -207,16 +209,19 @@ namespace SpaceJunkyard.Tests
             Press("save");
             Assert.AreEqual("Design saved", Status());
             var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            Press("reset");
+            StartOver();
             Press("open");
+            Assert.AreEqual("Heavy Mochi", _root.Q<Label>("design-saved-name").text);
+            Press("design-saved");
             Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint));
             AssertSpecs("$1050", "-$50", "64", "4");
             Assert.AreEqual("Heavy Mochi", name.value);
 
-            Press("reset");
+            StartOver();
             File.WriteAllText(_yard.DraftPath, "{\"Version\":1");
             LogAssert.Expect(LogType.Warning, new Regex("Could not open the draft"));
             Press("open");
+            Press("design-saved");
             Assert.AreEqual("Could not open the design", Status());
             Assert.AreEqual(1, _yard.Draft.Blueprint.Parts.Count);
             File.Delete(_yard.DraftPath);
@@ -259,13 +264,14 @@ namespace SpaceJunkyard.Tests
                                 yield return null;
                                 yield return Rolled();
                                 var where = $"{language.Code} at {shape}{(winged ? " with wings" : "")}";
-                                foreach (var panel in new[] { "tray", "design", "edits", "tools" })
+                                foreach (var panel in new[] { "tray", "design", "build", "history", "modes", "launch" })
                                 {
                                     CheckFit(_root.Q(panel), where);
                                 }
                                 CheckTiles(where);
-                                Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, where);
-                                Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, where);
+                                Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("design").worldBound.xMin, where);
+                                Assert.LessOrEqual(_root.Q("modes").worldBound.xMax, _root.Q("tray").worldBound.xMax + 0.5f, where);
+                                Assert.GreaterOrEqual(_root.Q("launch").worldBound.xMin, _root.Q("design").worldBound.xMin - 0.5f, where);
                             }
                             yield return CheckNames(language.Code);
                             Press("undo");
@@ -406,7 +412,7 @@ namespace SpaceJunkyard.Tests
             design.Parts.Reverse();
             Assert.AreEqual("drive.booster", design.Parts[0].Id);
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
-            Press("open");
+            OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
 
             Drag(At(home), At(goal));
@@ -487,8 +493,8 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            yield return AssertRejected("Drag parts onto the hull\nMissing: Booster, Fuel tank, Solar wings, Collector, Hold");
-            Press("example");
+            yield return AssertRejected("Drag parts onto the hull, or open Mochi\nMissing: Booster, Fuel tank, Solar wings, Collector, Hold");
+            LoadMochi();
             Tap("hold.large");
             yield return AssertRejected("$50 over budget");
             AssertSpecs("$1050", "-$50", "64", "4");
@@ -709,7 +715,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             yield return SpaceJunkyardTests.AwaitChange(() => mesh == null);
             AssertSpecs("$0", "$1000", "0", "0");
-            Press("example");
+            LoadMochi();
             Press("launch");
             yield return EnterOrbit();
             ship = Ship(manager);
@@ -816,7 +822,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
         {
-            Press("reset");
+            StartOver();
             for (var i = 0; i < boosters + tanks; i++)
             {
                 Tap(i < boosters ? "drive.booster" : "tank.standard");
@@ -857,7 +863,7 @@ namespace SpaceJunkyard.Tests
         private void OpenDesign(ShipBlueprint design)
         {
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
-            Press("open");
+            OpenSaved();
             _specs = _yard.Draft.Specs;
         }
 

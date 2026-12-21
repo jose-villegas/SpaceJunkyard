@@ -54,11 +54,32 @@ Button.active {
     color: rgb(255, 213, 122);
     font-size: 14px;
 }
-#tray {
+/* Two side columns with the ship alone between them: building on the left, the whole design on the right. A row of
+   buttons at the top and bottom of each, its panel between them. */
+.side {
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    flex-direction: column;
+    justify-content: space-between;
+}
+#side-left {
     left: 18px;
-    top: 18px;
-    bottom: 18px;
     width: 214px;
+}
+#side-right {
+    right: 18px;
+    width: 264px;
+}
+/* Snug, so that every language's figures, reasons, Open and Save fit a desktop without sliding. */
+#design {
+    padding: 10px;
+}
+#tray, #design {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 6px 0;
 }
 #shelf {
     flex-grow: 1;
@@ -75,17 +96,18 @@ Button.active {
     justify-content: space-between;
     align-content: flex-start;
 }
+/* On a desktop, four rows of cards in sight: every part and the note about the hull. */
 .card {
     width: 92px;
-    height: 124px;
-    margin-bottom: 8px;
+    height: 106px;
+    margin-bottom: 6px;
     padding: 2px 4px 6px;
     justify-content: space-between;
     align-items: center;
 }
 .thumb {
-    width: 72px;
-    height: 72px;
+    width: 60px;
+    height: 60px;
     flex-shrink: 0;
     -unity-background-scale-mode: scale-to-fit;
 }
@@ -110,7 +132,7 @@ Button.active {
 }
 #included {
     width: 92px;
-    height: 124px;
+    height: 106px;
     padding: 0 4px;
     -unity-text-align: middle-left;
     font-size: 13px;
@@ -129,39 +151,81 @@ Button.active {
     opacity: 0;
     transition: opacity 0.15s;
 }
+/* Under a button at the top: from its left edge, or for the right column back from its right edge. */
+#name-tip.under {
+    translate: 0 0;
+}
+#name-tip.under-end {
+    translate: -100% 0;
+}
 #name-tip.shown {
     opacity: 1;
 }
-.bar {
-    position: absolute;
-    left: 246px;
-    right: 296px;
+/* One even group of icon buttons at the top of each column, mirrored: the same size, gap and corners on both sides. */
+.icons {
     flex-direction: row;
-    justify-content: center;
+    flex-shrink: 0;
     align-items: center;
 }
-.bar Button {
-    flex-grow: 1;
-    flex-basis: 0;
-    max-width: 132px;
-    height: 50px;
-    margin: 0 4px;
-    font-size: 15px;
-    -unity-text-auto-size: best-fit 11px 15px;
-    white-space: nowrap;
+#build {
+    align-self: flex-start;
+}
+#history {
+    align-self: flex-end;
+}
+Button.glyph {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    background-size: 26px 26px;
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+}
+#build .glyph {
+    margin-right: 6px;
+}
+#history .glyph {
+    margin-left: 6px;
+}
+/* What takes something away says so in a warning colour, on its icon and lip only, so it never outshouts Launch. */
+Button.takes {
+    -unity-background-image-tint-color: rgb(255, 148, 112);
+    border-color: rgb(140, 62, 58);
+}
+/* Nothing to act on: grey and faint, whatever its colour when it can act. */
+Button.glyph:disabled {
+    opacity: 0.35;
+    -unity-background-image-tint-color: rgb(179, 187, 216);
+    border-color: rgb(29, 38, 72);
+}
+#blend {
+    background-image: url("Icons/joins-hard.png");
+}
+#blend.active {
+    background-image: url("Icons/joins-soft.png");
+    -unity-background-image-tint-color: rgb(17, 22, 52);
+}
+#remove {
+    background-image: url("Lucide/trash-2.png");
+}
+#undo {
+    background-image: url("Lucide/undo-2.png");
+}
+#reset {
+    background-image: url("Lucide/eraser.png");
 }
 #modes {
     flex-direction: row;
-    margin: 0 14px 0 4px;
-    padding: 5px 2px;
+    flex-shrink: 0;
+    padding: 2px;
     border-radius: 21px;
     background-color: rgba(17, 22, 52, 0.94);
 }
 #modes Button {
-    flex-grow: 0;
-    flex-basis: auto;
-    width: 62px;
-    margin: 0 3px;
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 48px;
+    margin: 0 2px;
     background-color: rgba(0, 0, 0, 0);
     border-color: rgba(0, 0, 0, 0);
     background-size: 28px 28px;
@@ -184,11 +248,12 @@ Button.active {
 #turn {
     background-image: url("Lucide/rotate-3d.png");
 }
+/* Beside the modes, level with them, on the bench and clear of the tray above them. */
 #tool-tip {
     position: absolute;
-    left: 50%;
-    bottom: 66px;
-    translate: -50% 0;
+    left: 100%;
+    bottom: 26px;
+    translate: 10px 50%;
     padding: 4px 12px;
     border-radius: 12px;
     background-color: rgb(17, 22, 52);
@@ -201,20 +266,13 @@ Button.active {
 #tool-tip.shown {
     opacity: 1;
 }
-#edits {
-    top: 18px;
-}
-#tools {
-    bottom: 18px;
-}
-#design {
-    right: 18px;
-    top: 18px;
-    width: 264px;
+/* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
+#details {
+    flex-shrink: 1;
 }
 #ship-name {
-    height: 44px;
-    margin: 0 0 8px;
+    height: 40px;
+    margin: 0 0 6px;
 }
 #ship-name .unity-base-text-field__input {
     padding: 0 12px;
@@ -231,7 +289,7 @@ Button.active {
 }
 .pair {
     align-items: flex-start;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 .spec {
     flex-grow: 1;
@@ -239,7 +297,7 @@ Button.active {
     padding-right: 6px;
 }
 .rule {
-    padding-top: 8px;
+    padding-top: 6px;
     border-top-width: 1px;
     border-top-color: rgb(62, 70, 105);
 }
@@ -317,8 +375,8 @@ Button.active {
 }
 #status {
     min-height: 84px;
-    margin: 8px 0 10px;
-    padding: 8px 12px;
+    margin: 6px 0 8px;
+    padding: 6px 10px;
     border-radius: 14px;
     background-color: rgb(29, 36, 72);
     font-size: 14px;
@@ -342,15 +400,15 @@ Button.active {
 #save {
     margin-left: 8px;
 }
-#cancel, .refit #open, .refit #save, .refit #example {
+#cancel, .refit #open, .refit #save {
     display: none;
 }
 .refit #cancel {
     display: flex;
 }
 #launch {
-    height: 56px;
-    margin-top: 8px;
+    flex-shrink: 0;
+    height: 48px;
     font-size: 19px;
     -unity-text-auto-size: best-fit 14px 19px;
     white-space: nowrap;
@@ -362,6 +420,106 @@ Button.active {
 }
 #launch.ready:hover {
     background-color: rgb(255, 207, 122);
+}
+/* Open: the designs to choose from over the figures, inside the panel. */
+#designs {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    padding: 12px;
+    border-radius: 22px;
+    background-color: rgb(17, 22, 52);
+}
+.choosing #designs {
+    display: flex;
+}
+#designs-title {
+    margin: 0 4px 8px;
+    font-size: 15px;
+    color: rgb(179, 187, 216);
+}
+.design-row {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    margin: 0 0 8px;
+    padding: 0 14px;
+}
+.design-name {
+    flex-shrink: 1;
+    overflow: hidden;
+    font-size: 19px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#design-built-in {
+    flex-shrink: 0;
+    margin-left: 8px;
+    padding: 2px 10px;
+    border-radius: 10px;
+    background-color: rgb(137, 235, 222);
+    color: rgb(17, 22, 52);
+    font-size: 13px;
+}
+#designs-cancel {
+    flex-shrink: 0;
+    height: 52px;
+    margin-top: auto;
+    font-size: 16px;
+    -unity-text-auto-size: best-fit 11px 16px;
+    white-space: nowrap;
+}
+/* Reset asks first, over a dimmed yard. */
+#ask {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(8, 10, 28, 0.55);
+}
+#ask.shown {
+    display: flex;
+}
+#ask-box {
+    position: relative;
+    width: 320px;
+    padding: 18px;
+}
+#ask-question {
+    font-size: 19px;
+    white-space: normal;
+}
+#ask-note {
+    margin: 4px 0 14px;
+    font-size: 14px;
+    white-space: normal;
+    color: rgb(179, 187, 216);
+}
+#ask-cancel, #ask-reset {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 52px;
+    font-size: 16px;
+    -unity-text-auto-size: best-fit 11px 16px;
+    white-space: nowrap;
+}
+#ask-reset {
+    margin-left: 8px;
+    background-color: rgb(255, 148, 112);
+    border-color: rgb(140, 62, 58);
+    color: rgb(36, 27, 55);
+}
+#ask-reset:hover {
+    background-color: rgb(255, 170, 140);
 }
 /* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
 .fade {
@@ -382,14 +540,6 @@ Button.active {
 .fade.shown {
     opacity: 1;
 }
-/* The words of a button at the least they shrink to, never seen, to measure how wide the button must stay. */
-.least {
-    position: absolute;
-    visibility: hidden;
-    -unity-text-auto-size: none;
-    font-size: 11px;
-    white-space: nowrap;
-}
 .fold {
     display: none;
 }
@@ -400,65 +550,37 @@ Button.active {
     background-image: url("Lucide/clipboard-list.png");
 }
 
-/* Phones, and larger UI sizes: the bars span the screen and the side panels fold away between them. */
-.compact .panel {
+/* Phones, and larger UI sizes: the side panels fold away, one at a time where there is no room for both. */
+.compact .panel, .compact #design {
     border-radius: 16px;
     padding: 8px;
 }
-.compact .bar {
-    left: 8px;
-    right: 8px;
-}
-.compact #edits {
+.compact .side {
     top: 8px;
-}
-.compact #tools {
     bottom: 8px;
 }
-.compact .bar Button {
-    height: 48px;
-    margin: 0 3px;
+.compact #side-left {
+    left: 8px;
+    width: 166px;
+}
+.compact #side-right {
+    right: 8px;
+    width: 216px;
 }
 .compact .fold {
     display: flex;
-    flex-grow: 0;
-    flex-basis: auto;
-    width: 52px;
-    background-size: 26px 26px;
-    -unity-background-image-tint-color: rgb(255, 242, 204);
 }
 .compact .fold.active {
     -unity-background-image-tint-color: rgb(17, 22, 52);
 }
-.compact #tray-toggle {
-    margin-right: auto;
-}
-.compact #design-toggle {
-    margin-left: auto;
-}
-/* The mode buttons are as wide as the tray above them, at its edges. */
 .compact #modes {
-    flex-shrink: 0;
-    width: 166px;
-    margin: 0 8px 0 0;
-    padding: 2px;
     border-radius: 18px;
 }
 .compact #modes Button {
-    flex-grow: 1;
-    flex-basis: 0;
-    width: auto;
     height: 44px;
-    margin: 0 2px;
 }
 .compact #tool-tip {
-    bottom: 56px;
-}
-.compact #tray {
-    left: 8px;
-    top: 64px;
-    bottom: 64px;
-    width: 166px;
+    bottom: 24px;
 }
 .compact .card {
     width: 72px;
@@ -492,21 +614,16 @@ Button.active {
     height: 86px;
     margin: 0 0 6px;
 }
-.compact #design {
-    right: 8px;
-    top: 64px;
-    bottom: 64px;
-    width: 216px;
+.compact /* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
+#details {
+    flex-shrink: 1;
 }
-.compact #ship-name {
+#ship-name {
     height: 44px;
     margin-bottom: 6px;
 }
 .compact #ship-name .unity-base-text-field__input {
     font-size: 17px;
-}
-.compact #details {
-    flex-shrink: 1;
 }
 .compact .pair {
     margin-bottom: 6px;
@@ -526,25 +643,34 @@ Button.active {
     padding: 6px 8px;
     font-size: 13px;
 }
-.compact #save, .compact #open, .compact #cancel {
+.compact #save, .compact #open, .compact #cancel, .compact #designs-cancel {
     height: 48px;
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
 }
-/* Launch is as wide as the design panel above it, at its edges. Where the words of the buttons beside it need the room,
-   it gives up some of its width but keeps its right edge. */
-.compact #tools #launch {
-    flex-grow: 0;
-    flex-shrink: 1;
-    flex-basis: auto;
-    width: 216px;
-    min-width: 96px;
-    max-width: none;
+.compact #launch {
     height: 48px;
-    margin: 0 0 0 auto;
     padding: 0 14px;
     font-size: 17px;
     -unity-text-auto-size: best-fit 12px 17px;
+}
+.compact #designs {
+    padding: 8px;
+    border-radius: 16px;
+}
+/* A small panel has no room for a title; Open, pressed a moment ago, says what this is. */
+.compact #designs-title {
+    display: none;
+}
+.compact .design-row {
+    height: 48px;
+    margin-bottom: 6px;
+}
+.compact .design-name {
+    font-size: 17px;
+}
+.compact #ask-cancel, .compact #ask-reset {
+    height: 48px;
 }
 .compact.tray-shut #tray, .compact.design-shut #design {
     display: none;

@@ -126,10 +126,12 @@ namespace SpaceJunkyard.Presentation
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
             _hud.On("undo", Undo);
-            _hud.On("reset", ResetDraft);
-            _hud.On("example", LoadExample);
+            // Reset asks first; this is its answer.
+            _hud.On("ask-reset", ResetDraft);
             _hud.On("save", Save);
-            _hud.On("open", Open);
+            _hud.On("open", ListDesigns);
+            _hud.On("design-mochi", LoadExample);
+            _hud.On("design-saved", Open);
             _hud.On("launch", Launch);
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay);
@@ -661,14 +663,24 @@ namespace SpaceJunkyard.Presentation
             _hud.Notify("yard.saveFailed", true);
         }
 
+        // Mochi first, built in from the game and never written over, then the design saved last, under its own name. Save
+        // only ever writes the player's file.
+        private void ListDesigns()
+        {
+            LetGo();
+            string saved = null;
+            if (File.Exists(DraftPath))
+            {
+                // A file that does not read still shows, and says so when chosen.
+                saved = ShipBlueprintFile.TryLoad(DraftPath, _catalog, out var blueprint, out _) && !string.IsNullOrEmpty(blueprint.Name)
+                    ? blueprint.Name : _hud.DefaultName;
+            }
+            _hud.ShowDesigns(_example?.Name ?? "Mochi", saved);
+        }
+
         private void Open()
         {
             LetGo();
-            if (!File.Exists(DraftPath))
-            {
-                _hud.Notify("yard.noDraft", true);
-                return;
-            }
             if (ShipBlueprintFile.TryLoad(DraftPath, _catalog, out var blueprint, out var error))
             {
                 Replace(blueprint);

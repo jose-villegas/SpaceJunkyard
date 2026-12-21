@@ -58,7 +58,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var id in new[] { "drive.booster", "solar.wings" })
             {
-                Press("reset");
+                StartOver();
                 Tap(id);
                 // A turned part still moves along the ship.
                 Press("turn");
@@ -101,7 +101,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var id in new[] { "drive.booster", "solar.wings" })
             {
-                Press("reset");
+                StartOver();
                 Tap(id);
                 Press("turn");
                 var start = Part(1).Position;
@@ -282,7 +282,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 AssertNoHandles("The hull stays where it is");
                 Assert.IsFalse(_root.Q("remove").enabledSelf);
-                Press("reset");
+                StartOver();
                 Tap("drive.booster");
                 Tap("drive.booster");
             }
@@ -362,7 +362,7 @@ namespace SpaceJunkyard.Tests
                     yield return Within(10, () =>
                     {
                         var size = _root.panel.visualTree.layout.size;
-                        return Mathf.Abs(size.x / size.y - (float)shape.x / shape.y) < 0.01f && _root.Q("tools").worldBound.yMax <= size.y;
+                        return Mathf.Abs(size.x / size.y - (float)shape.x / shape.y) < 0.01f && _root.Q("modes").worldBound.yMax <= size.y;
                     });
                     foreach (var zoom in new[] { -30, 30 })
                     {
@@ -494,11 +494,12 @@ namespace SpaceJunkyard.Tests
                         yield return null;
                         var where = $"{language.Code} at {width}";
                         Assert.IsFalse(language.Table.TryGet("yard.blendNew", out _), where);
-                        CheckFit(_root.Q("tools"), where);
-                        Assert.AreEqual(text.Get("yard.blend"), _root.Q<Button>("blend").text, where);
-                        Assert.Less(_root.Q("modes").worldBound.xMax, _root.Q("blend").worldBound.xMin, "Set apart");
-                        Assert.GreaterOrEqual(_root.Q("modes").worldBound.yMin, _root.Q("tools").worldBound.yMin - 0.5f,
-                            "The free space ends where the bar begins");
+                        CheckFit(_root.Q("modes"), where);
+                        CheckFit(_root.Q("launch"), where);
+                        Assert.AreEqual(text.Get("yard.blend"), _root.Q<Button>("blend").tooltip, where);
+                        Assert.Less(_root.Q("modes").worldBound.xMax, _root.Q("launch").worldBound.xMin, "Set apart");
+                        Assert.LessOrEqual(_root.Q("modes").worldBound.xMax, _root.Q("tray").worldBound.xMax + 0.5f,
+                            "The modes stay under the tray");
                         foreach (var each in Modes)
                         {
                             Tap(each);
@@ -506,8 +507,10 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             var tip = _root.Q<Label>("tool-tip");
                             Assert.AreEqual(text.Get("yard." + each), tip.text, where);
+                            // On the bench beside the modes, clear of the tray above them.
                             Assert.Greater(tip.worldBound.xMin, _root.Q("tray").worldBound.xMax, where);
-                            Assert.Less(tip.worldBound.yMax, _root.Q("modes").worldBound.yMin, where);
+                            Assert.IsFalse(tip.worldBound.Overlaps(_root.Q("modes").worldBound), where);
+                            Assert.IsTrue(Inside(Bench(), tip.worldBound), $"{where}: {tip.worldBound} on {Bench()}");
                         }
                         Press("offset");
                     }
@@ -646,8 +649,7 @@ namespace SpaceJunkyard.Tests
             type.GetField("_pitch", hidden).SetValue(_yard, view.x);
             type.GetField("_yaw", hidden).SetValue(_yard, view.y);
             type.GetField("_selected", hidden).SetValue(_yard, 1);
-            var bench = Rect.MinMaxRect(_root.Q("tray").worldBound.xMax, _root.Q("edits").worldBound.yMax,
-                _root.Q("design").worldBound.xMin, _root.Q("tools").worldBound.yMin);
+            var bench = Bench();
             foreach (var mode in new[] { "offset", "turn" })
             {
                 Press(mode);

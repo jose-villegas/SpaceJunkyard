@@ -79,7 +79,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenRichYard(3000);
             foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
             {
-                Press("reset");
+                StartOver();
                 for (var i = 1; i <= 15; i++)
                 {
                     Tap(id);
@@ -158,8 +158,7 @@ namespace SpaceJunkyard.Tests
 
         private Rect FreeSpace()
         {
-            return Rect.MinMaxRect(_root.Q("tray").worldBound.xMax, _root.Q("edits").worldBound.yMax,
-                _root.Q("design").worldBound.xMin, _root.Q("tools").worldBound.yMin);
+            return Bench();
         }
 
         // Looks at the outermost points of each part: both tips of a booster, and the sides that the camera sees.

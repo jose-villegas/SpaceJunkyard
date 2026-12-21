@@ -20,8 +20,6 @@ namespace SpaceJunkyard.Presentation
         private const float RoomForBoth = 640;
         // How long the verdict is kept in view after a launch, while the panel opens and the verdict comes in.
         private const long RevealTime = 600;
-        // The least width of a button in the bottom bar, as high as the bar, in points.
-        private const float FingerWidth = 48;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
@@ -29,13 +27,10 @@ namespace SpaceJunkyard.Presentation
             [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
             [ShipNeeds.Collector] = "collector.scoop", [ShipNeeds.Hold] = "hold.standard"
         };
-        private static readonly string[] Buttons =
-        {
-            "remove", "blend", "undo", "reset", "example", "save", "open", "launch", "cancel"
-        };
+        private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
-        // The buttons between the mode buttons and Launch. Launch gives up room before their words go below 11 points.
-        private static readonly string[] Middle = { "blend", "remove" };
+        // Icons with no words of their own, named on hover, focus and a long press.
+        private static readonly string[] Glyphs = { "blend", "remove", "undo", "reset" };
         // The words beside the icons of the design panel. Each part in the tray shows the icon of the line it adds to.
         private static readonly Dictionary<string, string> Figures = new()
         {
@@ -51,8 +46,9 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _stock;
         private readonly Button _launch;
         private readonly VisualElement _design;
-        private readonly VisualElement _edits;
-        private readonly VisualElement _tools;
+        // The rows of buttons at the top and bottom of the side columns.
+        private readonly VisualElement[] _rows;
+        private readonly VisualElement _ask;
         private readonly TextField _name;
         private readonly ScrollView _details;
         private readonly Label _status;
@@ -92,15 +88,51 @@ namespace SpaceJunkyard.Presentation
         private float _slid;
         // A launch keeps the verdict in view.
         private bool _revealing;
+        // A finger resting on an icon, until it is named.
+        private IVisualElementScheduledItem _glyphHold;
+        // The icon a resting finger had named, whose tap that finger no longer makes.
+        private Button _named;
+        // The icon a finger is on, until it lifts.
+        private Button _down;
 
         internal VisualElement Space { get; }
         internal bool Compact => _compact;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");
-        // What the panels leave free, in points. A folded side panel leaves its side free.
-        internal Rect Bench => Rect.MinMaxRect(Shown(_tray) ? _tray.worldBound.xMax : _yard.worldBound.xMin,
-            _edits.worldBound.yMax, Shown(_design) ? _design.worldBound.xMin : _yard.worldBound.xMax, _tools.worldBound.yMin);
+        // What the panels leave free, in points: between the side panels shown, and between the rows of buttons that reach
+        // into that width, within the margins of the columns. A folded side panel leaves its side free; its rows stay.
+        internal Rect Bench
+        {
+            get
+            {
+                var xMin = Shown(_tray) ? _tray.worldBound.xMax : _yard.worldBound.xMin;
+                var xMax = Shown(_design) ? _design.worldBound.xMin : _yard.worldBound.xMax;
+                var column = _rows[0].parent.worldBound;
+                var top = column.yMin;
+                var bottom = column.yMax;
+                foreach (var row in _rows)
+                {
+                    var reach = Reach(row);
+                    // A row that only meets the bench at an edge leaves it whole.
+                    if (reach.width <= 0 || reach.xMax <= xMin + 0.5f || reach.xMin >= xMax - 0.5f)
+                    {
+                        continue;
+                    }
+                    if (reach.center.y < column.center.y)
+                    {
+                        top = Mathf.Max(top, reach.yMax);
+                    }
+                    else
+                    {
+                        bottom = Mathf.Min(bottom, reach.yMin);
+                    }
+                }
+                return Rect.MinMaxRect(xMin, top, xMax, bottom);
+            }
+        }
+        internal bool Asking => _ask.ClassListContains("shown");
+        internal bool Choosing => _design.ClassListContains("choosing");
 
         internal event Action<string> Tapped;
         internal event Action<string, int, Vector2> DraggedOut;
@@ -116,9 +148,9 @@ namespace SpaceJunkyard.Presentation
             _shelf = root.Q("shelf");
             _stock = root.Q("stock");
             _design = root.Q("design");
-            _edits = root.Q("edits");
-            _tools = root.Q("tools");
             _launch = root.Q<Button>("launch");
+            _rows = new[] { root.Q("build"), root.Q("history"), root.Q("modes"), _launch };
+            _ask = root.Q("ask");
             // After the safe area has marked itself compact or not.
             _yard.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
             root.Q<Button>("tray-toggle").clicked += () => Fold("tray");
@@ -133,7 +165,7 @@ namespace SpaceJunkyard.Presentation
                 TrickleDown.TrickleDown);
             _shelf.RegisterCallback<PointerMoveEvent>(Stroke, TrickleDown.TrickleDown);
             _trayFades = new EdgeFades(_shelf, _shelf, _stock, () => _slid);
-            foreach (var part in new[] { Space, _tray, _design, _edits, _tools })
+            foreach (var part in _rows.Append(Space).Append(_tray).Append(_design))
             {
                 part.RegisterCallback<GeometryChangedEvent>(_ => Layout++);
             }
@@ -145,10 +177,6 @@ namespace SpaceJunkyard.Presentation
             _revealEnd.Pause();
             _status.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
-            foreach (var name in Middle)
-            {
-                KeepRoomForWords(root.Q<Button>(name));
-            }
             _tag = root.Q<Label>("tag");
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -162,6 +190,42 @@ namespace SpaceJunkyard.Presentation
             _nameTip = root.Q<Label>("name-tip");
             _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
             _nameEnd.Pause();
+            _glyphHold = _nameTip.schedule.Execute(() => { });
+            _glyphHold.Pause();
+            foreach (var name in Glyphs)
+            {
+                NameOnRequest(root.Q<Button>(name));
+            }
+            // Reset asks first. Cancel, Back or Escape, or a tap beside the question, leave the design as it is.
+            root.Q<Button>("reset").clicked += () => GameSound.Press(Ask);
+            root.Q<Button>("ask-cancel").clicked += () => GameSound.Press(StopAsking);
+            root.Q<Button>("ask-reset").clicked += StopAsking;
+            _ask.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target == _ask)
+                {
+                    GameSound.Press(StopAsking);
+                }
+            });
+            // Choosing a design to open, or not.
+            root.Q<Button>("designs-cancel").clicked += () => GameSound.Press(StopChoosing);
+            root.Q<Button>("design-mochi").clicked += StopChoosing;
+            root.Q<Button>("design-saved").clicked += StopChoosing;
+            // Back on a phone, and Escape, arrive as either event; whichever comes first closes, and the other finds it closed.
+            root.RegisterCallback<NavigationCancelEvent>(evt =>
+            {
+                if (GoBack())
+                {
+                    evt.StopPropagation();
+                }
+            });
+            root.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode == KeyCode.Escape && GoBack())
+                {
+                    evt.StopPropagation();
+                }
+            });
             root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
             root.RegisterCallback<FocusInEvent>(evt => Name(evt.target as VisualElement));
             _cost = new NumberDrum(root.Q<Label>("cost"));
@@ -496,8 +560,8 @@ namespace SpaceJunkyard.Presentation
             Slide(place.yMin < window.yMin ? place.yMin - window.yMin : Mathf.Max(0, place.yMax - window.yMax));
         }
 
-        // The compact layout carries the launch button in the bottom bar, where it stays whatever folds, and folds the
-        // design panel while both side panels do not fit.
+        // The compact layout folds the design panel while both side panels do not fit. The question over the yard follows
+        // its sizes.
         private void Arrange()
         {
             var compact = _yard.ClassListContains("compact");
@@ -511,7 +575,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _compact = compact;
-            (compact ? _tools : _design).Add(_launch);
+            _ask.EnableInClassList("compact", compact);
             _yard.RemoveFromClassList("tray-shut");
             _yard.EnableInClassList("design-shut", compact && _yard.layout.width < RoomForBoth);
             MarkFolds();
@@ -545,19 +609,177 @@ namespace SpaceJunkyard.Presentation
             return panel.resolvedStyle.display != DisplayStyle.None;
         }
 
-        // An unseen copy of the button's words at 11 points, the least they shrink to, keeps the button that wide, and never
-        // narrower than a finger.
-        private static void KeepRoomForWords(Button button)
+        // What a row takes: a row of icons only its buttons shown, since the row may reach past them; the modes their whole
+        // bar.
+        private static Rect Reach(VisualElement row)
         {
-            var words = new Label { name = button.name + "-least", pickingMode = PickingMode.Ignore };
-            words.AddToClassList("least");
-            button.Add(words);
-            words.RegisterCallback<GeometryChangedEvent>(evt =>
+            if (!Shown(row))
             {
-                var sides = button.resolvedStyle.paddingLeft + button.resolvedStyle.paddingRight +
-                    button.resolvedStyle.borderLeftWidth + button.resolvedStyle.borderRightWidth;
-                button.style.minWidth = Mathf.Max(FingerWidth, evt.newRect.width + sides);
+                return Rect.zero;
+            }
+            if (!row.ClassListContains("icons"))
+            {
+                return row.worldBound;
+            }
+            var reach = Rect.zero;
+            for (var i = 0; i < row.childCount; i++)
+            {
+                var item = row[i];
+                if (item is not Button || !Shown(item))
+                {
+                    continue;
+                }
+                var bound = item.worldBound;
+                reach = reach.width <= 0 ? bound : Rect.MinMaxRect(Mathf.Min(reach.xMin, bound.xMin), Mathf.Min(reach.yMin, bound.yMin),
+                    Mathf.Max(reach.xMax, bound.xMax), Mathf.Max(reach.yMax, bound.yMax));
+            }
+            return reach;
+        }
+
+        // Starting over asks first, with Cancel taking the keys so that Enter or a stray key keeps the design.
+        private void Ask()
+        {
+            HideNames();
+            _ask.AddToClassList("shown");
+            _ask.Q("ask-cancel").Focus();
+        }
+
+        private bool GoBack()
+        {
+            if (Asking)
+            {
+                GameSound.Press(StopAsking);
+                return true;
+            }
+            if (Choosing)
+            {
+                GameSound.Press(StopChoosing);
+                return true;
+            }
+            return false;
+        }
+
+        private void StopAsking()
+        {
+            if (Asking)
+            {
+                _ask.RemoveFromClassList("shown");
+                Space.Focus();
+            }
+        }
+
+        // Open lists Mochi first, built in, then the design saved last if there is one, in place of the figures.
+        internal void ShowDesigns(string mochi, string saved)
+        {
+            HideNames();
+            _root.Q<Label>("design-mochi-name").text = mochi;
+            _root.Q<Label>("design-saved-name").text = saved ?? "";
+            _root.Q("design-saved").style.display = saved == null ? DisplayStyle.None : DisplayStyle.Flex;
+            _design.AddToClassList("choosing");
+            _root.Q("design-mochi").Focus();
+        }
+
+        private void StopChoosing()
+        {
+            if (Choosing)
+            {
+                _design.RemoveFromClassList("choosing");
+                Space.Focus();
+            }
+        }
+
+        private void HideNames()
+        {
+            _tip.RemoveFromClassList("shown");
+            _nameTip.RemoveFromClassList("shown");
+        }
+
+        // An icon with no words is named while the mouse is over it, while it has the keys, and after a finger rests on it.
+        // A finger that rested only asked for the name, so letting go does not press it.
+        private void NameOnRequest(Button button)
+        {
+            button.RegisterCallback<PointerEnterEvent>(evt =>
+            {
+                if (evt.pointerType == UnityEngine.UIElements.PointerType.mouse)
+                {
+                    ShowGlyphName(button, false);
+                }
             });
+            button.RegisterCallback<FocusEvent>(_ => ShowGlyphName(button, false));
+            button.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                _named = null;
+                _glyphHold.Pause();
+                if (evt.pointerType == UnityEngine.UIElements.PointerType.mouse)
+                {
+                    return;
+                }
+                var pointer = evt.pointerId;
+                _down = button;
+                _glyphHold = button.schedule.Execute(() =>
+                {
+                    if (_down != button)
+                    {
+                        return;
+                    }
+                    _named = button;
+                    // No longer pressed down: the button lets go of the finger.
+                    if (button.HasPointerCapture(pointer))
+                    {
+                        button.ReleasePointer(pointer);
+                    }
+                    ShowGlyphName(button, true);
+                }).StartingIn(LongPress);
+            }, TrickleDown.TrickleDown);
+            // The row hears the finger lift first, and keeps it from a button that it only asked to name.
+            button.parent.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                if (evt.target != button)
+                {
+                    return;
+                }
+                if (_named == button)
+                {
+                    evt.StopPropagation();
+                }
+                LetGoOfGlyph();
+            }, TrickleDown.TrickleDown);
+            // A lift the row did not hear, as when the button holds the finger, still ends the wait.
+            button.RegisterCallback<PointerUpEvent>(_ => LetGoOfGlyph(), TrickleDown.TrickleDown);
+            button.RegisterCallback<PointerCancelEvent>(_ => LetGoOfGlyph(), TrickleDown.TrickleDown);
+        }
+
+        private void LetGoOfGlyph()
+        {
+            _named = null;
+            _down = null;
+            _glyphHold.Pause();
+            if (_nameTip.ClassListContains("shown"))
+            {
+                _nameEnd.ExecuteLater(NameShown);
+            }
+        }
+
+        // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right.
+        private void ShowGlyphName(Button button, bool held)
+        {
+            var left = button.worldBound.center.x < _yard.worldBound.center.x;
+            var at = _nameTip.parent.WorldToLocal(new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax,
+                button.worldBound.yMax + 8));
+            _nameTip.text = button.tooltip;
+            _nameTip.style.left = at.x;
+            _nameTip.style.top = at.y;
+            _nameTip.EnableInClassList("under", left);
+            _nameTip.EnableInClassList("under-end", !left);
+            _nameTip.AddToClassList("shown");
+            if (held)
+            {
+                _nameEnd.Pause();
+            }
+            else
+            {
+                _nameEnd.ExecuteLater(NameShown);
+            }
         }
 
         private void RevealStatus()
@@ -565,6 +787,12 @@ namespace SpaceJunkyard.Presentation
             if (_revealing && _details.contentViewport.layout.height > 0)
             {
                 _details.ScrollTo(_status);
+                // Reasons taller than the window show from their first line.
+                var above = _status.worldBound.yMin - _details.contentViewport.worldBound.yMin;
+                if (_status.layout.height > _details.contentViewport.layout.height && above < 0)
+                {
+                    _details.scrollOffset += new Vector2(0, above);
+                }
             }
         }
 
@@ -590,6 +818,8 @@ namespace SpaceJunkyard.Presentation
             _nameTip.text = item.tooltip;
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
+            _nameTip.RemoveFromClassList("under");
+            _nameTip.RemoveFromClassList("under-end");
             _nameTip.AddToClassList("shown");
         }
 
@@ -625,15 +855,18 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q<Button>(name).text = text.Get("yard." + name);
             }
-            foreach (var name in Middle)
-            {
-                _root.Q<Label>(name + "-least").text = text.Get("yard." + name);
-            }
-            foreach (var name in Tools)
+            foreach (var name in Tools.Concat(Glyphs))
             {
                 // An icon has no words of its own.
                 _root.Q(name).tooltip = text.Get("yard." + name);
             }
+            _root.Q<Label>("ask-question").text = text.Get("yard.resetAsk");
+            _root.Q<Label>("ask-note").text = text.Get("yard.resetNote");
+            _root.Q<Button>("ask-cancel").text = text.Get("yard.dismiss");
+            _root.Q<Button>("ask-reset").text = text.Get("yard.reset");
+            _root.Q<Label>("designs-title").text = text.Get("yard.open");
+            _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
+            _root.Q<Button>("designs-cancel").text = text.Get("yard.dismiss");
             _tip.RemoveFromClassList("shown");
             _nameTip.RemoveFromClassList("shown");
             _root.Q<Label>("included").text = text.Get("yard.included");

@@ -3,113 +3,140 @@
     <ui:VisualElement name="space" focusable="true" />
     <ui:Label name="tag" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.SafeArea name="yard">
-        <ui:VisualElement name="tray" class="panel">
-            <!-- On a small screen the cards slide up and down behind this window. -->
-            <ui:VisualElement name="shelf">
-                <ui:VisualElement name="stock">
-                    <ui:VisualElement name="modules" />
-                    <ui:Label name="included" />
+        <!-- Building: the parts, how the chosen one joins and taking it away, and the modes of the hands. -->
+        <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">
+            <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
+                <!-- Only in the compact layout, where the side panels fold away. -->
+                <ui:Button name="tray-toggle" class="fold glyph" />
+                <ui:Button name="blend" class="glyph" />
+                <ui:Button name="remove" class="glyph takes" />
+            </ui:VisualElement>
+            <ui:VisualElement name="tray" class="panel">
+                <!-- On a small screen the cards slide up and down behind this window. -->
+                <ui:VisualElement name="shelf">
+                    <ui:VisualElement name="stock">
+                        <ui:VisualElement name="modules" />
+                        <ui:Label name="included" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-        </ui:VisualElement>
-        <ui:VisualElement name="edits" class="bar" picking-mode="Ignore">
-            <!-- Only in the compact layout, where the side panels fold away. -->
-            <ui:Button name="tray-toggle" class="fold" />
-            <ui:Button name="undo" />
-            <ui:Button name="reset" />
-            <ui:Button name="example" />
-            <ui:Button name="design-toggle" class="fold" />
-        </ui:VisualElement>
-        <ui:VisualElement name="tools" class="bar" picking-mode="Ignore">
             <ui:VisualElement name="modes">
                 <ui:Button name="place" />
                 <ui:Button name="offset" />
                 <ui:Button name="turn" />
-                <ui:Label name="tool-tip" picking-mode="Ignore" />
             </ui:VisualElement>
-            <ui:Button name="blend" />
-            <ui:Button name="remove" />
+            <ui:Label name="tool-tip" picking-mode="Ignore" />
         </ui:VisualElement>
-        <ui:VisualElement name="design" class="panel">
-            <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
-            <ui:ScrollView name="details" mode="Vertical" horizontal-scroller-visibility="Hidden">
-                <!-- Money, then what the ship hauls, how far it goes and its power: a number first, its words under it. -->
-                <ui:VisualElement class="row pair money">
-                    <ui:VisualElement name="cost-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon coins" picking-mode="Ignore" />
-                            <ui:Label name="cost" class="value" />
+        <!-- The whole design: going back, starting over, its figures and Launch. -->
+        <ui:VisualElement name="side-right" class="side" picking-mode="Ignore">
+            <ui:VisualElement name="history" class="icons" picking-mode="Ignore">
+                <ui:Button name="undo" class="glyph" />
+                <ui:Button name="reset" class="glyph takes" />
+                <ui:Button name="design-toggle" class="fold glyph" />
+            </ui:VisualElement>
+            <ui:VisualElement name="design" class="panel">
+                <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
+                <ui:ScrollView name="details" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                    <!-- Money, then what the ship hauls, how far it goes and its power: a number first, its words under it. -->
+                    <ui:VisualElement class="row pair money">
+                        <ui:VisualElement name="cost-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon coins" picking-mode="Ignore" />
+                                <ui:Label name="cost" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="left-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
-                            <ui:Label name="left" class="value" />
+                        <ui:VisualElement name="left-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
+                                <ui:Label name="left" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
                     </ui:VisualElement>
+                    <ui:VisualElement class="row pair rule">
+                        <ui:VisualElement name="cargo-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon package" picking-mode="Ignore" />
+                                <ui:Label name="cargo-was" class="was" />
+                                <ui:Label name="cargo" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="collect-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon magnet" picking-mode="Ignore" />
+                                <ui:Label name="collect" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="row pair">
+                        <ui:VisualElement name="flights-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon tank" picking-mode="Ignore" />
+                                <ui:Label name="flights-was" class="was" />
+                                <ui:Label name="flights" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="burn-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon timer" picking-mode="Ignore" />
+                                <ui:Label name="burn" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="row pair">
+                        <ui:VisualElement name="energy-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon battery" picking-mode="Ignore" />
+                                <ui:Label name="energy" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="charge-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon sun" picking-mode="Ignore" />
+                                <ui:Label name="charge" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Label name="status" />
+                    <ui:VisualElement class="row">
+                        <ui:Button name="open" />
+                        <ui:Button name="save" />
+                        <ui:Button name="cancel" />
+                    </ui:VisualElement>
+                </ui:ScrollView>
+                <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
+                <ui:VisualElement name="designs">
+                    <ui:Label name="designs-title" />
+                    <ui:Button name="design-mochi" class="design-row">
+                        <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
+                        <ui:Label name="design-built-in" picking-mode="Ignore" />
+                    </ui:Button>
+                    <ui:Button name="design-saved" class="design-row">
+                        <ui:Label name="design-saved-name" class="design-name" picking-mode="Ignore" />
+                    </ui:Button>
+                    <ui:Button name="designs-cancel" />
                 </ui:VisualElement>
-                <ui:VisualElement class="row pair rule">
-                    <ui:VisualElement name="cargo-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon package" picking-mode="Ignore" />
-                            <ui:Label name="cargo-was" class="was" />
-                            <ui:Label name="cargo" class="value" />
-                        </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="collect-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon magnet" picking-mode="Ignore" />
-                            <ui:Label name="collect" class="value" />
-                        </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:VisualElement class="row pair">
-                    <ui:VisualElement name="flights-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon tank" picking-mode="Ignore" />
-                            <ui:Label name="flights-was" class="was" />
-                            <ui:Label name="flights" class="value" />
-                        </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="burn-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon timer" picking-mode="Ignore" />
-                            <ui:Label name="burn" class="value" />
-                        </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:VisualElement class="row pair">
-                    <ui:VisualElement name="energy-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon battery" picking-mode="Ignore" />
-                            <ui:Label name="energy" class="value" />
-                        </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="charge-row" class="spec">
-                        <ui:VisualElement class="row">
-                            <ui:VisualElement class="icon sun" picking-mode="Ignore" />
-                            <ui:Label name="charge" class="value" />
-                        </ui:VisualElement>
-                        <ui:Label class="caption" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:Label name="status" />
-                <ui:VisualElement class="row">
-                    <ui:Button name="open" />
-                    <ui:Button name="save" />
-                    <ui:Button name="cancel" />
-                </ui:VisualElement>
-            </ui:ScrollView>
-            <!-- Moves to the bottom bar in the compact layout, so it is there whether this panel is open or not. -->
+            </ui:VisualElement>
             <ui:Button name="launch" />
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
     <ui:Label name="name-tip" picking-mode="Ignore" />
+    <!-- Reset asks first. Cancel, Back, Escape or a tap beside the question leave the design as it is. -->
+    <ui:VisualElement name="ask">
+        <ui:VisualElement name="ask-box" class="panel">
+            <ui:Label name="ask-question" />
+            <ui:Label name="ask-note" />
+            <ui:VisualElement class="row">
+                <ui:Button name="ask-cancel" />
+                <ui:Button name="ask-reset" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
 </ui:UXML>
