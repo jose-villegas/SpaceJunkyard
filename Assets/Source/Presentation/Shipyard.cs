@@ -58,6 +58,12 @@ namespace SpaceJunkyard.Presentation
         private float _zoom = 1;
         private float _yaw;
         private float _pitch;
+        // What the camera looks at and turns around. The middle of the hull, until the player looks elsewhere.
+        private Vector3 _pivot = Middle;
+        // The views that show the ship and the whole build area, and the design, angle and layout they were made for.
+        private float _room;
+        private float _farthest;
+        private (int Revision, float Pitch, float Yaw, int Layout) _roomFor = (-1, 0, 0, -1);
         private bool _dirty = true;
         // Launch was pressed, but the design is still being checked.
         private bool _launching;
@@ -70,6 +76,8 @@ namespace SpaceJunkyard.Presentation
 
         // Nothing can be bought any more, or not until the habitat answers.
         private bool Closed => _launched || _leaving || _request != Entity.Null;
+        // The player looks elsewhere than the hull, and frames the ship by hand.
+        private bool Panned => _pivot != Middle;
         internal ShipDraft Draft => _draft;
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit.
@@ -134,6 +142,7 @@ namespace SpaceJunkyard.Presentation
             FinishCheck();
             MakeRoom();
             FrameShip();
+            Slide();
             AimGizmo();
             // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
             var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
@@ -158,16 +167,33 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Draws back until every part is clear of the controls. Never while a part is held, or it would slide out from
-        // under the finger.
+        // under the finger. Looking elsewhere, the player frames the ship: the view still comes closer, but only draws
+        // back once it looks at the hull again.
         private void MakeRoom()
         {
             if (_holding)
             {
                 return;
             }
+            var key = (_draft.Revision, _pitch, _yaw, _hud.Layout);
+            if (key != _roomFor)
+            {
+                _roomFor = key;
+                var rotation = Quaternion.Euler(_pitch, _yaw, 0);
+                var free = _hud.FreeSpace();
+                var parts = PartsInView(_draft.Blueprint, rotation);
+                var area = AreaInView(rotation);
+                var bounds = Rect.MinMaxRect(Mathf.Min(parts.xMin, area.xMin), Mathf.Min(parts.yMin, area.yMin),
+                    Mathf.Max(parts.xMax, area.xMax), Mathf.Max(parts.yMax, area.yMax));
+                _room = ViewFor(parts, free);
+                // A part can reach a little beyond the area.
+                _farthest = ViewFor(bounds, free);
+            }
             var usual = UsualView();
-            var view = Mathf.Max(usual, ViewFor(PartsInView(), _hud.FreeSpace()));
-            _view = Mathf.MoveTowards(Mathf.Max(_view, usual), view, 4 * Time.unscaledDeltaTime);
+            var view = Mathf.Max(usual, _room);
+            var goal = Panned ? Mathf.Min(view, _view) : view;
+            // A view twice as large travels twice as fast, so drawing back takes as long at any size.
+            _view = Mathf.MoveTowards(Mathf.Max(_view, usual), goal, 4 * Mathf.Max(1, goal / usual) * Time.unscaledDeltaTime);
         }
 
         // Half the height of a view that shows the ship within the free space. The ship is measured in units of the yard,
@@ -183,24 +209,66 @@ namespace SpaceJunkyard.Presentation
                 Mathf.Max(ship.yMin / free.yMin, ship.yMax / free.yMax));
         }
 
-        // The box around all parts as the camera sees them. The hull fits every view.
-        private Rect PartsInView()
+        // The box around all parts as a camera turned this way sees them, from the middle. The hull fits every view. Soft
+        // parts melt into seams that swell past them.
+        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation)
         {
-            var rotation = Quaternion.Euler(_pitch, _yaw, 0);
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
+            var soft = 0;
+            foreach (var part in blueprint.Parts)
+            {
+                soft += Melts(part) ? 1 : 0;
+            }
+            // The hull melts first.
+            var seam = Swell(soft + 1, blueprint.Blend);
             var low = float2.zero;
             var high = float2.zero;
-            foreach (var part in _draft.Blueprint.Parts)
+            foreach (var part in blueprint.Parts)
             {
                 if (part.Id != ShipClay.Hull)
                 {
+                    var swell = Melts(part) ? seam : 0;
                     var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
                     var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
-                    low = math.min(low, new float2(across.x, along.x));
-                    high = math.max(high, new float2(across.y, along.y));
+                    low = math.min(low, new float2(across.x, along.x) - swell);
+                    high = math.max(high, new float2(across.y, along.y) + swell);
                 }
             }
             return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+        }
+
+        private static bool Melts(ShipPart part)
+        {
+            return part.Id != ShipClay.Hull && part.Id != ShipClay.Wings && part.Join == ClayJoin.Soft;
+        }
+
+        // How far this many soft pieces, melted one after another, swell past the nearest of them at most. That is when
+        // they all lie in one place, each melt adding less than the one before, and it never reaches the blend.
+        internal static float Swell(int soft, float blend)
+        {
+            var swell = 0f;
+            for (var i = 1; i < soft && blend > 0; i++)
+            {
+                var left = 1 - swell / blend;
+                swell += left * left * blend / 4;
+            }
+            return swell;
+        }
+
+        // The box around the build area, as far as a part can reach beyond it, as a camera turned this way sees it.
+        private static Rect AreaInView(Quaternion rotation)
+        {
+            var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
+            Vector3 corner = (float3)ShipBlueprint.Reach + ClaySurface.Farthest;
+            var across = Vector3.Dot(Abs(right), corner);
+            var along = Vector3.Dot(Abs(up), corner);
+            var middle = new Vector2(Vector3.Dot(Middle, right), Vector3.Dot(Middle, up));
+            return Rect.MinMaxRect(-across - middle.x, -along - middle.y, across - middle.x, along - middle.y);
+        }
+
+        private static Vector3 Abs(Vector3 v)
+        {
+            return new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
         }
 
         // Narrow screens need more to keep the ship between the side panels.
@@ -209,13 +277,43 @@ namespace SpaceJunkyard.Presentation
             return Mathf.Max(_size, 7 / _camera.aspect);
         }
 
+        // Half the height of the view before zooming.
+        private float Unzoomed()
+        {
+            return Mathf.Max(_view, UsualView());
+        }
+
+        // Where the view may look. The middle of the view stays above the area, at the height of the hull's middle, from
+        // where the view looks the same as from anywhere along its line of sight. Zoomed out beyond half the farthest view,
+        // the part of the area it may look at closes in on the middle, smoothly and the same way along both sides, until
+        // the farthest view looks at the middle and shows the whole area and every part.
+        private Vector3 Keep(Vector3 point, Quaternion rotation)
+        {
+            var forward = rotation * Vector3.forward;
+            point -= forward * (point.y - Middle.y) / forward.y;
+            var reach = ShipBlueprint.Reach * Mathf.Clamp01(2 - 2 * _zoom / FarthestZoom());
+            return new Vector3(Mathf.Clamp(point.x, -reach.x, reach.x), Middle.y, Mathf.Clamp(point.z, -reach.z, reach.z));
+        }
+
+        // Zoomed out as far as it goes, the whole build area is in sight.
+        private float FarthestZoom()
+        {
+            return Mathf.Max(1, _farthest / Unzoomed());
+        }
+
+        // A held part stays under the finger, so the view keeps its size until it is dropped, whatever the screen does.
         private void FrameShip()
         {
+            if (!_holding)
+            {
+                _zoom = Mathf.Clamp(_zoom, ClosestZoom, FarthestZoom());
+                var size = _zoom * Unzoomed();
+                _camera.orthographicSize = size;
+                _sky.localScale = new Vector3(_camera.aspect, 1, 1) * (2.01f * size);
+            }
             var rotation = Quaternion.Euler(_pitch, _yaw, 0);
-            transform.SetPositionAndRotation(Middle - rotation * Vector3.forward * 20, rotation);
-            var size = _zoom * Mathf.Max(_view, UsualView());
-            _camera.orthographicSize = size;
-            _sky.localScale = new Vector3(_camera.aspect, 1, 1) * (2.01f * size);
+            _pivot = Keep(_pivot, rotation);
+            transform.SetPositionAndRotation(_pivot - rotation * Vector3.forward * 20, rotation);
         }
 
         private void Refresh()
@@ -234,7 +332,7 @@ namespace SpaceJunkyard.Presentation
             if (_draft.Revision != _inspected)
             {
                 _inspected = _draft.Revision;
-                _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null);
+                _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null, ShipClay.FlightReach(_field));
                 // A launch that waits is about another design.
                 _launching = _departing = false;
                 StartCheck();
@@ -324,15 +422,27 @@ namespace SpaceJunkyard.Presentation
             Refresh();
         }
 
-        // Prefer where Mochi carries the same kind of module.
         private Vector3 FreeSpot(string id)
         {
-            var kind = id[..(id.IndexOf('.') + 1)];
-            if (_example != null)
+            return FreeSpot(id, _draft.Blueprint, _example, out _);
+        }
+
+        // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at.
+        internal static Vector3 FreeSpot(string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
+        {
+            tried = 0;
+            if (ship.Parts.Count >= ShipBlueprint.MaxParts)
             {
-                foreach (var part in _example.Parts)
+                // Nothing more fits, so it does not matter where.
+                return Vector3.zero;
+            }
+            var kind = id[..(id.IndexOf('.') + 1)];
+            if (example != null)
+            {
+                foreach (var part in example.Parts)
                 {
-                    if (part.Id.StartsWith(kind) && IsFree(part.Position))
+                    tried++;
+                    if (part.Id.StartsWith(kind) && IsFree(ship, part.Position))
                     {
                         return part.Position;
                     }
@@ -340,30 +450,39 @@ namespace SpaceJunkyard.Presentation
             }
             foreach (var spot in SpareSpots)
             {
-                if (IsFree(spot))
+                tried++;
+                if (IsFree(ship, spot))
                 {
                     return spot;
                 }
             }
-            return SpotOnHull();
+            var best = SpotOnHull(ship, out var searched);
+            tried += searched;
+            return best;
         }
 
-        // For the few ships that run out of good spots. The fifteen parts cannot fill the workspace, so there always is one.
-        private Vector3 SpotOnHull()
+        // For the few ships that run out of good spots. The other parts cannot cover the hull, so there always is one. Only
+        // the hull and a little around it are searched, however large the build area.
+        private static Vector3 SpotOnHull(ShipBlueprint ship, out int tried)
         {
+            tried = 0;
             var best = Vector3.zero;
             var least = float.MaxValue;
-            var steps = (int3)(ShipBlueprint.Reach / 0.25f);
-            for (var y = -steps.y; y <= steps.y; y++)
+            // The hull's outer half size, with room for a part half sunk into it. On the same grid as always.
+            var half = ClayField.HullBlock.xyz + ClayField.HullBlock.w + 0.4f;
+            var low = math.max(-(float3)ShipBlueprint.Reach, math.floor((ClayField.HullCenter - half) / 0.25f) * 0.25f);
+            var high = math.min(ShipBlueprint.Reach, ClayField.HullCenter + half);
+            for (var y = low.y; y <= high.y; y += 0.25f)
             {
-                for (var x = -steps.x; x <= steps.x; x++)
+                for (var x = low.x; x <= high.x; x += 0.25f)
                 {
-                    for (var z = -steps.z; z <= steps.z; z++)
+                    for (var z = low.z; z <= high.z; z += 0.25f)
                     {
-                        var spot = new Vector3(x, y, z) * 0.25f;
+                        var spot = new Vector3(x, y, z);
+                        tried++;
                         // Half sunk into the clay, and not inside the flight deck.
                         var miss = math.abs(ShipSolid.Hull.Distance(spot)) + math.max(0, 0.5f - ShipSolid.Deck.Distance(spot));
-                        if (miss < least && IsFree(spot))
+                        if (miss < least && IsFree(ship, spot))
                         {
                             (best, least) = (spot, miss);
                         }
@@ -373,9 +492,9 @@ namespace SpaceJunkyard.Presentation
             return best;
         }
 
-        private bool IsFree(Vector3 spot)
+        private static bool IsFree(ShipBlueprint ship, Vector3 spot)
         {
-            foreach (var part in _draft.Blueprint.Parts)
+            foreach (var part in ship.Parts)
             {
                 // Every part sits on the hull, so its centre does not count.
                 if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, spot) < 0.5f)

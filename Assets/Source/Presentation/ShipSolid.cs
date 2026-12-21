@@ -64,10 +64,25 @@ namespace SpaceJunkyard.Presentation
             return ClayPiece.RoundedBlock(p, Block.xyz, Block.w);
         }
 
-        // Bouncing between the two surfaces closes in on the shortest gap.
+        // Bouncing between the two surfaces closes in on the shortest gap. Along a beam it can settle on the wrong band,
+        // so a beam also starts from each band.
         internal readonly float Gap(in ShipSolid other)
         {
-            var point = Piece.Center;
+            var gap = Gap(other, Piece.Center);
+            if (Block.w == 0 && Piece.Shape == ClayShape.Beam)
+            {
+                // The middle band is where the search began.
+                for (var band = -2; band <= 2 && gap > 0.001f; band += band == -1 ? 2 : 1)
+                {
+                    var start = Piece.Center + math.rotate(Piece.Rotation, new float3(ClayPiece.BandStep * band, 0, 0));
+                    gap = math.min(gap, Gap(other, start));
+                }
+            }
+            return gap;
+        }
+
+        private readonly float Gap(in ShipSolid other, float3 point)
+        {
             var gap = float.MaxValue;
             for (var i = 0; i < 40 && gap > 0.001f; i++)
             {

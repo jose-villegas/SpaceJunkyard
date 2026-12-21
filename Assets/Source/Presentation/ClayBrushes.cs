@@ -19,14 +19,21 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
-        // The first row holds the centre and whether the piece wears booster paint, the second its rotation.
+        // The first row holds the centre and the paint: 1 for a booster's, -2 for a beam's and -1 for the rest. The
+        // second row holds the rotation.
         internal static void Write(Texture2D brushes, in ClayField field)
         {
             var texels = new NativeArray<float4>(2 * ClayField.MaxPieces, Allocator.Temp);
             for (var i = 0; i < field.Pieces.Length; i++)
             {
                 var piece = field.Pieces[i];
-                texels[i] = new float4(piece.Center, piece.Shape == ClayShape.Booster ? 1 : -1);
+                var paint = piece.Shape switch
+                {
+                    ClayShape.Booster => 1,
+                    ClayShape.Beam => -2,
+                    _ => -1
+                };
+                texels[i] = new float4(piece.Center, paint);
                 texels[ClayField.MaxPieces + i] = piece.Rotation.value;
             }
             brushes.SetPixelData(texels, 0);

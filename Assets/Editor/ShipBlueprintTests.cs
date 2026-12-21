@@ -189,6 +189,11 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(expected, Measure(surface, reference));
                 Assert.IsTrue(samples.Equals(Buffer<float>(surface, "_samples")));
                 Assert.IsTrue(cells.Equals(Buffer<int>(surface, "_cellIndex")));
+                // A rebuild may retire the views taken before it. Only views taken now show that disposal ends the lists.
+                samples = Buffer<float>(surface, "_samples");
+                cells = Buffer<int>(surface, "_cellIndex");
+                var (lastSamples, lastCells) = (samples, cells);
+                Assert.DoesNotThrow(() => _ = lastSamples[0] + lastCells[0], "Readable until disposed");
             }
             finally
             {
@@ -277,7 +282,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[]
             {
                 "hull.command", "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard",
-                "hold.large"
+                "hold.large", "frame.beam"
             }, ids);
         }
 

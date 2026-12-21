@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.sharedkit.baiyuandian": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.baiyuandian#baiyuandian/v0.1.1",
+    "com.sharedkit.baiyuandian": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.baiyuandian#baiyuandian/v0.1.2",
     "com.sharedkit.introvideo": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
     "com.sharedkit.localization": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.1.0",
     "com.sharedkit.odometer": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",

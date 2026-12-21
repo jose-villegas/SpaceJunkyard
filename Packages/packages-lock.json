@@ -1,14 +1,14 @@
 {
   "dependencies": {
     "com.sharedkit.baiyuandian": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.baiyuandian#baiyuandian/v0.1.1",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.baiyuandian#baiyuandian/v0.1.2",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.sharedkit.introvideo": "0.2.0",
         "com.unity.ugui": "2.0.0"
       },
-      "hash": "201eb26d6c30fdd2ed64e521b4c6bfe0b02a2648"
+      "hash": "0b5574ee76286e45ff7ef76d71416e9d7da4356c"
     },
     "com.sharedkit.introvideo": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",

@@ -70,6 +70,39 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(expected, Loose(booster, tank));
         }
 
+        // Bands beside bands 0.03 apart, and a beam 0.04 above another and across it. Only the boxes around them meet.
+        [TestCase(0, 1.4f, 0.275f, -0.14f, 1.78f, 0, 0, -0.035f)]
+        [TestCase(3, 0, 3.275f, 0.2f, 0.275f, 90, -0.045f, 0)]
+        public void HardBeamsHoldOnlyWhereTheyTouch(float x, float z, float bx, float by, float bz, float turn, float down,
+            float inward)
+        {
+            var held = Beam(new Vector3(x, -0.14f, z), 0, ClayJoin.Hard);
+            var beam = Beam(new Vector3(bx, by, bz), turn, ClayJoin.Hard);
+            CollectionAssert.AreEqual(new[] { beam }, Loose(held, beam));
+            CollectionAssert.AreEqual(new[] { beam }, Loose(beam, held));
+            var boxes = ShipLaunchTests.Inspect(Ship(held, beam)).Boxes;
+            // Telling a long gap this narrow from contact takes about 2600 boxes side by side and 330 across.
+            TestContext.WriteLine($"{boxes} boxes searched");
+            Assert.Less(boxes, 4000);
+            beam.Position += new Vector3(0, down, inward);
+            Assert.IsEmpty(Loose(held, beam), "Touching");
+            Assert.IsEmpty(Loose(beam, held), "Touching");
+        }
+
+        // Beams at an angle melt together at their ends, while their middles stay apart.
+        [Test]
+        public void SoftBeamsAtAnAngleHoldByTheirEnds()
+        {
+            var held = Beam(new Vector3(0, -0.14f, 1.4f), 0, ClayJoin.Soft);
+            var beam = Beam(new Vector3(0, -0.14f, 2.15f), 15, ClayJoin.Soft);
+            Assert.Less(ShipClay.Build(Ship(held, beam)).Distance(new float3(1.05f, -0.14f, 1.633f)), 0, "Joined");
+            Assert.IsEmpty(Loose(held, beam));
+            Assert.IsEmpty(Loose(beam, held));
+            beam.Position += new Vector3(0, 0, 0.45f);
+            CollectionAssert.AreEqual(new[] { beam }, Loose(held, beam), "Farther out");
+            CollectionAssert.AreEqual(new[] { beam }, Loose(beam, held), "Farther out");
+        }
+
         // Faces that almost touch used to be searched all over.
         [TestCase(0, 1.03f, "hold.large", 1.6902f)]
         [TestCase(10, 1.2f, "hold.standard", 1.4702f)]
@@ -314,6 +347,13 @@ namespace SpaceJunkyard.Tests
             var tank = ShipLaunchTests.Part("tank.standard", new Vector3(x, -0.14f, z));
             tank.Join = join;
             return tank;
+        }
+
+        private static ShipPart Beam(Vector3 place, float turn, ClayJoin join)
+        {
+            var beam = ShipLaunchTests.Part("frame.beam", place, Quaternion.Euler(0, turn, 0));
+            beam.Join = join;
+            return beam;
         }
 
         private static ShipBlueprint Ship(params ShipPart[] others)

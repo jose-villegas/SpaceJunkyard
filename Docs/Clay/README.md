@@ -24,7 +24,9 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 - The arrows and rings rest lightly on every quarter unit and every 15°, and everything in between is possible too. In both modes a tap selects another part, and a drag beside the handles looks around.
 - **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the join you chose last.
 - Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
-- Drag empty space to look around. Pinch or scroll to zoom. The view draws back by itself when a part would end up behind the controls, but never while you hold one. Desktop also has **Delete** and **Ctrl+Z**, the wheel to lift whatever you hold, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
+- Drag empty space to look around. Pinch or scroll to zoom about your fingers or the cursor. Farthest out, the whole build area fits between the panels. Move two fingers together, or drag with the right or middle mouse button, to pan. Carry a part to the edge of the free space and the view slides along. Double-tap empty space or press **Home** to look at the hull again.
+- The view draws back by itself when a part would end up behind the controls, but never while you hold one or after you pan away. Desktop also has **Delete** and **Ctrl+Z**, the wheel to lift whatever you hold, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
+- The **Beam** costs $50 and adds nothing but reach: a bar with five raised bands that carries parts far from the hull.
 
 The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
 
@@ -52,12 +54,15 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
 - Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
-- Part centers stay within 2.8 fore and aft, 2.75 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75 refuse a bigger ship and leave its file alone.
+- Part centers stay within 5.6 fore and aft, 5.5 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75, or at 2.8 and 2.75, refuse a bigger ship and leave its file alone.
+- A ship that reaches farther than 1.5 flight units from its centre, wings aside, waits that much farther ahead of a station's berth. Mochi and every design that fits the old area keep the usual berth, give or take 0.13 for parts at its very corners.
 - [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs), then rebake the tray pictures.
 
 ### Tray pictures
 
 The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, as the lighter mesh the yard shows once a ship is left alone and with the paint its surface hands the renderer. It then photographs it with the yard's material, light and camera angle on a transparent 256-pixel square. That is at least twice the size the tray shows on a 1600 by 900 screen. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
+
+Each part sits on a soft contact shadow, so it rests on a floor that is never drawn. The bake presses the part flat onto the plane under its lowest point and spreads it a little around its middle. It photographs that footprint with the same camera, blurs it, and puts it under the part as black coverage only. Before the shadow goes under the part, any colour where the part has no coverage, such as post-processing glow, is cleared. Pixels that are solid in the picture are made exactly solid, so the shadow only darkens what is behind the part and never changes the part's own colours. Framing and the shadow both use only the renderers that show, which are the same ones the source describes. Strength, spread and softness live on `ThumbnailStudio` and are the same for every part. Spread and softness are shares of each part's footprint. The part keeps the size its fill gives it, and the frame moves towards the shadow as far as the part stays whole. Any shadow that reaches the outer 4% of the square fades out there, so no picture has a cut edge.
 
 Each picture stores a hash of what it is made of:
 
@@ -65,6 +70,7 @@ Each picture stores a hash of what it is made of:
 - the material, shader and include files, and how its textures are imported;
 - every setting of the light, the camera and its URP data, and the render pipeline;
 - the default volume profile and the quality level's profile, with every effect in them;
+- the shadow's strength, spread and softness;
 - the angle, the framing and the size.
 
 Pictures are always baked and checked at the PC quality level. The bake switches to it and then restores the editor's level, so a Mobile editor still sees PC pictures as fresh.

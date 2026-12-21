@@ -62,13 +62,16 @@ Shader "SpaceJunkyard/Pressed Clay"
                 TEXTURE2D(_ClayBrushes);
 
                 // The vertex carries its paint weight in w and the piece that paints it in the normal's w. Its place in
-                // that piece's paint is the same rotation the field uses, so it stays exact across large triangles.
+                // that piece's paint is the same rotation the field uses, so it stays exact across large triangles. A
+                // beam's paint is -2 in the brushes and keeps the sign of the others.
                 float4 BrushData(float4 position, float piece)
                 {
                     int column = (int)round(piece * 127);
                     float4 center = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 0), 0);
                     float4 rotation = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 1), 0);
-                    return float4(BrushSpace(position.xyz - center.xyz, rotation), position.w * center.w);
+                    float3 brush = BrushSpace(position.xyz - center.xyz, rotation);
+                    brush.y += center.w < -1.5 ? BeamMark : 0;
+                    return float4(brush, position.w * sign(center.w));
                 }
             #endif
 
