@@ -67,7 +67,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Fifteen clay pieces anywhere in the workspace, turned any way, with mixed joins.
-        private static ShipBlueprint Scattered(uint seed, float blend = ShipBlueprint.SoftBlend)
+        internal static ShipBlueprint Scattered(uint seed, float blend = ShipBlueprint.SoftBlend)
         {
             var random = new Unity.Mathematics.Random(seed);
             var ids = new[] { "tank.standard", "drive.booster", "collector.scoop", "hold.standard", "hold.large" };

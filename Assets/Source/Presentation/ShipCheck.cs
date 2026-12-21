@@ -12,6 +12,7 @@ namespace SpaceJunkyard.Presentation
     {
         private NativeReference<Fit> _fit;
         private JobHandle _job;
+        private NativeArray<int> _pairs;
 
         internal bool Running => _fit.IsCreated;
         internal bool Done => Running && _job.IsCompleted;
@@ -19,7 +20,8 @@ namespace SpaceJunkyard.Presentation
         internal ShipCheck(ShipBlueprint blueprint)
         {
             _fit = new NativeReference<Fit>(Allocator.Persistent);
-            var job = new FitJob { Field = ShipClay.Build(blueprint), Result = _fit };
+            _pairs = new NativeArray<int>(1, Allocator.Persistent);
+            var job = new FitJob { Field = ShipClay.Build(blueprint), Result = _fit, Pairs = _pairs };
             foreach (var part in blueprint.Parts)
             {
                 if (part.Id == ShipClay.Wings)
@@ -37,6 +39,7 @@ namespace SpaceJunkyard.Presentation
             if (Running)
             {
                 _fit.Dispose(_job);
+                _pairs.Dispose(_job);
             }
             this = default;
         }
@@ -51,6 +54,7 @@ namespace SpaceJunkyard.Presentation
             inspection.WingsBlocked = fit.Blocked;
             inspection.Work = fit.Work;
             inspection.Boxes = fit.Boxes;
+            inspection.Pairs = fit.Pairs;
             inspection.Checking = false;
         }
 
@@ -77,6 +81,7 @@ namespace SpaceJunkyard.Presentation
             internal bool Blocked;
             internal int Work;
             internal int Boxes;
+            internal int Pairs;
         }
 
         [BurstCompile]
@@ -87,6 +92,7 @@ namespace SpaceJunkyard.Presentation
             internal ClayField Field;
             internal FixedList512Bytes<ClayPiece> Wings;
             internal NativeReference<Fit> Result;
+            internal NativeArray<int> Pairs;
 
             public void Execute()
             {
@@ -102,6 +108,7 @@ namespace SpaceJunkyard.Presentation
                         fit.Wings |= 1u << i;
                     }
                 }
+                fit.Pairs = Pairs[0];
                 Result.Value = fit;
             }
 
@@ -222,6 +229,8 @@ namespace SpaceJunkyard.Presentation
             // of the thinnest thread.
             private readonly bool Meets(in ShipSolid part, in ShipSolid other)
             {
+                var pairs = Pairs;
+                pairs[0]++;
                 var bridge = part.Piece.Hard || other.Piece.Hard ? 0 : 0.45f * Field.Blend;
                 return Near(part, other, bridge + Contact);
             }

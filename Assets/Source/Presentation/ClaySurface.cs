@@ -69,6 +69,9 @@ namespace SpaceJunkyard.Presentation
 
         // The mesh shows the lighter mesh of the latest edit, and nothing is being built.
         internal bool Light => !_building && !_heavy && _revision > 0 && _lightRevision == _revision;
+        // Cubes the surface passes through, and how many of them the last edit meshed again.
+        internal int ActiveBricks => _cubes.Length;
+        internal int MeshedBricks => _cubes.Length;
         // The renderer, if any, gets the brushes that paint the mesh.
         internal ClaySurface(Renderer renderer = null)
         {
@@ -210,6 +213,13 @@ namespace SpaceJunkyard.Presentation
             {
                 packed.Dispose();
             }
+        }
+
+        // The whole surface of the latest finished build, without making it lighter. For tests.
+        internal void ShowWhole(Mesh mesh)
+        {
+            _build.Complete();
+            Upload(mesh, _wholePacked);
         }
 
         // Only the lighter mesh of the latest edit is shown. One made for an older edit is thrown away.
