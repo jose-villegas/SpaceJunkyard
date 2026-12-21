@@ -10,8 +10,9 @@ namespace SpaceJunkyard.Presentation
     // Merges vertices of the Surface Nets mesh wherever the merged vertex stays within Error, as a root mean square, of
     // the planes around it. Flat and gently curved clay needs few triangles; creases, melts and paint borders keep
     // theirs. A vertex only ever moves onto a neighbour, so every vertex left keeps the normal and paint the field gave
-    // it. Single threaded and in a fixed order, so the same field always gives the same mesh. Compiled before its first
-    // run in the editor too: without Burst it takes seconds.
+    // it. Single threaded and in a fixed order, so the same field always gives the same mesh. A mesh still over its budget
+    // of vertices then takes the cheapest of the costlier merges, until it fits. Compiled before its first run in the
+    // editor too: without Burst it takes seconds.
     [BurstCompile(CompileSynchronously = true)]
     internal struct ClayReductionJob : IJob
     {
@@ -49,6 +50,8 @@ namespace SpaceJunkyard.Presentation
         private const int Crowd = 48;
         // Each round collapses about a tenth of what is left. Far more than any ship needs.
         private const int Passes = 256;
+        // Over budget, the allowed error doubles each time no merge is left, up to this many times the error.
+        private const float Widest = 32;
 
         internal float Error;
         // Least cosine between a new triangle and the field normal at each of its corners.
@@ -76,6 +79,9 @@ namespace SpaceJunkyard.Presentation
         private NativeList<Collapse> _candidates;
         private NativeArray<int> _filled;
         private int _pass;
+        // Vertices still in use, and the most error a merge may cost this round, squared.
+        private int _left;
+        private double _limit;
 
         internal void Run()
         {
@@ -95,14 +101,28 @@ namespace SpaceJunkyard.Presentation
             Pin();
             Connect();
             Measure();
-            for (_pass = 1; _pass <= Passes; _pass++)
+            _left = count;
+            _limit = (double)Error * Error;
+            var last = Passes;
+            for (_pass = 1; _pass <= last; _pass++)
             {
                 Refresh();
-                if (!Shrink())
+                if (Shrink())
+                {
+                    Connect();
+                    continue;
+                }
+                if (Budget <= 0 || _left <= Budget || _limit >= (double)Widest * Widest * Error * Error)
                 {
                     break;
                 }
-                Connect();
+                // Every vertex looks for its cheapest merge again, under the wider limit.
+                _limit *= 4;
+                last = _pass + Passes;
+                for (var v = 0; v < _touched.Length; v++)
+                {
+                    _touched[v] = _pass;
+                }
             }
             Compact();
         }
@@ -333,10 +353,10 @@ namespace SpaceJunkyard.Presentation
         private bool Shrink()
         {
             _candidates.Clear();
-            var limit = (double)Error * Error;
+            var widened = _limit > (double)Error * Error;
             foreach (var best in _best)
             {
-                if (best.To >= 0 && best.Cost <= limit)
+                if (best.To >= 0 && best.Cost <= _limit)
                 {
                     _candidates.Add(best);
                 }
@@ -346,6 +366,11 @@ namespace SpaceJunkyard.Presentation
             var done = 0;
             foreach (var collapse in _candidates)
             {
+                // Merges beyond the error only go as far as the budget needs.
+                if (widened && _left <= Budget)
+                {
+                    break;
+                }
                 if (_locked[collapse.From] == _pass || _locked[collapse.To] == _pass)
                 {
                     continue;
@@ -353,6 +378,7 @@ namespace SpaceJunkyard.Presentation
                 if (TryCollapse(collapse.From, collapse.To, ref ring))
                 {
                     done++;
+                    _left--;
                 }
                 else
                 {

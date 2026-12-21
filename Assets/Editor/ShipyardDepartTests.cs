@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 
 namespace SpaceJunkyard.Tests
 {
-    // A ship that only waits for its lighter clay leaves as it was judged, or not at all.
+    // A ship that only waits for its clay to be built leaves as it was judged, or not at all.
     public partial class ShipyardTests
     {
         // Slid sideways, the wings no longer have room to unfold. Wings are not clay, so the clay does not change.
@@ -66,8 +66,8 @@ namespace SpaceJunkyard.Tests
             yield return Within(10, () => Launches() == 1 || SceneManager.GetActiveScene().name == "SampleScene");
         }
 
-        // Presses launch once the design is judged and only its lighter clay is still to come, takes the wings while
-        // that is made, moves them by this much and holds them until it is done, checks, and lets go.
+        // Presses launch once the design is judged and only its clay is still being built, takes the wings while that is
+        // made, moves them by this much and holds them until it is done, checks, and lets go.
         private IEnumerator MoveWingsWhileLeaving(bool handle, Vector3 by, System.Action whileHeld)
         {
             var wings = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == ShipClay.Wings);
@@ -84,7 +84,7 @@ namespace SpaceJunkyard.Tests
             AwaitClay();
             Press("launch");
             var surface = Hidden<ClaySurface>("_surface");
-            yield return Within(10, () => ClayMeshTests.Reducing(surface));
+            yield return Within(10, () => ClayMeshTests.Building(surface));
             var from = handle ? Arrow(2) : Spot(home);
             var to = from + (At(home + by) - At(home));
             Touch(0, from, TouchPhase.Began);
@@ -97,7 +97,7 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.AreEqual(revision, _yard.Draft.Revision, "Taking the wings changed the design");
             }
-            yield return Within(10, () => !ClayMeshTests.Reducing(surface));
+            yield return Within(10, () => !ClayMeshTests.Building(surface));
             for (var frame = 0; frame < 10; frame++)
             {
                 yield return null;

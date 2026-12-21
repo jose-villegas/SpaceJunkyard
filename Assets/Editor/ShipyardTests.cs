@@ -671,8 +671,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Launches(), "Nothing is paid before the check is done");
             yield return Settle();
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
-            var vertices = mesh.vertexCount;
-            Assert.Greater(vertices, 0);
+            var vertices = 0;
+            ClayMeshTests.WithLight(ShipClay.Build(design), light => vertices = light.vertexCount);
+            Assert.Greater(mesh.vertexCount, 0);
             Assert.AreEqual(1, Launches(), "Paid for");
             Assert.IsFalse(_root.Q("launch").enabledInHierarchy);
             SpaceJunkyardTests.Submit(_root.Q<Button>("launch"));
@@ -685,7 +686,8 @@ namespace SpaceJunkyard.Tests
             ShipBlueprintTests.AssertFliesLike(_specs, manager, ship);
             Assert.AreEqual(75, Cash(manager));
             Assert.IsTrue(mesh != null, "Leaving the yard must not unload the clay");
-            Assert.AreEqual(vertices, mesh.vertexCount);
+            // The lighter clay of the last edit reaches the ship on its way.
+            yield return SpaceJunkyardTests.AwaitChange(() => mesh.vertexCount == vertices);
             CheckAssembly(manager, ship, design, mesh);
             yield return SpaceJunkyardTests.AwaitChange(() => Anchors(manager).Count == FirstTrip.Stations);
             CheckFirstTrip(manager, ship);
@@ -837,7 +839,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator Settle()
         {
-            // The check, and the lighter clay that a launch would take.
+            // The check, and the lighter clay, which follows a ship that left.
             yield return SpaceJunkyardTests.AwaitChange(() => _yard.Settled);
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
@@ -27,11 +28,18 @@ namespace SpaceJunkyard.Presentation
         // Seconds without an edit, and without a part in hand, before the mesh is made lighter. Nudges in a row then share
         // one lighter mesh instead of each waiting behind the last.
         internal const float Rest = 0.2f;
+        // Vertices the lighter mesh may keep for each piece of clay, the hull included, and at least and at most for a
+        // vessel. Designs of up to sixty-four pieces only ever need the error to stay within the least.
+        internal const int VerticesPerPiece = 250;
+        internal const int LeastBudget = 16000;
+        internal const int MostBudget = 32000;
         internal static readonly float3 Travel = ShipBlueprint.Reach;
         // Bricks from the middle to each end of the workspace, enough for any design. Jobs get it from here: Burst keeps a
         // copy of static values, which went stale when the workspace changed size.
         private static readonly int3 Half = (int3)math.ceil((Travel + Farthest + MaxBlend) / (Side * Step));
         private static readonly ProfilerMarker UploadMarker = new("Clay.Upload");
+        // Lighter meshes still being made for clay that left with its ship, after the surface that began them is gone.
+        private static readonly List<Delivery> Deliveries = new();
 
         private readonly Renderer _renderer;
         private readonly Texture2D _brushes;
@@ -54,12 +62,20 @@ namespace SpaceJunkyard.Presentation
         private int _revision;
         private int _reduceRevision;
         private int _lightRevision;
+        // The edit whose whole surface was shown last.
+        private int _wholeRevision;
+        // The lighter mesh of the latest edit belongs to a delivery now.
+        private bool _handedOff;
         // Whether the mesh shows the full surface of the latest edit, which still waits to be made lighter.
         private bool _heavy;
         private float _editedAt;
 
         // The mesh shows the lighter mesh of the latest edit, and nothing is being built.
         internal bool Light => !_building && !_heavy && _revision > 0 && _lightRevision == _revision;
+        // The mesh shows the latest edit, whole or lighter, and nothing is being built.
+        internal bool Built => !_building && _revision > 0 && (_wholeRevision == _revision || _lightRevision == _revision);
+        // Lighter meshes still to be delivered to clay that left.
+        internal static int Undelivered => Deliveries.Count;
         // Bricks the surface passes through, and how many of them the last edit meshed again. Once the build is done.
         internal int ActiveBricks => _bricks.Active;
         internal int MeshedBricks => _bricks.Meshed;
@@ -88,14 +104,18 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            // Scene unload may interrupt a drag. The workers still own these buffers.
+            // Scene unload may interrupt a drag. The workers still own these buffers, all but a lighter mesh handed off.
             _build.Complete();
-            _reduce.Complete();
+            _copied.Complete();
             _bricks.Dispose();
             _full.Dispose();
-            _light.Dispose();
             _wholePacked.Dispose();
-            _lightPacked.Dispose();
+            if (!_handedOff)
+            {
+                _reduce.Complete();
+                _light.Dispose();
+                _lightPacked.Dispose();
+            }
             if (_brushes != null)
             {
                 // The renderer may already be gone with its scene.
@@ -118,6 +138,7 @@ namespace SpaceJunkyard.Presentation
                 _build.Complete();
                 _building = false;
                 Upload(mesh, _wholePacked, _buildField);
+                _wholeRevision = _revision;
                 _heavy = true;
             }
             if (_reducing && _reduce.IsCompleted)
@@ -174,6 +195,56 @@ namespace SpaceJunkyard.Presentation
             _lightRevision = _revision;
             Upload(mesh, _lightPacked, _reduceField);
             _heavy = false;
+        }
+
+        // Most vertices of the lighter mesh of this field.
+        internal static int Budget(in ClayField field)
+        {
+            return math.clamp(VerticesPerPiece * (field.Pieces.Length + 1), LeastBudget, MostBudget);
+        }
+
+        // The mesh left with a ship showing the latest edit, perhaps not yet made lighter. The lighter mesh is then made
+        // and put on it after this surface is gone, unless the mesh is gone first. Call before Dispose.
+        internal void HandOff(Mesh mesh)
+        {
+            if (Light || _revision == 0)
+            {
+                return;
+            }
+            _build.Complete();
+            _building = false;
+            if (_reduceRevision != _revision)
+            {
+                // A lighter mesh of an older edit is no use to anyone.
+                _reduce.Complete();
+                Lighten();
+                JobHandle.ScheduleBatchedJobs();
+            }
+            Deliveries.Add(new Delivery { Mesh = mesh, Job = _reduce, Light = _light, Packed = _lightPacked });
+            _handedOff = true;
+            _reducing = false;
+        }
+
+        // Puts every lighter mesh that is ready on its clay, or all of them, waiting if need be.
+        internal static void Deliver(bool all)
+        {
+            for (var i = Deliveries.Count - 1; i >= 0; i--)
+            {
+                var delivery = Deliveries[i];
+                if (!all && !delivery.Job.IsCompleted)
+                {
+                    continue;
+                }
+                delivery.Job.Complete();
+                if (delivery.Mesh != null)
+                {
+                    using var timing = UploadMarker.Auto();
+                    Upload(delivery.Mesh, delivery.Packed);
+                }
+                delivery.Light.Dispose();
+                delivery.Packed.Dispose();
+                Deliveries.RemoveAt(i);
+            }
         }
 
         // Packs and uploads a mesh made elsewhere, as the surface would. For tests of the packing.
@@ -243,8 +314,8 @@ namespace SpaceJunkyard.Presentation
             _copied = new CopyJob { From = _full, To = _light }.Schedule(_build);
             var reduce = new ClayReductionJob
             {
-                Error = Tolerance, Facing = Facing, Vertices = _light.Vertices, Normals = _light.Normals,
-                Owners = _light.Owners, Weights = _light.Weights, Indices = _light.Indices
+                Error = Tolerance, Facing = Facing, Budget = Budget(_buildField), Vertices = _light.Vertices,
+                Normals = _light.Normals, Owners = _light.Owners, Weights = _light.Weights, Indices = _light.Indices
             }.Schedule(_copied);
             _reduce = new PackJob { Mesh = _light, Packed = _lightPacked }.Schedule(reduce);
             _reduceField = _buildField;
@@ -325,6 +396,15 @@ namespace SpaceJunkyard.Presentation
                     Packed.ShortIndices[i] = (ushort)Mesh.Indices[i];
                 }
             }
+        }
+
+        // A lighter mesh on its way to clay that has left.
+        private struct Delivery
+        {
+            internal Mesh Mesh;
+            internal JobHandle Job;
+            internal MeshLists Light;
+            internal PackedMesh Packed;
         }
 
         // A mesh ready to upload.

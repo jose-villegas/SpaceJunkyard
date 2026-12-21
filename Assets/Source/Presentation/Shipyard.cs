@@ -80,8 +80,9 @@ namespace SpaceJunkyard.Presentation
         private bool Panned => _pivot != Middle;
         internal ShipDraft Draft => _draft;
         internal bool Checking => _check.Running;
-        // Nothing left to check, and the yard shows the lighter clay of the latest edit.
-        internal bool Settled => !_check.Running && !_dirty && _surface.Light;
+        // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
+        // follows it.
+        internal bool Settled => !_check.Running && !_dirty && (_surface.Light || _launched);
         internal string DraftPath { get; set; }
 
         private void Awake()
@@ -158,6 +159,10 @@ namespace SpaceJunkyard.Presentation
             _check.Dispose();
             _hud?.Dispose();
             _taps?.Dispose();
+            if (sold)
+            {
+                _surface?.HandOff(_mesh);
+            }
             _surface?.Dispose();
             _gizmo?.Dispose();
             if (!sold)
@@ -611,11 +616,12 @@ namespace SpaceJunkyard.Presentation
             Depart();
         }
 
-        // Only the design that was judged leaves: nothing in hand, no check under way, no change since. A change cancels
-        // the departure when it is looked at; a part picked up and put back unchanged does not.
+        // Only the design that was judged leaves: nothing in hand, no check under way, no change since, and its clay built.
+        // A change cancels the departure when it is looked at; a part picked up and put back unchanged does not. The
+        // lighter clay follows the ship once made.
         private void Depart()
         {
-            if (!_departing || _dirty || !_surface.Light || Closed || _holding || _check.Running ||
+            if (!_departing || _dirty || !_surface.Built || Closed || _holding || _check.Running ||
                 _draft.Revision != _inspected)
             {
                 return;
