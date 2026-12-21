@@ -79,6 +79,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", $"${earned - 150}", "40", "4");
             AssertWas("cargo", "24");
             AssertWas("flights", null);
+            Assert.AreEqual("Refit cost", _root.Q("cost-row").Q<Label>(className: "caption").text);
             Press("launch");
             Press("launch");
             yield return LeaveBay();

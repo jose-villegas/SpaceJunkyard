@@ -24,11 +24,12 @@ namespace SpaceJunkyard.Presentation
             "remove", "blend", "undo", "reset", "example", "save", "open", "launch", "cancel"
         };
         private static readonly string[] Tools = { "place", "offset", "turn" };
-        // The words that the icons of the design panel stand for.
+        // The words beside the icons of the design panel. Each part in the tray shows the icon of the line it adds to.
         private static readonly Dictionary<string, string> Figures = new()
         {
             ["left-row"] = "yard.left", ["cargo-row"] = "hud.cargo", ["flights-row"] = "yard.flights",
-            ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn"
+            ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn",
+            ["collect-row"] = "hud.collect"
         };
 
         private readonly VisualElement _root;
@@ -332,12 +333,13 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Names a part or a figure for a moment when a finger, the mouse or the focus gets there.
+        // Names a part, or what its icon stands for, for a moment when a finger, the mouse or the focus gets there.
+        // The design panel writes its own names.
         private void Name(VisualElement target)
         {
             for (var item = target; item != null && item != _root; item = item.parent)
             {
-                if (!string.IsNullOrEmpty(item.tooltip) && (_tray.Contains(item) || _design.Contains(item)))
+                if (!string.IsNullOrEmpty(item.tooltip) && _tray.Contains(item))
                 {
                     ShowName(item);
                     _nameEnd.ExecuteLater(NameShown);
@@ -346,17 +348,25 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Beside the panel, so the finger that asked does not cover it.
+        // Beside the tray, so the finger that asked does not cover it.
         private void ShowName(VisualElement item)
         {
-            var tray = _tray.Contains(item);
-            var side = tray ? _tray.worldBound.xMax + 10 : _design.worldBound.xMin - 10;
-            var at = _nameTip.parent.WorldToLocal(new Vector2(side, item.worldBound.center.y));
+            var at = _nameTip.parent.WorldToLocal(new Vector2(_tray.worldBound.xMax + 10, item.worldBound.center.y));
             _nameTip.text = item.tooltip;
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
-            _nameTip.EnableInClassList("before", !tray);
             _nameTip.AddToClassList("shown");
+        }
+
+        // Written beside the icon of a figure, and its name for whoever asks for it.
+        private void Caption(string figure, string words)
+        {
+            var row = _root.Q(figure);
+            row.tooltip = words;
+            if (row.Q<Label>(className: "caption") is { } caption)
+            {
+                caption.text = words;
+            }
         }
 
         // What the ship had before, with an arrow to what it gets now. Nothing if that stays the same.
@@ -388,11 +398,10 @@ namespace SpaceJunkyard.Presentation
             _tip.RemoveFromClassList("shown");
             _nameTip.RemoveFromClassList("shown");
             _root.Q<Label>("included").text = text.Get("yard.included");
-            // The icons have no words of their own.
-            _root.Q("cost-row").tooltip = text.Get(_aboard == null ? "yard.cost" : "yard.refitCost");
+            Caption("cost-row", text.Get(_aboard == null ? "yard.cost" : "yard.refitCost"));
             foreach (var (figure, key) in Figures)
             {
-                _root.Q(figure).tooltip = text.Get(key);
+                Caption(figure, text.Get(key));
             }
             foreach (var (module, card) in _cards)
             {
@@ -418,10 +427,9 @@ namespace SpaceJunkyard.Presentation
         private void ShowDetails()
         {
             _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
-            var charging = _specs.SolarChargePerSecond > 0;
-            _root.Q<Label>("charge").text = charging ? Charge(_specs.SolarChargePerSecond) : "";
-            _root.Q("charge-row").style.display = charging ? DisplayStyle.Flex : DisplayStyle.None;
+            _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
             _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds(_specs.BurnSeconds) : "-";
+            _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
             if (_notice != null)
             {
                 _status.text = _text.Get(_notice);

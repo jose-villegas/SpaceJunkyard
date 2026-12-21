@@ -24,41 +24,47 @@
         </ui:VisualElement>
         <ui:VisualElement name="design" class="panel">
             <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
-            <ui:VisualElement class="row pair">
-                <ui:VisualElement name="cost-row" class="row spec">
-                    <ui:VisualElement class="icon coins" picking-mode="Ignore" />
-                    <ui:Label name="cost" class="value" />
-                </ui:VisualElement>
-                <ui:VisualElement name="left-row" class="row spec">
-                    <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
-                    <ui:Label name="left" class="value" />
-                </ui:VisualElement>
+            <ui:VisualElement name="cost-row" class="row spec">
+                <ui:VisualElement class="icon coins" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="cost" class="value" />
             </ui:VisualElement>
-            <ui:VisualElement class="row pair rule">
-                <ui:VisualElement name="cargo-row" class="row spec">
-                    <ui:VisualElement class="icon package" picking-mode="Ignore" />
-                    <ui:Label name="cargo-was" class="was" />
-                    <ui:Label name="cargo" class="value" />
-                </ui:VisualElement>
-                <ui:VisualElement name="flights-row" class="row spec">
-                    <ui:VisualElement class="icon tank" picking-mode="Ignore" />
-                    <ui:Label name="flights-was" class="was" />
-                    <ui:Label name="flights" class="value" />
-                </ui:VisualElement>
+            <ui:VisualElement name="left-row" class="row spec">
+                <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="left" class="value" />
             </ui:VisualElement>
-            <ui:VisualElement class="row pair">
-                <ui:VisualElement name="energy-row" class="row spec">
-                    <ui:VisualElement class="icon battery" picking-mode="Ignore" />
-                    <ui:Label name="energy" class="value" />
-                    <ui:VisualElement name="charge-row" class="row">
-                        <ui:VisualElement class="icon sun" picking-mode="Ignore" />
-                        <ui:Label name="charge" class="value" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:VisualElement name="burn-row" class="row spec">
-                    <ui:VisualElement class="icon timer" picking-mode="Ignore" />
-                    <ui:Label name="burn" class="value" />
-                </ui:VisualElement>
+            <ui:VisualElement name="cargo-row" class="row spec rule">
+                <ui:VisualElement class="icon package" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="cargo-was" class="was" />
+                <ui:Label name="cargo" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="flights-row" class="row spec">
+                <ui:VisualElement class="icon tank" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="flights-was" class="was" />
+                <ui:Label name="flights" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="energy-row" class="row spec">
+                <ui:VisualElement class="icon battery" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="energy" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="charge-row" class="row spec">
+                <ui:VisualElement class="icon sun" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="charge" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="burn-row" class="row spec">
+                <ui:VisualElement class="icon timer" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="burn" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="collect-row" class="row spec">
+                <ui:VisualElement class="icon magnet" picking-mode="Ignore" />
+                <ui:Label class="caption" picking-mode="Ignore" />
+                <ui:Label name="collect" class="value" />
             </ui:VisualElement>
             <ui:Label name="status" />
             <ui:VisualElement class="row">

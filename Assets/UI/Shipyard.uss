@@ -121,9 +121,6 @@ Button.active {
 #name-tip.shown {
     opacity: 1;
 }
-#name-tip.before {
-    translate: -100% -50%;
-}
 .bar {
     position: absolute;
     left: 246px;
@@ -221,27 +218,20 @@ Button.active {
 #ship-name:focus .unity-base-text-field__input {
     border-color: rgb(137, 235, 222);
 }
-.pair {
-    justify-content: space-between;
-}
 .spec {
-    height: 34px;
-    flex-grow: 1;
-    flex-basis: 0;
-}
-#energy-row {
-    flex-basis: auto;
-}
-#burn-row {
-    flex-grow: 0;
-    flex-basis: auto;
-    margin-left: 8px;
+    height: 31px;
+    font-size: 15px;
 }
 .rule {
     margin-top: 6px;
     padding-top: 6px;
+    height: 38px;
     border-top-width: 1px;
     border-top-color: rgb(62, 70, 105);
+}
+.caption {
+    flex-grow: 1;
+    flex-shrink: 1;
 }
 .icon {
     width: 19px;
@@ -282,12 +272,6 @@ Button.active {
     font-size: 17px;
     flex-shrink: 0;
     white-space: nowrap;
-}
-#charge-row {
-    margin-left: 8px;
-}
-#charge-row .icon {
-    margin-right: 2px;
 }
 .was {
     display: none;

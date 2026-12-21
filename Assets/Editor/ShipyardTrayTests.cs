@@ -29,7 +29,7 @@ namespace SpaceJunkyard.Tests
         {
             ["cost-row"] = "yard.cost", ["left-row"] = "yard.left", ["cargo-row"] = "hud.cargo",
             ["flights-row"] = "yard.flights", ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight",
-            ["burn-row"] = "yard.burn"
+            ["burn-row"] = "yard.burn", ["collect-row"] = "hud.collect"
         };
 
         [UnityTest]
@@ -49,6 +49,10 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(effect.ClassListContains(icon), id);
                 Assert.AreEqual(text.Get(name), effect.tooltip, id);
                 Assert.AreEqual(value, effect.text, id);
+                // The same icon, with its words, on the line of the design panel that the part adds to.
+                var line = _root.Q("design").Query(className: "spec").ToList()
+                    .Single(row => row.Q(className: "icon").ClassListContains(icon));
+                Assert.AreEqual(text.Get(name), line.Q<Label>(className: "caption").text, id);
                 Assert.AreEqual(price, card.Q<Label>("price").text, id);
                 Assert.AreEqual(text.Get("module." + id), card.tooltip, id);
                 CollectionAssert.DoesNotContain(card.Query<TextElement>().ToList().Select(item => item.text), card.tooltip,
@@ -95,11 +99,9 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(new Vector3(0.4f, -0.13f, -1.8f)), TouchPhase.Ended);
             Assert.AreEqual(3, Count());
 
-            // The mouse names a figure of the design panel, beside the panel.
+            // The figures of the design panel say their names already.
             Point(EventType.MouseMove, _root.Q("cargo-row").worldBound.center);
-            AssertNamed("Cargo");
-            yield return null;
-            Assert.Less(tip.worldBound.xMax, _root.Q("design").worldBound.xMin);
+            Assert.IsFalse(tip.ClassListContains("shown"), "Cargo is written beside its icon");
             Point(EventType.MouseMove, _root.Q("tank.standard").worldBound.center);
             AssertNamed("Fuel tank");
 
@@ -136,6 +138,13 @@ namespace SpaceJunkyard.Tests
                     foreach (var (row, key) in Rows)
                     {
                         Assert.AreEqual(text.Get(key), _root.Q(row).tooltip, $"{language.Code}: {row}");
+                    }
+                    // The design panel keeps its words beside the icons.
+                    foreach (var (row, key) in Rows)
+                    {
+                        var caption = _root.Q(row).Q<Label>(className: "caption");
+                        Assert.AreEqual(text.Get(key), caption?.text, $"{language.Code}: {row}");
+                        Assert.AreEqual(DisplayStyle.Flex, caption.resolvedStyle.display, $"{language.Code}: {row}");
                     }
                     foreach (var (id, (_, name, _, _)) in Tray)
                     {

@@ -235,6 +235,8 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
+            // With a charge to show on the sunlight line, its widest value.
+            Tap("solar.wings");
             var text = (Localizer)LocalizerHost.Current;
             var previous = text.Language;
             try
@@ -267,6 +269,7 @@ namespace SpaceJunkyard.Tests
                 }
                 text.Use(text.Source);
                 yield return null;
+                Press("undo");
                 Tap("drive.booster");
                 Assert.IsTrue(_root.Q("blend").enabledSelf);
                 text.Use(text.Set.Find("ja"));
@@ -719,29 +722,22 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Every part fits in the tray, and the name of every part and figure fits on the screen beside its panel.
+        // Every part fits in the tray, and its name fits on the screen beside the tray.
         private IEnumerator CheckNames(string where)
         {
             var tray = _root.Q("tray").worldBound;
             var screen = _root.panel.visualTree.worldBound;
             var tip = _root.Q<Label>("name-tip");
-            var named = _root.Q("modules").Children().Concat(_root.Q("design").Query(className: "spec").ToList()
-                .Concat(new[] { _root.Q("charge-row") })).Where(item => item.resolvedStyle.display != DisplayStyle.None);
-            foreach (var item in named)
+            foreach (var item in _root.Q("modules").Children())
             {
-                var home = _root.Q("tray").Contains(item) ? _root.Q("tray") : _root.Q("design");
-                if (home.name == "tray")
-                {
-                    Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
-                        $"{where}: {item.name} is cut off");
-                }
-                // The picture of a part, or the icon of a figure.
-                Point(EventType.MouseMove, (item.Q("thumb") ?? item.Q(className: "icon")).worldBound.center);
+                Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
+                    $"{where}: {item.name} is cut off");
+                Point(EventType.MouseMove, item.Q("thumb").worldBound.center);
                 yield return null;
                 Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}");
                 Assert.GreaterOrEqual(tip.worldBound.xMin, screen.xMin, $"{where}: {tip.text}");
                 Assert.LessOrEqual(tip.worldBound.xMax, screen.xMax, $"{where}: {tip.text}");
-                Assert.IsFalse(tip.worldBound.Overlaps(home.worldBound), $"{where}: {tip.text} covers its panel");
+                Assert.IsFalse(tip.worldBound.Overlaps(tray), $"{where}: {tip.text} covers the tray");
             }
             Point(EventType.MouseMove, screen.center);
         }
