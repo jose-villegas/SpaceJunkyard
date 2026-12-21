@@ -126,10 +126,10 @@ namespace SpaceJunkyard.Tests
             var field = ShipClay.Build(ship);
             Assert.AreEqual((loose & 0b10) != 0, field.Distance(Inner(first)) > 0, "Inner seam");
             Assert.AreEqual((loose & 0b100) != 0, field.Distance(Outer(first)) > 0, "Outer seam");
-            Assert.AreEqual(loose, ShipLaunchTests.Inspect(ship).Loose);
+            Assert.AreEqual(loose, ShipLaunchTests.Inspect(ship).Loose.Mask);
             ship.Parts.Reverse(1, 2);
             var swapped = loose & 0b001 | (loose & 0b010) << 1 | (loose & 0b100) >> 1;
-            Assert.AreEqual(swapped, ShipLaunchTests.Inspect(ship).Loose, "Listed the other way round");
+            Assert.AreEqual(swapped, ShipLaunchTests.Inspect(ship).Loose.Mask, "Listed the other way round");
         }
 
         [Test]
@@ -139,9 +139,9 @@ namespace SpaceJunkyard.Tests
             first.Join = ClayJoin.Hard;
             first.Position.z -= Gap + 0.02f;
             second.Position.z -= Gap + 0.02f;
-            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose);
+            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose.Mask);
             second.Position -= Outward * (Gap + 0.02f);
-            Assert.AreEqual(0u, ShipLaunchTests.Inspect(ship).Loose);
+            Assert.AreEqual(0u, ShipLaunchTests.Inspect(ship).Loose.Mask);
         }
 
         // Where the tank melts into the hull, the clay swells out to z 1.39. Alone, both end at 1.27.
@@ -161,21 +161,21 @@ namespace SpaceJunkyard.Tests
             var tank = ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, z));
             tank.Join = ClayJoin.Hard;
             var ship = Swollen(tank);
-            Assert.AreEqual(loose, ShipLaunchTests.Inspect(ship).Loose);
+            Assert.AreEqual(loose, ShipLaunchTests.Inspect(ship).Loose.Mask);
             ship.Parts.Reverse(1, 2);
-            Assert.AreEqual(loose >> 1, ShipLaunchTests.Inspect(ship).Loose, "Listed the other way round");
+            Assert.AreEqual(loose >> 1, ShipLaunchTests.Inspect(ship).Loose.Mask, "Listed the other way round");
         }
 
         [Test]
         public void ArmsOfTheWingsHoldOnToMeltedClay()
         {
             var ship = Swollen(ShipLaunchTests.Part("solar.wings", new Vector3(0, -0.14f, 0.41f)));
-            Assert.AreEqual(0u, ShipLaunchTests.Inspect(ship).Loose);
+            Assert.AreEqual(0u, ShipLaunchTests.Inspect(ship).Loose.Mask);
             ship.Parts[2].Position.z = 0.55f;
-            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose, "Out of reach");
+            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose.Mask, "Out of reach");
             ship.Parts[2].Position.z = 0.41f;
             ship.Parts[1].Join = ClayJoin.Hard;
-            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose, "Hard clay does not swell");
+            Assert.AreEqual(0b100u, ShipLaunchTests.Inspect(ship).Loose.Mask, "Hard clay does not swell");
         }
 
         [Test]
@@ -195,7 +195,7 @@ namespace SpaceJunkyard.Tests
                 var ship = Swollen(part);
                 var clay = ShipClay.Build(Swollen());
                 var closest = Closest(clay, Piece(part));
-                var attached = ShipLaunchTests.Inspect(ship).Loose == 0;
+                var attached = ShipLaunchTests.Inspect(ship).Loose.Mask == 0;
                 held += attached ? 1 : 0;
                 loose += attached ? 0 : 1;
                 Assert.IsFalse(attached && closest > 0.045f, $"{i}: {part.Id} floats {closest} away at {part.Position:F3}");
