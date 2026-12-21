@@ -22,9 +22,9 @@ namespace SpaceJunkyard.Presentation
         private const int Volume = Side * Side * Side;
         // No piece reaches farther than this from its centre, however it is turned.
         private const float Farthest = 1.37f;
-        // The quadric threshold of the lighter mesh: the weighted mean squared distance, in units, to the planes merged
-        // into a vertex. Not a bound on how far any point moves; ClayMeshTests measures that. And the least cosine between
-        // a triangle and the clay's normals at its corners.
+        // The quadric threshold of the lighter mesh: the root of the weighted mean squared distance, in units, from a
+        // merged vertex to the planes merged into it. Not a bound on how far any point moves; ClayMeshTests measures that.
+        // And the least cosine between a triangle and the clay's normals at its corners.
         internal const float Tolerance = 0.005f;
         internal const float Facing = 0.8f;
         // Seconds without an edit, and without a part in hand, before the mesh is made lighter. Nudges in a row then share

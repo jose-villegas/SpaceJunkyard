@@ -35,12 +35,22 @@ namespace SpaceJunkyard.Tests
                 yield return null;
             }
             var further = goal + new Vector3(0, 0, 0.2f);
+            var before = BigShipTests.Fingerprint(mesh);
             Touch(0, At(further), TouchPhase.Moved);
-            yield return null;
-            yield return null;
+            yield return SpaceJunkyardTests.AwaitChange(() => BigShipTests.Fingerprint(mesh) != before);
             Assert.Greater(mesh.vertexCount, 2 * light);
 
             Touch(0, At(further), TouchPhase.Ended);
+            // Let go, it is made lighter at once: only a key, which may repeat, waits for the yard to rest.
+            var surface = Hidden<ClaySurface>("_surface");
+            var released = Time.realtimeSinceStartup;
+            while (!ClayMeshTests.Reducing(surface) && !surface.Light)
+            {
+                // Within a frame or two. Waiting for the yard to rest since the last move would take most of a fifth.
+                Assert.Less(Time.realtimeSinceStartup - released, ClaySurface.Rest / 4, "Waited for the yard to rest");
+                yield return null;
+            }
+            TestContext.WriteLine($"Made lighter {(Time.realtimeSinceStartup - released) * 1000:0} ms after letting go");
             yield return Settle();
             Assert.Less(mesh.vertexCount, 2 * light);
             ClayMeshTests.WithLight(ShipClay.Build(_yard.Draft.Blueprint),

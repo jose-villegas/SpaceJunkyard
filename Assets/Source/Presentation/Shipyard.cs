@@ -63,6 +63,8 @@ namespace SpaceJunkyard.Presentation
         private bool _launching;
         // The design passed, and leaves as soon as its lighter clay is ready.
         private bool _departing;
+        // The last edit was a key press, and another may follow while the key repeats.
+        private bool _nudged;
         private bool _launched;
         private bool _leaving;
 
@@ -133,8 +135,9 @@ namespace SpaceJunkyard.Presentation
             MakeRoom();
             FrameShip();
             AimGizmo();
-            // A part in hand may move again any moment. A ship that leaves needs its clay now.
-            var rest = _holding ? float.PositiveInfinity : _departing ? 0 : ClaySurface.Rest;
+            // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
+            _nudged &= !_holding;
+            var rest = _holding ? float.PositiveInfinity : _nudged && !_departing ? ClaySurface.Rest : 0;
             _dirty = _surface.Update(_mesh, _field, _dirty, rest);
             Depart();
             ShowTag();

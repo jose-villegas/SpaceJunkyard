@@ -128,6 +128,7 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             LetGo();
+            _nudged = true;
             var part = _draft.Blueprint.Parts[_selected];
             var along = YardGizmo.Axes[axis] * step;
             _draft.Begin();

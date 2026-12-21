@@ -565,7 +565,7 @@ namespace SpaceJunkyard.Tests
             return sorted[(int)math.min(sorted.Count - 1, share * sorted.Count)];
         }
 
-        private static bool Reducing(ClaySurface surface)
+        internal static bool Reducing(ClaySurface surface)
         {
             return Hidden(surface, "_reducing");
         }

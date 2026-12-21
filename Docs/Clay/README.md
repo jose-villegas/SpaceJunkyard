@@ -56,15 +56,15 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 ## How heavy the clay may be
 
-While a part is held, the yard shows every Surface Nets cell. Once it is let go, a fifth of a second after a key nudge, and always before launch, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. Its 0.005 tolerance is a target for the quadric error of each merge, not a distance. What it gives, measured both ways between the whole and the lighter surface by `ClayMeshTests`, is at most 0.019 units and 0.0105 for 99 in 100 points, at collars, hard joins and narrow melts alike: PIXELS. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint.
+While a part is held, the yard shows every Surface Nets cell. As soon as it is let go, a fifth of a second after the last key nudge, and always before launch, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. Its 0.005 tolerance is a target for the quadric error of each merge, not a distance. Measured both ways between the whole and the lighter surface by `ClayMeshTests`, at collars, hard joins and narrow melts alike, the surface moves at most 0.021 units, and under 0.011 for 99 points in 100. At 1600×900 that is at most 3 pixels at the close yard view (140 pixels per unit), 2 at the close flight view (87 to 102), 1.3 at the usual yard view (63) and a tenth of a pixel at the usual flight view (5.6); for 99 points in 100, half that. The test allows 0.025 and 0.012. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint.
 
 Positions are stored in half precision, rounded after Surface Nets so the bounds and every check see what is drawn: within one half-precision step of the true vertex, 0.002 units out to four units from the middle and 0.004 out to the far reach. A vertex takes 12 bytes and, on a closed surface, six 16-bit indices: 24 bytes per vertex, 24 fewer per separate lump and 24 more per hole. A whole surface over 65,535 vertices uses 32-bit indices until it is made lighter.
 
 | Ship in flight | Budget | Before | Now |
 | --- | ---: | ---: | ---: |
-| Starter (Mochi) | 4,000 | 28,058 | 2,213 |
-| Full, 16 parts | 10,000 | 52,500 | 6,065 |
-| Parts in the far corners | 16,000 | 110,398 | 7,171 |
+| Starter (Mochi) | 4,000 | 28,058 | 2,203 |
+| Full, 16 parts | 10,000 | 52,500 | 6,116 |
+| Parts in the far corners | 16,000 | 110,398 | 7,228 |
 
 Cost follows detail, not size: a ball twice as wide needs about twice the vertices, not four times. The same design always gives the same mesh in the yard and in orbit. Run `ClayMeshTests` in edit mode to check the budgets, and that the lighter mesh is still closed and on the clay with its normals and paint.
 
