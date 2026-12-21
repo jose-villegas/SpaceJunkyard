@@ -117,6 +117,37 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { beam }, Loose(beam, held), "Farther out");
         }
 
+        // Two soft collectors open towards each other. Straight between their middles lie both empty bowls, but their rims
+        // are close enough to melt together.
+        [TestCase(2.18f, true)]
+        [TestCase(2.3f, false)]
+        public void SoftCollectorsHoldByTheirRims(float z, bool held)
+        {
+            var (first, second) = FacingCollectors(z, ClayJoin.Soft);
+            var expected = held ? Array.Empty<ShipPart>() : new[] { second };
+            CollectionAssert.AreEqual(expected, Loose(first, second));
+            CollectionAssert.AreEqual(expected, Loose(second, first));
+        }
+
+        // The same pair hard: rims 0.015 apart are apart, rims pressed together hold.
+        [TestCase(2.035f, false)]
+        [TestCase(2f, true)]
+        public void HardCollectorsHoldOnlyWhereTheirRimsTouch(float z, bool held)
+        {
+            var (first, second) = FacingCollectors(z, ClayJoin.Hard);
+            var expected = held ? Array.Empty<ShipPart>() : new[] { second };
+            CollectionAssert.AreEqual(expected, Loose(first, second));
+            CollectionAssert.AreEqual(expected, Loose(second, first));
+        }
+
+        private static (ShipPart, ShipPart) FacingCollectors(float z, ClayJoin join)
+        {
+            var first = ShipLaunchTests.Part("collector.scoop", new Vector3(0, -0.14f, 1.5f), Quaternion.Euler(90, 0, 0));
+            var second = ShipLaunchTests.Part("collector.scoop", new Vector3(0, -0.14f, z), Quaternion.Euler(-90, 0, 0));
+            first.Join = second.Join = join;
+            return (first, second);
+        }
+
         // Faces that almost touch used to be searched all over.
         [TestCase(0, 1.03f, "hold.large", 1.6902f)]
         [TestCase(10, 1.2f, "hold.standard", 1.4702f)]

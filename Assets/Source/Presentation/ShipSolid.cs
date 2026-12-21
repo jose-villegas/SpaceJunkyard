@@ -8,8 +8,12 @@ namespace SpaceJunkyard.Presentation
     {
         // Past the half width of a groove, and short of the next one.
         private const float Aside = 0.12f;
-        // Beyond the widest soft bridge, even with two grooves in the way.
-        private const float Retry = 0.3f;
+        // Where a collector's rim is, across and along it and above its middle.
+        private const float RimAcross = 0.25f;
+        private const float RimAlong = 0.4f;
+        private const float RimHeight = 0.26f;
+        // A gap this small ends the search for the shortest one.
+        private const float Found = 0.001f;
         // Near enough to the surface to stop stepping towards it.
         private const float Landed = 0.0005f;
 
@@ -71,41 +75,89 @@ namespace SpaceJunkyard.Presentation
             return ClayPiece.RoundedBlock(p, Block.xyz, Block.w);
         }
 
-        // Bouncing between the two surfaces closes in on the shortest gap. Along a beam it can settle on the wrong band,
-        // so a beam also starts from each band.
+        // The shortest gap that bouncing between the two surfaces finds. Never less than the real gap.
         internal readonly float Gap(in ShipSolid other)
         {
-            var gap = Bounce(other, Piece.Center);
-            if (Block.w == 0 && Piece.Shape == ClayShape.Beam)
+            return Search(other, Found);
+        }
+
+        // True once some search finds the surfaces within reach. Solids whose boxes stay farther apart are not searched.
+        internal readonly bool Within(in ShipSolid other, float reach)
+        {
+            return Apart(other) <= reach && Search(other, reach) <= reach;
+        }
+
+        // Never more than the real gap: no point of either box comes that close to the other solid.
+        internal readonly float Apart(in ShipSolid other)
+        {
+            return math.max(other.Nearest(Piece.Center, Sides()), Nearest(other.Piece.Center, other.Sides()));
+        }
+
+        // Starts from the middle, then from each band of a beam, the rim of a collector or beside the grooves of a hold,
+        // where a bounce from the middle can settle in the wrong place. Stops once a gap this small is found.
+        private readonly float Search(in ShipSolid other, float enough)
+        {
+            var gap = Bounce(other, Piece.Center, enough);
+            for (var i = 0; i < Starts() && gap > enough; i++)
             {
-                // The middle band is where the search began.
-                for (var band = -2; band <= 2 && gap > 0.001f; band += band == -1 ? 2 : 1)
-                {
-                    var start = Piece.Center + math.rotate(Piece.Rotation, new float3(ClayPiece.BandStep * band, 0, 0));
-                    gap = math.min(gap, Bounce(other, start));
-                }
-            }
-            if (Exact() && other.Exact() || gap > Retry)
-            {
-                return gap;
-            }
-            // A groove straight ahead can catch the bounce. Start again a little to each side of it.
-            var axes = new float3x3(Piece.Rotation);
-            for (var i = 0; i < 6 && gap > 0.001f; i++)
-            {
-                gap = math.min(gap, Bounce(other, Piece.Center + axes[i / 2] * (i % 2 == 0 ? Aside : -Aside)));
+                gap = math.min(gap, Bounce(other, Piece.Center + math.rotate(Piece.Rotation, Start(i)), enough));
             }
             return gap;
         }
 
-        private readonly float Bounce(in ShipSolid other, float3 point)
+        private readonly int Starts()
+        {
+            return Block.w != 0 ? 0 : Piece.Shape switch
+            {
+                ClayShape.Beam => 4,
+                ClayShape.Collector => 4,
+                ClayShape.Hold or ClayShape.LargeHold => 6,
+                _ => 0
+            };
+        }
+
+        // Along the piece's own axes.
+        private readonly float3 Start(int index)
+        {
+            var side = index % 2 == 0 ? 1 : -1;
+            return Piece.Shape switch
+            {
+                // The middle band is where the search began.
+                ClayShape.Beam => new float3(ClayPiece.BandStep * (index < 2 ? -1 - index : index - 1), 0, 0),
+                ClayShape.Collector => index < 2 ? new float3(side * RimAcross, RimHeight, 0) : new float3(0, RimHeight, side * RimAlong),
+                _ => new float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1)[index / 2] * side * Aside
+            };
+        }
+
+        // Exact shapes keep their own way: the gap is the distance from where the other surface was reached. With a cut on
+        // either side, both surfaces must be reached, and the gap is the distance between the two points reached.
+        private readonly float Bounce(in ShipSolid other, float3 point, float enough)
         {
             var gap = float.MaxValue;
-            for (var i = 0; i < 40 && gap > 0.001f; i++)
+            var exact = Exact() && other.Exact();
+            for (var i = 0; i < 40 && gap > enough; i++)
             {
-                point = other.Pull(point);
-                gap = math.min(gap, math.max(0, Distance(point)));
-                point = Pull(point);
+                var there = other.Pull(point, out var landed);
+                if (exact)
+                {
+                    gap = math.min(gap, math.max(0, Distance(there)));
+                    point = Pull(there, out _);
+                    continue;
+                }
+                if (!landed)
+                {
+                    break;
+                }
+                if (Distance(there) <= 0)
+                {
+                    return 0;
+                }
+                point = Pull(there, out landed);
+                if (!landed)
+                {
+                    break;
+                }
+                gap = math.min(gap, math.distance(there, point));
             }
             return gap;
         }
@@ -148,12 +200,28 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        // Never more than the distance from any point of a box. Expects a clay module or a plain block, not a disc.
+        // Never more than the distance from any point of a box. A disc counts as the block around it.
         internal readonly float Nearest(float3 center, float3x3 sides)
         {
+            var bound = Bound();
             return Block.w == 0
                 ? Piece.Nearest(center, sides)
-                : ClayPiece.RoundedBlock(Piece.Corner(center, sides), Block.xyz, Block.w);
+                : ClayPiece.RoundedBlock(Piece.Corner(center, sides), bound.xyz, bound.w);
+        }
+
+        // Inner half size and corner radius of a block around the solid, the block itself unless it is a disc.
+        private readonly float4 Bound()
+        {
+            return Disc > 0 ? new float4(Block.x + Disc, Block.y, Disc, Block.w) : Block;
+        }
+
+        // Half the box around the solid, along its own axes, as columns.
+        private readonly float3x3 Sides()
+        {
+            var bound = Bound();
+            var half = Block.w == 0 ? Piece.Size() : bound.xyz + bound.w;
+            var axes = new float3x3(Piece.Rotation);
+            return new float3x3(axes.c0 * half.x, axes.c1 * half.y, axes.c2 * half.z);
         }
 
         // Blocks, discs and parts without cuts reach their surface in one step.
@@ -163,11 +231,12 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Closest point on the surface, or the point itself if it is already inside. Over a bowl or a groove the distance
-        // falls short, and one step would stop in the empty space there.
-        private readonly float3 Pull(float3 point)
+        // falls short, and one step would stop in the empty space there. Landed is false where the steps ran out first.
+        private readonly float3 Pull(float3 point, out bool landed)
         {
+            var exact = Exact();
             var distance = Distance(point);
-            for (var i = 0; i < 8 && distance > (Exact() ? 0 : Landed); i++)
+            for (var i = 0; i < 16 && distance > (exact ? 0 : Landed); i++)
             {
                 var slope = float3.zero;
                 for (var axis = 0; axis < 3; axis++)
@@ -177,8 +246,9 @@ namespace SpaceJunkyard.Presentation
                     slope[axis] = Distance(point + step) - Distance(point - step);
                 }
                 point -= distance * math.normalizesafe(slope);
-                distance = Exact() ? 0 : Distance(point);
+                distance = exact ? 0 : Distance(point);
             }
+            landed = distance <= (exact ? 0 : Landed);
             return point;
         }
     }

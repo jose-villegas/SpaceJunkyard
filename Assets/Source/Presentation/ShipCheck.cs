@@ -343,7 +343,7 @@ namespace SpaceJunkyard.Presentation
             // The collar of a booster can hide the shortest gap from one side.
             private static bool Near(in ShipSolid part, in ShipSolid other, float reach)
             {
-                return part.Gap(other) <= reach || other.Gap(part) <= reach;
+                return part.Within(other, reach) || other.Within(part, reach);
             }
 
             // How far apart two boxes along the ship's axes are along the axis where they are farthest apart. Never more

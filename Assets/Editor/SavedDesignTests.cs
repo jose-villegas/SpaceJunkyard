@@ -45,10 +45,14 @@ namespace SpaceJunkyard.Tests
         {
             var specs = ShipBlueprintTests.Derive(ship);
             var inspection = ShipLaunchTests.Inspect(ship);
-            return $"ready {inspection.Ready}, loose {Convert.ToString(inspection.Loose.Mask, 2)}, " +
-                $"blocked {inspection.WingsBlocked}, ${specs.Price}, cargo {specs.CargoCapacity}, " +
-                $"fuel {specs.FuelCapacity:0.####}, energy {specs.EnergyCapacity:0.####}, " +
-                $"{specs.SecondsPerPiece:0.####} s a piece, burn {specs.BurnSeconds:0.####} s";
+            // The same text in every culture.
+            return string.Join(", ", FormattableString.Invariant($"ready {inspection.Ready}"),
+                $"loose {Convert.ToString(inspection.Loose.Mask, 2)}", FormattableString.Invariant($"blocked {inspection.WingsBlocked}"),
+                FormattableString.Invariant($"${specs.Price}"), FormattableString.Invariant($"cargo {specs.CargoCapacity}"),
+                FormattableString.Invariant($"fuel {specs.FuelCapacity:0.####}"),
+                FormattableString.Invariant($"energy {specs.EnergyCapacity:0.####}"),
+                FormattableString.Invariant($"{specs.SecondsPerPiece:0.####} s a piece"),
+                FormattableString.Invariant($"burn {specs.BurnSeconds:0.####} s"));
         }
 
         private static IEnumerable<(string, ShipBlueprint)> Designs()
