@@ -19,13 +19,15 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
+            var (x, y, z) = (ShipBlueprint.Reach.x, ShipBlueprint.Reach.y, ShipBlueprint.Reach.z);
             var designs = new[]
             {
-                new[] { Far("tank.standard", 2.8f, 0.8f, -2.75f) }, new[] { Far("tank.standard", 2.8f, 2, -2.75f) },
-                new[] { Far("drive.booster", -2.8f, -1.2f, -2.75f) },
-                new[] { Far("drive.booster", 2.8f, 2, 2.75f), Far("drive.booster", -2.8f, -2, -2.75f) },
-                new[] { Far("drive.booster", -2.8f, 2, -2.75f), Far("drive.booster", 2.8f, -2, 2.75f) },
-                new[] { Far("drive.booster", -2.8f, 1.2f, 2.75f), Far("hold.large", 2.8f, -0.8f, -2.75f) }
+                new[] { Far("tank.standard", x, 0.8f, -z) }, new[] { Far("tank.standard", x, y, -z) },
+                new[] { Far("drive.booster", -x, -1.2f, -z) },
+                new[] { Far("drive.booster", x, y, z), Far("drive.booster", -x, -y, -z) },
+                new[] { Far("drive.booster", -x, y, -z), Far("drive.booster", x, -y, z) },
+                new[] { Far("drive.booster", -x, 1.2f, z), Far("hold.large", x, -0.8f, -z) },
+                new[] { Far("frame.beam", x, -y, z), Far("frame.beam", -x, y, 0) }
             };
             foreach (var size in new[] { new Vector2Int(1600, 900), new Vector2Int(1200, 900), new Vector2Int(1600, 720) })
             {
@@ -75,7 +77,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(3000);
-            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large" })
+            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
             {
                 Press("reset");
                 for (var i = 1; i <= 15; i++)
@@ -119,7 +121,7 @@ namespace SpaceJunkyard.Tests
         // Parallel rays just outside the outline miss the part, and some just inside hit it.
         [Test]
         public void PartsReachExactlyAsFarAsRaysHitThem([Values("drive.booster", "tank.standard", "collector.scoop",
-            "hold.standard", "hold.large", "solar.wings")] string id)
+            "hold.standard", "hold.large", "solar.wings", "frame.beam")] string id)
         {
             var random = new Unity.Mathematics.Random(7);
             for (var i = 0; i < 8; i++)
@@ -171,13 +173,19 @@ namespace SpaceJunkyard.Tests
                 {
                     continue;
                 }
-                var side = part.Id == "drive.booster" ? 0.6f : 0.25f;
+                var side = part.Id == "drive.booster" ? 0.6f : part.Id == "frame.beam" ? 0.15f : 0.25f;
+                var length = part.Id switch
+                {
+                    "drive.booster" => 1.33f,
+                    "frame.beam" => 1.15f,
+                    _ => 0.3f
+                };
                 var points = new List<Vector3>();
                 foreach (var sign in new[] { -1, 1 })
                 {
                     points.Add(part.Position + sign * side * _camera.transform.right);
                     points.Add(part.Position + sign * side * _camera.transform.up);
-                    points.Add(part.Position + sign * (part.Id == "drive.booster" ? 1.33f : 0.3f) * (part.Rotation * Vector3.right));
+                    points.Add(part.Position + sign * length * (part.Rotation * Vector3.right));
                 }
                 foreach (var point in points)
                 {

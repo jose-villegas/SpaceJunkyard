@@ -70,6 +70,8 @@ namespace SpaceJunkyard.Presentation
         private int _activatedBy = Keys;
 
         internal VisualElement Space { get; }
+        // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
+        internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");
         // What the panels leave free, in points.
         internal Rect Bench => Rect.MinMaxRect(_tray.worldBound.xMax, _edits.worldBound.yMax, _design.worldBound.xMin,
@@ -88,6 +90,10 @@ namespace SpaceJunkyard.Presentation
             _design = root.Q("design");
             _edits = root.Q("edits");
             _tools = root.Q("tools");
+            foreach (var part in new[] { Space, _tray, _design, _edits, _tools })
+            {
+                part.RegisterCallback<GeometryChangedEvent>(_ => Layout++);
+            }
             _name = root.Q<TextField>("ship-name");
             _status = root.Q<Label>("status");
             _tag = root.Q<Label>("tag");
@@ -533,7 +539,8 @@ namespace SpaceJunkyard.Presentation
             return string.Join(", ", names);
         }
 
-        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much.
+        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much. A part that
+        // adds to no figure only holds the others in place, and says so.
         private (string Icon, string Name, string Value) Effect(in ShipModule module)
         {
             var specs = new ShipSpecs();
@@ -544,7 +551,8 @@ namespace SpaceJunkyard.Presentation
                 { FuelCapacity: > 0 } => ("tank", "yard.flights", $"+{specs.FlightsPerRefuel}"),
                 { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
                 { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
-                _ => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece))
+                { SecondsPerPiece: > 0 } => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece)),
+                _ => ("beam", "yard.structure", _text.Get("yard.structure"))
             };
         }
 

@@ -11,7 +11,8 @@ namespace SpaceJunkyard.Presentation
         Tank,
         Collector,
         Hold,
-        LargeHold
+        LargeHold,
+        Beam
     }
 
     internal struct ClayPiece
@@ -22,10 +23,18 @@ namespace SpaceJunkyard.Presentation
         internal bool Hard;
         internal quaternion Rotation;
 
+        // Beams have a raised band every this far along them, at both ends too.
+        internal const float BandStep = 0.55f;
+
         internal readonly float Distance(float3 point)
         {
             var p = Local(point);
-            return Shape == ClayShape.Booster ? math.min(Core(p), Collar(p)) : Rounded(p);
+            return Shape switch
+            {
+                ClayShape.Booster => math.min(Core(p), Collar(p)),
+                ClayShape.Beam => Beam(p),
+                _ => Rounded(p)
+            };
         }
 
         // Never more than the distance from any point of a box. The columns are half its sides.
@@ -34,6 +43,7 @@ namespace SpaceJunkyard.Presentation
             var corner = Corner(center, sides);
             if (Shape != ClayShape.Booster)
             {
+                // The bands of a beam come and go along it, so the box around them stands in for it.
                 return Rounded(corner);
             }
             var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
@@ -69,6 +79,14 @@ namespace SpaceJunkyard.Presentation
         private static float Collar(float3 p)
         {
             return math.length(new float2(p.x - 0.89f, math.length(p.yz) - 0.54f)) - 0.115f;
+        }
+
+        // A square bar 0.3 thick and five bands 0.4 across, 2.38 from end to end.
+        private static float Beam(float3 p)
+        {
+            var bar = RoundedBlock(p, new float3(1.1f, 0.06f, 0.06f), 0.09f);
+            p.x -= BandStep * math.clamp(math.round(p.x / BandStep), -2, 2);
+            return math.min(bar, RoundedBlock(p, new float3(0.03f, 0.14f, 0.14f), 0.06f));
         }
 
         internal readonly float3 Local(float3 point)
@@ -131,13 +149,14 @@ namespace SpaceJunkyard.Presentation
             return math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - radius;
         }
 
-        // Inner half size and corner radius.
+        // Inner half size and corner radius. A beam's is the box around it, which its end bands fill.
         private readonly float4 Block()
         {
             return Shape switch
             {
                 ClayShape.Collector => new float4(0.16f, 0.1f, 0.3f, 0.16f),
                 ClayShape.Hold => new float4(0.42f, 0.2f, 0.32f, 0.3f),
+                ClayShape.Beam => new float4(1.13f, 0.14f, 0.14f, 0.06f),
                 _ => new float4(0.75f, 0.3f, 0.5f, 0.34f)
             };
         }
@@ -152,6 +171,9 @@ namespace SpaceJunkyard.Presentation
         internal const float NormalStep = 0.018f;
         // More than enough for what single precision loses across the workspace.
         internal const float Rounding = 0.001f;
+
+        // Around the hull with its cabin, fin and antenna, from the ship's origin.
+        private const float HullReach = 2.7f;
 
         internal static readonly float3 HullCenter = new(-0.12f, -0.14f, 0);
         internal static readonly float4 HullBlock = new(1.34f, 0.095f, 0.46f, 0.81f);
@@ -251,6 +273,17 @@ namespace SpaceJunkyard.Presentation
         {
             var overlap = math.max(0, blend - math.abs(next - distance));
             return math.min(distance, next) - overlap * overlap / math.max(4 * blend, 0.00001f);
+        }
+
+        // A sphere around the ship's origin that holds all of the clay, the seams included.
+        internal readonly float Reach()
+        {
+            var reach = HullReach;
+            foreach (var piece in Pieces)
+            {
+                reach = math.max(reach, piece.Reach() + Margin(piece));
+            }
+            return reach;
         }
 
         // Room that the piece needs around it for the clay that swells into a seam.

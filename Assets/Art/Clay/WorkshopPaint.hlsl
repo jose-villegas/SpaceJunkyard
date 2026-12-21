@@ -8,6 +8,8 @@ static const half3 Vanilla = half3(1, .82, .48);
 static const half3 Navy = half3(.014, .029, .089);
 static const half3 Paprika = half3(.79, .036, .015);
 static const half3 Orange = half3(1, .18, .02);
+// Beams raise their brush this far, where no other brush on the surface reaches.
+static const float BeamMark = 8;
 
 // Undo a piece's rotation.
 float3 BrushSpace(float3 p, float4 rotation)
@@ -61,11 +63,18 @@ half3 BoosterPaint(float3 p)
     return lerp(paint, Paprika, PaintMask(star - .236));
 }
 
+// Lagoon with a vanilla band every .55.
+half3 BeamPaint(float3 p)
+{
+    return lerp(Lagoon, Vanilla, PaintMask(abs(p.x - .55 * clamp(round(p.x / .55), -2, 2)) - .1));
+}
+
 half3 WorkshopPaint(float3 p, float4 brush)
 {
     half3 tank = lerp(half3(1, .46, .012), Paprika, PaintMask(.46 - brush.x));
     tank = lerp(tank, Vanilla, PaintMask(abs(brush.x + .19) - .09));
     half3 detail = lerp(BoosterPaint(brush.xyz), tank, step(brush.w, 0));
+    detail = lerp(detail, BeamPaint(brush.xyz), step(BeamMark / 2, brush.y));
     return lerp(HullPaint(p), detail, smoothstep(.34, .66, abs(brush.w)));
 }
 

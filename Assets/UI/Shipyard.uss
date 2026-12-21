@@ -277,6 +277,9 @@ Button.active {
 .magnet {
     background-image: url("Lucide/magnet.png");
 }
+.beam {
+    background-image: url("Icons/beam.png");
+}
 .value {
     font-size: 17px;
     flex-shrink: 0;

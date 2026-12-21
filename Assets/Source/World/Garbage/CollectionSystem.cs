@@ -36,19 +36,20 @@ namespace SpaceJunkyard.World.Garbage
                     continue;
                 }
                 ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
+                var reach = StationBerth.Reach(state.EntityManager, ship);
                 if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime) && energy.ValueRO.Powered)
                 {
                     FindIntercept(ref state, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body,
-                        body.Mass, fuel.ValueRO, clock.ElapsedTime, energy.ValueRO.OpenSeconds);
+                        body.Mass, fuel.ValueRO, clock.ElapsedTime, energy.ValueRO.OpenSeconds, reach);
                 }
                 ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
-                    power, energy.ValueRO);
+                    power, energy.ValueRO, reach);
                 order.Berthed = StationBerth.Waiting(state.EntityManager, ship);
             }
         }
 
         private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipCargo cargo, ref ShipFuel fuel,
-            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy)
+            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy, float reach)
         {
             if (order.Target == Entity.Null)
             {
@@ -62,7 +63,7 @@ namespace SpaceJunkyard.World.Garbage
             {
                 if (arrived && (!paused || worked))
                 {
-                    SellCargo(ref state, ref order, ref cargo, orbit);
+                    SellCargo(ref state, ref order, ref cargo, orbit, reach);
                 }
                 return;
             }
@@ -73,7 +74,7 @@ namespace SpaceJunkyard.World.Garbage
             }
             if (order.VisitingDepot)
             {
-                VisitDepot(ref state, ref order, ref fuel, flight, orbit, power.WorkSeconds);
+                VisitDepot(ref state, ref order, ref fuel, flight, orbit, power.WorkSeconds, reach);
             }
             else
             {
@@ -126,7 +127,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FindIntercept(ref SystemState state, ref Collector order, ref OrbitTransfer flight,
-            Orbiter ship, Entity body, double mass, ShipFuel fuel, double now, double preparation)
+            Orbiter ship, Entity body, double mass, ShipFuel fuel, double now, double preparation, float reach)
         {
             order.Phase = CollectionPhase.Searching;
             if (!SystemAPI.HasBuffer<OrbitalAreaBufferEntry>(body))
@@ -137,14 +138,14 @@ namespace SpaceJunkyard.World.Garbage
             using var docks = new NativeList<CollectionRoute.Dock>(Allocator.Temp);
             foreach (var area in areas)
             {
-                if (TryDepot(ref state, area.Entity, out var dock, out _))
+                if (TryDepot(ref state, area.Entity, reach, out var dock, out _))
                 {
                     docks.Add(dock);
                 }
             }
             var fixedOrder = order.Selling || order.ReturnPocket != Entity.Null;
             var route = new CollectionRoute(ship, mass, order.BurnSeconds, fuel, docks, preparation, fixedOrder);
-            FindDestinations(ref state, ref route, areas, order, now);
+            FindDestinations(ref state, ref route, areas, order, now, reach);
             route.Assign(ref order, ref flight);
             if (order.Phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
             {
@@ -154,14 +155,14 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FindDestinations(ref SystemState state, ref CollectionRoute route,
-            DynamicBuffer<OrbitalAreaBufferEntry> areas, in Collector order, double now)
+            DynamicBuffer<OrbitalAreaBufferEntry> areas, in Collector order, double now, float reach)
         {
             foreach (var area in areas)
             {
                 var anchor = area.Entity;
                 if (order.Selling)
                 {
-                    if (StationBerth.TryBuyer(state.EntityManager, anchor, out var berth, out _))
+                    if (StationBerth.TryBuyer(state.EntityManager, anchor, reach, out var berth, out _))
                     {
                         route.Consider(anchor, berth);
                     }
@@ -182,12 +183,13 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
-        private void SellCargo(ref SystemState state, ref Collector order, ref ShipCargo cargo, Orbiter ship)
+        private void SellCargo(ref SystemState state, ref Collector order, ref ShipCargo cargo, Orbiter ship,
+            float reach)
         {
             var anchor = order.Target;
             order.Target = Entity.Null;
             order.Phase = CollectionPhase.Searching;
-            if (!StationBerth.TryBuyer(state.EntityManager, anchor, out var berth, out var buyer) ||
+            if (!StationBerth.TryBuyer(state.EntityManager, anchor, reach, out var berth, out var buyer) ||
                 !StationBerth.InFormation(ship, berth))
             {
                 return;
@@ -212,7 +214,8 @@ namespace SpaceJunkyard.World.Garbage
                 !SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true)[anchor].IsEmpty;
         }
 
-        private bool TryDepot(ref SystemState state, Entity anchor, out CollectionRoute.Dock dock, out FuelDepot depot)
+        private bool TryDepot(ref SystemState state, Entity anchor, float reach, out CollectionRoute.Dock dock,
+            out FuelDepot depot)
         {
             dock = default;
             depot = default;
@@ -222,18 +225,18 @@ namespace SpaceJunkyard.World.Garbage
                 return false;
             }
             dock.Anchor = anchor;
-            dock.Orbit = depot.Berth(SystemAPI.GetComponent<Orbiter>(anchor));
+            dock.Orbit = depot.Berth(SystemAPI.GetComponent<Orbiter>(anchor), reach);
             return true;
         }
 
         private void VisitDepot(ref SystemState state, ref Collector order, ref ShipFuel fuel,
-            in OrbitTransfer flight, Orbiter ship, double delta)
+            in OrbitTransfer flight, Orbiter ship, double delta, float reach)
         {
             if (flight.Remaining > 0)
             {
                 return;
             }
-            if (TryDepot(ref state, order.Target, out var dock, out var depot) &&
+            if (TryDepot(ref state, order.Target, reach, out var dock, out var depot) &&
                 StationBerth.InFormation(ship, dock.Orbit))
             {
                 fuel.Refill(delta, depot.FullTankSeconds);

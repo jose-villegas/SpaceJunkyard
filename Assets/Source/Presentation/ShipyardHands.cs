@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -17,8 +19,20 @@ namespace SpaceJunkyard.Presentation
         private const float DegreesPerPoint = 0.5f;
         // A finger that stays within this many points only tapped.
         private const float TapSlop = 4;
+        private const float ClosestZoom = 0.5f;
+        // Two taps on empty space this close in time and place look at the hull again.
+        private const float DoubleTapSeconds = 0.4f;
+        private const float DoubleTapPoints = 40;
+        // A part carried this close to the edge of the free space, in halves of the screen's height, slides the view
+        // along, by up to this many view heights a second.
+        private const float EdgeBand = 0.15f;
+        private const float SlideSpeed = 0.75f;
 
         private readonly Dictionary<int, Vector2> _fingers = new();
+        // The mouse pointer that pans with the right or middle button, or -1.
+        private int _panner = -1;
+        private Vector2 _panned;
+        private (float Time, Vector2 Position) _emptyTap = (float.NegativeInfinity, default);
         private VisualElement _space;
         private Tool _tool;
         // Index of a movable part, or -1. The hull can be anywhere in the list but is never selected.
@@ -62,6 +76,13 @@ namespace SpaceJunkyard.Presentation
 
         private void Press(PointerDownEvent evt)
         {
+            if (evt.button is 1 or 2 && _fingers.Count == 0)
+            {
+                _space.CapturePointer(evt.pointerId);
+                _panner = evt.pointerId;
+                _panned = evt.position;
+                return;
+            }
             if (evt.button != 0)
             {
                 return;
@@ -117,6 +138,12 @@ namespace SpaceJunkyard.Presentation
 
         private void Drag(PointerMoveEvent evt)
         {
+            if (evt.pointerId == _panner)
+            {
+                Pan((Vector2)evt.position - _panned);
+                _panned = evt.position;
+                return;
+            }
             if (!_fingers.TryGetValue(evt.pointerId, out var last))
             {
                 return;
@@ -144,17 +171,20 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Two fingers carry the view along with them and zoom about the point between them.
         private void Pinch(int pointer, Vector2 last, Vector2 position)
         {
             foreach (var finger in _fingers)
             {
                 if (finger.Key != pointer)
                 {
+                    var between = (position + finger.Value) / 2;
+                    Pan(between - (last + finger.Value) / 2);
                     var before = Vector2.Distance(last, finger.Value);
                     var after = Vector2.Distance(position, finger.Value);
                     if (before > 1 && after > 1)
                     {
-                        Zoom(before / after);
+                        Zoom(before / after, between);
                     }
                 }
             }
@@ -176,6 +206,12 @@ namespace SpaceJunkyard.Presentation
 
         private void Release(PointerUpEvent evt)
         {
+            if (evt.pointerId == _panner)
+            {
+                _panner = -1;
+                _space.ReleasePointer(evt.pointerId);
+                return;
+            }
             if (!_fingers.Remove(evt.pointerId))
             {
                 return;
@@ -183,6 +219,10 @@ namespace SpaceJunkyard.Presentation
             _space.ReleasePointer(evt.pointerId);
             var handle = _handle >= 0;
             var tapped = !_moved && !_pinched && (handle || !_holding);
+            if (tapped && !handle && Pick(RayAt(evt.position)) < 0)
+            {
+                TapEmpty(evt.position);
+            }
             if (_holding && !handle && _hud.OverTray(evt.position))
             {
                 _draft.Remove(_selected);
@@ -200,6 +240,10 @@ namespace SpaceJunkyard.Presentation
         private void Interrupt(PointerCaptureOutEvent evt)
         {
             // The system took the pointer, for example for a notification shade.
+            if (evt.pointerId == _panner)
+            {
+                _panner = -1;
+            }
             if (_fingers.Remove(evt.pointerId))
             {
                 DropPart();
@@ -216,6 +260,11 @@ namespace SpaceJunkyard.Presentation
             {
                 _fingers.Remove(pointer);
                 _space.ReleasePointer(pointer);
+            }
+            if (_panner >= 0)
+            {
+                _space.ReleasePointer(_panner);
+                _panner = -1;
             }
             _pinched = false;
         }
@@ -261,7 +310,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 return;
             }
-            Zoom(1 + 0.08f * step);
+            Zoom(1 + 0.08f * step, evt.mousePosition);
         }
 
         private void ReadKey(KeyDownEvent evt)
@@ -269,6 +318,10 @@ namespace SpaceJunkyard.Presentation
             if (evt.keyCode == KeyCode.Delete || evt.keyCode == KeyCode.Backspace)
             {
                 RemoveSelected();
+            }
+            else if (evt.keyCode == KeyCode.Home)
+            {
+                LookAtHull();
             }
             else if (evt.keyCode == KeyCode.Z && evt.actionKey)
             {
@@ -280,9 +333,94 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void Zoom(float factor)
+        // What is under this point of the screen stays there.
+        private void Zoom(float factor, Vector2 about)
         {
-            _zoom = Mathf.Clamp(_zoom * factor, 0.5f, 1.6f);
+            var before = _zoom * Unzoomed();
+            _zoom = Mathf.Clamp(_zoom * factor, ClosestZoom, FarthestZoom());
+            var after = _zoom * Unzoomed();
+            var size = PanelSize();
+            var from = (about - size / 2) / (size.y / 2);
+            LookAt(_pivot + (before - after) * (transform.right * from.x - transform.up * from.y));
+        }
+
+        // Carries the view along with a pointer that moved this many points.
+        private void Pan(Vector2 by)
+        {
+            var scale = _camera.orthographicSize / (PanelSize().y / 2);
+            LookAt(_pivot - (transform.right * by.x - transform.up * by.y) * scale);
+        }
+
+        // The middle of the view never leaves the build area. The view looks the same from anywhere along its line of
+        // sight, so the point it turns about stays at the height of the hull's middle.
+        private void LookAt(Vector3 point)
+        {
+            var forward = transform.forward;
+            point += forward * ((Middle.y - point.y) / forward.y);
+            var reach = ShipBlueprint.Reach;
+            _pivot = new Vector3(Mathf.Clamp(point.x, -reach.x, reach.x), Middle.y, Mathf.Clamp(point.z, -reach.z, reach.z));
+            FrameShip();
+        }
+
+        private void LookAtHull()
+        {
+            _zoom = 1;
+            LookAt(Middle);
+        }
+
+        private void TapEmpty(Vector2 position)
+        {
+            if (Time.unscaledTime - _emptyTap.Time < DoubleTapSeconds &&
+                Vector2.Distance(position, _emptyTap.Position) < DoubleTapPoints)
+            {
+                LookAtHull();
+                _emptyTap.Time = float.NegativeInfinity;
+                return;
+            }
+            _emptyTap = (Time.unscaledTime, position);
+        }
+
+        // A part carried to the edge of the free space slides the view that way, as long as the part can follow.
+        private void Slide()
+        {
+            if (!_holding || _handle >= 0 || _fingers.Count != 1)
+            {
+                return;
+            }
+            var position = Vector2.zero;
+            foreach (var finger in _fingers.Values)
+            {
+                position = finger;
+            }
+            if (_hud.OverTray(position))
+            {
+                return;
+            }
+            var size = PanelSize();
+            var at = new Vector2(position.x - size.x / 2, size.y / 2 - position.y) / (size.y / 2);
+            var free = _hud.FreeSpace();
+            var push = new Vector2(Edge(at.x, free.xMin, free.xMax), Edge(at.y, free.yMin, free.yMax));
+            if (push == Vector2.zero)
+            {
+                return;
+            }
+            var from = _pivot;
+            var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
+            LookAt(_pivot + (transform.right * push.x + transform.up * push.y) * step);
+            var part = _draft.Blueprint.Parts[_selected];
+            var spot = PointAt(RayAt(position), part.Position.y) + _grabOffset;
+            if (math.any(math.abs((float3)spot) > ShipBlueprint.Reach))
+            {
+                LookAt(from);
+                return;
+            }
+            Work(position);
+        }
+
+        // How far into the band along one edge or the other, from -1 to 1.
+        private static float Edge(float at, float low, float high)
+        {
+            return Mathf.Clamp01((at - high + EdgeBand) / EdgeBand) - Mathf.Clamp01((low + EdgeBand - at) / EdgeBand);
         }
 
         private void Grab(Ray ray)

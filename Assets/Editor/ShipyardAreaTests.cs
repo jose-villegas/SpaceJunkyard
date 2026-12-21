@@ -1,0 +1,393 @@
+using System.Collections;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
+using Unity.Transforms;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // The whole build area can be seen, and every part in it reached, by finger and by mouse.
+    public partial class ShipyardTests
+    {
+        [UnityTest]
+        public IEnumerator FarthestViewShowsTheWholeAreaAndEveryPartInIt()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            Vector3 reach = (float3)ShipBlueprint.Reach;
+            foreach (var size in new[] { new Vector2Int(1600, 900), new Vector2Int(2400, 1080), new Vector2Int(1200, 900) })
+            {
+                var screen = new RenderTexture(size.x, size.y, 24);
+                try
+                {
+                    yield return UsePhone(screen);
+                    // Folded wings at the far corner and a booster on end at the opposite one.
+                    var design = Bare();
+                    design.Parts.Add(ShipLaunchTests.Part("solar.wings", reach));
+                    design.Parts.Add(Far("drive.booster", -reach.x, -reach.y, -reach.z));
+                    OpenDesign(design);
+                    // Each screen starts from the usual view.
+                    _root.Q("space").Focus();
+                    Key(KeyCode.Home);
+                    yield return RoomMade();
+                    var middle = _root.panel.visualTree.layout.size / 2;
+                    var near = _camera.orthographicSize;
+                    for (var i = 0; i < 40; i++)
+                    {
+                        Wheel(middle, 1);
+                    }
+                    yield return RoomMade();
+                    var farthest = _camera.orthographicSize;
+                    Wheel(middle, 1);
+                    yield return null;
+                    Assert.AreEqual(farthest, _camera.orthographicSize, $"{size}: no farther");
+
+                    // Every corner of the area, as far as a part can reach beyond it, is between the panels, and the view
+                    // is no larger than it takes.
+                    var free = FreeSpace();
+                    var fill = 0f;
+                    for (var corner = 0; corner < 8; corner++)
+                    {
+                        var side = new Vector3((corner & 1) * 2 - 1, (corner >> 1 & 1) * 2 - 1, (corner >> 2) * 2 - 1);
+                        var spot = At(Vector3.Scale(side, reach + Vector3.one * 1.37f));
+                        Assert.IsTrue(Grown(free, 1).Contains(spot), $"{size}: corner {side} at {spot}, outside {free}");
+                        fill = Mathf.Max(fill, Mathf.Max(Mathf.Abs(spot.x - free.center.x) / (free.width / 2),
+                            Mathf.Abs(spot.y - free.center.y) / (free.height / 2)));
+                    }
+                    Assert.Greater(fill, 0.9f, $"{size}: the area fills the space");
+                    AssertWholePartsInSight(free, $"{size} at the farthest");
+
+                    for (var i = 0; i < 80; i++)
+                    {
+                        Wheel(middle, -1);
+                    }
+                    yield return RoomMade();
+                    Assert.AreEqual(0.5f * near, _camera.orthographicSize, 0.01f, $"{size}: half the view at the closest");
+                }
+                finally
+                {
+                    PutPhoneAway(screen);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ZoomFollowsTheCursorAndFingersAndDragsPan()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                OpenDesign(LargerAreaTests.Outrigger());
+                yield return RoomMade();
+                var hold = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.large").Position;
+                var spot = At(hold);
+                var size = _camera.orthographicSize;
+
+                // The wheel zooms about the cursor.
+                for (var i = 0; i < 4; i++)
+                {
+                    Wheel(spot, -1);
+                }
+                yield return null;
+                Assert.Less(_camera.orthographicSize, 0.75f * size);
+                AssertClose(spot, At(hold), "Zoomed about the cursor");
+
+                // A right or middle drag carries the view along, one way and back.
+                foreach (var button in new[] { 1, 2 })
+                {
+                    var by = new Vector2(-150, 60) * (button == 1 ? 1 : -1);
+                    MouseDrag(button, spot, spot + by);
+                    AssertClose(spot + by, At(hold), $"Button {button}");
+                    spot = At(hold);
+                }
+
+                // So do two fingers that move together, and spreading them zooms about them.
+                var (a, b) = (spot + new Vector2(-60, 0), spot + new Vector2(60, 0));
+                var move = new Vector2(120, -40);
+                Touch(0, a, TouchPhase.Began);
+                Touch(1, b, TouchPhase.Began);
+                (a, b) = MoveFingers(a, b, a + move, b + move);
+                AssertClose(spot + move, At(hold), "Two fingers");
+                size = _camera.orthographicSize;
+                (a, b) = MoveFingers(a, b, a - new Vector2(60, 0), b + new Vector2(60, 0));
+                Touch(0, a, TouchPhase.Ended);
+                Touch(1, b, TouchPhase.Ended);
+                Assert.Less(_camera.orthographicSize, 0.75f * size, "Spread");
+                AssertClose(spot + move, At(hold), "Spread about the fingers");
+                Assert.AreEqual(Count(), LargerAreaTests.Outrigger().Parts.Count, "Fingers that pan move no part");
+
+                // Looking elsewhere, the view leaves the framing to the player.
+                size = _camera.orthographicSize;
+                var wide = Bare();
+                wide.Parts.Add(Far("tank.standard", -ShipBlueprint.Reach.x, 0, ShipBlueprint.Reach.z));
+                OpenDesign(wide);
+                yield return RoomMade();
+                Assert.LessOrEqual(_camera.orthographicSize, size + 1e-4f, "Panned away, nothing draws back");
+
+                // A double tap on empty space looks at the hull again, and the ship is framed as usual.
+                var free = FreeSpace();
+                var empty = new Vector2(free.xMin + 10, free.yMax - 10);
+                Touch(0, empty, TouchPhase.Began);
+                Touch(0, empty, TouchPhase.Ended);
+                Touch(0, empty, TouchPhase.Began);
+                Touch(0, empty, TouchPhase.Ended);
+                yield return null;
+                AssertClose(_root.panel.visualTree.layout.size / 2, At(Vector3.up * 0.26f), "Back on the hull");
+                yield return RoomMade();
+                Assert.Greater(_camera.orthographicSize, size);
+                AssertWholePartsInSight(free, "Framed again");
+
+                // The middle of the view never leaves the area.
+                MouseDrag(2, empty, empty + new Vector2(-5000, -5000));
+                var look = LookPoint();
+                Assert.IsTrue(math.all(math.abs((float3)look) <= ShipBlueprint.Reach + 1e-3f), $"{look}");
+                Assert.Greater(Vector3.Distance(look, Vector3.up * 0.26f), 2, "It went as far as it could");
+
+                // The Home key also brings it back.
+                _root.Q("space").Focus();
+                Key(KeyCode.Home);
+                yield return null;
+                AssertClose(_root.panel.visualTree.layout.size / 2, At(Vector3.up * 0.26f), "Home");
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator APartCarriedToTheEdgeSlidesTheView()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                OpenDesign(ShipBlueprintTests.Mochi());
+                yield return RoomMade();
+                Press("place");
+                var index = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
+                var from = At(Part(index).Position);
+                var free = FreeSpace();
+                var edge = new Vector2(free.xMax - 6, from.y);
+                var look = LookPoint();
+                Touch(0, from, TouchPhase.Began);
+                Touch(0, Vector2.Lerp(from, edge, 0.5f), TouchPhase.Moved);
+                Touch(0, edge, TouchPhase.Moved);
+                // The view slid.
+                yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.5f);
+                AssertClose(edge, At(Part(index).Position), "The part stays under the finger");
+                var reached = Part(index).Position;
+                Touch(0, edge, TouchPhase.Ended);
+                Assert.AreEqual(reached, Part(index).Position);
+
+                // Away from the edge nothing slides.
+                look = LookPoint();
+                var middle = free.center;
+                Touch(0, At(reached), TouchPhase.Began);
+                Touch(0, middle, TouchPhase.Moved);
+                for (var i = 0; i < 10; i++)
+                {
+                    yield return null;
+                }
+                Assert.AreEqual(look, LookPoint());
+                Touch(0, middle, TouchPhase.Ended);
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AHeldPartKeepsTheViewWhenTheScreenChangesShape()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            var wide = new RenderTexture(1600, 900, 24);
+            var narrow = new RenderTexture(1200, 900, 24);
+            try
+            {
+                yield return UsePhone(wide);
+                OpenDesign(ShipBlueprintTests.Mochi());
+                yield return RoomMade();
+                Press("place");
+                var size = _camera.orthographicSize;
+                var hold = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position;
+                HoldAndMove(hold, hold + Vector3.right * 0.1f);
+                yield return UsePhone(narrow);
+                for (var i = 0; i < 5; i++)
+                {
+                    yield return null;
+                    Assert.AreEqual(size, _camera.orthographicSize, "Held");
+                }
+                Touch(0, At(hold), TouchPhase.Ended);
+                yield return RoomMade();
+                Assert.AreEqual(7f * 900 / 1200, _camera.orthographicSize, 1e-4f, "Let go, the view suits the screen");
+            }
+            finally
+            {
+                PutPhoneAway(wide);
+                PutPhoneAway(narrow);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WideShipIsReachedBuiltLaunchedAndBerthedFartherOut()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                // At the farthest view, a beam pulled from the tray lands at the far end of the area.
+                Press("reset");
+                var middle = _root.panel.visualTree.layout.size / 2;
+                for (var i = 0; i < 40; i++)
+                {
+                    Wheel(middle, 1);
+                }
+                yield return RoomMade();
+                var goal = new Vector3(ShipBlueprint.Reach.x - 0.3f, 0, -ShipBlueprint.Reach.z + 0.3f);
+                Touch(0, _root.Q("frame.beam").worldBound.center, TouchPhase.Began);
+                Touch(0, At(Vector3.zero), TouchPhase.Moved);
+                var landed = Part(1).Position;
+                goal.y = landed.y;
+                Touch(0, At(goal), TouchPhase.Moved);
+                Touch(0, At(goal), TouchPhase.Ended);
+                Assert.AreEqual("frame.beam", Part(1).Id);
+                AssertNear(goal, Part(1).Position);
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+
+            var design = LargerAreaTests.Outrigger();
+            OpenDesign(design);
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            Press("save");
+            Press("reset");
+            Press("open");
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            yield return Settle();
+            Press("launch");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            CheckAssembly(World, ship, design, Clay());
+            CheckClay(design);
+            var reach = World.GetComponentData<ShipDesign>(ship).Reach;
+            Assert.AreEqual(ShipClay.FlightReach(ShipClay.Build(design)), reach, 1e-5f);
+            Assert.Greater(reach, StationBerth.SnugReach);
+            var frame = World.GetComponentData<Presentation.ClayShip>(ship).Frame;
+            Assert.AreEqual(ShipClay.FlightScale, World.GetComponentData<LocalTransform>(frame).Scale, 1e-6f,
+                "The flight draws the ship at the scale its reach was measured in");
+
+            yield return CollectPocket();
+            PressFlight("sell");
+            yield return AwaitBerth();
+            var order = World.GetComponentData<Collector>(ship);
+            Assert.IsTrue(StationBerth.TryBuyer(World, order.LastSale.Buyer, reach, out var berth, out var buyer));
+            Assert.IsTrue(StationBerth.InFormation(World.GetComponentData<Orbiter>(ship), berth));
+            var station = World.GetComponentData<Orbiter>(order.LastSale.Buyer);
+            var angle = World.GetComponentData<Orbiter>(ship).CurrentAngle - station.CurrentAngle;
+            Assert.AreEqual(buyer.DockDistance + reach - StationBerth.SnugReach, math.atan2(math.sin(angle), math.cos(angle)) * station.Radius,
+                1e-3, "Farther from the station than a ship of the old size");
+
+            // The habitat refits it where it waits.
+            yield return OpenBay();
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Tap("hold.standard");
+            yield return Settle();
+            design = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Press("launch");
+            yield return LeaveBay();
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
+            CheckClay(design);
+            Assert.IsTrue(World.GetComponentData<Collector>(ship).Berthed, "Still in its berth");
+        }
+
+        private static ShipBlueprint Bare()
+        {
+            var design = ShipBlueprintTests.Mochi();
+            design.Parts.RemoveRange(1, design.Parts.Count - 1);
+            return design;
+        }
+
+        // Where the camera looks.
+        private Vector3 LookPoint()
+        {
+            return _camera.transform.position + _camera.transform.forward * 20;
+        }
+
+        private static Rect Grown(Rect rect, float by)
+        {
+            return Rect.MinMaxRect(rect.xMin - by, rect.yMin - by, rect.xMax + by, rect.yMax + by);
+        }
+
+        private static void AssertClose(Vector2 expected, Vector2 actual, string moment)
+        {
+            Assert.Less(Vector2.Distance(expected, actual), 2, $"{moment}: expected {expected}, got {actual}");
+        }
+
+        // The whole of every part, wings too, as far as the camera sees it, is between the panels.
+        private void AssertWholePartsInSight(Rect free, string moment)
+        {
+            var (right, up) = (_camera.transform.right, _camera.transform.up);
+            var middle = At(LookPoint());
+            var scale = _root.panel.visualTree.layout.size.y / (2 * _camera.orthographicSize);
+            var look = LookPoint();
+            for (var i = 1; i < Count(); i++)
+            {
+                var across = ShipClay.Span(Part(i), right) - Vector3.Dot(look, right);
+                var along = ShipClay.Span(Part(i), up) - Vector3.Dot(look, up);
+                var outline = Rect.MinMaxRect(middle.x + across.x * scale, middle.y - along.y * scale, middle.x + across.y * scale,
+                    middle.y - along.x * scale);
+                Assert.IsTrue(Grown(free, 1).Contains(outline.min) && Grown(free, 1).Contains(outline.max),
+                    $"{moment}: {Part(i).Id} at {Part(i).Position} covers {outline}, outside {free}");
+            }
+        }
+
+        // Two fingers on their way, a little at a time and one after the other, as a screen reports them.
+        private (Vector2, Vector2) MoveFingers(Vector2 a, Vector2 b, Vector2 toA, Vector2 toB)
+        {
+            for (var step = 1; step <= 8; step++)
+            {
+                Touch(0, Vector2.Lerp(a, toA, step / 8f), TouchPhase.Moved);
+                Touch(1, Vector2.Lerp(b, toB, step / 8f), TouchPhase.Moved);
+            }
+            return (toA, toB);
+        }
+
+        private void MouseDrag(int button, Vector2 from, Vector2 to)
+        {
+            foreach (var (type, at) in new[]
+                     {
+                         (EventType.MouseDown, from), (EventType.MouseDrag, Vector2.Lerp(from, to, 0.5f)), (EventType.MouseDrag, to),
+                         (EventType.MouseUp, to)
+                     })
+            {
+                var mouse = new Event { type = type, mousePosition = at, button = button, clickCount = 1 };
+                using EventBase pointer = type switch
+                {
+                    EventType.MouseDown => PointerDownEvent.GetPooled(mouse),
+                    EventType.MouseUp => PointerUpEvent.GetPooled(mouse),
+                    _ => PointerMoveEvent.GetPooled(mouse)
+                };
+                _root.panel.visualTree.SendEvent(pointer);
+            }
+        }
+    }
+}

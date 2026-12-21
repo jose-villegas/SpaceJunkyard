@@ -1,4 +1,5 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -9,12 +10,40 @@ namespace SpaceJunkyard.World.Garbage
     // Which stations are open and who is docked there, as of now. Sales and refits follow the same rules.
     internal static class StationBerth
     {
+        // In orbit no design of the old build area reached farther from its centre than this.
+        internal const float SnugReach = 1.5f;
+
+        // How far ahead of its station a ship that reaches this far waits. Ships of the old size keep the station's own
+        // distance, larger ones keep as much more as they reach beyond that size.
+        internal static double Dock(double distance, float reach)
+        {
+            return distance + math.max(0, reach - SnugReach);
+        }
+
+        // A refit can change the ship's size. It waits on in the berth for its new size, which the paused flight never
+        // shows it moving to. Only for a ship that waits in its berth now.
+        internal static void Moor(EntityManager manager, Entity ship)
+        {
+            var buyer = manager.GetComponentData<Collector>(ship).LastSale.Buyer;
+            if (TryBuyer(manager, buyer, Reach(manager, ship), out var berth, out _) &&
+                !InFormation(manager.GetComponentData<Orbiter>(ship), berth))
+            {
+                manager.SetComponentData(ship, berth);
+            }
+        }
+
+        // Ships without a design are the size of the ships of old.
+        internal static float Reach(EntityManager manager, Entity ship)
+        {
+            return manager.HasComponent<ShipDesign>(ship) ? manager.GetComponentData<ShipDesign>(ship).Reach : 0;
+        }
+
         // Idle in the berth of the habitat that made the last payment.
         internal static bool Waiting(EntityManager manager, Entity ship)
         {
             var order = manager.GetComponentData<Collector>(ship);
             return order.Phase == CollectionPhase.Idle && InOrbit(manager, ship) &&
-                TryBuyer(manager, order.LastSale.Buyer, out var berth, out _) &&
+                TryBuyer(manager, order.LastSale.Buyer, Reach(manager, ship), out var berth, out _) &&
                 InFormation(manager.GetComponentData<Orbiter>(ship), berth);
         }
 
@@ -44,7 +73,7 @@ namespace SpaceJunkyard.World.Garbage
             return manager.HasComponent<Orbitable>(body) && !manager.HasComponent<Disabled>(body);
         }
 
-        internal static bool TryBuyer(EntityManager manager, Entity anchor, out Orbiter berth, out CargoBuyer buyer)
+        internal static bool TryBuyer(EntityManager manager, Entity anchor, float reach, out Orbiter berth, out CargoBuyer buyer)
         {
             buyer = default;
             berth = default;
@@ -53,7 +82,7 @@ namespace SpaceJunkyard.World.Garbage
                 return false;
             }
             buyer = manager.GetComponentData<CargoBuyer>(source.Station);
-            berth = buyer.Berth(manager.GetComponentData<Orbiter>(anchor));
+            berth = buyer.Berth(manager.GetComponentData<Orbiter>(anchor), reach);
             return buyer.Price > 0;
         }
 
