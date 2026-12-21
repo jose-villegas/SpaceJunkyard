@@ -24,8 +24,10 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 - The arrows and rings rest lightly on every quarter unit and every 15°, and everything in between is possible too. In both modes a tap selects another part, and a drag beside the handles looks around.
 - **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the join you chose last.
 - Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
-- On a small phone, the two buttons in the top bar open the tray and the design panel, one at a time when both do not fit. Slide the tray up and down; drag a part sideways to take it out. **Launch** stays in the bottom bar.
-- Drag empty space to look around. Pinch or scroll to zoom. The view draws back by itself when a part would end up behind the controls, but never while you hold one. Desktop also has **Delete** and **Ctrl+Z**, the wheel to lift whatever you hold, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
+- On a small phone, the two buttons in the top bar open the tray and the design panel, one at a time when both do not fit. Slide the tray up and down; drag a part sideways to take it out. Lists that go on out of sight fade at that edge instead of showing a scroll bar. **Launch** stays in the bottom bar, as wide as the design panel unless the words beside it need the room, and a refused launch opens the design panel at its reasons. The view follows the free space between the panels.
+- Drag empty space to look around. Pinch or scroll to zoom about your fingers or the cursor. Farthest out, the whole build area fits between the panels. Move two fingers together, or drag with the right or middle mouse button, to pan. Carry a part to the edge of the free space and the view slides along. Double-tap empty space or press **Home** to look at the hull again.
+- The view draws back by itself when a part would end up behind the controls, but never while you hold one or after you pan away. Desktop also has **Delete** and **Ctrl+Z**, the wheel to lift whatever you hold, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
+- The **Beam** costs $50 and adds nothing but reach: a bar with five raised bands that carries parts far from the hull.
 
 The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
 
@@ -53,7 +55,8 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
 - Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
-- Part centers stay within 2.8 fore and aft, 2.75 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75 refuse a bigger ship and leave its file alone.
+- Part centers stay within 5.6 fore and aft, 5.5 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75, or at 2.8 and 2.75, refuse a bigger ship and leave its file alone.
+- A ship that reaches farther than 1.5 flight units from its centre, wings aside, waits that much farther ahead of a station's berth. Mochi and every design that fits the old area keep the usual berth, give or take 0.13 for parts at its very corners.
 - [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs), then rebake the tray pictures.
 
 ### Tray pictures

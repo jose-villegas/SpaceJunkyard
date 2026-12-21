@@ -763,7 +763,7 @@ namespace SpaceJunkyard.Tests
             var tray = _root.Q("tray").worldBound;
             var screen = _root.panel.visualTree.worldBound;
             var tip = _root.Q<Label>("name-tip");
-            foreach (var item in _root.Q("modules").Children())
+            foreach (var item in Cards())
             {
                 Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
                     $"{where}: {item.name} is cut off");

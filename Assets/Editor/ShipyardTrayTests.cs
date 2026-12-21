@@ -23,7 +23,9 @@ namespace SpaceJunkyard.Tests
             ["solar.wings"] = ("sun", "hud.sunlight", "+2/s", "$150"),
             ["collector.scoop"] = ("magnet", "hud.collect", "0.3 s", "$150"),
             ["hold.standard"] = ("package", "hud.cargo", "+24", "$100"),
-            ["hold.large"] = ("package", "hud.cargo", "+40", "$250")
+            ["hold.large"] = ("package", "hud.cargo", "+40", "$250"),
+            // Adds to none of the figures, so its words stand in for a value.
+            ["frame.beam"] = ("beam", "yard.structure", "Frame", "$50")
         };
         private static readonly Dictionary<string, string> Rows = new()
         {
@@ -50,9 +52,13 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(text.Get(name), effect.tooltip, id);
                 Assert.AreEqual(value, effect.text, id);
                 // The same icon, with its words, on the line of the design panel that the part adds to.
-                var line = _root.Q("design").Query(className: "spec").ToList()
-                    .Single(row => row.Q(className: "icon").ClassListContains(icon));
-                Assert.AreEqual(text.Get(name), line.Q<Label>(className: "caption").text, id);
+                var lines = _root.Q("design").Query(className: "spec").ToList()
+                    .Where(row => row.Q(className: "icon").ClassListContains(icon)).ToList();
+                Assert.AreEqual(id == "frame.beam" ? 0 : 1, lines.Count, id);
+                if (lines.Count > 0)
+                {
+                    Assert.AreEqual(text.Get(name), lines[0].Q<Label>(className: "caption").text, id);
+                }
                 Assert.AreEqual(price, card.Q<Label>("price").text, id);
                 Assert.AreEqual(text.Get("module." + id), card.tooltip, id);
                 CollectionAssert.DoesNotContain(card.Query<TextElement>().ToList().Select(item => item.text), card.tooltip,
@@ -60,7 +66,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(_root.Q("tray").worldBound.Contains(card.worldBound.min), id);
                 Assert.IsTrue(_root.Q("tray").worldBound.Contains(card.worldBound.max), id);
             }
-            Assert.Less(_root.Q("hold.large").worldBound.yMax, _root.Q("included").worldBound.yMin);
+            Assert.AreEqual(Tray.Count, Cards().Count);
         }
 
         [UnityTest]
@@ -120,7 +126,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return UsePhone(screen);
                 var pixels = screen.width / _root.panel.visualTree.worldBound.width;
-                foreach (var card in _root.Q("modules").Children())
+                foreach (var card in Cards())
                 {
                     var thumb = card.Q("thumb");
                     var sprite = thumb.resolvedStyle.backgroundImage.sprite;
@@ -291,6 +297,63 @@ namespace SpaceJunkyard.Tests
             {
                 text.Use(text.Source);
             }
+        }
+
+        // Every card and the note about the hull stay whole and apart, on landscape screens and in every language.
+        [UnityTest]
+        public IEnumerator PartsPanelKeepsEveryCardAndTheHullNoteApart()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var text = (Localizer)LocalizerHost.Current;
+            var previous = text.Language;
+            try
+            {
+                foreach (var shape in new[] { new Vector2Int(1600, 900), new Vector2Int(1600, 720), new Vector2Int(2400, 1080) })
+                {
+                    var screen = new RenderTexture(shape.x, shape.y, 24);
+                    try
+                    {
+                        yield return UsePhone(screen);
+                        foreach (var language in text.Set.All)
+                        {
+                            text.Use(language);
+                            yield return null;
+                            yield return null;
+                            var tray = _root.Q("tray");
+                            var inside = tray.worldBound;
+                            var note = _root.Q<Label>("included");
+                            var items = Cards().Append(note).ToList();
+                            for (var i = 0; i < items.Count; i++)
+                            {
+                                var where = $"{language.Code} at {shape}: {items[i].name}";
+                                Assert.IsTrue(inside.Contains(items[i].worldBound.min) && inside.Contains(items[i].worldBound.max),
+                                    $"{where} {items[i].worldBound} is cut off by {inside}");
+                                for (var j = i + 1; j < items.Count; j++)
+                                {
+                                    Assert.IsFalse(items[i].worldBound.Overlaps(items[j].worldBound), $"{where} covers {items[j].name}");
+                                }
+                            }
+                            var words = note.MeasureTextSize(note.text, note.contentRect.width, VisualElement.MeasureMode.Exactly, 0,
+                                VisualElement.MeasureMode.Undefined);
+                            Assert.LessOrEqual(words.y, note.contentRect.height + 0.5f, $"{language.Code} at {shape}: '{note.text}'");
+                        }
+                    }
+                    finally
+                    {
+                        PutPhoneAway(screen);
+                    }
+                }
+            }
+            finally
+            {
+                text.Use(previous);
+            }
+        }
+
+        private List<VisualElement> Cards()
+        {
+            return _root.Q("modules").Query(className: "card").ToList();
         }
 
         private IEnumerator OpenTray()

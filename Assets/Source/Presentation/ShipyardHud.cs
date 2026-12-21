@@ -93,6 +93,8 @@ namespace SpaceJunkyard.Presentation
 
         internal VisualElement Space { get; }
         internal bool Compact => _compact;
+        // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
+        internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");
         // What the panels leave free, in points. A folded side panel leaves its side free.
         internal Rect Bench => Rect.MinMaxRect(Shown(_tray) ? _tray.worldBound.xMax : _yard.worldBound.xMin,
@@ -129,6 +131,10 @@ namespace SpaceJunkyard.Presentation
                 TrickleDown.TrickleDown);
             _shelf.RegisterCallback<PointerMoveEvent>(Stroke, TrickleDown.TrickleDown);
             _trayFades = new EdgeFades(_shelf, _shelf, _stock, () => _slid);
+            foreach (var part in new[] { Space, _tray, _design, _edits, _tools })
+            {
+                part.RegisterCallback<GeometryChangedEvent>(_ => Layout++);
+            }
             _name = root.Q<TextField>("ship-name");
             _details = root.Q<ScrollView>("details");
             EdgeFades.Watch(_details);
@@ -169,6 +175,8 @@ namespace SpaceJunkyard.Presentation
                     AddCard(module);
                 }
             }
+            // The note about the hull takes the cell after the last card, so seven cards and the note fit four rows.
+            root.Q("modules").Add(root.Q("included"));
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -731,7 +739,8 @@ namespace SpaceJunkyard.Presentation
             return string.Join(", ", names);
         }
 
-        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much.
+        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much. A part that
+        // adds to no figure only holds the others in place, and says so.
         private (string Icon, string Name, string Value) Effect(in ShipModule module)
         {
             var specs = new ShipSpecs();
@@ -742,7 +751,8 @@ namespace SpaceJunkyard.Presentation
                 { FuelCapacity: > 0 } => ("tank", "yard.flights", $"+{specs.FlightsPerRefuel}"),
                 { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
                 { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
-                _ => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece))
+                { SecondsPerPiece: > 0 } => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece)),
+                _ => ("beam", "yard.structure", _text.Get("yard.structure"))
             };
         }
 

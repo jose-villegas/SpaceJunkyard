@@ -1047,8 +1047,12 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.LessOrEqual(label.worldBound.xMax, card.worldBound.xMax + 0.5f, $"{where}: {card.name} '{label.text}'");
                     Assert.LessOrEqual(label.worldBound.yMax, card.worldBound.yMax + 0.5f, $"{where}: {card.name} '{label.text}'");
-                    var size = label.MeasureTextSize(label.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                    // The note about the hull wraps within its cell.
+                    var wraps = label.resolvedStyle.whiteSpace == WhiteSpace.Normal;
+                    var size = label.MeasureTextSize(label.text, label.contentRect.width,
+                        wraps ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
                     Assert.LessOrEqual(size.x, label.contentRect.width + 1, $"{where}: {card.name} '{label.text}'");
+                    Assert.LessOrEqual(size.y, label.contentRect.height + 1, $"{where}: {card.name} '{label.text}'");
                 }
             }
         }

@@ -10,6 +10,8 @@ namespace SpaceJunkyard.Presentation
         internal const string Hull = "hull.command";
         internal const string Wings = "solar.wings";
         internal const string Booster = "drive.booster";
+        // In orbit every design is drawn at about a quarter of its size in the yard, by the frame of ClayShipAuthoring.
+        internal const float FlightScale = 0.245f;
         // Where each stack of pleats hinges, and the inner half size and corner radius of the arm that carries it.
         internal const float HingeDistance = 3;
         internal static readonly float4 Spar = new(0.08f, 0.05f, 1, 0.1f);
@@ -34,6 +36,12 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return field;
+        }
+
+        // How far the clay reaches from the ship's centre in orbit. Wings fold and unfold, so like flames they do not count.
+        internal static float FlightReach(in ClayField field)
+        {
+            return field.Reach() * FlightScale;
         }
 
         // The clay of one part without the hull, as the tray pictures it. Null for parts that are not clay.
@@ -139,6 +147,7 @@ namespace SpaceJunkyard.Presentation
                 "collector.scoop" => ClayShape.Collector,
                 "hold.standard" => ClayShape.Hold,
                 "hold.large" => ClayShape.LargeHold,
+                "frame.beam" => ClayShape.Beam,
                 _ => throw new ArgumentOutOfRangeException(nameof(id), id, "No clay shape for this module.")
             };
         }
