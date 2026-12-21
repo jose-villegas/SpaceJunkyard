@@ -16,28 +16,54 @@ namespace SpaceJunkyard.Presentation
 
     internal struct ClayPiece
     {
+        // Half width and depth of the groove under each band of a hold.
+        private const float BandWidth = 0.05f;
+        private const float BandDepth = 0.03f;
+        // Middle and corner radius of the space cut out of a collector, and its inner half size. Open at the top, with a
+        // floor above the middle.
+        private static readonly float4 Bowl = new(0, 0.36f, 0, 0.06f);
+        private static readonly float3 BowlBlock = new(0.12f, 0.2f, 0.28f);
+
         internal float3 Center;
         internal ClayShape Shape;
         // Crisp against everything, whatever the other side prefers.
         internal bool Hard;
         internal quaternion Rotation;
 
+        // A collector's bowl and the bands round a hold are cut into the rounded box. They only take clay away, so the box
+        // still bounds every shape.
         internal readonly float Distance(float3 point)
         {
             var p = Local(point);
-            return Shape == ClayShape.Booster ? math.min(Core(p), Collar(p)) : Rounded(p);
+            return Shape switch
+            {
+                ClayShape.Booster => math.min(Core(p), Collar(p)),
+                ClayShape.Collector => math.max(Rounded(p), -RoundedBlock(p - Bowl.xyz, BowlBlock, Bowl.w)),
+                ClayShape.Hold => Banded(Rounded(p), math.abs(math.abs(p.x) - 0.25f)),
+                ClayShape.LargeHold => Banded(Rounded(p), math.abs(p.x - 0.55f * math.clamp(math.round(p.x / 0.55f), -1, 1))),
+                _ => Rounded(p)
+            };
+        }
+
+        // Away from its middle the groove follows the surface; in the middle it sinks to its depth.
+        private static float Banded(float whole, float band)
+        {
+            return math.max(whole, math.min(BandWidth - band, whole + BandDepth));
         }
 
         // Never more than the distance from any point of a box. The columns are half its sides.
         internal readonly float Nearest(float3 center, float3x3 sides)
         {
             var corner = Corner(center, sides);
-            if (Shape != ClayShape.Booster)
-            {
-                return Rounded(corner);
-            }
             var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
-            return math.min(Core(corner), Collar(Local(center)) - radius);
+            return Shape switch
+            {
+                ClayShape.Booster => math.min(Core(corner), Collar(Local(center)) - radius),
+                ClayShape.Tank => Rounded(corner),
+                // Cuts only take clay away, and no point of the box comes closer than its middle less the radius. Exact for
+                // a single point, so a bowl or a groove is never mistaken for clay.
+                _ => math.max(Rounded(corner), Distance(center) - radius)
+            };
         }
 
         // As close to the middle of the piece as the box can come along each axis. All shapes but the collar only grow
@@ -131,14 +157,15 @@ namespace SpaceJunkyard.Presentation
             return math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - radius;
         }
 
-        // Inner half size and corner radius.
+        // Inner half size and corner radius. Holds are crates with tight corners, in the same boxes as the rounder holds
+        // that came before.
         private readonly float4 Block()
         {
             return Shape switch
             {
                 ClayShape.Collector => new float4(0.16f, 0.1f, 0.3f, 0.16f),
-                ClayShape.Hold => new float4(0.42f, 0.2f, 0.32f, 0.3f),
-                _ => new float4(0.75f, 0.3f, 0.5f, 0.34f)
+                ClayShape.Hold => new float4(0.56f, 0.34f, 0.46f, 0.16f),
+                _ => new float4(0.93f, 0.48f, 0.68f, 0.16f)
             };
         }
     }

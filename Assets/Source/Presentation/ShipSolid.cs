@@ -6,6 +6,13 @@ namespace SpaceJunkyard.Presentation
     // A clay module or one of the fixed shapes around it, with the distance to its surface.
     internal struct ShipSolid
     {
+        // Past the half width of a groove, and short of the next one.
+        private const float Aside = 0.12f;
+        // Beyond the widest soft bridge, even with two grooves in the way.
+        private const float Retry = 0.3f;
+        // Near enough to the surface to stop stepping towards it.
+        private const float Landed = 0.0005f;
+
         internal ClayPiece Piece;
         // Inner half size and corner radius. Zero for a clay module, which has its own shape.
         internal float4 Block;
@@ -67,7 +74,22 @@ namespace SpaceJunkyard.Presentation
         // Bouncing between the two surfaces closes in on the shortest gap.
         internal readonly float Gap(in ShipSolid other)
         {
-            var point = Piece.Center;
+            var gap = Bounce(other, Piece.Center);
+            if (Exact() && other.Exact() || gap > Retry)
+            {
+                return gap;
+            }
+            // A groove straight ahead can catch the bounce. Start again a little to each side of it.
+            var axes = new float3x3(Piece.Rotation);
+            for (var i = 0; i < 6 && gap > 0.001f; i++)
+            {
+                gap = math.min(gap, Bounce(other, Piece.Center + axes[i / 2] * (i % 2 == 0 ? Aside : -Aside)));
+            }
+            return gap;
+        }
+
+        private readonly float Bounce(in ShipSolid other, float3 point)
+        {
             var gap = float.MaxValue;
             for (var i = 0; i < 40 && gap > 0.001f; i++)
             {
@@ -124,22 +146,30 @@ namespace SpaceJunkyard.Presentation
                 : ClayPiece.RoundedBlock(Piece.Corner(center, sides), Block.xyz, Block.w);
         }
 
-        // Closest point on the surface, or the point itself if it is already inside.
+        // Blocks, discs and parts without cuts reach their surface in one step.
+        private readonly bool Exact()
+        {
+            return Block.w != 0 || Piece.Shape is ClayShape.Booster or ClayShape.Tank;
+        }
+
+        // Closest point on the surface, or the point itself if it is already inside. Over a bowl or a groove the distance
+        // falls short, and one step would stop in the empty space there.
         private readonly float3 Pull(float3 point)
         {
             var distance = Distance(point);
-            if (distance <= 0)
+            for (var i = 0; i < 8 && distance > (Exact() ? 0 : Landed); i++)
             {
-                return point;
+                var slope = float3.zero;
+                for (var axis = 0; axis < 3; axis++)
+                {
+                    var step = float3.zero;
+                    step[axis] = 0.002f;
+                    slope[axis] = Distance(point + step) - Distance(point - step);
+                }
+                point -= distance * math.normalizesafe(slope);
+                distance = Exact() ? 0 : Distance(point);
             }
-            var slope = float3.zero;
-            for (var axis = 0; axis < 3; axis++)
-            {
-                var step = float3.zero;
-                step[axis] = 0.002f;
-                slope[axis] = Distance(point + step) - Distance(point - step);
-            }
-            return point - distance * math.normalizesafe(slope);
+            return point;
         }
     }
 }

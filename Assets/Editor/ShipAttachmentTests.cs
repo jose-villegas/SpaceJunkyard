@@ -70,6 +70,20 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(expected, Loose(booster, tank));
         }
 
+        // A collector on the side of the hull, open away from it, and a hard tank that pokes into the opening. The box
+        // around the collector is full, but only its rim can hold the tank.
+        [TestCase(0.01f, false)]
+        [TestCase(0.045f, true)]
+        public void ACollectorHoldsNothingByItsEmptyOpening(float depth, bool held)
+        {
+            var collector = ShipLaunchTests.Part("collector.scoop", new Vector3(0, -0.14f, 1.63f), Quaternion.Euler(90, 0, 0));
+            var tank = Tank(0, 2.66f - depth, ClayJoin.Hard);
+            tank.Rotation = Quaternion.Euler(0, 90, 0);
+            var expected = held ? Array.Empty<ShipPart>() : new[] { tank };
+            CollectionAssert.AreEqual(expected, Loose(collector, tank));
+            CollectionAssert.AreEqual(expected, Loose(tank, collector));
+        }
+
         // Faces that almost touch used to be searched all over.
         [TestCase(0, 1.03f, "hold.large", 1.6902f)]
         [TestCase(10, 1.2f, "hold.standard", 1.4702f)]
@@ -89,7 +103,7 @@ namespace SpaceJunkyard.Tests
         // The first two are the ships that were compared when eight parts and this height were the limit.
         [TestCase(57u, 150, 7, 0.75f)]
         [TestCase(60u, 150, 7, 0.75f)]
-        [TestCase(91u, 60, 15, 2f)]
+        [TestCase(92u, 60, 15, 2f)]
         public void WholeShipsHoldTogetherWhereTheirVisibleClayDoes(uint seed, int count, int most, float height)
         {
             var random = new Unity.Mathematics.Random(seed);

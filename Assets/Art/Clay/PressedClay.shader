@@ -70,6 +70,12 @@ Shader "SpaceJunkyard/Pressed Clay"
                     float4 rotation = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 1), 0);
                     return float4(BrushSpace(position.xyz - center.xyz, rotation), position.w * center.w);
                 }
+
+                // Which part the piece is, for the rest of its paint.
+                float BrushShape(float piece)
+                {
+                    return LOAD_TEXTURE2D_LOD(_ClayBrushes, int2((int)round(piece * 127), 2), 0).x;
+                }
             #endif
 
             struct ClayInput
@@ -95,6 +101,10 @@ Shader "SpaceJunkyard/Pressed Clay"
                 #endif
                 float4 data : TEXCOORD3;
                 half4 solar : TEXCOORD4;
+                #if defined(_CLAY_FIELD)
+                    // The same for the whole triangle, which never blends two shapes' markings.
+                    nointerpolation float shape : TEXCOORD5;
+                #endif
             };
 
             half4 SunExposure(float3 world, float4 source, float4 blocker)
@@ -133,6 +143,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                 o.normalOS = input.normalOS.xyz;
                 #if defined(_CLAY_FIELD)
                     o.data = BrushData(input.positionOS, input.normalOS.w);
+                    o.shape = BrushShape(input.normalOS.w);
                 #else
                     o.pigment = half4(PositivePow(input.pigment.rgb, 2.2), input.pigment.a);
                     o.data = input.data;
@@ -149,7 +160,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 #if defined(_CLAY_FIELD)
-                    half4 pigment = half4(WorkshopPaint(input.positionOS, input.data), 1);
+                    half4 pigment = half4(WorkshopPaint(input.positionOS, input.data, input.shape), 1);
                     half2 finish = half2(.64h, 0);
                 #else
                     half4 pigment = input.pigment;
