@@ -137,7 +137,11 @@ namespace SpaceJunkyard.Presentation
             {
                 _reduce.Complete();
                 _reducing = false;
-                ShowLight(mesh);
+                // An edit on its way makes it old news, and a part in hand may make it so any moment. Made again later.
+                if (!dirty && !float.IsPositiveInfinity(rest))
+                {
+                    ShowLight(mesh);
+                }
             }
             if (dirty)
             {
@@ -277,6 +281,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Upload(Mesh mesh, in PackedMesh packed, in ClayField field)
         {
+            using var timing = UploadMarker.Auto();
             Upload(mesh, packed);
             if (_brushes != null)
             {
@@ -286,7 +291,6 @@ namespace SpaceJunkyard.Presentation
 
         private static void Upload(Mesh mesh, in PackedMesh packed)
         {
-            using var timing = UploadMarker.Auto();
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             var count = packed.Vertices.Length;
             var wide = packed.WideIndices.Length > 0;

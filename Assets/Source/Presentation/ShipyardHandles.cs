@@ -128,7 +128,6 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             LetGo();
-            _nudged = true;
             var part = _draft.Blueprint.Parts[_selected];
             var along = YardGizmo.Axes[axis] * step;
             _draft.Begin();
@@ -138,6 +137,7 @@ namespace SpaceJunkyard.Presentation
             {
                 GameSound.Act(GameSound.Book.Place);
             }
+            _nudged = _draft.Revision;
             Refresh();
             return true;
         }

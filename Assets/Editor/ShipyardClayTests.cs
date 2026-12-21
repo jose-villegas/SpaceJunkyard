@@ -5,6 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
@@ -55,6 +56,45 @@ namespace SpaceJunkyard.Tests
             Assert.Less(mesh.vertexCount, 2 * light);
             ClayMeshTests.WithLight(ShipClay.Build(_yard.Draft.Blueprint),
                 fresh => Assert.AreEqual(BigShipTests.Fingerprint(fresh), BigShipTests.Fingerprint(mesh)));
+        }
+
+        // Keys repeat, so the clay rests a moment after a nudge. An edit of another kind does not wait for that.
+        [UnityTest]
+        public IEnumerator OnlyKeyNudgesWaitForTheYardToRest()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            Tap("drive.booster");
+            Press("offset");
+            yield return Settle();
+            var surface = Hidden<ClaySurface>("_surface");
+            _root.Q("space").Focus();
+            foreach (var nudge in new[] { false, false, true, false })
+            {
+                if (nudge)
+                {
+                    Key(KeyCode.RightArrow);
+                    yield return null;
+                    Key(KeyCode.RightArrow);
+                }
+                else
+                {
+                    Press("blend");
+                }
+                yield return SpaceJunkyardTests.AwaitChange(() => !surface.Light);
+                yield return SpaceJunkyardTests.AwaitChange(() => !ClayMeshTests.Building(surface));
+                var built = Time.realtimeSinceStartup;
+                while (!ClayMeshTests.Reducing(surface) && !surface.Light)
+                {
+                    var waited = Time.realtimeSinceStartup - built;
+                    Assert.IsTrue(nudge || waited < ClaySurface.Rest / 4, $"Waited {waited:0.000} s for the yard to rest");
+                    yield return null;
+                }
+                Assert.IsTrue(!nudge || Time.realtimeSinceStartup - built > ClaySurface.Rest / 4, "A nudge did not wait");
+                yield return Settle();
+            }
         }
 
         // The ship leaves with the lighter clay of its last edit, made while the yard keeps drawing frames.

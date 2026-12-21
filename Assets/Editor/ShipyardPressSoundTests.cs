@@ -74,6 +74,39 @@ namespace SpaceJunkyard.Tests
             yield return Hear("a refit that the habitat refuses", "Refuse");
         }
 
+        // The design is judged and only its lighter clay is still to come. The press waits in silence for the leaving to
+        // answer it, or for the edit that cancels it.
+        [UnityTest]
+        public IEnumerator LaunchWaitingOnlyForClayIsHeardOnce()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return EnterYard();
+            OpenDesign(ShipBlueprintTests.Mochi());
+            yield return Settle();
+            PressWaitingForClay();
+            Tap("tank.standard");
+            yield return Settle();
+            yield return Hear("an edit that cancels the wait for clay", "Place");
+            Assert.AreEqual(0, Launches());
+
+            OpenDesign(ShipBlueprintTests.Mochi());
+            yield return Settle();
+            PressWaitingForClay();
+            yield return EnterFlight();
+            yield return Hear("a valid design waiting for clay", "Launch");
+
+            var ship = Ship(World);
+            yield return Sell(ship, 20);
+            yield return OpenBay();
+            SwapHold();
+            yield return Settle();
+            PressWaitingForClay();
+            yield return LeaveBay();
+            yield return Hear("a refit waiting for clay", "Refit");
+        }
+
         // The check of an older design still runs, or has ended and its verdict is no longer wanted.
         [UnityTest]
         public IEnumerator LaunchBehindAnOldCheckIsHeardOnceWithTheNewestVerdict([Values] bool ended)
@@ -467,6 +500,16 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual(height, Part(1).Position.y);
             Touch(0, spot, TouchPhase.Ended);
             yield return Hear("the wheel alone", "Pick", "Place");
+        }
+
+        private void PressWaitingForClay()
+        {
+            AwaitClay();
+            // A new player, so that nothing just heard can hide a second sound.
+            GameSound.Use(GameSound.Book);
+            _heard.Clear();
+            Press("launch");
+            Assert.IsEmpty(_heard, "The leaving will speak for this press");
         }
 
         private void PressWaitingLaunch()

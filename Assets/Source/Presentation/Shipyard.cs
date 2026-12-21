@@ -63,8 +63,8 @@ namespace SpaceJunkyard.Presentation
         private bool _launching;
         // The design passed, and leaves as soon as its lighter clay is ready.
         private bool _departing;
-        // The last edit was a key press, and another may follow while the key repeats.
-        private bool _nudged;
+        // The design as a key press left it. While it stays so, another press may follow as the key repeats.
+        private int _nudged = -1;
         private bool _launched;
         private bool _leaving;
 
@@ -136,8 +136,7 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
             AimGizmo();
             // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
-            _nudged &= !_holding;
-            var rest = _holding ? float.PositiveInfinity : _nudged && !_departing ? ClaySurface.Rest : 0;
+            var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
             _dirty = _surface.Update(_mesh, _field, _dirty, rest);
             Depart();
             ShowTag();
@@ -486,14 +485,22 @@ namespace SpaceJunkyard.Presentation
                 GameSound.Act(GameSound.Book.Refuse);
                 return;
             }
-            // The yard keeps running while the lighter clay of the last edit is made. Nothing is paid until then.
+            // The yard keeps running while the lighter clay of the last edit is made. Nothing is paid until then, and the
+            // leaving speaks for the press that waits for it.
+            if (!_departing)
+            {
+                GameSound.Await();
+            }
             _departing = true;
             Depart();
         }
 
+        // Only the design that was judged leaves: nothing in hand, no check under way, no change since. A change cancels
+        // the departure when it is looked at; a part picked up and put back unchanged does not.
         private void Depart()
         {
-            if (!_departing || _dirty || !_surface.Light || Closed)
+            if (!_departing || _dirty || !_surface.Light || Closed || _holding || _check.Running ||
+                _draft.Revision != _inspected)
             {
                 return;
             }
