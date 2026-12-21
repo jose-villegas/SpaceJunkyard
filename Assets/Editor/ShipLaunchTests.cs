@@ -70,18 +70,18 @@ namespace SpaceJunkyard.Tests
             var ship = ShipBlueprintTests.Mochi();
             var tank = ship.Parts.FindIndex(part => part.Id == "tank.standard");
             ship.Parts[tank].Position = new Vector3(-2.6f, 0.4f, 2.7f);
-            Assert.AreEqual(1u << tank, Inspect(ship).Loose);
+            Assert.AreEqual(1u << tank, Inspect(ship).Loose.Mask);
             Assert.IsFalse(Inspect(ship).Ready);
 
             ship.Parts.Add(Part("hold.standard", new Vector3(-1.9f, 0.4f, 2.7f)));
-            Assert.AreEqual(1u << tank | 1u << ship.Parts.Count - 1, Inspect(ship).Loose);
+            Assert.AreEqual(1u << tank | 1u << ship.Parts.Count - 1, Inspect(ship).Loose.Mask);
 
             // A chain back to the hull holds both, whatever the order they were added in.
             ship.Parts.RemoveAll(part => part.Id == "drive.booster");
             tank = ship.Parts.FindIndex(part => part.Id == "tank.standard");
             ship.Parts[tank].Position = new Vector3(-0.2f, -0.2f, 2.6f);
             ship.Parts[^1].Position = new Vector3(-0.2f, -0.2f, 1.7f);
-            Assert.AreEqual(0u, Inspect(ship).Loose);
+            Assert.AreEqual(0u, Inspect(ship).Loose.Mask);
         }
 
         [Test]
@@ -92,9 +92,9 @@ namespace SpaceJunkyard.Tests
             var tank = ship.Parts.FindIndex(part => part.Id == "tank.standard");
             // The hull ends at z 1.27 and the tank is 0.55 thick.
             ship.Parts[tank].Position = new Vector3(-0.9f, -0.14f, 1.27f + 0.55f + 0.15f);
-            Assert.AreEqual(0u, Inspect(ship).Loose);
+            Assert.AreEqual(0u, Inspect(ship).Loose.Mask);
             ship.Parts[tank].Join = ClayJoin.Hard;
-            Assert.AreEqual(1u << tank, Inspect(ship).Loose);
+            Assert.AreEqual(1u << tank, Inspect(ship).Loose.Mask);
         }
 
         [Test]
@@ -103,7 +103,7 @@ namespace SpaceJunkyard.Tests
             var ship = ShipBlueprintTests.Mochi();
             var wings = ship.Parts.FindIndex(part => part.Id == "solar.wings");
             ship.Parts[wings].Position = new Vector3(2.7f, 0.75f, 2.7f);
-            Assert.AreNotEqual(0u, Inspect(ship).Loose & 1u << wings);
+            Assert.AreNotEqual(0u, Inspect(ship).Loose.Mask & 1u << wings);
         }
 
         [Test]
@@ -126,7 +126,7 @@ namespace SpaceJunkyard.Tests
         {
             var ship = CollectorBesideTheDeck();
             var collector = ship.Parts.FindIndex(part => part.Id == "collector.scoop");
-            Assert.AreEqual(1u << collector, Inspect(ship).Loose);
+            Assert.AreEqual(1u << collector, Inspect(ship).Loose.Mask);
             Assert.IsFalse(Inspect(ship).Ready);
         }
 
@@ -168,7 +168,7 @@ namespace SpaceJunkyard.Tests
                     {
                         continue;
                     }
-                    var attached = Inspect(ship).Loose == 0;
+                    var attached = Inspect(ship).Loose.Mask == 0;
                     held += attached ? 1 : 0;
                     loose += attached ? 0 : 1;
                     Assert.IsFalse(attached && gap > 0.1f, $"{mesh}: floats {gap} away at {place:F3}");
@@ -184,7 +184,7 @@ namespace SpaceJunkyard.Tests
         public void SteepWingsThatSwingThroughTheHullAreBlocked(bool crisp)
         {
             var inspection = Inspect(SteepWings(crisp));
-            Assert.AreEqual(0u, inspection.Loose, "Both arms reach the hull");
+            Assert.AreEqual(0u, inspection.Loose.Mask, "Both arms reach the hull");
             Assert.IsTrue(inspection.WingsBlocked);
             Assert.IsFalse(inspection.Ready);
         }
@@ -251,7 +251,7 @@ namespace SpaceJunkyard.Tests
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Inspect(ship);
             Debug.Log($"{count} wings {spacing} apart, turned {turn}: {inspection.Work} calculations, " +
-                $"{clock.Elapsed.TotalMilliseconds:F2} ms, blocked {inspection.WingsBlocked}, loose {inspection.Loose}, " +
+                $"{clock.Elapsed.TotalMilliseconds:F2} ms, blocked {inspection.WingsBlocked}, loose {inspection.Loose.Mask}, " +
                 $"over {inspection.Over}");
             Assert.LessOrEqual(inspection.Over, 0);
             Assert.IsFalse(inspection.WingsBlocked, "The panels never touch");
@@ -524,7 +524,7 @@ namespace SpaceJunkyard.Tests
         {
             var inspection = Inspect(blueprint);
             Assert.IsTrue(inspection.Ready, $"{blueprint.Name}: missing {inspection.Missing}, over {inspection.Over}, " +
-                $"loose {Convert.ToString(inspection.Loose, 2)}, blocked {inspection.WingsBlocked}, " +
+                $"loose {Convert.ToString(inspection.Loose.Mask, 2)}, blocked {inspection.WingsBlocked}, " +
                 $"stranded {inspection.Stranded}");
         }
 

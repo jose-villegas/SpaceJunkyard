@@ -756,7 +756,7 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        private static ClayField TwoTanks()
+        internal static ClayField TwoTanks()
         {
             var ship = Bare();
             foreach (var x in new[] { 0.7124f, 1.7876f })
@@ -778,7 +778,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Out where half precision is coarsest.
-        private static ClayField FarBooster(bool upright)
+        internal static ClayField FarBooster(bool upright)
         {
             var ship = Bare();
             ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(2.79086f, 2, 2.75f),
@@ -787,7 +787,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Two boosters a hair apart, so the soft clay between them is a thin neck.
-        private static ClayField NarrowMelt()
+        internal static ClayField NarrowMelt()
         {
             var ship = Bare();
             ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.75f, -0.13f, 0.63f)));
@@ -795,7 +795,7 @@ namespace SpaceJunkyard.Tests
             return ShipClay.Build(ship);
         }
 
-        private static ClayField BoosterAndTank(ClayJoin join)
+        internal static ClayField BoosterAndTank(ClayJoin join)
         {
             var ship = Bare();
             ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.55f, -0.13f, 1.84f)));

@@ -191,6 +191,13 @@ namespace SpaceJunkyard.Presentation
             return math.max(math.length(Center + axis), math.length(Center - axis)) + thickness;
         }
 
+        // Bit for bit the same piece.
+        internal readonly bool Same(in ClayPiece other)
+        {
+            return math.all(math.asuint(Center) == math.asuint(other.Center)) && Shape == other.Shape &&
+                Hard == other.Hard && math.all(math.asuint(Rotation.value) == math.asuint(other.Rotation.value));
+        }
+
         internal static float RoundedBlock(float3 p, float3 inner, float radius)
         {
             var q = math.abs(p) - inner;
@@ -243,6 +250,29 @@ namespace SpaceJunkyard.Presentation
             return field;
         }
 
+        internal bool HasHull
+        {
+            get { return !_noHull; }
+        }
+
+        // Bit for bit the same field, so every distance, normal and paint in it is the same too.
+        internal readonly bool Same(in ClayField other)
+        {
+            if (math.asuint(Blend) != math.asuint(other.Blend) || _clearOfHull != other._clearOfHull ||
+                _noHull != other._noHull || Pieces.Length != other.Pieces.Length)
+            {
+                return false;
+            }
+            for (var i = 0; i < Pieces.Length; i++)
+            {
+                if (!Pieces[i].Same(other.Pieces[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         internal float Distance(float3 point)
         {
             return math.min(Melted(point, out var hard), hard);
@@ -255,8 +285,8 @@ namespace SpaceJunkyard.Presentation
             return Near(center, radius, out _);
         }
 
-        // Kept has a bit for each piece that stayed, by its place in this field.
-        internal readonly ClayField Near(float3 center, float radius, out int kept)
+        // Kept holds the place in this field of each piece that stayed.
+        internal readonly ClayField Near(float3 center, float radius, out PartSet kept)
         {
             var nearest = new float2(float.MaxValue);
             for (var i = 0; i < Pieces.Length; i++)
@@ -267,14 +297,17 @@ namespace SpaceJunkyard.Presentation
             // No distance changes faster than the point moves, so two of them never close in by more than this.
             var room = 2 * radius + Rounding;
             var near = new ClayField { Blend = Blend, _noHull = _noHull };
-            var melting = 0;
-            var painting = 0;
+            var melting = new PartSet();
+            var painting = new PartSet();
             var distance = Hull(center);
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var hard = Pieces[i].Hard;
                 var next = Pieces[i].Distance(center);
-                painting |= next <= nearest[hard ? 1 : 0] + room ? 1 << i : 0;
+                if (next <= nearest[hard ? 1 : 0] + room)
+                {
+                    painting.Add(i);
+                }
                 if (hard || next - distance >= Blend + room)
                 {
                     continue;
@@ -283,15 +316,15 @@ namespace SpaceJunkyard.Presentation
                 {
                     // This piece stands clear of everything that melted together before it.
                     near._clearOfHull = true;
-                    melting = 0;
+                    melting = new PartSet();
                 }
-                melting |= 1 << i;
+                melting.Add(i);
                 distance = Melt(distance, next, Blend);
             }
             kept = melting | painting;
             for (var i = 0; i < Pieces.Length; i++)
             {
-                if ((kept >> i & 1) != 0)
+                if (kept.Contains(i))
                 {
                     near.Pieces.Add(Pieces[i]);
                 }
