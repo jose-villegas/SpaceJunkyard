@@ -181,6 +181,12 @@ namespace SpaceJunkyard.Presentation
         // the last bit, so nobody can tell which pieces were left out.
         internal readonly ClayField Near(float3 center, float radius)
         {
+            return Near(center, radius, out _);
+        }
+
+        // Kept has a bit for each piece that stayed, by its place in this field.
+        internal readonly ClayField Near(float3 center, float radius, out int kept)
+        {
             var nearest = new float2(float.MaxValue);
             for (var i = 0; i < Pieces.Length; i++)
             {
@@ -211,9 +217,10 @@ namespace SpaceJunkyard.Presentation
                 melting |= 1 << i;
                 distance = Melt(distance, next, Blend);
             }
+            kept = melting | painting;
             for (var i = 0; i < Pieces.Length; i++)
             {
-                if (((melting | painting) >> i & 1) != 0)
+                if ((kept >> i & 1) != 0)
                 {
                     near.Pieces.Add(Pieces[i]);
                 }
@@ -266,8 +273,14 @@ namespace SpaceJunkyard.Presentation
         // mix, each surface only takes paint from its own kind. A ship of one kind fades around every seam, as it always did.
         internal float4 PaintCoordinates(float3 point)
         {
-            var soft = default(ClayPiece);
-            var hard = default(ClayPiece);
+            return PaintCoordinates(point, out _);
+        }
+
+        // Owner is the place of that brush in this field, or -1 without pieces.
+        internal float4 PaintCoordinates(float3 point, out int owner)
+        {
+            var soft = -1;
+            var hard = -1;
             var nearestSoft = float.MaxValue;
             var nearestHard = float.MaxValue;
             for (var i = 0; i < Pieces.Length; i++)
@@ -277,17 +290,18 @@ namespace SpaceJunkyard.Presentation
                 if (piece.Hard && distance < nearestHard)
                 {
                     nearestHard = distance;
-                    hard = piece;
+                    hard = i;
                 }
                 else if (!piece.Hard && distance < nearestSoft)
                 {
                     nearestSoft = distance;
-                    soft = piece;
+                    soft = i;
                 }
             }
             var crisp = nearestSoft == float.MaxValue ||
                 nearestHard < float.MaxValue && nearestHard < Melted(point, out _);
-            var closest = crisp ? hard : soft;
+            owner = crisp ? hard : soft;
+            var closest = owner < 0 ? default : Pieces[owner];
             var nearest = crisp ? nearestHard : nearestSoft;
             var weight = math.saturate(0.5f + 3 * (Hull(point) - nearest));
             return new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);

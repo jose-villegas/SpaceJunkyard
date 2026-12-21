@@ -425,10 +425,13 @@ namespace SpaceJunkyard.Tests
 
         private static Bounds Measure(ClaySurface surface, in ClayField field)
         {
-            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            var mesh = new Mesh();
             try
             {
-                surface.Update(mesh, field, true);
+                // Whatever the last design left to do is done first, so the whole surface of this one comes next.
+                surface.Finish(mesh, field, false);
+                Assert.IsFalse(surface.Update(mesh, field, true));
+                mesh.Clear();
                 JobHandle.ScheduleBatchedJobs();
                 var clock = Stopwatch.StartNew();
                 while (mesh.vertexCount == 0)
@@ -438,8 +441,13 @@ namespace SpaceJunkyard.Tests
                     surface.Update(mesh, field, false);
                 }
                 AssertClosed(mesh);
-                mesh.RecalculateBounds();
-                return mesh.bounds;
+                var vertices = mesh.vertices;
+                var bounds = new Bounds(vertices[0], Vector3.zero);
+                foreach (var vertex in vertices)
+                {
+                    bounds.Encapsulate(vertex);
+                }
+                return bounds;
             }
             finally
             {

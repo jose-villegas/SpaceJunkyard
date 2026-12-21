@@ -468,6 +468,19 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(math.max(high.x - low.x, high.y - low.y), share, $"The ship does not fill the view: {low} to {high}");
         }
 
+        // How far past the nearest edge of the view the ship's rendered parts reach, as a share of the view. Below zero
+        // while the whole ship is inside.
+        internal static float Spill(Camera camera, Entity ship)
+        {
+            var spill = float.MinValue;
+            foreach (var corner in Corners(ship))
+            {
+                var view = camera.WorldToViewportPoint(corner);
+                spill = math.max(spill, math.max(math.max(-view.x, view.x - 1), math.max(-view.y, view.y - 1)));
+            }
+            return spill;
+        }
+
         // How far the ship's rendered parts reach from its centre, measured here rather than by the game.
         internal static float Reach(Entity ship)
         {

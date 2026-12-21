@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -85,13 +84,13 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Positions, normals, paint and triangles as they were built before ships grew, to the last bit.
-        [TestCase("\"Blend\":0.48,", 5, "E8E175DA36F7ABB4")]
-        [TestCase("\"Blend\":0,", 5, "BCB9013B51494D2A")]
-        [TestCase("\"Blend\":0.48,", 7, "37FD85A96DD914F4")]
-        [TestCase("\"Blend\":0.2,", 7, "9E834391504EF8C0")]
-        [TestCase("\"Blend\":0,", 7, "9B209795D1039507")]
-        public void OldDesignsKeepTheirExactMesh(string blend, int pieces, string print)
+        // Designs saved before ships grew, with every blend they could have, are still drawn as their field.
+        [TestCase("\"Blend\":0.48,", 5)]
+        [TestCase("\"Blend\":0,", 5)]
+        [TestCase("\"Blend\":0.48,", 7)]
+        [TestCase("\"Blend\":0.2,", 7)]
+        [TestCase("\"Blend\":0,", 7)]
+        public void OldDesignsAreStillTheSurfaceOfTheirClay(string blend, int pieces)
         {
             var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", blend + "\"Name\"");
             Assert.IsTrue(ShipBlueprintFile.TryParse(json, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
@@ -105,7 +104,7 @@ namespace SpaceJunkyard.Tests
             }
             var field = ShipClay.Build(ship);
             Assert.AreEqual(pieces, field.Pieces.Length);
-            WithMesh(field, mesh => Assert.AreEqual(print, Fingerprint(mesh)));
+            ClayMeshTests.AssertFollows(field);
         }
 
         [TestCase(1u, 0.48f)]
@@ -146,16 +145,21 @@ namespace SpaceJunkyard.Tests
             using var expected = new NativeList<float3x2>(Allocator.TempJob);
             var sample = new SampleJob { Field = field, Half = half, Samples = samples }.Schedule(samples.Length, 4096);
             new CellJob { Field = field, Half = half, Samples = samples, Vertices = expected }.Schedule(sample).Complete();
-            WithMesh(field, mesh =>
+            // The whole surface, as shown while a part is dragged.
+            ClayMeshTests.WithWhole(field, mesh =>
             {
                 Assert.AreEqual(expected.Length, mesh.vertexCount);
                 var vertices = mesh.vertices;
                 var normals = mesh.normals;
                 for (var i = 0; i < vertices.Length; i++)
                 {
-                    // Separately compiled jobs may round differently.
-                    Assert.Less(math.distance(expected[i].c0, vertices[i]), 1e-5f, $"Vertex {i}");
-                    Assert.Less(math.distance(expected[i].c1, normals[i]), 1e-2f, $"Normal {i}");
+                    // Kept just over half a half precision step inside its cell, then rounded: at most a step along each
+                    // axis. The normal is the field's where the vertex is drawn, in steps of 1/127.
+                    var size = math.asfloat(math.asuint(math.abs(expected[i].c0) + 0.05f) & 0x7F800000u);
+                    var slack = 1.01f * math.max(size / 1024, 1f / (1 << 24)) + 1e-6f;
+                    Assert.IsTrue(math.all(math.abs(expected[i].c0 - (float3)vertices[i]) <= slack),
+                        $"Vertex {i}: {expected[i].c0} drawn at {vertices[i]}");
+                    Assert.Less(math.distance(field.Normal(vertices[i]), normals[i]), 0.03f, $"Normal {i}");
                 }
             });
         }
@@ -452,20 +456,13 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static string Fingerprint(Mesh mesh)
+        internal static string Fingerprint(Mesh mesh)
         {
             using var bytes = new MemoryStream();
             using var writer = new BinaryWriter(bytes);
-            var paint = new List<Vector4>();
-            mesh.GetUVs(0, paint);
-            Write(writer, mesh.vertices);
-            Write(writer, mesh.normals);
-            foreach (var value in paint)
+            using (var data = Mesh.AcquireReadOnlyMeshData(mesh))
             {
-                writer.Write(value.x);
-                writer.Write(value.y);
-                writer.Write(value.z);
-                writer.Write(value.w);
+                writer.Write(data[0].GetVertexData<byte>().ToArray());
             }
             foreach (var index in mesh.triangles)
             {
@@ -476,15 +473,6 @@ namespace SpaceJunkyard.Tests
             return BitConverter.ToString(sha.ComputeHash(bytes.ToArray()), 0, 8).Replace("-", "");
         }
 
-        private static void Write(BinaryWriter writer, Vector3[] values)
-        {
-            foreach (var value in values)
-            {
-                writer.Write(value.x);
-                writer.Write(value.y);
-                writer.Write(value.z);
-            }
-        }
 
         private static int3 Cell(int index, int3 half)
         {

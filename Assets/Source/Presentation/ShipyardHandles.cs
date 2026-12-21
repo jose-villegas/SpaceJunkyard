@@ -137,6 +137,7 @@ namespace SpaceJunkyard.Presentation
             {
                 GameSound.Act(GameSound.Book.Place);
             }
+            _nudged = _draft.Revision;
             Refresh();
             return true;
         }

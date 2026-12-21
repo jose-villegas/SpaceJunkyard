@@ -69,11 +69,31 @@ namespace SpaceJunkyard.Presentation
         public UnityObjectRef<Mesh> Mesh;
     }
 
-    // Outlives its ship so the mesh can be released after the scene unloads.
+    // Outlives its ship so the mesh can be released after the scene unloads. Paint knows where this ship's pieces are.
     internal struct OwnedClay : ICleanupComponentData
     {
         public UnityObjectRef<Mesh> Mesh;
         public BatchMeshID Id;
+        public UnityObjectRef<Material> Paint;
+        public BatchMaterialID PaintId;
+
+        internal readonly void Release(EntitiesGraphicsSystem graphics)
+        {
+            graphics.UnregisterMesh(Id);
+            graphics.UnregisterMaterial(PaintId);
+            Destroy();
+        }
+
+        // The renderer is going away as well, so only the objects are left to free.
+        internal readonly void Destroy()
+        {
+            CoreUtils.Destroy(Mesh.Value);
+            if (Paint.Value != null)
+            {
+                CoreUtils.Destroy(Paint.Value.GetTexture(ClayBrushes.Property));
+                CoreUtils.Destroy(Paint.Value);
+            }
+        }
     }
 
     [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
@@ -168,10 +188,9 @@ namespace SpaceJunkyard.Presentation
 
         protected override void OnDestroy()
         {
-            // The renderer is going away as well, so only the meshes are left to free.
             foreach (var clay in SystemAPI.Query<RefRO<OwnedClay>>())
             {
-                CoreUtils.Destroy(clay.ValueRO.Mesh.Value);
+                clay.ValueRO.Destroy();
             }
             foreach (var clay in SystemAPI.Query<RefRO<YardClay>>())
             {
@@ -208,8 +227,7 @@ namespace SpaceJunkyard.Presentation
             {
                 foreach (var clay in meshes)
                 {
-                    _graphics.UnregisterMesh(clay.Id);
-                    CoreUtils.Destroy(clay.Mesh.Value);
+                    clay.Release(_graphics);
                 }
             }
             EntityManager.RemoveComponent<OwnedClay>(_abandoned);
@@ -225,7 +243,8 @@ namespace SpaceJunkyard.Presentation
             using var parts = SystemAPI.GetBuffer<DesignPart>(request).ToNativeArray(Allocator.Temp);
             using var fitted = new NativeList<Entity>(parts.Length + 1, Allocator.Temp);
             using var plumes = new NativeList<ExhaustPlume>(parts.Length, Allocator.Temp);
-            fitted.Add(AddShell(rig, SystemAPI.GetComponent<YardClay>(request).Mesh));
+            var field = ShipClay.Build(ShipDesign.Read(EntityManager, request, string.Empty));
+            fitted.Add(AddShell(rig, SystemAPI.GetComponent<YardClay>(request).Mesh, field));
             // Wings move and nozzles burn, so the clay mesh alone cannot show them.
             foreach (var part in parts)
             {
@@ -247,13 +266,24 @@ namespace SpaceJunkyard.Presentation
             exhaust.AddRange(plumes.AsArray());
         }
 
-        private Entity AddShell(in ClayShip rig, UnityObjectRef<Mesh> clay)
+        // The same field as in the yard gives the same pieces in the same order as the mesh expects.
+        private Entity AddShell(in ClayShip rig, UnityObjectRef<Mesh> clay, in ClayField field)
         {
             var shell = Attach(rig.Shell, rig.Frame, LocalTransform.Identity);
-            var id = _graphics.RegisterMesh(clay.Value);
-            EntityManager.AddComponentData(shell, new OwnedClay { Mesh = clay, Id = id });
             var look = SystemAPI.GetComponent<MaterialMeshInfo>(shell);
-            look.MeshID = id;
+            var brushes = ClayBrushes.Create();
+            ClayBrushes.Write(brushes, field);
+            var template = EntityManager.GetSharedComponentManaged<RenderMeshArray>(shell).GetMaterial(look);
+            var paint = new Material(template) { name = "Ship clay", hideFlags = HideFlags.DontSave };
+            paint.SetTexture(ClayBrushes.Property, brushes);
+            var owned = new OwnedClay
+            {
+                Mesh = clay, Id = _graphics.RegisterMesh(clay.Value), Paint = paint,
+                PaintId = _graphics.RegisterMaterial(paint)
+            };
+            EntityManager.AddComponentData(shell, owned);
+            look.MeshID = owned.Id;
+            look.MaterialID = owned.PaintId;
             SystemAPI.SetComponent(shell, look);
             SystemAPI.SetComponent(shell, new RenderBounds { Value = clay.Value.bounds.ToAABB() });
             return shell;

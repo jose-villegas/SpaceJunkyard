@@ -914,9 +914,8 @@ namespace SpaceJunkyard.Tests
             yield return Drag(mouse, away, new Vector3(-0.75f, -0.13f, -2.04f));
             yield return AwaitChange(() => mesh.bounds.min.z > -2.8f);
             Assert.AreEqual(1, CountSurfaces(mesh));
-            var smoothCount = mesh.vertexCount;
-            yield return PressKey(keyboard, Key.Space, () => mesh.vertexCount != smoothCount);
-            Assert.AreEqual(2, CountSurfaces(mesh));
+            // The lighter mesh of the same shape may still arrive, so wait for the shape itself.
+            yield return PressKey(keyboard, Key.Space, () => CountSurfaces(mesh) == 2);
 
             var tank = new MouseState { position = Camera.main.WorldToScreenPoint(Vector3.right * 2.7f) };
             InputSystem.QueueStateEvent(mouse, tank);
