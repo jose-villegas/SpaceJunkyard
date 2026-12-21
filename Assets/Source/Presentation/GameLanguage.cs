@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _settings = Resources.Load<LocalizationSettings>("GameLanguages");
                 _text = new Localizer(LanguageSet.Load(_settings));
-                Selection = new LanguageSelection(_text, new PlayerPrefsLanguageStore(Preference), DeviceLocale.Tag());
+                Selection = new LanguageSelection(_text, new PreferredLanguage(Preference), DeviceLocale.Tag());
                 LocalizerHost.Attach(_text);
                 Application.quitting += Reset;
             }

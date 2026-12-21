@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             try
             {
@@ -99,7 +99,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 UiSize.Choose(130);
@@ -311,7 +311,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(10, () => tracker.TrackedEntity != Entity.Null &&
                 camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
             SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var settings = commands.panelSettings;
             var tip = _root.Q("tip");
@@ -402,7 +402,7 @@ namespace SpaceJunkyard.Tests
             var tracker = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Tools.Camera.CameraTrackerSystem>();
             var camera = Camera.main;
             var ship = Ship(World);
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var checks = 0;
             try
             {
@@ -569,7 +569,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 // Play Mode has already read whatever size was saved.
@@ -604,7 +604,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var lined = 0;
             var screens = Phones.SelectMany(phone => UiSize.Choices.Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, size)))
@@ -689,7 +689,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 Press("example");
@@ -739,7 +739,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var checks = 0;
             try
             {
@@ -789,7 +789,7 @@ namespace SpaceJunkyard.Tests
             var document = GameObject.Find("Launcher").GetComponent<UIDocument>();
             var menu = document.rootVisualElement;
             var settings = document.panelSettings;
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 foreach (var phone in Phones)
@@ -871,7 +871,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var details = _root.Q<ScrollView>("details");
             var shelf = _root.Q("shelf");
@@ -953,7 +953,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 UiSize.Choose(130);
@@ -1013,7 +1013,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return SceneManager.LoadSceneAsync(0);
             yield return null;
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 // A phone and an iPhone's 2x points, so every way to the size is taken.
@@ -1037,7 +1037,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 UiSize.Choose(130);
@@ -1239,8 +1239,8 @@ namespace SpaceJunkyard.Tests
             UiSize.Choose(saved ?? 100);
             if (saved == null)
             {
-                PlayerPrefs.DeleteKey(SizePreference);
-                PlayerPrefs.Save();
+                Preferences.Store.Delete(SizePreference);
+                Preferences.Store.Save();
             }
             if (_yard != null)
             {
