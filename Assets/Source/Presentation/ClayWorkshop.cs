@@ -104,7 +104,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                _dirty = _surface.Update(_mesh, _field, _dirty);
+                _dirty = _surface.Update(_mesh, _field, _dirty, _held >= 0 ? float.PositiveInfinity : ClaySurface.Rest);
             }
         }
 

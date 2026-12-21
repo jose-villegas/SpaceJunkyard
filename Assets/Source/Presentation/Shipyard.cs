@@ -61,6 +61,8 @@ namespace SpaceJunkyard.Presentation
         private bool _dirty = true;
         // Launch was pressed, but the design is still being checked.
         private bool _launching;
+        // The design passed, and leaves as soon as its lighter clay is ready.
+        private bool _departing;
         private bool _launched;
         private bool _leaving;
 
@@ -68,6 +70,8 @@ namespace SpaceJunkyard.Presentation
         private bool Closed => _launched || _leaving || _request != Entity.Null;
         internal ShipDraft Draft => _draft;
         internal bool Checking => _check.Running;
+        // Nothing left to check, and the yard shows the lighter clay of the latest edit.
+        internal bool Settled => !_check.Running && !_dirty && _surface.Light;
         internal string DraftPath { get; set; }
 
         private void Awake()
@@ -129,7 +133,10 @@ namespace SpaceJunkyard.Presentation
             MakeRoom();
             FrameShip();
             AimGizmo();
-            _dirty = _surface.Update(_mesh, _field, _dirty);
+            // A part in hand may move again any moment. A ship that leaves needs its clay now.
+            var rest = _holding ? float.PositiveInfinity : _departing ? 0 : ClaySurface.Rest;
+            _dirty = _surface.Update(_mesh, _field, _dirty, rest);
+            Depart();
             ShowTag();
             AwaitRefit();
         }
@@ -227,7 +234,7 @@ namespace SpaceJunkyard.Presentation
                 _inspected = _draft.Revision;
                 _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null);
                 // A launch that waits is about another design.
-                _launching = false;
+                _launching = _departing = false;
                 StartCheck();
             }
             _hud.Show(_draft, _inspection, _selected);
@@ -476,8 +483,18 @@ namespace SpaceJunkyard.Presentation
                 GameSound.Act(GameSound.Book.Refuse);
                 return;
             }
-            _surface.Finish(_mesh, _field, _dirty);
-            _dirty = false;
+            // The yard keeps running while the lighter clay of the last edit is made. Nothing is paid until then.
+            _departing = true;
+            Depart();
+        }
+
+        private void Depart()
+        {
+            if (!_departing || _dirty || !_surface.Light || Closed)
+            {
+                return;
+            }
+            _departing = false;
             if (Refitting)
             {
                 SendRefit();

@@ -138,10 +138,13 @@ namespace SpaceJunkyard.Tests
             }
 
             // Paid for, but the ship does not wear it yet.
+            AssertPainted(ShipBlueprintTests.Mochi());
+            var (oldPaint, oldBrushes) = Paint();
             yield return OpenBay();
             SwapHold();
             yield return Settle();
             var clay = Hidden<Mesh>("_mesh");
+            var refitted = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
             Answer();
             yield return TearDownYard();
@@ -151,6 +154,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreSame(clay, Clay());
             Assert.IsTrue(old == null);
             AssertRegistered(clay);
+            AssertPainted(refitted);
+            Assert.IsTrue(oldPaint == null && oldBrushes == null, "The old ship's paint was left behind");
 
             // Paid for, but the flight and its ship are gone.
             var gone = World.CreateEntity();
@@ -322,6 +327,35 @@ namespace SpaceJunkyard.Tests
             Assert.AreSame(clay, graphics.GetMesh(owned.Id));
             Assert.AreEqual(owned.Id, World.GetComponentData<MaterialMeshInfo>(shell).MeshID);
             Assert.Greater(clay.vertexCount, 0);
+        }
+
+        private static (Material, Texture) Paint()
+        {
+            using var shells = World.CreateEntityQuery(typeof(OwnedClay), typeof(RenderBounds));
+            var paint = shells.GetSingleton<OwnedClay>().Paint.Value;
+            return (paint, paint.GetTexture(ClayBrushes.Property));
+        }
+
+        // The shell draws with its own registered material, whose brushes are those of this design.
+        private static void AssertPainted(ShipBlueprint design)
+        {
+            using var shells = World.CreateEntityQuery(typeof(OwnedClay), typeof(RenderBounds));
+            var shell = shells.GetSingletonEntity();
+            var owned = World.GetComponentData<OwnedClay>(shell);
+            var graphics = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<EntitiesGraphicsSystem>();
+            Assert.AreSame(owned.Paint.Value, graphics.GetMaterial(owned.PaintId));
+            Assert.AreEqual(owned.PaintId, World.GetComponentData<MaterialMeshInfo>(shell).MaterialID);
+            var brushes = (Texture2D)owned.Paint.Value.GetTexture(ClayBrushes.Property);
+            var expected = ClayBrushes.Create();
+            try
+            {
+                ClayBrushes.Write(expected, ShipClay.Build(design));
+                CollectionAssert.AreEqual(expected.GetPixelData<Vector4>(0).ToArray(), brushes.GetPixelData<Vector4>(0).ToArray());
+            }
+            finally
+            {
+                Object.DestroyImmediate(expected);
+            }
         }
 
         private static void SetBattery(Entity ship, double remaining, float chargeRate)

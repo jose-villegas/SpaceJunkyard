@@ -34,7 +34,8 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Vertices in flight at the default view. Each vertex takes 12 bytes and about six 16-bit indices.
+        // Vertices in flight at the default view. A vertex takes 12 bytes and, on a closed surface, six 16-bit indices:
+        // 24 bytes in all, 24 fewer for each separate lump of clay and 24 more for each hole through one.
         [TestCase("starter", 4000)]
         [TestCase("full", 10000)]
         [TestCase("corners", 16000)]
@@ -45,8 +46,12 @@ namespace SpaceJunkyard.Tests
                 Assert.LessOrEqual(mesh.vertexCount, most);
                 Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat);
                 Assert.AreEqual(12, mesh.GetVertexBufferStride(0));
-                // Each handle in the surface adds two triangles, a few bytes over in all.
-                Assert.LessOrEqual(12 + 2.0 * mesh.GetIndexCount(0) / mesh.vertexCount, 24.05);
+                var bytes = 12L * mesh.vertexCount + 2L * mesh.GetIndexCount(0);
+                var lumps = Pieces(mesh);
+                var holes = lumps - Euler(mesh) / 2;
+                Assert.AreEqual(24L * mesh.vertexCount - 24L * lumps + 24L * holes, bytes);
+                TestContext.WriteLine($"{name}: {bytes} bytes, {(double)bytes / mesh.vertexCount:0.000} per vertex, " +
+                    $"{lumps} lumps, {holes} holes");
             });
         }
 
@@ -108,15 +113,33 @@ namespace SpaceJunkyard.Tests
                 }
                 Assert.AreEqual(light, BigShipTests.Fingerprint(mesh), "Nothing is built once the mesh is light");
 
-                // An edit that arrives while the mesh is being made lighter waits for it.
+                // An edit that arrives while the mesh is being made lighter does not wait for it, and that lighter mesh
+                // is never shown: it belongs to the edit before.
                 ship.Parts[1].Position.y += 0.1f;
                 var moved = ShipClay.Build(ship);
                 dirty = surface.Update(mesh, field, true);
                 Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 40000);
+                var clock = Stopwatch.StartNew();
+                while (surface.Update(mesh, field, false, 0) || !Reducing(surface))
+                {
+                    Assert.Less(clock.Elapsed.TotalSeconds, 60, "The lighter mesh never started");
+                }
                 dirty = surface.Update(mesh, moved, true);
-                Await(surface, mesh, moved, ref dirty, () => mesh.vertexCount < 10000);
-                surface.Finish(mesh, moved, dirty);
-                WithLight(moved, fresh => Assert.AreEqual(BigShipTests.Fingerprint(fresh), BigShipTests.Fingerprint(mesh)));
+                Assert.IsFalse(dirty, "The edit waited for the lighter mesh of the one before");
+                var shown = new List<string>();
+                Await(surface, mesh, moved, ref dirty, () =>
+                {
+                    var print = BigShipTests.Fingerprint(mesh);
+                    if (shown.Count == 0 || shown[^1] != print)
+                    {
+                        shown.Add(print);
+                    }
+                    return surface.Light;
+                });
+                string fresh = null;
+                WithLight(moved, made => fresh = BigShipTests.Fingerprint(made));
+                Assert.AreEqual(fresh, shown[^1]);
+                Assert.IsFalse(shown.Contains(light), "The lighter mesh of the old edit was shown");
             }
             finally
             {
@@ -136,6 +159,181 @@ namespace SpaceJunkyard.Tests
             Assert.Less(large, 2.5f * small, $"{small} vertices for the small ball, {large} for the large one");
             Assert.Greater(large, 1.5f * small, "A larger ball still needs more vertices to stay round");
         }
+
+        // A part held still may move again any moment, so the lighter mesh waits until it is let go.
+        [Test]
+        public void AHeldPartIsMadeLighterOnlyOnceLetGo()
+        {
+            const float held = float.PositiveInfinity;
+            var ship = ShipBlueprintTests.Mochi();
+            var field = ShipClay.Build(ship);
+            var surface = new ClaySurface();
+            var mesh = new Mesh();
+            try
+            {
+                var dirty = surface.Update(mesh, field, true, held);
+                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0, held);
+                var whole = BigShipTests.Fingerprint(mesh);
+                var clock = Stopwatch.StartNew();
+                while (clock.Elapsed.TotalSeconds < 3 * ClaySurface.Rest + 0.5f)
+                {
+                    Assert.IsFalse(surface.Update(mesh, field, false, held));
+                    Assert.IsFalse(Reducing(surface), "Made lighter while held");
+                    System.Threading.Thread.Yield();
+                }
+                Assert.AreEqual(whole, BigShipTests.Fingerprint(mesh));
+
+                ship.Parts[1].Position.y += 0.1f;
+                field = ShipClay.Build(ship);
+                dirty = surface.Update(mesh, field, true, held);
+                Await(surface, mesh, field, ref dirty, () => !Building(surface), held);
+                Assert.AreNotEqual(whole, BigShipTests.Fingerprint(mesh), "The moved part is shown");
+                Assert.IsFalse(Reducing(surface), "Made lighter while held");
+
+                // Let go.
+                Await(surface, mesh, field, ref dirty, () => surface.Light);
+                string fresh = null;
+                WithLight(field, made => fresh = BigShipTests.Fingerprint(made));
+                Assert.AreEqual(fresh, BigShipTests.Fingerprint(mesh));
+            }
+            finally
+            {
+                surface.Dispose();
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        // Two hard tanks whose Surface Nets vertices fall a ten-thousandth of a unit apart across x = 1.25. Rounded to
+        // half precision on their own, they met and left triangles with no area between them.
+        [Test]
+        public void HardTanksSideBySideStaySolidOncePacked()
+        {
+            var field = TwoTanks();
+            Assert.AreEqual(2, field.Pieces.Length);
+            HashSet<(Vector3, Vector3, Vector3)> folds = null;
+            WithWhole(field, mesh => folds = AssertSolid(mesh, null));
+            WithLight(field, mesh => AssertSolid(mesh, folds));
+        }
+
+        // Culling uses these bounds, so nothing drawn may stick out of them, however the positions were rounded.
+        [TestCase("starter")]
+        [TestCase("full")]
+        [TestCase("corners")]
+        [TestCase("far booster")]
+        [TestCase("far upright booster")]
+        public void EveryDrawnVertexIsInsideTheBounds(string name)
+        {
+            var field = name.StartsWith("far") ? FarBooster(name.Contains("upright")) : ShipClay.Build(Design(name));
+            WithWhole(field, AssertInsideBounds);
+            WithLight(field, AssertInsideBounds);
+        }
+
+        // Index 0xFFFF restarts strips on some GPUs.
+        [TestCase(65535, IndexFormat.UInt16)]
+        [TestCase(65536, IndexFormat.UInt32)]
+        [TestCase(65537, IndexFormat.UInt32)]
+        public void SixteenBitIndicesStopAt65535Vertices(int count, IndexFormat format)
+        {
+            var mesh = new Mesh();
+            try
+            {
+                Write(mesh, count);
+                Assert.AreEqual(format, mesh.indexFormat);
+                CollectionAssert.AreEqual(new[] { 0, count - 2, count - 1 }, mesh.GetIndices(0));
+                Write(mesh, 3);
+                Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat, "Back to 16 bits for a small mesh");
+                CollectionAssert.AreEqual(new[] { 0, 1, 2 }, mesh.GetIndices(0));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void AWideWholeSurfaceTurnsShortOnceLight()
+        {
+            var field = ShipClay.Build(Corners());
+            var surface = new ClaySurface();
+            var mesh = new Mesh();
+            try
+            {
+                var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
+                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0, float.PositiveInfinity);
+                Assert.Greater(mesh.vertexCount, ushort.MaxValue);
+                Assert.AreEqual(IndexFormat.UInt32, mesh.indexFormat);
+                Await(surface, mesh, field, ref dirty, () => surface.Light, 0);
+                Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat);
+                AssertSolid(mesh);
+            }
+            finally
+            {
+                surface.Dispose();
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        // The tolerance limits the quadric error, not how far any point moves, so this measures that both ways: from the
+        // whole surface to the lighter one and back, at collars, hard joins and a narrow melt. Limit is a pixel and a half
+        // at the closest yard view, the closest view there is.
+        [TestCase("starter")]
+        [TestCase("full")]
+        [TestCase("mixed")]
+        [TestCase("corners")]
+        [TestCase("narrow melt")]
+        public void TheLighterMeshStaysCloseToTheWholeOne(string name)
+        {
+            var field = name == "narrow melt" ? NarrowMelt() : ShipClay.Build(Design(name));
+            Proximity whole = null;
+            Proximity light = null;
+            WithWhole(field, mesh => whole = new Proximity(mesh, field));
+            WithLight(field, mesh => light = new Proximity(mesh, field));
+            var away = light.Distances(whole.Samples());
+            var back = whole.Distances(light.Samples());
+            TestContext.WriteLine($"{name}: whole to light max {away[^1]:0.0000} p99 {Percentile(away, 0.99f):0.0000}, " +
+                $"light to whole max {back[^1]:0.0000} p99 {Percentile(back, 0.99f):0.0000}");
+            Assert.Less(away[^1], Farthest, "A part of the whole surface is missing from the lighter one");
+            Assert.Less(back[^1], Farthest, "The lighter mesh bulges out of the whole one");
+            Assert.Less(Percentile(away, 0.99f), Mostly, "Much of the whole surface moved");
+            Assert.Less(Percentile(back, 0.99f), Mostly, "Much of the lighter mesh moved");
+        }
+
+        // Where a booster meets a tank, the paint each side shows stays where the whole surface had it.
+        [TestCase("soft")]
+        [TestCase("hard")]
+        public void PaintBordersStayWhereTheyWere(string join)
+        {
+            var field = BoosterAndTank(join == "hard" ? ClayJoin.Hard : ClayJoin.Soft);
+            Proximity whole = null;
+            Proximity light = null;
+            WithWhole(field, mesh => whole = new Proximity(mesh, field));
+            WithLight(field, mesh => light = new Proximity(mesh, field));
+            var samples = whole.Centres();
+            var moved = 0;
+            var border = 0;
+            foreach (var (point, paint) in samples)
+            {
+                light.Nearest(point, out var found);
+                var near = Mathf.Abs(paint) < 0.99f;
+                border += near ? 1 : 0;
+                // More than half the way from one paint to the other, the way the shader blends them.
+                moved += math.abs(paint - found) > 0.5f ? 1 : 0;
+            }
+            TestContext.WriteLine($"{join}: {moved} of {border} samples by the borders changed paint, of {samples.Count}");
+            Assert.Greater(border, 100, "The design has borders to look at");
+            Assert.LessOrEqual(moved, border / 50, "Paint borders moved");
+        }
+
+        // What the shader shows at a vertex: hull paint at 0, the piece's own paint at 1, a booster's or a tank's by sign.
+        internal static float Shown(float weight, int piece, in ClayField field)
+        {
+            var amount = math.smoothstep(ClayReduction.Plain, ClayReduction.Detail, weight);
+            return piece < field.Pieces.Length && field.Pieces[piece].Shape != ClayShape.Booster ? -amount : amount;
+        }
+
+        // How far the lighter mesh may lie from the whole one: anywhere, and for all but one sample in a hundred.
+        private const float Farthest = 0.02f;
+        private const float Mostly = 0.011f;
 
         internal static ShipBlueprint Design(string name)
         {
@@ -168,8 +366,10 @@ namespace SpaceJunkyard.Tests
             var pieces = 0;
             var farthest = 0f;
             var corners = new HashSet<ClayVertex>();
+            HashSet<(Vector3, Vector3, Vector3)> folds = null;
             WithWhole(field, mesh =>
             {
+                folds = AssertSolid(mesh, null);
                 whole = mesh.bounds;
                 farthest = Farthest(field, mesh);
                 pieces = Pieces(mesh);
@@ -178,7 +378,7 @@ namespace SpaceJunkyard.Tests
             });
             WithLight(field, mesh =>
             {
-                AssertClosed(mesh);
+                AssertSolid(mesh, folds);
                 Assert.AreEqual(pieces, Pieces(mesh), "Parts that touch or stand apart stay that way");
                 Assert.Less(Vector3.Distance(whole.min, mesh.bounds.min), 0.005f, "The bounds of the whole surface");
                 Assert.Less(Vector3.Distance(whole.max, mesh.bounds.max), 0.005f, "The bounds of the whole surface");
@@ -259,24 +459,340 @@ namespace SpaceJunkyard.Tests
             return farthest;
         }
 
-        // Every edge has two triangles, one each way.
-        private static void AssertClosed(Mesh mesh)
+        // As drawn: every triangle has area, every edge has exactly two triangles, one each way, and triangles face the
+        // way the clay's normals at their corners do. Surface Nets folds a few tiny ones the other way where a hard part
+        // cuts in at a sharp angle; those may only be ones the whole surface had too. Returns the folds.
+        internal static HashSet<(Vector3, Vector3, Vector3)> AssertSolid(Mesh mesh,
+            HashSet<(Vector3, Vector3, Vector3)> folds)
         {
+            var vertices = mesh.vertices;
+            var normals = mesh.normals;
             var indices = mesh.triangles;
             Assert.Greater(indices.Length, 0);
-            var edges = new Dictionary<(int, int), int>();
+            var found = new HashSet<(Vector3, Vector3, Vector3)>();
+            var edges = new Dictionary<(int, int), (int, int)>();
+            for (var t = 0; t < indices.Length; t += 3)
+            {
+                var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
+                var cross = math.cross((double3)(float3)vertices[b] - (float3)vertices[a],
+                    (double3)(float3)vertices[c] - (float3)vertices[a]);
+                Assert.Greater(math.length(cross), 1e-12, $"Triangle {t / 3} has no area: {vertices[a]} {vertices[b]} {vertices[c]}");
+                var facing = (double3)(float3)(normals[a] + normals[b] + normals[c]);
+                if (math.dot(cross, facing) <= 0)
+                {
+                    var fold = Fold(vertices[a], vertices[b], vertices[c]);
+                    found.Add(fold);
+                    Assert.IsTrue(folds == null || folds.Contains(fold),
+                        $"Triangle {t / 3} at {vertices[a]} faces into the clay where the whole surface did not");
+                }
+                foreach (var (from, to) in new[] { (a, b), (b, c), (c, a) })
+                {
+                    var key = (math.min(from, to), math.max(from, to));
+                    edges.TryGetValue(key, out var count);
+                    edges[key] = (count.Item1 + (from < to ? 1 : 0), count.Item2 + (from < to ? 0 : 1));
+                }
+            }
+            foreach (var (edge, count) in edges)
+            {
+                Assert.AreEqual((1, 1), count, $"Edge {edge} needs one triangle each way");
+            }
+            Assert.LessOrEqual(found.Count, indices.Length / 3 / 1000, "Folded triangles");
+            return found;
+        }
+
+        internal static void AssertSolid(Mesh mesh)
+        {
+            AssertSolid(mesh, null);
+        }
+
+        // The same triangle, wound the same way, whichever corner comes first.
+        private static (Vector3, Vector3, Vector3) Fold(Vector3 a, Vector3 b, Vector3 c)
+        {
+            static bool Before(Vector3 x, Vector3 y) => x.x < y.x || x.x == y.x && (x.y < y.y || x.y == y.y && x.z < y.z);
+            return Before(a, b) && Before(a, c) ? (a, b, c) : Before(b, c) ? (b, c, a) : (c, a, b);
+        }
+
+        private static void AssertInsideBounds(Mesh mesh)
+        {
+            foreach (var bounds in new[] { mesh.bounds, mesh.GetSubMesh(0).bounds })
+            {
+                // Bounds keep a centre and extents, which may round the corners by a float step.
+                var (low, high) = (bounds.min - Vector3.one * 1e-5f, bounds.max + Vector3.one * 1e-5f);
+                foreach (var vertex in mesh.vertices)
+                {
+                    Assert.IsTrue(math.all((float3)vertex >= (float3)low & (float3)vertex <= (float3)high),
+                        $"{vertex} is outside {bounds.min} to {bounds.max}");
+                }
+            }
+        }
+
+        // Vertices minus edges plus triangles.
+        private static int Euler(Mesh mesh)
+        {
+            var indices = mesh.triangles;
+            var edges = new HashSet<(int, int)>();
             for (var i = 0; i < indices.Length; i++)
             {
-                var a = indices[i];
-                var b = indices[i % 3 == 2 ? i - 2 : i + 1];
-                Assert.AreNotEqual(a, b, "A triangle with two equal corners");
-                var key = (math.min(a, b), math.max(a, b));
-                edges.TryGetValue(key, out var balance);
-                edges[key] = balance + (a < b ? 1 : -1);
+                var (a, b) = (indices[i], indices[i % 3 == 2 ? i - 2 : i + 1]);
+                edges.Add((math.min(a, b), math.max(a, b)));
             }
-            foreach (var balance in edges.Values)
+            return mesh.vertexCount - edges.Count + indices.Length / 3;
+        }
+
+        private static float Percentile(List<float> sorted, float share)
+        {
+            return sorted[(int)math.min(sorted.Count - 1, share * sorted.Count)];
+        }
+
+        private static bool Reducing(ClaySurface surface)
+        {
+            return Hidden(surface, "_reducing");
+        }
+
+        private static bool Building(ClaySurface surface)
+        {
+            return Hidden(surface, "_building");
+        }
+
+        private static bool Hidden(ClaySurface surface, string name)
+        {
+            var field = typeof(ClaySurface).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(field, name);
+            return (bool)field.GetValue(surface);
+        }
+
+        // One triangle on the last of these vertices, packed as the surface packs.
+        private static void Write(Mesh mesh, int count)
+        {
+            using var vertices = new NativeList<float3>(count, Allocator.TempJob);
+            using var normals = new NativeList<float3>(count, Allocator.TempJob);
+            using var owners = new NativeList<int>(count, Allocator.TempJob);
+            using var weights = new NativeList<float>(count, Allocator.TempJob);
+            using var indices = new NativeList<int>(3, Allocator.TempJob);
+            for (var i = 0; i < count; i++)
             {
-                Assert.AreEqual(0, balance, "Open edge in the surface");
+                vertices.Add(new float3(i % 256, i / 256, 0) * 0.01f);
+                normals.Add(new float3(0, 0, -1));
+                owners.Add(0);
+                weights.Add(1);
+            }
+            indices.Add(0);
+            indices.Add(count - 2);
+            indices.Add(count - 1);
+            ClaySurface.Write(mesh, vertices, normals, owners, weights, indices);
+        }
+
+        private static ShipBlueprint Bare()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
+            return ship;
+        }
+
+        private static ClayField TwoTanks()
+        {
+            var ship = Bare();
+            foreach (var x in new[] { 0.7124f, 1.7876f })
+            {
+                var tank = ShipLaunchTests.Part("tank.standard", new Vector3(x, 0.9324f, 0.9324f));
+                tank.Join = ClayJoin.Hard;
+                ship.Parts.Add(tank);
+            }
+            var field = ShipClay.Build(ship);
+            // Exactly here, whatever offset a part gives its piece.
+            for (var i = 0; i < field.Pieces.Length; i++)
+            {
+                var piece = field.Pieces[i];
+                piece.Center = new float3(i == 0 ? 0.7124f : 1.7876f, 0.9324f, 0.9324f);
+                piece.Rotation = quaternion.identity;
+                field.Pieces[i] = piece;
+            }
+            return field;
+        }
+
+        // Out where half precision is coarsest.
+        private static ClayField FarBooster(bool upright)
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(2.79086f, 2, 2.75f),
+                upright ? Quaternion.Euler(0, 0, 90) : Quaternion.identity));
+            return ShipClay.Build(ship);
+        }
+
+        // Two boosters a hair apart, so the soft clay between them is a thin neck.
+        private static ClayField NarrowMelt()
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.75f, -0.13f, 0.63f)));
+            ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.75f, -0.13f, -0.63f)));
+            return ShipClay.Build(ship);
+        }
+
+        private static ClayField BoosterAndTank(ClayJoin join)
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.55f, -0.13f, 1.84f)));
+            var tank = ShipLaunchTests.Part("tank.standard", new Vector3(-0.6f, -0.13f, 1.84f));
+            tank.Join = join;
+            ship.Parts.Add(tank);
+            return ShipClay.Build(ship);
+        }
+
+        // The closest point of a mesh to any point, from triangles sorted into cells.
+        private sealed class Proximity
+        {
+            private const float Cell = 0.1f;
+            private readonly Vector3[] _vertices;
+            private readonly int[] _indices;
+            private readonly float[] _paint;
+            private readonly Dictionary<int3, List<int>> _cells = new();
+
+            internal Proximity(Mesh mesh, ClayField field)
+            {
+                _vertices = mesh.vertices;
+                _indices = mesh.triangles;
+                using var data = Mesh.AcquireReadOnlyMeshData(mesh);
+                var packed = data[0].GetVertexData<ClayVertex>();
+                _paint = new float[packed.Length];
+                for (var v = 0; v < packed.Length; v++)
+                {
+                    _paint[v] = Shown(packed[v].Weight, packed[v].Piece, field);
+                }
+                for (var t = 0; t < _indices.Length; t += 3)
+                {
+                    var (a, b, c) = Corners(t);
+                    var low = (int3)math.floor(math.min(a, math.min(b, c)) / Cell);
+                    var high = (int3)math.floor(math.max(a, math.max(b, c)) / Cell);
+                    var size = high - low + 1;
+                    for (var i = 0; i < size.x * size.y * size.z; i++)
+                    {
+                        var cell = low + new int3(i % size.x, i / size.x % size.y, i / (size.x * size.y));
+                        if (!_cells.TryGetValue(cell, out var list))
+                        {
+                            _cells[cell] = list = new List<int>();
+                        }
+                        list.Add(t);
+                    }
+                }
+            }
+
+            // Vertices, the middles of triangles and of their edges.
+            internal List<float3> Samples()
+            {
+                var samples = new List<float3>();
+                foreach (var vertex in _vertices)
+                {
+                    samples.Add(vertex);
+                }
+                for (var t = 0; t < _indices.Length; t += 3)
+                {
+                    var (a, b, c) = Corners(t);
+                    samples.Add((a + b + c) / 3);
+                    samples.Add((a + b) / 2);
+                    samples.Add((b + c) / 2);
+                    samples.Add((c + a) / 2);
+                }
+                return samples;
+            }
+
+            // The middle of each triangle, with the paint shown there.
+            internal List<(float3, float)> Centres()
+            {
+                var centres = new List<(float3, float)>();
+                for (var t = 0; t < _indices.Length; t += 3)
+                {
+                    var (a, b, c) = Corners(t);
+                    var paint = (_paint[_indices[t]] + _paint[_indices[t + 1]] + _paint[_indices[t + 2]]) / 3;
+                    centres.Add(((a + b + c) / 3, paint));
+                }
+                return centres;
+            }
+
+            // Sorted distances. Anything farther than a cell counts as a cell.
+            internal List<float> Distances(List<float3> points)
+            {
+                var distances = new List<float>(points.Count);
+                foreach (var point in points)
+                {
+                    distances.Add(Nearest(point, out _));
+                }
+                distances.Sort();
+                return distances;
+            }
+
+            internal float Nearest(float3 point, out float paint)
+            {
+                var best = Cell;
+                paint = float.NaN;
+                var home = (int3)math.floor(point / Cell);
+                for (var i = 0; i < 27; i++)
+                {
+                    if (!_cells.TryGetValue(home + new int3(i % 3, i / 3 % 3, i / 9) - 1, out var list))
+                    {
+                        continue;
+                    }
+                    foreach (var t in list)
+                    {
+                        var (a, b, c) = Corners(t);
+                        var weights = Closest(point, a, b, c);
+                        var distance = math.distance(point, weights.x * a + weights.y * b + weights.z * c);
+                        if (distance < best)
+                        {
+                            best = distance;
+                            paint = math.dot(weights, new float3(_paint[_indices[t]], _paint[_indices[t + 1]], _paint[_indices[t + 2]]));
+                        }
+                    }
+                }
+                return best;
+            }
+
+            private (float3, float3, float3) Corners(int t)
+            {
+                return (_vertices[_indices[t]], _vertices[_indices[t + 1]], _vertices[_indices[t + 2]]);
+            }
+
+            // Barycentric weights of the closest point of a triangle, after Ericson's Real-Time Collision Detection.
+            private static float3 Closest(float3 p, float3 a, float3 b, float3 c)
+            {
+                var (ab, ac, ap) = (b - a, c - a, p - a);
+                var (d1, d2) = (math.dot(ab, ap), math.dot(ac, ap));
+                if (d1 <= 0 && d2 <= 0)
+                {
+                    return new float3(1, 0, 0);
+                }
+                var bp = p - b;
+                var (d3, d4) = (math.dot(ab, bp), math.dot(ac, bp));
+                if (d3 >= 0 && d4 <= d3)
+                {
+                    return new float3(0, 1, 0);
+                }
+                var vc = d1 * d4 - d3 * d2;
+                if (vc <= 0 && d1 >= 0 && d3 <= 0)
+                {
+                    var v = d1 / (d1 - d3);
+                    return new float3(1 - v, v, 0);
+                }
+                var cp = p - c;
+                var (d5, d6) = (math.dot(ab, cp), math.dot(ac, cp));
+                if (d6 >= 0 && d5 <= d6)
+                {
+                    return new float3(0, 0, 1);
+                }
+                var vb = d5 * d2 - d1 * d6;
+                if (vb <= 0 && d2 >= 0 && d6 <= 0)
+                {
+                    var w = d2 / (d2 - d6);
+                    return new float3(1 - w, 0, w);
+                }
+                var va = d3 * d6 - d5 * d4;
+                if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+                {
+                    var w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+                    return new float3(0, 1 - w, w);
+                }
+                var denominator = 1 / (va + vb + vc);
+                var (vv, ww) = (vb * denominator, vc * denominator);
+                return new float3(1 - vv - ww, vv, ww);
             }
         }
 
@@ -335,8 +851,8 @@ namespace SpaceJunkyard.Tests
             var surface = new ClaySurface();
             try
             {
-                var dirty = surface.Update(mesh, field, true);
-                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0);
+                var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
+                Await(surface, mesh, field, ref dirty, () => mesh.vertexCount > 0, float.PositiveInfinity);
                 check(mesh);
             }
             finally
@@ -346,7 +862,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static void Await(ClaySurface surface, Mesh mesh, in ClayField field, ref bool dirty, Func<bool> done)
+        private static void Await(ClaySurface surface, Mesh mesh, in ClayField field, ref bool dirty, Func<bool> done,
+            float rest = ClaySurface.Rest)
         {
             var clock = Stopwatch.StartNew();
             while (!done())
@@ -354,7 +871,7 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(clock.Elapsed.TotalSeconds, 60, "The clay surface was not built");
                 JobHandle.ScheduleBatchedJobs();
                 System.Threading.Thread.Yield();
-                dirty = surface.Update(mesh, field, dirty);
+                dirty = surface.Update(mesh, field, dirty, rest);
             }
         }
 

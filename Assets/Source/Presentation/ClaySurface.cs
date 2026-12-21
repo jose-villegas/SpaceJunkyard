@@ -21,10 +21,14 @@ namespace SpaceJunkyard.Presentation
         private const int Volume = Side * Side * Side;
         // No piece reaches farther than this from its centre, however it is turned.
         private const float Farthest = 1.37f;
-        // How far the lighter mesh may stray from the full one: a tenth of a cell, under a pixel at the closest view. And
-        // the least cosine between a triangle and the clay's normals at its corners.
+        // The quadric threshold of the lighter mesh: the weighted mean squared distance, in units, to the planes merged
+        // into a vertex. Not a bound on how far any point moves; ClayMeshTests measures that. And the least cosine between
+        // a triangle and the clay's normals at its corners.
         internal const float Tolerance = 0.005f;
         internal const float Facing = 0.8f;
+        // Seconds without an edit, and without a part in hand, before the mesh is made lighter. Nudges in a row then share
+        // one lighter mesh instead of each waiting behind the last.
+        internal const float Rest = 0.2f;
         internal static readonly float3 Travel = ShipBlueprint.Reach;
         // Cubes from the middle to each end of the workspace, enough for any design. Jobs get it from here: Burst keeps a
         // copy of static values, which went stale when the workspace changed size.
@@ -39,20 +43,30 @@ namespace SpaceJunkyard.Presentation
         private NativeList<int> _cubes;
         private NativeList<float> _samples;
         private NativeList<int> _cells;
-        // Every cell the surface crosses, and the lighter mesh made from it once the edits stop.
+        // Every cell the surface crosses, and the lighter mesh made from it once the edits stop. Each has its own packed
+        // copy, so an edit never waits for the lighter mesh of the one before.
         private MeshLists _full;
         private MeshLists _light;
-        private NativeList<ClayVertex> _packed;
-        private NativeList<ushort> _shortIndices;
-        private NativeList<int> _wideIndices;
-        private NativeArray<float3> _bounds;
-        private ClayField _building;
+        private PackedMesh _wholePacked;
+        private PackedMesh _lightPacked;
+        private ClayField _buildField;
+        private ClayField _reduceField;
         private JobHandle _build;
-        private bool _pending;
-        private bool _lightening;
-        // Whether the mesh shows the full surface, which still waits to be made lighter.
+        // The lighter mesh reads the full lists first. The next edit only waits for that copy.
+        private JobHandle _copied;
+        private JobHandle _reduce;
+        private bool _building;
+        private bool _reducing;
+        // Counts the edits. A lighter mesh made for an older one is thrown away.
+        private int _revision;
+        private int _reduceRevision;
+        private int _lightRevision;
+        // Whether the mesh shows the full surface of the latest edit, which still waits to be made lighter.
         private bool _heavy;
+        private float _editedAt;
 
+        // The mesh shows the lighter mesh of the latest edit, and nothing is being built.
+        internal bool Light => !_building && !_heavy && _revision > 0 && _lightRevision == _revision;
         // The renderer, if any, gets the brushes that paint the mesh.
         internal ClaySurface(Renderer renderer = null)
         {
@@ -66,10 +80,8 @@ namespace SpaceJunkyard.Presentation
             _cells = new NativeList<int>(cubes * Volume, Allocator.Persistent);
             _full = new MeshLists(vertices);
             _light = new MeshLists(vertices / 4);
-            _packed = new NativeList<ClayVertex>(vertices, Allocator.Persistent);
-            _shortIndices = new NativeList<ushort>(6 * vertices, Allocator.Persistent);
-            _wideIndices = new NativeList<int>(Allocator.Persistent);
-            _bounds = new NativeArray<float3>(2, Allocator.Persistent);
+            _wholePacked = new PackedMesh(vertices);
+            _lightPacked = new PackedMesh(vertices / 4);
             if (renderer != null)
             {
                 _renderer = renderer;
@@ -80,10 +92,12 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+
         public void Dispose()
         {
             // Scene unload may interrupt a drag. The workers still own these buffers.
             _build.Complete();
+            _reduce.Complete();
             _slots.Dispose();
             _rows.Dispose();
             _cubes.Dispose();
@@ -91,10 +105,8 @@ namespace SpaceJunkyard.Presentation
             _cells.Dispose();
             _full.Dispose();
             _light.Dispose();
-            _packed.Dispose();
-            _shortIndices.Dispose();
-            _wideIndices.Dispose();
-            _bounds.Dispose();
+            _wholePacked.Dispose();
+            _lightPacked.Dispose();
             if (_brushes != null)
             {
                 // The renderer may already be gone with its scene.
@@ -107,51 +119,103 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Keep only the latest edit queued while a previous snapshot is being extracted. An edit shows the full surface
-        // as soon as it can; once the edits stop, the lighter mesh replaces it.
-        internal bool Update(Mesh mesh, in ClayField field, bool dirty)
+        // as soon as it can. Once edits have stopped for the given seconds, the lighter mesh replaces it: never while a
+        // part is held, at once when the ship leaves.
+        internal bool Update(Mesh mesh, in ClayField field, bool dirty, float rest = Rest)
         {
-            if (_pending)
+            if (_building && _build.IsCompleted)
             {
-                if (!_build.IsCompleted)
-                {
-                    return dirty;
-                }
-
                 // Return ownership to the main thread only once all jobs are done.
                 _build.Complete();
-                Upload(mesh);
+                _building = false;
+                Upload(mesh, _wholePacked, _buildField);
+                _heavy = true;
+            }
+            if (_reducing && _reduce.IsCompleted)
+            {
+                _reduce.Complete();
+                _reducing = false;
+                ShowLight(mesh);
             }
             if (dirty)
             {
+                if (_building)
+                {
+                    return true;
+                }
                 Schedule(field);
+                return false;
             }
-            else if (_heavy)
+            if (_heavy && !_reducing && !_building && Time.realtimeSinceStartup - _editedAt >= rest)
             {
                 Lighten();
             }
             return false;
         }
 
-        // Waits for the workers, so the mesh shows the latest edit, made lighter, when this returns.
+        // Waits for the workers, so the mesh shows the latest edit, made lighter, when this returns. Shows nothing on the
+        // way there. For tools and tests; the yard waits across frames instead.
         internal void Finish(Mesh mesh, in ClayField field, bool dirty)
         {
             _build.Complete();
-            if (_pending)
-            {
-                Upload(mesh);
-            }
+            _reduce.Complete();
+            var whole = _building || _heavy;
+            _building = false;
+            var reduced = _reducing && _reduceRevision == _revision;
+            _reducing = false;
             if (dirty)
             {
                 Schedule(field);
                 _build.Complete();
-                Upload(mesh);
+                _building = false;
+                whole = true;
+                reduced = false;
             }
-            if (_heavy)
+            if (whole && !reduced)
             {
                 Lighten();
-                _build.Complete();
-                Upload(mesh);
+                _reduce.Complete();
+                _reducing = false;
             }
+            // Shown even if nothing changed: the mesh may be a new one.
+            _lightRevision = _revision;
+            Upload(mesh, _lightPacked, _reduceField);
+            _heavy = false;
+        }
+
+        // Packs and uploads a mesh made elsewhere, as the surface would. For tests of the packing.
+        internal static void Write(Mesh mesh, NativeList<float3> vertices, NativeList<float3> normals, NativeList<int> owners,
+            NativeList<float> weights, NativeList<int> indices)
+        {
+            var packed = new PackedMesh(vertices.Length);
+            try
+            {
+                new PackJob
+                {
+                    Mesh = new MeshLists
+                    {
+                        Vertices = vertices, Normals = normals, Owners = owners, Weights = weights, Indices = indices
+                    },
+                    Packed = packed
+                }.Run();
+                Upload(mesh, packed);
+            }
+            finally
+            {
+                packed.Dispose();
+            }
+        }
+
+        // Only the lighter mesh of the latest edit is shown. One made for an older edit is thrown away.
+        private void ShowLight(Mesh mesh)
+        {
+            if (_reduceRevision != _revision || _building)
+            {
+                return;
+            }
+            _lightRevision = _revision;
+            Upload(mesh, _lightPacked, _reduceField);
+            _heavy = false;
         }
 
         private void Schedule(in ClayField field)
@@ -164,7 +228,8 @@ namespace SpaceJunkyard.Presentation
                     throw new ArgumentOutOfRangeException(nameof(field), $"A part at {piece.Center} is outside the workspace");
                 }
             }
-            var find = new FindJob { Field = field, Half = Half, Slots = _slots }.Schedule(_slots.Length, 64);
+            // The lighter mesh may still be copying the last full lists.
+            var find = new FindJob { Field = field, Half = Half, Slots = _slots }.Schedule(_slots.Length, 64, _copied);
             var list = new ListJob
             {
                 Half = Half, Slots = _slots, Rows = _rows, Cubes = _cubes, Samples = _samples, Cells = _cells
@@ -186,64 +251,61 @@ namespace SpaceJunkyard.Presentation
                 Vertices = _full.Vertices.AsDeferredJobArray(), Normals = _full.Normals.AsDeferredJobArray(),
                 Owners = _full.Owners.AsDeferredJobArray(), Weights = _full.Weights.AsDeferredJobArray()
             }.Schedule(_cubes, 4, extract);
-            _build = Pack(_full, finish);
-            _building = field;
-            _pending = true;
-            _lightening = false;
+            _build = new PackJob { Mesh = _full, Packed = _wholePacked }.Schedule(finish);
+            _buildField = field;
+            _building = true;
+            _revision++;
+            _editedAt = Time.realtimeSinceStartup;
         }
 
         // Works from the full surface already built, so the samples are not taken again.
         private void Lighten()
         {
-            var copy = new CopyJob { From = _full, To = _light }.Schedule();
+            _copied = new CopyJob { From = _full, To = _light }.Schedule(_build);
             var reduce = new ClayReductionJob
             {
                 Error = Tolerance, Facing = Facing, Vertices = _light.Vertices, Normals = _light.Normals,
                 Owners = _light.Owners, Weights = _light.Weights, Indices = _light.Indices
-            }.Schedule(copy);
-            _build = Pack(_light, reduce);
-            _pending = true;
-            _lightening = true;
+            }.Schedule(_copied);
+            _reduce = new PackJob { Mesh = _light, Packed = _lightPacked }.Schedule(reduce);
+            _reduceField = _buildField;
+            _reduceRevision = _revision;
+            _reducing = true;
         }
 
-        private JobHandle Pack(MeshLists lists, JobHandle after)
+        private void Upload(Mesh mesh, in PackedMesh packed, in ClayField field)
         {
-            return new PackJob
+            Upload(mesh, packed);
+            if (_brushes != null)
             {
-                Mesh = lists, Packed = _packed, ShortIndices = _shortIndices, WideIndices = _wideIndices, Bounds = _bounds
-            }.Schedule(after);
+                ClayBrushes.Write(_brushes, field);
+            }
         }
 
-        private void Upload(Mesh mesh)
+        private static void Upload(Mesh mesh, in PackedMesh packed)
         {
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            _pending = false;
-            _heavy = !_lightening;
-            var count = _packed.Length;
-            var wide = _wideIndices.Length > 0;
-            var indices = wide ? _wideIndices.Length : _shortIndices.Length;
+            var count = packed.Vertices.Length;
+            var wide = packed.WideIndices.Length > 0;
+            var indices = wide ? packed.WideIndices.Length : packed.ShortIndices.Length;
             mesh.Clear();
             mesh.SetVertexBufferParams(count, ClayVertex.Layout);
-            mesh.SetVertexBufferData(_packed.AsArray(), 0, 0, count, 0, quiet);
+            mesh.SetVertexBufferData(packed.Vertices.AsArray(), 0, 0, count, 0, quiet);
             if (wide)
             {
                 mesh.SetIndexBufferParams(indices, IndexFormat.UInt32);
-                mesh.SetIndexBufferData(_wideIndices.AsArray(), 0, 0, indices, quiet);
+                mesh.SetIndexBufferData(packed.WideIndices.AsArray(), 0, 0, indices, quiet);
             }
             else
             {
                 mesh.SetIndexBufferParams(indices, IndexFormat.UInt16);
-                mesh.SetIndexBufferData(_shortIndices.AsArray(), 0, 0, indices, quiet);
+                mesh.SetIndexBufferData(packed.ShortIndices.AsArray(), 0, 0, indices, quiet);
             }
             var bounds = new Bounds();
-            bounds.SetMinMax(_bounds[0], _bounds[1]);
+            bounds.SetMinMax(packed.Bounds[0], packed.Bounds[1]);
             mesh.subMeshCount = 1;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, indices) { bounds = bounds, vertexCount = count }, quiet);
             mesh.bounds = bounds;
-            if (_brushes != null)
-            {
-                ClayBrushes.Write(_brushes, _building);
-            }
         }
 
         // The first sample of a cube, counted in steps from the middle of the workspace.
@@ -393,11 +455,27 @@ namespace SpaceJunkyard.Presentation
 
                 // One vertex per crossing cell. All four cells at each low edge now exist.
                 Cells[index] = Vertices.Length;
-                Vertices.Add((float3)cell * Step + sum * (Step / count));
+                Vertices.Add(Snap(cell, sum * (Step / count)));
                 var right = new int3(1, 0, 0);
                 Quad(cell, lower.x, lower.y, right.yxz, right.yzx);
                 Quad(cell, lower.x, lower.z, right.yzx, right);
                 Quad(cell, lower.x, upper.x, right, right.yxz);
+            }
+
+            // Where the vertex is drawn: in half precision, and kept a rounding step inside its own cell so that no two
+            // vertices meet once packed. Every later check, and the bounds, see these positions.
+            private static float3 Snap(int3 cell, float3 offset)
+            {
+                var low = (float3)cell * Step;
+                var margin = HalfStep(math.max(math.abs(low), math.abs(low + Step)));
+                return new half3(low + math.clamp(offset, margin, Step - margin));
+            }
+
+            // The gap between neighbouring half values below this size.
+            private static float3 HalfStep(float3 size)
+            {
+                var power = math.asfloat(math.asuint(size) & 0x7F800000u);
+                return math.max(power / 1024, 1f / (1 << 24));
             }
 
             // Four corners of a cell. Without a sample for one of them the surface cannot cut this cell.
@@ -500,42 +578,65 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Half precision is enough within the workspace: under two thousandths of a unit at its far corners.
+        // Positions are already in half precision, so the bounds are those of the drawn vertices. Index 0xFFFF restarts
+        // strips on some GPUs, so 16-bit indices only go up to 65,535 vertices.
         [BurstCompile]
         private struct PackJob : IJob
         {
             public MeshLists Mesh;
-            public NativeList<ClayVertex> Packed;
-            public NativeList<ushort> ShortIndices;
-            public NativeList<int> WideIndices;
-            [WriteOnly] public NativeArray<float3> Bounds;
+            public PackedMesh Packed;
 
             public void Execute()
             {
                 var vertices = Mesh.Vertices;
                 var lower = new float3(float.MaxValue);
                 var upper = new float3(float.MinValue);
-                Packed.ResizeUninitialized(vertices.Length);
+                Packed.Vertices.ResizeUninitialized(vertices.Length);
                 for (var i = 0; i < vertices.Length; i++)
                 {
-                    Packed[i] = new ClayVertex(vertices[i], Mesh.Weights[i], Mesh.Normals[i], Mesh.Owners[i]);
+                    Packed.Vertices[i] = new ClayVertex(vertices[i], Mesh.Weights[i], Mesh.Normals[i], Mesh.Owners[i]);
                     lower = math.min(lower, vertices[i]);
                     upper = math.max(upper, vertices[i]);
                 }
-                Bounds[0] = vertices.Length > 0 ? lower : float3.zero;
-                Bounds[1] = vertices.Length > 0 ? upper : float3.zero;
-                ShortIndices.Clear();
-                WideIndices.Clear();
-                if (vertices.Length > ushort.MaxValue + 1)
+                Packed.Bounds[0] = vertices.Length > 0 ? lower : float3.zero;
+                Packed.Bounds[1] = vertices.Length > 0 ? upper : float3.zero;
+                Packed.ShortIndices.Clear();
+                Packed.WideIndices.Clear();
+                if (vertices.Length > ushort.MaxValue)
                 {
-                    WideIndices.CopyFrom(Mesh.Indices);
+                    Packed.WideIndices.CopyFrom(Mesh.Indices);
                     return;
                 }
-                ShortIndices.ResizeUninitialized(Mesh.Indices.Length);
+                Packed.ShortIndices.ResizeUninitialized(Mesh.Indices.Length);
                 for (var i = 0; i < Mesh.Indices.Length; i++)
                 {
-                    ShortIndices[i] = (ushort)Mesh.Indices[i];
+                    Packed.ShortIndices[i] = (ushort)Mesh.Indices[i];
                 }
+            }
+        }
+
+        // A mesh ready to upload.
+        private struct PackedMesh : IDisposable
+        {
+            public NativeList<ClayVertex> Vertices;
+            public NativeList<ushort> ShortIndices;
+            public NativeList<int> WideIndices;
+            public NativeArray<float3> Bounds;
+
+            internal PackedMesh(int capacity)
+            {
+                Vertices = new NativeList<ClayVertex>(capacity, Allocator.Persistent);
+                ShortIndices = new NativeList<ushort>(6 * capacity, Allocator.Persistent);
+                WideIndices = new NativeList<int>(Allocator.Persistent);
+                Bounds = new NativeArray<float3>(2, Allocator.Persistent);
+            }
+
+            public void Dispose()
+            {
+                Vertices.Dispose();
+                ShortIndices.Dispose();
+                WideIndices.Dispose();
+                Bounds.Dispose();
             }
         }
 

@@ -762,7 +762,8 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator Settle()
         {
-            yield return SpaceJunkyardTests.AwaitChange(() => !_yard.Checking);
+            // The check, and the lighter clay that a launch would take.
+            yield return SpaceJunkyardTests.AwaitChange(() => _yard.Settled);
         }
 
         private void OpenDesign(ShipBlueprint design)
