@@ -33,7 +33,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // Rendered this many times larger, then averaged, for smooth edges.
         private const int Supersampling = 2;
         // Raise when the way of rendering changes while every input stays the same.
-        private const int Version = 2;
+        private const int Version = 3;
 
         [MenuItem("SpaceJunkyard/Bake part thumbnails")]
         internal static void Bake()
@@ -247,6 +247,14 @@ namespace SpaceJunkyard.Presentation.Editor
         // own is put back afterwards.
         internal const string Quality = "PC";
         private const string YardPath = "Assets/Scenes/Shipyard.unity";
+        // Pressed this flat onto its floor, a part shows where its shadow falls.
+        private const float Flat = 0.001f;
+        // The shadow's blur stops this many standard deviations out, and the frame holds all of it.
+        private const float Reach = 3.5f;
+        // How much of the square the part may reach when moved towards its shadow.
+        private const float Room = 0.96f;
+        // The shadow fades out over this share of the square at each edge, rather than end there.
+        private const float Fade = 0.04f;
         // Set for each photograph, so they say nothing about how it looks.
         private static readonly HashSet<string> Framing = new(StringComparer.Ordinal)
         {
@@ -260,29 +268,35 @@ namespace SpaceJunkyard.Presentation.Editor
         internal GameObject Wings { get; }
         internal Light Light { get; }
         internal Camera Camera { get; }
+        // A soft shadow straight below each part, on a floor that is never drawn: how dark it is under the part, and
+        // how far it reaches past the part and fades, as shares of the part's footprint.
+        internal float ShadowStrength { get; set; } = 0.6f;
+        internal float ShadowSpread { get; set; } = 0.12f;
+        internal float ShadowSoftness { get; set; } = 0.04f;
 
-        internal ThumbnailStudio()
+        internal ThumbnailStudio(string yardPath = YardPath)
         {
             var canonical = Array.IndexOf(QualitySettings.names, Quality);
             if (canonical < 0)
             {
                 throw new InvalidOperationException($"Part thumbnails are baked at the {Quality} quality level, which is gone.");
             }
-            var yard = SceneManager.GetSceneByPath(YardPath);
+            var yard = SceneManager.GetSceneByPath(yardPath);
             var opened = !yard.isLoaded;
             if (opened)
             {
-                yard = EditorSceneManager.OpenScene(YardPath, OpenSceneMode.Additive);
+                yard = EditorSceneManager.OpenScene(yardPath, OpenSceneMode.Additive);
             }
             try
             {
+                // First, so whatever fails after it closes it again.
+                _stage = EditorSceneManager.NewPreviewScene();
                 var objects = yard.GetRootGameObjects();
                 var shipyard = objects.Select(item => item.GetComponent<Shipyard>()).Single(item => item != null);
                 var fields = new SerializedObject(shipyard);
                 var shell = (MeshFilter)fields.FindProperty("_shell").objectReferenceValue;
                 Clay = shell.GetComponent<MeshRenderer>().sharedMaterial;
                 Wings = (GameObject)fields.FindProperty("_wingsPrefab").objectReferenceValue;
-                _stage = EditorSceneManager.NewPreviewScene();
                 Light = Copy(objects.SelectMany(item => item.GetComponentsInChildren<Light>()).Single());
                 // URP gives a light its extra data on the first render otherwise, which would change the source.
                 Light.GetUniversalAdditionalLightData();
@@ -337,6 +351,7 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             Fingerprint.Matrix(text, Matrix4x4.Rotate(Light.transform.rotation));
             Fingerprint.Matrix(text, Matrix4x4.Rotate(Camera.transform.rotation));
+            text.Append(FormattableString.Invariant($"shadow {ShadowStrength:R} {ShadowSpread:R} {ShadowSoftness:R} {Reach:R} {Flat:R} {Room:R} {Fade:R}\n"));
             Fingerprint.Pipeline(text);
         }
 
@@ -380,18 +395,128 @@ namespace SpaceJunkyard.Presentation.Editor
             return subject;
         }
 
-        // The part on its own in the middle of a transparent square, seen from the same angle as every other one.
+        // The part on its own in the middle of a transparent square, seen from the same angle as every other one, on a
+        // soft shadow of its own.
         internal Texture2D Photograph(ThumbnailSubject subject, int size, float fill, int supersampling)
         {
             var (across, along) = subject.Clay ? Spans(subject.Id) : Seen(subject.Root);
+            var pixels = size / supersampling;
+            Color[] print;
+            float blur;
+            // Pressed flat onto the floor it rests on and spread a little around its middle, the part shows where its
+            // shadow falls.
+            var root = subject.Root.transform;
+            var x = Seen(subject.Root, Vector3.right);
+            var z = Seen(subject.Root, Vector3.forward);
+            var middle = new Vector3((x.x + x.y) / 2, Seen(subject.Root, Vector3.up).x, (z.x + z.y) / 2);
+            var scale = new Vector3(1 + ShadowSpread, Flat, 1 + ShadowSpread);
+            root.localScale = scale;
+            root.position = middle - Vector3.Scale(scale, middle);
+            try
+            {
+                var (printAcross, printAlong) = Seen(subject.Root);
+                blur = ShadowSoftness * Extent(printAcross, printAlong);
+                // As large as before, moved towards its shadow as far as the part stays whole.
+                var side = Extent(across, along) / fill;
+                Frame(Towards(across, Around(across, printAcross, Reach * blur), side),
+                    Towards(along, Around(along, printAlong, Reach * blur), side), side);
+                print = Coverage(Shoot(Color.black, size), Shoot(Color.grey, size), size, supersampling);
+            }
+            finally
+            {
+                root.localScale = Vector3.one;
+                root.position = Vector3.zero;
+            }
+            var part = Coverage(Shoot(Color.black, size), Shoot(Color.grey, size), size, supersampling);
+            return Compose(part, print, pixels, blur * pixels / (2 * Camera.orthographicSize));
+        }
+
+        // Centred on the given middles, this many units across.
+        private void Frame(float across, float along, float side)
+        {
             var rotation = Camera.transform.rotation;
-            var middle = rotation * new Vector3((across.x + across.y) / 2, (along.x + along.y) / 2, 0);
             Camera.orthographic = true;
-            Camera.orthographicSize = Mathf.Max(across.y - across.x, along.y - along.x) / 2 / fill;
-            Camera.transform.position = middle - rotation * Vector3.forward * 20;
-            var dark = Shoot(Color.black, size);
-            var grey = Shoot(Color.grey, size);
-            return Matte(dark, grey, size, supersampling);
+            Camera.orthographicSize = side / 2;
+            Camera.transform.position = rotation * new Vector3(across, along, 0) - rotation * Vector3.forward * 20;
+        }
+
+        // The middle of everything, kept close enough to the part's that the part fits the side with room to spare.
+        private static float Towards(Vector2 part, Vector2 all, float side)
+        {
+            var slack = (Room * side - (part.y - part.x)) / 2;
+            var middle = (part.x + part.y) / 2;
+            return Mathf.Clamp((all.x + all.y) / 2, middle - slack, middle + slack);
+        }
+
+        private static float Extent(Vector2 across, Vector2 along)
+        {
+            return Mathf.Max(across.y - across.x, along.y - along.x);
+        }
+
+        private static Vector2 Around(Vector2 span, Vector2 other, float margin)
+        {
+            return new Vector2(Mathf.Min(span.x, other.x - margin), Mathf.Max(span.y, other.y + margin));
+        }
+
+        // The part over its footprint, blurred and darkened. Only the shadow's coverage is kept, never a floor.
+        private Texture2D Compose(Color[] part, Color[] print, int pixels, float blur)
+        {
+            var shadow = Blur(Array.ConvertAll(print, color => color.a), pixels, Mathf.Max(blur, 0.5f));
+            var picture = new Texture2D(pixels, pixels, TextureFormat.RGBA32, false);
+            for (var i = 0; i < part.Length; i++)
+            {
+                var color = part[i];
+                color.a += ShadowStrength * shadow[i] * Edge(i % pixels, pixels) * Edge(i / pixels, pixels) * (1 - color.a);
+                picture.SetPixel(i % pixels, i / pixels, Straight(color));
+            }
+            picture.Apply();
+            return picture;
+        }
+
+        // Nothing at the edge of the square, rising smoothly to all of the shadow inside it.
+        private static float Edge(int at, int pixels)
+        {
+            return Mathf.SmoothStep(0, 1, Mathf.Min(at, pixels - 1 - at) / (Fade * pixels));
+        }
+
+        // A Gaussian blur that stops at the reach, across then down.
+        private static float[] Blur(float[] values, int size, float sigma)
+        {
+            var radius = Mathf.CeilToInt(Reach * sigma);
+            var weights = new float[2 * radius + 1];
+            for (var d = -radius; d <= radius; d++)
+            {
+                weights[d + radius] = Mathf.Exp(-d * d / (2 * sigma * sigma));
+            }
+            var total = weights.Sum();
+            for (var i = 0; i < weights.Length; i++)
+            {
+                weights[i] /= total;
+            }
+            return Pass(Pass(values, size, weights, true), size, weights, false);
+        }
+
+        private static float[] Pass(float[] values, int size, float[] weights, bool across)
+        {
+            var radius = weights.Length / 2;
+            var result = new float[values.Length];
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var sum = 0f;
+                    for (var d = -radius; d <= radius; d++)
+                    {
+                        var (u, v) = across ? (x + d, y) : (x, y + d);
+                        if (u >= 0 && u < size && v >= 0 && v < size)
+                        {
+                            sum += weights[d + radius] * values[v * size + u];
+                        }
+                    }
+                    result[y * size + x] = sum;
+                }
+            }
+            return result;
         }
 
         private T Copy<T>(T original) where T : Component
@@ -434,19 +559,25 @@ namespace SpaceJunkyard.Presentation.Editor
         // From the meshes that show, as the camera of the yard sees them.
         private (Vector2 Across, Vector2 Along) Seen(GameObject subject)
         {
-            var inverse = Quaternion.Inverse(Camera.transform.rotation);
-            var low = Vector3.positiveInfinity;
-            var high = Vector3.negativeInfinity;
+            var rotation = Camera.transform.rotation;
+            return (Seen(subject, rotation * Vector3.right), Seen(subject, rotation * Vector3.up));
+        }
+
+        // How far the meshes that show reach along a direction, lowest and highest.
+        private static Vector2 Seen(GameObject subject, Vector3 direction)
+        {
+            var low = float.PositiveInfinity;
+            var high = float.NegativeInfinity;
             foreach (var filter in subject.GetComponentsInChildren<MeshFilter>())
             {
                 foreach (var vertex in filter.sharedMesh.vertices)
                 {
-                    var seen = inverse * filter.transform.TransformPoint(vertex);
-                    low = Vector3.Min(low, seen);
-                    high = Vector3.Max(high, seen);
+                    var along = Vector3.Dot(filter.transform.TransformPoint(vertex), direction);
+                    low = Mathf.Min(low, along);
+                    high = Mathf.Max(high, along);
                 }
             }
-            return (new Vector2(low.x, high.x), new Vector2(low.y, high.y));
+            return new Vector2(low, high);
         }
 
         // Measured from the shape itself, so a finer or coarser mesh frames the same.
@@ -482,11 +613,11 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // The same part in front of two backgrounds. How much of the background shows through is its transparency, and
-        // whatever post-processing the yard applies stays in the colour.
-        private static Texture2D Matte(Color[] dark, Color[] grey, int size, int supersampling)
+        // whatever post-processing the yard applies stays in the colour. Premultiplied, one per picture pixel.
+        private static Color[] Coverage(Color[] dark, Color[] grey, int size, int supersampling)
         {
             var pixels = size / supersampling;
-            var picture = new Texture2D(pixels, pixels, TextureFormat.RGBA32, false);
+            var result = new Color[pixels * pixels];
             var behind = dark[0];
             var step = grey[0] - dark[0];
             for (var y = 0; y < pixels; y++)
@@ -499,12 +630,10 @@ namespace SpaceJunkyard.Presentation.Editor
                         var at = (y * supersampling + i / supersampling) * size + x * supersampling + i % supersampling;
                         color += Cover(dark[at], grey[at], behind, step);
                     }
-                    color /= supersampling * supersampling;
-                    picture.SetPixel(x, y, Straight(color));
+                    result[y * pixels + x] = color / (supersampling * supersampling);
                 }
             }
-            picture.Apply();
-            return picture;
+            return result;
         }
 
         // Premultiplied linear colour and coverage of one sample.
