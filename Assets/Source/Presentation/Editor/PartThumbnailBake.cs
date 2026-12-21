@@ -33,7 +33,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // Rendered this many times larger, then averaged, for smooth edges.
         private const int Supersampling = 2;
         // Raise when the way of rendering changes while every input stays the same.
-        private const int Version = 3;
+        private const int Version = 4;
 
         [MenuItem("SpaceJunkyard/Bake part thumbnails")]
         internal static void Bake()
@@ -255,6 +255,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const float Room = 0.96f;
         // The shadow fades out over this share of the square at each edge, rather than end there.
         private const float Fade = 0.04f;
+        // Less coverage than this is nothing at all in an 8-bit picture.
+        private const float Visible = 1f / 255;
         // Set for each photograph, so they say nothing about how it looks.
         private static readonly HashSet<string> Framing = new(StringComparer.Ordinal)
         {
@@ -465,7 +467,14 @@ namespace SpaceJunkyard.Presentation.Editor
             var picture = new Texture2D(pixels, pixels, TextureFormat.RGBA32, false);
             for (var i = 0; i < part.Length; i++)
             {
-                var color = part[i];
+                // Where none of the part shows, any colour is only the glow of post-processing, and a shadow under it
+                // would show it.
+                var color = part[i].a < Visible ? Color.clear : part[i];
+                // What a picture shows as solid stays exactly as it is.
+                if (color.a > 1 - Visible / 2)
+                {
+                    color /= color.a;
+                }
                 color.a += ShadowStrength * shadow[i] * Edge(i % pixels, pixels) * Edge(i / pixels, pixels) * (1 - color.a);
                 picture.SetPixel(i % pixels, i / pixels, Straight(color));
             }
@@ -568,8 +577,10 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             var low = float.PositiveInfinity;
             var high = float.NegativeInfinity;
-            foreach (var filter in subject.GetComponentsInChildren<MeshFilter>())
+            // The same renderers the source describes.
+            foreach (var renderer in subject.GetComponentsInChildren<MeshRenderer>().Where(item => item.enabled))
             {
+                var filter = renderer.GetComponent<MeshFilter>();
                 foreach (var vertex in filter.sharedMesh.vertices)
                 {
                     var along = Vector3.Dot(filter.transform.TransformPoint(vertex), direction);
@@ -647,7 +658,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private static Color Straight(Color premultiplied)
         {
-            if (premultiplied.a < 1f / 255)
+            if (premultiplied.a < Visible)
             {
                 return Color.clear;
             }
