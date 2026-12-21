@@ -239,6 +239,42 @@ namespace SpaceJunkyard.Presentation
             get { return !_noHull; }
         }
 
+        // Set where the hull is too far away to make a difference, as near fields are.
+        internal bool ClearOfHull
+        {
+            get { return _clearOfHull; }
+        }
+
+        // The pieces that differ, bit for bit, from those in the same places before. All of them if anything else did.
+        internal readonly PartSet Moved(in ClayField before)
+        {
+            if (math.asuint(Blend) != math.asuint(before.Blend) || _clearOfHull != before._clearOfHull ||
+                _noHull != before._noHull)
+            {
+                return ~new PartSet();
+            }
+            var moved = new PartSet();
+            for (var i = 0; i < Pieces.Length; i++)
+            {
+                if (i >= before.Pieces.Length || !Pieces[i].Same(before.Pieces[i]))
+                {
+                    moved.Add(i);
+                }
+            }
+            return moved;
+        }
+
+        // The field that Near made with these pieces kept: the same, bit for bit.
+        internal readonly ClayField Subset(in PartSet kept, bool clearOfHull)
+        {
+            var near = new ClayField { Blend = Blend, _noHull = _noHull, _clearOfHull = clearOfHull };
+            for (var i = kept.Next(-1); i < Pieces.Length; i = kept.Next(i))
+            {
+                near.Pieces.Add(Pieces[i]);
+            }
+            return near;
+        }
+
         // Bit for bit the same field, so every distance, normal and paint in it is the same too.
         internal readonly bool Same(in ClayField other)
         {
