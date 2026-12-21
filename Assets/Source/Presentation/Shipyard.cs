@@ -455,6 +455,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _hud.CommitName();
+            _hud.ShowVerdict();
             LetGo();
             Refresh();
             if (_check.Running)

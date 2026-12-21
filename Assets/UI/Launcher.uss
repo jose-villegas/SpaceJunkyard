@@ -161,9 +161,100 @@
     border-bottom-color: rgb(194, 87, 52);
     color: rgb(22, 32, 63);
 }
+/* Only the list of languages scrolls; the rows above it keep their height. */
+#header, #volumes, #size, #language {
+    flex-shrink: 0;
+}
+#size {
+    flex-direction: row;
+    align-items: center;
+    margin: 4px 0 10px;
+}
+#size-label {
+    width: 104px;
+    margin: 0 8px 0 4px;
+    padding: 0;
+    font-size: 18px;
+    white-space: normal;
+    color: rgb(255, 242, 204);
+}
+#sizes {
+    flex-grow: 1;
+    flex-direction: row;
+}
+#sizes Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 50px;
+    font-size: 18px;
+    background-color: rgb(49, 62, 103);
+    color: rgb(244, 241, 229);
+    border-bottom-color: rgb(31, 40, 78);
+}
+#sizes Button.selected {
+    background-color: rgb(255, 194, 80);
+    border-bottom-color: rgb(194, 87, 52);
+    color: rgb(22, 32, 63);
+}
 #menu Button:hover {
     scale: 1.03 1.03;
 }
 #menu Button:active {
     scale: 0.96 0.96;
+}
+
+/* Phones, and larger UI sizes. */
+#menu.compact {
+    padding-left: 3%;
+}
+#menu.compact #title {
+    margin-bottom: 10px;
+}
+#menu.compact #space {
+    font-size: 62px;
+    height: 66px;
+}
+#menu.compact #title #junkyard {
+    font-size: 47px;
+    height: 54px;
+}
+#menu.compact Button {
+    height: 48px;
+    margin: 4px;
+    font-size: 18px;
+    min-width: 200px;
+}
+#menu.compact #play {
+    height: 58px;
+    min-width: 240px;
+    font-size: 25px;
+}
+#menu.compact #sheet {
+    width: 94%;
+    max-height: 96%;
+    padding: 10px;
+    border-radius: 22px;
+}
+#menu.compact #heading {
+    font-size: 22px;
+}
+#menu.compact #back {
+    min-width: 120px;
+}
+#menu.compact .volume #unity-drag-container {
+    height: 48px;
+}
+#menu.compact .volume Label, #menu.compact #size-label, #menu.compact #language {
+    font-size: 16px;
+}
+#menu.compact #size {
+    margin: 0 0 4px;
+}
+#menu.compact #sizes Button, #menu.compact #choices Button {
+    min-width: 0;
+    font-size: 16px;
+}
+#menu.compact #choices Button {
+    min-width: 132px;
 }

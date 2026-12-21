@@ -60,6 +60,14 @@ Button.active {
     bottom: 18px;
     width: 214px;
 }
+#shelf {
+    flex-grow: 1;
+    overflow: hidden;
+}
+#stock {
+    flex-shrink: 0;
+    min-height: 100%;
+}
 #modules {
     flex-grow: 1;
     flex-direction: row;
@@ -348,4 +356,161 @@ Button.active {
 }
 #launch.ready:hover {
     background-color: rgb(255, 207, 122);
+}
+#details .unity-scroller--vertical {
+    width: 10px;
+    margin-left: 4px;
+    background-color: rgba(0, 0, 0, 0);
+}
+#details .unity-scroller__low-button, #details .unity-scroller__high-button {
+    display: none;
+}
+#details #unity-tracker, #details #unity-dragger {
+    background-image: none;
+    border-width: 0;
+    border-radius: 5px;
+    background-color: rgb(29, 36, 72);
+}
+#details #unity-dragger {
+    background-color: rgb(62, 78, 120);
+}
+.fold {
+    display: none;
+}
+#tray-toggle {
+    background-image: url("Lucide/boxes.png");
+}
+#design-toggle {
+    background-image: url("Lucide/clipboard-list.png");
+}
+
+/* Phones, and larger UI sizes: the bars span the screen and the side panels fold away between them. */
+.compact .panel {
+    border-radius: 16px;
+    padding: 8px;
+}
+.compact .bar {
+    left: 8px;
+    right: 8px;
+}
+.compact #edits {
+    top: 8px;
+}
+.compact #tools {
+    bottom: 8px;
+}
+.compact .bar Button {
+    height: 48px;
+    margin: 0 3px;
+}
+.compact .fold {
+    display: flex;
+    flex-grow: 0;
+    flex-basis: auto;
+    width: 52px;
+    background-size: 26px 26px;
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+}
+.compact .fold.active {
+    -unity-background-image-tint-color: rgb(17, 22, 52);
+}
+.compact #tray-toggle {
+    margin-right: auto;
+}
+.compact #design-toggle {
+    margin-left: auto;
+}
+.compact #modes {
+    margin: 0 8px 0 0;
+    padding: 2px;
+    border-radius: 18px;
+}
+.compact #modes Button {
+    width: 46px;
+    height: 44px;
+    margin: 0 2px;
+}
+.compact #tool-tip {
+    bottom: 56px;
+}
+.compact #tray {
+    left: 8px;
+    top: 64px;
+    bottom: 64px;
+    width: 166px;
+}
+.compact .card {
+    width: 72px;
+    height: 86px;
+    margin-bottom: 6px;
+    padding: 2px 2px 4px;
+}
+.compact .thumb {
+    width: 46px;
+    height: 46px;
+}
+.compact .card #effect {
+    padding-left: 17px;
+    font-size: 13px;
+    background-size: 14px 14px;
+}
+.compact .card #price {
+    font-size: 13px;
+}
+.compact #included {
+    margin: 2px 2px 0;
+    font-size: 12px;
+}
+.compact #design {
+    right: 8px;
+    top: 64px;
+    bottom: 64px;
+    width: 216px;
+}
+.compact #ship-name {
+    height: 44px;
+    margin-bottom: 6px;
+}
+.compact #ship-name .unity-base-text-field__input {
+    font-size: 17px;
+}
+.compact #details {
+    flex-shrink: 1;
+}
+.compact .pair {
+    margin-bottom: 6px;
+}
+.compact .money .value {
+    font-size: 18px;
+}
+.compact .value {
+    font-size: 15px;
+}
+.compact .caption {
+    font-size: 11px;
+}
+.compact #status {
+    min-height: 0;
+    margin: 6px 0 8px;
+    padding: 6px 8px;
+    font-size: 13px;
+}
+.compact #save, .compact #open, .compact #cancel {
+    height: 48px;
+    font-size: 15px;
+    -unity-text-auto-size: best-fit 11px 15px;
+}
+.compact #tools #launch {
+    flex-grow: 0;
+    flex-basis: auto;
+    min-width: 96px;
+    max-width: 150px;
+    height: 48px;
+    margin: 0 0 0 auto;
+    padding: 0 14px;
+    font-size: 17px;
+    -unity-text-auto-size: best-fit 12px 17px;
+}
+.compact.tray-shut #tray, .compact.design-shut #design {
+    display: none;
 }

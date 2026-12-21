@@ -10,6 +10,8 @@ namespace SpaceJunkyard.Presentation
         private const float MouseReach = 14;
         // About as thick as a handle looks.
         private const float ExactReach = 10;
+        // Where handles cross, the first this many points of the drag choose between them.
+        private const float SteerReach = 12;
         private const float MoveStep = 0.25f;
         private const float TurnStep = 15;
         private const float KeyStep = 0.05f;
@@ -17,6 +19,9 @@ namespace SpaceJunkyard.Presentation
         private YardGizmo _gizmo;
         // The axis of the handle in hand, or -1.
         private int _handle = -1;
+        // The handle in hand was one of several under the pointer. Nothing moves until the drag has chosen.
+        private bool _steering;
+        private float _reach;
         private Vector3 _fromPlace;
         private Quaternion _fromTurn;
 
@@ -34,17 +39,26 @@ namespace SpaceJunkyard.Presentation
                 _gizmo.Hide();
                 return;
             }
-            _gizmo.Show(_camera, _draft.Blueprint.Parts[_selected].Position, _tool == Tool.Turn, PanelSize(), _hud.Bench);
+            _gizmo.Show(_camera, _draft.Blueprint.Parts[_selected].Position, _tool == Tool.Turn, PanelSize(), _hud.Bench, DpPerPoint());
+        }
+
+        // How big a point of the panel is on a touch screen, in dp, or 0 on a desktop.
+        private float DpPerPoint()
+        {
+            var dpi = UiSize.TouchDpi;
+            return dpi > 0 ? _camera.pixelHeight / PanelSize().y * 160 / dpi : 0;
         }
 
         private bool TakeHandle(Vector2 position, string pointer)
         {
             AimGizmo();
-            _handle = _gizmo.Find(position, pointer == UnityEngine.UIElements.PointerType.mouse ? MouseReach : FingerReach);
+            _reach = pointer == UnityEngine.UIElements.PointerType.mouse ? MouseReach : FingerReach;
+            _handle = _gizmo.Find(position, _reach);
             if (_handle < 0)
             {
                 return false;
             }
+            _steering = _gizmo.Crowded(position, _reach);
             var part = _draft.Blueprint.Parts[_selected];
             _fromPlace = part.Position;
             _fromTurn = part.Rotation;
@@ -54,8 +68,34 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
+        // Of crossing handles, the one the finger keeps to once it has gone a little way. It then turns from where the
+        // finger landed.
+        private bool Steer(Vector2 position)
+        {
+            if (!_steering)
+            {
+                return true;
+            }
+            if (Vector2.Distance(position, _pressed) < SteerReach)
+            {
+                return false;
+            }
+            _steering = false;
+            var chosen = _gizmo.Steer(_pressed, position, _reach);
+            if (chosen >= 0 && chosen != _handle)
+            {
+                _handle = chosen;
+                _gizmo.Hold(chosen, _pressed);
+            }
+            return true;
+        }
+
         private void PullHandle(Vector2 position)
         {
+            if (!Steer(position))
+            {
+                return;
+            }
             var pull = _gizmo.Pull(position);
             var place = _fromPlace;
             var turn = _fromTurn;
@@ -83,6 +123,7 @@ namespace SpaceJunkyard.Presentation
             var part = _draft.Blueprint.Parts[_selected];
             _fromPlace = part.Position;
             _fromTurn = part.Rotation;
+            _steering = false;
             _gizmo.Hold(_handle, position);
         }
 

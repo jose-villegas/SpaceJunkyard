@@ -303,3 +303,115 @@
 #simulation-panel #speed-120 {
     width: 64px;
 }
+
+/* Phones, and larger UI sizes: the time controls go up beside the money, and everything takes less room. */
+.compact .panel {
+    border-radius: 16px;
+}
+.compact .unity-label {
+    margin: 0;
+    padding: 0;
+}
+.compact #resources-panel {
+    left: 8px;
+    top: 8px;
+    padding: 4px 12px;
+    font-size: 18px;
+}
+.compact #selection-panel {
+    left: 8px;
+    bottom: 8px;
+    min-width: 0;
+    width: 236px;
+    max-width: none;
+    padding: 8px;
+}
+.compact #ship-name {
+    max-width: 180px;
+    font-size: 17px;
+}
+.compact #status, .compact .meter {
+    font-size: 13px;
+}
+.compact .gauge {
+    width: 50px;
+    margin: 0 5px;
+}
+.compact .percent {
+    width: 42px;
+}
+.compact #cargo {
+    margin-bottom: 6px;
+}
+/* 44 points are still 48 dp on a phone. */
+.compact #selection-panel Button {
+    height: 44px;
+}
+.compact #selection-panel #orbit-toggle {
+    width: 48px;
+    margin-right: 6px;
+}
+.compact #selection-panel #collect, .compact #selection-panel #sell, .compact #selection-panel #refit {
+    min-width: 0;
+    flex-basis: 0;
+    padding: 0 6px;
+    font-size: 15px;
+    -unity-text-auto-size: best-fit 11px 15px;
+    white-space: nowrap;
+}
+.compact #selection-panel #sell, .compact #selection-panel #refit {
+    margin-left: 6px;
+}
+.compact #tip {
+    padding: 6px 10px;
+    font-size: 13px;
+}
+.compact #tip-amount {
+    font-size: 18px;
+}
+.compact #simulation-panel {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    padding: 2px 4px;
+}
+/* The speeds say what they are; the clock makes room for the ship's panel below. */
+.compact #timer {
+    display: none;
+}
+.compact #simulation-panel Button {
+    width: 46px;
+    height: 44px;
+    margin: 0;
+    padding: 0 2px;
+    font-size: 15px;
+}
+.compact #simulation-panel #speed-120 {
+    width: 52px;
+}
+.compact #orbit-panel {
+    top: 64px;
+    right: 8px;
+    min-width: 0;
+    width: 204px;
+    max-height: none;
+    padding: 6px 8px;
+    font-size: 12px;
+}
+.compact #arrival-time {
+    font-size: 13px;
+}
+.compact #tracks {
+    height: 92px;
+}
+.compact #orbit-key {
+    margin-top: 4px;
+    padding-top: 4px;
+}
+.compact #target-line {
+    margin-left: 8px;
+    width: 16px;
+}
+.compact #shadow-icon {
+    margin-left: 8px;
+}
