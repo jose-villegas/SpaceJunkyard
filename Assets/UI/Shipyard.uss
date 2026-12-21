@@ -60,6 +60,14 @@ Button.active {
     bottom: 18px;
     width: 214px;
 }
+#shelf {
+    flex-grow: 1;
+    overflow: hidden;
+}
+#stock {
+    flex-shrink: 0;
+    min-height: 100%;
+}
 #modules {
     flex-grow: 1;
     flex-direction: row;
@@ -354,4 +362,190 @@ Button.active {
 }
 #launch.ready:hover {
     background-color: rgb(255, 207, 122);
+}
+/* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
+.fade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 28px;
+    color: rgb(17, 22, 52);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.fade-top {
+    top: 0;
+}
+.fade-bottom {
+    bottom: 0;
+}
+.fade.shown {
+    opacity: 1;
+}
+/* The words of a button at the least they shrink to, never seen, to measure how wide the button must stay. */
+.least {
+    position: absolute;
+    visibility: hidden;
+    -unity-text-auto-size: none;
+    font-size: 11px;
+    white-space: nowrap;
+}
+.fold {
+    display: none;
+}
+#tray-toggle {
+    background-image: url("Lucide/boxes.png");
+}
+#design-toggle {
+    background-image: url("Lucide/clipboard-list.png");
+}
+
+/* Phones, and larger UI sizes: the bars span the screen and the side panels fold away between them. */
+.compact .panel {
+    border-radius: 16px;
+    padding: 8px;
+}
+.compact .bar {
+    left: 8px;
+    right: 8px;
+}
+.compact #edits {
+    top: 8px;
+}
+.compact #tools {
+    bottom: 8px;
+}
+.compact .bar Button {
+    height: 48px;
+    margin: 0 3px;
+}
+.compact .fold {
+    display: flex;
+    flex-grow: 0;
+    flex-basis: auto;
+    width: 52px;
+    background-size: 26px 26px;
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+}
+.compact .fold.active {
+    -unity-background-image-tint-color: rgb(17, 22, 52);
+}
+.compact #tray-toggle {
+    margin-right: auto;
+}
+.compact #design-toggle {
+    margin-left: auto;
+}
+/* The mode buttons are as wide as the tray above them, at its edges. */
+.compact #modes {
+    flex-shrink: 0;
+    width: 166px;
+    margin: 0 8px 0 0;
+    padding: 2px;
+    border-radius: 18px;
+}
+.compact #modes Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    width: auto;
+    height: 44px;
+    margin: 0 2px;
+}
+.compact #tool-tip {
+    bottom: 56px;
+}
+.compact #tray {
+    left: 8px;
+    top: 64px;
+    bottom: 64px;
+    width: 166px;
+}
+.compact .card {
+    width: 72px;
+    height: 86px;
+    margin-bottom: 6px;
+    padding: 2px 2px 4px;
+}
+.compact .thumb {
+    width: 46px;
+    height: 46px;
+}
+.compact .card #effect {
+    padding-left: 17px;
+    font-size: 13px;
+    background-size: 14px 14px;
+}
+/* A part that adds to no figure says so in a word, which may need the least size words shrink to. */
+.compact .card #effect.beam {
+    font-size: 11px;
+}
+.compact .card #price {
+    font-size: 13px;
+}
+.compact #included {
+    margin: 2px 2px 0;
+    font-size: 12px;
+}
+/* Where the note takes a cell of the grid, it is a card's size. */
+.compact #modules #included {
+    width: 72px;
+    height: 86px;
+    margin: 0 0 6px;
+}
+.compact #design {
+    right: 8px;
+    top: 64px;
+    bottom: 64px;
+    width: 216px;
+}
+.compact #ship-name {
+    height: 44px;
+    margin-bottom: 6px;
+}
+.compact #ship-name .unity-base-text-field__input {
+    font-size: 17px;
+}
+.compact #details {
+    flex-shrink: 1;
+}
+.compact .pair {
+    margin-bottom: 6px;
+}
+.compact .money .value {
+    font-size: 18px;
+}
+.compact .value {
+    font-size: 15px;
+}
+.compact .caption {
+    font-size: 11px;
+}
+.compact #status {
+    min-height: 0;
+    margin: 6px 0 8px;
+    padding: 6px 8px;
+    font-size: 13px;
+}
+.compact #save, .compact #open, .compact #cancel {
+    height: 48px;
+    font-size: 15px;
+    -unity-text-auto-size: best-fit 11px 15px;
+}
+/* Launch is as wide as the design panel above it, at its edges. Where the words of the buttons beside it need the room,
+   it gives up some of its width but keeps its right edge. */
+.compact #tools #launch {
+    flex-grow: 0;
+    flex-shrink: 1;
+    flex-basis: auto;
+    width: 216px;
+    min-width: 96px;
+    max-width: none;
+    height: 48px;
+    margin: 0 0 0 auto;
+    padding: 0 14px;
+    font-size: 17px;
+    -unity-text-auto-size: best-fit 12px 17px;
+}
+.compact.tray-shut #tray, .compact.design-shut #design {
+    display: none;
 }
