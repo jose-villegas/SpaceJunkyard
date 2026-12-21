@@ -29,7 +29,7 @@ For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). 
 
 In **File → Build Profiles**, keep `Launcher` first, followed by `Shipyard` and `SampleScene`. For construction, build a single [clay preview](../Clay/).
 
-The first launcher build needs Node 22+, Chrome and ffmpeg with H.264 and AAC support. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.1/Packages/com.sharedkit.baiyuandian) renders the animation and speech, caches the video across projects and includes it in the player. Set `BAIYUANDIAN_CACHE` for a shared CI cache. Keep generated MP4s out of `Assets`.
+The first launcher build needs Node 22+, Chrome and ffmpeg with H.264 and AAC support. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.2/Packages/com.sharedkit.baiyuandian) renders the animation and speech, caches the video across projects and includes it in the player. Set `BAIYUANDIAN_CACHE` for a shared CI cache. Keep generated MP4s out of `Assets`.
 
 - **Android** · Install Android Build Support with SDK, NDK and OpenJDK. Build an ARM64 APK with Vulkan or OpenGL ES 3.1+.
 - **iOS** · Export an Xcode project. Sign and run the Metal player on a Mac.

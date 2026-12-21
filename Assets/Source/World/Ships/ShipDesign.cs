@@ -12,12 +12,14 @@ namespace SpaceJunkyard.World.Ships
         public ClayJoin Join;
         // What its parts cost, which counts towards the next design.
         public int Price;
+        // How far its clay reaches from its centre in orbit. Larger ships berth farther from a station.
+        public float Reach;
 
-        internal static void Store(EntityManager manager, Entity entity, ShipBlueprint blueprint, int price)
+        internal static void Store(EntityManager manager, Entity entity, ShipBlueprint blueprint, int price, float reach = 0)
         {
             manager.AddComponentData(entity, new ShipDesign
             {
-                Blend = blueprint.Blend, Join = blueprint.Join, Price = price
+                Blend = blueprint.Blend, Join = blueprint.Join, Price = price, Reach = reach
             });
             var parts = manager.AddBuffer<DesignPart>(entity);
             parts.Clear();

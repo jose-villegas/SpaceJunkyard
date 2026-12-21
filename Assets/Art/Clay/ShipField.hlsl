@@ -3,10 +3,20 @@
 #include "WorkshopPaint.hlsl"
 
 // Keep the editable primitives in sync with ClayPiece. Both GPU passes use this same field.
-// The booster, tank, collector and two holds are shapes 0 to 4. The collector's bowl and the grooves under the bands of
-// a hold are cut into their rounded boxes.
+// A square bar with five raised bands.
+float Beam(float3 p)
+{
+    float bar = RoundedBlock(p, float3(1.1, .06, .06), .09);
+    p.x -= .55 * clamp(round(p.x / .55), -2, 2);
+    return min(bar, RoundedBlock(p, float3(.03, .14, .14), .06));
+}
+
+// The booster, tank, collector, two holds and the beam are shapes 0 to 5. The collector's bowl and the grooves under
+// the bands of a hold are cut into their rounded boxes.
 float BrushDistance(float3 p, float shape)
 {
+    if (shape > 4.5)
+        return Beam(p);
     if (shape > 1.5)
     {
         float4 block = shape > 3.5 ? float4(.93, .48, .68, .16)

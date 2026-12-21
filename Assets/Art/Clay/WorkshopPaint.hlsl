@@ -107,9 +107,16 @@ half3 HoldPaint(float3 p, bool large)
     return lerp(paint, Vanilla, PaintMask(length(handle) - .045) * top);
 }
 
-// The booster, tank, collector and two holds are shapes 0 to 4.
+// Lagoon with a vanilla band every .55.
+half3 BeamPaint(float3 p)
+{
+    return lerp(Lagoon, Vanilla, PaintMask(abs(p.x - .55 * clamp(round(p.x / .55), -2, 2)) - .1));
+}
+
+// The booster, tank, collector, two holds and the beam are shapes 0 to 5.
 half3 PartPaint(float3 p, float shape)
 {
+    if (shape > 4.5) return BeamPaint(p);
     if (shape < .5) return BoosterPaint(p);
     if (shape < 1.5) return TankPaint(p);
     if (shape < 2.5) return CollectorPaint(p);

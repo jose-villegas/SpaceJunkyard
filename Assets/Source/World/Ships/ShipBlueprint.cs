@@ -47,7 +47,8 @@ namespace SpaceJunkyard.World.Ships
         internal const int MaxParts = 16;
         internal const float SoftBlend = 0.48f;
         internal const float MaxBlend = 0.5f;
-        internal static readonly float3 Reach = new(2.8f, 2, 2.75f);
+        // How far a part may be from the hull: in length, height and width.
+        internal static readonly float3 Reach = new(5.6f, 2, 5.5f);
 
         public int Version;
         public string Name;

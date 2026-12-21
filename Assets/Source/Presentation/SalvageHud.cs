@@ -575,7 +575,7 @@ namespace SpaceJunkyard.Presentation
             if (OrbitChanged != null)
             {
                 var orbit = SystemAPI.GetComponent<Orbiter>(entity);
-                Destination = ReadDestination(ship);
+                Destination = ReadDestination(ship, entity);
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
                 var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
@@ -669,7 +669,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private Orbiter ReadDestination(Collector order)
+        private Orbiter ReadDestination(Collector order, Entity entity)
         {
             var target = order.Target;
             if (target == Entity.Null || !SystemAPI.TryGetComponent<GarbagePatch>(target, out var patch) ||
@@ -685,11 +685,12 @@ namespace SpaceJunkyard.Presentation
             {
                 return default;
             }
+            var reach = SystemAPI.TryGetComponent<ShipDesign>(entity, out var design) ? design.Reach : 0;
             if (order.VisitingDepot)
             {
-                return SystemAPI.TryGetComponent<FuelDepot>(source.Station, out var depot) ? depot.Berth(station) : default;
+                return SystemAPI.TryGetComponent<FuelDepot>(source.Station, out var depot) ? depot.Berth(station, reach) : default;
             }
-            return SystemAPI.TryGetComponent<CargoBuyer>(source.Station, out var buyer) ? buyer.Berth(station) : default;
+            return SystemAPI.TryGetComponent<CargoBuyer>(source.Station, out var buyer) ? buyer.Berth(station, reach) : default;
         }
     }
 }
