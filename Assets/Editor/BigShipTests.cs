@@ -153,9 +153,13 @@ namespace SpaceJunkyard.Tests
                 var normals = mesh.normals;
                 for (var i = 0; i < vertices.Length; i++)
                 {
-                    // Half precision positions within four units, and normals in steps of 1/127.
-                    Assert.Less(math.distance(expected[i].c0, vertices[i]), 2e-3f, $"Vertex {i}");
-                    Assert.Less(math.distance(expected[i].c1, normals[i]), 0.03f, $"Normal {i}");
+                    // Kept just over half a half precision step inside its cell, then rounded: at most a step along each
+                    // axis. The normal is the field's where the vertex is drawn, in steps of 1/127.
+                    var size = math.asfloat(math.asuint(math.abs(expected[i].c0) + 0.05f) & 0x7F800000u);
+                    var slack = 1.01f * math.max(size / 1024, 1f / (1 << 24)) + 1e-6f;
+                    Assert.IsTrue(math.all(math.abs(expected[i].c0 - (float3)vertices[i]) <= slack),
+                        $"Vertex {i}: {expected[i].c0} drawn at {vertices[i]}");
+                    Assert.Less(math.distance(field.Normal(vertices[i]), normals[i]), 0.03f, $"Normal {i}");
                 }
             });
         }

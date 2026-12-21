@@ -56,7 +56,9 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 ## How heavy the clay may be
 
-While a part moves, the yard shows every Surface Nets cell. Once the edits stop, and always at launch, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices wherever the surface moves less than 0.005 units, about a pixel at the closest flight view. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint. A vertex takes 12 bytes, with 16-bit indices: 24 bytes per vertex in all.
+While a part is held, the yard shows every Surface Nets cell. Once it is let go, a fifth of a second after a key nudge, and always before launch, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. Its 0.005 tolerance is a target for the quadric error of each merge, not a distance. What it gives, measured both ways between the whole and the lighter surface by `ClayMeshTests`, is at most 0.019 units and 0.0105 for 99 in 100 points, at collars, hard joins and narrow melts alike: PIXELS. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint.
+
+Positions are stored in half precision, rounded after Surface Nets so the bounds and every check see what is drawn: within one half-precision step of the true vertex, 0.002 units out to four units from the middle and 0.004 out to the far reach. A vertex takes 12 bytes and, on a closed surface, six 16-bit indices: 24 bytes per vertex, 24 fewer per separate lump and 24 more per hole. A whole surface over 65,535 vertices uses 32-bit indices until it is made lighter.
 
 | Ship in flight | Budget | Before | Now |
 | --- | ---: | ---: | ---: |

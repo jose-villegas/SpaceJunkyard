@@ -4,6 +4,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -33,6 +34,7 @@ namespace SpaceJunkyard.Presentation
         // Cubes from the middle to each end of the workspace, enough for any design. Jobs get it from here: Burst keeps a
         // copy of static values, which went stale when the workspace changed size.
         private static readonly int3 Half = (int3)math.ceil((Travel + Farthest + MaxBlend) / (Side * Step));
+        private static readonly ProfilerMarker UploadMarker = new("Clay.Upload");
 
         private readonly Renderer _renderer;
         private readonly Texture2D _brushes;
@@ -284,6 +286,7 @@ namespace SpaceJunkyard.Presentation
 
         private static void Upload(Mesh mesh, in PackedMesh packed)
         {
+            using var timing = UploadMarker.Auto();
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             var count = packed.Vertices.Length;
             var wide = packed.WideIndices.Length > 0;
@@ -371,6 +374,7 @@ namespace SpaceJunkyard.Presentation
         [BurstCompile]
         private struct SampleJob : IJobParallelForDefer
         {
+            private static readonly ProfilerMarker Marker = new("Clay.Sample");
             public ClayField Field;
             public int3 Half;
             [ReadOnly] public NativeArray<int> Cubes;
@@ -379,6 +383,7 @@ namespace SpaceJunkyard.Presentation
 
             public void Execute(int slot)
             {
+                using var timing = Marker.Auto();
                 const float half = (Side - 1) / 2f;
                 var corner = Corner(Cubes[slot], Half);
                 var near = Field.Near((corner + new float3(half)) * Step, half * Step * Diagonal);
@@ -393,6 +398,7 @@ namespace SpaceJunkyard.Presentation
         [BurstCompile]
         private struct SurfaceNetsJob : IJob
         {
+            private static readonly ProfilerMarker Marker = new("Clay.SurfaceNets");
             public int3 Half;
             [ReadOnly] public NativeArray<int> Slots;
             [ReadOnly] public NativeArray<int> Rows;
@@ -408,6 +414,7 @@ namespace SpaceJunkyard.Presentation
             // Goes through the whole workspace line by line, so the order of the vertices does not depend on the cubes.
             public void Execute()
             {
+                using var timing = Marker.Auto();
                 Vertices.Clear();
                 Indices.Clear();
                 var size = 2 * Half;
@@ -462,12 +469,13 @@ namespace SpaceJunkyard.Presentation
                 Quad(cell, lower.x, upper.x, right, right.yxz);
             }
 
-            // Where the vertex is drawn: in half precision, and kept a rounding step inside its own cell so that no two
-            // vertices meet once packed. Every later check, and the bounds, see these positions.
+            // Where the vertex is drawn: in half precision, and first kept just over half a rounding step inside its own
+            // cell, so that vertices of neighbouring cells stay more than a step apart and never meet once rounded. Every
+            // later check, the normal and the bounds see these positions.
             private static float3 Snap(int3 cell, float3 offset)
             {
                 var low = (float3)cell * Step;
-                var margin = HalfStep(math.max(math.abs(low), math.abs(low + Step)));
+                var margin = 0.51f * HalfStep(math.max(math.abs(low), math.abs(low + Step)));
                 return new half3(low + math.clamp(offset, margin, Step - margin));
             }
 
@@ -537,6 +545,7 @@ namespace SpaceJunkyard.Presentation
         [BurstCompile]
         private struct FinishJob : IJobParallelForDefer
         {
+            private static readonly ProfilerMarker Marker = new("Clay.Finish");
             public ClayField Field;
             public int3 Half;
             [ReadOnly] public NativeArray<int> Cubes;
@@ -548,6 +557,7 @@ namespace SpaceJunkyard.Presentation
 
             public void Execute(int slot)
             {
+                using var timing = Marker.Auto();
                 // The last cells end one step past the last samples, and normals look a little further still.
                 const float half = Side / 2f;
                 var near = Field.Near((Corner(Cubes[slot], Half) + new float3(half)) * Step,
@@ -583,11 +593,13 @@ namespace SpaceJunkyard.Presentation
         [BurstCompile]
         private struct PackJob : IJob
         {
+            private static readonly ProfilerMarker Marker = new("Clay.Pack");
             public MeshLists Mesh;
             public PackedMesh Packed;
 
             public void Execute()
             {
+                using var timing = Marker.Auto();
                 var vertices = Mesh.Vertices;
                 var lower = new float3(float.MaxValue);
                 var upper = new float3(float.MinValue);

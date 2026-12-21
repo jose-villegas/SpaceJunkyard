@@ -3,6 +3,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+using Unity.Profiling;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -14,6 +15,7 @@ namespace SpaceJunkyard.Presentation
     [BurstCompile(CompileSynchronously = true)]
     internal struct ClayReductionJob : IJob
     {
+        private static readonly ProfilerMarker Marker = new("Clay.Reduce");
         internal float Error;
         internal float Facing;
         internal NativeList<float3> Vertices;
@@ -24,6 +26,7 @@ namespace SpaceJunkyard.Presentation
 
         public void Execute()
         {
+            using var timing = Marker.Auto();
             new ClayReduction
             {
                 Error = Error, Facing = Facing, Vertices = Vertices, Normals = Normals, Owners = Owners, Weights = Weights,
