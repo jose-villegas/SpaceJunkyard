@@ -155,6 +155,11 @@ namespace SpaceJunkyard.Tests
             {
                 yield return Ship($"scattered {seed}", BigShipTests.Scattered(seed, blends[seed % blends.Length]));
             }
+            // Recorded with the mesher of PR #34, which brought the larger area and beams.
+            foreach (var (name, ship) in LargerClayDesigns.All())
+            {
+                yield return Ship(name, ship);
+            }
         }
 
         private static ShipBlueprint OldMochi(string blend, bool seven)

@@ -10,8 +10,9 @@ namespace SpaceJunkyard.Tests
     // compared every pair.
     public class ShipCheckNeighbourTests
     {
+        private const uint Ships = 600;
         private static readonly string[] Modules =
-            { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large", "solar.wings" };
+            { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large", "solar.wings", "frame.beam" };
 
         // An equality test against the check as it was: loose parts, blocked wings and the work the wings took.
         [Test]
@@ -19,7 +20,8 @@ namespace SpaceJunkyard.Tests
         {
             var loose = 0;
             var blocked = 0;
-            for (var seed = 1u; seed <= 400; seed++)
+            var beams = 0;
+            for (var seed = 1u; seed <= Ships; seed++)
             {
                 var ship = RandomShip(seed);
                 var expected = ShipCheckReference.Run(ship);
@@ -30,12 +32,30 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of ship {seed}");
                 loose += expected.Loose != 0 ? 1 : 0;
                 blocked += expected.Blocked ? 1 : 0;
+                beams += ship.Parts.Exists(part => part.Id == "frame.beam") ? 1 : 0;
             }
-            TestContext.WriteLine($"{loose} ships with loose parts, {blocked} with blocked wings, of 400");
+            TestContext.WriteLine($"{loose} ships with loose parts, {blocked} with blocked wings, {beams} with beams, of {Ships}");
             // Both verdicts must come up often enough to mean something.
-            Assert.Greater(loose, 40);
-            Assert.Less(loose, 360);
-            Assert.Greater(blocked, 10);
+            Assert.Greater(loose, Ships / 10);
+            Assert.Less(loose, Ships * 9 / 10);
+            Assert.Greater(blocked, Ships / 40);
+            Assert.Greater(beams, Ships / 3);
+        }
+
+        // Beams turned every way, tanks on their raised bands and wings held through them, as PR #34 brought them.
+        [Test]
+        public void DesignsWithBeamsGetTheSameVerdictAsBefore()
+        {
+            foreach (var (name, ship) in LargerClayDesigns.All())
+            {
+                var expected = ShipCheckReference.Run(ship);
+                var inspection = default(ShipInspection);
+                new ShipCheck(ship).Finish(ship, ref inspection);
+                TestContext.WriteLine($"{name}: loose {Convert(expected.Loose)}, blocked {expected.Blocked}, {inspection.Pairs} contact tests");
+                Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of {name}");
+                Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of {name}");
+                Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of {name}");
+            }
         }
 
         // Parts far apart are never compared, and no pair twice: the costly contact tests stay within the pairs that touch.
@@ -80,7 +100,8 @@ namespace SpaceJunkyard.Tests
             }
             return ship;
         }
-        // Up to fifteen parts around the hull, some touching and some not, any join and blend, a few wings.
+        // Up to fifteen parts around the hull, some touching and some not, any join and blend, a few wings, beams. One ship in
+        // four spreads over the larger area.
         internal static ShipBlueprint RandomShip(uint seed)
         {
             var random = new Unity.Mathematics.Random(seed * 7919);
@@ -88,6 +109,7 @@ namespace SpaceJunkyard.Tests
             ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
             ship.Blend = new[] { ShipBlueprint.SoftBlend, 0.2f, ShipBlueprint.MaxBlend, 0.1f }[random.NextInt(4)];
             var count = 2 + random.NextInt(14);
+            var wide = random.NextInt(4) == 0;
             var wings = 0;
             for (var i = 0; i < count; i++)
             {
@@ -96,7 +118,7 @@ namespace SpaceJunkyard.Tests
                 {
                     id = "tank.standard";
                 }
-                var reach = new float3(2.8f, 2, 2.75f) * (random.NextFloat() < 0.7f ? 0.4f : 0.8f);
+                var reach = wide ? (float3)ShipBlueprint.Reach * 0.7f : new float3(2.8f, 2, 2.75f) * (random.NextFloat() < 0.7f ? 0.4f : 0.8f);
                 var rotation = random.NextInt(3) == 0 ? (Quaternion)random.NextQuaternionRotation()
                     : Quaternion.Euler(0, 90 * random.NextInt(4), 90 * random.NextInt(2));
                 var part = ShipLaunchTests.Part(id, random.NextFloat3(-reach, reach), rotation);
@@ -104,6 +126,11 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(part);
             }
             return ship;
+        }
+
+        private static string Convert(uint bits)
+        {
+            return System.Convert.ToString(bits, 2);
         }
 
         private static uint Loose(in ShipInspection inspection)
