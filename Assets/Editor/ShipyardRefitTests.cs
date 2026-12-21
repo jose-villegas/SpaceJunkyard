@@ -439,10 +439,7 @@ namespace SpaceJunkyard.Tests
                 {
                     yield return null;
                     yield return null;
-                    // A rolling number keeps its old digits in an extra label until the turn ends.
-                    yield return Within(5, () => _root.Q("design").Query<Label>().Where(item =>
-                        item.resolvedStyle.position == Position.Absolute &&
-                        item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
+                    yield return Rolled();
                     CheckFit(_root.Q("design"), language.Code);
                     CheckFit(_root.Q("edits"), language.Code);
                     if (changed == 0)

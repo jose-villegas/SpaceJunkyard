@@ -4,13 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using SpaceJunkyard.World.Ships;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
@@ -23,8 +23,8 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const string HowToRebake = "Rebake with the menu SpaceJunkyard > Bake part thumbnails, or with the editor " +
             "closed: Unity.exe -batchmode -quit -projectPath . -executeMethod " +
             "SpaceJunkyard.Presentation.Editor.PartThumbnailBake.Bake";
-        // Twice the largest size the tray shows them at on a desktop screen.
-        internal const int Pixels = 192;
+        // At least twice the size the tray shows them at on a 1600 by 900 screen.
+        internal const int Pixels = 256;
         internal const string Folder = "Assets/UI/Parts";
         private const string ListPath = "Assets/UI/Resources/" + PartThumbnails.ResourceName + ".asset";
         private const string CatalogPath = "Assets/Ships/Modules.asset";
@@ -33,7 +33,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // Rendered this many times larger, then averaged, for smooth edges.
         private const int Supersampling = 2;
         // Raise when the way of rendering changes while every input stays the same.
-        private const int Version = 1;
+        private const int Version = 2;
 
         [MenuItem("SpaceJunkyard/Bake part thumbnails")]
         internal static void Bake()
@@ -48,27 +48,63 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 foreach (var (id, fill) in Fills(studio))
                 {
-                    var picture = studio.Photograph(id, Pixels * Supersampling, fill, Supersampling);
-                    File.WriteAllBytes($"{Folder}/{id}.png", picture.EncodeToPNG());
+                    using var subject = studio.Place(id);
+                    var source = Source(studio, subject, fill);
+                    var picture = studio.Photograph(subject, Pixels * Supersampling, fill, Supersampling);
+                    var png = picture.EncodeToPNG();
                     Object.DestroyImmediate(picture);
-                    pictures.Add(new PartThumbnail { Id = id, Size = 1, Source = Source(id, studio, fill) });
+                    File.WriteAllBytes(PicturePath(id), png);
+                    pictures.Add(new PartThumbnail
+                    {
+                        Id = id, Size = 1, Source = source, PicturePath = PicturePath(id), Output = Fingerprint.Digest(png)
+                    });
                 }
             }
             for (var i = 0; i < pictures.Count; i++)
             {
                 var picture = pictures[i];
-                picture.Picture = ImportSprite($"{Folder}/{picture.Id}.png");
+                picture.Picture = ImportSprite(picture.PicturePath);
                 pictures[i] = picture;
             }
             SaveList(pictures.ToArray());
             Debug.Log($"Baked {pictures.Count} part thumbnails into {Folder}.");
         }
 
+        internal static string PicturePath(string id)
+        {
+            return $"{Folder}/{id}.png";
+        }
+
         // What each picture would be rendered from now, by module ID.
         internal static Dictionary<string, string> CurrentSources()
         {
             using var studio = new ThumbnailStudio();
-            return Fills(studio).ToDictionary(item => item.Id, item => Source(item.Id, studio, item.Fill));
+            return Fills(studio).ToDictionary(item => item.Id, item => Source(studio, item.Id, item.Fill));
+        }
+
+        // Why a record does not hold the picture of its part as it would be baked now. Nothing if it does.
+        internal static List<string> Problems(PartThumbnail record, string source)
+        {
+            var problems = new List<string>();
+            var expected = PicturePath(record.Id);
+            if (record.Source != source)
+            {
+                problems.Add($"The picture of {record.Id} is stale: what it is rendered from changed since the bake.");
+            }
+            if (record.PicturePath != expected)
+            {
+                problems.Add($"{record.Id} names {record.PicturePath}, not {expected}.");
+            }
+            var shown = record.Picture != null ? AssetDatabase.GetAssetPath(record.Picture) : "nothing";
+            if (shown != expected)
+            {
+                problems.Add($"{record.Id} shows {shown}, not {expected}.");
+            }
+            if (!File.Exists(expected) || Fingerprint.Digest(File.ReadAllBytes(expected)) != record.Output)
+            {
+                problems.Add($"{expected} is not the file the bake wrote for {record.Id}.");
+            }
+            return problems;
         }
 
         // How much of its picture each module fills. Clay parts keep their order of size, softened by a square root so
@@ -87,26 +123,26 @@ namespace SpaceJunkyard.Presentation.Editor
             return sides.ConvertAll(item => (item.Id, item.Clay ? Fill * Mathf.Sqrt(item.Side / largest) : Fill));
         }
 
-        // Everything a picture depends on: the shape and paint of the clay or the prefab, the files of their materials
-        // and shaders, the light and the angle of the yard, and the size and framing of the picture.
-        internal static string Source(string id, ThumbnailStudio studio, float fill)
+        internal static string Source(ThumbnailStudio studio, string id, float fill)
         {
-            var text = new StringBuilder(
-                FormattableString.Invariant($"{Version} {Pixels} {fill:F3} {Supersampling}\n"));
-            text.Append(studio.Describe());
-            if (ShipClay.Alone(Part(id)) is { } field)
-            {
-                AppendField(text, field);
-                AppendFiles(text, AssetDatabase.GetAssetPath(studio.Clay));
-            }
-            else
-            {
-                var root = ShipClay.WingRoot(studio.Wings);
-                text.Append(FormattableString.Invariant($"{root.x:F4} {root.y:F4} {root.z:F4}\n"));
-                AppendFiles(text, AssetDatabase.GetAssetPath(studio.Wings));
-            }
-            using var sha = SHA256.Create();
-            return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())).Select(b => b.ToString("x2")));
+            using var subject = studio.Place(id);
+            return Source(studio, subject, fill);
+        }
+
+        // Everything the photograph is made of: the meshes and paint on the stage, their materials, shaders and textures
+        // as imported, the light, the camera and the render pipeline, and the size and framing of the picture.
+        internal static string Source(ThumbnailStudio studio, ThumbnailSubject subject, float fill)
+        {
+            return Fingerprint.Digest(Encoding.UTF8.GetBytes(Describe(studio, subject, fill)));
+        }
+
+        // What the source is a hash of, readable when two of them differ.
+        internal static string Describe(ThumbnailStudio studio, ThumbnailSubject subject, float fill)
+        {
+            var text = new StringBuilder(FormattableString.Invariant($"{Version} {Pixels} {Supersampling} {fill:F4}\n"));
+            studio.Describe(text);
+            subject.Describe(text);
+            return text.ToString();
         }
 
         internal static ShipPart Part(string id)
@@ -119,69 +155,6 @@ namespace SpaceJunkyard.Presentation.Editor
             return AssetDatabase.LoadAssetAtPath<ShipCatalog>(CatalogPath);
         }
 
-        // Samples the distance and the paint coordinates on a grid around the piece. A finer or coarser mesh of the same
-        // clay looks the same and keeps the picture.
-        private static void AppendField(StringBuilder text, ClayField field)
-        {
-            const int steps = 16;
-            var reach = (Vector3)field.Pieces[0].Extents() + Vector3.one * 0.1f;
-            for (var i = 0; i < steps * steps * steps; i++)
-            {
-                var grid = new Vector3(i % steps, i / steps % steps, i / (steps * steps)) / (steps - 1);
-                var point = Vector3.Scale(grid * 2 - Vector3.one, reach);
-                var paint = field.PaintCoordinates(point);
-                text.Append(Mathf.RoundToInt(field.Distance(point) * 1000)).Append(' ')
-                    .Append(Mathf.RoundToInt(paint.x * 1000)).Append(' ').Append(Mathf.RoundToInt(paint.y * 1000)).Append(' ')
-                    .Append(Mathf.RoundToInt(paint.z * 1000)).Append(' ').Append(Mathf.RoundToInt(paint.w * 1000)).Append('\n');
-            }
-        }
-
-        // The asset and what it uses, with the files that its shaders include. Scripts only add behaviour.
-        private static void AppendFiles(StringBuilder text, string asset)
-        {
-            var files = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var path in AssetDatabase.GetDependencies(asset, true))
-            {
-                if (!path.EndsWith(".cs", StringComparison.Ordinal))
-                {
-                    AddWithIncludes(files, path);
-                }
-            }
-            foreach (var path in files)
-            {
-                text.Append(path).Append('\n').Append(Contents(path)).Append('\n');
-            }
-        }
-
-        private static void AddWithIncludes(ISet<string> files, string path)
-        {
-            if (!files.Add(path) || !(path.EndsWith(".shader") || path.EndsWith(".hlsl")))
-            {
-                return;
-            }
-            foreach (Match include in Regex.Matches(File.ReadAllText(path), "#include(?:_with_pragmas)?\\s+\"([^\"]+)\""))
-            {
-                var name = include.Groups[1].Value;
-                // Package files change with the package version, which the project pins.
-                if (!name.StartsWith("Packages/", StringComparison.Ordinal))
-                {
-                    AddWithIncludes(files, Path.Combine(Path.GetDirectoryName(path) ?? "", name).Replace('\\', '/'));
-                }
-            }
-        }
-
-        // Text the same on every checkout, whatever its line endings.
-        private static string Contents(string path)
-        {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Contains((byte)0))
-            {
-                using var sha = SHA256.Create();
-                return Convert.ToBase64String(sha.ComputeHash(bytes));
-            }
-            return Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n");
-        }
-
         private static Sprite ImportSprite(string path)
         {
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
@@ -190,7 +163,7 @@ namespace SpaceJunkyard.Presentation.Editor
             importer.spriteImportMode = SpriteImportMode.Single;
             importer.mipmapEnabled = false;
             importer.alphaIsTransparency = true;
-            importer.maxTextureSize = 256;
+            importer.maxTextureSize = Pixels;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
@@ -211,17 +184,78 @@ namespace SpaceJunkyard.Presentation.Editor
         }
     }
 
+    // One part on the stage for as long as it is photographed: its object, and the mesh and surface made for it.
+    internal sealed class ThumbnailSubject : IDisposable
+    {
+        private readonly Mesh _mesh;
+        private readonly ClaySurface _surface;
+
+        internal string Id { get; }
+        internal GameObject Root { get; }
+        internal bool Clay => _mesh != null;
+
+        internal ThumbnailSubject(string id, GameObject root, Mesh mesh = null, ClaySurface surface = null)
+        {
+            Id = id;
+            Root = root;
+            _mesh = mesh;
+            _surface = surface;
+        }
+
+        public void Dispose()
+        {
+            _surface?.Dispose();
+            Object.DestroyImmediate(Root);
+            if (_mesh != null)
+            {
+                Object.DestroyImmediate(_mesh);
+            }
+        }
+
+        // Each renderer that shows, where it sits, what it draws and with what.
+        internal void Describe(StringBuilder text)
+        {
+            var block = new MaterialPropertyBlock();
+            foreach (var renderer in Root.GetComponentsInChildren<Renderer>().Where(item => item.enabled))
+            {
+                text.Append(Fingerprint.PathOf(renderer.transform, Root.transform)).Append('\n');
+                Fingerprint.Matrix(text, Root.transform.worldToLocalMatrix * renderer.localToWorldMatrix);
+                Fingerprint.Settings(text, renderer);
+                if (renderer.TryGetComponent<MeshFilter>(out var filter))
+                {
+                    Fingerprint.Mesh(text, filter.sharedMesh);
+                }
+                renderer.GetPropertyBlock(block);
+                foreach (var material in renderer.sharedMaterials)
+                {
+                    Fingerprint.Files(text, AssetDatabase.GetAssetPath(material));
+                    // Paint a renderer carries for itself, such as the poses of the clay pieces.
+                    foreach (var name in material.GetTexturePropertyNames().Where(block.HasTexture))
+                    {
+                        text.Append(name).Append('\n');
+                        Fingerprint.Texture(text, block.GetTexture(name));
+                    }
+                }
+            }
+        }
+    }
+
     // The light, camera angle, clay material and wings of the yard, on an empty stage of their own.
     internal sealed class ThumbnailStudio : IDisposable
     {
         private const string YardPath = "Assets/Scenes/Shipyard.unity";
+        // Set for each photograph, so they say nothing about how it looks.
+        private static readonly HashSet<string> Framing = new(StringComparer.Ordinal)
+        {
+            "m_ClearFlags", "m_BackGroundColor", "orthographic", "orthographic size", "m_TargetTexture"
+        };
 
         private readonly Scene _stage;
-        private readonly Light _light;
-        private readonly Camera _camera;
 
         internal Material Clay { get; }
         internal GameObject Wings { get; }
+        internal Light Light { get; }
+        internal Camera Camera { get; }
 
         internal ThumbnailStudio()
         {
@@ -240,12 +274,14 @@ namespace SpaceJunkyard.Presentation.Editor
                 Clay = shell.GetComponent<MeshRenderer>().sharedMaterial;
                 Wings = (GameObject)fields.FindProperty("_wingsPrefab").objectReferenceValue;
                 _stage = EditorSceneManager.NewPreviewScene();
-                _light = Copy(objects.SelectMany(item => item.GetComponentsInChildren<Light>()).Single());
-                _camera = Copy(shipyard.GetComponent<Camera>());
+                Light = Copy(objects.SelectMany(item => item.GetComponentsInChildren<Light>()).Single());
+                // URP gives a light its extra data on the first render otherwise, which would change the source.
+                Light.GetUniversalAdditionalLightData();
+                Camera = Copy(shipyard.GetComponent<Camera>());
                 var angles = shipyard.transform.eulerAngles;
                 // The yard keeps only the pitch and the turn of its camera.
-                _camera.transform.rotation = Quaternion.Euler(angles.x, angles.y, 0);
-                _camera.scene = _stage;
+                Camera.transform.rotation = Quaternion.Euler(angles.x, angles.y, 0);
+                Camera.scene = _stage;
             }
             finally
             {
@@ -261,21 +297,19 @@ namespace SpaceJunkyard.Presentation.Editor
             EditorSceneManager.ClosePreviewScene(_stage);
         }
 
-        // The settings of the light and the camera that change how a part looks.
-        internal string Describe()
+        // The light, the camera and the pipeline that renders for them, as they are now.
+        internal void Describe(StringBuilder text)
         {
-            var color = _light.color;
-            var light = _light.transform.rotation.eulerAngles;
-            var view = _camera.transform.rotation.eulerAngles;
-            return FormattableString.Invariant(
-                $"{color.r:F3} {color.g:F3} {color.b:F3} {_light.intensity:F3} {light.x:F2} {light.y:F2} {light.z:F2} ") +
-                FormattableString.Invariant(
-                    $"{_light.shadows} {_light.shadowStrength:F3} {view.x:F2} {view.y:F2} {_camera.allowHDR}\n");
-        }
-
-        internal void SetLight(float intensity)
-        {
-            _light.intensity = intensity;
+            foreach (var component in Light.GetComponents<Component>().Concat(Camera.GetComponents<Component>()))
+            {
+                if (component is not Transform)
+                {
+                    Fingerprint.Settings(text, component, Framing);
+                }
+            }
+            Fingerprint.Matrix(text, Matrix4x4.Rotate(Light.transform.rotation));
+            Fingerprint.Matrix(text, Matrix4x4.Rotate(Camera.transform.rotation));
+            Fingerprint.Pipeline(text);
         }
 
         // The longer side of the part as the camera of the yard sees it.
@@ -285,27 +319,39 @@ namespace SpaceJunkyard.Presentation.Editor
             return Mathf.Max(across.y - across.x, along.y - along.x);
         }
 
-        // The part on its own in the middle of a transparent square, seen from the same angle as every other one.
-        internal Texture2D Photograph(string id, int size, float fill, int supersampling)
+        // The part on its own, ready to be photographed and described. Dispose of it afterwards.
+        internal ThumbnailSubject Place(string id)
         {
-            var subject = Place(id);
-            try
+            var root = new GameObject(id);
+            SceneManager.MoveGameObjectToScene(root, _stage);
+            if (ShipClay.Alone(PartThumbnailBake.Part(id)) is not { } field)
             {
-                var clay = subject.GetComponent<MeshFilter>() != null;
-                var (across, along) = clay ? Spans(id) : Seen(subject);
-                var rotation = _camera.transform.rotation;
-                var middle = rotation * new Vector3((across.x + across.y) / 2, (along.x + along.y) / 2, 0);
-                _camera.orthographic = true;
-                _camera.orthographicSize = Mathf.Max(across.y - across.x, along.y - along.x) / 2 / fill;
-                _camera.transform.position = middle - rotation * Vector3.forward * 20;
-                var dark = Shoot(Color.black, size);
-                var grey = Shoot(Color.grey, size);
-                return Matte(dark, grey, size, supersampling);
+                ShowNearWing(ShipClay.HangWings(Wings, root.transform).GetChild(0));
+                return new ThumbnailSubject(id, root);
             }
-            finally
-            {
-                Object.DestroyImmediate(subject);
-            }
+            // The renderer first, for a surface that hands it what it paints with, and the mesh keeps the bounds the
+            // surface gives it.
+            var filter = root.AddComponent<MeshFilter>();
+            root.AddComponent<MeshRenderer>().sharedMaterial = Clay;
+            var mesh = new Mesh { name = id, indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.DontSave };
+            filter.sharedMesh = mesh;
+            var surface = new ClaySurface();
+            surface.Finish(mesh, field, true);
+            return new ThumbnailSubject(id, root, mesh, surface);
+        }
+
+        // The part on its own in the middle of a transparent square, seen from the same angle as every other one.
+        internal Texture2D Photograph(ThumbnailSubject subject, int size, float fill, int supersampling)
+        {
+            var (across, along) = subject.Clay ? Spans(subject.Id) : Seen(subject.Root);
+            var rotation = Camera.transform.rotation;
+            var middle = rotation * new Vector3((across.x + across.y) / 2, (along.x + along.y) / 2, 0);
+            Camera.orthographic = true;
+            Camera.orthographicSize = Mathf.Max(across.y - across.x, along.y - along.x) / 2 / fill;
+            Camera.transform.position = middle - rotation * Vector3.forward * 20;
+            var dark = Shoot(Color.black, size);
+            var grey = Shoot(Color.grey, size);
+            return Matte(dark, grey, size, supersampling);
         }
 
         private T Copy<T>(T original) where T : Component
@@ -330,33 +376,11 @@ namespace SpaceJunkyard.Presentation.Editor
             return copy;
         }
 
-        private GameObject Place(string id)
-        {
-            var subject = new GameObject(id);
-            SceneManager.MoveGameObjectToScene(subject, _stage);
-            if (ShipClay.Alone(PartThumbnailBake.Part(id)) is { } field)
-            {
-                var mesh = new Mesh { name = id, indexFormat = IndexFormat.UInt32 };
-                using (var surface = new ClaySurface())
-                {
-                    surface.Finish(mesh, field, true);
-                }
-                mesh.RecalculateBounds();
-                subject.AddComponent<MeshFilter>().sharedMesh = mesh;
-                subject.AddComponent<MeshRenderer>().sharedMaterial = Clay;
-            }
-            else
-            {
-                ShowNearWing(ShipClay.HangWings(Wings, subject.transform).GetChild(0));
-            }
-            return subject;
-        }
-
         // The pair is far wider than any clay part and would leave each panel too small to read, so only the wing
         // nearer the camera is shown.
         private void ShowNearWing(Transform wings)
         {
-            var forward = _camera.transform.forward;
+            var forward = Camera.transform.forward;
             var sides = Enumerable.Range(0, wings.childCount).Select(wings.GetChild)
                 .Where(side => side.GetComponentInChildren<MeshRenderer>() != null).ToList();
             var near = sides.OrderBy(side => Vector3.Dot(side.GetComponentInChildren<MeshRenderer>().bounds.center,
@@ -370,7 +394,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // From the meshes that show, as the camera of the yard sees them.
         private (Vector2 Across, Vector2 Along) Seen(GameObject subject)
         {
-            var inverse = Quaternion.Inverse(_camera.transform.rotation);
+            var inverse = Quaternion.Inverse(Camera.transform.rotation);
             var low = Vector3.positiveInfinity;
             var high = Vector3.negativeInfinity;
             foreach (var filter in subject.GetComponentsInChildren<MeshFilter>())
@@ -389,21 +413,21 @@ namespace SpaceJunkyard.Presentation.Editor
         private (Vector2 Across, Vector2 Along) Spans(string id)
         {
             var part = PartThumbnailBake.Part(id);
-            var rotation = _camera.transform.rotation;
+            var rotation = Camera.transform.rotation;
             return (ShipClay.Span(part, rotation * Vector3.right), ShipClay.Span(part, rotation * Vector3.up));
         }
 
         private Color[] Shoot(Color background, int size)
         {
-            _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = background;
+            Camera.clearFlags = CameraClearFlags.SolidColor;
+            Camera.backgroundColor = background;
             var target = RenderTexture.GetTemporary(new RenderTextureDescriptor(size, size,
                 GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormat.D32_SFloat_S8_UInt));
             var active = RenderTexture.active;
             var image = new Texture2D(size, size, TextureFormat.RGBAFloat, false, true);
             try
             {
-                RenderPipeline.SubmitRenderRequest(_camera, new RenderPipeline.StandardRequest { destination = target });
+                RenderPipeline.SubmitRenderRequest(Camera, new RenderPipeline.StandardRequest { destination = target });
                 RenderTexture.active = target;
                 image.ReadPixels(new Rect(0, 0, size, size), 0, 0);
                 image.Apply();

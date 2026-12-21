@@ -235,8 +235,6 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            // With a charge to show on the sunlight line, its widest value.
-            Tap("solar.wings");
             var text = (Localizer)LocalizerHost.Current;
             var previous = text.Language;
             try
@@ -250,16 +248,27 @@ namespace SpaceJunkyard.Tests
                         foreach (var language in text.Set.All)
                         {
                             text.Use(language);
-                            yield return null;
-                            yield return null;
-                            var where = $"{language.Code} at {shape}";
-                            foreach (var panel in new[] { "tray", "design", "edits", "tools" })
+                            // The bare hull lists every missing part; wings add a charge to the sunlight tile.
+                            foreach (var winged in new[] { false, true })
                             {
-                                CheckFit(_root.Q(panel), where);
+                                if (winged)
+                                {
+                                    Tap("solar.wings");
+                                }
+                                yield return null;
+                                yield return null;
+                                yield return Rolled();
+                                var where = $"{language.Code} at {shape}{(winged ? " with wings" : "")}";
+                                foreach (var panel in new[] { "tray", "design", "edits", "tools" })
+                                {
+                                    CheckFit(_root.Q(panel), where);
+                                }
+                                CheckTiles(where);
+                                Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, where);
+                                Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, where);
                             }
-                            Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("tools").worldBound.xMin, where);
-                            Assert.Less(_root.Q("tools").worldBound.xMax, _root.Q("design").worldBound.xMin, where);
-                            yield return CheckNames(where);
+                            yield return CheckNames(language.Code);
+                            Press("undo");
                         }
                     }
                     finally
@@ -269,7 +278,6 @@ namespace SpaceJunkyard.Tests
                 }
                 text.Use(text.Source);
                 yield return null;
-                Press("undo");
                 Tap("drive.booster");
                 Assert.IsTrue(_root.Q("blend").enabledSelf);
                 text.Use(text.Set.Find("ja"));
@@ -719,6 +727,30 @@ namespace SpaceJunkyard.Tests
             foreach (var part in manager.GetBuffer<ReplacedClay>(ship).ToNativeArray(Allocator.Temp))
             {
                 Assert.IsTrue(manager.Exists(part.Value));
+            }
+        }
+
+        // A rolling number keeps its old digits in an extra label until the turn ends.
+        private IEnumerator Rolled()
+        {
+            yield return Within(5, () => _root.Q("design").Query<Label>().Where(item =>
+                item.resolvedStyle.position == Position.Absolute &&
+                item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
+        }
+
+        // Every number, old value and caption of the design panel stays inside its own tile.
+        private void CheckTiles(string where)
+        {
+            foreach (var tile in _root.Q("design").Query(className: "spec").ToList())
+            {
+                // A rolling number's old digits sit in an extra label for a moment.
+                foreach (var label in tile.Query<Label>().ToList().Where(item => item.resolvedStyle.display != DisplayStyle.None &&
+                    item.resolvedStyle.position != Position.Absolute))
+                {
+                    Assert.LessOrEqual(label.worldBound.xMax, tile.worldBound.xMax + 0.5f, $"{where}: {tile.name} '{label.text}'");
+                    Assert.GreaterOrEqual(label.worldBound.xMin, tile.worldBound.xMin - 0.5f, $"{where}: {tile.name} '{label.text}'");
+                    Assert.LessOrEqual(label.worldBound.yMax, tile.worldBound.yMax + 0.5f, $"{where}: {tile.name} '{label.text}'");
+                }
             }
         }
 

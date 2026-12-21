@@ -12,6 +12,10 @@ namespace SpaceJunkyard.Presentation
         public Sprite Picture;
         [Tooltip("A hash of everything the picture was rendered from. Written by the bake, compared by a test.")]
         public string Source;
+        [Tooltip("The file the bake wrote the picture to.")]
+        public string PicturePath;
+        [Tooltip("A hash of that file as the bake wrote it.")]
+        public string Output;
     }
 
     // Pictures of the parts for the tray, baked in the editor from the clay, paint and light of the yard.

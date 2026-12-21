@@ -57,9 +57,16 @@ A ship blueprint stores a name, how far soft clay flows, and up to sixteen modul
 
 ### Tray pictures
 
-The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, then photographs it with the yard's material, light and camera angle on a transparent 192-pixel square, twice the size the tray shows on a desktop. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
+The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, then photographs it with the yard's material, light and camera angle on a transparent 256-pixel square. That is at least twice the size the tray shows on a 1600 by 900 screen. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
 
-Each picture stores a hash of what it was rendered from: the shape and paint of the clay or the wings prefab, their material and shader files, the light, the angle and the framing. `PartThumbnailTests` fails when a picture is stale. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed:
+Each picture stores a hash of what it is made of:
+
+- the generated mesh as drawn, and any paint the renderer carries;
+- the material, shader and include files, and how its textures are imported;
+- every setting of the light, the camera and its URP data, the render pipeline and its default volume profile;
+- the angle, the framing and the size.
+
+It also stores which PNG file it wrote and a hash of that file. `PartThumbnailTests` fails when a picture is stale or its record names another file. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed:
 
 ```powershell
 & "C:\Program Files\Unity\Hub\Editor\6000.6.3f1\Editor\Unity.exe" -batchmode -quit -projectPath . -executeMethod SpaceJunkyard.Presentation.Editor.PartThumbnailBake.Bake

@@ -111,6 +111,107 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator PicturesHaveTwiceThePixelsTheyShowOnADesktop()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                var pixels = screen.width / _root.panel.visualTree.worldBound.width;
+                foreach (var card in _root.Q("modules").Children())
+                {
+                    var thumb = card.Q("thumb");
+                    var sprite = thumb.resolvedStyle.backgroundImage.sprite;
+                    Assert.GreaterOrEqual(sprite.rect.width, 2 * thumb.worldBound.width * pixels, card.name);
+                    Assert.GreaterOrEqual(sprite.rect.height, 2 * thumb.worldBound.height * pixels, card.name);
+                }
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ThreeDigitRefitValuesStayInTheirTilesInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var text = (Localizer)LocalizerHost.Current;
+            var widest = new Dictionary<string, string>
+            {
+                ["cost"] = "$8,888", ["left"] = "-$8,888", ["cargo-was"] = "888", ["cargo"] = "888",
+                ["collect"] = "8.8 s", ["flights-was"] = "888", ["flights"] = "888", ["burn"] = "88 s",
+                ["energy"] = "888", ["charge"] = "+8.8/s"
+            };
+            try
+            {
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    // Set after the language, which writes the ship's own values again.
+                    foreach (var (label, value) in widest)
+                    {
+                        _root.Q<Label>(label).text = value;
+                        _root.Q<Label>(label).style.display = DisplayStyle.Flex;
+                    }
+                    yield return null;
+                    yield return null;
+                    CheckTiles(language.Code);
+                    CheckFit(_root.Q("design"), language.Code);
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EachLongPressBelongsToItsOwnFingerAndEndsWithIt()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var tip = _root.Q<Label>("name-tip");
+            var hold = _root.Q("hold.standard").worldBound.center;
+            var scoop = _root.Q("collector.scoop").worldBound.center;
+            var start = Parts();
+
+            // One finger rests on the hold until it is named while another taps the tank: only the tank is fitted.
+            Touch(0, hold, TouchPhase.Began);
+            yield return Wait(0.8f);
+            AssertNamed("Hold");
+            Tap("tank.standard", 1);
+            Touch(0, hold, TouchPhase.Ended);
+            AssertParts(start, "tank.standard");
+            yield return AssertNameGoes(tip);
+
+            // A long press the system cancels fits nothing, its name still goes, and keys still fit the part.
+            Touch(0, hold, TouchPhase.Began);
+            yield return Wait(0.8f);
+            AssertNamed("Hold");
+            Touch(0, hold, TouchPhase.Canceled);
+            AssertParts(start, "tank.standard");
+            yield return AssertNameGoes(tip);
+            SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            AssertParts(start, "tank.standard", "hold.standard");
+
+            // A long press let go over another card of the tray fits neither, and leaves later presses alone.
+            Touch(0, hold, TouchPhase.Began);
+            yield return Wait(0.8f);
+            Touch(0, scoop, TouchPhase.Moved);
+            Touch(0, scoop, TouchPhase.Ended);
+            AssertParts(start, "tank.standard", "hold.standard");
+            yield return AssertNameGoes(tip);
+            SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            Tap("collector.scoop");
+            AssertParts(start, "tank.standard", "hold.standard", "hold.standard", "collector.scoop");
+        }
+
+        [UnityTest]
         public IEnumerator DesignPanelPairsItsFiguresByPurpose()
         {
             yield return new EnterPlayMode();
@@ -197,6 +298,24 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
+        }
+
+        private List<string> Parts()
+        {
+            return _yard.Draft.Blueprint.Parts.Select(part => part.Id).ToList();
+        }
+
+        private void AssertParts(List<string> start, params string[] added)
+        {
+            CollectionAssert.AreEqual(start.Concat(added).ToList(), Parts());
+        }
+
+        // Still there as the finger lifts, gone a moment later.
+        private static IEnumerator AssertNameGoes(Label tip)
+        {
+            Assert.IsTrue(tip.ClassListContains("shown"), "Named until the finger lifts");
+            yield return Wait(2.2f);
+            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes away by itself");
         }
 
         private void AssertNamed(string name)

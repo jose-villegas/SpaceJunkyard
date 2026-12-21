@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Shared.Localization;
 using Shared.Odometer;
 using SpaceJunkyard.World.Ships;
@@ -14,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         private const long NameShown = 1600;
         // Holding a part this long only names it.
         private const long LongPress = 450;
+        private const int Keys = -1;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
         {
             [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
@@ -44,7 +46,6 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _tipEnd;
         private readonly Label _nameTip;
         private readonly IVisualElementScheduledItem _nameEnd;
-        private readonly IVisualElementScheduledItem _press;
         private readonly PartThumbnails _thumbnails;
         private readonly NumberDrum _cost;
         private readonly NumberDrum _left;
@@ -52,6 +53,8 @@ namespace SpaceJunkyard.Presentation
         private readonly NumberDrum _flights;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
         private readonly List<string> _looseParts = new();
+        // The latest press of each finger or mouse on a card, kept until that pointer presses again.
+        private readonly Dictionary<int, CardPress> _presses = new();
         private readonly YardBudget _budget;
         private readonly IDisposable _language;
         private ILocalizer _text;
@@ -63,10 +66,8 @@ namespace SpaceJunkyard.Presentation
         private bool _changed;
         private string _notice;
         private string _tagged;
-        // The part under a finger that may become a long press, and the one that did.
-        private Button _pressed;
-        private int _pointer;
-        private Button _named;
+        // The pointer whose release is activating a card, or keys.
+        private int _activatedBy = Keys;
 
         internal VisualElement Space { get; }
         internal string DefaultName => _text.Get("yard.name");
@@ -102,8 +103,6 @@ namespace SpaceJunkyard.Presentation
             _nameTip = root.Q<Label>("name-tip");
             _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
             _nameEnd.Pause();
-            _press = root.schedule.Execute(LongPressed);
-            _press.Pause();
             root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
             root.RegisterCallback<FocusInEvent>(evt => Name(evt.target as VisualElement));
             _cost = new NumberDrum(root.Q<Label>("cost"));
@@ -270,6 +269,7 @@ namespace SpaceJunkyard.Presentation
         private void AddCard(ShipModule module)
         {
             var card = new Button { name = module.Id };
+            // Before the button's tap, which a placed part answers with its own sound.
             card.clicked += () => Take(card, module.Id);
             card.AddToClassList("card");
             var thumb = new VisualElement { name = "thumb", pickingMode = PickingMode.Ignore };
@@ -286,7 +286,15 @@ namespace SpaceJunkyard.Presentation
             card.Add(new Label(Dollars(module.Price)) { name = "price", pickingMode = PickingMode.Ignore });
             // Before the button takes the pointer.
             card.RegisterCallback<PointerDownEvent>(evt => Press(card, evt.pointerId), TrickleDown.TrickleDown);
-            card.RegisterCallback<PointerUpEvent>(_ => _nameEnd.ExecuteLater(NameShown), TrickleDown.TrickleDown);
+            // A click comes only from one of these two, after they trickle down.
+            card.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                _activatedBy = evt.pointerId;
+                Lift(evt.pointerId);
+            }, TrickleDown.TrickleDown);
+            card.RegisterCallback<NavigationSubmitEvent>(_ => _activatedBy = Keys, TrickleDown.TrickleDown);
+            card.RegisterCallback<PointerCancelEvent>(evt => Lift(evt.pointerId), TrickleDown.TrickleDown);
+            card.RegisterCallback<PointerCaptureOutEvent>(evt => Lift(evt.pointerId));
             card.RegisterCallback<PointerMoveEvent>(evt => PullOut(card, module.Id, evt));
             _root.Q("modules").Add(card);
             _cards.Add((module, card));
@@ -294,10 +302,9 @@ namespace SpaceJunkyard.Presentation
 
         private void Take(Button card, string id)
         {
-            if (_named == card)
+            // Keys and controllers always fit the part. A pointer that held this card until it was named does not.
+            if (_activatedBy != Keys && _presses.TryGetValue(_activatedBy, out var held) && held.Card == card && held.Named)
             {
-                // That press only asked for the name.
-                _named = null;
                 return;
             }
             GameSound.Press(() => Tapped?.Invoke(id));
@@ -305,18 +312,38 @@ namespace SpaceJunkyard.Presentation
 
         private void Press(Button card, int pointer)
         {
-            (_pressed, _pointer, _named) = (card, pointer, null);
-            _press.ExecuteLater(LongPress);
+            if (_presses.TryGetValue(pointer, out var earlier))
+            {
+                earlier.Timer.Pause();
+            }
+            var press = new CardPress { Card = card, Down = true };
+            press.Timer = card.schedule.Execute(() => LongPressed(press, pointer)).StartingIn(LongPress);
+            _presses[pointer] = press;
         }
 
-        private void LongPressed()
+        private void LongPressed(CardPress press, int pointer)
         {
-            if (_pressed != null && _pressed.HasPointerCapture(_pointer))
+            if (press.Down && press.Card.HasPointerCapture(pointer))
             {
-                _named = _pressed;
-                ShowName(_pressed);
+                press.Named = true;
+                ShowName(press.Card);
                 // Named for as long as the finger rests.
                 _nameEnd.Pause();
+            }
+        }
+
+        // The finger lifted, the system took it back or the card lost it. A name it asked for fades after a moment.
+        private void Lift(int pointer)
+        {
+            if (!_presses.TryGetValue(pointer, out var press) || !press.Down)
+            {
+                return;
+            }
+            press.Down = false;
+            press.Timer.Pause();
+            if (press.Named && !_presses.Values.Any(other => other.Down && other.Named))
+            {
+                _nameEnd.ExecuteLater(NameShown);
             }
         }
 
@@ -324,10 +351,13 @@ namespace SpaceJunkyard.Presentation
         {
             if (card.HasPointerCapture(evt.pointerId) && !OverTray(evt.position))
             {
+                // A part in hand needs no name.
+                if (_presses.TryGetValue(evt.pointerId, out var press))
+                {
+                    press.Named = false;
+                }
                 // Losing the pointer also cancels the button's tap.
                 card.ReleasePointer(evt.pointerId);
-                (_pressed, _named) = (null, null);
-                _press.Pause();
                 _nameTip.RemoveFromClassList("shown");
                 DraggedOut?.Invoke(id, evt.pointerId, evt.position);
             }
@@ -536,6 +566,15 @@ namespace SpaceJunkyard.Presentation
         private static string Dollars(long amount)
         {
             return amount < 0 ? $"-${-amount}" : $"${amount}";
+        }
+
+        // A finger or the mouse on a card. Resting there long enough names the part instead of fitting it.
+        private sealed class CardPress
+        {
+            internal Button Card;
+            internal IVisualElementScheduledItem Timer;
+            internal bool Down;
+            internal bool Named;
         }
     }
 }
