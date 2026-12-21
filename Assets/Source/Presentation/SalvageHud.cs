@@ -393,9 +393,11 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
         // Every frame of the flight, once everything here is up to date.
         internal event System.Action Updated;
+        internal event System.Action<float> ViewScaled;
         private ShipName _name;
         private bool _designed;
         private bool _yardOpen;
+        private float _viewScale = 1;
 
         internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = 1;
@@ -426,8 +428,22 @@ namespace SpaceJunkyard.Presentation
         internal Orbiter Destination { get; private set; }
         // How far the selected ship's parts reach from its centre, or 0 before they are measured.
         internal float ShipRadius { get; private set; }
-        // How much further the flight camera is than in the usual view. Guides keep their size on screen with it.
-        internal float ViewScale { get; set; } = 1;
+        // How far from the selected ship the farthest view must see, in world units. See FlightView.Reach.
+        internal float Reach { get; private set; }
+        // How much further the flight camera is than in the usual view. Guides keep their size on screen with it, from
+        // the moment the camera moves.
+        internal float ViewScale
+        {
+            get => _viewScale;
+            set
+            {
+                if (_viewScale != value)
+                {
+                    _viewScale = value;
+                    ViewScaled?.Invoke(value);
+                }
+            }
+        }
         internal CollectionPhase Phase { get; private set; }
         internal Entity Selected { get; private set; }
         internal string SelectedName { get; private set; }
@@ -454,6 +470,7 @@ namespace SpaceJunkyard.Presentation
                     Destination = default;
                     Phase = default;
                     ShipRadius = 0;
+                    Reach = 0;
                     SelectionChanged?.Invoke();
                     OrbitChanged?.Invoke(default, default, default);
                 }
@@ -465,6 +482,7 @@ namespace SpaceJunkyard.Presentation
             UpdateSelection(entity);
             UpdateBurn(entity);
             ShipRadius = SystemAPI.TryGetSingleton<ShipExtent>(out var extent) && extent.Ship == entity ? extent.Radius : 0;
+            UpdateReach(entity);
             Updated?.Invoke();
         }
 
@@ -566,6 +584,25 @@ namespace SpaceJunkyard.Presentation
                 UpdateExposure(center, range);
                 OrbitChanged(center, orbit, flight);
             }
+        }
+
+        private void UpdateReach(Entity entity)
+        {
+            var orbit = SystemAPI.GetComponent<Orbiter>(entity);
+            var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
+            var moving = flight.Remaining > 0;
+            SystemAPI.TryGetComponent<OrbiterPoint>(entity, out var home);
+            var ring = 0.0;
+            foreach (var (pocket, pocketEntity) in SystemAPI.Query<RefRO<Orbiter>>().WithAll<GarbageSpawnControl>()
+                .WithEntityAccess())
+            {
+                if (!SystemAPI.TryGetComponent<OrbiterPoint>(pocketEntity, out var point) || point.Body == home.Body)
+                {
+                    ring = System.Math.Max(ring, pocket.ValueRO.Radius);
+                }
+            }
+            Reach = FlightView.Reach(moving ? flight.Shape : new OrbitShape(orbit.Radius),
+                moving ? flight.Arrival.Radius : 0, ring);
         }
 
         private void UpdateBurn(Entity entity)

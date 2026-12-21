@@ -13,6 +13,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using InputKey = UnityEngine.InputSystem.Key;
 using TouchPhase = UnityEngine.TouchPhase;
 
@@ -46,7 +47,8 @@ namespace SpaceJunkyard.Tests
                 FlightZoomTests.AssertShipFits(view, ship, 0.4f);
                 var close = Distance(view);
                 yield return HoldKey(keys, InputKey.NumpadMinus, view, 0);
-                Assert.AreEqual(FlightView.Far, Distance(view), 0.01f);
+                var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+                Assert.AreEqual(FlightView.Far(bridge.Reach, 60, view.aspect, 60), Distance(view), 0.01f);
                 FlightZoomTests.AssertOrbitInView(view, ship);
                 Debug.Log($"Flight zoom for the full ship: {close:F2} to {Distance(view):F1}.");
             }
@@ -74,6 +76,11 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(close, 10, "Plus came closer");
                 FlightZoomTests.AssertShipFits(view, ship, 0.4f);
 
+                // Back out to somewhere in between, where a key that leaked through the yard would show either way.
+                yield return HoldKey(keys, InputKey.Minus, view, 0.6f);
+                var between = Distance(view);
+                Assert.Greater(between, close * 1.5f);
+
                 // The yard covers the flight. Its pinch is its own, and the flight hears no keys.
                 yield return OpenBay();
                 var yardView = _camera.orthographicSize;
@@ -84,18 +91,51 @@ namespace SpaceJunkyard.Tests
                 Touch(0, middle + Vector2.left * 60, TouchPhase.Moved);
                 Touch(1, middle + Vector2.right * 60, TouchPhase.Ended);
                 Touch(0, middle + Vector2.left * 60, TouchPhase.Ended);
-                yield return HoldKey(keys, InputKey.Equals, null, 20);
+                _root.Q<TextField>("ship-name").Focus();
+                yield return HoldKey(keys, InputKey.Minus, null, 0.3f);
+                yield return HoldKey(keys, InputKey.Equals, null, 0.3f);
                 Assert.Greater(_camera.orthographicSize, yardView, "The yard zooms with its own pinch");
-                Assert.AreEqual(close, Distance(view), 0.001f, "The flight moved under the yard");
+                Assert.AreEqual(between, Distance(view), 0.001f, "The flight moved under the yard");
 
-                // A refit keeps the distance, as long as the new ship still fits.
-                SwapHold();
-                yield return Settle();
-                Press("launch");
-                yield return LeaveBay();
+                // Nobody sees the ship in orbit while the yard is open, so nothing measures it.
+                using var extents = World.CreateEntityQuery(typeof(ShipExtent));
+                extents.SetSingleton(new ShipExtent { Radius = -1 });
+                for (var frame = 0; frame < 5; frame++)
+                {
+                    yield return null;
+                }
+                Assert.AreEqual(-1, extents.GetSingleton<ShipExtent>().Radius, "The hidden ship was measured");
+
+                // The first frame back in orbit measures the refitted ship. The view keeps its distance unless the new
+                // ship needs more room.
+                var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+                var measured = -1f;
+                var reach = -1f;
+                System.Action first = () =>
+                {
+                    if (measured < 0)
+                    {
+                        measured = bridge.ShipRadius;
+                        reach = FlightZoomTests.Reach(ship);
+                    }
+                };
+                bridge.Updated += first;
+                try
+                {
+                    SwapHold();
+                    yield return Settle();
+                    Press("launch");
+                    yield return LeaveBay();
+                }
+                finally
+                {
+                    bridge.Updated -= first;
+                }
+                Assert.AreEqual(reach, measured, 0.01f * reach, "The first frame after the refit measured the old ship");
                 yield return Steady(view);
-                Assert.GreaterOrEqual(Distance(view), close - 0.001f);
-                FlightZoomTests.AssertShipFits(view, ship, 0.4f);
+                var near = FlightView.Near(FlightZoomTests.Reach(ship), view.fieldOfView, view.aspect);
+                Assert.AreEqual(Mathf.Max(between, near), Distance(view), 0.01f, "The refit changed the chosen distance");
+                FlightZoomTests.AssertShipFits(view, ship, 0);
 
                 // Open wings need more room. The view backs off just enough to keep them.
                 PressFlight("speed-120");
@@ -103,10 +143,10 @@ namespace SpaceJunkyard.Tests
                     World.GetComponentData<SolarAim>(ship).Deployment == 1);
                 PressFlight("speed-1");
                 yield return Steady(view);
-                FlightZoomTests.AssertShipFits(view, ship, 0.4f);
+                FlightZoomTests.AssertShipFits(view, ship, 0);
 
                 // Back out a little. Another ship and back again keep that distance.
-                yield return HoldKey(keys, InputKey.Minus, view, 12);
+                yield return HoldKey(keys, InputKey.Minus, view, 0.3f);
                 var chosen = Distance(view);
                 yield return Follow(Bare(ship), view);
                 Assert.AreEqual(chosen, Distance(view), 0.01f, "Switching ships kept the chosen distance");
@@ -167,16 +207,16 @@ namespace SpaceJunkyard.Tests
             yield return Steady(view);
         }
 
-        // Holds a key for a number of frames, or until the view stops if none are given. Without a view, only waits.
-        private static IEnumerator HoldKey(Keyboard keys, InputKey key, Camera view, int frames)
+        // Holds a key for some real seconds, or until the view stops if none are given. Without a view, only waits.
+        private static IEnumerator HoldKey(Keyboard keys, InputKey key, Camera view, float seconds)
         {
             InputSystem.QueueStateEvent(keys, new KeyboardState(key));
             yield return null;
-            for (var frame = 1; frame < frames; frame++)
+            if (seconds > 0)
             {
-                yield return null;
+                yield return new WaitForSecondsRealtime(seconds);
             }
-            if (frames == 0)
+            else
             {
                 yield return Steady(view);
             }

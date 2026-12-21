@@ -1,4 +1,5 @@
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -28,6 +29,11 @@ namespace SpaceJunkyard.Presentation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            if (SystemAPI.HasSingleton<RefitBay>())
+            {
+                // The yard covers the flight. The first frame back measures the refitted ship.
+                return;
+            }
             var ship = SystemAPI.GetSingleton<ShipSelection>().Resolve(state.EntityManager);
             var extent = new ShipExtent { Ship = ship };
             if (ship != Entity.Null)

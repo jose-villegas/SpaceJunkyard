@@ -16,6 +16,8 @@ namespace SpaceJunkyard.Presentation
         private const float PerSecond = 2.5f;
         // How quickly the view catches up, in real time so that it moves the same when paused and at 120x.
         private const float Catch = 16;
+        // How far two fingers on the controls may drift apart or together, in panel points, before they pinch.
+        private const float Slop = 12;
         // Fingers in space, which only ever zoom.
         private readonly Dictionary<int, Vector2> _fingers = new();
         // Fingers on the controls. A finger landing in space takes them over, and their buttons let go unpressed.
@@ -27,10 +29,13 @@ namespace SpaceJunkyard.Presentation
         private readonly SalvageHudSystem _bridge;
         private readonly Vector3 _sight;
         private readonly float _usual;
+        private readonly float _tilt;
         // The backdrop hangs this far behind the ship and covers the same share of the view at any distance.
         private readonly float _behind;
         private readonly Vector2 _cover;
         private float _goal;
+        // How far apart two fingers on the controls were when the second landed.
+        private float _spread;
         private float _shown;
         private bool _started;
 
@@ -44,6 +49,8 @@ namespace SpaceJunkyard.Presentation
             var offset = camera.transform.localPosition;
             _usual = offset.magnitude;
             _sight = offset / _usual;
+            // The rig looks straight ahead and down, so the height of the line of sight gives the tilt.
+            _tilt = Mathf.Asin(_sight.y) * Mathf.Rad2Deg;
             _goal = _shown = _usual;
             var depth = backdrop.localPosition.z;
             _behind = depth - _usual;
@@ -101,13 +108,17 @@ namespace SpaceJunkyard.Presentation
                 _started = true;
                 _goal = _shown = FlightView.Start(near, _usual);
             }
+            var far = FlightView.Farthest(near, _usual,
+                FlightView.Far(_bridge.Reach, _camera.fieldOfView, _camera.aspect, _tilt));
             // Kept clamped, so that the chosen distance carries over to a refitted or another ship.
-            _goal = Mathf.Clamp(_goal, near, FlightView.Farthest(near, _usual));
+            _goal = Mathf.Clamp(_goal, near, far);
             _shown = Mathf.Lerp(_goal, _shown, Mathf.Exp(-Catch * seconds));
             if (Mathf.Abs(_shown - _goal) < 0.0005f * _goal)
             {
                 _shown = _goal;
             }
+            // Opening wings, a refit or another ship can move the limits faster than the view eases.
+            _shown = Mathf.Clamp(_shown, near, far);
             Show(_shown);
         }
 
@@ -167,14 +178,48 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _others[evt.pointerId] = evt.position;
+            _spread = Spread();
         }
 
         private void Follow(PointerMoveEvent evt)
         {
-            if (_others.ContainsKey(evt.pointerId))
+            if (!_others.ContainsKey(evt.pointerId))
             {
-                _others[evt.pointerId] = evt.position;
+                return;
             }
+            _others[evt.pointerId] = evt.position;
+            // Two fingers on the controls that spread, close or carry one out into space make a pinch, before either
+            // button can let go.
+            if (_others.Count == 2 && (Mathf.Abs(Spread() - _spread) > Slop || _root.panel.Pick(evt.position) == _space))
+            {
+                foreach (var other in _others)
+                {
+                    Hold(other.Key, other.Value);
+                }
+                _others.Clear();
+            }
+        }
+
+        // How far apart the fingers on the controls are, when there are two.
+        private float Spread()
+        {
+            if (_others.Count != 2)
+            {
+                return 0;
+            }
+            var first = Vector2.zero;
+            var spread = 0f;
+            var seen = false;
+            foreach (var other in _others)
+            {
+                if (seen)
+                {
+                    spread = (other.Value - first).magnitude;
+                }
+                first = other.Value;
+                seen = true;
+            }
+            return spread;
         }
 
         private void Lift(EventBase evt)

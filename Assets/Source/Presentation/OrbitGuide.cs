@@ -114,6 +114,7 @@ namespace SpaceJunkyard.Presentation
         private double _targetRadius;
         private OrbitShape _path;
         private float _scale = 1;
+        private Vector3 _ship;
 
         private void Awake()
         {
@@ -141,11 +142,13 @@ namespace SpaceJunkyard.Presentation
         {
             _bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             _bridge.OrbitChanged += Draw;
+            _bridge.ViewScaled += Scale;
         }
 
         private void OnDisable()
         {
             _bridge.OrbitChanged -= Draw;
+            _bridge.ViewScaled -= Scale;
             Draw(default, default, default);
         }
 
@@ -193,11 +196,10 @@ namespace SpaceJunkyard.Presentation
             }
 
             transform.position = center;
+            _direction.transform.localRotation = Quaternion.Euler(0, (float)math.degrees(flight.Heading), 0);
+            _ship = ship.CalculateCurrentEllipticalPosition(default);
             Scale(_bridge.ViewScale);
-            var direction = Quaternion.Euler(0, (float)math.degrees(flight.Heading), 0);
-            _direction.transform.localRotation = direction;
-            _direction.transform.localPosition = (Vector3)ship.CalculateCurrentEllipticalPosition(default)
-                + direction * Vector3.right * (2 * _scale);
+            PlaceDirection();
 
             UpdateCurrent(_bridge.Exposure);
             if (matching)
@@ -213,6 +215,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Also as the camera moves, before the frame is drawn.
         private void Scale(float scale)
         {
             if (scale == _scale)
@@ -225,6 +228,14 @@ namespace SpaceJunkyard.Presentation
             _intercept.widthMultiplier = InterceptWidth * scale;
             _direction.widthMultiplier = DirectionWidth * scale;
             _intercept.transform.localScale = _direction.transform.localScale = Vector3.one * scale;
+            PlaceDirection();
+        }
+
+        // The chevron rides just ahead of the ship, the same distance on screen at every zoom.
+        private void PlaceDirection()
+        {
+            var direction = _direction.transform;
+            direction.localPosition = _ship + direction.localRotation * Vector3.right * (2 * _scale);
         }
 
         private void UpdateCurrent(OrbitExposure exposure)

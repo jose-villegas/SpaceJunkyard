@@ -21,7 +21,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 namespace SpaceJunkyard.Tests
 {
     // Fingers, the wheel and keys go through the Input System and the flight's event system, as in a player.
-    public class FlightZoomTests
+    public partial class FlightZoomTests
     {
         private InputSettings.BackgroundBehavior _background;
         private InputSettings.EditorInputBehaviorInPlayMode _routing;
@@ -89,17 +89,39 @@ namespace SpaceJunkyard.Tests
                     }
                 }
 
-                // The ship at the centre, its parking orbit wherever the ship is on it, and the planet inside.
-                camera.transform.SetPositionAndRotation(tilt * Vector3.back * FlightView.Far, tilt);
-                for (var phase = 0; phase < 16; phase++)
+                // Wherever the ship is on its orbit, all of that orbit and the ring of stations and pockets stay in view:
+                // parked, at a station, on the way out to one, and on a phasing orbit from one station to the next.
+                const double ring = 44;
+                var paths = new[]
                 {
-                    var earth = -26 * new float3(math.cos(phase * math.PI / 8), 0, math.sin(phase * math.PI / 8));
-                    for (var i = 0; i < 64; i++)
+                    (new OrbitShape(26), 0.0), (new OrbitShape(ring), 0.0), (new OrbitShape(35, 9.0 / 35, 1.1), ring),
+                    (new OrbitShape(48, 4.0 / 48, 0.4), ring), (new OrbitShape(42, 2.0 / 42, 4), ring)
+                };
+                foreach (var (path, arrival) in paths)
+                {
+                    var far = FlightView.Far(FlightView.Reach(path, arrival, ring), 60, camera.aspect, 60);
+                    camera.transform.SetPositionAndRotation(tilt * Vector3.back * far, tilt);
+                    var edge = 1f;
+                    for (var place = 0; place < 32; place++)
                     {
-                        var angle = i * math.PI / 32;
-                        var view = camera.WorldToViewportPoint(earth + 26 * new float3(math.cos(angle), 0, math.sin(angle)));
-                        Assert.That(view.x, Is.InRange(0.02f, 0.98f), $"Orbit at phase {phase} leaves the side");
-                        Assert.That(view.y, Is.InRange(0.02f, 0.98f), $"Orbit at phase {phase} leaves the top or bottom");
+                        var ship = path.Point(place * math.PI_DBL / 16);
+                        for (var i = 0; i < 64; i++)
+                        {
+                            var angle = i * math.PI / 32;
+                            var station = (float)ring * new float3(math.sin(angle), 0, math.cos(angle));
+                            foreach (var point in new[] { path.Point(angle) - ship, station - ship })
+                            {
+                                var view = camera.WorldToViewportPoint(point);
+                                Assert.That(view.x, Is.InRange(0.019f, 0.981f), $"High {path.High} at {place} leaves the side");
+                                Assert.That(view.y, Is.InRange(0.019f, 0.981f), $"High {path.High} at {place} leaves the top or bottom");
+                                edge = math.min(edge, math.min(math.min(view.x, 1 - view.x), math.min(view.y, 1 - view.y)));
+                            }
+                        }
+                    }
+                    if (path.Low == path.High)
+                    {
+                        // Exact for a circle. Ellipses can lie any way round, so their view keeps room to spare.
+                        Assert.Less(edge, 0.05f, $"High {path.High}: the farthest view is further than it needs to be");
                     }
                 }
             }
@@ -117,8 +139,9 @@ namespace SpaceJunkyard.Tests
             var widest = FlightView.Near(0.245f * (ShipBlueprintReach() + 7), 60, 16f / 9);
             Assert.AreEqual(34, FlightView.Start(widest, 34));
             Assert.Greater(FlightView.Start(2.5f * widest, 34), 34);
-            Assert.GreaterOrEqual(FlightView.Farthest(10 * widest, 34), FlightView.Start(10 * widest, 34));
-            Assert.AreEqual(FlightView.Far, FlightView.Farthest(widest, 34));
+            Assert.GreaterOrEqual(FlightView.Farthest(10 * widest, 34, 100), FlightView.Start(10 * widest, 34));
+            var far = FlightView.Far(FlightView.Reach(new OrbitShape(26), 0, 44), 60, 16f / 9, 60);
+            Assert.AreEqual(far, FlightView.Farthest(widest, 34, far));
         }
 
         [UnityTest]
@@ -181,15 +204,18 @@ namespace SpaceJunkyard.Tests
             Assert.Less(math.distance(_camera.transform.parent.position, Manager.GetComponentData<LocalToWorld>(ship).Position), 0.001f,
                 "The view stays centred on the ship");
 
-            // Out again, and as far as the whole parking orbit is in view.
+            // Out again, as far as the whole orbit and the stations around it are in view.
+            // The guides keep their size on screen at every step, not one frame later.
+            var guide = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
             for (var notch = 0; notch < 80; notch++)
             {
                 yield return Wheel(Free(), -1);
+                Assert.AreEqual(0.16f * Distance / usual, guide.widthMultiplier, 1e-4f * Distance, $"Orbit width at notch {notch}");
             }
             yield return Settled();
             Assert.Greater(Distance, nearest * 10);
             AssertOrbitInView(_camera, ship);
-            Assert.AreEqual(FlightView.Far, Distance, 0.01f);
+            Assert.AreEqual(FlightView.Far(Bridge.Reach, 60, _camera.aspect, 60), Distance, 0.01f);
             Debug.Log($"Flight zoom for the authored Mochi: {nearest:F2} to {Distance:F1}, starting at {usual:F1}.");
         }
 
@@ -228,6 +254,36 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(clock, Clock().ElapsedTime, "Paused time moved");
             Assert.AreEqual(orbit.CurrentAngle, Manager.GetComponentData<Orbiter>(ship).CurrentAngle);
 
+            // Both fingers start on the controls: one holds Collect, the other drags out of the panel into space.
+            var label = Middle(_hud.Q("ship-name"));
+            foreach (var collectFirst in new[] { true, false })
+            {
+                var held = Distance;
+                var speed = Clock().RequestedSpeed;
+                Touch(7, collect, TouchPhase.Began);
+                yield return null;
+                Touch(8, label, TouchPhase.Began);
+                yield return null;
+                var end = label;
+                for (var step = 1; step <= 10; step++)
+                {
+                    end = Vector2.Lerp(label, Free() + new Vector2(0, 200), step / 10f);
+                    Touch(8, end, TouchPhase.Moved);
+                    yield return null;
+                }
+                Touch(collectFirst ? 7 : 8, collectFirst ? collect : end, TouchPhase.Ended);
+                yield return null;
+                Touch(collectFirst ? 8 : 7, collectFirst ? end : collect, TouchPhase.Ended);
+                yield return Settled();
+                var order = collectFirst ? "Collect let go first" : "Collect let go last";
+                Assert.AreNotEqual(held, Distance, $"Two fingers from the controls make a pinch, {order}");
+                Assert.IsFalse(Manager.GetComponentData<CollectRequest>(ship).Pending, $"The pinch pressed Collect, {order}");
+                Assert.AreEqual(0, _sounds, $"A pinch makes no sound, {order}");
+                Assert.AreEqual(speed, Clock().RequestedSpeed, order);
+                Assert.AreEqual(ship, _tracker.TrackedEntity, order);
+                Assert.AreEqual(ship, Bridge.Selected, order);
+            }
+
             // The controls still answer a plain tap afterwards, and the view keeps its distance.
             Time.timeScale = 1;
             var zoomed = Distance;
@@ -236,6 +292,7 @@ namespace SpaceJunkyard.Tests
             yield return Wheel(Free(), 1);
             yield return Settled();
             Assert.Less(Distance, zoomed, "The wheel at 120x");
+            _sounds = 0;
             yield return Tap(4, collect);
             yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
             Assert.Greater(_sounds, 0, "Collect answers as before");
@@ -375,6 +432,18 @@ namespace SpaceJunkyard.Tests
             Assert.LessOrEqual(high.x, 1, $"Cut off on the right: {low} to {high}");
             Assert.LessOrEqual(high.y, 1, $"Cut off above: {low} to {high}");
             Assert.Greater(math.max(high.x - low.x, high.y - low.y), share, $"The ship does not fill the view: {low} to {high}");
+        }
+
+        // How far the ship's rendered parts reach from its centre, measured here rather than by the game.
+        internal static float Reach(Entity ship)
+        {
+            var center = (Vector3)(float3)Manager.GetComponentData<LocalToWorld>(ship).Position;
+            var reach = 0f;
+            foreach (var corner in Corners(ship))
+            {
+                reach = Mathf.Max(reach, (corner - center).magnitude);
+            }
+            return reach;
         }
 
         private static List<Vector3> Corners(Entity ship)
