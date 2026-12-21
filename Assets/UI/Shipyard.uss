@@ -461,6 +461,12 @@ Button.active {
     margin: 2px 2px 0;
     font-size: 12px;
 }
+/* Where the note takes a cell of the grid, it is a card's size. */
+.compact #modules #included {
+    width: 72px;
+    height: 86px;
+    margin: 0 0 6px;
+}
 .compact #design {
     right: 8px;
     top: 64px;
