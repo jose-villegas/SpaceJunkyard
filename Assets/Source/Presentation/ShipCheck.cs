@@ -23,7 +23,7 @@ namespace SpaceJunkyard.Presentation
         {
             _fit = new NativeReference<Fit>(Allocator.Persistent);
             var field = ShipClay.Build(blueprint);
-            var wings = new FixedList512Bytes<ClayPiece>();
+            var wings = new FixedList4096Bytes<ClayPiece>();
             foreach (var part in blueprint.Parts)
             {
                 if (part.Id == ShipClay.Wings)
@@ -131,7 +131,7 @@ namespace SpaceJunkyard.Presentation
         private struct FitJob : IJob
         {
             internal ClayField Field;
-            internal FixedList512Bytes<ClayPiece> Wings;
+            internal FixedList4096Bytes<ClayPiece> Wings;
             internal NativeReference<Fit> Result;
 
             public void Execute()

@@ -16,7 +16,7 @@ namespace SpaceJunkyard.Presentation
         private const float Touch = 0.001f;
 
         internal ClayField Field;
-        internal FixedList512Bytes<ClayPiece> Wings;
+        internal FixedList4096Bytes<ClayPiece> Wings;
         // Distance calculations so far. Unlike time, this is the same on every device.
         internal int Work;
 

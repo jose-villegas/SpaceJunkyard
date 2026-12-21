@@ -6,7 +6,7 @@ namespace SpaceJunkyard.Presentation
     // Pieces seen as one surface.
     internal struct ClayGroup
     {
-        internal FixedList512Bytes<ClayPiece> Pieces;
+        internal FixedList4096Bytes<ClayPiece> Pieces;
         internal float Blend;
         // Clay that does not hold on to the hull must not borrow any from it.
         internal bool Hull;

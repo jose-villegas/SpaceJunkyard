@@ -59,7 +59,7 @@ namespace SpaceJunkyard.Tests
             private const float Contact = 0.01f;
 
             internal ClayField Field;
-            internal FixedList512Bytes<ClayPiece> Wings;
+            internal FixedList4096Bytes<ClayPiece> Wings;
             internal NativeReference<Fit> Result;
 
             public void Execute()

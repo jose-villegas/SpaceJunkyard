@@ -205,7 +205,7 @@ namespace SpaceJunkyard.Presentation
     // A value snapshot lets the next edit proceed while Burst meshes the previous one.
     internal struct ClayField
     {
-        // Matches the shader arrays. The command hull is always present and takes no slot.
+        // A column of the brushes each, and all fit the list of pieces. The command hull is always present and takes no slot.
         internal const int MaxPieces = ShipBlueprint.MaxParts - 1;
         // How far apart the points are that a normal compares.
         internal const float NormalStep = 0.018f;
@@ -218,7 +218,7 @@ namespace SpaceJunkyard.Presentation
         internal static readonly float3 HullCenter = new(-0.12f, -0.14f, 0);
         internal static readonly float4 HullBlock = new(1.34f, 0.095f, 0.46f, 0.81f);
 
-        internal FixedList512Bytes<ClayPiece> Pieces;
+        internal FixedList4096Bytes<ClayPiece> Pieces;
         // How far soft pieces flow into each other and the hull.
         internal float Blend;
         // Set where the hull is too far away to make a difference.
