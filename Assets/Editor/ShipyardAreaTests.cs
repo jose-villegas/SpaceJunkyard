@@ -98,6 +98,81 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Zoomed partway out and dragged across, the middle of the view stays above the area, and stays put after.
+        [UnityTest]
+        public IEnumerator DragsPartwayOutNeverLookPastTheArea()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                OpenDesign(Bare());
+                var middle = _root.panel.visualTree.layout.size / 2;
+                foreach (var (notches, button, by) in new[] { (12, 2, new Vector2(180, -180)), (13, 1, new Vector2(-120, 180)) })
+                {
+                    _root.Q("space").Focus();
+                    Key(KeyCode.Home);
+                    yield return RoomMade();
+                    for (var i = 0; i < notches; i++)
+                    {
+                        Wheel(middle, 1);
+                    }
+                    yield return RoomMade();
+                    var moment = $"{notches} notches out, button {button}";
+                    MouseButton(EventType.MouseDown, middle, button);
+                    foreach (var step in new[] { 0.5f, 1 })
+                    {
+                        MouseButton(EventType.MouseDrag, middle + step * by, button);
+                        AssertLookingAtTheArea($"{moment}, dragged {step * by}");
+                    }
+                    MouseButton(EventType.MouseUp, middle + by, button);
+                    var look = LookPoint();
+                    for (var i = 0; i < 5; i++)
+                    {
+                        yield return null;
+                        Assert.Less(Vector3.Distance(look, LookPoint()), 1e-4f, $"{moment}: still after {i + 1} frames");
+                    }
+                }
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
+        // The bare yard zoomed out about a point aside: what is under the cursor stays close to it all the way, and the
+        // farthest view shows the whole area.
+        [UnityTest]
+        public IEnumerator BareYardZoomedOutAsideEndsOnTheWholeArea()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                OpenDesign(Bare());
+                yield return RoomMade();
+                var middle = _root.panel.visualTree.layout.size / 2;
+                var aside = middle + new Vector2(0.6f * middle.y, 0);
+                for (var notch = 1; notch <= 40; notch++)
+                {
+                    var under = Under(aside);
+                    Wheel(aside, 1);
+                    Assert.Less(Vector2.Distance(aside, At(under)), 60, $"Notch {notch}");
+                    AssertLookingAtTheArea($"Notch {notch}");
+                }
+                yield return RoomMade();
+                AssertAreaInSight(FreeSpace(), "Zoomed out aside");
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
+        }
+
         [UnityTest]
         public IEnumerator ZoomFollowsTheCursorAndFingersAndDragsPan()
         {
@@ -338,13 +413,17 @@ namespace SpaceJunkyard.Tests
                 OpenDesign(design);
                 yield return RoomMade();
                 AssertWholePartsInSight(FreeSpace(), "Notch on the left");
-                foreach (var left in new[] { false, true })
+                // 108 points are a whole 120 pixels here, so both sides leave exactly the same room.
+                foreach (var inset in new[] { 120, 108 })
                 {
-                    yard.style.left = left ? 120 : 0;
-                    yard.style.right = left ? 0 : 120;
-                    yield return null;
-                    yield return RoomMade();
-                    AssertWholePartsInSight(FreeSpace(), left ? "Back on the left" : "Notch on the right");
+                    foreach (var left in new[] { false, true })
+                    {
+                        yard.style.left = left ? inset : 0;
+                        yard.style.right = left ? 0 : inset;
+                        yield return null;
+                        yield return RoomMade();
+                        AssertWholePartsInSight(FreeSpace(), $"{inset} points {(left ? "on the left" : "on the right")}");
+                    }
                 }
             }
             finally
@@ -540,15 +619,34 @@ namespace SpaceJunkyard.Tests
                          (EventType.MouseUp, to)
                      })
             {
-                var mouse = new Event { type = type, mousePosition = at, button = button, clickCount = 1 };
-                using EventBase pointer = type switch
-                {
-                    EventType.MouseDown => PointerDownEvent.GetPooled(mouse),
-                    EventType.MouseUp => PointerUpEvent.GetPooled(mouse),
-                    _ => PointerMoveEvent.GetPooled(mouse)
-                };
-                _root.panel.visualTree.SendEvent(pointer);
+                MouseButton(type, at, button);
             }
+        }
+
+        private void MouseButton(EventType type, Vector2 at, int button)
+        {
+            var mouse = new Event { type = type, mousePosition = at, button = button, clickCount = 1 };
+            using EventBase pointer = type switch
+            {
+                EventType.MouseDown => PointerDownEvent.GetPooled(mouse),
+                EventType.MouseUp => PointerUpEvent.GetPooled(mouse),
+                _ => PointerMoveEvent.GetPooled(mouse)
+            };
+            _root.panel.visualTree.SendEvent(pointer);
+        }
+
+        // The point at the height of the hull's middle that shows at this point of the screen.
+        private Vector3 Under(Vector2 position)
+        {
+            var size = _root.panel.visualTree.layout.size;
+            var ray = _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
+            return ray.GetPoint((0.26f - ray.origin.y) / ray.direction.y);
+        }
+
+        private void AssertLookingAtTheArea(string moment)
+        {
+            var look = LookPoint();
+            Assert.IsTrue(math.all(math.abs(new float3(look.x, 0, look.z)) <= ShipBlueprint.Reach + 1e-3f), $"{moment}: looks at {look}");
         }
     }
 }

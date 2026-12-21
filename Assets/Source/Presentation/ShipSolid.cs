@@ -71,7 +71,8 @@ namespace SpaceJunkyard.Presentation
             var gap = Gap(other, Piece.Center);
             if (Block.w == 0 && Piece.Shape == ClayShape.Beam)
             {
-                for (var band = -2; band <= 2 && gap > 0.001f; band++)
+                // The middle band is where the search began.
+                for (var band = -2; band <= 2 && gap > 0.001f; band += band == -1 ? 2 : 1)
                 {
                     var start = Piece.Center + math.rotate(Piece.Rotation, new float3(ClayPiece.BandStep * band, 0, 0));
                     gap = math.min(gap, Gap(other, start));

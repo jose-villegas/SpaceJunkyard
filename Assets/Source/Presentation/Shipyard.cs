@@ -63,9 +63,6 @@ namespace SpaceJunkyard.Presentation
         // The views that show the ship and the whole build area, and the design, angle and layout they were made for.
         private float _room;
         private float _farthest;
-        // The free space, and the box around the build area and every part, as the camera sees them from the middle.
-        private Rect _free;
-        private Rect _bounds;
         private (int Revision, float Pitch, float Yaw, int Layout) _roomFor = (-1, 0, 0, -1);
         private bool _dirty = true;
         // Launch was pressed, but the design is still being checked.
@@ -183,13 +180,14 @@ namespace SpaceJunkyard.Presentation
             {
                 _roomFor = key;
                 var rotation = Quaternion.Euler(_pitch, _yaw, 0);
-                _free = _hud.FreeSpace();
+                var free = _hud.FreeSpace();
                 var parts = PartsInView(_draft.Blueprint, rotation);
                 var area = AreaInView(rotation);
-                _bounds = Rect.MinMaxRect(Mathf.Min(parts.xMin, area.xMin), Mathf.Min(parts.yMin, area.yMin),
+                var bounds = Rect.MinMaxRect(Mathf.Min(parts.xMin, area.xMin), Mathf.Min(parts.yMin, area.yMin),
                     Mathf.Max(parts.xMax, area.xMax), Mathf.Max(parts.yMax, area.yMax));
-                _room = ViewFor(parts, _free);
-                _farthest = ViewFor(_bounds, _free);
+                _room = ViewFor(parts, free);
+                // A part can reach a little beyond the area.
+                _farthest = ViewFor(bounds, free);
             }
             var usual = UsualView();
             var view = Mathf.Max(usual, _room);
@@ -285,34 +283,16 @@ namespace SpaceJunkyard.Presentation
             return Mathf.Max(_view, UsualView());
         }
 
-        // Where the view may look, as the camera turned this way sees it. The middle of the view stays above the area, at
-        // the height of the hull's middle, from where the view looks the same as from anywhere along its line of sight.
-        // Looking at the hull, the view is framed to show the ship, and the whole area as far out as it goes.
+        // Where the view may look. The middle of the view stays above the area, at the height of the hull's middle, from
+        // where the view looks the same as from anywhere along its line of sight. Zoomed out beyond half the farthest view,
+        // the part of the area it may look at closes in on the middle, smoothly and the same way along both sides, until
+        // the farthest view looks at the middle and shows the whole area and every part.
         private Vector3 Keep(Vector3 point, Quaternion rotation)
         {
-            if (point == Middle)
-            {
-                return point;
-            }
-            var (right, up, forward) = (rotation * Vector3.right, rotation * Vector3.up, rotation * Vector3.forward);
+            var forward = rotation * Vector3.forward;
             point -= forward * (point.y - Middle.y) / forward.y;
-            var reach = ShipBlueprint.Reach;
-            point = new Vector3(Mathf.Clamp(point.x, -reach.x, reach.x), Middle.y, Mathf.Clamp(point.z, -reach.z, reach.z));
-            // Then whatever has to stay in sight.
-            var size = _camera.orthographicSize;
-            var seen = new Rect(_free.position * size, _free.size * size);
-            var offset = new Vector2(Vector3.Dot(point - Middle, right), Vector3.Dot(point - Middle, up));
-            offset.x = Fit(offset.x, _bounds.xMin, _bounds.xMax, seen.xMin, seen.xMax);
-            offset.y = Fit(offset.y, _bounds.yMin, _bounds.yMax, seen.yMin, seen.yMax);
-            point = Middle + right * offset.x + up * offset.y;
-            return point - forward * (point.y - Middle.y) / forward.y;
-        }
-
-        // Once the free space is wide enough for the area and every part between low and high, all of them stay in it.
-        // Zoomed out as far as it goes, that is the case at least one way.
-        private static float Fit(float offset, float low, float high, float seenLow, float seenHigh)
-        {
-            return seenHigh - seenLow < high - low ? offset : Mathf.Clamp(offset, high - seenHigh, low - seenLow);
+            var reach = ShipBlueprint.Reach * Mathf.Clamp01(2 - 2 * _zoom / FarthestZoom());
+            return new Vector3(Mathf.Clamp(point.x, -reach.x, reach.x), Middle.y, Mathf.Clamp(point.z, -reach.z, reach.z));
         }
 
         // Zoomed out as far as it goes, the whole build area is in sight.
