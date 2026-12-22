@@ -45,6 +45,7 @@ namespace SpaceJunkyard.Presentation
 
         private readonly VisualElement _root;
         private readonly VisualElement _yard;
+        private readonly VisualElement _keys;
         private readonly VisualElement _tray;
         private readonly VisualElement _shelf;
         private readonly VisualElement _stock;
@@ -213,20 +214,10 @@ namespace SpaceJunkyard.Presentation
             root.Q<Button>("design-mochi").clicked += StopChoosing;
             root.Q<Button>("design-saved").clicked += StopChoosing;
             // Back on a phone, and Escape, arrive as either event; whichever comes first closes, and the other finds it closed.
-            root.RegisterCallback<NavigationCancelEvent>(evt =>
-            {
-                if (GoBack())
-                {
-                    evt.StopPropagation();
-                }
-            });
-            root.RegisterCallback<KeyDownEvent>(evt =>
-            {
-                if (evt.keyCode == KeyCode.Escape && GoBack())
-                {
-                    evt.StopPropagation();
-                }
-            });
+            // They come from the panel's root once a tap on nothing in particular has taken the focus away.
+            _keys = root.panel.visualTree;
+            _keys.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
+            _keys.RegisterCallback<KeyDownEvent>(CloseOnEscape);
             root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
             root.RegisterCallback<FocusInEvent>(evt =>
             {
@@ -260,6 +251,8 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _language.Dispose();
+            _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
+            _keys.UnregisterCallback<KeyDownEvent>(CloseOnEscape);
             _name.UnregisterValueChangedCallback(ReadName);
             _cost.Dispose();
             _left.Dispose();
@@ -739,6 +732,22 @@ namespace SpaceJunkyard.Presentation
                 case NavigationMoveEvent.Direction.Previous:
                     (_root.focusController.focusedElement == cancel ? reset : cancel).Focus();
                     break;
+            }
+        }
+
+        private void CloseOnCancel(NavigationCancelEvent evt)
+        {
+            if (GoBack())
+            {
+                evt.StopPropagation();
+            }
+        }
+
+        private void CloseOnEscape(KeyDownEvent evt)
+        {
+            if (evt.keyCode == KeyCode.Escape && GoBack())
+            {
+                evt.StopPropagation();
             }
         }
 

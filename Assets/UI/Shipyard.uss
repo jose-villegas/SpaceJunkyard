@@ -437,6 +437,10 @@ Button.glyph:disabled {
 .choosing #designs {
     display: flex;
 }
+/* Covered by the list, so no key reaches them. They keep their place and scroll for when it closes. */
+.choosing #ship-name, .choosing #details {
+    visibility: hidden;
+}
 /* Slides where the panel is shorter than the list; otherwise Cancel stays at the bottom. */
 #choices {
     flex-grow: 1;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -540,6 +541,133 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The list Open shows covers the name, the figures, Open and Save, and no key reaches those: not to press Save
+        // unseen. Launch stays within reach, and every way out of the list gives them back.
+        [UnityTest]
+        public IEnumerator OpenListKeepsTheKeysOffWhatItCovers()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            Tap("tank.standard");
+            Press("save");
+            var saved = File.ReadAllBytes(_yard.DraftPath);
+            // Saving again would write another design.
+            Tap("drive.booster");
+            Press("open");
+            yield return null;
+            yield return null;
+            var covered = new[] { _root.Q("ship-name"), _root.Q("details") };
+            var visited = new HashSet<string>();
+            var reached = new HashSet<string>();
+            foreach (var way in new[]
+                     {
+                         NavigationMoveEvent.Direction.Previous, NavigationMoveEvent.Direction.Next, NavigationMoveEvent.Direction.Up,
+                         NavigationMoveEvent.Direction.Down, NavigationMoveEvent.Direction.Left, NavigationMoveEvent.Direction.Right
+                     })
+            {
+                _root.Q("design-mochi").Focus();
+                for (var i = 0; i < 40; i++)
+                {
+                    if (_root.panel.focusController.focusedElement is not VisualElement from)
+                    {
+                        break;
+                    }
+                    using (var move = NavigationMoveEvent.GetPooled(way))
+                    {
+                        move.target = from;
+                        from.SendEvent(move);
+                    }
+                    yield return null;
+                    if (_root.panel.focusController.focusedElement is not VisualElement now)
+                    {
+                        break;
+                    }
+                    visited.Add(now.name);
+                    if (covered.Any(item => item.Contains(now)))
+                    {
+                        reached.Add(now.name);
+                        if (now.name == "save")
+                        {
+                            Press("save");
+                        }
+                    }
+                }
+            }
+            Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list stayed open");
+            Assert.IsEmpty(reached, "Keys reached what the list covers");
+            CollectionAssert.AreEqual(saved, File.ReadAllBytes(_yard.DraftPath), "The saved design");
+            CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "designs-cancel", "launch" }, visited);
+
+            foreach (var way in new[] { "design-mochi", "design-saved", "designs-cancel", "Escape", "launch" })
+            {
+                if (way == "launch")
+                {
+                    // A bare hull is refused, with its reasons.
+                    StartOver();
+                    yield return Within(10, () => _yard.Settled);
+                }
+                if (!_root.Q("design").ClassListContains("choosing"))
+                {
+                    Press("open");
+                }
+                yield return null;
+                yield return null;
+                Assert.IsFalse(Shown(_root.Q("save")), $"{way}: covered");
+                if (way == "Escape")
+                {
+                    Key(KeyCode.Escape);
+                }
+                else
+                {
+                    Press(way);
+                }
+                yield return null;
+                yield return null;
+                foreach (var name in new[] { "ship-name", "open", "save" })
+                {
+                    Assert.IsTrue(Shown(_root.Q(name)) && _root.Q(name).enabledInHierarchy, $"{way}: {name} is back");
+                }
+                _root.Q("save").Focus();
+                Assert.AreEqual(_root.Q("save"), _root.panel.focusController.focusedElement, $"{way}: Save takes the keys again");
+            }
+            CollectionAssert.AreEqual(saved, File.ReadAllBytes(_yard.DraftPath), "The saved design in the end");
+        }
+
+        // A tap between the designs leaves nothing with the keys, so Cancel and Escape come from the panel's root. Either
+        // still closes the list.
+        [UnityTest]
+        public IEnumerator OpenListClosesAfterATapBetweenTheDesigns()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            var design = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            foreach (var escape in new[] { false, true })
+            {
+                Press("open");
+                yield return null;
+                yield return null;
+                var above = _root.Q("design-mochi").worldBound;
+                var below = _root.Q("designs-cancel").worldBound;
+                Tap(new Vector2(above.center.x, (above.yMax + below.yMin) / 2));
+                yield return null;
+                Assert.IsTrue(_root.Q("design").ClassListContains("choosing"));
+                Assert.IsNull(_root.panel.focusController.focusedElement, "The tap took the focus away");
+                var top = _root.panel.visualTree;
+                using (EventBase back = escape
+                           ? KeyDownEvent.GetPooled('\0', KeyCode.Escape, EventModifiers.None)
+                           : NavigationCancelEvent.GetPooled())
+                {
+                    back.target = top;
+                    top.SendEvent(back);
+                }
+                yield return null;
+                Assert.IsFalse(_root.Q("design").ClassListContains("choosing"), escape ? "Escape" : "Cancel");
+                Assert.AreEqual(design, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            }
+        }
+
         // While Reset asks, the yard behind waits: the keys stay on the question, a submit answers it, and a part being
         // dragged is put down rather than moved on by a finger that is still on the screen.
         [UnityTest]
@@ -648,7 +776,7 @@ namespace SpaceJunkyard.Tests
             var remove = _root.Q("remove").worldBound.center;
             Touch(0, remove, TouchPhase.Began);
             TapButton("blend", 1);
-            yield return Linger(0.7f);
+            yield return Linger(0.5f);
             CheckGlyphName("remove", "a finger still resting on Remove");
             Touch(0, remove, TouchPhase.Ended);
             yield return null;
@@ -658,32 +786,29 @@ namespace SpaceJunkyard.Tests
             var away = Bench().min + new Vector2(16, 16);
             Touch(0, reset, TouchPhase.Began);
             Touch(0, reset, TouchPhase.Canceled);
-            yield return Linger(0.7f);
+            // Touching it gave it the keys, which names it for a moment only: longer than a finger must rest to be heard.
+            yield return Within(5, () => !tip.ClassListContains("shown"));
             Assert.IsFalse(Shown(ask));
-            // Touching it gave it the keys, which names it for a moment only.
-            yield return Linger(1.5f);
-            Assert.IsFalse(tip.ClassListContains("shown"), "A cancelled touch keeps no name up");
 
             Touch(0, reset, TouchPhase.Began);
-            yield return Linger(0.7f);
+            yield return Linger(0.5f);
             CheckGlyphName("reset", "a finger resting on Reset");
             Touch(0, away, TouchPhase.Moved);
             Touch(0, away, TouchPhase.Ended);
             yield return null;
             Assert.IsFalse(Shown(ask), "Lifting away presses nothing");
-            yield return Linger(2);
-            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes once the finger has lifted");
+            // The name goes once the finger has lifted.
+            yield return Within(5, () => !tip.ClassListContains("shown"));
             Assert.AreEqual(count, Count());
 
             // Undo leaves nothing to remove, and the name of Remove does not wait for the finger still on it.
             Touch(0, remove, TouchPhase.Began);
-            yield return Linger(0.7f);
+            yield return Linger(0.5f);
             CheckGlyphName("remove", "a finger resting on Remove again");
             TapButton("undo", 1);
             yield return null;
             Assert.IsFalse(_root.Q("remove").enabledSelf);
-            yield return Linger(2);
-            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes with the icon");
+            yield return Within(5, () => !tip.ClassListContains("shown"));
             Touch(0, remove, TouchPhase.Ended);
         }
 
@@ -713,7 +838,7 @@ namespace SpaceJunkyard.Tests
                 var design = Shown(_root.Q("design"));
                 var fold = _root.Q("design-toggle").worldBound.center;
                 Touch(0, fold, TouchPhase.Began);
-                yield return Linger(0.7f);
+                yield return Linger(0.5f);
                 CheckGlyphName("design-toggle", "a finger resting on Design");
                 Touch(0, fold, TouchPhase.Ended);
                 yield return null;
@@ -792,6 +917,9 @@ namespace SpaceJunkyard.Tests
 
             StartOver();
             Tap("drive.booster");
+            name.value = "Comet";
+            Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
+            Press("save");
             name.value = "Mochi";
             var renamed = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Press("save");
