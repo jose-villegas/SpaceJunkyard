@@ -52,6 +52,7 @@ namespace SpaceJunkyard.Presentation
         // The same for each block of a brick, one after another.
         private NativeList<NearPieces> _sampledBlocks;
         private NativeList<NearPieces> _finished;
+        private NativeList<NearPieces> _finishedBlocks;
         // The field of the last edit, and which of its pieces this one changed.
         private NativeReference<ClayField> _before;
         private NativeReference<PartSet> _moved;
@@ -91,6 +92,7 @@ namespace SpaceJunkyard.Presentation
             _sampled = new NativeList<NearPieces>(capacity, Allocator.Persistent);
             _sampledBlocks = new NativeList<NearPieces>(8 * capacity, Allocator.Persistent);
             _finished = new NativeList<NearPieces>(capacity, Allocator.Persistent);
+            _finishedBlocks = new NativeList<NearPieces>(8 * capacity, Allocator.Persistent);
             _before = new NativeReference<ClayField>(Allocator.Persistent);
             _moved = new NativeReference<PartSet>(Allocator.Persistent);
             _changes = new NativeList<PieceChange>(8, Allocator.Persistent);
@@ -162,7 +164,7 @@ namespace SpaceJunkyard.Presentation
         {
             long bytes = _samples.Capacity * sizeof(float);
             bytes += (long)(_sampled.Capacity + _finished.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
-            bytes += (long)_sampledBlocks.Capacity * UnsafeUtility.SizeOf<NearPieces>();
+            bytes += (long)(_sampledBlocks.Capacity + _finishedBlocks.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
             bytes += UnsafeUtility.SizeOf<ClayField>() + UnsafeUtility.SizeOf<PartSet>();
             bytes += (long)_changes.Capacity * UnsafeUtility.SizeOf<PieceChange>() + (long)_nearest.Capacity * 16;
             bytes += (long)_soft.Capacity * 8;
@@ -212,6 +214,7 @@ namespace SpaceJunkyard.Presentation
             _sampled.Dispose();
             _sampledBlocks.Dispose();
             _finished.Dispose();
+            _finishedBlocks.Dispose();
             _before.Dispose();
             _moved.Dispose();
             _changes.Dispose();
@@ -243,7 +246,8 @@ namespace SpaceJunkyard.Presentation
             {
                 Candidates = _candidates, Activity = _activity, Slots = _slots, Active = _active, Removed = _removed,
                 Free = _free, Generation = _generation, Places = _places, Seen = _seen, Samples = _samples,
-                Sampled = _sampled, SampledBlocks = _sampledBlocks, Finished = _finished, Nearest = _nearest, Soft = _soft, Meshes = _meshes, Lines = _lines,
+                Sampled = _sampled, SampledBlocks = _sampledBlocks, Finished = _finished,
+                FinishedBlocks = _finishedBlocks, Nearest = _nearest, Soft = _soft, Meshes = _meshes, Lines = _lines,
                 CellVertex = _cellVertex, CellIndex = _cellIndex, New = _new, Changed = _changed, Refinish = _refinish,
                 Remesh = _remesh
             }.Schedule(measure);
@@ -266,6 +270,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Field = field, Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(), Slots = _slots,
                 Samples = _samples.AsDeferredJobArray(), Finished = _finished.AsDeferredJobArray(),
+                FinishedBlocks = _finishedBlocks.AsDeferredJobArray(), Moved = _moved,
                 Meshes = _meshes.AsDeferredJobArray(),
                 Lines = _lines.AsDeferredJobArray(), CellVertex = _cellVertex.AsDeferredJobArray(),
                 Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray()
@@ -424,6 +429,7 @@ namespace SpaceJunkyard.Presentation
             public NativeList<NearPieces> Sampled;
             public NativeList<NearPieces> SampledBlocks;
             public NativeList<NearPieces> Finished;
+            public NativeList<NearPieces> FinishedBlocks;
             public NativeList<float4> Nearest;
             public NativeList<int2> Soft;
             public NativeList<BrickMesh> Meshes;
@@ -496,6 +502,7 @@ namespace SpaceJunkyard.Presentation
                     Sampled.Add(default);
                     SampledBlocks.ResizeUninitialized(SampledBlocks.Length + 8);
                     Finished.Add(default);
+                    FinishedBlocks.ResizeUninitialized(FinishedBlocks.Length + 8);
                     Nearest.Add(default);
                     Soft.Add(default);
                     Meshes.Add(new BrickMesh(Allocator.Persistent));
@@ -510,6 +517,7 @@ namespace SpaceJunkyard.Presentation
                 for (var block = 0; block < 8; block++)
                 {
                     SampledBlocks[slot * 8 + block] = NearPieces.Unknown;
+                    FinishedBlocks[slot * 8 + block] = NearPieces.Unknown;
                 }
                 Places[slot] = place;
                 Slots.Add(place, slot);
@@ -727,6 +735,8 @@ namespace SpaceJunkyard.Presentation
             public ClayField Field;
             [ReadOnly] public NativeArray<float> Samples;
             [ReadOnly] public NativeArray<NearPieces> Finished;
+            [NativeDisableParallelForRestriction] public NativeArray<NearPieces> FinishedBlocks;
+            [ReadOnly] public NativeReference<PartSet> Moved;
             [NativeDisableParallelForRestriction] public NativeArray<BrickMesh> Meshes;
             [NativeDisableParallelForRestriction] public NativeArray<int2> Lines;
             [NativeDisableParallelForRestriction] public NativeArray<ushort> CellVertex;
@@ -741,14 +751,17 @@ namespace SpaceJunkyard.Presentation
                     return;
                 }
                 var mesh = Meshes[slot];
+                var before = default(UnsafeList<BrickVertex>);
                 if (Remesh[slot] != 0)
                 {
                     using var timing = SurfaceNetsMarker.Auto();
+                    before = new UnsafeList<BrickVertex>(math.max(1, mesh.Vertices.Length), Allocator.Temp);
+                    before.CopyFrom(mesh.Vertices);
                     Extract(slot, ref mesh);
                 }
                 using (FinishMarker.Auto())
                 {
-                    Finish(slot, mesh);
+                    Finish(slot, mesh, before);
                 }
                 Meshes[slot] = mesh;
             }
@@ -848,32 +861,40 @@ namespace SpaceJunkyard.Presentation
                 return (local.z * Side + local.y) * Side + local.x | (below.x | below.y << 1 | below.z << 2) << 9;
             }
 
-            private readonly void Finish(int slot, BrickMesh mesh)
+            // Before holds the vertices from the last time, if the surface was extracted again since.
+            private void Finish(int slot, BrickMesh mesh, in UnsafeList<BrickVertex> before)
             {
                 var kept = Finished[slot].Kept;
                 var brick = Field.Subset(kept, Finished[slot].ClearOfHull);
-                if (brick.Pieces.Length <= FewFinished)
+                if (brick.Pieces.Length > FewFinished)
                 {
-                    for (var i = 0; i < mesh.Vertices.Length; i++)
+                    for (var block = 0; block < 8; block++)
                     {
-                        ref var vertex = ref mesh.Vertices.ElementAt(i);
-                        vertex.Owner = Original(kept, Paint(ref vertex, brick));
+                        FinishBlock(slot, mesh, before, brick, block);
                     }
                     return;
                 }
+                for (var i = 0; i < mesh.Vertices.Length; i++)
+                {
+                    ref var vertex = ref mesh.Vertices.ElementAt(i);
+                    vertex.Owner = Original(kept, Paint(ref vertex, brick));
+                }
                 for (var block = 0; block < 8; block++)
                 {
-                    FinishBlock(mesh, kept, brick, Corner(Places[slot]), block);
+                    FinishedBlocks[slot * 8 + block] = NearPieces.Unknown;
                 }
             }
 
-            // The vertices of one block, from only the pieces that matter to their normals and paint.
-            private static void FinishBlock(BrickMesh mesh, in PartSet kept, in ClayField brick, int3 corner, int block)
+            // The vertices of one block, from only the pieces that matter to their normals and paint. While those are all as
+            // they were, so is every vertex that was there before.
+            private void FinishBlock(int slot, BrickMesh mesh, in UnsafeList<BrickVertex> before, in ClayField brick, int block)
             {
                 const float edge = BlockSide / 2f;
                 var near = default(ClayField);
-                var within = default(PartSet);
+                var pieces = NearPieces.Unknown;
                 var made = false;
+                var same = false;
+                var old = 0;
                 for (var i = 0; i < mesh.Vertices.Length; i++)
                 {
                     ref var vertex = ref mesh.Vertices.ElementAt(i);
@@ -884,12 +905,41 @@ namespace SpaceJunkyard.Presentation
                     }
                     if (!made)
                     {
-                        near = brick.Near((corner + Offset(block) * BlockSide + new float3(edge)) * Step,
-                            (edge * Step + ClayField.NormalStep) * Diagonal, out within);
                         made = true;
+                        near = brick.Near((Corner(Places[slot]) + Offset(block) * BlockSide + new float3(edge)) * Step,
+                            (edge * Step + ClayField.NormalStep) * Diagonal, out var within);
+                        pieces = new NearPieces { Kept = Finished[slot].Kept.Pick(within), ClearOfHull = near.ClearOfHull };
+                        same = pieces.Same(FinishedBlocks[slot * 8 + block], Moved.Value);
+                        if (same && !before.IsCreated)
+                        {
+                            break;
+                        }
                     }
-                    vertex.Owner = Original(kept, Original(within, Paint(ref vertex, near)));
+                    if (!same || !Keep(ref vertex, before, ref old))
+                    {
+                        vertex.Owner = Original(pieces.Kept, Paint(ref vertex, near));
+                    }
                 }
+                FinishedBlocks[slot * 8 + block] = pieces;
+            }
+
+            // Takes the normal and paint of the vertex from the one in the same cell and place before, if there was one.
+            // Both lists are in the order of the cells, and old only moves on.
+            private static bool Keep(ref BrickVertex vertex, in UnsafeList<BrickVertex> before, ref int old)
+            {
+                while (old < before.Length && before[old].Cell < vertex.Cell)
+                {
+                    old++;
+                }
+                if (old == before.Length || before[old].Cell != vertex.Cell ||
+                    math.any(math.asuint(before[old].Position) != math.asuint(vertex.Position)))
+                {
+                    return false;
+                }
+                vertex.Normal = before[old].Normal;
+                vertex.Weight = before[old].Weight;
+                vertex.Owner = before[old].Owner;
+                return true;
             }
 
             // Gives the vertex its normal and paint, and returns the place in this field of the piece it is painted by.
