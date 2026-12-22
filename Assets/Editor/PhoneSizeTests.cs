@@ -778,8 +778,8 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(checks, 40);
         }
 
-        // The title, Play and Settings stay whole inside the safe area of every phone at every size. In Settings, the list of
-        // languages shows no scroll bar but fades where it goes on.
+        // The title, Play and Settings stay whole inside the safe area of every phone at every size. In the language pop-up,
+        // the list shows no scroll bar but fades where it goes on.
         [UnityTest]
         public IEnumerator LauncherFitsPhonesAtEverySize()
         {
@@ -808,6 +808,7 @@ namespace SpaceJunkyard.Tests
                 }
                 yield return Within(30, () => menu.Q<Button>("settings").enabledInHierarchy);
                 SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
+                SpaceJunkyardTests.Submit(menu.Q<Button>("language-choice"));
                 foreach (var size in UiSize.Choices)
                 {
                     UiSize.Choose(size);
@@ -835,7 +836,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(list.Q(className: "fade-top").ClassListContains("shown") && list.Q(className: "fade-bottom").ClassListContains("shown"),
                     "Both fades halfway");
                 CheckFadesNow(list, list.scrollOffset.y, viewport, items, "halfway");
-                var last = items.Children().Last();
+                var last = items.Query<Button>().ToList().Last();
                 last.Focus();
                 yield return FadesSettle();
                 Assert.AreEqual(last, menu.panel.focusController.focusedElement);

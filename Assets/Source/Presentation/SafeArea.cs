@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Presentation
         internal const float SlimWidth = 600;
         internal const float SlimHeight = 320;
 
+        private readonly IVisualElementScheduledItem _poll;
         private Rect _insets;
 
         public SafeArea()
@@ -28,12 +29,19 @@ namespace SpaceJunkyard.Presentation
             if (Application.isMobilePlatform)
             {
                 // A landscape flip can move the notch without changing the panel dimensions.
-                schedule.Execute(ApplyInsets).Every(250);
+                _poll = schedule.Execute(ApplyInsets).Every(250);
             }
         }
 
         private void Measure(GeometryChangedEvent evt)
         {
+            // Hidden, as a closed pop-up is: neither roomy nor slim, and no notch to follow.
+            if (evt.newRect.width <= 0 || evt.newRect.height <= 0)
+            {
+                _poll?.Pause();
+                return;
+            }
+            _poll?.Resume();
             EnableInClassList("compact", evt.newRect.width < RoomyWidth || evt.newRect.height < RoomyHeight);
             EnableInClassList("slim", evt.newRect.width < SlimWidth || evt.newRect.height < SlimHeight);
         }
