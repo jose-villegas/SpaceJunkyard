@@ -192,6 +192,24 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(large, 1.5f * small, "A larger ball still needs more vertices to stay round");
         }
 
+        // A border between one piece's blended paint and another's own paint holds wherever the two pieces are in the
+        // list: here the 11th and the 75th, which once shared a label.
+        [Test]
+        public void PaintBordersHoldBetweenAnyTwoPieces()
+        {
+            var plain = Reduce(1.2f, 5, out _);
+            var near = Reduce(1.2f, 5, out _, paint: Halves(1, 2));
+            var far = Reduce(1.2f, 5, out _, paint: Halves(10, 74));
+            TestContext.WriteLine($"{plain} vertices without a border, {near} with pieces 1 and 2, {far} with 10 and 74");
+            Assert.Greater(near, plain, "The border keeps its vertices");
+            Assert.AreEqual(near, far);
+        }
+
+        private static Func<float3, (int, float)> Halves(int blended, int own)
+        {
+            return direction => direction.y > 0 ? (blended, 0.5f) : (own, 1f);
+        }
+
         // A mesh still over its budget once the error is met takes the cheapest costlier merges, only until it fits, and
         // stays closed. A budget the error already meets changes nothing.
         [Test]
@@ -1133,7 +1151,8 @@ namespace SpaceJunkyard.Tests
 
         // A ball of triangles about as long as the cells of the surface, made lighter, within a budget if one is given.
         // Returns the vertices left, and uploads them if given a mesh.
-        private static int Reduce(float radius, int divisions, out int input, int budget = 0, Mesh result = null)
+        private static int Reduce(float radius, int divisions, out int input, int budget = 0, Mesh result = null,
+            Func<float3, (int, float)> paint = null)
         {
             var (vertices, indices) = Ball(divisions);
             using var points = new NativeList<float3>(Allocator.TempJob);
@@ -1145,8 +1164,9 @@ namespace SpaceJunkyard.Tests
             {
                 points.Add(direction * radius);
                 normals.Add(direction);
-                owners.Add(0);
-                weights.Add(1);
+                var (owner, weight) = paint?.Invoke(direction) ?? (0, 1);
+                owners.Add(owner);
+                weights.Add(weight);
             }
             foreach (var index in indices)
             {
