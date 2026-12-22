@@ -3,6 +3,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+using SpaceJunkyard.World.Ships;
 using Unity.Profiling;
 
 namespace SpaceJunkyard.Presentation
@@ -127,13 +128,14 @@ namespace SpaceJunkyard.Presentation
             Compact();
         }
 
-        // Pieces share hull paint, so only the paint a vertex shows tells borders apart.
+        // Pieces share hull paint, so only the paint a vertex shows tells borders apart. Blended paint sits MaxParts above a
+        // piece's own, clear of every other piece's.
         private void Label()
         {
             for (var v = 0; v < _labels.Length; v++)
             {
                 var weight = Weights[v];
-                _labels[v] = weight <= Plain ? 0 : 1 + Owners[v] + (weight < Detail ? 64 : 0);
+                _labels[v] = weight <= Plain ? 0 : 1 + Owners[v] + (weight < Detail ? ShipBlueprint.MaxParts : 0);
             }
         }
 
