@@ -27,6 +27,8 @@ namespace SpaceJunkyard.Presentation
         private const int Volume = Side * Side * Side;
         private const int LineCount = Side * Side;
         private const float Diagonal = 1.7321f;
+        // A sample farther from the surface than the diagonal of a cell is not a corner of any cell that it cuts first.
+        private const float CellReach = 1.733f * Step;
         // Bricks along one side of a unit, as a shift.
         private const int UnitShift = 3;
         private const int UnitSide = 1 << UnitShift;
@@ -579,44 +581,77 @@ namespace SpaceJunkyard.Presentation
                 Refinish[slot] = (byte)(refinish ? 1 : 0);
             }
 
-            // Samples a brick, from only the pieces that matter in each block where it has many: where parts are crowded, far
-            // fewer matter within a block than somewhere in the brick. Tells whether any sample changed.
+            // Samples a brick block by block, from only the pieces that matter in each where it has many: where parts are
+            // crowded, far fewer matter within a block than somewhere in the brick. A block that lies clear of the surface
+            // only needs to tell its side. Tells whether the surface may have changed.
             private bool Resample(int first, int3 corner, in ClayField brick)
             {
-                if (brick.Pieces.Length <= FewSampled)
-                {
-                    return Fill(first, corner, 0, Side, brick);
-                }
                 const float half = (BlockSide - 1) / 2f;
+                const float radius = half * Step * Diagonal;
                 var changed = false;
                 for (var block = 0; block < 8; block++)
                 {
                     var low = Offset(block) * BlockSide;
-                    changed |= Fill(first, corner, low, BlockSide,
-                        brick.Near((corner + low + new float3(half)) * Step, half * Step * Diagonal));
+                    var center = (corner + low + new float3(half)) * Step;
+                    var away = brick.Distance(center);
+                    if (math.abs(away) > radius + CellReach + ClayField.Rounding)
+                    {
+                        changed |= Clear(first, low, math.select(1f, -1f, away < 0));
+                    }
+                    else if (brick.Pieces.Length <= FewSampled)
+                    {
+                        changed |= Fill(first, corner, low, brick);
+                    }
+                    else
+                    {
+                        changed |= Fill(first, corner, low, brick.Near(center, radius));
+                    }
                 }
                 return changed;
             }
 
-            // The samples of a brick or of one block of it.
-            private bool Fill(int first, int3 corner, int3 low, int side, in ClayField near)
+            // The samples of one block.
+            private bool Fill(int first, int3 corner, int3 low, in ClayField near)
             {
                 var changed = false;
-                for (var z = low.z; z < low.z + side; z++)
+                for (var i = 0; i < BlockSide * BlockSide * BlockSide; i++)
                 {
-                    for (var y = low.y; y < low.y + side; y++)
-                    {
-                        for (var x = low.x; x < low.x + side; x++)
-                        {
-                            var i = first + (z * Side + y) * Side + x;
-                            var sample = near.Distance((float3)(corner + new int3(x, y, z)) * Step);
-                            // Bit for bit, so that even a zero that changes sign counts.
-                            changed |= math.asuint(sample) != math.asuint(Samples[i]);
-                            Samples[i] = sample;
-                        }
-                    }
+                    var local = low + InBlock(i);
+                    changed |= Set(first + Index(local), near.Distance((float3)(corner + local) * Step));
                 }
                 return changed;
+            }
+
+            // The same value all over a block that the surface stays clear of.
+            private bool Clear(int first, int3 low, float side)
+            {
+                var changed = false;
+                for (var i = 0; i < BlockSide * BlockSide * BlockSide; i++)
+                {
+                    changed |= Set(first + Index(low + InBlock(i)), side);
+                }
+                return changed;
+            }
+
+            // Tells whether the surface may see the difference. It never does while a sample stays on its side and out of
+            // reach: no cell starts there, and no edge from there crosses it.
+            private bool Set(int index, float sample)
+            {
+                var before = Samples[index];
+                Samples[index] = sample;
+                var same = math.asuint(sample) == math.asuint(before);
+                var apart = math.min(sample, before) > CellReach | math.max(sample, before) < -CellReach;
+                return !(same | apart);
+            }
+
+            private static int3 InBlock(int index)
+            {
+                return new int3(index % BlockSide, index / BlockSide % BlockSide, index / (BlockSide * BlockSide));
+            }
+
+            private static int Index(int3 local)
+            {
+                return (local.z * Side + local.y) * Side + local.x;
             }
 
             // Whether Near leaves out every changed piece, where it was and where it is.
@@ -716,7 +751,7 @@ namespace SpaceJunkyard.Presentation
                     {
                         CellVertex[slot * Volume + i] = 0;
                         // A distance greater than the cell diagonal cannot cross zero here.
-                        if (math.abs(Samples[slot * Volume + i]) <= 1.733f * Step)
+                        if (math.abs(Samples[slot * Volume + i]) <= CellReach)
                         {
                             EmitCell(Corner(place), i, above, ref mesh, slot);
                         }
