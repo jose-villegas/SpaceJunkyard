@@ -22,8 +22,8 @@ namespace SpaceJunkyard.Presentation
         internal int Boxes;
         // Shapes compared with each other for contact.
         internal int Pairs;
-        // Steps spent finding their closest points.
-        internal int Steps;
+        // The work it took to find their closest points.
+        internal ContactWork Contacts;
 
         internal readonly bool Ready =>
             !Checking && Missing == ShipNeeds.None && Over <= 0 && Loose.IsEmpty && !WingsBlocked && !Stranded && !Dry;

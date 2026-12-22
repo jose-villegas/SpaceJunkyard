@@ -67,16 +67,16 @@ namespace SpaceJunkyard.Presentation
             return ClayPiece.RoundedBlock(p, Block.xyz, Block.w);
         }
 
-        // True if two points, one in each solid, lie within reach. Counts the steps it took to find them or to prove that
-        // there are none.
-        internal readonly bool Reaches(in ShipSolid other, float reach, ref int steps)
+        // True if two points, one in each solid, lie within reach. Counts the work it took to find them or to prove
+        // that there are none.
+        internal readonly bool Reaches(in ShipSolid other, float reach, ref ContactWork work)
         {
             if (Apart(other) > reach)
             {
                 return false;
             }
             // Rounding depends on which solid comes first, so that goes by the solids and not by who asks.
-            return Before(other) ? Finds(other, reach, ref steps) : other.Finds(this, reach, ref steps);
+            return Before(other) ? Finds(other, reach, ref work) : other.Finds(this, reach, ref work);
         }
 
         // Never more than the real gap: no point of either box comes that close to the other solid.
@@ -105,7 +105,7 @@ namespace SpaceJunkyard.Presentation
             return new float4x4(new float4(Piece.Center, (float)Piece.Shape), Piece.Rotation.value, Block, Disc);
         }
 
-        private readonly bool Finds(in ShipSolid other, float reach, ref int steps)
+        private readonly bool Finds(in ShipSolid other, float reach, ref ContactWork work)
         {
             for (var i = 0; i < Parts(); i++)
             {
@@ -114,8 +114,8 @@ namespace SpaceJunkyard.Presentation
                 {
                     var next = other.Part(j);
                     if (part.Hollow || next.Hollow
-                        ? FindsHollow(part, other, next, reach, ref steps)
-                        : SolidPart.Meet(part, Piece, next, other.Piece, reach, ref steps, out _, out _))
+                        ? FindsHollow(part, other, next, reach, ref work)
+                        : SolidPart.Meet(part, Piece, next, other.Piece, reach, ref work, out _, out _))
                     {
                         return true;
                     }
@@ -138,7 +138,7 @@ namespace SpaceJunkyard.Presentation
 
         // Splits the box around the corners of a bowl until two points in the solids lie within reach, or no box that
         // holds some of them does.
-        private readonly bool FindsHollow(SolidPart part, in ShipSolid other, SolidPart next, float reach, ref int steps)
+        private readonly bool FindsHollow(SolidPart part, in ShipSolid other, SolidPart next, float reach, ref ContactWork work)
         {
             var open = new FixedList4096Bytes<float3x4>();
             open.Add(new float3x4(part.Center, part.Inner, next.Center, next.Inner));
@@ -149,7 +149,7 @@ namespace SpaceJunkyard.Presentation
                 (part.Center, part.Inner, next.Center, next.Inner) = (boxes.c0, boxes.c1, boxes.c2, boxes.c3);
                 if (part.Hollow && !Piece.Fills(ref part) ||
                     next.Hollow && !other.Piece.Fills(ref next) ||
-                    !SolidPart.Meet(part, Piece, next, other.Piece, reach - Tolerance / 2, ref steps, out var here, out var there))
+                    !SolidPart.Meet(part, Piece, next, other.Piece, reach - Tolerance / 2, ref work, out var here, out var there))
                 {
                     continue;
                 }

@@ -195,6 +195,23 @@ namespace SpaceJunkyard.Tests
             AssertHeld(true, first, second);
         }
 
+        // Two crates face to face, shifted along the diagonal of the face. The hard ones are 0.007, 0.008, 0.009 and 0.011
+        // apart and the soft ones 0.224, 0.225 and 0.228. The first one holds on to the hull.
+        [TestCase(true, 3.937f, 0.324f, 0.458f, true)]
+        [TestCase(true, 3.938f, 0.324f, 0.458f, true)]
+        [TestCase(true, 3.939f, 0.324f, 0.458f, true)]
+        [TestCase(true, 3.941f, 0.324f, 0.458f, false)]
+        [TestCase(false, 4.154f, 0.191f, 0.271f, true)]
+        [TestCase(false, 4.1549f, 0.191f, 0.271f, true)]
+        [TestCase(false, 4.158f, 0.191f, 0.271f, false)]
+        public void CratesFaceToFaceHoldWithinTheirReach(bool hard, float x, float y, float z, bool held)
+        {
+            var first = ShipLaunchTests.Part("hold.large", new Vector3(1.75f, 0, 0));
+            var second = ShipLaunchTests.Part("hold.large", new Vector3(x, y, z));
+            first.Join = second.Join = hard ? ClayJoin.Hard : ClayJoin.Soft;
+            AssertHeld(held, first, second);
+        }
+
         // A hard crate stood on an edge under a hard beam. The empty space between two bands must not count as beam.
         [TestCase(-1.985f, false)]
         [TestCase(-1.96f, true)]

@@ -39,11 +39,12 @@ namespace SpaceJunkyard.Tests
             }
             new MeasureJob { Pairs = pairs, Results = results }.ScheduleParallel(PairsPerSeed, 1, default).Complete();
             var wrong = new List<string>();
-            var (held, loose, longest) = (0, 0, 0);
+            var (held, loose, longest, undecided) = (0, 0, 0, 0);
             for (var n = 0; n < PairsPerSeed; n++)
             {
                 var result = results[n];
-                longest = result.Steps.x > results[longest].Steps.x ? n : longest;
+                undecided += result.Work.Undecided + result.Back.Undecided;
+                longest = result.Work.Steps > results[longest].Work.Steps ? n : longest;
                 var (apart, close) = (result.Lowest > pairs[n].Reach, result.Highest <= pairs[n].Reach - ShipSolid.Tolerance);
                 held += close ? 1 : 0;
                 loose += apart ? 1 : 0;
@@ -52,9 +53,10 @@ namespace SpaceJunkyard.Tests
                     wrong.Add($"{Describe(pairs[n], result)}: between {result.Lowest} and {result.Highest}, but {result.Reaches}");
                 }
             }
-            TestContext.WriteLine($"{held} held and {loose} loose of {PairsPerSeed}. Most steps {results[longest].Steps} for " +
+            TestContext.WriteLine($"{held} held and {loose} loose of {PairsPerSeed}. Most steps {results[longest].Work.Steps} for " +
                 Describe(pairs[longest], results[longest]));
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
+            Assert.AreEqual(0, undecided, "Undecided");
             Assert.Greater(held, PairsPerSeed / 6);
             Assert.Greater(loose, PairsPerSeed / 6);
         }
@@ -97,6 +99,27 @@ namespace SpaceJunkyard.Tests
             return math.length(point - new float3(math.clamp(point.x, -0.22f, 0.22f), 0, 0));
         }
 
+        // Crates side by side and turned together, near the middle of the ship and far out, so their gap is known from how
+        // they are placed. Most are shifted along the diagonal of a face, where the closest points are hardest to tell.
+        [Test]
+        public void CratesWithFlatFacesTogetherHoldToTheirGap([Values("hold.standard", "hold.large")] string id,
+            [Values(0.01f, 0.226f)] float reach, [Values(false, true)] bool turned)
+        {
+            using var results = new NativeArray<int4>(64, Allocator.TempJob);
+            var inner = id == "hold.large" ? new float3(0.93f, 0.48f, 0.68f) : new float3(0.56f, 0.34f, 0.46f);
+            var crate = Solid(id, default, quaternion.identity);
+            new CrateJob { Crate = crate, Inner = inner, Reach = reach, Turned = turned, Results = results }.Schedule(64, 1)
+                .Complete();
+            var sum = new int4();
+            foreach (var result in results)
+            {
+                sum += result;
+            }
+            TestContext.WriteLine($"{sum.x} pairs: {sum.y} wrong, {sum.z} differ the other way round, {sum.w} undecided");
+            Assert.Greater(sum.x, 40000);
+            Assert.AreEqual(new int3(0), sum.yzw);
+        }
+
         // Pairs whose gap an earlier search reported 0.040 and 0.019 too long.
         [TestCase("hold.large", 0.32538003f, -0.7185081f, -0.45168895f, 0.41695446f,
             "hold.standard", -0.07355501f, -0.781706f, -0.3604779f, 0.5035685f,
@@ -129,8 +152,8 @@ namespace SpaceJunkyard.Tests
 
         internal static bool Reaches(in ShipSolid a, in ShipSolid b, float reach)
         {
-            var steps = 0;
-            return a.Reaches(b, reach, ref steps);
+            var work = new ContactWork();
+            return a.Reaches(b, reach, ref work);
         }
 
         // Either way round.
@@ -215,6 +238,47 @@ namespace SpaceJunkyard.Tests
             return quaternion.EulerZXY(math.PI / 2 * (float3)random.NextInt3(4));
         }
 
+        [BurstCompile]
+        private struct CrateJob : IJobParallelFor
+        {
+            // Both edges of the crates.
+            private const float Radii = 0.32f;
+
+            public ShipSolid Crate;
+            public float3 Inner;
+            public float Reach;
+            public bool Turned;
+            // Pairs, wrong answers, answers that differ the other way round, and undecided searches.
+            public NativeArray<int4> Results;
+
+            public void Execute(int index)
+            {
+                var random = new Unity.Mathematics.Random((uint)index + 1);
+                var work = new ContactWork();
+                var result = new int4();
+                for (var n = 0; n < 2000; n++)
+                {
+                    var face = random.NextInt(3);
+                    var shift = random.NextInt(4) == 0
+                        ? random.NextFloat3(-1.5f, 1.5f) * Inner
+                        : Inner * random.NextFloat(0, 1.5f) * math.select(-1, 1, random.NextBool3()) + random.NextFloat3(-0.002f, 0.002f);
+                    // Up to just short of the reach less the tolerance, or just past the reach.
+                    var held = random.NextBool();
+                    var gap = Reach + (held ? random.NextFloat(-0.0095f, -0.00101f) : random.NextFloat(0.0001f, 0.004f));
+                    shift[face] = (2 * Inner[face] + Radii + gap) * (random.NextBool() ? 1 : -1);
+                    var (first, second) = (Crate, Crate);
+                    first.Piece.Rotation = second.Piece.Rotation = Turned ? random.NextQuaternionRotation() : quaternion.identity;
+                    first.Piece.Center = random.NextInt(4) == 0 ? 0 : random.NextFloat3(-3.5f, 3.5f);
+                    second.Piece.Center = first.Piece.Center + math.rotate(first.Piece.Rotation, shift);
+                    var one = first.Reaches(second, Reach, ref work);
+                    var other = second.Reaches(first, Reach, ref work);
+                    result += new int4(1, one != held ? 1 : 0, one != other ? 1 : 0, 0);
+                }
+                result.w = work.Undecided;
+                Results[index] = result;
+            }
+        }
+
         // The second piece is moved out along the direction, starting to one side.
         private struct Pair
         {
@@ -233,7 +297,8 @@ namespace SpaceJunkyard.Tests
             internal float Lowest;
             internal float Highest;
             internal bool2 Reaches;
-            internal int2 Steps;
+            internal ContactWork Work;
+            internal ContactWork Back;
         }
 
         [BurstCompile]
@@ -252,8 +317,8 @@ namespace SpaceJunkyard.Tests
                 result.Highest = result.Lowest > pair.Reach
                     ? float.MaxValue
                     : math.min(Highest(a, b, pair.Reach - ShipSolid.Tolerance), Highest(b, a, pair.Reach - ShipSolid.Tolerance));
-                result.Reaches.x = a.Reaches(b, pair.Reach, ref result.Steps.x);
-                result.Reaches.y = b.Reaches(a, pair.Reach, ref result.Steps.y);
+                result.Reaches.x = a.Reaches(b, pair.Reach, ref result.Work);
+                result.Reaches.y = b.Reaches(a, pair.Reach, ref result.Back);
                 Results[index] = result;
             }
 

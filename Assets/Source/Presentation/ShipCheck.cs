@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
             inspection.Work = fit.Work;
             inspection.Boxes = fit.Boxes;
             inspection.Pairs = fit.Pairs;
-            inspection.Steps = fit.Steps;
+            inspection.Contacts = fit.Contacts;
             inspection.Checking = false;
         }
 
@@ -82,7 +82,7 @@ namespace SpaceJunkyard.Presentation
             internal int Work;
             internal int Boxes;
             internal int Pairs;
-            internal int Steps;
+            internal ContactWork Contacts;
         }
 
         [BurstCompile]
@@ -109,7 +109,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 fit.Boxes = attachment.Boxes;
                 fit.Pairs = attachment.Pairs;
-                fit.Steps = attachment.Steps;
+                fit.Contacts = attachment.Contacts;
                 Result.Value = fit;
             }
         }
@@ -125,7 +125,7 @@ namespace SpaceJunkyard.Presentation
 
             internal int Boxes;
             internal int Pairs;
-            internal int Steps;
+            internal ContactWork Contacts;
             private ClayField _field;
             // The pieces near each piece, one run after another, from the lowest place up.
             private NativeList<int> _starts;
@@ -136,7 +136,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Boxes = 0;
                 Pairs = 0;
-                Steps = 0;
+                Contacts = default;
                 _field = field;
                 var count = field.Pieces.Length;
                 _starts = new NativeList<int>(count + 1, Allocator.Temp);
@@ -348,7 +348,7 @@ namespace SpaceJunkyard.Presentation
 
             private bool Near(in ShipSolid part, in ShipSolid other, float reach)
             {
-                return part.Reaches(other, reach, ref Steps);
+                return part.Reaches(other, reach, ref Contacts);
             }
 
             // How far apart two boxes along the ship's axes are along the axis where they are farthest apart. Never more

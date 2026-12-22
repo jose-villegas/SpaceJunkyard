@@ -2,12 +2,21 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
+    // What it took to compare solids. Undecided counts searches that ended before they could tell.
+    internal struct ContactWork
+    {
+        internal int Steps;
+        internal int Undecided;
+    }
+
     // A convex part of a ship solid along the solid's own axes: a block or a disc with everything within a radius of it,
     // or a slab cut from one.
     internal struct SolidPart
     {
         // The bounds on a gap have met when they are this close.
         private const float Met = 0.0001f;
+        // Rounding may keep them from meeting. Between bounds this close either answer is within the tolerance.
+        private const float Enough = ShipSolid.Tolerance / 2;
 
         internal float3 Center;
         internal float3 Inner;
@@ -32,19 +41,33 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Whether two parts come within reach. Two points in the parts prove it, a plane between them disproves it, and
-        // the search for the closest points goes on until one of them does or the two agree. Counts its steps.
+        // the search for the closest points goes on until one of them does or the two agree.
         internal static bool Meet(in SolidPart a, in ClayPiece placeA, in SolidPart b, in ClayPiece placeB, float reach,
-            ref int steps, out float3 pointA, out float3 pointB)
+            ref ContactWork work, out float3 pointA, out float3 pointB)
+        {
+            // Measured from the first solid, so that places far out lose no precision.
+            var (here, there) = (placeA, placeB);
+            here.Center = 0;
+            there.Center -= placeA.Center;
+            var meet = Meet(a, here, b, there, reach, ref work, out pointA, out pointB, a.Margin() + b.Margin());
+            pointA += placeA.Center;
+            pointB += placeA.Center;
+            return meet;
+        }
+
+        private static bool Meet(in SolidPart a, in ClayPiece placeA, in SolidPart b, in ClayPiece placeB, float reach,
+            ref ContactWork work, out float3 pointA, out float3 pointB, float margin)
         {
             var corners = new Corners();
-            var margin = a.Margin() + b.Margin();
-            var towards = placeB.Center + math.rotate(placeB.Rotation, b.Center) - placeA.Center - math.rotate(placeA.Rotation, a.Center);
+            var towards = placeB.Center + math.rotate(placeB.Rotation, b.Center) - math.rotate(placeA.Rotation, a.Center);
             corners.Add(a.Farthest(placeA, math.normalizesafe(towards)), b.Farthest(placeB, -math.normalizesafe(towards)));
             var between = corners.Closest(out pointA, out pointB);
+            // The gap is never less than proven nor more than shortest.
             var proven = -margin;
+            var shortest = float.MaxValue;
             for (var i = 0; i < 64; i++)
             {
-                steps++;
+                work.Steps++;
                 var length = math.length(between);
                 if (length <= margin + reach || length < Met)
                 {
@@ -54,6 +77,7 @@ namespace SpaceJunkyard.Presentation
                     pointB += way * math.min(b.Margin(), math.max(length - a.Margin(), 0));
                     return true;
                 }
+                shortest = math.min(shortest, length - margin);
                 var direction = between / length;
                 var nextA = a.Farthest(placeA, -direction);
                 var nextB = b.Farthest(placeB, direction);
@@ -63,15 +87,24 @@ namespace SpaceJunkyard.Presentation
                     return false;
                 }
                 corners.Add(nextA, nextB);
+                // Rounding can make a step longer than the one before, and the next ones still close in.
                 var closer = corners.Closest(out pointA, out pointB);
-                // Rounding can end the search before a plane proves the gap. Without two points in reach that is no contact;
-                // the most seen left open is 0.0007, less than ShipSolid.Tolerance.
-                if (math.lengthsq(closer) >= length * length)
+                if (math.all(closer == between))
                 {
-                    return false;
+                    if (shortest - proven <= Enough)
+                    {
+                        return false;
+                    }
+                    // Stuck on corners that rounding cannot tell apart, so start again from the last ones.
+                    corners = new Corners();
+                    corners.Add(nextA, nextB);
+                    closer = corners.Closest(out pointA, out pointB);
                 }
                 between = closer;
             }
+            // With the two bounds close enough, the gap is past the reach to within the tolerance. Otherwise nothing shows
+            // that the parts hold, so they do not, but it counts.
+            work.Undecided += shortest - proven > Enough ? 1 : 0;
             return false;
         }
 
@@ -171,7 +204,8 @@ namespace SpaceJunkyard.Presentation
                 }
                 kept._count = count;
                 this = kept;
-                return a - b;
+                // The points themselves lose more to rounding than the gaps between the corners.
+                return math.mul(gaps, weights);
             }
 
             private static float4 Edge(in float3x4 gaps, int i, int j)
