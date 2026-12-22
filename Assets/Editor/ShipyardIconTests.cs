@@ -519,6 +519,10 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(Inside(design, row), $"{name} at {row} leaves the panel {design}");
                     Assert.IsTrue(Inside(window, row), $"{name} at {row} is not whole in sight of {window}");
                     Assert.IsFalse(row.Overlaps(_root.Q("launch").worldBound), $"{name} at {row} runs into Launch");
+                    foreach (var other in list.Query<Button>().Where(item => item.name != name && Shown(item)).ToList())
+                    {
+                        Assert.IsFalse(row.Overlaps(other.worldBound), $"{name} at {row} covers {other.name} at {other.worldBound}");
+                    }
                 }
                 // The panel keeps to its column: Launch whole on the screen, under the panel.
                 var screen = _root.panel.visualTree.worldBound;
