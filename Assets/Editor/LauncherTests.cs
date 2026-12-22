@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using Shared.Baiyuandian;
 using Shared.Localization;
+using SpaceJunkyard.Presentation;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -17,10 +18,10 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Launcher_RestoresChoiceAndCarriesChangesIntoGameplay()
         {
             yield return new EnterPlayMode();
-            var previous = PlayerPrefs.HasKey(Preference) ? PlayerPrefs.GetString(Preference) : null;
+            var previous = Preferences.Store.Has(Preference) ? Preferences.Store.GetString(Preference, "") : null;
             try
             {
-                PlayerPrefs.SetString(Preference, "ja");
+                Preferences.Store.SetString(Preference, "ja");
                 Assert.AreEqual("Assets/Scenes/Launcher.unity", SceneUtility.GetScenePathByBuildIndex(0));
                 yield return SceneManager.LoadSceneAsync(0);
                 yield return null;
@@ -36,12 +37,12 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(20, choices.contentContainer.Query<Button>().ToList().Count);
                 Assert.IsTrue(choices.Q<Button>("ja").ClassListContains("selected"));
                 Submit(menu, "auto");
-                Assert.IsEmpty(PlayerPrefs.GetString(Preference));
+                Assert.IsEmpty(Preferences.Store.GetString(Preference, ""));
                 Assert.IsTrue(choices.Q<Button>("auto").ClassListContains("selected"));
                 Assert.AreEqual(choices.Q<Button>("auto").text, menu.Q<Button>("language-choice").text);
                 Submit(menu, "language-choice");
                 Submit(menu, "es-419");
-                Assert.AreEqual("es-419", PlayerPrefs.GetString(Preference));
+                Assert.AreEqual("es-419", Preferences.Store.GetString(Preference, ""));
                 Assert.AreEqual(choices.Q<Button>("es-419").text, menu.Q<Button>("language-choice").text);
                 Assert.AreEqual("Idioma", menu.Q<Label>("language").text);
                 Submit(menu, "back");
@@ -75,13 +76,13 @@ namespace SpaceJunkyard.Tests
             {
                 if (previous == null)
                 {
-                    PlayerPrefs.DeleteKey(Preference);
+                    Preferences.Store.Delete(Preference);
                 }
                 else
                 {
-                    PlayerPrefs.SetString(Preference, previous);
+                    Preferences.Store.SetString(Preference, previous);
                 }
-                PlayerPrefs.Save();
+                Preferences.Store.Save();
             }
             yield return new ExitPlayMode();
         }
@@ -90,8 +91,8 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Launcher_UiSizeIsSavedAndScalesEveryPanel()
         {
             const string size = "SpaceJunkyard.UiSize";
-            var previous = PlayerPrefs.HasKey(size) ? PlayerPrefs.GetInt(size) : (int?)null;
-            PlayerPrefs.DeleteKey(size);
+            var previous = Preferences.Store.Has(size) ? Preferences.Store.GetInt(size, 0) : (int?)null;
+            Preferences.Store.Delete(size);
             yield return new EnterPlayMode();
             try
             {
@@ -107,7 +108,7 @@ namespace SpaceJunkyard.Tests
                     menu.Q("sizes").Query<Button>().ToList().ConvertAll(button => button.text));
                 Assert.IsTrue(menu.Q("size-100").ClassListContains("selected"));
                 Submit(menu, "size-130");
-                Assert.AreEqual(130, PlayerPrefs.GetInt(size));
+                Assert.AreEqual(130, Preferences.Store.GetInt(size, 0));
                 Assert.IsTrue(menu.Q("size-130").ClassListContains("selected"));
                 Assert.IsFalse(menu.Q("size-100").ClassListContains("selected"));
                 yield return null;
@@ -129,13 +130,13 @@ namespace SpaceJunkyard.Tests
             {
                 if (previous == null)
                 {
-                    PlayerPrefs.DeleteKey(size);
+                    Preferences.Store.Delete(size);
                 }
                 else
                 {
-                    PlayerPrefs.SetInt(size, previous.Value);
+                    Preferences.Store.SetInt(size, previous.Value);
                 }
-                PlayerPrefs.Save();
+                Preferences.Store.Save();
             }
             yield return new ExitPlayMode();
         }
@@ -145,11 +146,11 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Launcher_UiSizeReachesTheSceneOpenBeforePlay()
         {
             const string size = "SpaceJunkyard.UiSize";
-            var previous = PlayerPrefs.HasKey(size) ? PlayerPrefs.GetInt(size) : (int?)null;
+            var previous = Preferences.Store.Has(size) ? Preferences.Store.GetInt(size, 0) : (int?)null;
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Launcher.unity");
             var settings = Object.FindAnyObjectByType<UIDocument>().panelSettings;
             var own = settings.scale;
-            PlayerPrefs.SetInt(size, 130);
+            Preferences.Store.SetInt(size, 130);
             yield return new EnterPlayMode();
             try
             {
@@ -162,13 +163,13 @@ namespace SpaceJunkyard.Tests
             {
                 if (previous == null)
                 {
-                    PlayerPrefs.DeleteKey(size);
+                    Preferences.Store.Delete(size);
                 }
                 else
                 {
-                    PlayerPrefs.SetInt(size, previous.Value);
+                    Preferences.Store.SetInt(size, previous.Value);
                 }
-                PlayerPrefs.Save();
+                Preferences.Store.Save();
             }
             yield return new ExitPlayMode();
             Assert.AreEqual(own, settings.scale, "The asset gets its own size back");

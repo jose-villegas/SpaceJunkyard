@@ -42,8 +42,8 @@ namespace SpaceJunkyard.Presentation
         internal static void Choose(int percent)
         {
             Percent = Array.IndexOf(Choices, percent) >= 0 ? percent : 100;
-            PlayerPrefs.SetInt(Preference, Percent);
-            PlayerPrefs.Save();
+            Preferences.Store.SetInt(Preference, Percent);
+            Preferences.Store.Save();
             Apply();
         }
 
@@ -125,7 +125,7 @@ namespace SpaceJunkyard.Presentation
         {
             Restore();
             Dpi = null;
-            var saved = PlayerPrefs.GetInt(Preference, 100);
+            var saved = Preferences.Store.GetInt(Preference, 100);
             Percent = Array.IndexOf(Choices, saved) >= 0 ? saved : 100;
             SceneManager.sceneLoaded += Find;
             var keeper = new GameObject("UI size");

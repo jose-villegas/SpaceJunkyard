@@ -126,7 +126,7 @@ namespace SpaceJunkyard.Tests
                 yield return Still(list);
                 Assert.IsTrue(Inside(list.contentViewport.worldBound, middle.worldBound), $"Focus brings {middle.name} into sight");
                 yield return Click(menu, middle.worldBound.center);
-                Assert.AreEqual(middle.name, PlayerPrefs.GetString(LanguagePreference), "Picked");
+                Assert.AreEqual(middle.name, Preferences.Store.GetString(LanguagePreference, ""), "Picked");
                 Assert.IsFalse(Shown(popup), "A pick closes the pop-up");
                 Assert.IsTrue(menu.Q("sheet").enabledInHierarchy);
                 Assert.AreEqual(middle.text, menu.Q<Button>("language-choice").text, "Settings shows the pick in its own name");
@@ -149,7 +149,7 @@ namespace SpaceJunkyard.Tests
                 AssertAcrossTheMiddle(list, below, "Keys");
                 SpaceJunkyardTests.Submit(below);
                 yield return null;
-                Assert.AreEqual(below.name, PlayerPrefs.GetString(LanguagePreference));
+                Assert.AreEqual(below.name, Preferences.Store.GetString(LanguagePreference, ""));
                 Assert.IsFalse(Shown(popup), "Submit picks and closes");
 
                 // The wheel moves a row; Cancel closes without a change.
@@ -165,7 +165,7 @@ namespace SpaceJunkyard.Tests
                 Navigate(menu, null);
                 yield return null;
                 Assert.IsFalse(Shown(popup), "Cancel closes");
-                Assert.AreEqual(below.name, PlayerPrefs.GetString(LanguagePreference), "Cancel changes nothing");
+                Assert.AreEqual(below.name, Preferences.Store.GetString(LanguagePreference, ""), "Cancel changes nothing");
                 Assert.AreEqual(menu.Q("language-choice"), menu.panel.focusController.focusedElement, "The keys go back to the button");
 
                 // A tap on the dim closes; a tap on the card between languages doesn't.
@@ -175,7 +175,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(Shown(popup), "The card is not the dim");
                 yield return Click(menu, new Vector2(card.center.x, (card.yMax + menu.panel.visualTree.worldBound.yMax) / 2));
                 Assert.IsFalse(Shown(popup), "The dim closes");
-                Assert.AreEqual(below.name, PlayerPrefs.GetString(LanguagePreference), "The dim changes nothing");
+                Assert.AreEqual(below.name, Preferences.Store.GetString(LanguagePreference, ""), "The dim changes nothing");
             }
         }
 
@@ -241,7 +241,7 @@ namespace SpaceJunkyard.Tests
                 yield return Still(list);
                 Assert.Greater(list.scrollOffset.y, start + 10, "The finger moved the list");
                 Assert.IsTrue(Shown(menu.Q("language-popup")), "A drag picks nothing");
-                Assert.AreEqual("en", PlayerPrefs.GetString(LanguagePreference));
+                Assert.AreEqual("en", Preferences.Store.GetString(LanguagePreference, ""));
                 var view = list.contentViewport.worldBound;
                 var room = list.contentContainer.layout.height - list.contentViewport.layout.height;
                 var offset = list.scrollOffset.y;
@@ -265,7 +265,7 @@ namespace SpaceJunkyard.Tests
                 {
                     SpaceJunkyardTests.Submit(pick);
                     yield return null;
-                    Assert.AreEqual(pick.userData is Language own ? own.Code : "", PlayerPrefs.GetString(LanguagePreference), pick.name);
+                    Assert.AreEqual(pick.userData is Language own ? own.Code : "", Preferences.Store.GetString(LanguagePreference, ""), pick.name);
                     yield return OpenLanguages(menu);
                     AssertAcrossTheMiddle(list, pick, $"Reopened on {pick.name}");
                     Assert.AreEqual(pick, menu.panel.focusController.focusedElement, $"The keys start on {pick.name}");
@@ -317,7 +317,7 @@ namespace SpaceJunkyard.Tests
         private static void AssertClosedUnchanged(VisualElement menu, string how)
         {
             Assert.IsFalse(Shown(menu.Q("language-popup")), $"{how} closes the languages");
-            Assert.AreEqual("en", PlayerPrefs.GetString(LanguagePreference), $"{how} changes nothing");
+            Assert.AreEqual("en", Preferences.Store.GetString(LanguagePreference, ""), $"{how} changes nothing");
             Assert.AreEqual(menu.Q("language-choice"), menu.panel.focusController.focusedElement, $"{how}: the keys go back to the button");
         }
 
@@ -325,10 +325,10 @@ namespace SpaceJunkyard.Tests
         // everything as it was.
         private IEnumerator InLauncher(Func<VisualElement, PanelSettings, IEnumerator> steps, bool smallPhone = false)
         {
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
-            var language = PlayerPrefs.HasKey(LanguagePreference) ? PlayerPrefs.GetString(LanguagePreference) : null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var language = Preferences.Store.Has(LanguagePreference) ? Preferences.Store.GetString(LanguagePreference, "") : null;
             PanelSettings settings = null;
-            PlayerPrefs.SetString(LanguagePreference, "en");
+            Preferences.Store.SetString(LanguagePreference, "en");
             try
             {
                 // Waited for by hand: an operation yielded from a nested routine isn't.
@@ -359,13 +359,13 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
                 if (language == null)
                 {
-                    PlayerPrefs.DeleteKey(LanguagePreference);
+                    Preferences.Store.Delete(LanguagePreference);
                 }
                 else
                 {
-                    PlayerPrefs.SetString(LanguagePreference, language);
+                    Preferences.Store.SetString(LanguagePreference, language);
                 }
-                PlayerPrefs.Save();
+                Preferences.Store.Save();
             }
         }
 

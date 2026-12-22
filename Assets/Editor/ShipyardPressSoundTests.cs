@@ -341,12 +341,12 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             UseDefaultSettings();
             // As if the person at this machine had chosen it.
-            PlayerPrefs.SetFloat(EffectsVolume, saved);
+            Preferences.Store.SetFloat(EffectsVolume, saved);
             GameSound.Use(GameSound.Book);
             yield return HearShortPuff();
             RestoreSettings();
-            Assert.IsTrue(PlayerPrefs.HasKey(EffectsVolume));
-            Assert.AreEqual(saved, PlayerPrefs.GetFloat(EffectsVolume), 1e-6f);
+            Assert.IsTrue(Preferences.Store.Has(EffectsVolume));
+            Assert.AreEqual(saved, Preferences.Store.GetFloat(EffectsVolume, 0), 1e-6f);
         }
 
         [UnityTest]
