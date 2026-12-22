@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,21 +18,21 @@ namespace SpaceJunkyard.Tests
     {
         private const string LanguagePreference = "SpaceJunkyard.Language";
 
-        // Desktop, the Pixel at both ends of the UI size, and the smallest phone at its largest, with the fewest columns
-        // each should show.
+        // Desktop, the Pixel at both ends of the UI size, the iPhone 15 between them, and the smallest phone at both ends,
+        // with the fewest columns each should show.
         private static readonly (string Name, int Width, int Height, float Dpi, int Size, int Columns)[] LanguageScreens =
         {
             ("desktop", 1600, 900, 96, 100, 3), ("Pixel 9 Pro", 2074, 960, 360, 100, 3), ("Pixel 9 Pro", 2074, 960, 360, 130, 2),
-            ("iPhone SE", 1334, 750, 326, 100, 2), ("iPhone SE", 1334, 750, 326, 130, 2)
+            ("iPhone 15", 2202, 1179, 460, 115, 2), ("iPhone SE", 1334, 750, 326, 100, 2), ("iPhone SE", 1334, 750, 326, 130, 2)
         };
 
         [UnityTest]
         public IEnumerator LanguagePopUpFitsDesktopAndPhonesInEveryScript()
         {
             yield return new EnterPlayMode();
-            var (menu, settings, saved, language) = (default(VisualElement), default(PanelSettings), (int?)null, (string)null);
-            yield return OpenLauncher(result => (menu, settings, saved, language) = result);
-            try
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
             {
                 foreach (var screen in LanguageScreens)
                 {
@@ -48,6 +49,17 @@ namespace SpaceJunkyard.Tests
                     var card = menu.Q("language-card");
                     Assert.IsTrue(Inside(menu.Q("language-safe").worldBound, card.worldBound), $"{where}: the pop-up leaves the safe area");
                     CheckFingers(card, where);
+                    Assert.IsFalse(Seen(menu.Q("sheet")), $"{where}: Settings shows behind the languages");
+                    var title = menu.Q<Label>("language-title");
+                    var close = menu.Q<Button>("language-close");
+                    Assert.AreEqual(menu.Q<Label>("language").text, title.text, $"{where}: the title");
+                    Assert.IsFalse(string.IsNullOrEmpty(close.text), $"{where}: the way back has a name");
+                    foreach (var part in new VisualElement[] { title, close })
+                    {
+                        Assert.IsTrue(Shown(part) && Inside(card.worldBound, part.worldBound), $"{where}: {part.name} at {part.worldBound} is off the pop-up {card.worldBound}");
+                    }
+                    var safe = menu.Q("language-safe");
+                    var layout = (safe.ClassListContains("compact"), safe.ClassListContains("slim"));
                     var list = menu.Q<ScrollView>("choices");
                     var entries = Entries(list);
                     Assert.AreEqual(20, entries.Count, where);
@@ -80,11 +92,11 @@ namespace SpaceJunkyard.Tests
                     }
                     AssertAcrossTheMiddle(list, entries.Single(entry => entry.ClassListContains("selected")), where);
                     yield return CloseLanguages(menu);
+                    yield return null;
+                    Assert.IsTrue(Seen(menu.Q("sheet")), $"{where}: Settings back");
+                    // Hidden, the pop-up has no size, which is no reason to lay its languages out again.
+                    Assert.AreEqual(layout, (safe.ClassListContains("compact"), safe.ClassListContains("slim")), $"{where}: closing changed the layout");
                 }
-            }
-            finally
-            {
-                LeaveLauncher(settings, saved, language);
             }
         }
 
@@ -94,9 +106,9 @@ namespace SpaceJunkyard.Tests
         public IEnumerator LanguagePopUpPicksAndAnswersKeysWheelAndDim()
         {
             yield return new EnterPlayMode();
-            var (menu, settings, saved, language) = (default(VisualElement), default(PanelSettings), (int?)null, (string)null);
-            yield return OpenLauncher(result => (menu, settings, saved, language) = result);
-            try
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
             {
                 UiSize.Choose(130);
                 yield return UsePanelScreen(settings, null, menu, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
@@ -165,48 +177,196 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Shown(popup), "The dim closes");
                 Assert.AreEqual(below.name, PlayerPrefs.GetString(LanguagePreference), "The dim changes nothing");
             }
-            finally
+        }
+
+        // A tap between languages leaves nothing focused, so Cancel comes from the panel's root; it still closes.
+        [UnityTest]
+        public IEnumerator LanguagePopUpCancelsAfterATapBetweenLanguages()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps, true);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
             {
-                LeaveLauncher(settings, saved, language);
+                var card = menu.Q("language-card").worldBound;
+                yield return Click(menu, new Vector2(card.center.x, card.yMin + 2));
+                Assert.IsTrue(Shown(menu.Q("language-popup")), "The card is not the dim");
+                using (var cancel = NavigationCancelEvent.GetPooled())
+                {
+                    cancel.target = menu.panel.visualTree;
+                    menu.panel.visualTree.SendEvent(cancel);
+                }
+                yield return null;
+                AssertClosedUnchanged(menu, "Cancel from the root");
             }
         }
 
-        private IEnumerator OpenLauncher(System.Action<(VisualElement, PanelSettings, int?, string)> opened)
+        // The way back in the pop-up's corner, for a finger on the smallest phone.
+        [UnityTest]
+        public IEnumerator LanguagePopUpClosesFromItsBackButton()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps, true);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                var close = menu.Q<Button>("language-close");
+                Assert.IsNotNull(close, "A way back");
+                CheckFingers(close, "Back in the pop-up");
+                yield return Click(menu, close.worldBound.center);
+                AssertClosedUnchanged(menu, "Back");
+            }
+        }
+
+        // A finger drags the languages: they settle with a row across the middle, or at an end, and none is picked.
+        [UnityTest]
+        public IEnumerator LanguagePopUpSettlesAfterAFingerDragWithoutPicking()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps, true);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                var list = menu.Q<ScrollView>("choices");
+                var start = list.scrollOffset.y;
+                var from = list.contentViewport.worldBound.center;
+                Touch(0, from, TouchPhase.Began);
+                yield return null;
+                for (var step = 1; step <= 7; step++)
+                {
+                    Touch(0, from + Vector2.down * (10 * step), TouchPhase.Moved);
+                    yield return null;
+                }
+                Touch(0, from + Vector2.down * 70, TouchPhase.Ended);
+                yield return Still(list);
+                Assert.Greater(list.scrollOffset.y, start + 10, "The finger moved the list");
+                Assert.IsTrue(Shown(menu.Q("language-popup")), "A drag picks nothing");
+                Assert.AreEqual("en", PlayerPrefs.GetString(LanguagePreference));
+                var view = list.contentViewport.worldBound;
+                var room = list.contentContainer.layout.height - list.contentViewport.layout.height;
+                var offset = list.scrollOffset.y;
+                var middle = list.contentContainer.Children().Any(row => Mathf.Abs(row.worldBound.center.y - view.center.y) < 1);
+                Assert.IsTrue(middle || offset < 0.5f || offset > room - 0.5f, $"Settled at {offset} of {room}");
+            }
+        }
+
+        // The first and the last of the list come back across the middle, or as near as the list goes.
+        [UnityTest]
+        public IEnumerator LanguagePopUpReopensOnAutoAndOnTheLastLanguage()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps, true);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                var list = menu.Q<ScrollView>("choices");
+                var entries = Entries(list);
+                foreach (var pick in new[] { entries[0], entries[entries.Count - 1] })
+                {
+                    SpaceJunkyardTests.Submit(pick);
+                    yield return null;
+                    Assert.AreEqual(pick.userData is Language own ? own.Code : "", PlayerPrefs.GetString(LanguagePreference), pick.name);
+                    yield return OpenLanguages(menu);
+                    AssertAcrossTheMiddle(list, pick, $"Reopened on {pick.name}");
+                    Assert.AreEqual(pick, menu.panel.focusController.focusedElement, $"The keys start on {pick.name}");
+                }
+            }
+        }
+
+        // The launcher enabled again with the languages open shows Settings again, closed, and opens them as before.
+        [UnityTest]
+        public IEnumerator LanguagePopUpComesBackClosedWhenTheLauncherIsEnabledAgain()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps, true);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                var launcher = GameObject.Find("Launcher").GetComponent<Launcher>();
+                launcher.enabled = false;
+                yield return null;
+                launcher.enabled = true;
+                yield return null;
+                yield return null;
+                Assert.IsFalse(Shown(menu.Q("language-popup")), "Closed");
+                // Enabled again, the launcher starts on its home screen, as it always has.
+                yield return Within(10, () => menu.Q<Button>("settings").enabledInHierarchy);
+                SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
+                yield return null;
+                Assert.IsTrue(Seen(menu.Q("sheet")) && menu.Q("sheet").enabledInHierarchy, "Settings shows and answers");
+                yield return OpenLanguages(menu);
+                AssertAcrossTheMiddle(menu.Q<ScrollView>("choices"), menu.Q<Button>("en"), "Opened again");
+            }
+        }
+
+        // The smallest phone at the largest size, with the languages open.
+        private IEnumerator SmallPhoneLanguages(PanelSettings settings, VisualElement menu)
+        {
+            UiSize.Choose(130);
+            yield return UsePanelScreen(settings, null, menu, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+            yield return OpenLanguages(menu);
+        }
+
+        // Shown and not see-through.
+        private static bool Seen(VisualElement element)
+        {
+            return Shown(element) && element.resolvedStyle.opacity > 0.99f;
+        }
+
+        // Closed without a change, and the keys back on the language button.
+        private static void AssertClosedUnchanged(VisualElement menu, string how)
+        {
+            Assert.IsFalse(Shown(menu.Q("language-popup")), $"{how} closes the languages");
+            Assert.AreEqual("en", PlayerPrefs.GetString(LanguagePreference), $"{how} changes nothing");
+            Assert.AreEqual(menu.Q("language-choice"), menu.panel.focusController.focusedElement, $"{how}: the keys go back to the button");
+        }
+
+        // Settings open in the launcher, English, and on the smallest phone at the largest size the languages too; then
+        // everything as it was.
+        private IEnumerator InLauncher(Func<VisualElement, PanelSettings, IEnumerator> steps, bool smallPhone = false)
         {
             var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
             var language = PlayerPrefs.HasKey(LanguagePreference) ? PlayerPrefs.GetString(LanguagePreference) : null;
+            PanelSettings settings = null;
             PlayerPrefs.SetString(LanguagePreference, "en");
-            // Waited for by hand: an operation yielded from a nested routine isn't.
-            var load = SceneManager.LoadSceneAsync(0);
-            yield return Within(30, () => load.isDone);
-            yield return null;
-            var document = GameObject.Find("Launcher").GetComponent<UIDocument>();
-            var menu = document.rootVisualElement;
-            _root = menu;
-            opened((menu, document.panelSettings, saved, language));
-            // The studio intro plays first in a fresh editor.
-            yield return Within(60, () => GameObject.Find("Baiyuandian") == null);
-            yield return Within(10, () => menu.Q<Button>("settings").enabledInHierarchy);
-            SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
-            yield return null;
-        }
-
-        private void LeaveLauncher(PanelSettings settings, int? saved, string language)
-        {
-            if (settings != null)
+            try
             {
-                settings.targetTexture = null;
+                // Waited for by hand: an operation yielded from a nested routine isn't.
+                var load = SceneManager.LoadSceneAsync(0);
+                yield return Within(30, () => load.isDone);
+                yield return null;
+                var document = GameObject.Find("Launcher").GetComponent<UIDocument>();
+                var menu = document.rootVisualElement;
+                settings = document.panelSettings;
+                _root = menu;
+                // The studio intro plays first in a fresh editor.
+                yield return Within(60, () => GameObject.Find("Baiyuandian") == null);
+                yield return Within(10, () => menu.Q<Button>("settings").enabledInHierarchy);
+                SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
+                yield return null;
+                if (smallPhone)
+                {
+                    yield return SmallPhoneLanguages(settings, menu);
+                }
+                yield return steps(menu, settings);
             }
-            LeavePhone(saved);
-            if (language == null)
+            finally
             {
-                PlayerPrefs.DeleteKey(LanguagePreference);
+                if (settings != null)
+                {
+                    settings.targetTexture = null;
+                }
+                LeavePhone(saved);
+                if (language == null)
+                {
+                    PlayerPrefs.DeleteKey(LanguagePreference);
+                }
+                else
+                {
+                    PlayerPrefs.SetString(LanguagePreference, language);
+                }
+                PlayerPrefs.Save();
             }
-            else
-            {
-                PlayerPrefs.SetString(LanguagePreference, language);
-            }
-            PlayerPrefs.Save();
         }
 
         private static IEnumerator OpenLanguages(VisualElement menu)
@@ -252,7 +412,7 @@ namespace SpaceJunkyard.Tests
             var offset = list.scrollOffset.y;
             var middle = Mathf.Abs(row.worldBound.center.y - view.center.y) < 1;
             var end = offset < 0.5f || offset > room - 0.5f;
-            Assert.IsTrue(Inside(view, row.worldBound), $"{where}: {entry.name}'s row {row.worldBound} is out of {view}");
+            Assert.IsTrue(Inside(view, row.worldBound), $"{where}: {entry.name}'s row {row.worldBound} is out of {view}, offset {offset} of {room}, {row.childCount} to a row, {row.parent.childCount} rows");
             Assert.IsTrue(middle || end, $"{where}: {entry.name}'s row at {row.worldBound.center.y}, the middle at {view.center.y}, offset {offset} of {room}");
         }
 

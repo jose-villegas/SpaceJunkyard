@@ -33,6 +33,10 @@ namespace SpaceJunkyard.Presentation
         // Which layout the pop-up's words were last measured in: usual, compact or slim.
         private int _measuredIn = -1;
         private bool _open;
+        // Where Cancel arrives while the pop-up is open: the panel's root, as when nothing has focus.
+        private VisualElement _keys;
+        private IVisualElementScheduledItem _refit;
+        private Button _close;
         private Button _play;
         private Button _settings;
         private Button _back;
@@ -60,9 +64,15 @@ namespace SpaceJunkyard.Presentation
             _safe = _popup.Q("language-safe");
             // Several languages to a row where the screen is wide, but no more than the eye takes in at once.
             _carousel = new ScrollViewCarousel(_choices) { MostColumns = 4 };
-            // A tree built again measures again, and opens closed.
+            _close = _popup.Q<Button>("language-close");
+            // A tree built again, or the same one enabled again, measures again and opens closed.
             _measuredIn = -1;
             _open = false;
+            _popup.style.display = DisplayStyle.None;
+            _sheet.SetEnabled(true);
+            _sheet.style.opacity = StyleKeyword.Null;
+            _refit = _safe.schedule.Execute(Refit);
+            _refit.Pause();
             // The carousel brings a focused language to the middle itself.
             _fades = EdgeFades.Watch(_choices, false);
             _play = _home.Q<Button>("play");
@@ -77,7 +87,7 @@ namespace SpaceJunkyard.Presentation
             _back.clicked += CloseSettings;
             _choice.clicked += OpenLanguages;
             _popup.RegisterCallback<ClickEvent>(CloseOnDim);
-            _popup.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
+            _close.clicked += CloseLanguages;
             _safe.RegisterCallback<GeometryChangedEvent>(FitColumns);
             _menu.RegisterCallback<GeometryChangedEvent>(FrameShip);
             foreach (var percent in UiSize.Choices)
@@ -125,7 +135,9 @@ namespace SpaceJunkyard.Presentation
             _choices.Clear();
             _choice.clicked -= OpenLanguages;
             _popup.UnregisterCallback<ClickEvent>(CloseOnDim);
-            _popup.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
+            _close.clicked -= CloseLanguages;
+            ForgetKeys();
+            _refit.Pause();
             _safe.UnregisterCallback<GeometryChangedEvent>(FitColumns);
             _sheet.Q("sizes").Clear();
             _play.clicked -= Play;
@@ -204,8 +216,13 @@ namespace SpaceJunkyard.Presentation
         {
             _open = true;
             _popup.style.display = DisplayStyle.Flex;
-            // Keys stay in the pop-up.
+            // Keys stay in the pop-up, and Settings doesn't show through around it. Clear rather than hidden, so that the
+            // language button can take the keys back the moment the pop-up closes.
             _sheet.SetEnabled(false);
+            _sheet.style.opacity = 0;
+            ForgetKeys();
+            _keys = _popup.panel.visualTree;
+            _keys.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
             var chosen = Chosen();
             _carousel.Centre(chosen);
             _carousel.Entries[chosen].Focus();
@@ -219,8 +236,10 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _open = false;
+            ForgetKeys();
             _popup.style.display = DisplayStyle.None;
             _sheet.SetEnabled(true);
+            _sheet.style.opacity = StyleKeyword.Null;
             _choice.Focus();
         }
 
@@ -233,28 +252,41 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Cancel, from a language or from the root once a tap between languages has taken the focus away.
         private void CloseOnCancel(NavigationCancelEvent evt)
         {
+            if (!_open)
+            {
+                return;
+            }
             CloseLanguages();
             evt.StopPropagation();
+        }
+
+        private void ForgetKeys()
+        {
+            _keys?.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
+            _keys = null;
         }
 
         // The safe area marks itself compact or slim once laid out, as on a phone or at a larger size, where the languages
         // take smaller words. They are measured again once those words are styled.
         private void FitColumns(GeometryChangedEvent evt)
         {
-            var slim = _safe.ClassListContains("slim");
-            var layout = slim ? 2 : _safe.ClassListContains("compact") ? 1 : 0;
+            var layout = _safe.ClassListContains("slim") ? 2 : _safe.ClassListContains("compact") ? 1 : 0;
             if (layout == _measuredIn)
             {
                 return;
             }
             _measuredIn = layout;
-            _safe.schedule.Execute(() =>
-            {
-                _carousel.EntryWidth = slim ? SlimColumn : 0;
-                _carousel.Relayout();
-            });
+            // Once, after however many changes this frame.
+            _refit.ExecuteLater(0);
+        }
+
+        private void Refit()
+        {
+            _carousel.EntryWidth = _measuredIn == 2 ? SlimColumn : 0;
+            _carousel.Relayout();
         }
 
         private int Chosen()
@@ -320,6 +352,8 @@ namespace SpaceJunkyard.Presentation
             _sheet.Q<Label>("effects-label").text = text.Get("menu.effects");
             _sheet.Q<Label>("ambience-label").text = text.Get("menu.ambience");
             _sheet.Q<Label>("language").text = text.Get("menu.language");
+            _popup.Q<Label>("language-title").text = text.Get("menu.language");
+            _close.text = text.Get("menu.back");
             _sheet.Q<Label>("size-label").text = text.Get("menu.size");
             foreach (var button in _sheet.Q("sizes").Query<Button>().ToList())
             {

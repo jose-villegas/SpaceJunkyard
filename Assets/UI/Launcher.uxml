@@ -37,6 +37,10 @@
     <ui:VisualElement name="language-popup">
         <SpaceJunkyard.Presentation.SafeArea name="language-safe">
             <ui:VisualElement name="language-card">
+                <ui:VisualElement name="language-header">
+                    <ui:Label name="language-title" />
+                    <ui:Button name="language-close" class="action" />
+                </ui:VisualElement>
                 <ui:ScrollView name="choices" />
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>
