@@ -52,6 +52,8 @@ namespace SpaceJunkyard.Presentation
             inspection.Work = fit.Work;
             inspection.Boxes = fit.Boxes;
             inspection.Pairs = fit.Pairs;
+            inspection.Settled = fit.Settled;
+            inspection.SettledBoxes = fit.SettledBoxes;
             inspection.Checking = false;
         }
 
@@ -81,6 +83,8 @@ namespace SpaceJunkyard.Presentation
             internal int Work;
             internal int Boxes;
             internal int Pairs;
+            internal int Settled;
+            internal int SettledBoxes;
         }
 
         [BurstCompile]
@@ -107,6 +111,8 @@ namespace SpaceJunkyard.Presentation
                 }
                 fit.Boxes = attachment.Boxes;
                 fit.Pairs = attachment.Pairs;
+                fit.Settled = attachment.Settled;
+                fit.SettledBoxes = attachment.SettledBoxes;
                 Result.Value = fit;
             }
         }
@@ -117,13 +123,15 @@ namespace SpaceJunkyard.Presentation
         {
             private const float Contact = 0.01f;
             // Room on top of box bounds that never exceed the real gap, so pruning with them never drops a pair that
-            // could touch. This is apart from how well the surfaces are searched: ShipSolid.Search reports at most
-            // 0.015 more than the real gap over 1,200 pairs of every shape turned every way, and ShipAttachmentTests
-            // holds it within 0.02.
+            // could touch. It does not cover the quick search in ShipSolid, which has reported gaps up to 0.077 too
+            // long and has no bound: ShipSolid.Reaches settles every pair that the search leaves open.
             private const float Slack = 0.05f;
 
             internal int Boxes;
             internal int Pairs;
+            // Pairs that the search left open, and the boxes spent settling them.
+            internal int Settled;
+            internal int SettledBoxes;
             private ClayField _field;
             // The pieces near each piece, one run after another, from the lowest place up.
             private NativeList<int> _starts;
@@ -134,6 +142,8 @@ namespace SpaceJunkyard.Presentation
             {
                 Boxes = 0;
                 Pairs = 0;
+                Settled = 0;
+                SettledBoxes = 0;
                 _field = field;
                 var count = field.Pieces.Length;
                 _starts = new NativeList<int>(count + 1, Allocator.Temp);
@@ -343,12 +353,9 @@ namespace SpaceJunkyard.Presentation
                 return (part.Hard || other.Hard ? 0 : 0.45f * _field.Blend) + Contact;
             }
 
-            // The collar of a booster can hide the shortest gap from one side. Solids whose boxes stay farther apart
-            // are not searched either way.
-            private static bool Near(in ShipSolid part, in ShipSolid other, float reach)
+            private bool Near(in ShipSolid part, in ShipSolid other, float reach)
             {
-                return part.Apart(other) <= reach &&
-                    (part.Search(other, reach) <= reach || other.Search(part, reach) <= reach);
+                return part.Reaches(other, reach, ref Settled, ref SettledBoxes);
             }
 
             // How far apart two boxes along the ship's axes are along the axis where they are farthest apart. Never more

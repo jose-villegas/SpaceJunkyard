@@ -19,6 +19,8 @@ namespace SpaceJunkyard.Presentation
         private const float Found = 0.001f;
         // Near enough to the surface to stop stepping towards it.
         private const float Landed = 0.0005f;
+        // Half the longest side of the smallest box when settling a gap that the search left open.
+        private const float Fine = 0.002f;
 
         internal ClayPiece Piece;
         // Inner half size and corner radius. Zero for a clay module, which has its own shape.
@@ -82,6 +84,26 @@ namespace SpaceJunkyard.Presentation
         internal readonly float Gap(in ShipSolid other)
         {
             return Search(other, Found);
+        }
+
+        // True if the two solids come within reach. Boxes that stay farther apart never do; a search that finds the
+        // surfaces within reach proves it; otherwise the gap is settled box by box. Counts the pairs settled that way and
+        // their boxes.
+        internal readonly bool Reaches(in ShipSolid other, float reach, ref int settled, ref int boxes)
+        {
+            if (Apart(other) > reach)
+            {
+                return false;
+            }
+            if (Search(other, reach) <= reach || other.Search(this, reach) <= reach)
+            {
+                return true;
+            }
+            settled++;
+            // Over a cut the distance falls short, so it is better measured to a solid without one. Between two solids
+            // with cuts, either way round may prove that they stay apart.
+            return other.Exact() ? Settle(other, reach, ref boxes)
+                : other.Settle(this, reach, ref boxes) && (Exact() || Settle(other, reach, ref boxes));
         }
 
         // Never more than the real gap: no point of either box comes that close to the other solid.
@@ -149,8 +171,9 @@ namespace SpaceJunkyard.Presentation
             return new float3(index % 2 == 0 ? RimAcross : -RimAcross, RimHeight, offset * RimAlong / 2);
         }
 
-        // Exact shapes keep their own way: the gap is the distance from where the other surface was reached. With a cut on
-        // either side, both surfaces must be reached, and the gap is the distance between the two points reached.
+        // Only points that really reached a surface count. Exact shapes keep their own way: the gap is the distance from
+        // where the other surface was reached. With a cut on either side, the gap is the distance between the two points
+        // reached.
         private readonly float Bounce(in ShipSolid other, float3 point, float enough)
         {
             var gap = float.MaxValue;
@@ -158,15 +181,19 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < 40 && gap > enough; i++)
             {
                 var there = other.Pull(point, out var landed);
-                if (exact)
-                {
-                    gap = math.min(gap, math.max(0, Distance(there)));
-                    point = Pull(there, out _);
-                    continue;
-                }
                 if (!landed)
                 {
                     break;
+                }
+                if (exact)
+                {
+                    gap = math.min(gap, math.max(0, Distance(there)));
+                    point = Pull(there, out landed);
+                    if (!landed)
+                    {
+                        break;
+                    }
+                    continue;
                 }
                 if (Distance(there) <= 0)
                 {
@@ -211,22 +238,33 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                var longest = half.x >= math.cmax(half.yz) ? 0 : half.y >= half.z ? 1 : 2;
-                half[longest] /= 2;
-                var step = sides[longest] / 2;
+                var step = Halve(ref half, sides);
                 open.Add(new float3x2(center - step, half));
                 open.Add(new float3x2(center + step, half));
             }
             return false;
         }
 
-        // Never more than the distance from any point of a box. A disc counts as the block around it.
+        // Splits a box across its longest side. Returns how far the middles of the halves lie from its own.
+        private static float3 Halve(ref float3 half, float3x3 sides)
+        {
+            var longest = half.x >= math.cmax(half.yz) ? 0 : half.y >= half.z ? 1 : 2;
+            half[longest] /= 2;
+            return sides[longest] / 2;
+        }
+
+        // Never more than the distance from any point of a box. The block around a disc has empty corners, but no point of
+        // the box comes closer than its middle less the radius, so small boxes tell them from the disc.
         internal readonly float Nearest(float3 center, float3x3 sides)
         {
+            if (Block.w == 0)
+            {
+                return Piece.Nearest(center, sides);
+            }
             var bound = Bound();
-            return Block.w == 0
-                ? Piece.Nearest(center, sides)
-                : ClayPiece.RoundedBlock(Piece.Corner(center, sides), bound.xyz, bound.w);
+            var nearest = ClayPiece.RoundedBlock(Piece.Corner(center, sides), bound.xyz, bound.w);
+            var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
+            return Disc > 0 ? math.max(nearest, Distance(center) - radius) : nearest;
         }
 
         // Inner half size and corner radius of a block around the solid, the block itself unless it is a disc.
@@ -238,10 +276,16 @@ namespace SpaceJunkyard.Presentation
         // Half the box around the solid, along its own axes, as columns.
         private readonly float3x3 Sides()
         {
-            var bound = Bound();
-            var half = Block.w == 0 ? Piece.Size() : bound.xyz + bound.w;
+            var half = Half();
             var axes = new float3x3(Piece.Rotation);
             return new float3x3(axes.c0 * half.x, axes.c1 * half.y, axes.c2 * half.z);
+        }
+
+        // Half the box around the solid along each of its own axes.
+        private readonly float3 Half()
+        {
+            var bound = Bound();
+            return Block.w == 0 ? Piece.Size() : bound.xyz + bound.w;
         }
 
         // Blocks, discs and parts without cuts reach their surface in one step.
@@ -250,13 +294,14 @@ namespace SpaceJunkyard.Presentation
             return Block.w != 0 || Piece.Shape is ClayShape.Booster or ClayShape.Tank or ClayShape.Beam;
         }
 
-        // Closest point on the surface, or the point itself if it is already inside. Over a bowl or a groove the distance
-        // falls short, and one step would stop in the empty space there. Landed is false where the steps ran out first.
+        // A point on the surface, or the point itself if it is already inside. Exact shapes reach their surface in one
+        // step, except where two parts of them are equally near and the step falls between them. Over a bowl or a groove
+        // the distance falls short, and one step stops in the empty space there. Landed is false where the steps ran out
+        // first.
         private readonly float3 Pull(float3 point, out bool landed)
         {
-            var exact = Exact();
             var distance = Distance(point);
-            for (var i = 0; i < 16 && distance > (exact ? 0 : Landed); i++)
+            for (var i = 0; i < 16 && distance > Landed; i++)
             {
                 var slope = float3.zero;
                 for (var axis = 0; axis < 3; axis++)
@@ -266,10 +311,41 @@ namespace SpaceJunkyard.Presentation
                     slope[axis] = Distance(point + step) - Distance(point - step);
                 }
                 point -= distance * math.normalizesafe(slope);
-                distance = exact ? 0 : Distance(point);
+                distance = Distance(point);
             }
-            landed = distance <= (exact ? 0 : Landed);
+            landed = distance <= Landed;
             return point;
+        }
+
+        // Splits this solid's box until no part of it that may hold some of this solid comes within reach of the other,
+        // which proves that they stay apart. The bounds never exceed a real distance, so a gap within reach is never
+        // missed. A part still open at the smallest size counts as within reach.
+        private readonly bool Settle(in ShipSolid other, float reach, ref int boxes)
+        {
+            var axes = new float3x3(Piece.Rotation);
+            var open = new FixedList4096Bytes<float3x2>();
+            open.Add(new float3x2(Piece.Center, Half()));
+            while (open.Length > 0)
+            {
+                var (center, half) = (open[^1].c0, open[^1].c1);
+                open.Length--;
+                boxes++;
+                var sides = new float3x3(axes.c0 * half.x, axes.c1 * half.y, axes.c2 * half.z);
+                if (Nearest(center, sides) > 0 || other.Nearest(center, sides) > reach)
+                {
+                    continue;
+                }
+                if (math.cmax(half) < Fine)
+                {
+                    return true;
+                }
+                var step = Halve(ref half, sides);
+                // The nearer half is searched first.
+                var nearer = other.Distance(center + step) <= other.Distance(center - step) ? 1 : -1;
+                open.Add(new float3x2(center - nearer * step, half));
+                open.Add(new float3x2(center + nearer * step, half));
+            }
+            return false;
         }
     }
 }
