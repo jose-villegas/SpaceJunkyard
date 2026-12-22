@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using SpaceJunkyard.Presentation;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -11,17 +13,26 @@ namespace SpaceJunkyard.Tests
     // reads or changes nobody's settings. Until the run ends the real store refuses all work, so a test that reaches it
     // fails.
     [InitializeOnLoad]
-    internal sealed class TestRunPreferences : IErrorCallbacks
+    internal sealed class TestRunPreferences : ICallbacks
     {
+        // Survives a domain reload, which forgets the store while the run goes on without starting again.
+        private const string Isolated = "SpaceJunkyard.Tests.PreferencesIsolated";
         private static readonly MemoryPreferences Memory = new();
+        // Whether the framework still runs tests. A cancelled run ends without any callback, so nothing else says so.
+        private static readonly Func<bool> RunActive = FindRunActive();
         private static IPreferences _game;
 
         static TestRunPreferences()
         {
             TestRunnerApi.RegisterTestCallback(new TestRunPreferences(), int.MaxValue);
+            if (SessionState.GetBool(Isolated, false))
+            {
+                Use();
+            }
         }
 
         internal static IPreferences Own => Memory;
+        internal static bool IsRunActive => RunActive();
 
         public void RunStarted(ITestAdaptor testsToRun)
         {
@@ -32,14 +43,9 @@ namespace SpaceJunkyard.Tests
             Use();
         }
 
+        // Too early to put the editor's store back: the framework still cleans up. Watch does it, however the run ends.
         public void RunFinished(ITestResultAdaptor result)
         {
-            PutBack();
-        }
-
-        public void OnError(string message)
-        {
-            PutBack();
         }
 
         public void TestStarted(ITestAdaptor test)
@@ -60,21 +66,50 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Once no run is going on, the editor gets its own store back before anyone plays. Cancel may leave the test's
+        // Play Mode on, and the game saves as that ends, so not until then.
+        internal static void Watch(bool runActive, bool playing)
+        {
+            if (!runActive && !playing)
+            {
+                PutBack();
+            }
+        }
+
         private static void Use()
         {
             Memory.Clear();
             Preferences.Store = Memory;
             PlayerPreferences.Refused = true;
+            SessionState.SetBool(Isolated, true);
+            EditorApplication.update -= WatchEachFrame;
+            EditorApplication.update += WatchEachFrame;
         }
 
         private static void PutBack()
         {
+            EditorApplication.update -= WatchEachFrame;
+            SessionState.EraseBool(Isolated);
             PlayerPreferences.Refused = false;
-            if (_game != null)
+            // After a domain reload the editor's own store is a new one.
+            Preferences.Store = _game ?? new PlayerPreferences();
+            _game = null;
+        }
+
+        private static void WatchEachFrame()
+        {
+            Watch(RunActive(), EditorApplication.isPlaying);
+        }
+
+        // The test framework is pinned; its runner keeps this to itself.
+        private static Func<bool> FindRunActive()
+        {
+            var method = typeof(TestRunnerApi).GetMethod("IsRunActive", BindingFlags.NonPublic | BindingFlags.Static);
+            if (method == null)
             {
-                Preferences.Store = _game;
-                _game = null;
+                throw new InvalidOperationException("TestRunnerApi.IsRunActive is gone; tests would keep the editor's settings");
             }
+            return (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), method);
         }
 
         private sealed class MemoryPreferences : IPreferences
