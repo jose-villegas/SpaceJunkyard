@@ -399,24 +399,6 @@ namespace SpaceJunkyard.Presentation
             return next > nearest[piece.Hard ? 1 : 0] + room && (piece.Hard || next - melt >= Blend + room);
         }
 
-        // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.
-        private readonly float Melted(float3 point, out float hard)
-        {
-            var distance = _clearOfHull ? float.MaxValue : Hull(point);
-            hard = float.MaxValue;
-            for (var i = 0; i < Pieces.Length; i++)
-            {
-                var next = Pieces[i].Distance(point);
-                if (Pieces[i].Hard)
-                {
-                    hard = math.min(hard, next);
-                    continue;
-                }
-                distance = Melt(distance, next, Blend);
-            }
-            return distance;
-        }
-
         // Grows with both distances, so the least of each gives the least result.
         internal static float Melt(float distance, float next, float blend)
         {
@@ -465,10 +447,14 @@ namespace SpaceJunkyard.Presentation
             var hard = -1;
             var nearestSoft = float.MaxValue;
             var nearestHard = float.MaxValue;
+            var hull = Hull(point);
+            // Soft pieces melt together in the order they are listed, as they do for Distance.
+            var melted = _clearOfHull ? float.MaxValue : hull;
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var piece = Pieces[i];
                 var distance = piece.Distance(point);
+                melted = piece.Hard ? melted : Melt(melted, distance, Blend);
                 if (piece.Hard && distance < nearestHard)
                 {
                     nearestHard = distance;
@@ -481,11 +467,11 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             var crisp = nearestSoft == float.MaxValue ||
-                nearestHard < float.MaxValue && nearestHard < Melted(point, out _);
+                nearestHard < float.MaxValue && nearestHard < melted;
             owner = crisp ? hard : soft;
             var closest = owner < 0 ? default : Pieces[owner];
             var nearest = crisp ? nearestHard : nearestSoft;
-            var weight = math.saturate(0.5f + 3 * (Hull(point) - nearest));
+            var weight = math.saturate(0.5f + 3 * (hull - nearest));
             return new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);
         }
 
