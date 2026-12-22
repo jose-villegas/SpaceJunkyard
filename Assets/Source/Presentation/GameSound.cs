@@ -103,9 +103,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _unsaved = false;
-            PlayerPrefs.SetFloat(Preference + Effects, Player.GetVolume(Effects));
-            PlayerPrefs.SetFloat(Preference + Ambience, Player.GetVolume(Ambience));
-            PlayerPrefs.Save();
+            Preferences.Store.SetFloat(Preference + Effects, Player.GetVolume(Effects));
+            Preferences.Store.SetFloat(Preference + Ambience, Player.GetVolume(Ambience));
+            Preferences.Store.Save();
         }
 
         // Loads the clips before the first scene, so that no sound has to wait for one.
@@ -158,7 +158,7 @@ namespace SpaceJunkyard.Presentation
         {
             public float Load(string group, float fallback)
             {
-                return PlayerPrefs.GetFloat(Preference + group, fallback);
+                return Preferences.Store.GetFloat(Preference + group, fallback);
             }
 
             public void Save(string group, float volume)
