@@ -19,6 +19,10 @@ namespace SpaceJunkyard.Presentation
         private const float Step = 0.05f;
         // Samples along one side of a brick.
         private const int Side = 8;
+        // A brick is sampled in eight blocks, each this many samples along a side.
+        private const int BlockSide = Side / 2;
+        // Up to this many pieces in a brick, looking for fewer in each block costs more than it saves.
+        private const int FewSampled = 2;
         private const int Volume = Side * Side * Side;
         private const int LineCount = Side * Side;
         private const float Diagonal = 1.7321f;
@@ -549,13 +553,7 @@ namespace SpaceJunkyard.Presentation
                     if (fresh || !sampled.Same(Sampled[slot], moved))
                     {
                         Sampled[slot] = sampled;
-                        for (var i = 0; i < Volume; i++)
-                        {
-                            var sample = near.Distance((float3)(corner + Local(i)) * Step);
-                            // Bit for bit, so that even a zero that changes sign counts.
-                            changed |= math.asuint(sample) != math.asuint(Samples[slot * Volume + i]);
-                            Samples[slot * Volume + i] = sample;
-                        }
+                        changed |= Resample(slot * Volume, corner, near);
                     }
                 }
                 Changed[slot] = (byte)(changed ? 1 : 0);
@@ -578,6 +576,46 @@ namespace SpaceJunkyard.Presentation
                 Nearest[slot] = nearest;
                 Soft[slot] = soft;
                 Refinish[slot] = (byte)(refinish ? 1 : 0);
+            }
+
+            // Samples a brick, from only the pieces that matter in each block where it has many: where parts are crowded, far
+            // fewer matter within a block than somewhere in the brick. Tells whether any sample changed.
+            private bool Resample(int first, int3 corner, in ClayField brick)
+            {
+                if (brick.Pieces.Length <= FewSampled)
+                {
+                    return Fill(first, corner, 0, Side, brick);
+                }
+                const float half = (BlockSide - 1) / 2f;
+                var changed = false;
+                for (var block = 0; block < 8; block++)
+                {
+                    var low = Offset(block) * BlockSide;
+                    changed |= Fill(first, corner, low, BlockSide,
+                        brick.Near((corner + low + new float3(half)) * Step, half * Step * Diagonal));
+                }
+                return changed;
+            }
+
+            // The samples of a brick or of one block of it.
+            private bool Fill(int first, int3 corner, int3 low, int side, in ClayField near)
+            {
+                var changed = false;
+                for (var z = low.z; z < low.z + side; z++)
+                {
+                    for (var y = low.y; y < low.y + side; y++)
+                    {
+                        for (var x = low.x; x < low.x + side; x++)
+                        {
+                            var i = first + (z * Side + y) * Side + x;
+                            var sample = near.Distance((float3)(corner + new int3(x, y, z)) * Step);
+                            // Bit for bit, so that even a zero that changes sign counts.
+                            changed |= math.asuint(sample) != math.asuint(Samples[i]);
+                            Samples[i] = sample;
+                        }
+                    }
+                }
+                return changed;
             }
 
             // Whether Near leaves out every changed piece, where it was and where it is.

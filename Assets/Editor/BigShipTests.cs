@@ -234,6 +234,50 @@ namespace SpaceJunkyard.Tests
             Assert.Less(left, 1500 * 8, "Most pieces are too far away to matter");
         }
 
+        // A brick's pieces are pruned again for each block in it. At the most parts too, every distance, paint and owner
+        // within the block stays the same to the last bit.
+        [TestCase("scattered 128")]
+        [TestCase("frame")]
+        [TestCase("crowded wings")]
+        [TestCase("clusters")]
+        public void PruningABrickAgainForEachBlockChangesNothing(string name)
+        {
+            var field = ShipClay.Build(ClayMeshTests.Design(name));
+            var random = new Unity.Mathematics.Random(9);
+            var kept = 0;
+            var left = 0;
+            for (var i = 0; i < 1500; i++)
+            {
+                var center = field.Pieces[random.NextInt(field.Pieces.Length)].Center + random.NextFloat3(-0.8f, 0.8f);
+                var brick = field.Near(center, 0.4f, out var inBrick);
+                // The block and the brick touch in a corner.
+                var middle = center + random.NextFloat3Direction() * 0.2f;
+                var block = brick.Near(middle, 0.2f, out var inBlock);
+                kept += brick.Pieces.Length;
+                left += block.Pieces.Length;
+                for (var n = 0; n < 12; n++)
+                {
+                    var point = middle + random.NextFloat3Direction() * 0.2f * random.NextFloat(0.5f, 1);
+                    Assert.IsTrue(field.Distance(point).Equals(block.Distance(point)), $"{point} from {middle}");
+                    Assert.IsTrue(field.PaintCoordinates(point, out var owner).Equals(block.PaintCoordinates(point, out var own)),
+                        $"{point} from {middle}");
+                    Assert.AreEqual(owner, Place(inBrick, Place(inBlock, own)), $"Owner at {point}");
+                }
+            }
+            TestContext.WriteLine($"{name}: {kept / 1500f:0.0} pieces a brick, {left / 1500f:0.0} a block");
+            Assert.Less(left, kept);
+        }
+
+        private static int Place(in PartSet kept, int index)
+        {
+            var place = kept.Next(-1);
+            for (; index > 0; index--)
+            {
+                place = kept.Next(place);
+            }
+            return place;
+        }
+
         // Walks every cell of the workspace and looks at every piece, the slow way.
         [TestCase(11u)]
         [TestCase(12u)]

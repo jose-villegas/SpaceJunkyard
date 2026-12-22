@@ -327,7 +327,8 @@ namespace SpaceJunkyard.Presentation
             return Near(center, radius, out _);
         }
 
-        // Kept holds the place in this field of each piece that stayed.
+        // Kept holds the place in this field of each piece that stayed. A near field can be made nearer still: one that is
+        // clear of the hull stays clear of it.
         internal readonly ClayField Near(float3 center, float radius, out PartSet kept)
         {
             return Near(center, radius, out kept, out _, out _);
@@ -348,10 +349,10 @@ namespace SpaceJunkyard.Presentation
             }
             // No distance changes faster than the point moves, so two of them never close in by more than this.
             var room = 2 * radius + Rounding;
-            var near = new ClayField { Blend = Blend, _noHull = _noHull };
+            var near = new ClayField { Blend = Blend, _noHull = _noHull, _clearOfHull = _clearOfHull };
             var melting = new PartSet();
             var painting = new PartSet();
-            var distance = Hull(center);
+            var distance = _clearOfHull ? float.MaxValue : Hull(center);
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var hard = Pieces[i].Hard;
