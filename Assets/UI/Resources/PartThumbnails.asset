@@ -16,13 +16,13 @@ MonoBehaviour:
   - Id: drive.booster
     Size: 1
     Picture: {fileID: 21300000, guid: 3c9ec5b119e50a840b4721960453b948, type: 3}
-    Source: 8dda7a666dcd99cf75e8b85cbcd9a28e362ac09560d320d6d51ad9a084fec885
+    Source: b00046befa19f411458dd87773f1f4b60e13d91ef194db474b9a150f4f44028e
     PicturePath: Assets/UI/Parts/drive.booster.png
     Output: c8bd791abcbc813cb5acd1e1298d92861db3fc44b8486c9864e44c0450c9d55f
   - Id: tank.standard
     Size: 1
     Picture: {fileID: 21300000, guid: d76c7e3b53ffa544b848818f46a4e190, type: 3}
-    Source: 8c42bffd9fed8c9db8d87715e85668994171cbfcc2e1ac81adf142c8afae78fb
+    Source: 5f02eaaffc55d18f7a95532e1537a35e57204959d6e4a76e570a91e1d418693e
     PicturePath: Assets/UI/Parts/tank.standard.png
     Output: e9406ccc7410cb26dc732a5e82eae3914aee42ee32011d495e15f8d8d8191460
   - Id: solar.wings
@@ -34,24 +34,24 @@ MonoBehaviour:
   - Id: collector.scoop
     Size: 1
     Picture: {fileID: 21300000, guid: d2c772cfcdf29f645b702c72e4c40865, type: 3}
-    Source: a9da8028a996f9d91306dd59f1750fd71d54a2fc3341842d902baa19c09404e4
+    Source: 677767efea35e428a8c15524ef176e7c6d96cdc8313d539effe22107219b2779
     PicturePath: Assets/UI/Parts/collector.scoop.png
     Output: 3e51ae778c30b1fc38e1ea53ee4c1e87310c805bcc2ce79000b4844200dea941
   - Id: hold.standard
     Size: 1
     Picture: {fileID: 21300000, guid: 9a369b0fcb6ddcd46b40c9557b86e55e, type: 3}
-    Source: 992161b8bc75ccd28ee4cbbb5b5aefc7f9fa731edba8cf9156d549963d6cb692
+    Source: 426b02202e9f92503a773f624a8b7ac12f1219d8e18da966d640f8ce902c3c3d
     PicturePath: Assets/UI/Parts/hold.standard.png
     Output: 7a462dab505db485d5624bc34c191dca4a86dc2573a6022dba5551f5cbb95845
   - Id: hold.large
     Size: 1
     Picture: {fileID: 21300000, guid: 755a6ae1eaba69f4e85404074007e158, type: 3}
-    Source: 79e4d178f3104c159d193993f2f46dd0e19770b4bba275a521178b6379763fb8
+    Source: 8422c9b55bea170b82f4d3bc6c41c363db5219199f6d6bfc5dc886123aeebce8
     PicturePath: Assets/UI/Parts/hold.large.png
     Output: 1c5e2f1c7f84a0bc5ef971ebd6c539d496f3b6eacdc03ff8e6f8bc59e609d895
   - Id: frame.beam
     Size: 1
     Picture: {fileID: 21300000, guid: 40b2f34a1e591d94c8781f1f44eee456, type: 3}
-    Source: 2c12d7eec78d0f2f59cccb7e4227401bada13c6c54ec302019c8b90d8812f376
+    Source: b3e76495526cb81068be9dea3348bb2d1b92e66729423d63703627b88844c11b
     PicturePath: Assets/UI/Parts/frame.beam.png
     Output: 55db93c3ca7cd458204ca69c6af69ad079948e0d90c3765eebcc6a25274d545a
