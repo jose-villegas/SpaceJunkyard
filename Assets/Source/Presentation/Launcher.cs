@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Shared.Baiyuandian;
 using Shared.Localization;
 using Shared.Sound;
@@ -11,6 +12,10 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(UIDocument))]
     internal sealed class Launcher : MonoBehaviour
     {
+        // A column of the language list where the pop-up is slim, margins included, in points: two fit, and the longest
+        // names take two lines.
+        private const float SlimColumn = 200;
+
         [SerializeField] private Camera _camera;
         [SerializeField] private Transform _ship;
         [SerializeField] private Transform _sky;
@@ -19,8 +24,19 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _menu;
         private VisualElement _home;
         private VisualElement _sheet;
+        private VisualElement _popup;
         private ScrollView _choices;
+        private ScrollViewCarousel _carousel;
         private EdgeFades _fades;
+        private Button _choice;
+        private VisualElement _safe;
+        // Which layout the pop-up's words were last measured in: usual, compact or slim.
+        private int _measuredIn = -1;
+        private bool _open;
+        // Where Cancel arrives while the pop-up is open: the panel's root, as when nothing has focus.
+        private VisualElement _keys;
+        private IVisualElementScheduledItem _refit;
+        private Button _close;
         private Button _play;
         private Button _settings;
         private Button _back;
@@ -33,7 +49,8 @@ namespace SpaceJunkyard.Presentation
 
         private void OnEnable()
         {
-            _menu = GetComponent<UIDocument>().rootVisualElement.Q("menu");
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            _menu = root.Q("menu");
             _menu.SetEnabled(_intro == null || !_intro.gameObject.activeInHierarchy);
             if (_intro != null)
             {
@@ -41,31 +58,55 @@ namespace SpaceJunkyard.Presentation
             }
             _home = _menu.Q("home");
             _sheet = _menu.Q("sheet");
-            _choices = _sheet.Q<ScrollView>("choices");
-            _fades = EdgeFades.Watch(_choices);
+            _choice = _sheet.Q<Button>("language-choice");
+            _popup = root.Q("language-popup");
+            _choices = _popup.Q<ScrollView>("choices");
+            _safe = _popup.Q("language-safe");
+            // Several languages to a row where the screen is wide, but no more than the eye takes in at once.
+            _carousel = new ScrollViewCarousel(_choices) { MostColumns = 4 };
+            _close = _popup.Q<Button>("language-close");
+            // A tree built again, or the same one enabled again, measures again and opens closed.
+            _measuredIn = -1;
+            _open = false;
+            _popup.style.display = DisplayStyle.None;
+            _sheet.SetEnabled(true);
+            _sheet.style.opacity = StyleKeyword.Null;
+            _refit = _safe.schedule.Execute(Refit);
+            _refit.Pause();
+            // The carousel brings a focused language to the middle itself.
+            _fades = EdgeFades.Watch(_choices, false);
             _play = _home.Q<Button>("play");
             _settings = _home.Q<Button>("settings");
             _back = _sheet.Q<Button>("back");
             _effects = ShowVolume("effects", GameSound.Effects, ChangeEffects);
             _ambience = ShowVolume("ambience", GameSound.Ambience, ChangeAmbience);
-            _taps = new ButtonTaps(_menu, GameSound.Tap);
+            // The pop-up lies over the menu, not in it.
+            _taps = new ButtonTaps(root, GameSound.Tap);
             _play.clicked += Play;
             _settings.clicked += OpenSettings;
             _back.clicked += CloseSettings;
+            _choice.clicked += OpenLanguages;
+            _popup.RegisterCallback<ClickEvent>(CloseOnDim);
+            _close.clicked += CloseLanguages;
+            _safe.RegisterCallback<GeometryChangedEvent>(FitColumns);
             _menu.RegisterCallback<GeometryChangedEvent>(FrameShip);
-            _automatic = AddChoice(null);
             foreach (var percent in UiSize.Choices)
             {
                 _sheet.Q("sizes").Add(new Button(() => ChooseSize(percent)) { name = $"size-{percent}", userData = percent });
             }
             MarkSize();
+            // Auto first, then each language in its own name and script.
+            _automatic = AddChoice(null);
+            var entries = new List<VisualElement> { _automatic };
             _language = GameLanguage.Watch(Translate);
             foreach (var language in GameLanguage.Selection.Languages)
             {
                 var button = AddChoice(language);
                 button.text = language.Name;
                 GameLanguage.ApplyFont(button, language);
+                entries.Add(button);
             }
+            _carousel.SetEntries(entries);
             MarkSelection();
             CloseSettings();
         }
@@ -90,7 +131,14 @@ namespace SpaceJunkyard.Presentation
             _effects.UnregisterValueChangedCallback(ChangeEffects);
             _ambience.UnregisterValueChangedCallback(ChangeAmbience);
             _menu.UnregisterCallback<GeometryChangedEvent>(FrameShip);
+            _carousel.Dispose();
             _choices.Clear();
+            _choice.clicked -= OpenLanguages;
+            _popup.UnregisterCallback<ClickEvent>(CloseOnDim);
+            _close.clicked -= CloseLanguages;
+            ForgetKeys();
+            _refit.Pause();
+            _safe.UnregisterCallback<GeometryChangedEvent>(FitColumns);
             _sheet.Q("sizes").Clear();
             _play.clicked -= Play;
             _settings.clicked -= OpenSettings;
@@ -149,11 +197,10 @@ namespace SpaceJunkyard.Presentation
 
         private Button AddChoice(Language language)
         {
-            var button = new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
-            _choices.Add(button);
-            return button;
+            return new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
         }
 
+        // A tap on a language picks it and closes the pop-up.
         private void Choose(Language language)
         {
             var selection = GameLanguage.Selection;
@@ -161,6 +208,98 @@ namespace SpaceJunkyard.Presentation
             selection.Save();
             // Auto and the explicit device language can have identical text.
             MarkSelection();
+            CloseLanguages();
+        }
+
+        // Over Settings, with the choice across the middle and focused, so that keys go on from it.
+        private void OpenLanguages()
+        {
+            _open = true;
+            _popup.style.display = DisplayStyle.Flex;
+            // Keys stay in the pop-up, and Settings doesn't show through around it. Clear rather than hidden, so that the
+            // language button can take the keys back the moment the pop-up closes.
+            _sheet.SetEnabled(false);
+            _sheet.style.opacity = 0;
+            ForgetKeys();
+            _keys = _popup.panel.visualTree;
+            _keys.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
+            var chosen = Chosen();
+            _carousel.Centre(chosen);
+            _carousel.Entries[chosen].Focus();
+            _fades.Refresh();
+        }
+
+        private void CloseLanguages()
+        {
+            if (!_open)
+            {
+                return;
+            }
+            _open = false;
+            ForgetKeys();
+            _popup.style.display = DisplayStyle.None;
+            _sheet.SetEnabled(true);
+            _sheet.style.opacity = StyleKeyword.Null;
+            _choice.Focus();
+        }
+
+        // Only a tap on the dim itself, not on the languages or between them.
+        private void CloseOnDim(ClickEvent evt)
+        {
+            if (evt.target == _popup)
+            {
+                CloseLanguages();
+            }
+        }
+
+        // Cancel, from a language or from the root once a tap between languages has taken the focus away.
+        private void CloseOnCancel(NavigationCancelEvent evt)
+        {
+            if (!_open)
+            {
+                return;
+            }
+            CloseLanguages();
+            evt.StopPropagation();
+        }
+
+        private void ForgetKeys()
+        {
+            _keys?.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
+            _keys = null;
+        }
+
+        // The safe area marks itself compact or slim once laid out, as on a phone or at a larger size, where the languages
+        // take smaller words. They are measured again once those words are styled.
+        private void FitColumns(GeometryChangedEvent evt)
+        {
+            var layout = _safe.ClassListContains("slim") ? 2 : _safe.ClassListContains("compact") ? 1 : 0;
+            if (layout == _measuredIn)
+            {
+                return;
+            }
+            _measuredIn = layout;
+            // Once, after however many changes this frame.
+            _refit.ExecuteLater(0);
+        }
+
+        private void Refit()
+        {
+            _carousel.EntryWidth = _measuredIn == 2 ? SlimColumn : 0;
+            _carousel.Relayout();
+        }
+
+        private int Chosen()
+        {
+            var entries = _carousel.Entries;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].userData == GameLanguage.Selection.Choice)
+                {
+                    return i;
+                }
+            }
+            return 0;
         }
 
         // Bigger buttons and words everywhere, saved at once.
@@ -178,23 +317,43 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // The chosen language is marked in the list, and its button in Settings shows it in its own name and script.
         private void MarkSelection()
         {
-            foreach (var button in _choices.contentContainer.Children())
+            // The first translation comes before the languages are listed.
+            if (_carousel.Entries.Count == 0)
             {
-                button.EnableInClassList("selected", button.userData == GameLanguage.Selection.Choice);
+                return;
+            }
+            var choice = GameLanguage.Selection.Choice;
+            foreach (var button in _carousel.Entries)
+            {
+                button.EnableInClassList("selected", button.userData == choice);
+            }
+            _choice.text = ((TextElement)_carousel.Entries[Chosen()]).text;
+            if (choice == null)
+            {
+                // Auto reads in the language of the menu.
+                _choice.style.unityFontDefinition = StyleKeyword.Null;
+            }
+            else
+            {
+                GameLanguage.ApplyFont(_choice, choice);
             }
         }
 
         private void Translate(ILocalizer text)
         {
             GameLanguage.ApplyFont(_menu, text.Language);
+            GameLanguage.ApplyFont(_popup, text.Language);
             _play.text = text.Get("menu.play");
             _settings.text = text.Get("menu.settings");
             _sheet.Q<Label>("heading").text = text.Get("menu.settings");
             _sheet.Q<Label>("effects-label").text = text.Get("menu.effects");
             _sheet.Q<Label>("ambience-label").text = text.Get("menu.ambience");
             _sheet.Q<Label>("language").text = text.Get("menu.language");
+            _popup.Q<Label>("language-title").text = text.Get("menu.language");
+            _close.text = text.Get("menu.back");
             _sheet.Q<Label>("size-label").text = text.Get("menu.size");
             foreach (var button in _sheet.Q("sizes").Query<Button>().ToList())
             {
@@ -202,7 +361,9 @@ namespace SpaceJunkyard.Presentation
             }
             _automatic.text = text.Get("menu.auto");
             _back.text = text.Get("menu.back");
-            // Names in another language take another width, and the list may reach further.
+            MarkSelection();
+            // Auto in another language takes another width, and the list may regroup and reach further.
+            _carousel.Relayout();
             _fades.Refresh();
         }
 
@@ -210,8 +371,6 @@ namespace SpaceJunkyard.Presentation
         {
             _home.style.display = DisplayStyle.None;
             _sheet.style.display = DisplayStyle.Flex;
-            var selected = _choices.Q<Button>(className: "selected");
-            selected.schedule.Execute(() => _choices.ScrollTo(selected));
         }
 
         private void CloseSettings()
