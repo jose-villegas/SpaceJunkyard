@@ -43,8 +43,9 @@ namespace SpaceJunkyard.World.Ships
     {
         // Version 1 had one join for the whole ship. Builds from then refuse this version rather than flatten it.
         internal const int CurrentVersion = 2;
-        // The command hull and fifteen more, the most that the clay lists, the shader and the ship check can hold.
-        internal const int MaxParts = 16;
+        // The command hull and 127 more, the most that the clay lists and the ship check hold: 127 pieces of 32 bytes fill
+        // a FixedList4096Bytes. The workshop's shader draws only the first ClayProjection.MostPieces of them.
+        internal const int MaxParts = 128;
         internal const float SoftBlend = 0.48f;
         internal const float MaxBlend = 0.5f;
         // How far a part may be from the hull: in length, height and width.
