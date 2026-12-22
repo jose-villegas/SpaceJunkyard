@@ -22,9 +22,8 @@ namespace SpaceJunkyard.Presentation
         internal int Boxes;
         // Shapes compared with each other for contact.
         internal int Pairs;
-        // Pairs whose gap the quick search left open, and the boxes spent settling them.
-        internal int Settled;
-        internal int SettledBoxes;
+        // Steps spent finding their closest points.
+        internal int Steps;
 
         internal readonly bool Ready =>
             !Checking && Missing == ShipNeeds.None && Over <= 0 && Loose.IsEmpty && !WingsBlocked && !Stranded && !Dry;

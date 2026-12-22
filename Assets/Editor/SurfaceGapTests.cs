@@ -25,8 +25,7 @@ namespace SpaceJunkyard.Tests
         };
 
         // Held where two points proven inside the pieces lie within reach, loose where no grid point near one comes
-        // within reach of the other. In between the grid cannot tell. How far the quick search misses by is only
-        // reported: it has no bound, which is why the pairs it leaves open are settled box by box.
+        // within reach of the other. In between the grid cannot tell, but the answer is the same either way round.
         [Test]
         public void PiecesComeWithinReachWhereTheirSurfacesDo([NUnit.Framework.Range(1, 24)] int seed)
         {
@@ -39,76 +38,115 @@ namespace SpaceJunkyard.Tests
                 write[n] = Next(ref random, n);
             }
             new MeasureJob { Pairs = pairs, Results = results }.ScheduleParallel(PairsPerSeed, 1, default).Complete();
-            var (wrong, misses) = (new List<string>(), new List<float>());
-            var (held, loose, settled, boxes) = (0, 0, 0, 0);
+            var wrong = new List<string>();
+            var (held, loose, longest) = (0, 0, 0);
             for (var n = 0; n < PairsPerSeed; n++)
             {
                 var result = results[n];
-                settled += result.Settled;
-                boxes = math.max(boxes, result.Boxes);
-                if (result.Lowest <= Farthest)
-                {
-                    misses.Add(result.Found - math.max(result.Lowest, 0));
-                }
-                var (apart, close) = (result.Lowest > pairs[n].Reach, result.Highest <= pairs[n].Reach);
+                longest = result.Steps.x > results[longest].Steps.x ? n : longest;
+                var (apart, close) = (result.Lowest > pairs[n].Reach, result.Highest <= pairs[n].Reach - ShipSolid.Tolerance);
                 held += close ? 1 : 0;
                 loose += apart ? 1 : 0;
-                if ((apart || close) && math.any(result.Reaches != close))
+                if (result.Reaches.x != result.Reaches.y || (apart || close) && result.Reaches.x != close)
                 {
-                    wrong.Add($"{Describe(pairs[n].First)} and {Describe(result.Second)}, reach {pairs[n].Reach:R}: " +
-                        $"between {result.Lowest} and {result.Highest}, but {result.Reaches}");
+                    wrong.Add($"{Describe(pairs[n], result)}: between {result.Lowest} and {result.Highest}, but {result.Reaches}");
                 }
             }
-            misses.Sort();
-            TestContext.WriteLine($"{held} held and {loose} loose of {PairsPerSeed}; {settled} of {2 * PairsPerSeed} " +
-                $"settled in {boxes} boxes at most. Search missed by {misses[misses.Count / 2]:0.0000} in the middle, " +
-                $"{misses[misses.Count * 9 / 10]:0.0000} at the 90th percentile and {misses[^1]:0.0000} at most");
+            TestContext.WriteLine($"{held} held and {loose} loose of {PairsPerSeed}. Most steps {results[longest].Steps} for " +
+                Describe(pairs[longest], results[longest]));
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
             Assert.Greater(held, PairsPerSeed / 6);
             Assert.Greater(loose, PairsPerSeed / 6);
         }
 
-        // Pairs whose gap the quick search reported 0.040 and 0.019 too long.
+        // The gap between two tanks is the gap between the lines through their middles less both radii, so their reach can
+        // be told to within the tolerance.
+        [Test]
+        public void TanksComeWithinReachToWithinTheTolerance()
+        {
+            var random = new Unity.Mathematics.Random(5);
+            for (var n = 0; n < 2000; n++)
+            {
+                var a = Solid("tank.standard", default, Turn(ref random));
+                var b = Solid("tank.standard", random.NextFloat3Direction() * random.NextFloat(1.2f, 1.7f), Turn(ref random));
+                var gap = Between(a.Piece, b.Piece) - 1.1f;
+                if (gap < 0.005f)
+                {
+                    continue;
+                }
+                Assert.AreEqual(new bool2(true), BothReach(a, b, gap + ShipSolid.Tolerance), $"{gap} apart, pair {n}");
+                Assert.AreEqual(new bool2(false), BothReach(a, b, gap - 0.0001f), $"{gap} apart, pair {n}");
+            }
+        }
+
+        // The distance changes along the first line without a second lowest place, so thirds of it close in on the lowest.
+        private static float Between(in ClayPiece a, in ClayPiece b)
+        {
+            var (low, high) = (-0.22f, 0.22f);
+            for (var i = 0; i < 40; i++)
+            {
+                var third = (high - low) / 3;
+                (low, high) = From(a, low + third, b) < From(a, high - third, b) ? (low, high - third) : (low + third, high);
+            }
+            return From(a, (low + high) / 2, b);
+        }
+
+        private static float From(in ClayPiece a, float along, in ClayPiece b)
+        {
+            var point = b.Local(a.Center + math.rotate(a.Rotation, new float3(along, 0, 0)));
+            return math.length(point - new float3(math.clamp(point.x, -0.22f, 0.22f), 0, 0));
+        }
+
+        // Pairs whose gap an earlier search reported 0.040 and 0.019 too long.
         [TestCase("hold.large", 0.32538003f, -0.7185081f, -0.45168895f, 0.41695446f,
             "hold.standard", -0.07355501f, -0.781706f, -0.3604779f, 0.5035685f,
             1.4727348f, -0.41167507f, 0.7413639f, 0.08f, 0.05f)]
         [TestCase("drive.booster", -0.5f, -0.5f, 0.5f, 0.5f,
             "hold.large", 0.50694436f, 0.5670194f, 0.57805854f, 0.29554152f,
             -0.3317796f, -0.6248913f, 1.4255248f, 0.01f, -1f)]
-        public void PairsTheQuickSearchMissedAreSettled(string first, float ax, float ay, float az, float aw,
+        public void PairsThatWereMissedAreFound(string first, float ax, float ay, float az, float aw,
             string second, float bx, float by, float bz, float bw, float x, float y, float z, float within,
             float beyond)
         {
             var a = Solid(first, default, new quaternion(ax, ay, az, aw));
             var b = Solid(second, new float3(x, y, z), new quaternion(bx, by, bz, bw));
-            Assert.AreEqual(new bool2(true), Reaches(a, b, within));
+            Assert.AreEqual(new bool2(true), BothReach(a, b, within));
             if (beyond > 0)
             {
-                Assert.AreEqual(new bool2(false), Reaches(a, b, beyond));
+                Assert.AreEqual(new bool2(false), BothReach(a, b, beyond));
             }
         }
 
-        // A booster lying over a hold, its collar over one end. The rest of the booster is farther, and a bounce from
-        // the middle settles between the two flat faces.
+        // A booster lying over a hold, its collar over one end. The rest of the booster is farther.
         [Test]
         public void ABoosterCollarIsFoundOverAHold()
         {
             var hold = Solid("hold.standard", default, quaternion.identity);
             var booster = Solid("drive.booster", new float3(-0.34f, 1.36f, -0.08f), new quaternion(1, 0, 0, 0));
-            Assert.AreEqual(new bool2(true), Reaches(hold, booster, 0.21f));
-            Assert.AreEqual(new bool2(false), Reaches(hold, booster, 0.2f));
+            Assert.AreEqual(new bool2(true), BothReach(hold, booster, 0.21f));
+            Assert.AreEqual(new bool2(false), BothReach(hold, booster, 0.2f));
+        }
+
+        internal static bool Reaches(in ShipSolid a, in ShipSolid b, float reach)
+        {
+            var steps = 0;
+            return a.Reaches(b, reach, ref steps);
         }
 
         // Either way round.
-        private static bool2 Reaches(in ShipSolid a, in ShipSolid b, float reach)
+        private static bool2 BothReach(in ShipSolid a, in ShipSolid b, float reach)
         {
-            var (settled, boxes) = (0, 0);
-            return new bool2(a.Reaches(b, reach, ref settled, ref boxes), b.Reaches(a, reach, ref settled, ref boxes));
+            return new bool2(Reaches(a, b, reach), Reaches(b, a, reach));
         }
 
         private static ShipSolid Solid(string id, float3 position, quaternion rotation)
         {
             return new ShipSolid { Piece = PartJoinTests.Piece(ShipLaunchTests.Part(id, position, rotation)) };
+        }
+
+        private static string Describe(in Pair pair, in Result result)
+        {
+            return $"{Describe(pair.First)} and {Describe(result.Second)}, reach {pair.Reach:R}";
         }
 
         private static string Describe(in ShipSolid solid)
@@ -122,7 +160,7 @@ namespace SpaceJunkyard.Tests
         // Pieces of every shape turned every way, at gaps up to the farthest. A quarter come at the open top of a
         // collector, a hold or a beam, nearly square on and a little to one side, where cuts and rims face each other.
         // Another quarter are collectors opening towards each other, one spun any way round its opening. The last quarter
-        // come at the hull, its deck or its fin, or at a wing's arm.
+        // come at the hull, its deck or its fin, or at a wing's arm. For a fifth of them the reach is close to the gap.
         private static Pair Next(ref Unity.Mathematics.Random random, int n)
         {
             var opening = n % 4 == 2;
@@ -138,6 +176,7 @@ namespace SpaceJunkyard.Tests
             var side = new float3(random.NextFloat(-0.4f, 0.4f), 0, random.NextFloat(-0.4f, 0.4f));
             // A quarter of the pairs are hard, which hold only where they touch.
             var bridge = random.NextFloat(0, 0.45f * ShipBlueprint.MaxBlend);
+            var gap = random.NextFloat(0, Farthest);
             var solid = n % 4 == 3 ? Fixed(random.NextInt(4)) : Solid(first, default, turn);
             return new Pair
             {
@@ -145,9 +184,11 @@ namespace SpaceJunkyard.Tests
                 Second = Solid(second, default, other),
                 Aside = solid.Piece.Center + (facing ? math.rotate(turn, side) : default),
                 Direction = facing ? math.rotate(turn, tilt) : random.NextFloat3Direction(),
-                Gap = random.NextFloat(0, Farthest),
+                Gap = gap,
                 Opening = opening,
-                Reach = 0.01f + (random.NextInt(4) == 0 ? 0 : bridge)
+                Reach = n % 5 == 0
+                    ? math.max(0.01f, gap + random.NextFloat(-0.004f, 0.004f))
+                    : 0.01f + (random.NextInt(4) == 0 ? 0 : bridge)
             };
         }
 
@@ -189,12 +230,10 @@ namespace SpaceJunkyard.Tests
         private struct Result
         {
             internal ShipSolid Second;
-            internal float Found;
             internal float Lowest;
             internal float Highest;
             internal bool2 Reaches;
-            internal int Settled;
-            internal int Boxes;
+            internal int2 Steps;
         }
 
         [BurstCompile]
@@ -208,18 +247,18 @@ namespace SpaceJunkyard.Tests
                 var pair = Pairs[index];
                 var a = pair.First;
                 var b = Place(pair);
-                var result = new Result { Second = b, Found = Found(a, b) };
+                var result = new Result { Second = b };
                 result.Lowest = math.max(Lowest(a, b), Lowest(b, a));
                 result.Highest = result.Lowest > pair.Reach
                     ? float.MaxValue
-                    : math.min(Highest(a, b, pair.Reach), Highest(b, a, pair.Reach));
-                result.Reaches.x = a.Reaches(b, pair.Reach, ref result.Settled, ref result.Boxes);
-                result.Reaches.y = b.Reaches(a, pair.Reach, ref result.Settled, ref result.Boxes);
+                    : math.min(Highest(a, b, pair.Reach - ShipSolid.Tolerance), Highest(b, a, pair.Reach - ShipSolid.Tolerance));
+                result.Reaches.x = a.Reaches(b, pair.Reach, ref result.Steps.x);
+                result.Reaches.y = b.Reaches(a, pair.Reach, ref result.Steps.y);
                 Results[index] = result;
             }
 
-            // Out until the search reports the gap aimed for. Rims that face each other are set this far apart instead,
-            // where the search may well report more.
+            // Out to the gap aimed for. Rims that face each other are set this far apart instead, where the gap may well be
+            // longer.
             private static ShipSolid Place(in Pair pair)
             {
                 var second = pair.Second;
@@ -228,15 +267,10 @@ namespace SpaceJunkyard.Tests
                 {
                     var middle = (near + far) / 2;
                     second.Piece.Center = pair.Aside + pair.Direction * middle;
-                    (near, far) = Found(pair.First, second) < pair.Gap ? (middle, far) : (near, middle);
+                    (near, far) = SurfaceGapTests.Reaches(pair.First, second, pair.Gap) ? (middle, far) : (near, middle);
                 }
                 second.Piece.Center = pair.Aside + pair.Direction * far;
                 return second;
-            }
-
-            private static float Found(in ShipSolid a, in ShipSolid b)
-            {
-                return math.min(a.Gap(b), b.Gap(a));
             }
 
             // Never more than the real gap: every point of the first solid lies within half a grid diagonal of a grid

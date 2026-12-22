@@ -6,21 +6,8 @@ namespace SpaceJunkyard.Presentation
     // A clay module or one of the fixed shapes around it, with the distance to its surface.
     internal struct ShipSolid
     {
-        // Past the half width of a groove, and short of the next one.
-        private const float Aside = 0.12f;
-        // Where a collector's rim is, across and along it and above its middle.
-        private const float RimAcross = 0.25f;
-        private const float RimAlong = 0.4f;
-        private const float RimHeight = 0.26f;
-        // Where a booster's collar stands out most, along it and out from its axis.
-        private const float CollarAlong = 0.89f;
-        private const float CollarOut = 0.6f;
-        // A gap this small ends the search for the shortest one.
-        private const float Found = 0.001f;
-        // Near enough to the surface to stop stepping towards it.
-        private const float Landed = 0.0005f;
-        // Half the longest side of the smallest box when settling a gap that the search left open.
-        private const float Fine = 0.002f;
+        // Two solids within reach by less than this may count as apart. Solids past the reach never count as within it.
+        internal const float Tolerance = 0.001f;
 
         internal ClayPiece Piece;
         // Inner half size and corner radius. Zero for a clay module, which has its own shape.
@@ -80,133 +67,123 @@ namespace SpaceJunkyard.Presentation
             return ClayPiece.RoundedBlock(p, Block.xyz, Block.w);
         }
 
-        // The shortest gap that bouncing between the two surfaces finds. Never less than the real gap.
-        internal readonly float Gap(in ShipSolid other)
-        {
-            return Search(other, Found);
-        }
-
-        // True if the two solids come within reach. Boxes that stay farther apart never do; a search that finds the
-        // surfaces within reach proves it; otherwise the gap is settled box by box. Counts the pairs settled that way and
-        // their boxes.
-        internal readonly bool Reaches(in ShipSolid other, float reach, ref int settled, ref int boxes)
+        // True if two points, one in each solid, lie within reach. Counts the steps it took to find them or to prove that
+        // there are none.
+        internal readonly bool Reaches(in ShipSolid other, float reach, ref int steps)
         {
             if (Apart(other) > reach)
             {
                 return false;
             }
-            if (Search(other, reach) <= reach || other.Search(this, reach) <= reach)
-            {
-                return true;
-            }
-            settled++;
-            // Over a cut the distance falls short, so it is better measured to a solid without one. Between two solids
-            // with cuts, either way round may prove that they stay apart.
-            return other.Exact() ? Settle(other, reach, ref boxes)
-                : other.Settle(this, reach, ref boxes) && (Exact() || Settle(other, reach, ref boxes));
+            // Rounding depends on which solid comes first, so that goes by the solids and not by who asks.
+            return Before(other) ? Finds(other, reach, ref steps) : other.Finds(this, reach, ref steps);
         }
 
         // Never more than the real gap: no point of either box comes that close to the other solid.
-        internal readonly float Apart(in ShipSolid other)
+        private readonly float Apart(in ShipSolid other)
         {
             return math.max(other.Nearest(Piece.Center, Sides()), Nearest(other.Piece.Center, other.Sides()));
         }
 
-        // Starts from the middle, then from each band of a beam, round the collar of a booster, along the rim of a
-        // collector or beside the grooves of a hold, where a bounce from the middle can settle in the wrong place.
-        // Stops once a gap this small is found.
-        internal readonly float Search(in ShipSolid other, float enough)
+        // Any fixed order will do. Solids that tie are the same.
+        private readonly bool Before(in ShipSolid other)
         {
-            var gap = Bounce(other, Piece.Center, enough);
-            for (var i = 0; i < Starts() && gap > enough; i++)
+            var (one, two) = (Key(), other.Key());
+            for (var i = 0; i < 16; i++)
             {
-                gap = math.min(gap, Bounce(other, Piece.Center + math.rotate(Piece.Rotation, Start(i)), enough));
-            }
-            return gap;
-        }
-
-        private readonly int Starts()
-        {
-            return Block.w != 0 ? 0 : Piece.Shape switch
-            {
-                ClayShape.Beam => 4,
-                ClayShape.Booster => 6,
-                ClayShape.Collector => 12,
-                ClayShape.Hold or ClayShape.LargeHold => 6,
-                _ => 0
-            };
-        }
-
-        // Along the piece's own axes.
-        private readonly float3 Start(int index)
-        {
-            var side = index % 2 == 0 ? 1 : -1;
-            return Piece.Shape switch
-            {
-                // The middle band is where the search began.
-                ClayShape.Beam => new float3(ClayPiece.BandStep * (index < 2 ? -1 - index : index - 1), 0, 0),
-                ClayShape.Collector => Rim(index),
-                ClayShape.Booster => Collar(index),
-                _ => new float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1)[index / 2] * side * Aside
-            };
-        }
-
-        // Round a booster's collar, which stands out past the rest of it, every sixth of a turn.
-        private static float3 Collar(int index)
-        {
-            var (sin, cos) = (math.sin(index * math.PI / 3), math.cos(index * math.PI / 3));
-            return new float3(CollarAlong, CollarOut * cos, CollarOut * sin);
-        }
-
-        // Along both long sides of a collector's rim, middles first, then halfway out and at the corners, then the
-        // middles of the short sides. Rims turned across each other cross away from their middles.
-        private static float3 Rim(int index)
-        {
-            if (index >= 10)
-            {
-                return new float3(0, RimHeight, index % 2 == 0 ? RimAlong : -RimAlong);
-            }
-            var along = index / 2;
-            var offset = (along + 1) / 2 * (along % 2 == 1 ? 1 : -1);
-            return new float3(index % 2 == 0 ? RimAcross : -RimAcross, RimHeight, offset * RimAlong / 2);
-        }
-
-        // Only points that really reached a surface count. Exact shapes keep their own way: the gap is the distance from
-        // where the other surface was reached. With a cut on either side, the gap is the distance between the two points
-        // reached.
-        private readonly float Bounce(in ShipSolid other, float3 point, float enough)
-        {
-            var gap = float.MaxValue;
-            var exact = Exact() && other.Exact();
-            for (var i = 0; i < 40 && gap > enough; i++)
-            {
-                var there = other.Pull(point, out var landed);
-                if (!landed)
+                var (mine, theirs) = (one[i / 4][i % 4], two[i / 4][i % 4]);
+                if (mine != theirs)
                 {
-                    break;
+                    return mine < theirs;
                 }
-                if (exact)
+            }
+            return true;
+        }
+
+        private readonly float4x4 Key()
+        {
+            return new float4x4(new float4(Piece.Center, (float)Piece.Shape), Piece.Rotation.value, Block, Disc);
+        }
+
+        private readonly bool Finds(in ShipSolid other, float reach, ref int steps)
+        {
+            for (var i = 0; i < Parts(); i++)
+            {
+                var part = Part(i);
+                for (var j = 0; j < other.Parts(); j++)
                 {
-                    gap = math.min(gap, math.max(0, Distance(there)));
-                    point = Pull(there, out landed);
-                    if (!landed)
+                    var next = other.Part(j);
+                    if (part.Hollow || next.Hollow
+                        ? FindsHollow(part, other, next, reach, ref steps)
+                        : SolidPart.Meet(part, Piece, next, other.Piece, reach, ref steps, out _, out _))
                     {
-                        break;
+                        return true;
                     }
+                }
+            }
+            return false;
+        }
+
+        private readonly int Parts()
+        {
+            return Block.w == 0 ? Piece.Parts() : 1;
+        }
+
+        private readonly SolidPart Part(int index)
+        {
+            return Block.w == 0
+                ? Piece.Part(index)
+                : new SolidPart { Inner = Block.xyz, Radius = Block.w, Disc = Disc, DiscAxis = 1 };
+        }
+
+        // Splits the box around the corners of a bowl until two points in the solids lie within reach, or no box that
+        // holds some of them does.
+        private readonly bool FindsHollow(SolidPart part, in ShipSolid other, SolidPart next, float reach, ref int steps)
+        {
+            var open = new FixedList4096Bytes<float3x4>();
+            open.Add(new float3x4(part.Center, part.Inner, next.Center, next.Inner));
+            while (open.Length > 0)
+            {
+                var boxes = open[^1];
+                open.Length--;
+                (part.Center, part.Inner, next.Center, next.Inner) = (boxes.c0, boxes.c1, boxes.c2, boxes.c3);
+                if (part.Hollow && !Piece.Fills(ref part) ||
+                    next.Hollow && !other.Piece.Fills(ref next) ||
+                    !SolidPart.Meet(part, Piece, next, other.Piece, reach - Tolerance / 2, ref steps, out var here, out var there))
+                {
                     continue;
                 }
-                if (Distance(there) <= 0)
+                if (Lands(part, ref here) && other.Lands(next, ref there) && math.distance(here, there) <= reach)
                 {
-                    return 0;
+                    return true;
                 }
-                point = Pull(there, out landed);
-                if (!landed)
+                var (size, nextSize) = (part.Hollow ? math.length(part.Inner) : 0, next.Hollow ? math.length(next.Inner) : 0);
+                // Points in boxes this small are as good as any other in them.
+                if (size + nextSize < Tolerance / 4)
                 {
-                    break;
+                    continue;
                 }
-                gap = math.min(gap, math.distance(there, point));
+                boxes = new float3x4(part.Center, part.Inner, next.Center, next.Inner);
+                var first = size >= nextSize ? 0 : 2;
+                var step = Halve(ref boxes[first + 1], float3x3.Scale(boxes[first + 1]));
+                var middle = boxes[first];
+                boxes[first] = middle - step;
+                open.Add(boxes);
+                boxes[first] = middle + step;
+                open.Add(boxes);
             }
-            return gap;
+            return false;
+        }
+
+        // Moves a point in the bowl out to the solid. False if it is not in the solid there either.
+        private readonly bool Lands(in SolidPart part, ref float3 point)
+        {
+            if (!part.Hollow)
+            {
+                return true;
+            }
+            point = Piece.OutOfBowl(point);
+            return Distance(point) <= 0;
         }
 
         // True if some of the clay is within reach. Melted clay swells past its pieces and can be hollow, so bouncing could
@@ -286,66 +263,6 @@ namespace SpaceJunkyard.Presentation
         {
             var bound = Bound();
             return Block.w == 0 ? Piece.Size() : bound.xyz + bound.w;
-        }
-
-        // Blocks, discs and parts without cuts reach their surface in one step.
-        private readonly bool Exact()
-        {
-            return Block.w != 0 || Piece.Shape is ClayShape.Booster or ClayShape.Tank or ClayShape.Beam;
-        }
-
-        // A point on the surface, or the point itself if it is already inside. Exact shapes reach their surface in one
-        // step, except where two parts of them are equally near and the step falls between them. Over a bowl or a groove
-        // the distance falls short, and one step stops in the empty space there. Landed is false where the steps ran out
-        // first.
-        private readonly float3 Pull(float3 point, out bool landed)
-        {
-            var distance = Distance(point);
-            for (var i = 0; i < 16 && distance > Landed; i++)
-            {
-                var slope = float3.zero;
-                for (var axis = 0; axis < 3; axis++)
-                {
-                    var step = float3.zero;
-                    step[axis] = 0.002f;
-                    slope[axis] = Distance(point + step) - Distance(point - step);
-                }
-                point -= distance * math.normalizesafe(slope);
-                distance = Distance(point);
-            }
-            landed = distance <= Landed;
-            return point;
-        }
-
-        // Splits this solid's box until no part of it that may hold some of this solid comes within reach of the other,
-        // which proves that they stay apart. The bounds never exceed a real distance, so a gap within reach is never
-        // missed. A part still open at the smallest size counts as within reach.
-        private readonly bool Settle(in ShipSolid other, float reach, ref int boxes)
-        {
-            var axes = new float3x3(Piece.Rotation);
-            var open = new FixedList4096Bytes<float3x2>();
-            open.Add(new float3x2(Piece.Center, Half()));
-            while (open.Length > 0)
-            {
-                var (center, half) = (open[^1].c0, open[^1].c1);
-                open.Length--;
-                boxes++;
-                var sides = new float3x3(axes.c0 * half.x, axes.c1 * half.y, axes.c2 * half.z);
-                if (Nearest(center, sides) > 0 || other.Nearest(center, sides) > reach)
-                {
-                    continue;
-                }
-                if (math.cmax(half) < Fine)
-                {
-                    return true;
-                }
-                var step = Halve(ref half, sides);
-                // The nearer half is searched first.
-                var nearer = other.Distance(center + step) <= other.Distance(center - step) ? 1 : -1;
-                open.Add(new float3x2(center - nearer * step, half));
-                open.Add(new float3x2(center + nearer * step, half));
-            }
-            return false;
         }
     }
 }

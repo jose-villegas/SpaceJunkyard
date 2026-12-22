@@ -148,8 +148,7 @@ namespace SpaceJunkyard.Tests
             AssertHeld(held, first, second, blend);
         }
 
-        // Two soft crates end to end, the second turned a little, so one of its corners comes nearer than the rest. A
-        // bounce from their middles settles in a groove instead.
+        // Two soft crates end to end, the second turned a little, so one of its corners comes nearer than the rest.
         [TestCase(3f, true)]
         [TestCase(3.06f, false)]
         public void CratesTurnedALittleHoldByTheirNearerCorner(float z, bool held)
@@ -160,8 +159,43 @@ namespace SpaceJunkyard.Tests
             AssertHeld(held, first, second);
         }
 
-        // A hard crate stood on an edge under a hard beam. A step towards the beam from between two of its bands falls
-        // into the empty space between them, which must not count as reaching the beam.
+        // Two soft tanks next to each other, the first on a hard one. The gap between them passes the reach of soft clay,
+        // 0.226, from 0.219 through 0.229 to 0.239. The order of the parts makes no difference.
+        [TestCase(3.88f, true)]
+        [TestCase(3.89f, false)]
+        [TestCase(3.9f, false)]
+        public void SoftTanksHoldTheSameInAnyOrder(float z, bool held)
+        {
+            var hard = ShipLaunchTests.Part("tank.standard", new Vector3(0, 0, 1.5f));
+            var near = ShipLaunchTests.Part("tank.standard", new Vector3(0, 0, 2.6f));
+            var far = ShipLaunchTests.Part("tank.standard", new Vector3(0, 0.32f, z), Quaternion.Euler(45, 0, 0));
+            hard.Join = ClayJoin.Hard;
+            near.Join = far.Join = ClayJoin.Soft;
+            var expected = held ? Array.Empty<ShipPart>() : new[] { far };
+            foreach (var order in new[]
+                     {
+                         new[] { hard, near, far }, new[] { hard, far, near }, new[] { near, hard, far },
+                         new[] { far, hard, near }, new[] { near, far, hard }, new[] { far, near, hard }
+                     })
+            {
+                CollectionAssert.AreEqual(expected, Loose(order));
+            }
+        }
+
+        // Hard parts hold up to 0.01 apart. These are 0.013 apart, past their rounded sides or edges.
+        [TestCase("tank.standard", 0.73f, 2.34f)]
+        [TestCase("hold.large", 1.19547f, 3.09547f)]
+        public void HardPartsJustPastTheirReachAreLoose(string id, float y, float z)
+        {
+            var first = ShipLaunchTests.Part(id, new Vector3(0, 0, 1.5f));
+            var second = ShipLaunchTests.Part(id, new Vector3(0, y, z));
+            first.Join = second.Join = ClayJoin.Hard;
+            AssertHeld(false, first, second);
+            second.Position -= new Vector3(0, 0.003f, 0.003f);
+            AssertHeld(true, first, second);
+        }
+
+        // A hard crate stood on an edge under a hard beam. The empty space between two bands must not count as beam.
         [TestCase(-1.985f, false)]
         [TestCase(-1.96f, true)]
         [TestCase(-2f, false)]
@@ -348,23 +382,18 @@ namespace SpaceJunkyard.Tests
                 for (var i = 0; i < field.Pieces.Length; i++)
                 {
                     var piece = new ShipSolid { Piece = field.Pieces[i] };
-                    var joined = !field.Pieces[i].Hard && (Apart(piece, ShipSolid.Hull) <= reach ||
-                        Apart(piece, ShipSolid.Deck) <= 0.01f || Apart(piece, ShipSolid.Fin) <= 0.01f);
+                    var joined = !field.Pieces[i].Hard && (SurfaceGapTests.Reaches(piece, ShipSolid.Hull, reach) ||
+                        SurfaceGapTests.Reaches(piece, ShipSolid.Deck, 0.01f) || SurfaceGapTests.Reaches(piece, ShipSolid.Fin, 0.01f));
                     for (var j = 0; j < field.Pieces.Length; j++)
                     {
                         joined |= (held >> j & 1) != 0 && !field.Pieces[i].Hard &&
-                            Apart(piece, new ShipSolid { Piece = field.Pieces[j] }) <= reach;
+                            SurfaceGapTests.Reaches(piece, new ShipSolid { Piece = field.Pieces[j] }, reach);
                     }
                     held |= joined ? 1u << i : 0;
                 }
             }
             while (held != previous);
             return held;
-        }
-
-        private static float Apart(in ShipSolid one, in ShipSolid other)
-        {
-            return math.min(one.Gap(other), other.Gap(one));
         }
 
         // Soft clay really parts at half the blend. The rule lets go a little earlier, so in between the two disagree.
@@ -375,8 +404,9 @@ namespace SpaceJunkyard.Tests
             {
                 foreach (var other in soft)
                 {
-                    var gap = piece.Hard ? 0 : new ShipSolid { Piece = piece }.Gap(other);
-                    if (gap > 0.45f * field.Blend + 0.01f && gap < 0.5f * field.Blend + 0.005f)
+                    var solid = new ShipSolid { Piece = piece };
+                    if (!piece.Hard && !SurfaceGapTests.Reaches(solid, other, 0.45f * field.Blend + 0.01f) &&
+                        SurfaceGapTests.Reaches(solid, other, 0.5f * field.Blend + 0.005f))
                     {
                         return true;
                     }
@@ -416,7 +446,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var middle = (near + far) / 2;
                     part.Position = anchor.Piece.Center + direction * middle;
-                    (near, far) = Solid(part).Gap(anchor) > 0.001f ? (near, middle) : (middle, far);
+                    (near, far) = SurfaceGapTests.Reaches(Solid(part), anchor, 0.001f) ? (middle, far) : (near, middle);
                 }
                 part.Position = anchor.Piece.Center + direction * (far + gap);
                 if (math.any(math.abs((float3)part.Position) > reach))

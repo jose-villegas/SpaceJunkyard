@@ -52,8 +52,7 @@ namespace SpaceJunkyard.Presentation
             inspection.Work = fit.Work;
             inspection.Boxes = fit.Boxes;
             inspection.Pairs = fit.Pairs;
-            inspection.Settled = fit.Settled;
-            inspection.SettledBoxes = fit.SettledBoxes;
+            inspection.Steps = fit.Steps;
             inspection.Checking = false;
         }
 
@@ -83,8 +82,7 @@ namespace SpaceJunkyard.Presentation
             internal int Work;
             internal int Boxes;
             internal int Pairs;
-            internal int Settled;
-            internal int SettledBoxes;
+            internal int Steps;
         }
 
         [BurstCompile]
@@ -111,8 +109,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 fit.Boxes = attachment.Boxes;
                 fit.Pairs = attachment.Pairs;
-                fit.Settled = attachment.Settled;
-                fit.SettledBoxes = attachment.SettledBoxes;
+                fit.Steps = attachment.Steps;
                 Result.Value = fit;
             }
         }
@@ -123,15 +120,12 @@ namespace SpaceJunkyard.Presentation
         {
             private const float Contact = 0.01f;
             // Room on top of box bounds that never exceed the real gap, so pruning with them never drops a pair that
-            // could touch. It does not cover the quick search in ShipSolid, which has reported gaps up to 0.077 too
-            // long and has no bound: ShipSolid.Reaches settles every pair that the search leaves open.
+            // could touch.
             private const float Slack = 0.05f;
 
             internal int Boxes;
             internal int Pairs;
-            // Pairs that the search left open, and the boxes spent settling them.
-            internal int Settled;
-            internal int SettledBoxes;
+            internal int Steps;
             private ClayField _field;
             // The pieces near each piece, one run after another, from the lowest place up.
             private NativeList<int> _starts;
@@ -142,8 +136,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Boxes = 0;
                 Pairs = 0;
-                Settled = 0;
-                SettledBoxes = 0;
+                Steps = 0;
                 _field = field;
                 var count = field.Pieces.Length;
                 _starts = new NativeList<int>(count + 1, Allocator.Temp);
@@ -355,7 +348,7 @@ namespace SpaceJunkyard.Presentation
 
             private bool Near(in ShipSolid part, in ShipSolid other, float reach)
             {
-                return part.Reaches(other, reach, ref Settled, ref SettledBoxes);
+                return part.Reaches(other, reach, ref Steps);
             }
 
             // How far apart two boxes along the ship's axes are along the axis where they are farthest apart. Never more
