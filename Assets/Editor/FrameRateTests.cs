@@ -62,21 +62,49 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        [TestCase(0.1f)]
-        [TestCase(0.5f)]
-        [TestCase(1)]
-        public void AtSixtyFramesTheCameraMovesAsItAlwaysHas(float ease)
+        [Test]
+        public void AtSixtyFramesTheCameraMovesAsItAlwaysHas()
         {
-            Assert.AreEqual(ease, CameraTracker.Share(ease, 1f / 60), 1e-4f);
+            var ease = 0f;
+            for (var frame = 1; frame <= 60; frame++)
+            {
+                Assert.AreEqual(frame / 60f, CameraTracker.Glide(ref ease, 1f / 60, 1), 1e-4f, $"Frame {frame}");
+            }
+        }
+
+        [TestCase(0.1f)]
+        [TestCase(0.15f)]
+        public void ALongFirstFrameNeverMovesTheCameraAheadOfSixty(float seconds)
+        {
+            var ease = 0f;
+            var covered = CameraTracker.Glide(ref ease, seconds, 1);
+            Assert.Greater(covered, 0);
+            Assert.LessOrEqual(covered, 1 - LeftAfter(60, Mathf.RoundToInt(60 * seconds)));
+            // Nor does the time that did not count come back with the next frame.
+            Assert.LessOrEqual(ease, 1f / 30 + 1e-6f);
+        }
+
+        [Test]
+        public void AFrameWithoutTimeLeavesTheCameraWhereItIs([Values(0, 0.5f, 0.99f)] float reached)
+        {
+            var ease = reached;
+            Assert.AreEqual(0, CameraTracker.Glide(ref ease, 0, 1));
+            Assert.AreEqual(reached, ease);
         }
 
         // Share of the way to a ship that is left after so many tenths of a second.
         private static float Left(int rate, int tenths)
         {
+            return LeftAfter(rate, rate * tenths / 10);
+        }
+
+        private static float LeftAfter(int rate, int frames)
+        {
+            var ease = 0f;
             var left = 1f;
-            for (var frame = 1; frame <= rate * tenths / 10; frame++)
+            for (var frame = 0; frame < frames; frame++)
             {
-                left *= 1 - CameraTracker.Share((float)frame / rate, 1f / rate);
+                left *= 1 - CameraTracker.Glide(ref ease, 1f / rate, 1);
             }
             return left;
         }
