@@ -48,7 +48,8 @@ namespace SpaceJunkyard.Tools.Camera
             }
         }
 
-        // How much of the way left to go this frame, so that the camera arrives as fast at any frame rate.
+        // How much of the way left to go this frame, so that the camera arrives as fast at any rate from 30 frames a second up.
+        // Below that, every frame is longer than counts and it takes longer.
         internal static float Glide(ref float ease, float seconds, float speed)
         {
             seconds = Mathf.Min(seconds, LongestFrame);
