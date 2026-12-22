@@ -254,9 +254,10 @@ namespace SpaceJunkyard.Presentation
                 return ~new PartSet();
             }
             var moved = new PartSet();
-            for (var i = 0; i < Pieces.Length; i++)
+            // Pieces that went from the end count too.
+            for (var i = 0; i < math.max(Pieces.Length, before.Pieces.Length); i++)
             {
-                if (i >= before.Pieces.Length || !Pieces[i].Same(before.Pieces[i]))
+                if (i >= before.Pieces.Length || i >= Pieces.Length || !Pieces[i].Same(before.Pieces[i]))
                 {
                     moved.Add(i);
                 }
@@ -329,11 +330,21 @@ namespace SpaceJunkyard.Presentation
         // Kept holds the place in this field of each piece that stayed.
         internal readonly ClayField Near(float3 center, float radius, out PartSet kept)
         {
-            var nearest = new float2(float.MaxValue);
+            return Near(center, radius, out kept, out _, out _);
+        }
+
+        // Nearest is how far the nearest soft and the nearest hard piece are from the center, and soft the place of the
+        // first nearest soft one, or -1.
+        internal readonly ClayField Near(float3 center, float radius, out PartSet kept, out float2 nearest, out int soft)
+        {
+            nearest = new float2(float.MaxValue);
+            soft = -1;
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var kind = Pieces[i].Hard ? 1 : 0;
-                nearest[kind] = math.min(nearest[kind], Pieces[i].Distance(center));
+                var away = Pieces[i].Distance(center);
+                soft = kind == 0 && away < nearest[0] ? i : soft;
+                nearest[kind] = math.min(nearest[kind], away);
             }
             // No distance changes faster than the point moves, so two of them never close in by more than this.
             var room = 2 * radius + Rounding;
@@ -371,6 +382,20 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return near;
+        }
+
+        // Whether Near leaves out the piece in this place wherever the others are: farther than the nearest of its kind by
+        // more than the room, so it neither paints nor moves which piece does, and if soft, farther by the room and a
+        // blend than the melt can be when its turn comes, so it never melts in. The melt never rises above the hull, nor
+        // above any soft piece listed earlier, melted in or not. Then the piece can come, go or move without changing
+        // what Near makes. Nearest and soft are what Near gave with the piece where it was; the nearest soft piece, being
+        // nearer, cannot be one that this holds for.
+        internal readonly bool Leaves(in ClayPiece piece, int place, float3 center, float radius, float2 nearest, int soft)
+        {
+            var room = 2 * radius + Rounding;
+            var next = piece.Distance(center);
+            var melt = soft >= 0 && soft < place ? math.min(Hull(center), nearest.x) : Hull(center);
+            return next > nearest[piece.Hard ? 1 : 0] + room && (piece.Hard || next - melt >= Blend + room);
         }
 
         // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.

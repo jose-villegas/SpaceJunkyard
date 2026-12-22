@@ -46,6 +46,10 @@ namespace SpaceJunkyard.Presentation
         // The field of the last edit, and which of its pieces this one changed.
         private NativeReference<ClayField> _before;
         private NativeReference<PartSet> _moved;
+        // Each changed piece as it was and as it is, and how far the nearest pieces of each kind are from each brick.
+        private NativeList<PieceChange> _changes;
+        private NativeList<float4> _nearest;
+        private NativeList<int2> _soft;
         private NativeList<BrickMesh> _meshes;
         // Where each line of cells starts in the vertices and quads of its brick.
         private NativeList<int2> _lines;
@@ -79,6 +83,9 @@ namespace SpaceJunkyard.Presentation
             _finished = new NativeList<NearPieces>(capacity, Allocator.Persistent);
             _before = new NativeReference<ClayField>(Allocator.Persistent);
             _moved = new NativeReference<PartSet>(Allocator.Persistent);
+            _changes = new NativeList<PieceChange>(8, Allocator.Persistent);
+            _nearest = new NativeList<float4>(capacity, Allocator.Persistent);
+            _soft = new NativeList<int2>(capacity, Allocator.Persistent);
             _meshes = new NativeList<BrickMesh>(capacity, Allocator.Persistent);
             _lines = new NativeList<int2>(capacity * (LineCount + 1), Allocator.Persistent);
             _cellVertex = new NativeList<ushort>(capacity * Volume, Allocator.Persistent);
@@ -146,6 +153,8 @@ namespace SpaceJunkyard.Presentation
             long bytes = _samples.Capacity * sizeof(float);
             bytes += (long)(_sampled.Capacity + _finished.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
             bytes += UnsafeUtility.SizeOf<ClayField>() + UnsafeUtility.SizeOf<PartSet>();
+            bytes += (long)_changes.Capacity * UnsafeUtility.SizeOf<PieceChange>() + (long)_nearest.Capacity * 16;
+            bytes += (long)_soft.Capacity * 8;
             bytes += (long)_lines.Capacity * UnsafeUtility.SizeOf<int2>();
             bytes += (long)_cellVertex.Capacity * sizeof(ushort) + (long)_cellIndex.Capacity * sizeof(int);
             bytes += (long)_places.Capacity * UnsafeUtility.SizeOf<int3>() + (long)_seen.Capacity * sizeof(int);
@@ -193,6 +202,9 @@ namespace SpaceJunkyard.Presentation
             _finished.Dispose();
             _before.Dispose();
             _moved.Dispose();
+            _changes.Dispose();
+            _nearest.Dispose();
+            _soft.Dispose();
             _meshes.Dispose();
             _lines.Dispose();
             _cellVertex.Dispose();
@@ -209,7 +221,7 @@ namespace SpaceJunkyard.Presentation
             var candidates = new CandidateJob
             {
                 Field = field, Half = half, Candidates = _candidates, Activity = _activity, Found = _found, Before = _before,
-                Moved = _moved
+                Moved = _moved, Changes = _changes
             }.Schedule(reading);
             var measure = new MeasureJob
             {
@@ -219,7 +231,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Candidates = _candidates, Activity = _activity, Slots = _slots, Active = _active, Removed = _removed,
                 Free = _free, Generation = _generation, Places = _places, Seen = _seen, Samples = _samples,
-                Sampled = _sampled, Finished = _finished, Meshes = _meshes, Lines = _lines,
+                Sampled = _sampled, Finished = _finished, Nearest = _nearest, Soft = _soft, Meshes = _meshes, Lines = _lines,
                 CellVertex = _cellVertex, CellIndex = _cellIndex, New = _new, Changed = _changed, Refinish = _refinish,
                 Remesh = _remesh
             }.Schedule(measure);
@@ -228,6 +240,8 @@ namespace SpaceJunkyard.Presentation
                 Field = field, Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(),
                 New = _new.AsDeferredJobArray(), Samples = _samples.AsDeferredJobArray(),
                 Sampled = _sampled.AsDeferredJobArray(), Finished = _finished.AsDeferredJobArray(), Moved = _moved,
+                Changes = _changes.AsDeferredJobArray(), Nearest = _nearest.AsDeferredJobArray(),
+                Soft = _soft.AsDeferredJobArray(),
                 Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray()
             }.Schedule(_active, 4, slots);
             var mark = new MarkJob
@@ -303,10 +317,24 @@ namespace SpaceJunkyard.Presentation
             public NativeHashSet<int3> Found;
             public NativeReference<ClayField> Before;
             public NativeReference<PartSet> Moved;
+            public NativeList<PieceChange> Changes;
 
             public void Execute()
             {
-                Moved.Value = Field.Moved(Before.Value);
+                var before = Before.Value;
+                var moved = Field.Moved(before);
+                Moved.Value = moved;
+                Changes.Clear();
+                // A change to the whole field leaves nothing to compare piece by piece.
+                for (var i = moved.Next(-1); i < PartSet.Capacity - 1; i = moved.Next(i))
+                {
+                    Changes.Add(new PieceChange
+                    {
+                        Place = i, Was = i < before.Pieces.Length, Is = i < Field.Pieces.Length,
+                        Before = i < before.Pieces.Length ? before.Pieces[i] : default,
+                        After = i < Field.Pieces.Length ? Field.Pieces[i] : default
+                    });
+                }
                 Before.Value = Field;
                 Candidates.Clear();
                 Found.Clear();
@@ -382,6 +410,8 @@ namespace SpaceJunkyard.Presentation
             public NativeList<float> Samples;
             public NativeList<NearPieces> Sampled;
             public NativeList<NearPieces> Finished;
+            public NativeList<float4> Nearest;
+            public NativeList<int2> Soft;
             public NativeList<BrickMesh> Meshes;
             public NativeList<int2> Lines;
             public NativeList<ushort> CellVertex;
@@ -451,6 +481,8 @@ namespace SpaceJunkyard.Presentation
                     Samples.ResizeUninitialized(Samples.Length + Volume);
                     Sampled.Add(default);
                     Finished.Add(default);
+                    Nearest.Add(default);
+                    Soft.Add(default);
                     Meshes.Add(new BrickMesh(Allocator.Persistent));
                     Lines.ResizeUninitialized(Lines.Length + LineCount + 1);
                     CellVertex.Resize(CellVertex.Length + Volume, NativeArrayOptions.ClearMemory);
@@ -475,7 +507,8 @@ namespace SpaceJunkyard.Presentation
 
         // Samples a brick again only if the pieces that shape it changed, and tells whether any sample did. Also finds the
         // pieces that give its normals and paint. Each edit looks at every brick, so the pieces a brick kept are those of
-        // the edit before: the same places, none of them changed, means the same pieces.
+        // the edit before: the same places, none of them changed, means the same pieces. Where every changed piece stays
+        // far, before and after, the near fields are not even made again: they cannot have changed.
         [BurstCompile]
         private struct SampleJob : IJobParallelForDefer
         {
@@ -488,6 +521,9 @@ namespace SpaceJunkyard.Presentation
             [NativeDisableParallelForRestriction] public NativeArray<NearPieces> Sampled;
             [NativeDisableParallelForRestriction] public NativeArray<NearPieces> Finished;
             [ReadOnly] public NativeReference<PartSet> Moved;
+            [ReadOnly] public NativeArray<PieceChange> Changes;
+            [NativeDisableParallelForRestriction] public NativeArray<float4> Nearest;
+            [NativeDisableParallelForRestriction] public NativeArray<int2> Soft;
             [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> Changed;
             [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> Refinish;
 
@@ -499,32 +535,63 @@ namespace SpaceJunkyard.Presentation
                 var corner = Corner(Places[slot]);
                 var fresh = New[slot] != 0;
                 var moved = Moved.Value;
-                var near = Field.Near((corner + new float3(half)) * Step, half * Step * Diagonal, out var shaping);
-                var sampled = new NearPieces { Kept = shaping, ClearOfHull = near.ClearOfHull };
+                var whole = moved.Contains(PartSet.Capacity - 1);
+                var nearest = Nearest[slot];
+                var soft = Soft[slot];
+                var center = (corner + new float3(half)) * Step;
+                var radius = half * Step * Diagonal;
                 var changed = fresh;
-                if (fresh || !sampled.Same(Sampled[slot], moved))
+                if (fresh || whole || !Left(center, radius, nearest.xy, soft.x))
                 {
-                    Sampled[slot] = sampled;
-                    for (var i = 0; i < Volume; i++)
+                    var near = Field.Near(center, radius, out var shaping, out var shaped, out soft.x);
+                    nearest.xy = shaped;
+                    var sampled = new NearPieces { Kept = shaping, ClearOfHull = near.ClearOfHull };
+                    if (fresh || !sampled.Same(Sampled[slot], moved))
                     {
-                        var sample = near.Distance((float3)(corner + Local(i)) * Step);
-                        // Bit for bit, so that even a zero that changes sign counts.
-                        changed |= math.asuint(sample) != math.asuint(Samples[slot * Volume + i]);
-                        Samples[slot * Volume + i] = sample;
+                        Sampled[slot] = sampled;
+                        for (var i = 0; i < Volume; i++)
+                        {
+                            var sample = near.Distance((float3)(corner + Local(i)) * Step);
+                            // Bit for bit, so that even a zero that changes sign counts.
+                            changed |= math.asuint(sample) != math.asuint(Samples[slot * Volume + i]);
+                            Samples[slot * Volume + i] = sample;
+                        }
                     }
                 }
                 Changed[slot] = (byte)(changed ? 1 : 0);
                 // The last cells end one step past the last samples, and normals look a little further still.
                 const float edge = Side / 2f;
-                var finished = Field.Near((corner + new float3(edge)) * Step, (edge * Step + ClayField.NormalStep) * Diagonal,
-                    out var kept);
-                var pieces = new NearPieces { Kept = kept, ClearOfHull = finished.ClearOfHull };
-                var refinish = fresh || !pieces.Same(Finished[slot], moved);
-                if (refinish)
+                center = (corner + new float3(edge)) * Step;
+                radius = (edge * Step + ClayField.NormalStep) * Diagonal;
+                var refinish = fresh;
+                if (fresh || whole || !Left(center, radius, nearest.zw, soft.y))
                 {
-                    Finished[slot] = pieces;
+                    var finished = Field.Near(center, radius, out var kept, out var finishing, out soft.y);
+                    nearest.zw = finishing;
+                    var pieces = new NearPieces { Kept = kept, ClearOfHull = finished.ClearOfHull };
+                    refinish |= !pieces.Same(Finished[slot], moved);
+                    if (refinish)
+                    {
+                        Finished[slot] = pieces;
+                    }
                 }
+                Nearest[slot] = nearest;
+                Soft[slot] = soft;
                 Refinish[slot] = (byte)(refinish ? 1 : 0);
+            }
+
+            // Whether Near leaves out every changed piece, where it was and where it is.
+            private readonly bool Left(float3 center, float radius, float2 nearest, int soft)
+            {
+                foreach (var change in Changes)
+                {
+                    if (change.Was && !Field.Leaves(change.Before, change.Place, center, radius, nearest, soft) ||
+                        change.Is && !Field.Leaves(change.After, change.Place, center, radius, nearest, soft))
+                    {
+                        return false;
+                    }
+                }
+                return true;
             }
         }
 
@@ -1091,6 +1158,16 @@ namespace SpaceJunkyard.Presentation
             {
                 return Unit.CompareTo(other.Unit);
             }
+        }
+
+        // A piece that changed since the edit before: as it was and as it is, if it was or is there at all.
+        internal struct PieceChange
+        {
+            internal ClayPiece Before;
+            internal ClayPiece After;
+            internal int Place;
+            internal bool Was;
+            internal bool Is;
         }
 
         // The pieces that Near kept for a brick, by their places in the field, and whether it left out the hull.
