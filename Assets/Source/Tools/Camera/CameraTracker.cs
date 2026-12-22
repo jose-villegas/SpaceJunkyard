@@ -5,6 +5,9 @@ namespace SpaceJunkyard.Tools.Camera
 {
     public class CameraTracker : MonoBehaviour
     {
+        // The ease keeps the pace it has at this many frames a second.
+        private const float TunedRate = 60;
+
         [SerializeField] private bool _useLerp;
         [SerializeField] private float _lerpSpeed = 1f;
         private CameraTrackerSystem _trackerSystem;
@@ -31,7 +34,7 @@ namespace SpaceJunkyard.Tools.Camera
             if (_useLerp && _currentLerpValue < 1f)
             {
                 _currentLerpValue += Time.deltaTime * _lerpSpeed;
-                target = Vector3.Lerp(transform.position, target, _currentLerpValue);
+                target = Vector3.Lerp(transform.position, target, Share(_currentLerpValue, Time.deltaTime));
             }
             transform.position = target;
         }
@@ -42,6 +45,12 @@ namespace SpaceJunkyard.Tools.Camera
             {
                 _trackerSystem.OnTrackedEntityChanged -= OnTrackedEntityChanged;
             }
+        }
+
+        // How much of the way left to go this frame, so that the camera arrives as fast at any frame rate.
+        internal static float Share(float ease, float seconds)
+        {
+            return 1 - Mathf.Pow(1 - Mathf.Clamp01(ease), TunedRate * seconds);
         }
 
         private void OnTrackedEntityChanged(object sender, Entity entity)
