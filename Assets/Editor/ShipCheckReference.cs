@@ -207,7 +207,8 @@ namespace SpaceJunkyard.Tests
 
             private static bool Near(in ShipSolid part, in ShipSolid other, float reach)
             {
-                return part.Gap(other) <= reach || other.Gap(part) <= reach;
+                var work = new ContactWork();
+                return part.Reaches(other, reach, ref work);
             }
         }
     }

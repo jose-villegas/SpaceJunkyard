@@ -368,16 +368,16 @@ namespace SpaceJunkyard.Tests
             yield return Hear("a quieter tap", "Tap");
             Assert.AreEqual(0, Source("Ambience").volume);
             Assert.IsTrue(Source("Ambience").isPlaying, "Silent, but ready to come back");
-            Assert.IsFalse(PlayerPrefs.HasKey(EffectsVolume) || PlayerPrefs.HasKey(AmbienceVolume), "Not at every step");
+            Assert.IsFalse(Preferences.Store.Has(EffectsVolume) || Preferences.Store.Has(AmbienceVolume), "Not at every step");
             var launcher = GameObject.Find("Launcher");
             launcher.SendMessage("OnApplicationPause", true, SendMessageOptions.DontRequireReceiver);
-            Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(EffectsVolume, 1), 0.001f, "The app may never come back");
-            Assert.AreEqual(0, PlayerPrefs.GetFloat(AmbienceVolume, 1));
+            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 1), 0.001f, "The app may never come back");
+            Assert.AreEqual(0, Preferences.Store.GetFloat(AmbienceVolume, 1));
             effects.value = 4;
             yield return Hear("a little louder", "Tap");
-            Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(EffectsVolume), 0.001f);
+            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f);
             launcher.SetActive(false);
-            Assert.AreEqual(0.4f, PlayerPrefs.GetFloat(EffectsVolume), 0.001f, "Quitting or leaving the scene");
+            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Quitting or leaving the scene");
             yield return OpenSettings();
             yield return Hear("Settings after that", "Tap");
             _root.Q<SliderInt>("effects").value = 3;
@@ -389,21 +389,24 @@ namespace SpaceJunkyard.Tests
                 text.Use(each);
                 yield return null;
                 yield return null;
-                foreach (var part in new[] { "header", "volumes", "language" })
+                foreach (var part in new[] { "header", "volumes", "languages" })
                 {
                     CheckFit(_root.Q(part), each.Code);
                 }
                 Assert.AreEqual(text.Get("menu.effects"), _root.Q<Label>("effects-label").text);
                 Assert.AreEqual(text.Get("menu.ambience"), _root.Q<Label>("ambience-label").text);
-                Assert.Greater(_root.Q("choices").worldBound.height, 200, each.Code);
+                Assert.GreaterOrEqual(_root.Q("language-choice").worldBound.height, 44, each.Code);
             }
             text.Use(text.Source);
             yield return Hear("nineteen languages");
+            Press("language-choice");
+            yield return Hear("the languages", "Tap");
             Press("fi");
-            yield return Hear("a language row", "Tap");
+            yield return Hear("a language", "Tap");
+            Assert.AreEqual(DisplayStyle.None, _root.Q("language-popup").resolvedStyle.display, "A pick closes the languages");
             Press("back");
             yield return Hear("Back", "Tap");
-            Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(EffectsVolume), 0.001f, "Back saves");
+            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Back saves");
 
             // As after a restart: a new player that reads what was saved.
             GameSound.Use(GameSound.Book);
@@ -453,9 +456,9 @@ namespace SpaceJunkyard.Tests
         private void UseDefaultSettings()
         {
             _own.Push((Saved(EffectsVolume), Saved(AmbienceVolume),
-                PlayerPrefs.HasKey(ChosenLanguage) ? PlayerPrefs.GetString(ChosenLanguage) : null));
-            PlayerPrefs.DeleteKey(EffectsVolume);
-            PlayerPrefs.DeleteKey(AmbienceVolume);
+                Preferences.Store.Has(ChosenLanguage) ? Preferences.Store.GetString(ChosenLanguage, "") : null));
+            Preferences.Store.Delete(EffectsVolume);
+            Preferences.Store.Delete(AmbienceVolume);
             GameSound.Use(GameSound.Book);
         }
 
@@ -464,25 +467,25 @@ namespace SpaceJunkyard.Tests
             var own = _own.Pop();
             Restore(EffectsVolume, own.Effects);
             Restore(AmbienceVolume, own.Ambience);
-            PlayerPrefs.DeleteKey(ChosenLanguage);
+            Preferences.Store.Delete(ChosenLanguage);
             if (own.Language != null)
             {
-                PlayerPrefs.SetString(ChosenLanguage, own.Language);
+                Preferences.Store.SetString(ChosenLanguage, own.Language);
             }
-            PlayerPrefs.Save();
+            Preferences.Store.Save();
         }
 
         private static float? Saved(string key)
         {
-            return PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : null;
+            return Preferences.Store.Has(key) ? Preferences.Store.GetFloat(key, 0) : null;
         }
 
         private static void Restore(string key, float? value)
         {
-            PlayerPrefs.DeleteKey(key);
+            Preferences.Store.Delete(key);
             if (value != null)
             {
-                PlayerPrefs.SetFloat(key, value.Value);
+                Preferences.Store.SetFloat(key, value.Value);
             }
         }
 

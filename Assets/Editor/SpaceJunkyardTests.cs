@@ -43,6 +43,10 @@ namespace SpaceJunkyard.Tests
 
     public class SpaceJunkyardTests
     {
+        // How far a pixel moves from the empty view where clay covers it, and at most where only space shows.
+        private const float Clay = 0.1f;
+        private const float Space = 0.05f;
+
         [Test]
         public void MobileRotation_OnlyAllowsBothLandscapeOrientations()
         {
@@ -155,17 +159,21 @@ namespace SpaceJunkyard.Tests
                 var ship = PartJoinTests.Chain(out var first, out var second);
                 var inner = PartJoinTests.Inner(first);
                 var outer = PartJoinTests.Outer(first);
-                var soft = RenderBlueprint(camera, ship, inner, outer);
-                Assert.Greater(math.cmin(soft), 0.4f, "Soft clay fills both gaps");
+                // The gaps lie on the tanks' dark caps, so clay is told from space by how far it moves the pixel.
+                var soft = Coverage(camera, ship, inner, outer);
+                TestContext.WriteLine($"soft {soft}");
+                Assert.Greater(math.cmin(soft), Clay, "Soft clay fills both gaps");
                 second.Join = World.Ships.ClayJoin.Hard;
-                var mixed = RenderBlueprint(camera, ship, inner, outer);
-                Assert.Greater(mixed.x, 0.4f, "The soft seam stays");
-                Assert.Less(mixed.y, 0.3f, "The hard part stands clear");
+                var mixed = Coverage(camera, ship, inner, outer);
+                TestContext.WriteLine($"mixed {mixed}");
+                Assert.Greater(mixed.x, Clay, "The soft seam stays");
+                Assert.Less(mixed.y, Space, "The hard part stands clear");
                 Assert.Greater(RenderPixel(camera, second.Position).r, 0.4f, "It is still drawn");
                 first.Join = World.Ships.ClayJoin.Hard;
                 second.Join = World.Ships.ClayJoin.Soft;
-                mixed = RenderBlueprint(camera, ship, inner, outer);
-                Assert.Less(math.cmax(mixed), 0.3f, "A hard part in the middle splits both seams");
+                mixed = Coverage(camera, ship, inner, outer);
+                TestContext.WriteLine($"split {mixed}");
+                Assert.Less(math.cmax(mixed), Space, "A hard part in the middle splits both seams");
             }
             finally
             {
@@ -1022,6 +1030,23 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 RenderTexture.ReleaseTemporary(target);
             }
+        }
+
+        // How far the clay moves each pixel from the empty view: clay of any colour against nothing but the backdrop.
+        private static float2 Coverage(Camera camera, World.Ships.ShipBlueprint blueprint, Vector3 a, Vector3 b)
+        {
+            var bare = JsonUtility.FromJson<World.Ships.ShipBlueprint>(JsonUtility.ToJson(blueprint));
+            bare.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            var projection = Object.FindAnyObjectByType<ClayProjection>();
+            projection.Render(camera, ShipClay.Build(bare), true, true, new Label());
+            var (emptyA, emptyB) = (RenderPixel(camera, a), RenderPixel(camera, b));
+            projection.Render(camera, ShipClay.Build(blueprint), true, true, new Label());
+            return new float2(Apart(RenderPixel(camera, a), emptyA), Apart(RenderPixel(camera, b), emptyB));
+        }
+
+        private static float Apart(Color one, Color other)
+        {
+            return Mathf.Max(Mathf.Abs(one.r - other.r), Mathf.Max(Mathf.Abs(one.g - other.g), Mathf.Abs(one.b - other.b)));
         }
 
         private static float2 RenderBlueprint(Camera camera, World.Ships.ShipBlueprint blueprint, Vector3 a, Vector3 b)

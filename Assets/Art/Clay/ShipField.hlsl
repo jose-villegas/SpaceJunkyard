@@ -2,13 +2,7 @@
 #define SPACE_JUNKYARD_SHIP_FIELD
 #include "WorkshopPaint.hlsl"
 
-// Keep the editable primitives in sync with ClayField. Both GPU passes use this same field.
-float RoundedBlock(float3 p, float3 inner, float radius)
-{
-    float3 q = abs(p) - inner;
-    return length(max(q, 0)) + min(max(max(q.x, q.y), q.z), 0) - radius;
-}
-
+// Keep the editable primitives in sync with ClayPiece. Both GPU passes use this same field.
 // A square bar with five raised bands.
 float Beam(float3 p)
 {
@@ -17,16 +11,19 @@ float Beam(float3 p)
     return min(bar, RoundedBlock(p, float3(.03, .14, .14), .06));
 }
 
-// The booster, tank, collector, two holds and the beam are shapes 0 to 5.
+// The booster, tank, collector, two holds and the beam are shapes 0 to 5. The collector's bowl and the grooves under
+// the bands of a hold are cut into their rounded boxes.
 float BrushDistance(float3 p, float shape)
 {
     if (shape > 4.5)
         return Beam(p);
     if (shape > 1.5)
     {
-        float4 block = shape > 3.5 ? float4(.75, .3, .5, .34)
-            : shape > 2.5 ? float4(.42, .2, .32, .3) : float4(.16, .1, .3, .16);
-        return RoundedBlock(p, block.xyz, block.w);
+        float4 block = shape > 3.5 ? float4(.93, .48, .68, .16)
+            : shape > 2.5 ? float4(.56, .34, .46, .16) : float4(.16, .1, .3, .16);
+        float whole = RoundedBlock(p, block.xyz, block.w);
+        if (shape < 2.5) return max(whole, -CollectorBowl(p));
+        return max(whole, min(.05 - HoldBand(p, shape > 3.5), whole + .03));
     }
     if (shape > .5)
     {
@@ -47,14 +44,16 @@ float3 FinSpace(float3 p)
 }
 
 // Return distance and material ID. The compiler drops paint data on distance-only calls.
-float2 ShipField(float3 p, out float4 brush)
+float2 ShipField(float3 p, out float4 brush, out float brushShape)
 {
     float hull = RoundedBlock(p + float3(.12, .14, 0), float3(1.34, .095, .46), .81);
     float distance = hull;
     float hard = 100;
     float closest = 100;
     float4 hardBrush = 0;
+    float hardShape = 0;
     brush = 0;
+    brushShape = 0;
     [loop] for (int i = 0; i < _Count; i++)
     {
         float4 piece = _Pieces[i];
@@ -63,22 +62,34 @@ float2 ShipField(float3 p, out float4 brush)
         float shape = crisp ? piece.w - 8 : piece.w;
         float3 local = BrushSpace(p - piece.xyz, _Rotations[i]);
         float d = BrushDistance(local, shape);
-        float4 paint = float4(local + float3(0, shape > 4.5 ? BeamMark : 0, 0), saturate(.5 + 3 * (hull - d)) * (shape > .5 ? -1 : 1));
+        float4 paint = float4(local, saturate(.5 + 3 * (hull - d)) * (shape > .5 ? -1 : 1));
         if (crisp)
         {
-            if (d < hard) hardBrush = paint;
+            if (d < hard)
+            {
+                hardBrush = paint;
+                hardShape = shape;
+            }
             hard = min(hard, d);
         }
         else
         {
             float overlap = max(0, _Blend - abs(d - distance));
             distance = min(distance, d) - overlap * overlap / max(4 * _Blend, .00001);
-            if (d < closest) brush = paint;
+            if (d < closest)
+            {
+                brush = paint;
+                brushShape = shape;
+            }
             closest = min(closest, d);
         }
     }
     // Each surface of a mixed ship only takes paint from its own kind. 100 means there are no soft pieces.
-    if (closest == 100 || hard < distance) brush = hardBrush;
+    if (closest == 100 || hard < distance)
+    {
+        brush = hardBrush;
+        brushShape = hardShape;
+    }
     distance = min(distance, hard);
 
     float2 surface = float2(distance, 0);
@@ -101,7 +112,8 @@ float2 ShipField(float3 p, out float4 brush)
 float DistanceToShip(float3 p)
 {
     float4 brush;
-    return ShipField(p, brush).x;
+    float shape;
+    return ShipField(p, brush, shape).x;
 }
 
 float3 ShipNormal(float3 p)
@@ -114,8 +126,9 @@ float3 ShipNormal(float3 p)
 float4 ShipPaint(float3 p, float3 n)
 {
     float4 brush;
-    float id = ShipField(p, brush).y;
-    half3 color = WorkshopPaint(p, brush);
+    float shape;
+    float id = ShipField(p, brush, shape).y;
+    half3 color = WorkshopPaint(p, brush, shape);
     half finish = .64;
     if (id == 1)
     {

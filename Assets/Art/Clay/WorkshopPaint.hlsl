@@ -8,8 +8,6 @@ static const half3 Vanilla = half3(1, .82, .48);
 static const half3 Navy = half3(.014, .029, .089);
 static const half3 Paprika = half3(.79, .036, .015);
 static const half3 Orange = half3(1, .18, .02);
-// Beams raise their brush this far, where no other brush on the surface reaches.
-static const float BeamMark = 8;
 
 // Undo a piece's rotation.
 float3 BrushSpace(float3 p, float4 rotation)
@@ -63,19 +61,71 @@ half3 BoosterPaint(float3 p)
     return lerp(paint, Paprika, PaintMask(star - .236));
 }
 
+// Rounded box. Keep in sync with ClayPiece.RoundedBlock.
+float RoundedBlock(float3 p, float3 inner, float radius)
+{
+    float3 q = abs(p) - inner;
+    return length(max(q, 0)) + min(max(max(q.x, q.y), q.z), 0) - radius;
+}
+
+// The space cut out of a collector, as in ClayPiece.
+float CollectorBowl(float3 p)
+{
+    return RoundedBlock(p - float3(0, .36, 0), float3(.12, .2, .28), .06);
+}
+
+// How far from the middle of the nearest band round a hold, along its length. The large one has three bands.
+float HoldBand(float3 p, bool large)
+{
+    return large ? abs(p.x - .55 * clamp(round(p.x / .55), -1, 1)) : abs(abs(p.x) - .25);
+}
+
+// Cream, with two paprika rings and navy valve caps.
+half3 TankPaint(float3 p)
+{
+    half3 paint = lerp(Vanilla, Paprika, PaintMask(abs(abs(p.x) - .2) - .06));
+    return lerp(paint, Navy, PaintMask(.6 - abs(p.x)));
+}
+
+// A mint bucket, navy inside, with a vanilla rim.
+half3 CollectorPaint(float3 p)
+{
+    float bowl = CollectorBowl(p);
+    half3 paint = lerp(Mint, Vanilla, PaintMask(bowl - .075));
+    return lerp(paint, Navy, PaintMask(bowl - .012));
+}
+
+// An orange crate with a vanilla band in each groove and navy hatches with vanilla handles on top.
+half3 HoldPaint(float3 p, bool large)
+{
+    half3 paint = lerp(Orange, Vanilla, PaintMask(HoldBand(p, large) - .055));
+    float top = step(large ? .48 : .34, p.y);
+    float2 hatch = float2(large ? abs(abs(p.x) - .275) : abs(p.x), abs(p.z)) - (large ? float2(.15, .48) : float2(.12, .3));
+    float panel = length(max(hatch, 0)) + min(max(hatch.x, hatch.y), 0) - .04;
+    paint = lerp(paint, Navy, PaintMask(panel) * top);
+    float2 handle = float2(p.x - (large ? sign(p.x) * .275 : 0), p.z + (large ? .3 : .18));
+    return lerp(paint, Vanilla, PaintMask(length(handle) - .045) * top);
+}
+
 // Lagoon with a vanilla band every .55.
 half3 BeamPaint(float3 p)
 {
     return lerp(Lagoon, Vanilla, PaintMask(abs(p.x - .55 * clamp(round(p.x / .55), -2, 2)) - .1));
 }
 
-half3 WorkshopPaint(float3 p, float4 brush)
+// The booster, tank, collector, two holds and the beam are shapes 0 to 5.
+half3 PartPaint(float3 p, float shape)
 {
-    half3 tank = lerp(half3(1, .46, .012), Paprika, PaintMask(.46 - brush.x));
-    tank = lerp(tank, Vanilla, PaintMask(abs(brush.x + .19) - .09));
-    half3 detail = lerp(BoosterPaint(brush.xyz), tank, step(brush.w, 0));
-    detail = lerp(detail, BeamPaint(brush.xyz), step(BeamMark / 2, brush.y));
-    return lerp(HullPaint(p), detail, smoothstep(.34, .66, abs(brush.w)));
+    if (shape > 4.5) return BeamPaint(p);
+    if (shape < .5) return BoosterPaint(p);
+    if (shape < 1.5) return TankPaint(p);
+    if (shape < 2.5) return CollectorPaint(p);
+    return HoldPaint(p, shape > 3.5);
+}
+
+half3 WorkshopPaint(float3 p, float4 brush, float shape)
+{
+    return lerp(HullPaint(p), PartPaint(brush.xyz, shape), smoothstep(.34, .66, abs(brush.w)));
 }
 
 #endif

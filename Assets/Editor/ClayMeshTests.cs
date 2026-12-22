@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Tests
                 var holes = lumps - Euler(mesh) / 2;
                 Assert.AreEqual(24L * mesh.vertexCount - 24L * lumps + 24L * holes, bytes);
                 Assert.LessOrEqual(bytes, 24L * mesh.vertexCount, "Over 24 bytes a vertex");
-                TestContext.WriteLine($"{name}: {bytes} bytes, {(double)bytes / mesh.vertexCount:0.000} per vertex, " +
+                TestContext.WriteLine($"{name}: {mesh.vertexCount} vertices, {bytes} bytes, {(double)bytes / mesh.vertexCount:0.000} per vertex, " +
                     $"{lumps} lumps, {holes} holes");
             });
         }

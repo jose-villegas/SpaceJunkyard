@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Tests
             var loose = 0;
             var blocked = 0;
             var beams = 0;
+            var steps = 0;
             for (var seed = 1u; seed <= Ships; seed++)
             {
                 var ship = RandomShip(seed);
@@ -30,6 +31,8 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of ship {seed}");
                 Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of ship {seed}");
                 Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of ship {seed}");
+                Assert.AreEqual(0, inspection.Contacts.Undecided, $"Undecided contacts of ship {seed}");
+                steps += inspection.Contacts.Steps;
                 loose += expected.Loose.IsEmpty ? 0 : 1;
                 blocked += expected.Blocked ? 1 : 0;
                 beams += ship.Parts.Exists(part => part.Id == "frame.beam") ? 1 : 0;
@@ -40,6 +43,43 @@ namespace SpaceJunkyard.Tests
             Assert.Less(loose, Ships * 9 / 10);
             Assert.Greater(blocked, Ships / 40);
             Assert.Greater(beams, Ships / 3);
+            // The count of undecided contacts means nothing if the counts get lost on the way.
+            Assert.Greater(steps, Ships);
+        }
+
+        // A part is only compared with the hull, the deck or the fin if their boxes come close, so no part of these may
+        // stick out. The box that wings stay clear of ends 0.05 short of the deck.
+        [Test]
+        public void TheirBoxesHoldTheHullTheDeckAndTheFin()
+        {
+            foreach (var (name, solid) in new[] { ("Hull", ShipSolid.Hull), ("Deck", ShipSolid.Deck), ("Fin", ShipSolid.Fin) })
+            {
+                var random = new Unity.Mathematics.Random(30);
+                var extents = solid.Extents();
+                var farthest = float3.zero;
+                for (var i = 0; i < 200000; i++)
+                {
+                    // On a face of the box a little larger than the solid's, then straight in to the surface.
+                    var face = i % 3;
+                    var offset = random.NextFloat3(-1.1f, 1.1f) * extents;
+                    offset[face] = (i % 2 == 0 ? 1.1f : -1.1f) * extents[face];
+                    var way = float3.zero;
+                    way[face] = -math.sign(offset[face]);
+                    for (var step = 0; step < 60 && math.dot(offset, way) < 0; step++)
+                    {
+                        var gap = solid.Distance(solid.Piece.Center + offset);
+                        if (gap < 0.0001f)
+                        {
+                            farthest = math.max(farthest, math.abs(offset));
+                            break;
+                        }
+                        offset += gap * way;
+                    }
+                }
+                TestContext.WriteLine($"{name}: reaches {farthest} within {extents}");
+                Assert.IsTrue(math.all(farthest <= extents + 0.0002f), $"{name} reaches {farthest}, but its box {extents}");
+                Assert.IsTrue(math.all(farthest > 0.9f * extents), $"{name} reaches only {farthest} of its box {extents}");
+            }
         }
 
         // Beams turned every way, tanks on their raised bands and wings held through them, as PR #34 brought them.
