@@ -57,7 +57,8 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
                 StringAssert.Contains("Falta: Propulsor", yard.Q<Label>("status").text);
-                Submit(yard, "example");
+                Submit(yard, "open");
+                Submit(yard, "design-mochi");
                 Submit(yard, "launch");
                 yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "SampleScene",
                     System.TimeSpan.FromSeconds(60), () => Assert.Fail("Launch did not enter gameplay"));

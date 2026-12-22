@@ -92,17 +92,17 @@ namespace SpaceJunkyard.Tests
             Press("save");
             SelectPart("hold.standard");
             Press("blend");
-            Press("reset");
+            StartOver();
             Tap("tank.standard");
             AssertJoin(true);
-            Press("open");
+            OpenSaved();
             AssertJoin(null);
             Tap("tank.standard");
             AssertJoin(false);
-            Press("reset");
+            StartOver();
             Tap("tank.standard");
             AssertJoin(false);
-            Press("example");
+            LoadMochi();
             Assert.AreEqual(ClayJoin.Soft, Part(1).Join, "Mochi looks the way it always did");
             Tap("tank.standard");
             AssertJoin(false);
@@ -247,7 +247,7 @@ namespace SpaceJunkyard.Tests
         private void AssertJoin(bool? soft)
         {
             var join = _root.Q<Button>("blend");
-            Assert.AreEqual("Soft joins", join.text);
+            Assert.AreEqual("Soft joins", join.tooltip);
             Assert.AreEqual(soft == true, join.ClassListContains("active"));
             Assert.AreEqual(soft != null, join.enabledSelf);
         }

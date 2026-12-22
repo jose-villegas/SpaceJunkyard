@@ -31,7 +31,7 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            Press("example");
+            LoadMochi();
             _root.Q<TextField>("ship-name").value = "Comet";
             Press("launch");
             yield return EnterFlight();
@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Comet", _root.Q<TextField>("ship-name").value);
             AssertSpecs("$0", $"${earned}", "24", "4");
             StringAssert.StartsWith("Add or swap parts", Status());
-            foreach (var hidden in new[] { "open", "save", "example" })
+            foreach (var hidden in new[] { "open", "save" })
             {
                 Assert.AreEqual(DisplayStyle.None, _root.Q(hidden).resolvedStyle.display, hidden);
             }
@@ -153,7 +153,7 @@ namespace SpaceJunkyard.Tests
             // Both holds for one large one: $250 of parts against $200 already aboard.
             SwapHold();
             AssertSpecs("$150", "$25", "64", "8");
-            Press("reset");
+            StartOver();
             AssertSpecs("$0", "$175", "48", "8");
             Assert.AreEqual(8, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
             SwapHold();
@@ -441,7 +441,10 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     yield return Rolled();
                     CheckFit(_root.Q("design"), language.Code);
-                    CheckFit(_root.Q("edits"), language.Code);
+                    foreach (var row in new[] { "build", "history", "modes", "launch" })
+                    {
+                        CheckFit(_root.Q(row), language.Code);
+                    }
                     if (changed == 0)
                     {
                         Tap("tank.standard");
