@@ -19,10 +19,11 @@ namespace SpaceJunkyard.Presentation
         private const float Step = 0.05f;
         // Samples along one side of a brick.
         private const int Side = 8;
-        // A brick is sampled in eight blocks, each this many samples along a side.
+        // A brick is sampled and finished in eight blocks, each this many samples or cells along a side.
         private const int BlockSide = Side / 2;
         // Up to this many pieces in a brick, looking for fewer in each block costs more than it saves.
         private const int FewSampled = 2;
+        private const int FewFinished = 2;
         private const int Volume = Side * Side * Side;
         private const int LineCount = Side * Side;
         private const float Diagonal = 1.7321f;
@@ -795,14 +796,53 @@ namespace SpaceJunkyard.Presentation
             private readonly void Finish(int slot, BrickMesh mesh)
             {
                 var kept = Finished[slot].Kept;
-                var near = Field.Subset(kept, Finished[slot].ClearOfHull);
+                var brick = Field.Subset(kept, Finished[slot].ClearOfHull);
+                if (brick.Pieces.Length <= FewFinished)
+                {
+                    for (var i = 0; i < mesh.Vertices.Length; i++)
+                    {
+                        ref var vertex = ref mesh.Vertices.ElementAt(i);
+                        vertex.Owner = Original(kept, Paint(ref vertex, brick));
+                    }
+                    return;
+                }
+                for (var block = 0; block < 8; block++)
+                {
+                    FinishBlock(mesh, kept, brick, Corner(Places[slot]), block);
+                }
+            }
+
+            // The vertices of one block, from only the pieces that matter to their normals and paint.
+            private static void FinishBlock(BrickMesh mesh, in PartSet kept, in ClayField brick, int3 corner, int block)
+            {
+                const float edge = BlockSide / 2f;
+                var near = default(ClayField);
+                var within = default(PartSet);
+                var made = false;
                 for (var i = 0; i < mesh.Vertices.Length; i++)
                 {
                     ref var vertex = ref mesh.Vertices.ElementAt(i);
-                    vertex.Normal = near.Normal(vertex.Position);
-                    vertex.Weight = math.abs(near.PaintCoordinates(vertex.Position, out var owner).w);
-                    vertex.Owner = Original(kept, owner);
+                    var place = Local(vertex.Cell) / BlockSide;
+                    if ((place.x | place.y << 1 | place.z << 2) != block)
+                    {
+                        continue;
+                    }
+                    if (!made)
+                    {
+                        near = brick.Near((corner + Offset(block) * BlockSide + new float3(edge)) * Step,
+                            (edge * Step + ClayField.NormalStep) * Diagonal, out within);
+                        made = true;
+                    }
+                    vertex.Owner = Original(kept, Original(within, Paint(ref vertex, near)));
                 }
+            }
+
+            // Gives the vertex its normal and paint, and returns the place in this field of the piece it is painted by.
+            private static int Paint(ref BrickVertex vertex, in ClayField near)
+            {
+                vertex.Normal = near.Normal(vertex.Position);
+                vertex.Weight = math.abs(near.PaintCoordinates(vertex.Position, out var owner).w);
+                return owner;
             }
 
             // Where the owner of a pruned field sits among all pieces. Without pieces, the first, which paints nothing.

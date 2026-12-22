@@ -441,7 +441,7 @@ namespace SpaceJunkyard.Presentation
             return piece.Hard ? 0 : Blend;
         }
 
-        internal float3 Normal(float3 point)
+        internal readonly float3 Normal(float3 point)
         {
             var step = new float3(NormalStep, 0, 0);
             var gradient = new float3(
@@ -453,13 +453,13 @@ namespace SpaceJunkyard.Presentation
 
         // UV0 carries the closest brush's local position. Signed coverage selects its paint. Where soft and hard pieces
         // mix, each surface only takes paint from its own kind. A ship of one kind fades around every seam, as it always did.
-        internal float4 PaintCoordinates(float3 point)
+        internal readonly float4 PaintCoordinates(float3 point)
         {
             return PaintCoordinates(point, out _);
         }
 
         // Owner is the place of that brush in this field, or -1 without pieces.
-        internal float4 PaintCoordinates(float3 point, out int owner)
+        internal readonly float4 PaintCoordinates(float3 point, out int owner)
         {
             var soft = -1;
             var hard = -1;
