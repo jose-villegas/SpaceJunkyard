@@ -62,16 +62,19 @@ Shader "SpaceJunkyard/Pressed Clay"
                 TEXTURE2D(_ClayBrushes);
 
                 // The vertex carries its paint weight in w and the piece that paints it in the normal's w. Its place in
-                // that piece's paint is the same rotation the field uses, so it stays exact across large triangles. A
-                // beam's paint is -2 in the brushes and keeps the sign of the others.
+                // that piece's paint is the same rotation the field uses, so it stays exact across large triangles.
                 float4 BrushData(float4 position, float piece)
                 {
                     int column = (int)round(piece * 127);
                     float4 center = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 0), 0);
                     float4 rotation = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 1), 0);
-                    float3 brush = BrushSpace(position.xyz - center.xyz, rotation);
-                    brush.y += center.w < -1.5 ? BeamMark : 0;
-                    return float4(brush, position.w * sign(center.w));
+                    return float4(BrushSpace(position.xyz - center.xyz, rotation), position.w * center.w);
+                }
+
+                // Which part the piece is, for the rest of its paint.
+                float BrushShape(float piece)
+                {
+                    return LOAD_TEXTURE2D_LOD(_ClayBrushes, int2((int)round(piece * 127), 2), 0).x;
                 }
             #endif
 
@@ -98,6 +101,10 @@ Shader "SpaceJunkyard/Pressed Clay"
                 #endif
                 float4 data : TEXCOORD3;
                 half4 solar : TEXCOORD4;
+                #if defined(_CLAY_FIELD)
+                    // The same for the whole triangle, which never blends two shapes' markings.
+                    nointerpolation float shape : TEXCOORD5;
+                #endif
             };
 
             half4 SunExposure(float3 world, float4 source, float4 blocker)
@@ -136,6 +143,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                 o.normalOS = input.normalOS.xyz;
                 #if defined(_CLAY_FIELD)
                     o.data = BrushData(input.positionOS, input.normalOS.w);
+                    o.shape = BrushShape(input.normalOS.w);
                 #else
                     o.pigment = half4(PositivePow(input.pigment.rgb, 2.2), input.pigment.a);
                     o.data = input.data;
@@ -152,7 +160,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 #if defined(_CLAY_FIELD)
-                    half4 pigment = half4(WorkshopPaint(input.positionOS, input.data), 1);
+                    half4 pigment = half4(WorkshopPaint(input.positionOS, input.data, input.shape), 1);
                     half2 finish = half2(.64h, 0);
                 #else
                     half4 pigment = input.pigment;

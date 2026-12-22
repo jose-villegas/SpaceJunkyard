@@ -15,14 +15,15 @@ namespace SpaceJunkyard.Tests
     {
         private static readonly Quaternion Across = Quaternion.Euler(0, 90, 0);
 
-        // Price, then the fingerprints of the lighter and the whole mesh, as made before the area grew.
+        // Price, then the fingerprints of the lighter and the whole mesh, as made before the area grew. Taken again when the
+        // collector became a bucket and the holds crates, which only changed the shape of those parts.
         private static readonly Dictionary<string, (int Price, string Light, string Whole)> OldDesigns = new()
         {
-            ["starter"] = (800, "D5425218E88FF497", "4560449A5F2AF67F"),
-            ["full"] = (2150, "689E8FAAE3855DBF", "C1116B1720D59B59"),
+            ["starter"] = (800, "87960B65D9A45B9C", "782FAE3523B95CD3"),
+            ["full"] = (2150, "10C4C752CD72E887", "6DE7FAD97A39BA00"),
             ["corners"] = (1875, "9DA3E1773C63CA1F", "B03F0C008BA43A48"),
-            ["version 1"] = (800, "2ADD9EDCF830703B", "226BA58BD9577972"),
-            ["many wings"] = (1650, "B276D5B4C14350E2", "D64DFC3154559DA0")
+            ["version 1"] = (800, "EF09068662A6BEF5", "67A5040B8B9E927B"),
+            ["many wings"] = (1650, "E9BB69CE9F1383E1", "AB29E17C88FAF95B")
         };
 
         // Two boosters far out on beams to each side and a large hold behind, with the wings above it.
@@ -144,13 +145,8 @@ namespace SpaceJunkyard.Tests
                 var texels = brushes.GetPixelData<float4>(0);
                 for (var i = 0; i < field.Pieces.Length; i++)
                 {
-                    var expected = field.Pieces[i].Shape switch
-                    {
-                        ClayShape.Booster => 1,
-                        ClayShape.Beam => -2,
-                        _ => -1
-                    };
-                    Assert.AreEqual(expected, texels[i].w, $"{field.Pieces[i].Shape}");
+                    // The shape row chooses the paint.
+                    Assert.AreEqual((float)field.Pieces[i].Shape, texels[2 * ClayField.MaxPieces + i].x, $"{field.Pieces[i].Shape}");
                 }
             }
             finally

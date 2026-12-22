@@ -17,27 +17,47 @@ namespace SpaceJunkyard.Presentation
 
     internal struct ClayPiece
     {
+        // Half width and depth of the groove under each band of a hold.
+        private const float GrooveWidth = 0.05f;
+        private const float GrooveDepth = 0.03f;
+        // Keeps rounding from putting a point on the wrong side of a surface.
+        private const float Clear = 0.00001f;
+        // Beams have a raised band every this far along them, at both ends too.
+        internal const float BandStep = 0.55f;
+        // Inner half size and corner radius of a beam's bar and of each band.
+        private static readonly float4 Bar = new(1.1f, 0.06f, 0.06f, 0.09f);
+        private static readonly float4 Band = new(0.03f, 0.14f, 0.14f, 0.06f);
+        // Middle and corner radius of the space cut out of a collector, and its inner half size. Open at the top, with a
+        // floor above the middle.
+        private static readonly float4 Bowl = new(0, 0.36f, 0, 0.06f);
+        private static readonly float3 BowlBlock = new(0.12f, 0.2f, 0.28f);
+
         internal float3 Center;
         internal ClayShape Shape;
         // Crisp against everything, whatever the other side prefers.
         internal bool Hard;
         internal quaternion Rotation;
 
-        // Beams have a raised band every this far along them, at both ends too.
-        internal const float BandStep = 0.55f;
-        // Inner half size and corner radius of a beam's bar and of each band.
-        private static readonly float4 Bar = new(1.1f, 0.06f, 0.06f, 0.09f);
-        private static readonly float4 Band = new(0.03f, 0.14f, 0.14f, 0.06f);
-
+        // A collector's bowl and the grooves round a hold are cut into the rounded box. They only take clay away, so the box
+        // still bounds every shape.
         internal readonly float Distance(float3 point)
         {
             var p = Local(point);
             return Shape switch
             {
                 ClayShape.Booster => math.min(Core(p), Collar(p)),
+                ClayShape.Collector => math.max(Rounded(p), -RoundedBlock(p - Bowl.xyz, BowlBlock, Bowl.w)),
+                ClayShape.Hold => Grooved(Rounded(p), math.abs(math.abs(p.x) - 0.25f)),
+                ClayShape.LargeHold => Grooved(Rounded(p), math.abs(p.x - 0.55f * math.clamp(math.round(p.x / 0.55f), -1, 1))),
                 ClayShape.Beam => Beam(p),
                 _ => Rounded(p)
             };
+        }
+
+        // Away from its middle the groove follows the surface; in the middle it sinks to its depth.
+        private static float Grooved(float whole, float groove)
+        {
+            return math.max(whole, math.min(GrooveWidth - groove, whole + GrooveDepth));
         }
 
         // Never more than the distance from any point of a box. The columns are half its sides.
@@ -48,12 +68,15 @@ namespace SpaceJunkyard.Presentation
                 return BeamNearest(center, sides);
             }
             var corner = Corner(center, sides);
-            if (Shape != ClayShape.Booster)
-            {
-                return Rounded(corner);
-            }
             var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
-            return math.min(Core(corner), Collar(Local(center)) - radius);
+            return Shape switch
+            {
+                ClayShape.Booster => math.min(Core(corner), Collar(Local(center)) - radius),
+                ClayShape.Tank => Rounded(corner),
+                // Cuts only take clay away, and no point of the box comes closer than its middle less the radius. Exact for
+                // a single point, so a bowl or a groove is never mistaken for clay.
+                _ => math.max(Rounded(corner), Distance(center) - radius)
+            };
         }
 
         // As close to the middle of the piece as the box can come along each axis. All shapes but the collar only grow
@@ -106,6 +129,124 @@ namespace SpaceJunkyard.Presentation
         private static float Collar(float3 p)
         {
             return math.length(new float2(p.x - 0.89f, math.length(p.yz) - 0.54f)) - 0.115f;
+        }
+
+        // Convex parts that make up the piece between them. What fills the rounded corners of a collector's bowl is not
+        // convex, so its last part is a box around that.
+        internal readonly int Parts()
+        {
+            return Shape switch
+            {
+                ClayShape.Booster => 2,
+                ClayShape.Collector or ClayShape.Beam => 6,
+                ClayShape.Hold => 4,
+                ClayShape.LargeHold => 5,
+                _ => 1
+            };
+        }
+
+        internal readonly SolidPart Part(int index)
+        {
+            var block = Block();
+            var whole = new SolidPart { Inner = block.xyz, Radius = block.w };
+            switch (Shape)
+            {
+                // The core fills the middle of the collar, so the collar counts as a disc.
+                case ClayShape.Booster:
+                    return index == 0
+                        ? new SolidPart { Inner = new float3(0.95f, 0, 0), Disc = 0.22f, Radius = 0.39f }
+                        : new SolidPart { Center = new float3(0.89f, 0, 0), Disc = 0.54f, Radius = 0.115f };
+                case ClayShape.Tank:
+                    return new SolidPart { Inner = new float3(0.22f, 0, 0), Radius = 0.55f };
+                case ClayShape.Collector:
+                    return CollectorPart(whole, index);
+                case ClayShape.Beam:
+                    return index == 0
+                        ? new SolidPart { Inner = Bar.xyz, Radius = Bar.w }
+                        : new SolidPart { Center = new float3(BandStep * (index - 3), 0, 0), Inner = Band.xyz, Radius = Band.w };
+            }
+            if (index == 0)
+            {
+                // As deep as the grooves go.
+                whole.Radius -= GrooveDepth;
+                return whole;
+            }
+            // What stands between the grooves, one side after the other.
+            var end = block.x + block.w;
+            var ridge = Shape == ClayShape.LargeHold
+                ? index < 3 ? new float2(GrooveWidth, 0.55f - GrooveWidth) : new float2(0.55f + GrooveWidth, end)
+                : index == 1 ? new float2(GrooveWidth - 0.25f, 0.25f - GrooveWidth) : new float2(0.25f + GrooveWidth, end);
+            return whole.Slab(0, index % 2 == 0 ? ridge : -ridge.yx);
+        }
+
+        // The floor, the four walls and the box around the bowl's corners.
+        private static SolidPart CollectorPart(in SolidPart whole, int index)
+        {
+            var bowl = BowlBlock + Bowl.w;
+            var floor = Bowl.y - bowl.y;
+            var top = whole.Inner + whole.Radius;
+            if (index == 0)
+            {
+                return whole.Slab(1, new float2(-top.y, floor));
+            }
+            if (index == 5)
+            {
+                var half = (top.y - floor) / 2;
+                return new SolidPart
+                {
+                    Center = new float3(0, floor + half, 0), Inner = new float3(bowl.x, half, bowl.z), Hollow = true
+                };
+            }
+            var axis = index < 3 ? 0 : 2;
+            var wall = new float2(bowl[axis], top[axis]);
+            return whole.Slab(axis, index % 2 == 0 ? wall : -wall.yx);
+        }
+
+        // Whether a box in a collector's bowl can hold any of the collector. If so, the box gets the plane beyond which
+        // that lies: the bowl's corner bends away from it by the square of the size of the box only.
+        internal readonly bool Fills(ref SolidPart box)
+        {
+            // Nothing of the box stands above the rounded rim.
+            var low = box.Center.y - box.Inner.y;
+            var top = math.min(box.Center.y + box.Inner.y, Rim(math.abs(box.Center) - box.Inner));
+            box.Center.y = (low + top) / 2;
+            box.Inner.y = (top - low) / 2;
+            var local = box.Center - Bowl.xyz;
+            var middle = math.abs(local) - BowlBlock;
+            if (top < low || math.length(math.max(middle + box.Inner, 0)) < Bowl.w)
+            {
+                return false;
+            }
+            // Only the axes along which all of the box is out in the corner turn the plane.
+            var outer = middle >= box.Inner;
+            var way = math.select(0, middle, outer);
+            var length = math.length(way);
+            var rest = math.lengthsq(math.select(math.max(middle + box.Inner, 0), 0, outer));
+            box.Out = math.normalizesafe(way) * math.select(-1, 1, local >= 0);
+            box.Past = length > 0
+                ? (Bowl.w * Bowl.w - rest + length * length - math.lengthsq(box.Inner)) / (2 * length) +
+                    math.dot(box.Out, Bowl.xyz) + math.dot(math.abs(box.Out), BowlBlock)
+                : 0;
+            return true;
+        }
+
+        // The nearest point just past the corner of the bowl, and below the rim.
+        internal readonly float3 OutOfBowl(float3 point)
+        {
+            var local = Local(point);
+            var way = math.max(math.abs(local - Bowl.xyz) - BowlBlock, 0);
+            var step = math.max(Bowl.w + Clear - math.length(way), 0) * math.normalizesafe(way);
+            local += step * math.select(-1, 1, local >= Bowl.xyz);
+            local.y = math.min(local.y, Rim(math.abs(local)) - Clear);
+            return Center + math.rotate(Rotation, local);
+        }
+
+        // How high a collector stands here, across and along it.
+        private readonly float Rim(float3 p)
+        {
+            var block = Block();
+            var over = math.max(p.xz - block.xz, 0);
+            return block.y + math.sqrt(math.max(block.w * block.w - math.lengthsq(over), 0));
         }
 
         // A square bar 0.3 thick and five bands 0.4 across, 2.38 from end to end.
@@ -183,15 +324,16 @@ namespace SpaceJunkyard.Presentation
             return math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - radius;
         }
 
-        // Inner half size and corner radius. A beam's is the box around it, which its end bands fill.
+        // Inner half size and corner radius. Holds are crates with tight corners, in the same boxes as the rounder holds
+        // that came before. A beam's is the box around it, which its end bands fill.
         private readonly float4 Block()
         {
             return Shape switch
             {
                 ClayShape.Collector => new float4(0.16f, 0.1f, 0.3f, 0.16f),
-                ClayShape.Hold => new float4(0.42f, 0.2f, 0.32f, 0.3f),
+                ClayShape.Hold => new float4(0.56f, 0.34f, 0.46f, 0.16f),
                 ClayShape.Beam => new float4(1.13f, 0.14f, 0.14f, 0.06f),
-                _ => new float4(0.75f, 0.3f, 0.5f, 0.34f)
+                _ => new float4(0.93f, 0.48f, 0.68f, 0.16f)
             };
         }
     }

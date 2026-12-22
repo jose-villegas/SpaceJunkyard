@@ -70,6 +70,20 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(expected, Loose(booster, tank));
         }
 
+        // A collector on the side of the hull, open away from it, and a hard tank that pokes into the opening. The box
+        // around the collector is full, but only its rim can hold the tank.
+        [TestCase(0.01f, false)]
+        [TestCase(0.045f, true)]
+        public void ACollectorHoldsNothingByItsEmptyOpening(float depth, bool held)
+        {
+            var collector = ShipLaunchTests.Part("collector.scoop", new Vector3(0, -0.14f, 1.63f), Quaternion.Euler(90, 0, 0));
+            var tank = Tank(0, 2.66f - depth, ClayJoin.Hard);
+            tank.Rotation = Quaternion.Euler(0, 90, 0);
+            var expected = held ? Array.Empty<ShipPart>() : new[] { tank };
+            CollectionAssert.AreEqual(expected, Loose(collector, tank));
+            CollectionAssert.AreEqual(expected, Loose(tank, collector));
+        }
+
         // Bands beside bands 0.03 apart, and a beam 0.04 above another and across it. Only the boxes around them meet.
         [TestCase(0, 1.4f, 0.275f, -0.14f, 1.78f, 0, 0, -0.035f)]
         [TestCase(3, 0, 3.275f, 0.2f, 0.275f, 90, -0.045f, 0)]
@@ -103,6 +117,130 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { beam }, Loose(beam, held), "Farther out");
         }
 
+        // Two soft collectors open towards each other. Straight between their middles lie both empty bowls, but their rims
+        // are close enough to melt together.
+        [TestCase(2.18f, true)]
+        [TestCase(2.3f, false)]
+        public void SoftCollectorsHoldByTheirRims(float z, bool held)
+        {
+            var (first, second) = FacingCollectors(z, ClayJoin.Soft);
+            AssertHeld(held, first, second);
+        }
+
+        // The same pair hard: rims 0.015 apart are apart, rims pressed together hold.
+        [TestCase(2.035f, false)]
+        [TestCase(2f, true)]
+        public void HardCollectorsHoldOnlyWhereTheirRimsTouch(float z, bool held)
+        {
+            var (first, second) = FacingCollectors(z, ClayJoin.Hard);
+            AssertHeld(held, first, second);
+        }
+
+        // The second collector turned a quarter round its opening: the rims cross at their sides, away from their
+        // middles.
+        [TestCase(2.21f, 0.48f, true)]
+        [TestCase(2.05f, 0.2f, true)]
+        [TestCase(2.3f, 0.48f, false)]
+        public void CollectorsTurnedAcrossHoldWhereTheirRimsCross(float z, float blend, bool held)
+        {
+            var (first, second) = FacingCollectors(z, ClayJoin.Soft);
+            second.Rotation = new Quaternion(-0.5f, -0.5f, 0.5f, 0.5f);
+            AssertHeld(held, first, second, blend);
+        }
+
+        // Two soft crates end to end, the second turned a little, so one of its corners comes nearer than the rest.
+        [TestCase(3f, true)]
+        [TestCase(3.06f, false)]
+        public void CratesTurnedALittleHoldByTheirNearerCorner(float z, bool held)
+        {
+            var first = ShipLaunchTests.Part("hold.standard", new Vector3(0, -0.14f, 1.5f));
+            var second = ShipLaunchTests.Part("hold.standard", new Vector3(0, -0.14f, z), Quaternion.Euler(0, 7, 0));
+            first.Join = second.Join = ClayJoin.Soft;
+            AssertHeld(held, first, second);
+        }
+
+        // Two soft tanks next to each other, the first on a hard one. The gap between them passes the reach of soft clay,
+        // 0.226, from 0.219 through 0.229 to 0.239. The order of the parts makes no difference.
+        [TestCase(3.88f, true)]
+        [TestCase(3.89f, false)]
+        [TestCase(3.9f, false)]
+        public void SoftTanksHoldTheSameInAnyOrder(float z, bool held)
+        {
+            var hard = ShipLaunchTests.Part("tank.standard", new Vector3(0, 0, 1.5f));
+            var near = ShipLaunchTests.Part("tank.standard", new Vector3(0, 0, 2.6f));
+            var far = ShipLaunchTests.Part("tank.standard", new Vector3(0, 0.32f, z), Quaternion.Euler(45, 0, 0));
+            hard.Join = ClayJoin.Hard;
+            near.Join = far.Join = ClayJoin.Soft;
+            var expected = held ? Array.Empty<ShipPart>() : new[] { far };
+            foreach (var order in new[]
+                     {
+                         new[] { hard, near, far }, new[] { hard, far, near }, new[] { near, hard, far },
+                         new[] { far, hard, near }, new[] { near, far, hard }, new[] { far, near, hard }
+                     })
+            {
+                CollectionAssert.AreEqual(expected, Loose(order));
+            }
+        }
+
+        // Hard parts hold up to 0.01 apart. These are 0.013 apart, past their rounded sides or edges.
+        [TestCase("tank.standard", 0.73f, 2.34f)]
+        [TestCase("hold.large", 1.19547f, 3.09547f)]
+        public void HardPartsJustPastTheirReachAreLoose(string id, float y, float z)
+        {
+            var first = ShipLaunchTests.Part(id, new Vector3(0, 0, 1.5f));
+            var second = ShipLaunchTests.Part(id, new Vector3(0, y, z));
+            first.Join = second.Join = ClayJoin.Hard;
+            AssertHeld(false, first, second);
+            second.Position -= new Vector3(0, 0.003f, 0.003f);
+            AssertHeld(true, first, second);
+        }
+
+        // Two crates face to face, shifted along the diagonal of the face. The hard ones are 0.007, 0.008, 0.009 and 0.011
+        // apart and the soft ones 0.224, 0.225 and 0.228. The first one holds on to the hull.
+        [TestCase(true, 3.937f, 0.324f, 0.458f, true)]
+        [TestCase(true, 3.938f, 0.324f, 0.458f, true)]
+        [TestCase(true, 3.939f, 0.324f, 0.458f, true)]
+        [TestCase(true, 3.941f, 0.324f, 0.458f, false)]
+        [TestCase(false, 4.154f, 0.191f, 0.271f, true)]
+        [TestCase(false, 4.1549f, 0.191f, 0.271f, true)]
+        [TestCase(false, 4.158f, 0.191f, 0.271f, false)]
+        public void CratesFaceToFaceHoldWithinTheirReach(bool hard, float x, float y, float z, bool held)
+        {
+            var first = ShipLaunchTests.Part("hold.large", new Vector3(1.75f, 0, 0));
+            var second = ShipLaunchTests.Part("hold.large", new Vector3(x, y, z));
+            first.Join = second.Join = hard ? ClayJoin.Hard : ClayJoin.Soft;
+            AssertHeld(held, first, second);
+        }
+
+        // A hard crate stood on an edge under a hard beam. The empty space between two bands must not count as beam.
+        [TestCase(-1.985f, false)]
+        [TestCase(-1.96f, true)]
+        [TestCase(-2f, false)]
+        public void ACrateOnItsEdgeHoldsOnlyWhereItTouchesTheBeam(float y, bool held)
+        {
+            var beam = ShipLaunchTests.Part("frame.beam", new Vector3(0, -1, 0));
+            var hold = ShipLaunchTests.Part("hold.standard", new Vector3(0.275f, y, 0), Quaternion.Euler(0, 0, 60));
+            beam.Join = hold.Join = ClayJoin.Hard;
+            AssertHeld(held, beam, hold);
+        }
+
+        // The first part is held by the hull. The second holds on to it or is loose, whichever is listed first.
+        private static void AssertHeld(bool held, ShipPart first, ShipPart second,
+            float blend = ShipBlueprint.SoftBlend)
+        {
+            var expected = held ? Array.Empty<ShipPart>() : new[] { second };
+            CollectionAssert.AreEqual(expected, Loose(blend, first, second));
+            CollectionAssert.AreEqual(expected, Loose(blend, second, first));
+        }
+
+        private static (ShipPart, ShipPart) FacingCollectors(float z, ClayJoin join)
+        {
+            var first = ShipLaunchTests.Part("collector.scoop", new Vector3(0, -0.14f, 1.5f), Quaternion.Euler(90, 0, 0));
+            var second = ShipLaunchTests.Part("collector.scoop", new Vector3(0, -0.14f, z), Quaternion.Euler(-90, 0, 0));
+            first.Join = second.Join = join;
+            return (first, second);
+        }
+
         // Faces that almost touch used to be searched all over.
         [TestCase(0, 1.03f, "hold.large", 1.6902f)]
         [TestCase(10, 1.2f, "hold.standard", 1.4702f)]
@@ -122,7 +260,7 @@ namespace SpaceJunkyard.Tests
         // The first two are the ships that were compared when eight parts and this height were the limit.
         [TestCase(57u, 150, 7, 0.75f)]
         [TestCase(60u, 150, 7, 0.75f)]
-        [TestCase(91u, 60, 15, 2f)]
+        [TestCase(92u, 60, 15, 2f)]
         public void WholeShipsHoldTogetherWhereTheirVisibleClayDoes(uint seed, int count, int most, float height)
         {
             var random = new Unity.Mathematics.Random(seed);
@@ -261,23 +399,18 @@ namespace SpaceJunkyard.Tests
                 for (var i = 0; i < field.Pieces.Length; i++)
                 {
                     var piece = new ShipSolid { Piece = field.Pieces[i] };
-                    var joined = !field.Pieces[i].Hard && (Apart(piece, ShipSolid.Hull) <= reach ||
-                        Apart(piece, ShipSolid.Deck) <= 0.01f || Apart(piece, ShipSolid.Fin) <= 0.01f);
+                    var joined = !field.Pieces[i].Hard && (SurfaceGapTests.Reaches(piece, ShipSolid.Hull, reach) ||
+                        SurfaceGapTests.Reaches(piece, ShipSolid.Deck, 0.01f) || SurfaceGapTests.Reaches(piece, ShipSolid.Fin, 0.01f));
                     for (var j = 0; j < field.Pieces.Length; j++)
                     {
                         joined |= (held >> j & 1) != 0 && !field.Pieces[i].Hard &&
-                            Apart(piece, new ShipSolid { Piece = field.Pieces[j] }) <= reach;
+                            SurfaceGapTests.Reaches(piece, new ShipSolid { Piece = field.Pieces[j] }, reach);
                     }
                     held |= joined ? 1u << i : 0;
                 }
             }
             while (held != previous);
             return held;
-        }
-
-        private static float Apart(in ShipSolid one, in ShipSolid other)
-        {
-            return math.min(one.Gap(other), other.Gap(one));
         }
 
         // Soft clay really parts at half the blend. The rule lets go a little earlier, so in between the two disagree.
@@ -288,8 +421,9 @@ namespace SpaceJunkyard.Tests
             {
                 foreach (var other in soft)
                 {
-                    var gap = piece.Hard ? 0 : new ShipSolid { Piece = piece }.Gap(other);
-                    if (gap > 0.45f * field.Blend + 0.01f && gap < 0.5f * field.Blend + 0.005f)
+                    var solid = new ShipSolid { Piece = piece };
+                    if (!piece.Hard && !SurfaceGapTests.Reaches(solid, other, 0.45f * field.Blend + 0.01f) &&
+                        SurfaceGapTests.Reaches(solid, other, 0.5f * field.Blend + 0.005f))
                     {
                         return true;
                     }
@@ -329,7 +463,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var middle = (near + far) / 2;
                     part.Position = anchor.Piece.Center + direction * middle;
-                    (near, far) = Solid(part).Gap(anchor) > 0.001f ? (near, middle) : (middle, far);
+                    (near, far) = SurfaceGapTests.Reaches(Solid(part), anchor, 0.001f) ? (middle, far) : (near, middle);
                 }
                 part.Position = anchor.Piece.Center + direction * (far + gap);
                 if (math.any(math.abs((float3)part.Position) > reach))
@@ -366,7 +500,13 @@ namespace SpaceJunkyard.Tests
 
         private static List<ShipPart> Loose(params ShipPart[] parts)
         {
+            return Loose(ShipBlueprint.SoftBlend, parts);
+        }
+
+        private static List<ShipPart> Loose(float blend, params ShipPart[] parts)
+        {
             var ship = Ship(parts);
+            ship.Blend = blend;
             var loose = ShipLaunchTests.Inspect(ship).Loose.Mask;
             return ship.Parts.FindAll(part => (loose >> ship.Parts.IndexOf(part) & 1) != 0);
         }
