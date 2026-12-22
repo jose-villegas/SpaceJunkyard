@@ -388,18 +388,21 @@ namespace SpaceJunkyard.Tests
                 text.Use(each);
                 yield return null;
                 yield return null;
-                foreach (var part in new[] { "header", "volumes", "language" })
+                foreach (var part in new[] { "header", "volumes", "languages" })
                 {
                     CheckFit(_root.Q(part), each.Code);
                 }
                 Assert.AreEqual(text.Get("menu.effects"), _root.Q<Label>("effects-label").text);
                 Assert.AreEqual(text.Get("menu.ambience"), _root.Q<Label>("ambience-label").text);
-                Assert.Greater(_root.Q("choices").worldBound.height, 200, each.Code);
+                Assert.GreaterOrEqual(_root.Q("language-choice").worldBound.height, 44, each.Code);
             }
             text.Use(text.Source);
             yield return Hear("nineteen languages");
+            Press("language-choice");
+            yield return Hear("the languages", "Tap");
             Press("fi");
-            yield return Hear("a language row", "Tap");
+            yield return Hear("a language", "Tap");
+            Assert.AreEqual(DisplayStyle.None, _root.Q("language-popup").resolvedStyle.display, "A pick closes the languages");
             Press("back");
             yield return Hear("Back", "Tap");
             Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Back saves");

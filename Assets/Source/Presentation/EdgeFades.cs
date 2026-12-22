@@ -33,8 +33,9 @@ namespace SpaceJunkyard.Presentation
             content.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
         }
 
-        // A scroll view that hides its scroll bar and fades instead, once however often it is asked.
-        internal static EdgeFades Watch(ScrollView view)
+        // A scroll view that hides its scroll bar and fades instead, once however often it is asked. It scrolls a focused item
+        // into sight unless something else, such as a carousel, brings it there.
+        internal static EdgeFades Watch(ScrollView view, bool followFocus = true)
         {
             if (view.userData is EdgeFades known)
             {
@@ -44,6 +45,10 @@ namespace SpaceJunkyard.Presentation
             var fades = new EdgeFades(view, view.contentViewport, view.contentContainer, () => view.scrollOffset.y);
             view.userData = fades;
             view.verticalScroller.valueChanged += _ => fades.Update();
+            if (!followFocus)
+            {
+                return fades;
+            }
             // Keys and controllers may reach an item out of sight.
             view.RegisterCallback<FocusInEvent>(evt =>
             {
