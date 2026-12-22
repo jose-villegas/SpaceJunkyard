@@ -163,8 +163,8 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return SceneManager.LoadSceneAsync("Shipyard");
             yield return MoorMochi();
-            // Mochi, two speeds and Sell are taps. The launch waited for its check.
-            Assert.AreEqual((4, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
+            // Open, Mochi, two speeds and Sell are taps. The launch waited for its check.
+            Assert.AreEqual((5, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
             _heard.Clear();
             PressFlight("speed-10");
             PressFlight("speed-1");
@@ -185,14 +185,14 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, Playing("Refuse"), "Neither refusal cuts the other short");
             Press("turn");
             yield return Hear("two refusals and a tool", "Refuse", "Refuse", "Tap");
-            Press("reset");
+            StartOver();
             Press("place");
-            yield return Hear("a reset and a tool", "Tap", "Tap");
+            yield return Hear("a reset, its answer and a tool", "Tap", "Tap", "Tap");
 
             foreach (var (button, sound) in new[]
                 { ("undo", "Tap"), ("blend", "Tap"), ("offset", "Tap"), ("remove", "Remove"), ("cancel", "Tap") })
             {
-                Press("reset");
+                StartOver();
                 Press("place");
                 var part = _yard.Draft.Blueprint.Parts.Find(each => each.Id == "hold.standard").Position;
                 _heard.Clear();

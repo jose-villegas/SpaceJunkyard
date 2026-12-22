@@ -72,8 +72,10 @@ namespace SpaceJunkyard.Tests
                     {
                         yield return Open(drawer);
                         var where = $"{language.Code}, {drawer}";
-                        CheckFit(_root.Q("edits"), where);
-                        CheckFit(_root.Q("tools"), where);
+                        foreach (var row in new[] { "build", "history", "modes", "launch" })
+                        {
+                            CheckFit(_root.Q(row), where);
+                        }
                         // A folded panel has nothing to read.
                         if (Shown(_root.Q("tray")))
                         {
@@ -393,7 +395,7 @@ namespace SpaceJunkyard.Tests
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            Press("example");
+            LoadMochi();
             Press("launch");
             yield return EnterFlight();
             _root = _flight;
@@ -537,17 +539,6 @@ namespace SpaceJunkyard.Tests
             CheckFit(tip, where);
         }
 
-        // How wide a button must be for its words at 11 points, the least they shrink to, measured as CheckFit measures them
-        // rather than as the game does, and never narrower than a finger.
-        private static IEnumerator MeasureLeast(Button button, Action<float> width)
-        {
-            yield return null;
-            var style = button.resolvedStyle;
-            var words = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x *
-                11 / style.fontSize;
-            width(Mathf.Max(48, words + style.paddingLeft + style.paddingRight + style.borderLeftWidth + style.borderRightWidth));
-        }
-
         // Where the rendered parts of a ship are on the panel, in points.
         private Rect ShipOnScreen(Camera camera, Entity ship)
         {
@@ -583,103 +574,15 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(_root.Q("yard").ClassListContains("compact"));
                 Assert.AreEqual(214, _root.Q("tray").layout.width, 1);
                 Assert.AreEqual(264, _root.Q("design").layout.width, 1);
-                Assert.AreEqual(50, _root.Q("undo").layout.height, 1);
+                Assert.AreEqual(48, _root.Q("undo").layout.height, 1);
                 Assert.AreEqual(DisplayStyle.None, _root.Q("tray-toggle").resolvedStyle.display);
-                Assert.IsTrue(_root.Q("tools").Contains(_root.Q("modes")));
-                Assert.IsTrue(_root.Q("design").Contains(_root.Q("launch")));
+                Assert.IsTrue(_root.Q("side-left").Contains(_root.Q("modes")));
+                Assert.IsTrue(_root.Q("side-right").Contains(_root.Q("launch")));
             }
             finally
             {
                 LeavePhone(saved);
             }
-        }
-
-        // In the compact yard the mode buttons are as wide as the tray above them and Launch as wide as the design panel,
-        // edge to edge within a pixel, in every language. They keep that place while their panel is folded. Where the words
-        // of the buttons between them need the room, Launch gives up its width but keeps its right edge, and every word of
-        // the bar still fits at 11 points or more. That is so on the phones at every size, and on screens just around where
-        // Launch starts to give way.
-        [UnityTest]
-        public IEnumerator BottomControlsLineUpWithTheSidePanels()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var text = (Localizer)LocalizerHost.Current;
-            var lined = 0;
-            var screens = Phones.SelectMany(phone => UiSize.Choices.Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, size)))
-                // As high as an iPhone SE, from 495 to 630 points wide.
-                .Concat(new[] { 1100, 1150, 1200, 1250, 1300, 1400 }.Select(width => ($"{width}x750", width, 750, 326f, 100)))
-                // The Pixel's own safe area, either side of the width that takes both side panels at 130 %.
-                .Append(("Pixel 9 Pro safe area", 2032, 960, 360f, 130))
-                // The iPhone 12's safe area at 130 %, where both buttons and the whole Launch fit in English.
-                .Append(("iPhone 12 safe area", 2250, 1107, 460f, 130));
-            try
-            {
-                foreach (var (name, width, height, dpi, size) in screens)
-                {
-                    UiSize.Choose(size);
-                    yield return UseScreen(width, height, dpi);
-                    var pixel = 1 / (_screen.height / _root.panel.visualTree.layout.height);
-                    foreach (var language in text.Set.All)
-                    {
-                        text.Use(language);
-                        var blend = _root.Q<Button>("blend");
-                        var remove = _root.Q<Button>("remove");
-                        var least = new float[2];
-                        yield return MeasureLeast(blend, width => least[0] = width);
-                        yield return MeasureLeast(remove, width => least[1] = width);
-                        foreach (var drawer in new[] { "tray", "design" })
-                        {
-                            yield return Open(drawer);
-                            var where = $"{name} at {size}%, {language.Code}, {drawer} open, yard {_root.Q("yard").layout.width}";
-                            var modes = _root.Q("modes").worldBound;
-                            var launch = _root.Q("launch").worldBound;
-                            var tray = _root.Q("tray");
-                            var design = _root.Q("design");
-                            Assert.IsTrue(_root.Q("tools").Contains(_root.Q("launch")), where);
-                            CheckFit(_root.Q("tools"), where);
-                            CheckFingers(_root.Q("tools"), where);
-                            if (Shown(tray))
-                            {
-                                Assert.AreEqual(tray.worldBound.xMin, modes.xMin, pixel, $"{where}: modes left");
-                                Assert.AreEqual(tray.worldBound.xMax, modes.xMax, pixel, $"{where}: modes right");
-                                lined++;
-                            }
-                            if (Shown(design))
-                            {
-                                Assert.AreEqual(design.worldBound.xMax, launch.xMax, pixel, $"{where}: launch right");
-                                // Launch is as wide as the design panel wherever the buttons beside it still fit their words
-                                // at 11 points, and gives up only what they need.
-                                var reach = blend.worldBound.xMin + least[0] + blend.resolvedStyle.marginRight +
-                                    remove.resolvedStyle.marginLeft + least[1] + remove.resolvedStyle.marginRight;
-                                if (reach <= design.worldBound.xMin + pixel)
-                                {
-                                    Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel,
-                                        $"{where}: launch left; the words beside it need up to {reach}");
-                                    lined++;
-                                }
-                                else
-                                {
-                                    Assert.LessOrEqual(launch.xMin, Mathf.Max(design.worldBound.xMin, reach) + 1,
-                                        $"{where}: Launch gave up more than the words beside it need, up to {reach}");
-                                }
-                                Assert.GreaterOrEqual(blend.layout.width, least[0] - pixel, $"{where}: blend narrower than its words");
-                                Assert.GreaterOrEqual(remove.layout.width, least[1] - pixel, $"{where}: remove narrower than its words");
-                            }
-                            // A folded panel leaves its controls where they were.
-                            Assert.AreEqual(8, modes.xMin, pixel, $"{where}: modes stay");
-                            Assert.AreEqual(_root.Q("yard").layout.width - 8, launch.xMax, pixel, $"{where}: launch stays");
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                text.Use(text.Source);
-                LeavePhone(saved);
-            }
-            Assert.Greater(lined, 300, "Enough layouts with a panel shown");
         }
 
         // Whichever side panel is open, or neither, the camera settles on Mochi in the middle of the bench they leave, big
@@ -692,7 +595,7 @@ namespace SpaceJunkyard.Tests
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
-                Press("example");
+                LoadMochi();
                 foreach (var (phone, size) in new[] { (Phones[0], 115), (Phones[0], 130), (Phones[1], 130), (Phones[2], 130) })
                 {
                     UiSize.Choose(size);
@@ -962,14 +865,32 @@ namespace SpaceJunkyard.Tests
                 var details = _root.Q<ScrollView>("details");
                 var status = _root.Q("status");
                 Assert.IsFalse(Shown(_root.Q("design")), "Folded for the tray");
+                // The list Open shows is still up in the folded panel.
+                var list = _root.Q("designs");
+                yield return Open("design");
+                Press("open");
+                yield return Open("tray");
+                Assert.IsFalse(Shown(_root.Q("design")));
                 yield return Within(10, () => _yard.Settled);
                 Press("launch");
                 yield return null;
                 yield return null;
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("design")));
+                Assert.IsFalse(Shown(list), "The reasons, not the list");
                 StringAssert.Contains("Missing", Status());
                 AssertReasonsInSight(details, status, "At once");
+
+                // The list open in the panel that shows.
+                Press("open");
+                yield return null;
+                Assert.IsTrue(Shown(list));
+                Press("launch");
+                yield return null;
+                yield return null;
+                yield return null;
+                Assert.IsFalse(Shown(list), "The reasons, not the list, with the panel open");
+                AssertReasonsInSight(details, status, "Over the list");
 
                 // A new part starts a check, and Launch waits for it.
                 yield return Open("tray");
@@ -1316,7 +1237,7 @@ namespace SpaceJunkyard.Tests
             var screen = _root.panel.visualTree.worldBound;
             // Panels may touch the bench, give or take how edges are rounded.
             var bench = Rect.MinMaxRect(Bench().xMin + 0.5f, Bench().yMin + 0.5f, Bench().xMax - 0.5f, Bench().yMax - 0.5f);
-            var panels = new[] { "tray", "design", "edits", "tools" }.Select(name => _root.Q(name)).Where(Shown).ToList();
+            var panels = new[] { "tray", "design", "build", "history", "modes", "launch" }.Select(name => _root.Q(name)).Where(Shown).ToList();
             foreach (var panel in panels)
             {
                 Assert.IsTrue(Inside(screen, panel.worldBound), $"{where}: {panel.name} at {panel.worldBound} leaves {screen}");

@@ -88,7 +88,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             yield return SpaceJunkyardTests.AwaitChange(() => clay == null);
             AssertSpecs("$0", "$1000", "0", "0");
-            Press("example");
+            LoadMochi();
             Press("launch");
             yield return EnterFlight();
             ship = Ship(World);
@@ -197,7 +197,7 @@ namespace SpaceJunkyard.Tests
             _root.Q<TextField>("ship-name").value = "Nova";
             Assert.IsTrue(_yard.Draft.Changed);
             SwapHold();
-            Press("reset");
+            StartOver();
             Assert.AreEqual(design, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Assert.AreEqual("Mochi", _root.Q<TextField>("ship-name").value);
             Assert.IsFalse(_yard.Draft.Changed);
@@ -205,7 +205,7 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
             Assert.IsTrue(_yard.Draft.Changed);
-            Press("reset");
+            StartOver();
             yield return Settle();
             Press("launch");
             yield return LeaveBay();
@@ -288,7 +288,7 @@ namespace SpaceJunkyard.Tests
         private IEnumerator MoorMochi()
         {
             yield return EnterYard();
-            Press("example");
+            LoadMochi();
             Press("launch");
             yield return EnterFlight();
             yield return Sell(Ship(World), 20);

@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var (mode, how) in new[] { ("offset", "delete"), ("turn", "undo"), ("offset", "tap"), ("turn", "place") })
             {
-                Press("reset");
+                StartOver();
                 Tap("drive.booster");
                 Tap("drive.booster");
                 Press(mode);
@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
                         Key(KeyCode.Z, EventModifiers.Control);
                         break;
                     case "tap":
-                        Tap(new Vector2(_root.Q("tray").worldBound.xMax + 12, _root.Q("edits").worldBound.yMax + 12));
+                        Tap(Bench().min + new Vector2(12, 12));
                         Assert.IsFalse(_root.Q("remove").enabledSelf, "Nothing is selected");
                         break;
                     default:

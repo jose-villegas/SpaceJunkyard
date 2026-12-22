@@ -55,8 +55,8 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$2150", "$850", "64", "20");
             Assert.AreEqual("2.67 s", _root.Q<Label>("burn").text);
             Press("save");
-            Press("reset");
-            Press("open");
+            StartOver();
+            OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
             yield return EnterFlight();
@@ -98,7 +98,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
             Assert.AreEqual(refused, JsonUtility.ToJson(_yard.Draft.Blueprint));
             SetCash(cash);
-            Press("reset");
+            StartOver();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return RoomMade();
 
@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Tests
                 OpenDesign(ShipBlueprintTests.Mochi());
                 yield return RoomMade();
                 Assert.AreEqual(usual, _camera.orthographicSize, "Ships that fitted before keep their view");
-                Press("reset");
+                StartOver();
                 Tap("tank.standard");
                 var home = Part(1).Position;
                 Press("offset");
@@ -195,10 +195,8 @@ namespace SpaceJunkyard.Tests
                 OpenDesign(corners);
                 yield return RoomMade();
                 Assert.Greater(_camera.orthographicSize, usual);
-                var left = _root.Q("tray").worldBound.xMax;
-                var right = _root.Q("design").worldBound.xMin;
-                var top = _root.Q("edits").worldBound.yMax;
-                var bottom = _root.Q("tools").worldBound.yMin;
+                var bench = Bench();
+                var (left, right, top, bottom) = (bench.xMin, bench.xMax, bench.yMin, bench.yMax);
                 for (var i = 1; i < Count(); i++)
                 {
                     var spot = At(Part(i).Position);
@@ -230,7 +228,7 @@ namespace SpaceJunkyard.Tests
                 var count = Count();
                 Drag(At(Part(4).Position), _root.Q("tank.standard").worldBound.center);
                 Assert.AreEqual(count - 1, Count());
-                Press("reset");
+                StartOver();
                 yield return RoomMade();
                 Wheel(empty, 1);
                 yield return null;
@@ -248,9 +246,19 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
             var screen = new RenderTexture(1600, 720, 24);
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
+                // A bench with rows of buttons above and below it, so a part at the top of the area needs more room: the
+                // largest size, with the design panel folded under its own buttons and Launch.
+                UiSize.Choose(130);
                 yield return UsePhone(screen);
+                if (Shown(_root.Q("design")))
+                {
+                    Press("design-toggle");
+                }
+                yield return RoomMade();
+                Assert.Less(Bench().height, 0.8f * _root.panel.visualTree.layout.height, $"bench {Bench()}");
                 Tap("drive.booster");
                 yield return RoomMade();
                 var size = _camera.orthographicSize;
@@ -275,6 +283,12 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
+                UiSize.Choose(saved ?? 100);
+                if (saved == null)
+                {
+                    Preferences.Store.Delete(SizePreference);
+                    Preferences.Store.Save();
+                }
                 PutPhoneAway(screen);
             }
         }
@@ -386,7 +400,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(10, () =>
             {
                 var size = _root.panel.visualTree.layout.size;
-                return Mathf.Abs(size.x / size.y - (float)screen.width / screen.height) < 0.01f && _root.Q("tools").worldBound.yMax <= size.y;
+                return Mathf.Abs(size.x / size.y - (float)screen.width / screen.height) < 0.01f && _root.Q("modes").worldBound.yMax <= size.y;
             });
             yield return RoomMade();
         }
