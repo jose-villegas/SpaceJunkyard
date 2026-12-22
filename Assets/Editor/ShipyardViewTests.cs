@@ -156,9 +156,31 @@ namespace SpaceJunkyard.Tests
             return ShipLaunchTests.Part(id, new Vector3(x, y, z), id == "drive.booster" ? Upright : Quaternion.identity);
         }
 
+        // The yard's bench, checked against the panels themselves: it meets each side panel that shows, and no panel or row
+        // of buttons covers it.
         private Rect FreeSpace()
         {
-            return Bench();
+            var bench = Bench();
+            var tray = _root.Q("tray");
+            var design = _root.Q("design");
+            if (Shown(tray))
+            {
+                Assert.AreEqual(tray.worldBound.xMax, bench.xMin, 0.5f, "The bench starts at the tray");
+            }
+            if (Shown(design))
+            {
+                Assert.AreEqual(design.worldBound.xMin, bench.xMax, 0.5f, "The bench ends at the design panel");
+            }
+            var inside = Rect.MinMaxRect(bench.xMin + 0.5f, bench.yMin + 0.5f, bench.xMax - 0.5f, bench.yMax - 0.5f);
+            foreach (var name in new[] { "tray", "design", "build", "history", "modes", "launch" })
+            {
+                var panel = _root.Q(name);
+                if (Shown(panel))
+                {
+                    Assert.IsFalse(panel.worldBound.Overlaps(inside), $"{name} at {panel.worldBound} covers the bench {bench}");
+                }
+            }
+            return bench;
         }
 
         // Looks at the outermost points of each part: both tips of a booster, and the sides that the camera sees.

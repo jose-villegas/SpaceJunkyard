@@ -1,9 +1,14 @@
 using System;
 using System.Collections;
+using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -475,6 +480,360 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // With a design saved, the list Open shows fits the smallest phone at the largest size: the designs slide in the
+        // room the panel has, each comes whole into sight when it has the keys, and Cancel stays clear of Launch.
+        [UnityTest]
+        public IEnumerator OpenListFitsTheSmallestPhoneWithASavedDesign()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            try
+            {
+                LoadMochi();
+                Tap("tank.standard");
+                var kept = JsonUtility.ToJson(_yard.Draft.Blueprint);
+                Press("save");
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                // The desktop has the same shape, so the phone's own layout comes a little later.
+                yield return Within(10, () => _root.Q("yard").ClassListContains("slim") && !Shown(_root.Q("design")));
+                yield return Open("design");
+                Press("open");
+                yield return null;
+                yield return null;
+                Assert.Less(_root.Q("design").layout.height, 150, "The room the smallest phone has");
+                var list = _root.Q("designs");
+                Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-cancel" },
+                    list.Query<Button>().Where(item => Displayed(item)).ToList().Select(item => item.name).ToArray());
+                foreach (var name in new[] { "design-mochi", "design-saved", "designs-cancel", "design-saved", "design-mochi" })
+                {
+                    _root.Q(name).Focus();
+                    yield return null;
+                    yield return null;
+                    yield return null;
+                    Assert.IsTrue(Shown(_root.Q(name)), name);
+                    var row = _root.Q(name).worldBound;
+                    var design = _root.Q("design").worldBound;
+                    var window = _root.Q(name).GetFirstAncestorOfType<ScrollView>()?.contentViewport.worldBound ?? design;
+                    Assert.IsTrue(Inside(design, row), $"{name} at {row} leaves the panel {design}");
+                    Assert.IsTrue(Inside(window, row), $"{name} at {row} is not whole in sight of {window}");
+                    Assert.IsFalse(row.Overlaps(_root.Q("launch").worldBound), $"{name} at {row} runs into Launch");
+                }
+                // The panel keeps to its column: Launch whole on the screen, under the panel.
+                var screen = _root.panel.visualTree.worldBound;
+                var bottom = _root.Q("launch").worldBound;
+                Assert.IsTrue(Inside(screen, bottom), $"Launch at {bottom} leaves {screen}");
+                Assert.LessOrEqual(_root.Q("design").worldBound.yMax, bottom.yMin + 0.5f, $"design {_root.Q("design").worldBound} over Launch {bottom}");
+                CheckFingers(list, "SE at 130 %");
+                Press("design-saved");
+                yield return null;
+                Assert.AreEqual(kept, JsonUtility.ToJson(_yard.Draft.Blueprint), "Every choice can be made");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        // While Reset asks, the yard behind waits: the keys stay on the question, a submit answers it, and a part being
+        // dragged is put down rather than moved on by a finger that is still on the screen.
+        [UnityTest]
+        public IEnumerator ResetQuestionHoldsTheKeysAndStopsTheHands()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var mochi = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var ask = _root.Q("ask");
+            Press("reset");
+            yield return null;
+            foreach (var way in new[] { "Tab", "Shift+Tab", "Next", "Previous" })
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    var focused = (VisualElement)_root.panel.focusController.focusedElement;
+                    switch (way)
+                    {
+                        case "Tab":
+                            Key(KeyCode.Tab);
+                            break;
+                        case "Shift+Tab":
+                            Key(KeyCode.Tab, EventModifiers.Shift);
+                            break;
+                        default:
+                            using (var move = NavigationMoveEvent.GetPooled(way == "Next" ? NavigationMoveEvent.Direction.Next :
+                                       NavigationMoveEvent.Direction.Previous))
+                            {
+                                move.target = focused;
+                                focused.SendEvent(move);
+                            }
+                            break;
+                    }
+                    yield return null;
+                    var now = _root.panel.focusController.focusedElement as VisualElement;
+                    Assert.IsTrue(now != null && ask.Contains(now), $"{way} {i + 1}: the keys went to {now?.name}");
+                }
+            }
+            _root.Q("ask-cancel").Focus();
+            using (var submit = NavigationSubmitEvent.GetPooled())
+            {
+                var focused = (VisualElement)_root.panel.focusController.focusedElement;
+                submit.target = focused;
+                focused.SendEvent(submit);
+            }
+            yield return null;
+            Assert.IsFalse(Shown(ask), "Submit answered the question");
+            Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+
+            // A part on the move when a second finger asks to start over.
+            var from = At(Part(1).Position);
+            Touch(0, from, TouchPhase.Began);
+            Touch(0, from + new Vector2(20, 0), TouchPhase.Moved);
+            Touch(0, from + new Vector2(40, 0), TouchPhase.Moved);
+            yield return null;
+            Tap("reset", 1);
+            yield return null;
+            Assert.IsTrue(Shown(ask), "The second finger asked");
+            var put = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            Touch(0, from + new Vector2(120, 60), TouchPhase.Moved);
+            Touch(0, from + new Vector2(160, 80), TouchPhase.Moved);
+            Touch(0, from + new Vector2(160, 80), TouchPhase.Ended);
+            yield return null;
+            Assert.AreEqual(put, JsonUtility.ToJson(_yard.Draft.Blueprint), "The question put the part down");
+            Assert.IsTrue(Shown(ask));
+            Press("ask-cancel");
+            yield return null;
+
+            // A finger already on a card or an icon no longer presses it.
+            foreach (var name in new[] { "tank.standard", "remove" })
+            {
+                Hold(1);
+                yield return null;
+                var held = _root.Q(name).worldBound.center;
+                var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
+                Touch(0, held, TouchPhase.Began);
+                Tap("reset", 1);
+                yield return null;
+                Assert.IsTrue(Shown(ask), name);
+                Touch(0, held, TouchPhase.Ended);
+                yield return null;
+                Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{name} was let go of when Reset asked");
+                Press("ask-cancel");
+                yield return null;
+            }
+        }
+
+        // Each finger on an icon is its own: a finger resting on Remove only names it even while another taps Joins, a
+        // cancelled touch names nothing, and a finger that rested and lifts elsewhere presses nothing and lets the name go.
+        [UnityTest]
+        public IEnumerator EachFingerOnAnIconIsItsOwn()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var text = (Localizer)LocalizerHost.Current;
+            var tip = _root.Q<Label>("name-tip");
+            var ask = _root.Q("ask");
+            LoadMochi();
+            Tap("tank.standard");
+            yield return null;
+            yield return null;
+            var count = Count();
+            var remove = _root.Q("remove").worldBound.center;
+            Touch(0, remove, TouchPhase.Began);
+            TapButton("blend", 1);
+            yield return Linger(0.7f);
+            CheckGlyphName("remove", "a finger still resting on Remove");
+            Touch(0, remove, TouchPhase.Ended);
+            yield return null;
+            Assert.AreEqual(count, Count(), "Resting on Remove only named it");
+
+            var reset = _root.Q("reset").worldBound.center;
+            var away = Bench().min + new Vector2(16, 16);
+            Touch(0, reset, TouchPhase.Began);
+            Touch(0, reset, TouchPhase.Canceled);
+            yield return Linger(0.7f);
+            Assert.IsFalse(Shown(ask));
+            Assert.AreNotEqual(text.Get("yard.reset"), tip.text, "A cancelled touch names nothing");
+
+            Touch(0, reset, TouchPhase.Began);
+            yield return Linger(0.7f);
+            CheckGlyphName("reset", "a finger resting on Reset");
+            Touch(0, away, TouchPhase.Moved);
+            Touch(0, away, TouchPhase.Ended);
+            yield return null;
+            Assert.IsFalse(Shown(ask), "Lifting away presses nothing");
+            yield return Linger(2);
+            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes once the finger has lifted");
+            Assert.AreEqual(count, Count());
+
+            // Undo leaves nothing to remove, and the name of Remove does not wait for the finger still on it.
+            Touch(0, remove, TouchPhase.Began);
+            yield return Linger(0.7f);
+            CheckGlyphName("remove", "a finger resting on Remove again");
+            TapButton("undo", 1);
+            yield return null;
+            Assert.IsFalse(_root.Q("remove").enabledSelf);
+            yield return Linger(2);
+            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes with the icon");
+            Touch(0, remove, TouchPhase.Ended);
+        }
+
+        // The fold buttons name the panels they open, as the other icons do, and a finger resting on one only names it.
+        [UnityTest]
+        public IEnumerator FoldButtonsSayWhatTheyOpen()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var text = (Localizer)LocalizerHost.Current;
+            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var folds = new[] { ("tray-toggle", "yard.parts"), ("design-toggle", "yard.design") };
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                foreach (var (name, key) in folds)
+                {
+                    Assert.AreEqual(text.Get(key), _root.Q(name).tooltip, name);
+                    Assert.IsFalse(text.Get(key).StartsWith("yard."), key);
+                    Point(EventType.MouseMove, _root.Q(name).worldBound.center);
+                    yield return null;
+                    yield return null;
+                    CheckGlyphName(name, $"{name} under the mouse");
+                }
+                Point(EventType.MouseMove, new Vector2(-100, -100));
+                var design = Shown(_root.Q("design"));
+                var fold = _root.Q("design-toggle").worldBound.center;
+                Touch(0, fold, TouchPhase.Began);
+                yield return Linger(0.7f);
+                CheckGlyphName("design-toggle", "a finger resting on Design");
+                Touch(0, fold, TouchPhase.Ended);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(design, Shown(_root.Q("design")), "Resting only named it");
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    foreach (var (name, _) in folds)
+                    {
+                        _root.Q(name).Focus();
+                        yield return null;
+                        yield return null;
+                        CheckGlyphName(name, $"{language.Code}: {name} with the keys");
+                    }
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+                LeavePhone(saved);
+            }
+        }
+
+        // In a refit Open is hidden, so a bare hull asks for parts without offering Mochi, in every language.
+        [UnityTest]
+        public IEnumerator RefitNeverOffersMochiWhereOpenIsHidden()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return MoorMochi();
+            yield return OpenBay();
+            var text = (Localizer)LocalizerHost.Current;
+            while (Count() > 1)
+            {
+                Hold(Count() - 1);
+                Press("remove");
+                yield return null;
+            }
+            Assert.AreEqual(DisplayStyle.None, _root.Q("open").resolvedStyle.display);
+            try
+            {
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    yield return null;
+                    var bare = text.Get("yard.hintBare");
+                    Assert.IsFalse(bare.StartsWith("yard."), language.Code);
+                    StringAssert.StartsWith(bare, Status(), language.Code);
+                    StringAssert.DoesNotContain(text.Get("yard.hint"), Status(), language.Code);
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+            }
+        }
+
+        // Mochi stays the game's own whatever is saved under its name: an edited Mochi, another design renamed Mochi, and
+        // an old save of version 1 named Mochi each open as the saved design, and Mochi opens as built.
+        [UnityTest]
+        public IEnumerator MochiStaysBuiltInWhateverIsSavedUnderItsName()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var mochi = JsonUtility.ToJson(ShipBlueprintTests.Mochi());
+            var name = _root.Q<TextField>("ship-name");
+
+            LoadMochi();
+            Tap("tank.standard");
+            var edited = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            Press("save");
+            yield return CheckMochiAndSaved(mochi, edited, "an edited Mochi");
+
+            StartOver();
+            Tap("drive.booster");
+            name.value = "Mochi";
+            var renamed = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            Press("save");
+            yield return CheckMochiAndSaved(mochi, renamed, "another design renamed Mochi");
+
+            var old = ShipBlueprintTests.Mochi();
+            old.Parts.RemoveAt(old.Parts.Count - 1);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);
+            File.WriteAllText(_yard.DraftPath, Regex.Replace(File.ReadAllText(_yard.DraftPath), "\"Version\":\\s*\\d+", "\"Version\": 1"));
+            StringAssert.IsMatch("\"Version\":\\s*1\\b", File.ReadAllText(_yard.DraftPath));
+            Press("open");
+            yield return null;
+            Assert.AreEqual("Mochi", _root.Q<Label>("design-saved-name").text, "an old save");
+            Press("design-mochi");
+            Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "an old save left Mochi as built");
+            OpenSaved();
+            Assert.AreEqual(old.Parts.Count, Count(), "the old save opens");
+            Assert.AreEqual("Mochi", name.value);
+        }
+
+        private IEnumerator CheckMochiAndSaved(string mochi, string saved, string what)
+        {
+            Press("open");
+            yield return null;
+            Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text, what);
+            Assert.AreEqual("Mochi", _root.Q<Label>("design-saved-name").text, what);
+            Press("design-mochi");
+            Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{what} left Mochi as built");
+            OpenSaved();
+            Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{what} opens as saved");
+        }
+
+        // Selects a part and shows it as selected.
+        private void Hold(int part)
+        {
+            Select(part);
+            typeof(Presentation.Shipyard).GetMethod("Refresh", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_yard, null);
+        }
+
+        // Real time, for what waits on the panel's own clock.
+        private static IEnumerator Linger(float seconds)
+        {
+            var until = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < until)
+            {
+                yield return null;
+            }
+        }
         // Opens Mochi from the list of designs.
         private void LoadMochi()
         {

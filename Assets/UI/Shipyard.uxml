@@ -113,15 +113,17 @@
                 </ui:ScrollView>
                 <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
                 <ui:VisualElement name="designs">
-                    <ui:Label name="designs-title" />
-                    <ui:Button name="design-mochi" class="design-row">
-                        <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
-                        <ui:Label name="design-built-in" picking-mode="Ignore" />
-                    </ui:Button>
-                    <ui:Button name="design-saved" class="design-row">
-                        <ui:Label name="design-saved-name" class="design-name" picking-mode="Ignore" />
-                    </ui:Button>
-                    <ui:Button name="designs-cancel" />
+                    <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                        <ui:Label name="designs-title" />
+                        <ui:Button name="design-mochi" class="design-row">
+                            <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
+                            <ui:Label name="design-built-in" picking-mode="Ignore" />
+                        </ui:Button>
+                        <ui:Button name="design-saved" class="design-row">
+                            <ui:Label name="design-saved-name" class="design-name" picking-mode="Ignore" />
+                        </ui:Button>
+                        <ui:Button name="designs-cancel" />
+                    </ui:ScrollView>
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:Button name="launch" />
@@ -130,7 +132,8 @@
     <ui:Label name="name-tip" picking-mode="Ignore" />
     <!-- Reset asks first. Cancel, Back, Escape or a tap beside the question leave the design as it is. -->
     <ui:VisualElement name="ask">
-        <ui:VisualElement name="ask-box" class="panel">
+        <!-- Takes the keys when tapped, so that they stay on the question. -->
+        <ui:VisualElement name="ask-box" class="panel" focusable="true">
             <ui:Label name="ask-question" />
             <ui:Label name="ask-note" />
             <ui:VisualElement class="row">

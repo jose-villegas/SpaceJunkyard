@@ -864,14 +864,32 @@ namespace SpaceJunkyard.Tests
                 var details = _root.Q<ScrollView>("details");
                 var status = _root.Q("status");
                 Assert.IsFalse(Shown(_root.Q("design")), "Folded for the tray");
+                // The list Open shows is still up in the folded panel.
+                var list = _root.Q("designs");
+                yield return Open("design");
+                Press("open");
+                yield return Open("tray");
+                Assert.IsFalse(Shown(_root.Q("design")));
                 yield return Within(10, () => _yard.Settled);
                 Press("launch");
                 yield return null;
                 yield return null;
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("design")));
+                Assert.IsFalse(Shown(list), "The reasons, not the list");
                 StringAssert.Contains("Missing", Status());
                 AssertReasonsInSight(details, status, "At once");
+
+                // The list open in the panel that shows.
+                Press("open");
+                yield return null;
+                Assert.IsTrue(Shown(list));
+                Press("launch");
+                yield return null;
+                yield return null;
+                yield return null;
+                Assert.IsFalse(Shown(list), "The reasons, not the list, with the panel open");
+                AssertReasonsInSight(details, status, "Over the list");
 
                 // A new part starts a check, and Launch waits for it.
                 yield return Open("tray");

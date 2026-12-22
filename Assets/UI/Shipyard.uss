@@ -436,6 +436,14 @@ Button.glyph:disabled {
 .choosing #designs {
     display: flex;
 }
+/* Slides where the panel is shorter than the list; otherwise Cancel stays at the bottom. */
+#choices {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+#choices .unity-scroll-view__content-container {
+    min-height: 100%;
+}
 #designs-title {
     margin: 0 4px 8px;
     font-size: 15px;
@@ -615,10 +623,7 @@ Button.glyph:disabled {
     margin: 0 0 6px;
 }
 .compact /* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
-#details {
-    flex-shrink: 1;
-}
-#ship-name {
+.compact #ship-name {
     height: 44px;
     margin-bottom: 6px;
 }

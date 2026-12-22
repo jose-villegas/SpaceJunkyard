@@ -126,7 +126,8 @@ namespace SpaceJunkyard.Presentation
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
             _hud.On("undo", Undo);
-            // Reset asks first; this is its answer.
+            // Reset asks first, with nothing left in hand.
+            _hud.On("reset", AskReset);
             _hud.On("ask-reset", ResetDraft);
             _hud.On("save", Save);
             _hud.On("open", ListDesigns);
@@ -548,6 +549,12 @@ namespace SpaceJunkyard.Presentation
             _draft.Undo();
             _selected = -1;
             Refresh();
+        }
+
+        private void AskReset()
+        {
+            LetGo();
+            _hud.Ask();
         }
 
         private void ResetDraft()
