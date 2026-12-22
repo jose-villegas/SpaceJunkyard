@@ -340,10 +340,13 @@ namespace SpaceJunkyard.Presentation
         {
             nearest = new float2(float.MaxValue);
             soft = -1;
+            // From the center to each piece. Room for exactly MaxPieces.
+            var distances = new FixedList512Bytes<float>();
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var kind = Pieces[i].Hard ? 1 : 0;
                 var away = Pieces[i].Distance(center);
+                distances.Add(away);
                 soft = kind == 0 && away < nearest[0] ? i : soft;
                 nearest[kind] = math.min(nearest[kind], away);
             }
@@ -356,7 +359,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var hard = Pieces[i].Hard;
-                var next = Pieces[i].Distance(center);
+                var next = distances[i];
                 if (next <= nearest[hard ? 1 : 0] + room)
                 {
                     painting.Add(i);
