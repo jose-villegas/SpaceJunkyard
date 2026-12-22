@@ -6,6 +6,9 @@ namespace SpaceJunkyard.Presentation
     // A clay module or one of the fixed shapes around it, with the distance to its surface.
     internal struct ShipSolid
     {
+        // Two solids within reach by less than this may count as apart. Solids past the reach never count as within it.
+        internal const float Tolerance = 0.001f;
+
         internal ClayPiece Piece;
         // Inner half size and corner radius. Zero for a clay module, which has its own shape.
         internal float4 Block;
@@ -64,33 +67,123 @@ namespace SpaceJunkyard.Presentation
             return ClayPiece.RoundedBlock(p, Block.xyz, Block.w);
         }
 
-        // Bouncing between the two surfaces closes in on the shortest gap. Along a beam it can settle on the wrong band,
-        // so a beam also starts from each band.
-        internal readonly float Gap(in ShipSolid other)
+        // True if two points, one in each solid, lie within reach. Counts the work it took to find them or to prove
+        // that there are none.
+        internal readonly bool Reaches(in ShipSolid other, float reach, ref ContactWork work)
         {
-            var gap = Gap(other, Piece.Center);
-            if (Block.w == 0 && Piece.Shape == ClayShape.Beam)
+            if (Apart(other) > reach)
             {
-                // The middle band is where the search began.
-                for (var band = -2; band <= 2 && gap > 0.001f; band += band == -1 ? 2 : 1)
-                {
-                    var start = Piece.Center + math.rotate(Piece.Rotation, new float3(ClayPiece.BandStep * band, 0, 0));
-                    gap = math.min(gap, Gap(other, start));
-                }
+                return false;
             }
-            return gap;
+            // Rounding depends on which solid comes first, so that goes by the solids and not by who asks.
+            return Before(other) ? Finds(other, reach, ref work) : other.Finds(this, reach, ref work);
         }
 
-        private readonly float Gap(in ShipSolid other, float3 point)
+        // Never more than the real gap: no point of either box comes that close to the other solid.
+        private readonly float Apart(in ShipSolid other)
         {
-            var gap = float.MaxValue;
-            for (var i = 0; i < 40 && gap > 0.001f; i++)
+            return math.max(other.Nearest(Piece.Center, Sides()), Nearest(other.Piece.Center, other.Sides()));
+        }
+
+        // Any fixed order will do. Solids that tie are the same.
+        private readonly bool Before(in ShipSolid other)
+        {
+            var (one, two) = (Key(), other.Key());
+            for (var i = 0; i < 16; i++)
             {
-                point = other.Pull(point);
-                gap = math.min(gap, math.max(0, Distance(point)));
-                point = Pull(point);
+                var (mine, theirs) = (one[i / 4][i % 4], two[i / 4][i % 4]);
+                if (mine != theirs)
+                {
+                    return mine < theirs;
+                }
             }
-            return gap;
+            return true;
+        }
+
+        private readonly float4x4 Key()
+        {
+            return new float4x4(new float4(Piece.Center, (float)Piece.Shape), Piece.Rotation.value, Block, Disc);
+        }
+
+        private readonly bool Finds(in ShipSolid other, float reach, ref ContactWork work)
+        {
+            for (var i = 0; i < Parts(); i++)
+            {
+                var part = Part(i);
+                for (var j = 0; j < other.Parts(); j++)
+                {
+                    var next = other.Part(j);
+                    if (part.Hollow || next.Hollow
+                        ? FindsHollow(part, other, next, reach, ref work)
+                        : SolidPart.Meet(part, Piece, next, other.Piece, reach, ref work, out _, out _))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private readonly int Parts()
+        {
+            return Block.w == 0 ? Piece.Parts() : 1;
+        }
+
+        private readonly SolidPart Part(int index)
+        {
+            return Block.w == 0
+                ? Piece.Part(index)
+                : new SolidPart { Inner = Block.xyz, Radius = Block.w, Disc = Disc, DiscAxis = 1 };
+        }
+
+        // Splits the box around the corners of a bowl until two points in the solids lie within reach, or no box that
+        // holds some of them does.
+        private readonly bool FindsHollow(SolidPart part, in ShipSolid other, SolidPart next, float reach, ref ContactWork work)
+        {
+            var open = new FixedList4096Bytes<float3x4>();
+            open.Add(new float3x4(part.Center, part.Inner, next.Center, next.Inner));
+            while (open.Length > 0)
+            {
+                var boxes = open[^1];
+                open.Length--;
+                (part.Center, part.Inner, next.Center, next.Inner) = (boxes.c0, boxes.c1, boxes.c2, boxes.c3);
+                if (part.Hollow && !Piece.Fills(ref part) ||
+                    next.Hollow && !other.Piece.Fills(ref next) ||
+                    !SolidPart.Meet(part, Piece, next, other.Piece, reach - Tolerance / 2, ref work, out var here, out var there))
+                {
+                    continue;
+                }
+                if (Lands(part, ref here) && other.Lands(next, ref there) && math.distance(here, there) <= reach)
+                {
+                    return true;
+                }
+                var (size, nextSize) = (part.Hollow ? math.length(part.Inner) : 0, next.Hollow ? math.length(next.Inner) : 0);
+                // Points in boxes this small are as good as any other in them.
+                if (size + nextSize < Tolerance / 4)
+                {
+                    continue;
+                }
+                boxes = new float3x4(part.Center, part.Inner, next.Center, next.Inner);
+                var first = size >= nextSize ? 0 : 2;
+                var step = Halve(ref boxes[first + 1], float3x3.Scale(boxes[first + 1]));
+                var middle = boxes[first];
+                boxes[first] = middle - step;
+                open.Add(boxes);
+                boxes[first] = middle + step;
+                open.Add(boxes);
+            }
+            return false;
+        }
+
+        // Moves a point in the bowl out to the solid. False if it is not in the solid there either.
+        private readonly bool Lands(in SolidPart part, ref float3 point)
+        {
+            if (!part.Hollow)
+            {
+                return true;
+            }
+            point = Piece.OutOfBowl(point);
+            return Distance(point) <= 0;
         }
 
         // True if some of the clay is within reach. Melted clay swells past its pieces and can be hollow, so bouncing could
@@ -122,39 +215,54 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                var longest = half.x >= math.cmax(half.yz) ? 0 : half.y >= half.z ? 1 : 2;
-                half[longest] /= 2;
-                var step = sides[longest] / 2;
+                var step = Halve(ref half, sides);
                 open.Add(new float3x2(center - step, half));
                 open.Add(new float3x2(center + step, half));
             }
             return false;
         }
 
-        // Never more than the distance from any point of a box. Expects a clay module or a plain block, not a disc.
-        internal readonly float Nearest(float3 center, float3x3 sides)
+        // Splits a box across its longest side. Returns how far the middles of the halves lie from its own.
+        private static float3 Halve(ref float3 half, float3x3 sides)
         {
-            return Block.w == 0
-                ? Piece.Nearest(center, sides)
-                : ClayPiece.RoundedBlock(Piece.Corner(center, sides), Block.xyz, Block.w);
+            var longest = half.x >= math.cmax(half.yz) ? 0 : half.y >= half.z ? 1 : 2;
+            half[longest] /= 2;
+            return sides[longest] / 2;
         }
 
-        // Closest point on the surface, or the point itself if it is already inside.
-        private readonly float3 Pull(float3 point)
+        // Never more than the distance from any point of a box. The block around a disc has empty corners, but no point of
+        // the box comes closer than its middle less the radius, so small boxes tell them from the disc.
+        internal readonly float Nearest(float3 center, float3x3 sides)
         {
-            var distance = Distance(point);
-            if (distance <= 0)
+            if (Block.w == 0)
             {
-                return point;
+                return Piece.Nearest(center, sides);
             }
-            var slope = float3.zero;
-            for (var axis = 0; axis < 3; axis++)
-            {
-                var step = float3.zero;
-                step[axis] = 0.002f;
-                slope[axis] = Distance(point + step) - Distance(point - step);
-            }
-            return point - distance * math.normalizesafe(slope);
+            var bound = Bound();
+            var nearest = ClayPiece.RoundedBlock(Piece.Corner(center, sides), bound.xyz, bound.w);
+            var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
+            return Disc > 0 ? math.max(nearest, Distance(center) - radius) : nearest;
+        }
+
+        // Inner half size and corner radius of a block around the solid, the block itself unless it is a disc.
+        private readonly float4 Bound()
+        {
+            return Disc > 0 ? new float4(Block.x + Disc, Block.y, Disc, Block.w) : Block;
+        }
+
+        // Half the box around the solid, along its own axes, as columns.
+        private readonly float3x3 Sides()
+        {
+            var half = Half();
+            var axes = new float3x3(Piece.Rotation);
+            return new float3x3(axes.c0 * half.x, axes.c1 * half.y, axes.c2 * half.z);
+        }
+
+        // Half the box around the solid along each of its own axes.
+        private readonly float3 Half()
+        {
+            var bound = Bound();
+            return Block.w == 0 ? Piece.Size() : bound.xyz + bound.w;
         }
     }
 }

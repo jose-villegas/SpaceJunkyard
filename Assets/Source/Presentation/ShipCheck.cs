@@ -52,6 +52,7 @@ namespace SpaceJunkyard.Presentation
             inspection.Work = fit.Work;
             inspection.Boxes = fit.Boxes;
             inspection.Pairs = fit.Pairs;
+            inspection.Contacts = fit.Contacts;
             inspection.Checking = false;
         }
 
@@ -81,6 +82,7 @@ namespace SpaceJunkyard.Presentation
             internal int Work;
             internal int Boxes;
             internal int Pairs;
+            internal ContactWork Contacts;
         }
 
         [BurstCompile]
@@ -107,6 +109,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 fit.Boxes = attachment.Boxes;
                 fit.Pairs = attachment.Pairs;
+                fit.Contacts = attachment.Contacts;
                 Result.Value = fit;
             }
         }
@@ -116,11 +119,13 @@ namespace SpaceJunkyard.Presentation
         private struct Attachment
         {
             private const float Contact = 0.01f;
-            // Far more than the bouncing in ShipSolid.Gap can miss the surfaces by.
+            // Room on top of box bounds that never exceed the real gap, so pruning with them never drops a pair that
+            // could touch.
             private const float Slack = 0.05f;
 
             internal int Boxes;
             internal int Pairs;
+            internal ContactWork Contacts;
             private ClayField _field;
             // The pieces near each piece, one run after another, from the lowest place up.
             private NativeList<int> _starts;
@@ -131,6 +136,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Boxes = 0;
                 Pairs = 0;
+                Contacts = default;
                 _field = field;
                 var count = field.Pieces.Length;
                 _starts = new NativeList<int>(count + 1, Allocator.Temp);
@@ -340,10 +346,9 @@ namespace SpaceJunkyard.Presentation
                 return (part.Hard || other.Hard ? 0 : 0.45f * _field.Blend) + Contact;
             }
 
-            // The collar of a booster can hide the shortest gap from one side.
-            private static bool Near(in ShipSolid part, in ShipSolid other, float reach)
+            private bool Near(in ShipSolid part, in ShipSolid other, float reach)
             {
-                return part.Gap(other) <= reach || other.Gap(part) <= reach;
+                return part.Reaches(other, reach, ref Contacts);
             }
 
             // How far apart two boxes along the ship's axes are along the axis where they are farthest apart. Never more
