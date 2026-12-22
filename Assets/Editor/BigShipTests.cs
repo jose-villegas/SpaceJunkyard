@@ -262,10 +262,43 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(field.PaintCoordinates(point, out var owner).Equals(block.PaintCoordinates(point, out var own)),
                         $"{point} from {middle}");
                     Assert.AreEqual(owner, Place(inBrick, Place(inBlock, own)), $"Owner at {point}");
+                    // A normal looks a little past its point, so that has to lie within the block too.
+                    var inner = middle + (point - middle) * 0.85f;
+                    Assert.IsTrue(field.Normal(inner).Equals(block.Normal(inner)), $"Normal at {inner}");
                 }
             }
             TestContext.WriteLine($"{name}: {kept / 1500f:0.0} pieces a brick, {left / 1500f:0.0} a block");
             Assert.Less(left, kept);
+        }
+
+        // Hard clay buried in soft clay, or soft clay behind hard clay, neither shows nor paints, so it is left out. With no
+        // soft piece near, a hard piece inside the hull still tells whose paint it is.
+        [Test]
+        public void ClayHiddenBehindOtherClayIsLeftOut()
+        {
+            var soft = new ClayPiece { Center = new float3(4, 0, 0), Shape = ClayShape.LargeHold, Rotation = quaternion.identity };
+            var hard = new ClayPiece { Center = new float3(4, 0, 0), Shape = ClayShape.Collector, Hard = true, Rotation = quaternion.identity };
+            var field = new ClayField { Blend = ShipBlueprint.SoftBlend };
+            field.Pieces.Add(soft);
+            field.Pieces.Add(hard);
+            field.Near(new float3(4, 0.64f, 0), 0.1f, out var kept);
+            Assert.AreEqual("{0}", kept.ToString(), "The small hard piece lies deep inside the soft one");
+
+            field = new ClayField { Blend = ShipBlueprint.SoftBlend };
+            soft.Shape = ClayShape.Collector;
+            hard.Shape = ClayShape.LargeHold;
+            field.Pieces.Add(soft);
+            field.Pieces.Add(hard);
+            var near = field.Near(new float3(4, 0.64f, 0), 0.1f, out kept);
+            Assert.AreEqual("{1}", kept.ToString(), "The small soft piece lies deep inside the hard one");
+            Assert.IsTrue(near.ClearOfHull);
+
+            field = new ClayField { Blend = ShipBlueprint.SoftBlend };
+            hard.Shape = ClayShape.Collector;
+            hard.Center = ClayField.HullCenter;
+            field.Pieces.Add(hard);
+            field.Near(ClayField.HullCenter + new float3(0, 0.9f, 0), 0.1f, out kept);
+            Assert.AreEqual("{0}", kept.ToString(), "Nothing else can own the paint");
         }
 
         private static int Place(in PartSet kept, int index)

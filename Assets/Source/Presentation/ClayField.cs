@@ -377,11 +377,17 @@ namespace SpaceJunkyard.Presentation
                 melting.Add(i);
                 distance = Melt(distance, next, Blend);
             }
-            kept = melting | painting;
-            for (var i = 0; i < Pieces.Length; i++)
+            // Where hard clay stands clear in front of all that melts, only hard clay shows. Where a hard piece lies clear
+            // behind the melt, it neither shows nor paints; but with no soft piece to paint instead, the nearest stays.
+            var covered = distance - nearest[1] > room;
+            near._clearOfHull |= covered;
+            var close = melting | painting;
+            kept = new PartSet();
+            for (var i = close.Next(-1); i < Pieces.Length; i = close.Next(i))
             {
-                if (kept.Contains(i))
+                if (Pieces[i].Hard ? soft < 0 || distances[i] - distance <= room : !covered)
                 {
+                    kept.Add(i);
                     near.Pieces.Add(Pieces[i]);
                 }
             }
