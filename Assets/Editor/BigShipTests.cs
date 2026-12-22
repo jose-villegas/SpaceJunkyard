@@ -86,6 +86,17 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
+        // The ship with tanks added in sheets above and below the hull, up to this many parts: as many as it may hold
+        // unless told otherwise.
+        internal static ShipBlueprint Brimful(ShipBlueprint ship, int parts = ShipBlueprint.MaxParts)
+        {
+            for (var i = 0; ship.Parts.Count < parts; i++)
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(i % 10 - 4.5f, i < 100 ? 1.8f : -1.8f, i / 10 % 10 - 4.5f)));
+            }
+            return ship;
+        }
+
         // A frame of beams across the whole workspace, end to end and band to band, hung with modules: a station.
         internal static ShipBlueprint Frame()
         {
@@ -389,11 +400,8 @@ namespace SpaceJunkyard.Tests
                 var catalog = ShipBlueprintTests.Catalog();
                 var ship = Full();
                 ship.Parts[3].Join = ship.Parts[9].Join = ClayJoin.Hard;
-                while (ship.Parts.Count < 128)
-                {
-                    ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(ship.Parts.Count % 10 - 4.5f, 1.8f, ship.Parts.Count / 10 % 10 - 4.5f)));
-                }
-                Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count);
+                Brimful(ship);
+                Assert.AreEqual(128, ship.Parts.Count);
                 var path = Path.Combine(folder, "draft.json");
                 Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);

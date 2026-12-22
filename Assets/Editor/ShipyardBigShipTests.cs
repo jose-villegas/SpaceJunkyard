@@ -39,6 +39,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, CrowdedParts(), "Tapped parts must not land on top of each other");
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
+            // Then as many as a ship may hold.
+            OpenDesign(BigShipTests.Brimful(JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint))));
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Tap("tank.standard");
             Assert.AreEqual("No room for more parts", Status());
@@ -74,11 +77,9 @@ namespace SpaceJunkyard.Tests
 
             yield return OpenBay();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
-            Tap("tank.standard");
-            Assert.AreEqual("No room for more parts", Status());
             yield return RoomMade();
 
-            // Every place is taken and the habitat says no. Nothing may be lost.
+            // A tank swapped for a large hold costs more than the cash, and the habitat says no. Nothing may be lost.
             SelectPart("tank.standard");
             Press("remove");
             Tap("hold.large");

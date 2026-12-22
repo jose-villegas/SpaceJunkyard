@@ -8,6 +8,7 @@ using Shared.Sound;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using UnityEditor;
 using UnityEngine;
@@ -93,7 +94,7 @@ namespace SpaceJunkyard.Tests
 
             Tap("hold.large");
             yield return Hear("a part that fits", "Place");
-            yield return FillYard(16);
+            yield return FillYard(ShipBlueprint.MaxParts);
             Tap("hold.large");
             yield return Hear("a part too many", "Refuse");
             yield return Settle();
