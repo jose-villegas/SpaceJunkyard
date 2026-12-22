@@ -116,7 +116,10 @@ namespace SpaceJunkyard.Presentation
         private struct Attachment
         {
             private const float Contact = 0.01f;
-            // Far more than the bouncing in ShipSolid.Gap can miss the surfaces by.
+            // Room on top of box bounds that never exceed the real gap, so pruning with them never drops a pair that
+            // could touch. This is apart from how well the surfaces are searched: ShipSolid.Search reports at most
+            // 0.015 more than the real gap over 1,200 pairs of every shape turned every way, and ShipAttachmentTests
+            // holds it within 0.02.
             private const float Slack = 0.05f;
 
             internal int Boxes;
@@ -340,10 +343,12 @@ namespace SpaceJunkyard.Presentation
                 return (part.Hard || other.Hard ? 0 : 0.45f * _field.Blend) + Contact;
             }
 
-            // The collar of a booster can hide the shortest gap from one side.
+            // The collar of a booster can hide the shortest gap from one side. Solids whose boxes stay farther apart
+            // are not searched either way.
             private static bool Near(in ShipSolid part, in ShipSolid other, float reach)
             {
-                return part.Within(other, reach) || other.Within(part, reach);
+                return part.Apart(other) <= reach &&
+                    (part.Search(other, reach) <= reach || other.Search(part, reach) <= reach);
             }
 
             // How far apart two boxes along the ship's axes are along the axis where they are farthest apart. Never more

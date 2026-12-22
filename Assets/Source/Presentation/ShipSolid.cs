@@ -12,6 +12,9 @@ namespace SpaceJunkyard.Presentation
         private const float RimAcross = 0.25f;
         private const float RimAlong = 0.4f;
         private const float RimHeight = 0.26f;
+        // Where a booster's collar stands out most, along it and out from its axis.
+        private const float CollarAlong = 0.89f;
+        private const float CollarOut = 0.6f;
         // A gap this small ends the search for the shortest one.
         private const float Found = 0.001f;
         // Near enough to the surface to stop stepping towards it.
@@ -81,21 +84,16 @@ namespace SpaceJunkyard.Presentation
             return Search(other, Found);
         }
 
-        // True once some search finds the surfaces within reach. Solids whose boxes stay farther apart are not searched.
-        internal readonly bool Within(in ShipSolid other, float reach)
-        {
-            return Apart(other) <= reach && Search(other, reach) <= reach;
-        }
-
         // Never more than the real gap: no point of either box comes that close to the other solid.
         internal readonly float Apart(in ShipSolid other)
         {
             return math.max(other.Nearest(Piece.Center, Sides()), Nearest(other.Piece.Center, other.Sides()));
         }
 
-        // Starts from the middle, then from each band of a beam, the rim of a collector or beside the grooves of a hold,
-        // where a bounce from the middle can settle in the wrong place. Stops once a gap this small is found.
-        private readonly float Search(in ShipSolid other, float enough)
+        // Starts from the middle, then from each band of a beam, round the collar of a booster, along the rim of a
+        // collector or beside the grooves of a hold, where a bounce from the middle can settle in the wrong place.
+        // Stops once a gap this small is found.
+        internal readonly float Search(in ShipSolid other, float enough)
         {
             var gap = Bounce(other, Piece.Center, enough);
             for (var i = 0; i < Starts() && gap > enough; i++)
@@ -110,7 +108,8 @@ namespace SpaceJunkyard.Presentation
             return Block.w != 0 ? 0 : Piece.Shape switch
             {
                 ClayShape.Beam => 4,
-                ClayShape.Collector => 4,
+                ClayShape.Booster => 6,
+                ClayShape.Collector => 12,
                 ClayShape.Hold or ClayShape.LargeHold => 6,
                 _ => 0
             };
@@ -124,9 +123,30 @@ namespace SpaceJunkyard.Presentation
             {
                 // The middle band is where the search began.
                 ClayShape.Beam => new float3(ClayPiece.BandStep * (index < 2 ? -1 - index : index - 1), 0, 0),
-                ClayShape.Collector => index < 2 ? new float3(side * RimAcross, RimHeight, 0) : new float3(0, RimHeight, side * RimAlong),
+                ClayShape.Collector => Rim(index),
+                ClayShape.Booster => Collar(index),
                 _ => new float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1)[index / 2] * side * Aside
             };
+        }
+
+        // Round a booster's collar, which stands out past the rest of it, every sixth of a turn.
+        private static float3 Collar(int index)
+        {
+            var (sin, cos) = (math.sin(index * math.PI / 3), math.cos(index * math.PI / 3));
+            return new float3(CollarAlong, CollarOut * cos, CollarOut * sin);
+        }
+
+        // Along both long sides of a collector's rim, middles first, then halfway out and at the corners, then the
+        // middles of the short sides. Rims turned across each other cross away from their middles.
+        private static float3 Rim(int index)
+        {
+            if (index >= 10)
+            {
+                return new float3(0, RimHeight, index % 2 == 0 ? RimAlong : -RimAlong);
+            }
+            var along = index / 2;
+            var offset = (along + 1) / 2 * (along % 2 == 1 ? 1 : -1);
+            return new float3(index % 2 == 0 ? RimAcross : -RimAcross, RimHeight, offset * RimAlong / 2);
         }
 
         // Exact shapes keep their own way: the gap is the distance from where the other surface was reached. With a cut on

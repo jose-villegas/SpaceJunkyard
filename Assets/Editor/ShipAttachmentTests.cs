@@ -14,6 +14,15 @@ namespace SpaceJunkyard.Tests
     // Parts hold on to each other exactly where the visible surface joins them.
     public class ShipAttachmentTests
     {
+        // The search for the gap between two pieces never reports less than the real gap, and at most this much more:
+        // 0.015 at most over 1,200 pairs of every shape turned every way, from three seeds, rounded up. Before boosters
+        // searched round their collars and collectors along their rims, it was 0.049.
+        private const float SearchMiss = 0.02f;
+        private const float Step = 0.005f;
+        // Reaches beyond the widest soft bridge.
+        private const float Farthest = 0.3f;
+        // How far a collector's rim stands above its middle.
+        private const float RimHeight = 0.26f;
         private static readonly string[] Ids =
         {
             "tank.standard", "drive.booster", "collector.scoop", "hold.standard", "hold.large"
@@ -138,6 +147,254 @@ namespace SpaceJunkyard.Tests
             var expected = held ? Array.Empty<ShipPart>() : new[] { second };
             CollectionAssert.AreEqual(expected, Loose(first, second));
             CollectionAssert.AreEqual(expected, Loose(second, first));
+        }
+
+        // The second collector turned a quarter round its opening: the rims cross at their sides, away from their
+        // middles.
+        [TestCase(2.21f, 0.48f, true)]
+        [TestCase(2.05f, 0.2f, true)]
+        [TestCase(2.3f, 0.48f, false)]
+        public void CollectorsTurnedAcrossHoldWhereTheirRimsCross(float z, float blend, bool held)
+        {
+            var (first, second) = FacingCollectors(z, ClayJoin.Soft);
+            second.Rotation = new Quaternion(-0.5f, -0.5f, 0.5f, 0.5f);
+            var expected = held ? Array.Empty<ShipPart>() : new[] { second };
+            CollectionAssert.AreEqual(expected, Loose(blend, first, second));
+            CollectionAssert.AreEqual(expected, Loose(blend, second, first));
+        }
+
+        [TestCase(7, 400)]
+        public void TheSurfaceSearchFindsEveryGapWithinItsMiss(int seed, int pairs)
+        {
+            var shapes = new List<string>(Ids) { "frame.beam" };
+            var random = new Unity.Mathematics.Random((uint)seed);
+            var (worst, at, measured) = (0f, "", 0);
+            for (var n = 0; n < pairs; n++)
+            {
+                // A third of the pairs come at the open top of a collector, a hold or a beam, nearly square on and a
+                // little to one side, where cuts and rims face each other. Another third are collectors opening towards
+                // each other, one spun any way round its opening.
+                var facing = n % 3 == 1;
+                var opening = n % 3 == 2;
+                var first = facing ? Ids[2 + random.NextInt(3)] : shapes[random.NextInt(shapes.Count)];
+                first = facing && random.NextInt(4) == 0 ? "frame.beam" : first;
+                first = opening ? "collector.scoop" : first;
+                var aTurn = facing || opening ? Square(ref random) : Turn(ref random);
+                var a = Solid(ShipLaunchTests.Part(first, Vector3.zero, aTurn));
+                var collector = opening || facing && random.NextBool();
+                var id = collector ? "collector.scoop" : shapes[random.NextInt(shapes.Count)];
+                var turn = facing ? Square(ref random) : Turn(ref random);
+                var spin = random.NextBool() ? 90 * random.NextInt(4) : random.NextFloat(360);
+                turn = opening ? aTurn * Quaternion.Euler(180, spin, 0) : turn;
+                facing |= opening;
+                var tilt = new Vector3(random.NextFloat(-0.3f, 0.3f), 1, random.NextFloat(-0.3f, 0.3f));
+                var direction = facing ? aTurn * tilt.normalized : (Vector3)random.NextFloat3Direction();
+                var side = new Vector3(random.NextFloat(-0.4f, 0.4f), 0, random.NextFloat(-0.4f, 0.4f));
+                var aside = facing ? aTurn * side : Vector3.zero;
+                var target = random.NextFloat(0, Farthest);
+                // Out along the direction until the search reports the gap aimed for. Rims that face each other are set
+                // this far apart instead, where the search may well report more.
+                var (near, far) = (0f, opening ? 2 * RimHeight + target : 4f);
+                for (var i = 0; i < 20 && !opening; i++)
+                {
+                    var middle = (near + far) / 2;
+                    var gap = Found(a, Solid(ShipLaunchTests.Part(id, aside + direction * middle, turn)));
+                    (near, far) = gap < target ? (middle, far) : (near, middle);
+                }
+                var b = Solid(ShipLaunchTests.Part(id, aside + direction * far, turn));
+                var found = Found(a, b);
+                var lowest = math.max(Lowest(a, b), Lowest(b, a));
+                var where = $"{a.Piece.Shape} and {b.Piece.Shape} turned {aTurn} and {turn}, " +
+                    $"{aside + direction * far} apart: " +
+                    $"found {found}, real at least {lowest}";
+                Assert.GreaterOrEqual(found, lowest, where);
+                if (lowest > Farthest)
+                {
+                    continue;
+                }
+                measured++;
+
+                if (found - lowest > worst)
+                {
+                    // The closest grid points inside both solids are never closer than the real gap.
+                    var highest = Highest(a, b, lowest);
+                    (worst, at) = (found - lowest, $"{where}, at most {highest}");
+                }
+            }
+            TestContext.WriteLine($"{measured} of {pairs} pairs within {Farthest}; missed by {worst} at most, {at}");
+            Assert.Greater(measured, pairs / 2);
+            Assert.LessOrEqual(worst, SearchMiss, at);
+        }
+
+        // A booster lying over a hold, its collar over one end. The rest of the booster is farther, and a bounce from
+        // the middle settles between the two flat faces.
+        [Test]
+        public void ABoosterCollarIsFoundOverAHold()
+        {
+            var hold = Solid(ShipLaunchTests.Part("hold.standard", Vector3.zero));
+            var over = new Vector3(-0.34f, 1.36f, -0.08f);
+            var booster = Solid(ShipLaunchTests.Part("drive.booster", over, new Quaternion(1, 0, 0, 0)));
+            Assert.AreEqual(1.36f - 0.655f - 0.5f, Found(hold, booster), 0.003f);
+        }
+
+        private static float Found(in ShipSolid a, in ShipSolid b)
+        {
+            return math.min(a.Gap(b), b.Gap(a));
+        }
+
+        // Half the time one of the square turns, which most designs use.
+        private static Quaternion Turn(ref Unity.Mathematics.Random random)
+        {
+            return random.NextBool() ? Square(ref random) : random.NextQuaternionRotation();
+        }
+
+        private static Quaternion Square(ref Unity.Mathematics.Random random)
+        {
+            return Quaternion.Euler(90 * random.NextInt(4), 90 * random.NextInt(4), 90 * random.NextInt(4));
+        }
+
+        // Never less than the real gap: the shortest distance between grid points inside each solid near the other.
+        private static float Highest(in ShipSolid a, in ShipSolid b, float lowest)
+        {
+            var near = lowest + 0.1f;
+            using var first = Inside(a, b, near);
+            using var second = Inside(b, a, near);
+            var closest = new NativeArray<float>(first.Length, Allocator.TempJob);
+            try
+            {
+                new ClosestJob { From = first.AsArray(), To = second.AsArray(), Closest = closest }
+                    .ScheduleParallel(first.Length, 64, default).Complete();
+                var result = float.MaxValue;
+                foreach (var distance in closest)
+                {
+                    result = math.min(result, distance);
+                }
+                return result;
+            }
+            finally
+            {
+                closest.Dispose();
+            }
+        }
+
+        // Grid points just inside the first solid, where the second one may be this near.
+        private static NativeList<float3> Inside(in ShipSolid a, in ShipSolid b, float near)
+        {
+            var points = new NativeList<float3>(Allocator.TempJob);
+            var low = math.max(a.Piece.Center - a.Piece.Extents(), b.Piece.Center - b.Piece.Extents() - near);
+            var high = math.min(a.Piece.Center + a.Piece.Extents(), b.Piece.Center + b.Piece.Extents() + near);
+            var count = (int3)math.ceil(math.max(high - low, 0) / Step) + 1;
+            new InsideJob { A = a, B = b, Low = low, Count = count, Near = near, Points = points }.Run();
+            return points;
+        }
+
+        [BurstCompile]
+        private struct InsideJob : IJob
+        {
+            public ShipSolid A;
+            public ShipSolid B;
+            public float3 Low;
+            public int3 Count;
+            public float Near;
+            public NativeList<float3> Points;
+
+            public void Execute()
+            {
+                for (var x = 0; x < Count.x; x++)
+                {
+                    for (var y = 0; y < Count.y; y++)
+                    {
+                        for (var z = 0; z < Count.z; z++)
+                        {
+                            var point = Low + new float3(x, y, z) * Step;
+                            var depth = A.Distance(point);
+                            if (depth <= 0 && depth > -2 * Step && B.Distance(point) <= Near)
+                            {
+                                Points.Add(point);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        [BurstCompile]
+        private struct ClosestJob : IJobFor
+        {
+            [ReadOnly] public NativeArray<float3> From;
+            [ReadOnly] public NativeArray<float3> To;
+            public NativeArray<float> Closest;
+
+            public void Execute(int index)
+            {
+                var closest = float.MaxValue;
+                for (var i = 0; i < To.Length; i++)
+                {
+                    closest = math.min(closest, math.distancesq(From[index], To[i]));
+                }
+                Closest[index] = math.sqrt(closest);
+            }
+        }
+
+        // Never more than the real gap: every point of the first solid lies within half a grid diagonal of a grid
+        // point where the first solid's distance says so, and the second solid's distance there is never more than the
+        // real one.
+        private static float Lowest(in ShipSolid a, in ShipSolid b)
+        {
+            var cover = Step * math.sqrt(3) / 2;
+            var (a0, a1) = (a.Piece.Center - a.Piece.Extents() - cover, a.Piece.Center + a.Piece.Extents() + cover);
+            var around = b.Piece.Extents() + Farthest + Step;
+            var (b0, b1) = (b.Piece.Center - around, b.Piece.Center + around);
+            var (low, high) = (math.max(a0, b0), math.min(a1, b1));
+            if (math.any(high < low))
+            {
+                return float.MaxValue;
+            }
+            var count = (int3)math.ceil((high - low) / Step) + 1;
+            var lowest = new NativeArray<float>(count.x, Allocator.TempJob);
+            try
+            {
+                new LowestJob { A = a, B = b, Low = low, Count = count, Cover = cover, Lowest = lowest }
+                    .ScheduleParallel(count.x, 4, default).Complete();
+                var result = float.MaxValue;
+                foreach (var slice in lowest)
+                {
+                    result = math.min(result, slice);
+                }
+                return result - cover;
+            }
+            finally
+            {
+                lowest.Dispose();
+            }
+        }
+
+        [BurstCompile]
+        private struct LowestJob : IJobFor
+        {
+            public ShipSolid A;
+            public ShipSolid B;
+            public float3 Low;
+            public int3 Count;
+            public float Cover;
+            public NativeArray<float> Lowest;
+
+            public void Execute(int x)
+            {
+                var lowest = float.MaxValue;
+                for (var y = 0; y < Count.y; y++)
+                {
+                    for (var z = 0; z < Count.z; z++)
+                    {
+                        var point = Low + new float3(x, y, z) * Step;
+                        if (A.Distance(point) <= Cover)
+                        {
+                            lowest = math.min(lowest, math.max(0, B.Distance(point)));
+                        }
+                    }
+                }
+                Lowest[x] = lowest;
+            }
         }
 
         private static (ShipPart, ShipPart) FacingCollectors(float z, ClayJoin join)
@@ -411,7 +668,13 @@ namespace SpaceJunkyard.Tests
 
         private static List<ShipPart> Loose(params ShipPart[] parts)
         {
+            return Loose(ShipBlueprint.SoftBlend, parts);
+        }
+
+        private static List<ShipPart> Loose(float blend, params ShipPart[] parts)
+        {
             var ship = Ship(parts);
+            ship.Blend = blend;
             var loose = ShipLaunchTests.Inspect(ship).Loose.Mask;
             return ship.Parts.FindAll(part => (loose >> ship.Parts.IndexOf(part) & 1) != 0);
         }
