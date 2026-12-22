@@ -656,7 +656,9 @@ namespace SpaceJunkyard.Tests
             Touch(0, reset, TouchPhase.Canceled);
             yield return Linger(0.7f);
             Assert.IsFalse(Shown(ask));
-            Assert.AreNotEqual(text.Get("yard.reset"), tip.text, "A cancelled touch names nothing");
+            // Touching it gave it the keys, which names it for a moment only.
+            yield return Linger(1.5f);
+            Assert.IsFalse(tip.ClassListContains("shown"), "A cancelled touch keeps no name up");
 
             Touch(0, reset, TouchPhase.Began);
             yield return Linger(0.7f);

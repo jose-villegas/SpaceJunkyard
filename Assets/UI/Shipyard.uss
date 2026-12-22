@@ -270,8 +270,9 @@ Button.glyph:disabled {
 #details {
     flex-shrink: 1;
 }
+/* As high as a finger needs on a tablet, which has the usual layout. */
 #ship-name {
-    height: 40px;
+    height: 44px;
     margin: 0 0 6px;
 }
 #ship-name .unity-base-text-field__input {
@@ -622,11 +623,7 @@ Button.glyph:disabled {
     height: 86px;
     margin: 0 0 6px;
 }
-.compact /* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
-.compact #ship-name {
-    height: 44px;
-    margin-bottom: 6px;
-}
+/* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
 .compact #ship-name .unity-base-text-field__input {
     font-size: 17px;
 }

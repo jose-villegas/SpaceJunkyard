@@ -177,6 +177,7 @@ namespace SpaceJunkyard.Presentation
             _revealEnd.Pause();
             _status.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
+            _details.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _tag = root.Q<Label>("tag");
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -835,13 +836,10 @@ namespace SpaceJunkyard.Presentation
         {
             if (_revealing && _details.contentViewport.layout.height > 0)
             {
-                _details.ScrollTo(_status);
-                // Reasons taller than the window show from their first line.
-                var above = _status.worldBound.yMin - _details.contentViewport.worldBound.yMin;
-                if (_status.layout.height > _details.contentViewport.layout.height && above < 0)
-                {
-                    _details.scrollOffset += new Vector2(0, above);
-                }
+                var top = _details.contentContainer.WorldToLocal(_status.worldBound.min).y;
+                var over = _status.layout.height - _details.contentViewport.layout.height;
+                // As little as brings all of it into sight. Reasons taller than the window show from their first line.
+                _details.scrollOffset = new Vector2(0, over > 0 ? top : Mathf.Clamp(_details.scrollOffset.y, top + over, top));
             }
         }
 
