@@ -65,7 +65,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var lined = 0;
             var screens = Phones.SelectMany(phone => UiSize.Choices.Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, size)))
@@ -192,7 +192,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var gained = 0;
             try
             {
@@ -291,7 +291,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             var text = (Localizer)LocalizerHost.Current;
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             Assert.IsNull(_root.Q("example"), "Mochi is in the list Open shows");
             StringAssert.StartsWith(text.Get("yard.hint"), Status());
             StringAssert.Contains("Mochi", Status(), "The empty yard says where Mochi is");
@@ -376,7 +376,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             var text = (Localizer)LocalizerHost.Current;
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var tip = _root.Q<Label>("name-tip");
             var cream = new Color32(255, 242, 204, 255);
             var coral = new Color32(255, 148, 112, 255);
@@ -487,7 +487,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 LoadMochi();
@@ -688,7 +688,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             var text = (Localizer)LocalizerHost.Current;
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var folds = new[] { ("tray-toggle", "yard.parts"), ("design-toggle", "yard.design") };
             try
             {

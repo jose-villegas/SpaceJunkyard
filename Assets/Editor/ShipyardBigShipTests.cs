@@ -246,7 +246,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
             var screen = new RenderTexture(1600, 720, 24);
-            var saved = PlayerPrefs.HasKey(SizePreference) ? PlayerPrefs.GetInt(SizePreference) : (int?)null;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
                 // A bench with rows of buttons above and below it, so a part at the top of the area needs more room: the
@@ -286,8 +286,8 @@ namespace SpaceJunkyard.Tests
                 UiSize.Choose(saved ?? 100);
                 if (saved == null)
                 {
-                    PlayerPrefs.DeleteKey(SizePreference);
-                    PlayerPrefs.Save();
+                    Preferences.Store.Delete(SizePreference);
+                    Preferences.Store.Save();
                 }
                 PutPhoneAway(screen);
             }
