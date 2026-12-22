@@ -25,7 +25,7 @@ namespace SpaceJunkyard.Tests
             {
                 foreach (var (y, z) in new[] { (2f, 2.75f), (2f, -2.75f), (-2f, 2.75f), (-2f, -2.75f) })
                 {
-                    if (ship.Parts.Count < ShipBlueprint.MaxParts)
+                    if (ship.Parts.Count < ShipBlueprintTests.OldMaxParts)
                     {
                         ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(x, y, z), Quaternion.Euler(0, 0, 90)));
                     }
@@ -56,10 +56,41 @@ namespace SpaceJunkyard.Tests
             });
         }
 
+        // Ships of the most parts stay within the budget their pieces give, at two bytes an index. Where many lumps just
+        // touch, Surface Nets pinches edges between four triangles, so the count of vertices and indices above does not
+        // hold for them; the test below holds them to the whole surface instead. Not the scattered one: with 127 pieces
+        // turned any way, a third hard, its whole surface has more than the one flaw in a hundred triangles allowed there.
+        [TestCase("scattered 128")]
+        [TestCase("frame")]
+        [TestCase("crowded wings")]
+        [TestCase("clusters")]
+        public void FullShipsStayWithinTheirBudget(string name)
+        {
+            var field = ShipClay.Build(Design(name));
+            Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length + Wings(Design(name)), "Every part but the hull");
+            WithLight(field, mesh =>
+            {
+                var bytes = 12L * mesh.vertexCount + 2L * mesh.GetIndexCount(0);
+                TestContext.WriteLine($"{name}: {mesh.vertexCount} vertices of {ClaySurface.Budget(field)}, {bytes} bytes, " +
+                    $"{(double)bytes / mesh.vertexCount:0.000} per vertex");
+                Assert.LessOrEqual(mesh.vertexCount, ClaySurface.Budget(field));
+                Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat);
+                Assert.AreEqual(12, mesh.GetVertexBufferStride(0));
+            });
+        }
+
+        private static int Wings(ShipBlueprint ship)
+        {
+            return ship.Parts.FindAll(part => part.Id == ShipClay.Wings).Count;
+        }
+
         [TestCase("starter")]
         [TestCase("full")]
         [TestCase("corners")]
         [TestCase("mixed")]
+        [TestCase("frame")]
+        [TestCase("crowded wings")]
+        [TestCase("clusters")]
         public void TheLightMeshIsStillTheSurfaceOfTheField(string name)
         {
             AssertFollows(ShipClay.Build(Design(name)));
@@ -455,6 +486,10 @@ namespace SpaceJunkyard.Tests
                 "full" => BigShipTests.Full(),
                 "corners" => Corners(),
                 "mixed" => Mixed(),
+                "scattered 128" => BigShipTests.Scattered(3, parts: ShipBlueprint.MaxParts),
+                "frame" => BigShipTests.Frame(),
+                "crowded wings" => BigShipTests.CrowdedWings(),
+                "clusters" => BigShipTests.Clusters(),
                 _ => throw new ArgumentOutOfRangeException(nameof(name))
             };
         }

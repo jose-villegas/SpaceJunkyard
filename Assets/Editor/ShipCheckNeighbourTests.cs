@@ -30,7 +30,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of ship {seed}");
                 Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of ship {seed}");
                 Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of ship {seed}");
-                loose += expected.Loose != 0 ? 1 : 0;
+                loose += expected.Loose.IsEmpty ? 0 : 1;
                 blocked += expected.Blocked ? 1 : 0;
                 beams += ship.Parts.Exists(part => part.Id == "frame.beam") ? 1 : 0;
             }
@@ -128,14 +128,14 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        private static string Convert(uint bits)
+        private static string Convert(PartSet parts)
         {
-            return System.Convert.ToString(bits, 2);
+            return System.Convert.ToString(parts.Mask, 2);
         }
 
-        private static uint Loose(in ShipInspection inspection)
+        private static PartSet Loose(in ShipInspection inspection)
         {
-            return inspection.Loose.Mask;
+            return inspection.Loose;
         }
     }
 }

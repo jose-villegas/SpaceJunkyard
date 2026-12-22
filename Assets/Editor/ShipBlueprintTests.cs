@@ -20,6 +20,9 @@ namespace SpaceJunkyard.Tests
 {
     public class ShipBlueprintTests
     {
+        // The limit before ships held 128 parts. The made-up ships of the golden and random tests stop here, so their shapes
+        // and hashes stay the same.
+        internal const int OldMaxParts = 16;
         private const string MochiPath = "Assets/Ships/Mochi.json";
         private const string Pose = "\"Position\":{\"x\":0,\"y\":0,\"z\":0},\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1}";
         private const string Hull = "{\"Id\":\"hull.command\"," + Pose + "}";
@@ -322,7 +325,13 @@ namespace SpaceJunkyard.Tests
             AssertInvalid(ship => ship.Parts[0].Position.x = 0.1f);
             AssertInvalid(ship => ship.Parts[0].Rotation = Quaternion.Euler(0, 90, 0));
             AssertInvalid(ship => ship.Name = new string('大', 21));
-            AssertInvalid(ship => ship.Parts.AddRange(BigShipTests.Full().Parts.GetRange(1, 10)));
+            AssertInvalid(ship =>
+            {
+                while (ship.Parts.Count <= ShipBlueprint.MaxParts)
+                {
+                    ship.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
+                }
+            });
         }
 
         [Test]

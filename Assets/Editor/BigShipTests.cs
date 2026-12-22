@@ -68,21 +68,110 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Fifteen clay pieces anywhere in the workspace, turned any way, with mixed joins.
-        internal static ShipBlueprint Scattered(uint seed, float blend = ShipBlueprint.SoftBlend)
+        // Clay pieces anywhere in the workspace, turned any way, with mixed joins: fifteen unless told otherwise.
+        internal static ShipBlueprint Scattered(uint seed, float blend = ShipBlueprint.SoftBlend, int parts = ShipBlueprintTests.OldMaxParts)
         {
             var random = new Unity.Mathematics.Random(seed);
             var ids = new[] { "tank.standard", "drive.booster", "collector.scoop", "hold.standard", "hold.large" };
             var ship = ShipBlueprintTests.Mochi();
             ship.Blend = blend;
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
-            while (ship.Parts.Count < ShipBlueprint.MaxParts)
+            while (ship.Parts.Count < parts)
             {
                 var reach = ShipBlueprint.Reach * (ship.Parts.Count % 2 == 0 ? 1 : 0.5f);
                 var part = ShipLaunchTests.Part(ids[random.NextInt(ids.Length)], random.NextFloat3(-reach, reach), random.NextQuaternionRotation());
                 part.Join = random.NextInt(3) == 0 ? ClayJoin.Hard : ClayJoin.Soft;
                 ship.Parts.Add(part);
             }
+            return ship;
+        }
+
+        // A frame of beams across the whole workspace, end to end and band to band, hung with modules: a station.
+        internal static ShipBlueprint Frame()
+        {
+            var ship = Bare("Frame");
+            var random = new Unity.Mathematics.Random(128);
+            var across = Quaternion.Euler(0, 90, 0);
+            // Rows along the length at five widths, and columns across at four lengths.
+            foreach (var z in new[] { -4.6f, -2.3f, 0f, 2.3f, 4.6f })
+            {
+                foreach (var x in new[] { -4.4f, -2.2f, 2.2f, 4.4f })
+                {
+                    ship.Parts.Add(Mixed("frame.beam", new float3(x, -0.15f, z), Quaternion.identity, ref random));
+                }
+            }
+            foreach (var x in new[] { -3.3f, -1.1f, 1.1f, 3.3f })
+            {
+                foreach (var z in new[] { -3.45f, -1.15f, 1.15f, 3.45f })
+                {
+                    ship.Parts.Add(Mixed("frame.beam", new float3(x, 0.15f, z), across, ref random));
+                }
+            }
+            // Modules resting on the beams above and below.
+            while (ship.Parts.Count < ShipBlueprint.MaxParts)
+            {
+                var beam = ship.Parts[1 + random.NextInt(ship.Parts.Count - 1)];
+                var along = (float3)(beam.Rotation * Vector3.right) * 0.55f * random.NextInt(-2, 3);
+                var place = (float3)beam.Position + along + new float3(0, random.NextBool() ? 0.75f : -0.75f, 0);
+                if (beam.Id == "frame.beam" && math.all(math.abs(place) <= (float3)ShipBlueprint.Reach) && math.abs(place.x) > 1.6f)
+                {
+                    ship.Parts.Add(Mixed(Modules[random.NextInt(Modules.Length)], place, Quaternion.Euler(0, 90 * random.NextInt(4), 0), ref random));
+                }
+            }
+            return ship;
+        }
+
+        // The three pairs of wings of ManyWings, and touching grids of modules between their arms, out of their way.
+        internal static ShipBlueprint CrowdedWings()
+        {
+            var ship = ManyWings();
+            ship.Name = "Crowded wings";
+            var random = new Unity.Mathematics.Random(7);
+            // The pleats unfold about 1.7 outwards from hinges three units along each arm.
+            for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
+            {
+                var column = i % 15;
+                var x = column < 10 ? 2.7f + 0.55f * (column % 5) : -2.75f - 0.55f * (column % 5);
+                var z = -0.825f + 0.55f * (i / 75 * 2 + (column >= 5 && column < 10 ? 1 : 0));
+                var place = new float3(x, -1.1f + 0.55f * (i / 15 % 5), z);
+                ship.Parts.Add(Mixed(Modules[random.NextInt(Modules.Length)], place, Quaternion.Euler(0, 90 * random.NextInt(4), 0), ref random));
+            }
+            return ship;
+        }
+
+        // Sixteen clusters of eight modules that hold each other but not the hull.
+        internal static ShipBlueprint Clusters()
+        {
+            var ship = Bare("Clusters");
+            var random = new Unity.Mathematics.Random(16);
+            for (var group = 0; group < 16; group++)
+            {
+                var center = new float3(-4.5f + 3f * (group % 4), group / 4 % 2 == 0 ? -1.2f : 1.2f, group / 8 == 0 ? -4f : 4f);
+                center.z += group / 4 % 2 == 0 ? 0 : 1.6f * math.sign(-center.z);
+                for (var i = 0; i < 8 && ship.Parts.Count < ShipBlueprint.MaxParts; i++)
+                {
+                    var place = center + new float3(0.6f * (i % 2), 0.55f * (i / 2 % 2) - 0.3f, 0.6f * (i / 4));
+                    ship.Parts.Add(Mixed(Modules[random.NextInt(Modules.Length)], place, Quaternion.identity, ref random));
+                }
+            }
+            return ship;
+        }
+
+        private static readonly string[] Modules = { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large" };
+
+        // A third of them hard.
+        private static ShipPart Mixed(string id, float3 place, Quaternion turn, ref Unity.Mathematics.Random random)
+        {
+            var part = ShipLaunchTests.Part(id, place, turn);
+            part.Join = random.NextInt(3) == 0 ? ClayJoin.Hard : ClayJoin.Soft;
+            return part;
+        }
+
+        private static ShipBlueprint Bare(string name)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Name = name;
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
             return ship;
         }
 
@@ -292,7 +381,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void FullShipSurvivesSaveAndReopenAndTheSeventeenthPartIsRefused()
+        public void FullShipSurvivesSaveAndReopenAndOneMorePartIsRefused()
         {
             var folder = Path.Combine(Path.GetTempPath(), "sj-big-" + Guid.NewGuid().ToString("N"));
             try
@@ -300,7 +389,11 @@ namespace SpaceJunkyard.Tests
                 var catalog = ShipBlueprintTests.Catalog();
                 var ship = Full();
                 ship.Parts[3].Join = ship.Parts[9].Join = ClayJoin.Hard;
-                Assert.AreEqual(16, ship.Parts.Count);
+                while (ship.Parts.Count < 128)
+                {
+                    ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(ship.Parts.Count % 10 - 4.5f, 1.8f, ship.Parts.Count / 10 % 10 - 4.5f)));
+                }
+                Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count);
                 var path = Path.Combine(folder, "draft.json");
                 Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
@@ -314,7 +407,7 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
                 var saved = File.ReadAllText(path);
                 Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out error));
-                StringAssert.Contains("up to 16", error);
+                StringAssert.Contains("up to 128", error);
                 Assert.AreEqual(saved, File.ReadAllText(path));
             }
             finally
@@ -392,7 +485,7 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, Vector3.zero));
             }
-            Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count);
+            Assert.AreEqual(ShipBlueprintTests.OldMaxParts, ship.Parts.Count);
             var specs = ShipBlueprintTests.Derive(ship);
             ShipBlueprintTests.Catalog().TryFind(id, out var module);
             Assert.AreEqual(675 + added * module.Price, specs.Price);

@@ -47,7 +47,7 @@ namespace SpaceJunkyard.Tests
                             break;
                         default:
                             // Removes and adds in turn, so the list both shrinks and grows again.
-                            if (edit / 5 % 2 == 0 && parts.Count > 8 || parts.Count >= ShipBlueprint.MaxParts)
+                            if (edit / 5 % 2 == 0 && parts.Count > 8 || parts.Count >= ShipBlueprintTests.OldMaxParts)
                             {
                                 parts.RemoveAt(index);
                                 removed++;
@@ -150,6 +150,47 @@ namespace SpaceJunkyard.Tests
                     var held = WholeOf(surface);
                     var (fresh, _) = ClayGoldenTests.Hashes(field);
                     Assert.AreEqual(fresh, held, $"Step {step}");
+                }
+            }
+            finally
+            {
+                surface.Dispose();
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
+        // A beam turned where it stands, and parts that become another shape in place, both while held and let go, end
+        // like a fresh start. Only the pieces' shapes and turns change, never where they are.
+        [Test]
+        public void TurningBeamsAndChangingShapesInPlaceEndLikeAFreshStart()
+        {
+            var ship = BigShipTests.Full();
+            var surface = new ClaySurface();
+            var mesh = new Mesh();
+            var steps = new (int Part, string Id, Quaternion Turn, ClayJoin Join)[]
+            {
+                (2, "frame.beam", Quaternion.identity, ClayJoin.Soft), (2, "frame.beam", Quaternion.Euler(0, 90, 0), ClayJoin.Soft),
+                (2, "frame.beam", Quaternion.Euler(20, 45, 70), ClayJoin.Soft), (5, "frame.beam", Quaternion.identity, ClayJoin.Hard),
+                (5, "frame.beam", Quaternion.Euler(0, 0, 90), ClayJoin.Hard), (2, "drive.booster", Quaternion.Euler(20, 45, 70), ClayJoin.Soft),
+                (5, "tank.standard", Quaternion.Euler(0, 0, 90), ClayJoin.Soft), (9, "frame.beam", Quaternion.Euler(0, 37, 52), ClayJoin.Soft)
+            };
+            try
+            {
+                surface.Finish(mesh, ShipClay.Build(ship), true);
+                for (var step = 0; step < steps.Length; step++)
+                {
+                    var part = ship.Parts[steps[step].Part];
+                    part.Id = steps[step].Id;
+                    part.Rotation = steps[step].Turn;
+                    part.Join = steps[step].Join;
+                    var field = ShipClay.Build(ship);
+                    if (step % 2 == 0)
+                    {
+                        var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
+                        surface.Finish(mesh, field, dirty);
+                        Assert.AreEqual(ClayGoldenTests.Hashes(field).Item1, WholeOf(surface), $"Held, step {step}");
+                    }
+                    AssertFresh(surface, mesh, field, $"Step {step}");
                 }
             }
             finally
