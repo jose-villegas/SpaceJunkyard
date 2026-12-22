@@ -49,6 +49,8 @@ namespace SpaceJunkyard.Presentation
         private NativeList<float> _samples;
         // The pieces that shape the samples, and those that give the normals and paint with where they sit in the field.
         private NativeList<NearPieces> _sampled;
+        // The same for each block of a brick, one after another.
+        private NativeList<NearPieces> _sampledBlocks;
         private NativeList<NearPieces> _finished;
         // The field of the last edit, and which of its pieces this one changed.
         private NativeReference<ClayField> _before;
@@ -87,6 +89,7 @@ namespace SpaceJunkyard.Presentation
             _seen = new NativeList<int>(capacity, Allocator.Persistent);
             _samples = new NativeList<float>(capacity * Volume, Allocator.Persistent);
             _sampled = new NativeList<NearPieces>(capacity, Allocator.Persistent);
+            _sampledBlocks = new NativeList<NearPieces>(8 * capacity, Allocator.Persistent);
             _finished = new NativeList<NearPieces>(capacity, Allocator.Persistent);
             _before = new NativeReference<ClayField>(Allocator.Persistent);
             _moved = new NativeReference<PartSet>(Allocator.Persistent);
@@ -159,6 +162,7 @@ namespace SpaceJunkyard.Presentation
         {
             long bytes = _samples.Capacity * sizeof(float);
             bytes += (long)(_sampled.Capacity + _finished.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
+            bytes += (long)_sampledBlocks.Capacity * UnsafeUtility.SizeOf<NearPieces>();
             bytes += UnsafeUtility.SizeOf<ClayField>() + UnsafeUtility.SizeOf<PartSet>();
             bytes += (long)_changes.Capacity * UnsafeUtility.SizeOf<PieceChange>() + (long)_nearest.Capacity * 16;
             bytes += (long)_soft.Capacity * 8;
@@ -206,6 +210,7 @@ namespace SpaceJunkyard.Presentation
             _seen.Dispose();
             _samples.Dispose();
             _sampled.Dispose();
+            _sampledBlocks.Dispose();
             _finished.Dispose();
             _before.Dispose();
             _moved.Dispose();
@@ -238,7 +243,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Candidates = _candidates, Activity = _activity, Slots = _slots, Active = _active, Removed = _removed,
                 Free = _free, Generation = _generation, Places = _places, Seen = _seen, Samples = _samples,
-                Sampled = _sampled, Finished = _finished, Nearest = _nearest, Soft = _soft, Meshes = _meshes, Lines = _lines,
+                Sampled = _sampled, SampledBlocks = _sampledBlocks, Finished = _finished, Nearest = _nearest, Soft = _soft, Meshes = _meshes, Lines = _lines,
                 CellVertex = _cellVertex, CellIndex = _cellIndex, New = _new, Changed = _changed, Refinish = _refinish,
                 Remesh = _remesh
             }.Schedule(measure);
@@ -246,7 +251,8 @@ namespace SpaceJunkyard.Presentation
             {
                 Field = field, Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(),
                 New = _new.AsDeferredJobArray(), Samples = _samples.AsDeferredJobArray(),
-                Sampled = _sampled.AsDeferredJobArray(), Finished = _finished.AsDeferredJobArray(), Moved = _moved,
+                Sampled = _sampled.AsDeferredJobArray(), SampledBlocks = _sampledBlocks.AsDeferredJobArray(),
+                Finished = _finished.AsDeferredJobArray(), Moved = _moved,
                 Changes = _changes.AsDeferredJobArray(), Nearest = _nearest.AsDeferredJobArray(),
                 Soft = _soft.AsDeferredJobArray(),
                 Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray()
@@ -416,6 +422,7 @@ namespace SpaceJunkyard.Presentation
             public NativeList<int> Seen;
             public NativeList<float> Samples;
             public NativeList<NearPieces> Sampled;
+            public NativeList<NearPieces> SampledBlocks;
             public NativeList<NearPieces> Finished;
             public NativeList<float4> Nearest;
             public NativeList<int2> Soft;
@@ -487,6 +494,7 @@ namespace SpaceJunkyard.Presentation
                     Seen.Add(0);
                     Samples.ResizeUninitialized(Samples.Length + Volume);
                     Sampled.Add(default);
+                    SampledBlocks.ResizeUninitialized(SampledBlocks.Length + 8);
                     Finished.Add(default);
                     Nearest.Add(default);
                     Soft.Add(default);
@@ -498,6 +506,10 @@ namespace SpaceJunkyard.Presentation
                     Changed.Add(0);
                     Refinish.Add(0);
                     Remesh.Add(0);
+                }
+                for (var block = 0; block < 8; block++)
+                {
+                    SampledBlocks[slot * 8 + block] = NearPieces.Unknown;
                 }
                 Places[slot] = place;
                 Slots.Add(place, slot);
@@ -526,6 +538,7 @@ namespace SpaceJunkyard.Presentation
             [ReadOnly] public NativeArray<byte> New;
             [NativeDisableParallelForRestriction] public NativeArray<float> Samples;
             [NativeDisableParallelForRestriction] public NativeArray<NearPieces> Sampled;
+            [NativeDisableParallelForRestriction] public NativeArray<NearPieces> SampledBlocks;
             [NativeDisableParallelForRestriction] public NativeArray<NearPieces> Finished;
             [ReadOnly] public NativeReference<PartSet> Moved;
             [ReadOnly] public NativeArray<PieceChange> Changes;
@@ -556,7 +569,7 @@ namespace SpaceJunkyard.Presentation
                     if (fresh || !sampled.Same(Sampled[slot], moved))
                     {
                         Sampled[slot] = sampled;
-                        changed |= Resample(slot * Volume, corner, near);
+                        changed |= Resample(slot, corner, near, moved);
                     }
                 }
                 Changed[slot] = (byte)(changed ? 1 : 0);
@@ -583,9 +596,11 @@ namespace SpaceJunkyard.Presentation
 
             // Samples a brick block by block, from only the pieces that matter in each where it has many: where parts are
             // crowded, far fewer matter within a block than somewhere in the brick. A block that lies clear of the surface
-            // only needs to tell its side. Tells whether the surface may have changed.
-            private bool Resample(int first, int3 corner, in ClayField brick)
+            // only needs to tell its side, and one whose own pieces are all as they were keeps its samples. Tells whether
+            // the surface may have changed.
+            private bool Resample(int slot, int3 corner, in ClayField brick, in PartSet moved)
             {
+                var first = slot * Volume;
                 const float half = (BlockSide - 1) / 2f;
                 const float radius = half * Step * Diagonal;
                 var changed = false;
@@ -593,6 +608,8 @@ namespace SpaceJunkyard.Presentation
                 {
                     var low = Offset(block) * BlockSide;
                     var center = (corner + low + new float3(half)) * Step;
+                    var before = SampledBlocks[slot * 8 + block];
+                    SampledBlocks[slot * 8 + block] = NearPieces.Unknown;
                     var away = brick.Distance(center);
                     if (math.abs(away) > radius + CellReach + ClayField.Rounding)
                     {
@@ -604,7 +621,10 @@ namespace SpaceJunkyard.Presentation
                     }
                     else
                     {
-                        changed |= Fill(first, corner, low, brick.Near(center, radius));
+                        var near = brick.Near(center, radius, out var within);
+                        var pieces = new NearPieces { Kept = Sampled[slot].Kept.Pick(within), ClearOfHull = near.ClearOfHull };
+                        SampledBlocks[slot * 8 + block] = pieces;
+                        changed |= !pieces.Same(before, moved) && Fill(first, corner, low, near);
                     }
                 }
                 return changed;
@@ -1288,6 +1308,12 @@ namespace SpaceJunkyard.Presentation
         {
             internal PartSet Kept;
             internal bool ClearOfHull;
+
+            // Never the same as any near field: the last place is never a piece.
+            internal static NearPieces Unknown
+            {
+                get { return new NearPieces { Kept = ~new PartSet() }; }
+            }
 
             // The same near field, bit for bit, as long as none of the kept pieces moved since this one was made. The last
             // place, never a piece, stands for a change to the whole field.

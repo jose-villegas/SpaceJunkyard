@@ -159,6 +159,45 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The same among as many parts as a ship may hold, crowded or spread out, where most of each brick keeps its samples
+        // and vertices. The part goes out and comes back, and jumps once, so blocks lose their surface and get it again.
+        [TestCase("wings", 40)]
+        [TestCase("wings", 90)]
+        [TestCase("clusters", 64)]
+        [TestCase("frame", 100)]
+        public void DraggingAPartOfAFullShipKeepsNothingThatChanged(string name, int index)
+        {
+            var ship = name switch
+            {
+                "wings" => BigShipTests.CrowdedWings(),
+                "clusters" => BigShipTests.Clusters(),
+                _ => BigShipTests.Frame()
+            };
+            Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count);
+            var part = ship.Parts[index];
+            var start = part.Position;
+            // Towards the middle, so that the jump stays within the workspace.
+            var way = new Vector3(start.x > 0 ? -1 : 1, 0, start.z > 0 ? -0.5f : 0.5f);
+            var surface = new ClaySurface();
+            var mesh = new Mesh();
+            try
+            {
+                foreach (var along in new[] { 0, 0.05f, 0.1f, 0.15f, 0.1f, 0.05f, 0, 0.9f, 0 })
+                {
+                    part.Position = start + along * way;
+                    var field = ShipClay.Build(ship);
+                    var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
+                    surface.Finish(mesh, field, dirty);
+                    Assert.AreEqual(ClayGoldenTests.Hashes(field).Item1, WholeOf(surface), $"{along} along");
+                }
+            }
+            finally
+            {
+                surface.Dispose();
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
         // A beam turned where it stands, and parts that become another shape in place, both while held and let go, end
         // like a fresh start. Only the pieces' shapes and turns change, never where they are.
         [Test]

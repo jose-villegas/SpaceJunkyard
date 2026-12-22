@@ -64,6 +64,23 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void PickingFromASetGoesByTheOrderOfItsPlaces()
+        {
+            var set = new PartSet();
+            foreach (var place in new[] { 3, 63, 64, 200 })
+            {
+                set.Add(place);
+            }
+            var order = new PartSet();
+            order.Add(0);
+            order.Add(2);
+            order.Add(3);
+            Assert.AreEqual("{3, 64, 200}", set.Pick(order).ToString());
+            Assert.IsTrue(set.Pick(new PartSet()).IsEmpty);
+            Assert.AreEqual(set, set.Pick(~new PartSet()));
+        }
+
+        [Test]
         public void SetsCombineWordByWord()
         {
             var a = new PartSet();

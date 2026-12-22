@@ -89,6 +89,21 @@ namespace SpaceJunkyard.Presentation
             return Capacity;
         }
 
+        // The places of this set that the other picks by their order in it: the first place here for 0, and so on.
+        internal readonly PartSet Pick(in PartSet order)
+        {
+            var picked = new PartSet();
+            var at = 0;
+            for (var i = Next(-1); i < Capacity; i = Next(i))
+            {
+                if (order.Contains(at++))
+                {
+                    picked.Add(i);
+                }
+            }
+            return picked;
+        }
+
         public static PartSet operator |(PartSet a, PartSet b)
         {
             return new PartSet { _a = a._a | b._a, _b = a._b | b._b, _c = a._c | b._c, _d = a._d | b._d };
