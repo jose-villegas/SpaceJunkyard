@@ -98,7 +98,6 @@ namespace SpaceJunkyard.Presentation
         internal void Follow(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int held, Pose grip)
         {
             _grain = Matrix4x4.TRS(grip.position, grip.rotation, Vector3.one).inverse;
-            _refused = false;
             Look(clay, wings, held, false);
         }
 
@@ -169,6 +168,8 @@ namespace SpaceJunkyard.Presentation
                 _refused = false;
                 return;
             }
+            // Until here a refused mark stays, or it would dip when its part is picked up.
+            _refused &= _judging;
             _found = found;
             _until = now + (_judging ? RefusedSeconds : LingerSeconds);
             _space.SetVertexBufferData(_job.Surface, 0, 0, Count, 0, MeshUpdateFlags.DontRecalculateBounds);

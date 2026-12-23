@@ -16,6 +16,8 @@ namespace SpaceJunkyard.Presentation
         private void ShowPanelSpace()
         {
             var wings = Wings(out var held);
+            // First take what the last look found, so that the next one starts in the same frame.
+            _ghost.Update(wings, Time.unscaledTime, Time.unscaledDeltaTime);
             if (_holding && _moved && _selected >= 0)
             {
                 var part = _draft.Blueprint.Parts[_selected];
@@ -33,7 +35,6 @@ namespace SpaceJunkyard.Presentation
             {
                 _ghost.Forget();
             }
-            _ghost.Update(wings, Time.unscaledTime, Time.unscaledDeltaTime);
         }
 
         private void ShowBlockedPanels()
