@@ -24,11 +24,6 @@ namespace SpaceJunkyard.Presentation
         private const long KeepTime = 300;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
-        private static readonly Dictionary<ShipNeeds, string> Essentials = new()
-        {
-            [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
-            [ShipNeeds.Collector] = "collector.scoop", [ShipNeeds.Hold] = "hold.standard"
-        };
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
         // The style of Launch in each state.
@@ -94,8 +89,8 @@ namespace SpaceJunkyard.Presentation
         private ILocalizer _text;
         private ShipSpecs _specs;
         // About the design on the bench, and what Launch and the messages show, which may still be about the one before.
-        private Verdict _latest;
-        private Verdict? _shown;
+        private YardVerdict _latest;
+        private YardVerdict? _shown;
         // The last verdict is only kept for a moment.
         private bool _keeping;
         // The capabilities of the ship as it arrived, if it is here for a refit.
@@ -399,7 +394,7 @@ namespace SpaceJunkyard.Presentation
                 Judge(draft.Blueprint, inspection);
                 return;
             }
-            Note(draft.Blueprint, inspection);
+            _latest.Note(draft.Blueprint, inspection);
             if (held)
             {
                 _keeping = false;
@@ -417,7 +412,7 @@ namespace SpaceJunkyard.Presentation
         // Updates the verdict on the design. A notice stays until the next edit.
         internal void Judge(ShipBlueprint blueprint, in ShipInspection inspection)
         {
-            Note(blueprint, inspection);
+            _latest.Note(blueprint, inspection);
             ShowLatest();
         }
 
@@ -440,20 +435,6 @@ namespace SpaceJunkyard.Presentation
             }
             _root.Q<Label>("launch-over").text = Dollars(-inspection.Over);
             ShowDetails();
-        }
-
-        private void Note(ShipBlueprint blueprint, in ShipInspection inspection)
-        {
-            _latest.Inspection = inspection;
-            _latest.Loose = new List<string>();
-            for (var i = 0; i < blueprint.Parts.Count; i++)
-            {
-                var id = blueprint.Parts[i].Id;
-                if (inspection.Loose.Contains(i) && !_latest.Loose.Contains(id))
-                {
-                    _latest.Loose.Add(id);
-                }
-            }
         }
 
         // Nothing may change once the ship is paid for, or while the habitat decides.
@@ -498,6 +479,11 @@ namespace SpaceJunkyard.Presentation
                 _tagged = null;
                 _tag.style.display = DisplayStyle.None;
             }
+        }
+
+        internal static string Dollars(long amount)
+        {
+            return amount < 0 ? $"-${-amount}" : $"${amount}";
         }
 
         // A picture of the part, what it adds and its price. Its name shows when asked for.
@@ -1060,7 +1046,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowMessages()
         {
-            var messages = _shown is { } verdict ? Problems(verdict) : new List<YardMessage>();
+            var messages = _shown is { } verdict ? verdict.Problems(_text, _aboard != null) : new List<YardMessage>();
             var left = 0;
             if (_notice is { } notice)
             {
@@ -1076,61 +1062,6 @@ namespace SpaceJunkyard.Presentation
                 messages.Add(new YardMessage(MessageLevel.Info, _text.Get(key)));
             }
             _messages.Show(messages, left);
-        }
-
-        // Everything between this design and a launch, errors first.
-        private List<YardMessage> Problems(in Verdict verdict)
-        {
-            var inspection = verdict.Inspection;
-            var messages = new List<YardMessage>();
-            if (verdict.Loose.Count > 0)
-            {
-                Add(MessageLevel.Error, _text.Format("yard.loose", "parts", string.Join(", ", verdict.Loose.ConvertAll(ModuleName))));
-            }
-            if (inspection.WingsBlocked)
-            {
-                Add(MessageLevel.Error, _text.Get("yard.blocked"));
-            }
-            if (inspection.Over > 0)
-            {
-                Add(MessageLevel.Warning, _text.Format("yard.over", "amount", Dollars(inspection.Over)));
-            }
-            if (verdict.Bare)
-            {
-                // A ship here for a refit is changed where it is: Open, and Mochi with it, is hidden.
-                Add(MessageLevel.Info, _text.Get(_aboard == null ? "yard.hint" : "yard.hintBare"));
-            }
-            if (inspection.Missing != ShipNeeds.None)
-            {
-                Add(MessageLevel.Warning, _text.Format("yard.missing", "parts", Missing(inspection.Missing)));
-            }
-            if (inspection.Stranded)
-            {
-                Add(MessageLevel.Warning, _text.Get("yard.stranded"));
-            }
-            if (inspection.Dry)
-            {
-                Add(MessageLevel.Warning, _text.Get("yard.reserve"));
-            }
-            return messages;
-
-            void Add(MessageLevel level, string text)
-            {
-                messages.Add(new YardMessage(level, text));
-            }
-        }
-
-        private string Missing(ShipNeeds missing)
-        {
-            var names = new List<string>();
-            foreach (var (need, module) in Essentials)
-            {
-                if ((missing & need) != 0)
-                {
-                    names.Add(ModuleName(module));
-                }
-            }
-            return string.Join(", ", names);
         }
 
         // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much. A part that
@@ -1163,23 +1094,6 @@ namespace SpaceJunkyard.Presentation
         private string Seconds(float seconds)
         {
             return _text.Format("yard.seconds", "n", Mathf.Round(seconds * 100) / 100);
-        }
-
-        private static string Dollars(long amount)
-        {
-            return amount < 0 ? $"-${-amount}" : $"${amount}";
-        }
-
-        // What is known about a design, as Launch and the messages show it.
-        private struct Verdict
-        {
-            internal ShipInspection Inspection;
-            // The names of its loose parts, each once.
-            internal List<string> Loose;
-            // Only the hull.
-            internal bool Bare;
-            // Not the ship that came for a refit any more.
-            internal bool Changed;
         }
 
         // A finger or the mouse on a card or an icon. Resting there long enough names it instead of pressing it.
