@@ -92,6 +92,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("All systems fitted", Status());
             Press("launch");
             yield return Within(5, () => Status() == "The habitat could not refit this ship");
+            Assert.AreEqual(("error", "ready"), (Levels(), Look()), "The ship itself is fine");
             Assert.IsTrue(_root.enabledInHierarchy);
             Assert.AreEqual(1, Cash(World));
             Assert.AreEqual(snapshot, Snapshot(ship));

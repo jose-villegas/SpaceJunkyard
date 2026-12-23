@@ -25,8 +25,28 @@ namespace SpaceJunkyard.Presentation
         // The work it took to find their closest points.
         internal ContactWork Contacts;
 
-        internal readonly bool Ready =>
-            !Checking && Missing == ShipNeeds.None && Over <= 0 && Loose.IsEmpty && !WingsBlocked && !Stranded && !Dry;
+        internal readonly bool Ready => State == LaunchState.Ready;
+
+        // The worst comes first. Some of it is known before the check ends.
+        internal readonly LaunchState State
+        {
+            get
+            {
+                if (!Loose.IsEmpty || WingsBlocked)
+                {
+                    return LaunchState.Wrong;
+                }
+                if (Over > 0)
+                {
+                    return LaunchState.Over;
+                }
+                if (Missing != ShipNeeds.None || Stranded || Dry)
+                {
+                    return LaunchState.Unfinished;
+                }
+                return Checking ? LaunchState.Checking : LaunchState.Ready;
+            }
+        }
 
         // What the specs alone can tell. A ship check adds the rest. Reach is as in ShipDesign.
         internal static ShipInspection Of(in ShipSpecs specs, in YardBudget budget, ShipFuel? aboard = null, float reach = 0)

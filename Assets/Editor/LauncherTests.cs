@@ -56,7 +56,7 @@ namespace SpaceJunkyard.Tests
                 Submit(yard, "launch");
                 yield return null;
                 Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
-                StringAssert.Contains("Falta: Propulsor", yard.Q<Label>("status").text);
+                StringAssert.Contains("Falta: Propulsor", ShipyardTests.Words(yard));
                 Submit(yard, "open");
                 Submit(yard, "design-mochi");
                 Submit(yard, "launch");

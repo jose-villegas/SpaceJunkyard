@@ -127,7 +127,7 @@ Button.active {
     color: rgb(255, 198, 93);
 }
 .card #price.over {
-    color: rgb(255, 148, 112);
+    color: var(--over);
     opacity: 0.7;
 }
 #included {
@@ -372,23 +372,55 @@ Button.glyph:disabled {
     color: rgb(255, 198, 93);
 }
 #left.over {
-    color: rgb(255, 148, 112);
+    color: var(--over);
 }
 #status {
     min-height: 84px;
     margin: 6px 0 8px;
-    padding: 6px 10px;
+    padding: 4px 10px;
     border-radius: 14px;
     background-color: rgb(29, 36, 72);
     font-size: 14px;
+    justify-content: center;
+}
+/* An icon, then its words. The last one in sight ends with how many more there are. */
+.message {
+    flex-direction: row;
+    align-items: flex-start;
+    margin: 1px 0;
+}
+.mark {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 1px 7px 0 0;
+    background-image: url("Lucide/info.png");
+    -unity-background-image-tint-color: var(--info);
+}
+.words {
+    flex-grow: 1;
+    flex-shrink: 1;
     white-space: normal;
-    -unity-text-align: middle-left;
 }
-#status.done {
-    color: rgb(137, 235, 222);
+#more {
+    flex-shrink: 0;
+    align-self: flex-end;
+    margin-left: 6px;
+    color: rgb(179, 187, 216);
 }
-#status.warning {
-    color: rgb(255, 193, 91);
+.warning .words {
+    color: var(--warning);
+}
+.warning .mark {
+    background-image: url("Lucide/triangle-alert.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+.error .words {
+    color: var(--error-text);
+}
+.error .mark {
+    background-image: url("Lucide/octagon-x.png");
+    -unity-background-image-tint-color: var(--error-text);
 }
 #save, #open, #cancel {
     flex-grow: 1;
@@ -407,20 +439,77 @@ Button.glyph:disabled {
 .refit #cancel {
     display: flex;
 }
+/* The same size in every state, with as much room on both sides, so its word stays in the middle. */
 #launch {
     flex-shrink: 0;
     height: 48px;
+    padding: 0 44px;
     font-size: 19px;
     -unity-text-auto-size: best-fit 14px 19px;
     white-space: nowrap;
 }
+#launch-mark {
+    position: absolute;
+    left: 14px;
+    top: 11px;
+    width: 22px;
+    height: 22px;
+    background-image: url("Lucide/ellipsis.png");
+    -unity-background-image-tint-color: rgb(179, 187, 216);
+}
+#launch-over {
+    display: none;
+    position: absolute;
+    right: 8px;
+    top: 0;
+    bottom: 0;
+    width: 55px;
+    font-size: 14px;
+    -unity-text-auto-size: best-fit 11px 14px;
+    white-space: nowrap;
+    -unity-text-align: middle-right;
+    color: var(--over);
+}
 #launch.ready {
-    background-color: rgb(255, 190, 84);
-    border-color: rgb(184, 96, 59);
-    color: rgb(36, 27, 55);
+    background-color: var(--ready);
+    border-color: var(--ready-lip);
+    color: var(--ready-ink);
 }
 #launch.ready:hover {
-    background-color: rgb(255, 207, 122);
+    background-color: var(--ready-light);
+}
+#launch.ready #launch-mark {
+    background-image: url("Lucide/rocket.png");
+    -unity-background-image-tint-color: var(--ready-ink);
+}
+#launch.wrong {
+    background-color: var(--error);
+    border-color: var(--error-lip);
+}
+#launch.wrong:hover {
+    background-color: var(--error-light);
+}
+#launch.wrong #launch-mark {
+    background-image: url("Lucide/octagon-x.png");
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+}
+#launch.unfinished #launch-mark {
+    background-image: url("Lucide/triangle-alert.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+#launch.over {
+    padding: 0 64px;
+    border-color: var(--over-lip);
+}
+#launch.over #launch-mark {
+    background-image: url("Lucide/coins.png");
+    -unity-background-image-tint-color: var(--over);
+}
+#launch.over #launch-over {
+    display: flex;
+}
+#launch.over:hover #launch-over {
+    color: var(--over-light);
 }
 /* Open: the designs to choose from over the figures, inside the panel. */
 #designs {
@@ -544,6 +633,10 @@ Button.glyph:disabled {
     opacity: 0;
     transition: opacity 0.15s;
 }
+/* Thinner over the few lines of figures a phone has room for, so that the reasons stay clear of it. */
+.compact #details .fade {
+    height: 8px;
+}
 .fade-top {
     top: 0;
 }
@@ -656,7 +749,6 @@ Button.glyph:disabled {
 }
 .compact #launch {
     height: 48px;
-    padding: 0 14px;
     font-size: 17px;
     -unity-text-auto-size: best-fit 12px 17px;
 }
