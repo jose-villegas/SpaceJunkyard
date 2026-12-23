@@ -13,8 +13,9 @@ using UnityEngine;
 namespace SpaceJunkyard.Tests
 {
     // Every design that existed before ships grew past sixteen parts keeps the very same clay: the whole surface shown
-    // while a part is held and the lighter mesh shown at rest and in flight, byte for byte. The hashes were recorded at
-    // 643983b. These are equality tests: they pass before and after a change to the mesher, and fail on any difference.
+    // while a part is held and the lighter mesh shown at rest and in flight, byte for byte. The hashes were taken
+    // again when the shapes of parts changed, last for the dips in the holds. These are equality tests: they pass before
+    // and after a change to the mesher, and fail on any difference.
     public class ClayGoldenTests
     {
         private const string GoldenPath = "Assets/Editor/ClayGolden.txt";

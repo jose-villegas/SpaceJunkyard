@@ -5,6 +5,11 @@ namespace SpaceJunkyard.Tools.Camera
 {
     public class CameraTracker : MonoBehaviour
     {
+        // The ease keeps the pace it has at this many frames a second.
+        private const float TunedRate = 60;
+        // After a longer frame the camera arrives a little later instead of jumping ahead.
+        private const float LongestFrame = 2 / TunedRate;
+
         [SerializeField] private bool _useLerp;
         [SerializeField] private float _lerpSpeed = 1f;
         private CameraTrackerSystem _trackerSystem;
@@ -30,8 +35,7 @@ namespace SpaceJunkyard.Tools.Camera
             Vector3 target = _trackerSystem.TrackedTransform.Position;
             if (_useLerp && _currentLerpValue < 1f)
             {
-                _currentLerpValue += Time.deltaTime * _lerpSpeed;
-                target = Vector3.Lerp(transform.position, target, _currentLerpValue);
+                target = Vector3.Lerp(transform.position, target, Glide(ref _currentLerpValue, Time.deltaTime, _lerpSpeed));
             }
             transform.position = target;
         }
@@ -42,6 +46,15 @@ namespace SpaceJunkyard.Tools.Camera
             {
                 _trackerSystem.OnTrackedEntityChanged -= OnTrackedEntityChanged;
             }
+        }
+
+        // How much of the way left to go this frame, so that the camera arrives as fast at any rate from 30 frames a second up.
+        // Below that, every frame is longer than counts and it takes longer.
+        internal static float Glide(ref float ease, float seconds, float speed)
+        {
+            seconds = Mathf.Min(seconds, LongestFrame);
+            ease += seconds * speed;
+            return 1 - Mathf.Pow(1 - Mathf.Clamp01(ease), TunedRate * seconds);
         }
 
         private void OnTrackedEntityChanged(object sender, Entity entity)

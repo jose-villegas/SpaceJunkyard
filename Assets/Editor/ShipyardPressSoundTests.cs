@@ -172,7 +172,7 @@ namespace SpaceJunkyard.Tests
 
             yield return OpenBay();
             // Room for one more part.
-            yield return FillYard(15);
+            yield return FillYard(ShipBlueprint.MaxParts - 1);
             yield return Settle();
             Tap("drive.booster");
             Press("remove");
@@ -522,14 +522,10 @@ namespace SpaceJunkyard.Tests
             Assert.IsEmpty(_heard, "The verdict will speak for this press");
         }
 
-        // Adds tanks up to this many parts, then waits until nothing of that is heard any more.
+        // Opens the draft with tanks added up to this many parts, then waits until nothing of that is heard any more.
         private IEnumerator FillYard(int parts)
         {
-            for (var count = Count(); count < parts; count++)
-            {
-                Tap("tank.standard");
-                Assert.AreEqual(count + 1, Count(), Status());
-            }
+            OpenDesign(BigShipTests.Brimful(JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint)), parts));
             Assert.AreEqual(parts, Count());
             yield return Within(5, () => Playing("Place") == 0);
             _heard.Clear();

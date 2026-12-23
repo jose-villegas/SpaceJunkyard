@@ -62,7 +62,50 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A bowl or a groove is empty space, whatever the box around it says.
+        // Each band of a hold lies in a dip, on every long side but not at the ends.
+        [TestCase(3, new[] { -0.25f, 0.25f })]
+        [TestCase(4, new[] { -0.55f, 0, 0.55f })]
+        public void AHoldDipsUnderEachBand(int kind, float[] bands)
+        {
+            var piece = Piece((ClayShape)kind);
+            var size = piece.Size();
+            for (var x = -size.x + 0.17f; x < size.x - 0.17f; x += 0.01f)
+            {
+                var away = float.MaxValue;
+                foreach (var band in bands)
+                {
+                    away = math.min(away, math.abs(x - band));
+                }
+                var depth = 0.03f * math.pow(math.saturate(1 - away * away / 0.015625f), 2);
+                foreach (var side in new[] { -1, 1 })
+                {
+                    Assert.AreEqual(0, piece.Distance(new float3(x, side * (size.y - depth), 0)), 1e-5f, $"Top or bottom at {x}");
+                    Assert.AreEqual(0, piece.Distance(new float3(x, 0, side * (size.z - depth))), 1e-5f, $"Side at {x}");
+                }
+            }
+            Assert.AreEqual(0, piece.Distance(new float3(size.x, 0, 0)), 1e-5f, "The end is flat");
+        }
+
+        // Which clay is near enough to matter is told from this, so nothing may change faster, least of all in a dip.
+        [Test]
+        public void NoDistanceChangesFasterThanThePointMoves()
+        {
+            var random = new Unity.Mathematics.Random(13);
+            foreach (var shape in Shapes)
+            {
+                var piece = Piece(shape);
+                var size = piece.Size();
+                for (var i = 0; i < 20000; i++)
+                {
+                    var from = random.NextFloat3(-1.2f * size, 1.2f * size);
+                    var step = random.NextFloat3Direction() * 0.01f;
+                    var change = math.abs(piece.Distance(from + step) - piece.Distance(from));
+                    Assert.LessOrEqual(change, 0.01f + 2e-6f, $"{shape} at {from}");
+                }
+            }
+        }
+
+        // A bowl or a dip is empty space, whatever the box around it says.
         [Test]
         public void APointIsExactlyAsFarFromAPartAsItsClay()
         {

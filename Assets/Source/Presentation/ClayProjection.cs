@@ -11,14 +11,16 @@ namespace SpaceJunkyard.Presentation
     {
         // Added to the shape of a hard piece. Matches ShipField.hlsl.
         private const float HardJoin = 8;
+        // Pieces the preview draws. Matches the arrays in ShipField.hlsl.
+        internal const int MostPieces = 15;
         private static readonly int Fade = Shader.PropertyToID("_Fade");
 
         [SerializeField, Min(1)] private float _farPixels = 192;
         [SerializeField, Min(2)] private float _nearPixels = 256;
         [SerializeField, Min(0)] private float _editDelay = 0.15f;
 
-        private readonly Vector4[] _pieces = new Vector4[ClayField.MaxPieces];
-        private readonly Vector4[] _rotations = new Vector4[ClayField.MaxPieces];
+        private readonly Vector4[] _pieces = new Vector4[MostPieces];
+        private readonly Vector4[] _rotations = new Vector4[MostPieces];
         private readonly RenderTargetIdentifier[] _targets = new RenderTargetIdentifier[2];
         private SolarLeafAuthoring[] _leaves;
         private float _deployment;

@@ -17,9 +17,14 @@ namespace SpaceJunkyard.Presentation
 
     internal struct ClayPiece
     {
-        // Half width and depth of the groove under each band of a hold.
-        private const float GrooveWidth = 0.05f;
-        private const float GrooveDepth = 0.03f;
+        // Half width and depth of the dip that each band of a hold lies in. Wider than the grid of the clay, so it bends
+        // smoothly and needs few vertices. The shader draws a fine groove in its middle.
+        private const float DipWidth = 0.125f;
+        private const float DipDepth = 0.03f;
+        // How far from the middle of its band a dip is half as deep as there.
+        private const float HalfDip = 0.0676f;
+        // No distance may change faster than the point moves. On the slopes of a dip it would, by up to this much.
+        private const float DipSlope = 1.07f;
         // Keeps rounding from putting a point on the wrong side of a surface.
         private const float Clear = 0.00001f;
         // Beams have a raised band every this far along them, at both ends too.
@@ -38,7 +43,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Hard;
         internal quaternion Rotation;
 
-        // A collector's bowl and the grooves round a hold are cut into the rounded box. They only take clay away, so the box
+        // A collector's bowl and the dips round a hold are taken out of the rounded box. They only take clay away, so the box
         // still bounds every shape.
         internal readonly float Distance(float3 point)
         {
@@ -47,17 +52,19 @@ namespace SpaceJunkyard.Presentation
             {
                 ClayShape.Booster => math.min(Core(p), Collar(p)),
                 ClayShape.Collector => math.max(Rounded(p), -RoundedBlock(p - Bowl.xyz, BowlBlock, Bowl.w)),
-                ClayShape.Hold => Grooved(Rounded(p), math.abs(math.abs(p.x) - 0.25f)),
-                ClayShape.LargeHold => Grooved(Rounded(p), math.abs(p.x - 0.55f * math.clamp(math.round(p.x / 0.55f), -1, 1))),
+                ClayShape.Hold => Dipped(p, math.abs(math.abs(p.x) - 0.25f)),
+                ClayShape.LargeHold => Dipped(p, math.abs(p.x - 0.55f * math.clamp(math.round(p.x / 0.55f), -1, 1))),
                 ClayShape.Beam => Beam(p),
                 _ => Rounded(p)
             };
         }
 
-        // Away from its middle the groove follows the surface; in the middle it sinks to its depth.
-        private static float Grooved(float whole, float groove)
+        // The dips go round the crate's long sides, never into its ends. Band is how far the middle of the nearest one is.
+        private readonly float Dipped(float3 p, float band)
         {
-            return math.max(whole, math.min(GrooveWidth - groove, whole + GrooveDepth));
+            var dip = math.saturate(1 - band * band / (DipWidth * DipWidth));
+            var sides = Rounded(new float3(0, p.yz));
+            return math.max(Rounded(p), (sides + DipDepth * dip * dip) / DipSlope);
         }
 
         // Never more than the distance from any point of a box. The columns are half its sides.
@@ -74,7 +81,7 @@ namespace SpaceJunkyard.Presentation
                 ClayShape.Booster => math.min(Core(corner), Collar(Local(center)) - radius),
                 ClayShape.Tank => Rounded(corner),
                 // Cuts only take clay away, and no point of the box comes closer than its middle less the radius. Exact for
-                // a single point, so a bowl or a groove is never mistaken for clay.
+                // a single point, so a bowl or a dip is never mistaken for clay.
                 _ => math.max(Rounded(corner), Distance(center) - radius)
             };
         }
@@ -132,15 +139,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Convex parts that make up the piece between them. What fills the rounded corners of a collector's bowl is not
-        // convex, so its last part is a box around that.
+        // convex, so its last part is a box around that. The dips of a hold count as clay, so a part laid across a band
+        // holds on as it would beside it. Two holds share that allowance: see HalfFilled.
         internal readonly int Parts()
         {
             return Shape switch
             {
                 ClayShape.Booster => 2,
                 ClayShape.Collector or ClayShape.Beam => 6,
-                ClayShape.Hold => 4,
-                ClayShape.LargeHold => 5,
                 _ => 1
             };
         }
@@ -165,18 +171,32 @@ namespace SpaceJunkyard.Presentation
                         ? new SolidPart { Inner = Bar.xyz, Radius = Bar.w }
                         : new SolidPart { Center = new float3(BandStep * (index - 3), 0, 0), Inner = Band.xyz, Radius = Band.w };
             }
+            return whole;
+        }
+
+        internal readonly bool Banded => Shape is ClayShape.Hold or ClayShape.LargeHold;
+
+        // Convex parts of a hold with its dips only half filled: a crate half a dip smaller all round, and the full crate
+        // before, between and after the bands. They hold all of its clay and reach at most half a dip past it.
+        internal readonly int HalfFilledParts()
+        {
+            return Shape == ClayShape.Hold ? 4 : 5;
+        }
+
+        internal readonly SolidPart HalfFilled(int index)
+        {
+            var whole = Part(0);
             if (index == 0)
             {
-                // As deep as the grooves go.
-                whole.Radius -= GrooveDepth;
+                whole.Radius -= DipDepth / 2;
                 return whole;
             }
-            // What stands between the grooves, one side after the other.
-            var end = block.x + block.w;
-            var ridge = Shape == ClayShape.LargeHold
-                ? index < 3 ? new float2(GrooveWidth, 0.55f - GrooveWidth) : new float2(0.55f + GrooveWidth, end)
-                : index == 1 ? new float2(GrooveWidth - 0.25f, 0.25f - GrooveWidth) : new float2(0.25f + GrooveWidth, end);
-            return whole.Slab(0, index % 2 == 0 ? ridge : -ridge.yx);
+            var (step, last) = (Shape == ClayShape.Hold ? 0.5f : 0.55f, HalfFilledParts() - 1);
+            var end = whole.Inner.x + whole.Radius;
+            // The bands before and after this part of the crate.
+            var before = (index - 1 - last / 2f) * step + HalfDip;
+            var after = (index - last / 2f) * step - HalfDip;
+            return whole.Slab(0, new float2(index == 1 ? -end : before, index == last ? end : after));
         }
 
         // The floor, the four walls and the box around the bowl's corners.
@@ -285,6 +305,12 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
+        // Radius of a ball around the middle that holds the whole piece, as its box does.
+        internal readonly float Bound()
+        {
+            return math.length(Size());
+        }
+
         // The same box along the piece's own axes.
         internal readonly float3 Size()
         {
@@ -318,6 +344,17 @@ namespace SpaceJunkyard.Presentation
                 Hard == other.Hard && math.all(math.asuint(Rotation.value) == math.asuint(other.Rotation.value));
         }
 
+        // Whether a point on the surface is on one of the long rounded edges of a hold, which its bands go round.
+        internal readonly bool OnBandedEdge(float3 point)
+        {
+            if (!Banded)
+            {
+                return false;
+            }
+            var past = math.abs(Local(point)).yz - Block().yz;
+            return math.all(past > -DipDepth);
+        }
+
         internal static float RoundedBlock(float3 p, float3 inner, float radius)
         {
             var q = math.abs(p) - inner;
@@ -341,7 +378,7 @@ namespace SpaceJunkyard.Presentation
     // A value snapshot lets the next edit proceed while Burst meshes the previous one.
     internal struct ClayField
     {
-        // Matches the shader arrays. The command hull is always present and takes no slot.
+        // A column of the brushes each, and all fit the list of pieces. The command hull is always present and takes no slot.
         internal const int MaxPieces = ShipBlueprint.MaxParts - 1;
         // How far apart the points are that a normal compares.
         internal const float NormalStep = 0.018f;
@@ -354,7 +391,7 @@ namespace SpaceJunkyard.Presentation
         internal static readonly float3 HullCenter = new(-0.12f, -0.14f, 0);
         internal static readonly float4 HullBlock = new(1.34f, 0.095f, 0.46f, 0.81f);
 
-        internal FixedList512Bytes<ClayPiece> Pieces;
+        internal FixedList4096Bytes<ClayPiece> Pieces;
         // How far soft pieces flow into each other and the hull.
         internal float Blend;
         // Set where the hull is too far away to make a difference.
@@ -375,6 +412,43 @@ namespace SpaceJunkyard.Presentation
             get { return !_noHull; }
         }
 
+        // Set where the hull is too far away to make a difference, as near fields are.
+        internal bool ClearOfHull
+        {
+            get { return _clearOfHull; }
+        }
+
+        // The pieces that differ, bit for bit, from those in the same places before. All of them if anything else did.
+        internal readonly PartSet Moved(in ClayField before)
+        {
+            if (math.asuint(Blend) != math.asuint(before.Blend) || _clearOfHull != before._clearOfHull ||
+                _noHull != before._noHull)
+            {
+                return ~new PartSet();
+            }
+            var moved = new PartSet();
+            // Pieces that went from the end count too.
+            for (var i = 0; i < math.max(Pieces.Length, before.Pieces.Length); i++)
+            {
+                if (i >= before.Pieces.Length || i >= Pieces.Length || !Pieces[i].Same(before.Pieces[i]))
+                {
+                    moved.Add(i);
+                }
+            }
+            return moved;
+        }
+
+        // The field that Near made with these pieces kept: the same, bit for bit.
+        internal readonly ClayField Subset(in PartSet kept, bool clearOfHull)
+        {
+            var near = new ClayField { Blend = Blend, _noHull = _noHull, _clearOfHull = clearOfHull };
+            for (var i = kept.Next(-1); i < Pieces.Length; i = kept.Next(i))
+            {
+                near.Pieces.Add(Pieces[i]);
+            }
+            return near;
+        }
+
         // Bit for bit the same field, so every distance, normal and paint in it is the same too.
         internal readonly bool Same(in ClayField other)
         {
@@ -393,9 +467,30 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        internal float Distance(float3 point)
+        // The same, bit for bit, as the least of the melted soft pieces and the hard ones, but a piece is only measured if
+        // its bounds come close enough to matter. Soft clay melts in only within a blend of what melted before, and the
+        // melt never grows, so a hard piece farther than both cannot be the nearest.
+        internal readonly float Distance(float3 point)
         {
-            return math.min(Melted(point, out var hard), hard);
+            var distance = _clearOfHull ? float.MaxValue : Hull(point);
+            var hard = float.MaxValue;
+            for (var i = 0; i < Pieces.Length; i++)
+            {
+                var piece = Pieces[i];
+                var beyond = math.distance(point, piece.Center) - piece.Bound() - Rounding;
+                if (piece.Hard)
+                {
+                    if (beyond < math.min(hard, distance))
+                    {
+                        hard = math.min(hard, piece.Distance(point));
+                    }
+                }
+                else if (beyond < distance + Blend)
+                {
+                    distance = Melt(distance, piece.Distance(point), Blend);
+                }
+            }
+            return math.min(distance, hard);
         }
 
         // Only the pieces that make a difference within this radius. Distances, normals and paint there stay the same to
@@ -405,25 +500,39 @@ namespace SpaceJunkyard.Presentation
             return Near(center, radius, out _);
         }
 
-        // Kept holds the place in this field of each piece that stayed.
+        // Kept holds the place in this field of each piece that stayed. A near field can be made nearer still: one that is
+        // clear of the hull stays clear of it.
         internal readonly ClayField Near(float3 center, float radius, out PartSet kept)
         {
-            var nearest = new float2(float.MaxValue);
+            return Near(center, radius, out kept, out _, out _);
+        }
+
+        // Nearest is how far the nearest soft and the nearest hard piece are from the center, and soft the place of the
+        // first nearest soft one, or -1.
+        internal readonly ClayField Near(float3 center, float radius, out PartSet kept, out float2 nearest, out int soft)
+        {
+            nearest = new float2(float.MaxValue);
+            soft = -1;
+            // From the center to each piece. Room for exactly MaxPieces.
+            var distances = new FixedList512Bytes<float>();
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var kind = Pieces[i].Hard ? 1 : 0;
-                nearest[kind] = math.min(nearest[kind], Pieces[i].Distance(center));
+                var away = Pieces[i].Distance(center);
+                distances.Add(away);
+                soft = kind == 0 && away < nearest[0] ? i : soft;
+                nearest[kind] = math.min(nearest[kind], away);
             }
             // No distance changes faster than the point moves, so two of them never close in by more than this.
             var room = 2 * radius + Rounding;
-            var near = new ClayField { Blend = Blend, _noHull = _noHull };
+            var near = new ClayField { Blend = Blend, _noHull = _noHull, _clearOfHull = _clearOfHull };
             var melting = new PartSet();
             var painting = new PartSet();
-            var distance = Hull(center);
+            var distance = _clearOfHull ? float.MaxValue : Hull(center);
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var hard = Pieces[i].Hard;
-                var next = Pieces[i].Distance(center);
+                var next = distances[i];
                 if (next <= nearest[hard ? 1 : 0] + room)
                 {
                     painting.Add(i);
@@ -441,33 +550,35 @@ namespace SpaceJunkyard.Presentation
                 melting.Add(i);
                 distance = Melt(distance, next, Blend);
             }
-            kept = melting | painting;
-            for (var i = 0; i < Pieces.Length; i++)
+            // Where hard clay stands clear in front of all that melts, only hard clay shows. Where a hard piece lies clear
+            // behind the melt, it neither shows nor paints; but with no soft piece to paint instead, the nearest stays.
+            var covered = distance - nearest[1] > room;
+            near._clearOfHull |= covered;
+            var close = melting | painting;
+            kept = new PartSet();
+            for (var i = close.Next(-1); i < Pieces.Length; i = close.Next(i))
             {
-                if (kept.Contains(i))
+                if (Pieces[i].Hard ? soft < 0 || distances[i] - distance <= room : !covered)
                 {
+                    kept.Add(i);
                     near.Pieces.Add(Pieces[i]);
                 }
             }
             return near;
         }
 
-        // Soft pieces melt together in the order they are listed. Hard ones are cut in afterwards, so theirs never matters.
-        private float Melted(float3 point, out float hard)
+        // Whether Near leaves out the piece in this place wherever the others are: farther than the nearest of its kind by
+        // more than the room, so it neither paints nor moves which piece does, and if soft, farther by the room and a
+        // blend than the melt can be when its turn comes, so it never melts in. The melt never rises above the hull, nor
+        // above any soft piece listed earlier, melted in or not. Then the piece can come, go or move without changing
+        // what Near makes. Nearest and soft are what Near gave with the piece where it was; the nearest soft piece, being
+        // nearer, cannot be one that this holds for.
+        internal readonly bool Leaves(in ClayPiece piece, int place, float3 center, float radius, float2 nearest, int soft)
         {
-            var distance = _clearOfHull ? float.MaxValue : Hull(point);
-            hard = float.MaxValue;
-            for (var i = 0; i < Pieces.Length; i++)
-            {
-                var next = Pieces[i].Distance(point);
-                if (Pieces[i].Hard)
-                {
-                    hard = math.min(hard, next);
-                    continue;
-                }
-                distance = Melt(distance, next, Blend);
-            }
-            return distance;
+            var room = 2 * radius + Rounding;
+            var next = piece.Distance(center);
+            var melt = soft >= 0 && soft < place ? math.min(Hull(center), nearest.x) : Hull(center);
+            return next > nearest[piece.Hard ? 1 : 0] + room && (piece.Hard || next - melt >= Blend + room);
         }
 
         // Grows with both distances, so the least of each gives the least result.
@@ -494,7 +605,7 @@ namespace SpaceJunkyard.Presentation
             return piece.Hard ? 0 : Blend;
         }
 
-        internal float3 Normal(float3 point)
+        internal readonly float3 Normal(float3 point)
         {
             var step = new float3(NormalStep, 0, 0);
             var gradient = new float3(
@@ -506,22 +617,26 @@ namespace SpaceJunkyard.Presentation
 
         // UV0 carries the closest brush's local position. Signed coverage selects its paint. Where soft and hard pieces
         // mix, each surface only takes paint from its own kind. A ship of one kind fades around every seam, as it always did.
-        internal float4 PaintCoordinates(float3 point)
+        internal readonly float4 PaintCoordinates(float3 point)
         {
             return PaintCoordinates(point, out _);
         }
 
         // Owner is the place of that brush in this field, or -1 without pieces.
-        internal float4 PaintCoordinates(float3 point, out int owner)
+        internal readonly float4 PaintCoordinates(float3 point, out int owner)
         {
             var soft = -1;
             var hard = -1;
             var nearestSoft = float.MaxValue;
             var nearestHard = float.MaxValue;
+            var hull = Hull(point);
+            // Soft pieces melt together in the order they are listed, as they do for Distance.
+            var melted = _clearOfHull ? float.MaxValue : hull;
             for (var i = 0; i < Pieces.Length; i++)
             {
                 var piece = Pieces[i];
                 var distance = piece.Distance(point);
+                melted = piece.Hard ? melted : Melt(melted, distance, Blend);
                 if (piece.Hard && distance < nearestHard)
                 {
                     nearestHard = distance;
@@ -534,11 +649,11 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             var crisp = nearestSoft == float.MaxValue ||
-                nearestHard < float.MaxValue && nearestHard < Melted(point, out _);
+                nearestHard < float.MaxValue && nearestHard < melted;
             owner = crisp ? hard : soft;
             var closest = owner < 0 ? default : Pieces[owner];
             var nearest = crisp ? nearestHard : nearestSoft;
-            var weight = math.saturate(0.5f + 3 * (Hull(point) - nearest));
+            var weight = math.saturate(0.5f + 3 * (hull - nearest));
             return new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);
         }
 

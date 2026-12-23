@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Tests
             var loose = 0;
             var blocked = 0;
             var beams = 0;
+            var steps = 0;
             for (var seed = 1u; seed <= Ships; seed++)
             {
                 var ship = RandomShip(seed);
@@ -30,7 +31,9 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of ship {seed}");
                 Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of ship {seed}");
                 Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of ship {seed}");
-                loose += expected.Loose != 0 ? 1 : 0;
+                Assert.AreEqual(0, inspection.Contacts.Undecided, $"Undecided contacts of ship {seed}");
+                steps += inspection.Contacts.Steps;
+                loose += expected.Loose.IsEmpty ? 0 : 1;
                 blocked += expected.Blocked ? 1 : 0;
                 beams += ship.Parts.Exists(part => part.Id == "frame.beam") ? 1 : 0;
             }
@@ -40,6 +43,43 @@ namespace SpaceJunkyard.Tests
             Assert.Less(loose, Ships * 9 / 10);
             Assert.Greater(blocked, Ships / 40);
             Assert.Greater(beams, Ships / 3);
+            // The count of undecided contacts means nothing if the counts get lost on the way.
+            Assert.Greater(steps, Ships);
+        }
+
+        // A part is only compared with the hull, the deck or the fin if their boxes come close, so no part of these may
+        // stick out. The box that wings stay clear of ends 0.05 short of the deck.
+        [Test]
+        public void TheirBoxesHoldTheHullTheDeckAndTheFin()
+        {
+            foreach (var (name, solid) in new[] { ("Hull", ShipSolid.Hull), ("Deck", ShipSolid.Deck), ("Fin", ShipSolid.Fin) })
+            {
+                var random = new Unity.Mathematics.Random(30);
+                var extents = solid.Extents();
+                var farthest = float3.zero;
+                for (var i = 0; i < 200000; i++)
+                {
+                    // On a face of the box a little larger than the solid's, then straight in to the surface.
+                    var face = i % 3;
+                    var offset = random.NextFloat3(-1.1f, 1.1f) * extents;
+                    offset[face] = (i % 2 == 0 ? 1.1f : -1.1f) * extents[face];
+                    var way = float3.zero;
+                    way[face] = -math.sign(offset[face]);
+                    for (var step = 0; step < 60 && math.dot(offset, way) < 0; step++)
+                    {
+                        var gap = solid.Distance(solid.Piece.Center + offset);
+                        if (gap < 0.0001f)
+                        {
+                            farthest = math.max(farthest, math.abs(offset));
+                            break;
+                        }
+                        offset += gap * way;
+                    }
+                }
+                TestContext.WriteLine($"{name}: reaches {farthest} within {extents}");
+                Assert.IsTrue(math.all(farthest <= extents + 0.0002f), $"{name} reaches {farthest}, but its box {extents}");
+                Assert.IsTrue(math.all(farthest > 0.9f * extents), $"{name} reaches only {farthest} of its box {extents}");
+            }
         }
 
         // Beams turned every way, tanks on their raised bands and wings held through them, as PR #34 brought them.
@@ -48,14 +88,74 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var (name, ship) in LargerClayDesigns.All())
             {
-                var expected = ShipCheckReference.Run(ship);
-                var inspection = default(ShipInspection);
-                new ShipCheck(ship).Finish(ship, ref inspection);
-                TestContext.WriteLine($"{name}: loose {Convert(expected.Loose)}, blocked {expected.Blocked}, {inspection.Pairs} contact tests");
-                Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of {name}");
-                Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of {name}");
-                Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of {name}");
+                AssertSameVerdict(name, ship);
             }
+        }
+
+        // As many parts as a ship may have: a frame, clusters clear of the hull, modules crowded between wings, parts
+        // anywhere, and one that may launch.
+        [Test]
+        public void ShipsOfTheMostPartsGetTheSameVerdictAsBefore()
+        {
+            foreach (var (name, ship) in new[]
+                     {
+                         ("frame", BigShipTests.Frame()), ("clusters", BigShipTests.Clusters()),
+                         ("crowded wings", BigShipTests.CrowdedWings()), ("loaded", BigShipTests.Loaded()),
+                         ("scattered 1", BigShipTests.Scattered(1, parts: ShipBlueprint.MaxParts)),
+                         ("scattered 2", BigShipTests.Scattered(2, parts: ShipBlueprint.MaxParts))
+                     })
+            {
+                Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count, name);
+                AssertSameVerdict(name, ship);
+            }
+        }
+
+        private static void AssertSameVerdict(string name, ShipBlueprint ship)
+        {
+            var expected = ShipCheckReference.Run(ship);
+            var inspection = default(ShipInspection);
+            new ShipCheck(ship).Finish(ship, ref inspection);
+            TestContext.WriteLine($"{name}: loose {expected.Loose}, blocked {expected.Blocked}, {inspection.Pairs} contact tests");
+            Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of {name}");
+            Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of {name}");
+            Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of {name}");
+        }
+
+        // Once some wings are found blocked, the tasks after them have nothing to add and end at once. The verdict and the
+        // work counted stay those of one thread that stops at the first.
+        [TestCase(15, 100000)]
+        [TestCase(127, 1000000)]
+        public void BlockedWingsEndTheSearch(int count, int most)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            for (var i = 0; i < count; i++)
+            {
+                ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Wings, new Vector3(-5.6f + 11.2f * i / (count - 1), 0.4f, 0)));
+            }
+            var expected = ShipCheckReference.Run(ship);
+            Assert.IsTrue(expected.Blocked);
+            var check = new ShipCheck(ship);
+            var done = Done(check);
+            var inspection = default(ShipInspection);
+            check.Finish(ship, ref inspection);
+            TestContext.WriteLine($"{count} wings: {inspection.Work} calculations counted, {done} done");
+            Assert.IsTrue(inspection.WingsBlocked);
+            Assert.AreEqual(expected.Work, inspection.Work);
+            Assert.Less(done, most);
+        }
+
+        // Every calculation of the wings' tasks, those after the first blocked one included.
+        private static long Done(object check)
+        {
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            ((Unity.Jobs.JobHandle)typeof(ShipCheck).GetField("_job", hidden).GetValue(check)).Complete();
+            var done = 0L;
+            foreach (var task in (Unity.Collections.NativeArray<int2>)typeof(ShipCheck).GetField("_wings", hidden).GetValue(check))
+            {
+                done += task.y;
+            }
+            return done;
         }
 
         // Parts far apart are never compared, and no pair twice: the costly contact tests stay within the pairs that touch.
@@ -128,14 +228,9 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        private static string Convert(uint bits)
+        private static PartSet Loose(in ShipInspection inspection)
         {
-            return System.Convert.ToString(bits, 2);
-        }
-
-        private static uint Loose(in ShipInspection inspection)
-        {
-            return inspection.Loose.Mask;
+            return inspection.Loose;
         }
     }
 }

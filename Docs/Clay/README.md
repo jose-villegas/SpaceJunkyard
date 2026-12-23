@@ -48,11 +48,11 @@ After a sale, tap **Refit** while the ship waits in the habitat's berth. The yar
 - Each visit pays for one design. **Cancel** changes nothing. **Reset** goes back to the ship that arrived.
 - The tank keeps its fill level and the battery its charge. The ship needs enough fuel to reach a depot.
 
-A ship with sixteen parts has no room left, so take one off first. The Mochi in a directly opened SampleScene has no blueprint and cannot be refitted.
+A ship with 128 parts has no room left, so take one off first. The Mochi in a directly opened SampleScene has no blueprint and cannot be refitted.
 
 ## One design for the yard and flight
 
-A ship blueprint stores a name, how far soft clay flows, and up to sixteen modules, each with an ID, position, rotation and join. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
+A ship blueprint stores a name, how far soft clay flows, and up to 128 modules, each with an ID, position, rotation and join. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
 
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
 - Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
@@ -89,14 +89,16 @@ Commit the PNG files and [PartThumbnails](../../Assets/UI/Resources/PartThumbnai
 
 ## How heavy the clay may be
 
-While a part is held, the yard shows every Surface Nets cell. As soon as it is let go, a fifth of a second after the last key nudge, and always before launch, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. Its 0.005 tolerance is a target for the quadric error of each merge, not a distance. Measured both ways between the whole and the lighter surface by `ClayMeshTests`, at collars, hard joins and narrow melts alike, the surface moves at most 0.021 units, and under 0.011 for 99 points in 100. At 1600×900 that is at most 3 pixels at the close yard view (140 pixels per unit), 2 at the close flight view (87 to 102), 1.3 at the usual yard view (63) and a tenth of a pixel at the usual flight view (5.6); for 99 points in 100, half that. The test allows 0.025 and 0.012. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint.
+While a part is held, the yard shows every Surface Nets cell. As soon as it is let go, or a fifth of a second after the last key nudge, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. A launch doesn't wait for it: the ship leaves with the whole surface and gets the lighter one on the way. Its 0.005 tolerance is a target for the quadric error of each merge, not a distance. Measured both ways between the whole and the lighter surface by `ClayMeshTests`, at collars, hard joins and narrow melts alike, the surface moves at most 0.021 units, and under 0.011 for 99 points in 100. At 1600×900 that is at most 3 pixels at the close yard view (140 pixels per unit), 2 at the close flight view (87 to 102), 1.3 at the usual yard view (63) and a tenth of a pixel at the usual flight view (5.6); for 99 points in 100, half that. The test allows 0.025 and 0.012. A ship still over its budget of vertices is loosened further, up to 32 times the tolerance, and strays more: up to 0.16 units with dozens of large holds. If even that isn't enough, it keeps the rest. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint.
+
+Each band of a hold lies in a soft dip in the clay, wide enough for few vertices to carry. The long edges that the bands bend round merge three times as carefully. The fine groove in the middle of a band is only light: [ClayGroove](../../Assets/Art/Clay/ClayGroove.hlsl) bends the normal and darkens it, and flattens the bend where the groove is only a few pixels wide, so it doesn't flicker.
 
 Positions are stored in half precision, rounded after Surface Nets so the bounds and every check see what is drawn: within one half-precision step of the true vertex, 0.002 units out to four units from the middle and 0.004 out to the far reach. A vertex takes 12 bytes and, on a closed surface, six 16-bit indices: 24 bytes per vertex, 24 fewer per separate lump and 24 more per hole. A whole surface over 65,535 vertices uses 32-bit indices until it is made lighter.
 
 | Ship in flight | Budget | Before | Now |
 | --- | ---: | ---: | ---: |
-| Starter (Mochi) | 4,000 | 28,058 | 2,203 |
-| Full, 16 parts | 10,000 | 52,500 | 6,116 |
+| Starter (Mochi) | 4,000 | 28,058 | 2,383 |
+| Full, 16 parts | 10,000 | 52,500 | 6,607 |
 | Parts in the far corners | 16,000 | 110,398 | 7,228 |
 
 Cost follows detail, not size: a ball twice as wide needs about twice the vertices, not four times. The same design always gives the same mesh in the yard and in orbit. Run `ClayMeshTests` in edit mode to check the budgets, and that the lighter mesh is still closed and on the clay with its normals and paint.
