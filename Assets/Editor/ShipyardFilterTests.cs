@@ -115,9 +115,29 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                foreach (var size in new[] { 100, 130 })
+                {
+                    UiSize.Choose(size);
+                    yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                    yield return Open("tray");
+                    yield return CheckFilterKinds();
+                }
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        private IEnumerator CheckFilterKinds()
+        {
             var modules = ShipBlueprintTests.Catalog().Modules.ToArray().Where(item => !item.Root).ToArray();
             var kinds = modules.Select(item => item.Kind).Distinct().ToArray();
-            Assert.IsNotNull(_root.Q("parts-filter"));
+            var face = _root.Q("filter-face");
+            AssertFilterTab(face, false);
             foreach (var kind in kinds.Append(PartKind.None))
             {
                 Press("parts-filter");
@@ -128,6 +148,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return null;
                 Assert.IsFalse(Shown(options));
+                AssertFilterTab(face, kind != PartKind.None);
                 Assert.AreEqual(kind == PartKind.None, Shown(_root.Q("included")));
                 CollectionAssert.AreEqual(modules.Where(item => kind == PartKind.None || item.Kind == kind).Select(item => item.Id),
                     Cards().Where(Shown).Select(card => card.name));
@@ -174,12 +195,12 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
-            AssertSelectedTab(face);
+            AssertFilterTab(face, true);
             Press("parts-filter");
             yield return null;
             yield return null;
             AssertFocusOnFilter("filter-holds");
-            AssertSelectedTab(face);
+            AssertFilterTab(face, true);
             Assert.AreEqual(face.resolvedStyle.backgroundColor, holds.resolvedStyle.backgroundColor);
             Assert.AreEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
             Press("filter-holds");
@@ -369,12 +390,15 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Press("filter-beam");
             yield return null;
+            yield return null;
             Assert.AreEqual(1, Cards().Count(Shown));
+            AssertFilterTab(_root.Q("filter-face"), true);
             Press("launch");
             yield return EnterFlight();
             yield return Sell(Ship(World), 20);
             yield return OpenBay();
             Assert.IsFalse(_root.Q("parts-filter").ClassListContains("active"));
+            AssertFilterTab(_root.Q("filter-face"), false);
             Assert.IsTrue(Cards().All(Shown));
             Press("cancel");
             yield return LeaveBay();
@@ -474,15 +498,31 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static void AssertSelectedTab(VisualElement face)
+        private static void AssertFilterTab(VisualElement face, bool filtered)
         {
-            Assert.AreEqual(new Color32(137, 235, 222, 255), (Color32)face.resolvedStyle.backgroundColor);
+            var dot = face.Q("filter-dot");
+            Assert.IsNotNull(dot);
+            Assert.AreEqual(filtered, Shown(dot));
             var icon = face.Q<FilterIcon>();
             var center = face.LocalToWorld(face.contentRect.center);
             // UI Toolkit rounds the face and the glyph to screen pixels independently.
             var pixel = 1f / face.panel.scaledPixelsPerPoint;
             Assert.AreEqual(center.x, icon.worldBound.center.x, pixel);
-            Assert.AreEqual(center.y, icon.worldBound.center.y, pixel);
+            if (!filtered)
+            {
+                Assert.AreEqual(center.y, icon.worldBound.center.y, pixel);
+                return;
+            }
+            Assert.AreEqual(new Color32(137, 235, 222, 255), (Color32)face.resolvedStyle.backgroundColor);
+            Assert.AreEqual(new Color32(17, 22, 52, 255), (Color32)dot.resolvedStyle.backgroundColor);
+            Assert.AreEqual(new Color32(255, 242, 204, 255), (Color32)dot[0].resolvedStyle.backgroundColor);
+            Assert.AreEqual(center.x, dot.worldBound.center.x, pixel);
+            Assert.AreEqual(dot.layout.width, dot.layout.height, 0.01f);
+            Assert.Greater(dot.worldBound.yMin, face.worldBound.yMin);
+            Assert.Less(dot.worldBound.yMax, icon.worldBound.yMin);
+            Assert.Greater(icon.worldBound.center.y, center.y);
+            Assert.AreSame(face.parent, face.panel.Pick(dot.worldBound.center));
+            Assert.IsFalse(dot.focusable || dot[0].focusable);
         }
 
         private void AssertFocusOnFilter(string name)

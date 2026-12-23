@@ -19,6 +19,8 @@ namespace SpaceJunkyard.Presentation
         private readonly TraySurface _surface = new();
         private readonly Button _handle = new() { name = "parts-filter" };
         private readonly FilterIcon _icon = new(true);
+        private readonly VisualElement _dot = new() { name = "filter-dot", pickingMode = PickingMode.Ignore };
+        private readonly VisualElement _center = new() { pickingMode = PickingMode.Ignore };
         private readonly ScrollView _options = new() { name = "filter-options" };
         private readonly List<Button> _buttons = new();
         private readonly Action _beforeOpen;
@@ -44,6 +46,9 @@ namespace SpaceJunkyard.Presentation
             _tray.Insert(2, _options);
             var face = new VisualElement { name = "filter-face", pickingMode = PickingMode.Ignore };
             face.Add(_icon);
+            _dot.Add(_center);
+            face.Add(_dot);
+            face.RegisterCallback<GeometryChangedEvent>(_ => ArrangeDot());
             _handle.Add(face);
             _handle.clicked += () => GameSound.Press(Toggle);
             _options.contentContainer.AddToClassList("filter-grid");
@@ -102,6 +107,26 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        private void ArrangeDot()
+        {
+            if (!_handle.ClassListContains("active"))
+            {
+                _icon.style.translate = StyleKeyword.Null;
+                return;
+            }
+            // Snap both circles to whole pixels, even when the tab is an odd number of pixels wide.
+            var scale = _handle.panel.scaledPixelsPerPoint;
+            var middle = _dot.parent.contentRect.center.x * scale;
+            var left = Mathf.Round(middle - 2.75f * scale);
+            var radius = middle - left;
+            _dot.style.left = left / scale;
+            _dot.style.top = Mathf.Round(5.5f * scale - radius) / scale;
+            _dot.style.width = _dot.style.height = 2 * radius / scale;
+            var ring = Mathf.Round(1.1f * scale) / scale;
+            _center.style.left = _center.style.right = _center.style.top = _center.style.bottom = ring;
+            _icon.style.translate = new Translate(0, Mathf.Round(3.75f * scale) / scale);
+        }
+
         private void AddChoices()
         {
             var seen = new HashSet<PartKind> { PartKind.None };
@@ -146,6 +171,7 @@ namespace SpaceJunkyard.Presentation
             _handle.tooltip = choice.tooltip;
             _handle.EnableInClassList("active", !all);
             _icon.Show(kind);
+            ArrangeDot();
             _included.style.display = all ? DisplayStyle.Flex : DisplayStyle.None;
             _first = null;
             foreach (var (module, card) in _cards)

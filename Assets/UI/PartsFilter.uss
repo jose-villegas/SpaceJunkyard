@@ -38,6 +38,18 @@
     background-color: rgb(137, 235, 222);
     border-color: rgb(51, 151, 151);
 }
+#filter-dot, #filter-dot > VisualElement {
+    position: absolute;
+    border-radius: 12px;
+    background-color: rgb(255, 242, 204);
+}
+#filter-dot {
+    display: none;
+    background-color: rgb(17, 22, 52);
+}
+#parts-filter.active #filter-dot {
+    display: flex;
+}
 .filtering #parts-filter {
     top: 7px;
 }
