@@ -205,7 +205,9 @@ namespace SpaceJunkyard.Tests
                 AssertShown("ready", "info", "All systems fitted");
                 Press("undo");
                 Assert.AreEqual(1, Count(), "The bare hull is back");
-                Assert.AreEqual("checking", Look());
+                // What it lacks is known without the check.
+                Assert.IsTrue(_yard.Checking);
+                Assert.AreEqual("unfinished", Look());
                 Gate.Set();
                 yield return Settle();
                 Assert.AreEqual("unfinished", Look());
