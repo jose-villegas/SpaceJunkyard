@@ -29,7 +29,7 @@ namespace SpaceJunkyard.Presentation
             }
             else if (changed)
             {
-                _ghost.Forget();
+                _ghost.Forget(_mounts);
             }
             else if (inHand)
             {
@@ -66,7 +66,7 @@ namespace SpaceJunkyard.Presentation
             FindMounts();
             if (_draft.Revision != _haunted)
             {
-                _ghost.Forget();
+                _ghost.Forget(_mounts);
             }
             _haunted = _draft.Revision;
             _ghost.Refuse(_field, _mounts);

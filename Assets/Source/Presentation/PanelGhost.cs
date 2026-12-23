@@ -51,6 +51,8 @@ namespace SpaceJunkyard.Presentation
         private int _hit = -1;
         // What shows, or side -1 once it has faded away.
         private PanelSpace.Finding _found = new() { Side = -1 };
+        // The set of wings that it is about.
+        private ClayPiece _mount;
         // It is about the design as it is now. Otherwise it is only on its way out.
         private bool _sure;
         // How long the space and the mark last before they fade. Only an answer makes them last, a part at rest keeps up
@@ -152,9 +154,21 @@ namespace SpaceJunkyard.Presentation
             Look();
         }
 
-        // The design is no longer the one that was looked at.
-        internal void Forget()
+        // The design is no longer the one that was looked at. What shows fades if its set of wings is still there, whatever
+        // its place in the list is now, and otherwise goes at once.
+        internal void Forget(in FixedList4096Bytes<ClayPiece> wings)
         {
+            var side = _found.Side;
+            _found.Side = -1;
+            for (var i = 0; i < wings.Length && side >= 0 && _found.Side < 0; i++)
+            {
+                var same = math.all(wings[i].Center == _mount.Center) && math.all(wings[i].Rotation.value == _mount.Rotation.value);
+                _found.Side = same ? 2 * i + side % 2 : -1;
+            }
+            if (_found.Side < 0)
+            {
+                _shown = _marked = 0;
+            }
             _stale = _busy;
             _waiting = _sure = false;
             _more = _dropped = 0;
@@ -182,7 +196,8 @@ namespace SpaceJunkyard.Presentation
                 _sure = false;
                 return;
             }
-            var mount = PanelSpace.Mount(wings[_found.Side / 2], _found.Side);
+            _mount = wings[_found.Side / 2];
+            var mount = PanelSpace.Mount(_mount, _found.Side);
             _ghost.transform.SetLocalPositionAndRotation(mount.pos, mount.rot);
             _ghostClay.SetFloat(Shown, _shown);
             _ghostClay.SetFloat(Blocked, _warmth);

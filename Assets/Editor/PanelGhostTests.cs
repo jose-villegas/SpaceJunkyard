@@ -234,7 +234,7 @@ namespace SpaceJunkyard.Tests
             hand.Move(new Vector3(0, 0.4f, -3.38f));
             Assert.LessOrEqual(hand.FramesToCoral(null), 3, "Queued between two jobs");
 
-            hand.Ghost.Forget();
+            hand.Forget();
             hand.Move(new Vector3(0, 0.4f, 0));
             hand.Move(new Vector3(0, 0.4f, -3.38f));
             Assert.LessOrEqual(hand.FramesToCoral(null), 3, "Queued behind a running job");
@@ -448,7 +448,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             using var hand = new Hand(5);
             hand.RefuseAndRest(new Vector3(0, 0.4f, -3.38f), 1);
-            hand.Ghost.Forget();
+            hand.Forget();
             hand.LetGo();
             hand.Refuse(new Vector3(0, 0.45f, -3.38f));
             hand.CarryOffUnseen("Another refusal");
@@ -465,6 +465,28 @@ namespace SpaceJunkyard.Tests
             var step = 0;
             // As many answers as there are sides, and three that may be dropped.
             Assert.LessOrEqual(hand.FramesToCoral(() => new Vector3(-3.2f, 0, heights[step++ % 4])), 31);
+        }
+
+        // Two sets of wings with a tank in front of one of them, and the first set is deleted.
+        [UnityTest]
+        public IEnumerator PanelGhostStaysWithItsWings()
+        {
+            yield return new EnterPlayMode();
+            foreach (var second in new[] { false, true })
+            {
+                using var hand = new Hand(new[] { new Vector3(-1, 0, 0), new Vector3(1, 0, 0) });
+                hand.RefuseAndRest(second ? new Vector3(1, 0, 2.3f) : new Vector3(-1, 0, 2.3f), 1);
+                var place = hand.SpacePlace;
+                hand.DeleteFirstWings();
+                for (var frame = 0; frame < 5; frame++)
+                {
+                    hand.Frame();
+                    Assert.AreEqual(second, hand.Ghost.MarkVisible, $"Frame {frame}");
+                    Assert.AreEqual(second, hand.Ghost.GhostVisible, $"Frame {frame}");
+                    Assert.AreEqual(place, hand.SpacePlace, $"Frame {frame}");
+                }
+                hand.LetGo();
+            }
         }
 
         // Launched right after a drag with too many wings to be sure of the clear place before.
@@ -495,13 +517,14 @@ namespace SpaceJunkyard.Tests
         private sealed class Hand : IDisposable
         {
             private readonly GameObject _ship = new("Ship", typeof(MeshFilter));
-            private readonly FixedList4096Bytes<ClayPiece> _wings;
+            private FixedList4096Bytes<ClayPiece> _wings;
             private readonly ClayJoin _join = ClayJoin.Soft;
             private float _now = 1;
 
             internal PanelGhost Ghost { get; }
             internal bool Unfinished { get; private set; }
             internal float Marked => Read<float>("_marked");
+            internal Vector3 SpacePlace => Read<GameObject>("_ghost").transform.position;
 
             private Hand()
             {
@@ -524,6 +547,17 @@ namespace SpaceJunkyard.Tests
                 {
                     _wings.Add(new ClayPiece { Rotation = Quaternion.Euler(0, 0, 1 + 6f * i / 13) });
                 }
+            }
+
+            internal void Forget()
+            {
+                Ghost.Forget(_wings);
+            }
+
+            internal void DeleteFirstWings()
+            {
+                _wings.RemoveAt(0);
+                Forget();
             }
 
             // A frame in which the part moves and a job is done, in the same order as in the yard.
