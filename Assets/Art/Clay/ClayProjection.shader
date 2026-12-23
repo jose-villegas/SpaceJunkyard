@@ -7,8 +7,6 @@ Shader "SpaceJunkyard/Clay Projection"
         _Scale ("Tiles per unit", Float) = 0.31
         _Wrap ("Diffuse wrap", Range(0, 0.6)) = 0.24
         _Roughness ("Clay roughness", Range(0.35, 1)) = 0.57
-        _Fill ("Sky fill", Color) = (0.53, 0.62, 0.79, 1)
-        _Rim ("Backlight", Color) = (1, 0.65, 0.39, 1)
         [HideInInspector] _PaintAtlas ("Pigment and finish", 2D) = "black" {}
         [HideInInspector] _ShapeAtlas ("Object normal and depth", 2D) = "black" {}
     }
@@ -19,7 +17,6 @@ Shader "SpaceJunkyard/Clay Projection"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            float4 _Fill, _Rim;
             float _Grain, _Scale, _Wrap, _Roughness;
             float4 _Pieces[15];
             float4 _Rotations[15];

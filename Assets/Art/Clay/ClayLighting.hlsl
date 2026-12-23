@@ -1,6 +1,7 @@
 #ifndef SPACE_JUNKYARD_CLAY_LIGHTING
 #define SPACE_JUNKYARD_CLAY_LIGHTING
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "ClayLight.hlsl"
 
 TEXTURE2D(_Impressions);
 SAMPLER(sampler_Impressions);
@@ -62,10 +63,10 @@ half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pix
     half wrap = _Wrap * clay;
     half diffuse = saturate((nl + wrap) / (1 + wrap));
     half3 scatter = half3(1, .32, .12) * clay * saturate(1 - abs(nl) * 2) * wrap;
-    half3 fill = _Fill.rgb * (0.32h + 0.56h * saturate(n.y * .5h + .5h));
+    half3 fill = ClayFill * (0.32h + 0.56h * saturate(n.y * .5h + .5h));
     half3 rimDir = normalize(half3(.66, .68, .68));
-    half3 rim = _Rim.rgb;
-    half3 reflection = _Fill.rgb;
+    half3 rim = ClayRim;
+    half3 reflection = ClayFill;
     if (orbital)
     {
         // The studio's fixed backlight otherwise paints a bright rim across the night side.
