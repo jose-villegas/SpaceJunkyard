@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         // Allows for rounding when stacks are compared as a whole.
         private const float Touch = 0.001f;
 
+        // A point in a panel that hits the ship. Means something only once Hits found one.
+        internal float3 Contact;
         internal ClayField Field;
         internal FixedList512Bytes<ClayPiece> Wings;
         // Distance calculations so far. Unlike time, this is the same on every device.
@@ -73,6 +75,12 @@ namespace SpaceJunkyard.Presentation
                 Split(ref ranges, range, open, drift);
             }
             return false;
+        }
+
+        // Whether the panels on one side hit the ship or the arms of other wings. The first half of Blocked, for that side.
+        internal bool Hits(int side)
+        {
+            return HitsShip(new Stack(Wings[side / 2], side), side / 2);
         }
 
         private bool Tangles(in Stack a, in Stack b)
@@ -221,6 +229,7 @@ namespace SpaceJunkyard.Presentation
             var gap = middle - math.length(half);
             if (gap > clear || middle < clear)
             {
+                Contact = leaf.Center;
                 return middle < 0 ? middle : math.max(gap, 0);
             }
             var smallest = math.max(Finest, 1.5f * enough);
@@ -237,10 +246,12 @@ namespace SpaceJunkyard.Presentation
                 var piece = open[^1];
                 open.Length--;
                 Work++;
-                var distance = Distance(leaf.Center + math.rotate(leaf.Rotation, new float3(piece.x, 0, piece.y)), wing);
+                var point = leaf.Center + math.rotate(leaf.Rotation, new float3(piece.x, 0, piece.y));
+                var distance = Distance(point, wing);
                 var radius = math.length(piece.zw);
                 if (distance < 0)
                 {
+                    Contact = point;
                     return distance;
                 }
                 if (distance - radius > clear)
