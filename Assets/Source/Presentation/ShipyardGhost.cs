@@ -37,6 +37,7 @@ namespace SpaceJunkyard.Presentation
             }
             // First take what the last look found, so that the next one starts in the same frame.
             _ghost.Update(_mounts, now, step);
+            _ghost.Cover(_surface);
             if (changed && inHand)
             {
                 FollowHand();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
@@ -58,6 +59,45 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(Shows("Space") && Shows("Blocked clay"), $"{name} refused");
                 }
             }
+        }
+
+        // In hand the clay is drawn in units, and at rest as one mesh.
+        [UnityTest]
+        public IEnumerator PanelGhostMarksTheClayThatIsDrawn()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            OpenDesign(WithTank(new Vector3(3.4f, Blocking.y, -2.2f), ClayJoin.Soft));
+            yield return Settle();
+            // The view may still draw back, and the finger has to land on the tank.
+            yield return Wait(1);
+            var tank = Count() - 1;
+            Touch(0, At(Part(tank).Position), TouchPhase.Began);
+            Touch(0, At(Blocking), TouchPhase.Moved);
+            yield return Wait(0.6f);
+            Assert.Greater(MarkedMeshes(), 1, "In hand");
+            Touch(0, At(Blocking), TouchPhase.Ended);
+            yield return Settle();
+            yield return Wait(1);
+            Press("launch");
+            yield return Wait(0.6f);
+            Assert.AreEqual(1, MarkedMeshes(), "At rest");
+        }
+
+        // How many there are. They have to be the ones that the yard draws.
+        private int MarkedMeshes()
+        {
+            var shell = (MeshFilter)typeof(Shipyard).GetField("_shell", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(_yard);
+            var mark = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Panel ghost.mat").shader;
+            var drawn = shell.GetComponentsInChildren<MeshRenderer>().Where(clay => clay.enabled && !clay.forceRenderingOff).ToLookup(
+                clay => clay.sharedMaterial.shader == mark, clay => clay.GetComponent<MeshFilter>().sharedMesh);
+            var clay = drawn[false].Where(mesh => mesh.name is "Yard clay" or "Clay unit").ToArray();
+            var marked = drawn[true].Where(mesh => mesh.name != "Panel space").ToArray();
+            CollectionAssert.AreEquivalent(clay, marked);
+            return marked.Length;
         }
 
         [UnityTest]

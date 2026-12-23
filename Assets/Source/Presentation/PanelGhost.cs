@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -28,7 +29,9 @@ namespace SpaceJunkyard.Presentation
         private readonly Material _ghostClay;
         private readonly Material _markClay;
         private readonly GameObject _ghost;
+        // The mark on the whole clay, and on each unit that is drawn in its place while edits come.
         private readonly GameObject _mark;
+        private readonly List<GameObject> _units = new();
         private PanelSpace _job;
         private JobHandle _running;
         private bool _busy;
@@ -88,8 +91,8 @@ namespace SpaceJunkyard.Presentation
             _markClay = new Material(clay) { renderQueue = clay.renderQueue - 1 };
             _markClay.SetShaderPassEnabled("UniversalForwardOnly", false);
             _markClay.SetTexture(Reach, _map);
-            _ghost = Item("Space", _space, _ghostClay);
-            _mark = Item("Blocked clay", ship.sharedMesh, _markClay);
+            _ghost = Item("Space", Root, _space, _ghostClay);
+            _mark = Item("Blocked clay", Root, ship.sharedMesh, _markClay);
             _job = new PanelSpace(Allocator.Persistent);
         }
 
@@ -189,6 +192,24 @@ namespace SpaceJunkyard.Presentation
             _markClay.SetMatrix(ToGrain, _grain * Root.transform.worldToLocalMatrix);
         }
 
+        // The mark goes over the clay as it is drawn now. Only once it was updated.
+        internal void Cover(ClaySurface clay)
+        {
+            if (!MarkVisible)
+            {
+                return;
+            }
+            while (_units.Count < clay.Units)
+            {
+                _units.Add(Item("Blocked unit", _mark, clay.UnitMesh(_units.Count), _markClay));
+            }
+            _mark.GetComponent<MeshRenderer>().enabled = !clay.ShowingUnits;
+            foreach (var unit in _units)
+            {
+                unit.SetActive(clay.ShowingUnits);
+            }
+        }
+
         // Starts what waits, or goes on with the last look, unless a job still runs. Nothing ever waits for the workers.
         internal void Look()
         {
@@ -271,10 +292,10 @@ namespace SpaceJunkyard.Presentation
             return Mathf.MoveTowards(value, on ? 1 : 0, step / FadeSeconds);
         }
 
-        private GameObject Item(string name, Mesh mesh, Material clay)
+        private static GameObject Item(string name, GameObject parent, Mesh mesh, Material clay)
         {
             var item = new GameObject(name);
-            item.transform.SetParent(Root.transform, false);
+            item.transform.SetParent(parent.transform, false);
             item.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = item.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = clay;
