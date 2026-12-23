@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
@@ -97,7 +98,7 @@ namespace SpaceJunkyard.Tests
             saved.Parts[1].Rotation = Quaternion.Euler(13.7f, -41.3f, 88.1f);
             saved.Parts[1].Position = new Vector3(0.1f, -1f / 3, 2.7182817f);
             var path = Path.Combine(_folder, "ship.json");
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out _, out var error), error);
             Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
 
             Assert.AreEqual(name, loaded.Name);
@@ -243,7 +244,7 @@ namespace SpaceJunkyard.Tests
         {
             var saved = LongRotation();
             var path = Path.Combine(_folder, "ship.json");
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out _, out var error), error);
             Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
             var field = ShipClay.Build(loaded);
             Assert.IsTrue(saved.Parts[3].Rotation.Equals(loaded.Parts[3].Rotation), "The save changed the rotation");
@@ -340,23 +341,118 @@ namespace SpaceJunkyard.Tests
             var catalog = Catalog();
             var path = Path.Combine(_folder, "ship.json");
             var blueprint = Mochi();
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, blueprint, catalog, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, blueprint, catalog, out _, out var error), error);
             var good = File.ReadAllText(path);
             blueprint.Parts[1].Id = "drive.gone";
-            Assert.IsFalse(ShipBlueprintFile.TrySave(path, blueprint, catalog, out error));
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, blueprint, catalog, out _, out error));
             Assert.AreEqual(good, File.ReadAllText(path));
 
             // A directory in the draft's place makes the write itself fail.
             Directory.CreateDirectory(path + ".tmp");
-            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out error));
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out _, out error));
             Assert.IsNotEmpty(error);
             Assert.AreEqual(good, File.ReadAllText(path));
             Directory.Delete(path + ".tmp");
 
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out _, out error), error);
             Assert.AreEqual(1, Directory.GetFiles(_folder).Length);
             Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out blueprint, out error), error);
             Assert.AreEqual(40, Derive(blueprint).CargoCapacity);
+        }
+
+        private static IEnumerable<TestCaseData> UnreadableSaves()
+        {
+            var mochi = File.ReadAllText(MochiPath);
+            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi.Replace("hold.standard", "hold.gone"))).SetName("Unknown part is kept");
+            yield return new TestCaseData(Encoding.UTF8.GetBytes("{\"Version\":3,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}"))
+                .SetName("Newer version is kept");
+            // Not even text: reading and writing it again would change it.
+            yield return new TestCaseData(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'{', 0xFF, 0, 0xC3, (byte)'\r', (byte)'\n' })
+                .SetName("Damaged file is kept");
+            yield return new TestCaseData(new byte[0]).SetName("Empty file is kept");
+            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi + new string(' ', 70000))).SetName("Too large file is kept");
+        }
+
+        [TestCaseSource(nameof(UnreadableSaves))]
+        public void SavingKeepsTheFileThatCouldNotBeRead(byte[] old)
+        {
+            var path = WriteSave(old);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out var kept, out var error), error);
+            Assert.AreEqual(Path.Combine(_folder, "ship.unreadable-1.json"), kept);
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
+            Assert.AreEqual(40, Derive(loaded).CargoCapacity);
+            Assert.AreEqual(2, Directory.GetFileSystemEntries(_folder).Length);
+        }
+
+        [Test]
+        public void EveryUnreadableFileGetsACopyOfItsOwn()
+        {
+            for (var i = 1; i <= 3; i++)
+            {
+                var path = WriteSave(Encoding.UTF8.GetBytes($"damaged {i}"));
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out _, out var error), error);
+            }
+            for (var i = 1; i <= 3; i++)
+            {
+                Assert.AreEqual($"damaged {i}", File.ReadAllText(Path.Combine(_folder, $"ship.unreadable-{i}.json")));
+            }
+            Assert.AreEqual(4, Directory.GetFileSystemEntries(_folder).Length);
+        }
+
+        [Test]
+        public void SaveFailsWhenTheUnreadableFileCannotBeMovedAside()
+        {
+            var old = Encoding.UTF8.GetBytes("damaged");
+            var path = WriteSave(old);
+            // Others may read the file, but not move it.
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var none, out var reason));
+                Assert.IsNull(none);
+                Assert.IsNotEmpty(reason);
+                CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
+                CollectionAssert.IsEmpty(Directory.GetFiles(_folder, "*unreadable*"));
+            }
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out var error), error);
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
+        }
+
+        [Test]
+        public void FailedSaveLeavesTheUnreadableFileInPlace()
+        {
+            var old = Encoding.UTF8.GetBytes("damaged");
+            var path = WriteSave(old);
+            var invalid = Mochi();
+            invalid.Parts[1].Id = "drive.gone";
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, invalid, Catalog(), out var kept, out _));
+            Assert.IsNull(kept);
+            CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
+
+            Directory.CreateDirectory(path + ".tmp");
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out kept, out _));
+            Assert.IsNull(kept);
+            CollectionAssert.AreEquivalent(new[] { path, path + ".tmp" }, Directory.GetFileSystemEntries(_folder));
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void ReadableFileIsReplacedWithoutACopy(int version)
+        {
+            var path = WriteSave(Encoding.UTF8.GetBytes("{\"Version\":" + version + ",\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}"));
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out error), error);
+            Assert.IsNull(kept);
+            CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
+        }
+
+        private string WriteSave(byte[] content)
+        {
+            Directory.CreateDirectory(_folder);
+            var path = Path.Combine(_folder, "ship.json");
+            File.WriteAllBytes(path, content);
+            return path;
         }
 
         [Test]
@@ -381,7 +477,7 @@ namespace SpaceJunkyard.Tests
         {
             var draft = Mochi();
             draft.Parts.RemoveAll(part => part.Id == missing);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(Path.Combine(_folder, "draft.json"), draft, Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(Path.Combine(_folder, "draft.json"), draft, Catalog(), out _, out var error), error);
             var specs = Derive(draft);
             Assert.IsFalse(specs.Flightworthy);
             using var world = new Unity.Entities.World("Incomplete ship");

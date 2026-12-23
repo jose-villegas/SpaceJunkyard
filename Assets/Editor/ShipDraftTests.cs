@@ -213,7 +213,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(1050, draft.Specs.Price);
                 var path = Path.Combine(folder, "draft.json");
                 var catalog = ShipBlueprintTests.Catalog();
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, draft.Blueprint, catalog, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, draft.Blueprint, catalog, out _, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 var reopened = Draft();
                 reopened.Load(loaded);

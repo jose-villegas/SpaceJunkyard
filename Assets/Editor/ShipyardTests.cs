@@ -224,6 +224,12 @@ namespace SpaceJunkyard.Tests
             Press("design-saved");
             Assert.AreEqual("Could not open the design", Status());
             Assert.AreEqual(1, _yard.Draft.Blueprint.Parts.Count);
+            LogAssert.Expect(LogType.Warning, new Regex("could not be read and was kept"));
+            Press("save");
+            Assert.AreEqual("Design saved. The old file was kept", Status());
+            Assert.AreEqual("{\"Version\":1", File.ReadAllText(Path.Combine(_folder, "draft.unreadable-1.json")));
+            Press("save");
+            Assert.AreEqual("Design saved", Status());
             File.Delete(_yard.DraftPath);
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
             LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
@@ -411,7 +417,7 @@ namespace SpaceJunkyard.Tests
             design.Parts.RemoveAll(part => part.Id != "hull.command" && part.Position != home);
             design.Parts.Reverse();
             Assert.AreEqual("drive.booster", design.Parts[0].Id);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out _, out var error), error);
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
 
@@ -864,7 +870,7 @@ namespace SpaceJunkyard.Tests
 
         private void OpenDesign(ShipBlueprint design)
         {
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out _, out var error), error);
             OpenSaved();
             _specs = _yard.Draft.Specs;
         }

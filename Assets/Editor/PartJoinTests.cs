@@ -289,7 +289,7 @@ namespace SpaceJunkyard.Tests
                 ship.Join = ClayJoin.Hard;
                 var path = Path.Combine(folder, "draft.json");
                 var catalog = ShipBlueprintTests.Catalog();
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 Assert.AreEqual(JsonUtility.ToJson(ship), JsonUtility.ToJson(loaded));
                 Assert.AreEqual(ClayJoin.Hard, loaded.Parts[2].Join);

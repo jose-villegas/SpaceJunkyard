@@ -83,6 +83,7 @@ yard.complete = 모든 시스템 장착 완료
 yard.checking = 확인 중
 yard.full = 부품을 더 붙일 수 없습니다
 yard.saved = 설계를 저장했습니다
+yard.savedKept = 설계를 저장했습니다. 이전 설계도 그대로 있습니다
 yard.saveFailed = 설계를 저장하지 못했습니다
 yard.openFailed = 설계를 열지 못했습니다
 yard.launch = 발사

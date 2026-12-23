@@ -83,6 +83,7 @@ yard.complete = Все системы установлены
 yard.checking = Проверка
 yard.full = Больше деталей не поместится
 yard.saved = Проект сохранён
+yard.savedKept = Проект сохранён. Старый файл не удалён
 yard.saveFailed = Не удалось сохранить проект
 yard.openFailed = Не удалось открыть проект
 yard.launch = Запуск

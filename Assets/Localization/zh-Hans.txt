@@ -83,6 +83,7 @@ yard.complete = 所有系统已安装
 yard.checking = 正在检查
 yard.full = 无法安装更多部件
 yard.saved = 设计已保存
+yard.savedKept = 设计已保存，无法打开的设计还在
 yard.saveFailed = 无法保存设计
 yard.openFailed = 无法打开设计
 yard.launch = 发射

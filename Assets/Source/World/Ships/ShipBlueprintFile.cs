@@ -9,9 +9,12 @@ namespace SpaceJunkyard.World.Ships
     {
         private const int MaxBytes = 64 * 1024;
 
-        // A failed save leaves the previous file as it was.
-        internal static bool TrySave(string path, ShipBlueprint blueprint, ShipCatalog catalog, out string error)
+        // A failed save leaves the previous file as it was. One that does not load may still hold a ship, for a newer build or
+        // a repair, so it is never written over: kept is where it went, or null.
+        internal static bool TrySave(string path, ShipBlueprint blueprint, ShipCatalog catalog, out string kept,
+            out string error)
         {
+            kept = null;
             if (!blueprint.TryDerive(catalog, out _, out error))
             {
                 return false;
@@ -26,13 +29,20 @@ namespace SpaceJunkyard.World.Ships
                     // Reach the disk before the swap, so a power cut cannot leave an empty save.
                     stream.Flush(true);
                 }
-                if (File.Exists(path))
+                if (!File.Exists(path))
+                {
+                    File.Move(draft, path);
+                }
+                else if (TryLoad(path, catalog, out _, out _))
                 {
                     File.Replace(draft, path, null);
                 }
                 else
                 {
-                    File.Move(draft, path);
+                    var aside = FreeName(path);
+                    // Renames the old file, and names it back if the new one cannot take its place.
+                    File.Replace(draft, path, aside);
+                    kept = aside;
                 }
                 return true;
             }
@@ -87,6 +97,20 @@ namespace SpaceJunkyard.World.Ships
             }
             blueprint = candidate;
             return true;
+        }
+
+        // Replacing a file would write over an earlier copy, so every copy gets the next number.
+        private static string FreeName(string path)
+        {
+            var stem = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path));
+            var number = 1;
+            string name;
+            do
+            {
+                name = $"{stem}.unreadable-{number++}{Path.GetExtension(path)}";
+            }
+            while (File.Exists(name));
+            return name;
         }
     }
 }

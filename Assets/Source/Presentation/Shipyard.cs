@@ -668,9 +668,13 @@ namespace SpaceJunkyard.Presentation
         private void Save()
         {
             LetGo();
-            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var error))
+            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var kept, out var error))
             {
-                _hud.Notify("yard.saved", false);
+                if (kept != null)
+                {
+                    Debug.LogWarning($"The last save could not be read and was kept as {kept}", this);
+                }
+                _hud.Notify(kept == null ? "yard.saved" : "yard.savedKept", false);
                 return;
             }
             Debug.LogWarning($"Could not save the draft: {error}", this);

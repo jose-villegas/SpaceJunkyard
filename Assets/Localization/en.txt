@@ -83,6 +83,7 @@ yard.complete = All systems fitted
 yard.checking = Checking
 yard.full = No room for more parts
 yard.saved = Design saved
+yard.savedKept = Design saved. The old file was kept
 yard.saveFailed = Could not save the design
 yard.openFailed = Could not open the design
 yard.launch = Launch

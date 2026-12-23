@@ -83,6 +83,7 @@ yard.complete = Todos los sistemas instalados
 yard.checking = Comprobando
 yard.full = No caben más piezas
 yard.saved = Diseño guardado
+yard.savedKept = Diseño guardado. Se ha conservado el archivo anterior
 yard.saveFailed = No se pudo guardar el diseño
 yard.openFailed = No se pudo abrir el diseño
 yard.launch = Lanzar
