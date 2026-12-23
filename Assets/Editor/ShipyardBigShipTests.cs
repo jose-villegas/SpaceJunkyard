@@ -126,6 +126,44 @@ namespace SpaceJunkyard.Tests
             CheckClay(design);
         }
 
+        // The whole way with as many parts as a ship may have: launched, a delivery, and a refit that swaps a tank.
+        [UnityTest]
+        public IEnumerator AShipOfTheMostPartsDeliversAndIsRefitted()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(30000);
+            var design = BigShipTests.Loaded();
+            OpenDesign(design);
+            yield return Settle();
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            Assert.AreEqual("All systems fitted", Status());
+            Press("launch");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            CheckClay(design);
+            yield return CollectPocket();
+            var cash = Cash(World);
+            PressFlight("sell");
+            yield return AwaitBerth();
+            Assert.Greater(Cash(World), cash);
+
+            yield return OpenBay();
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            yield return RoomMade();
+            SelectPart("hold.standard");
+            Press("remove");
+            Tap("tank.standard");
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            design = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Press("launch");
+            yield return LeaveBay();
+            Assert.AreEqual(40, World.GetComponentData<ShipCargo>(ship).Capacity);
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
+            CheckClay(design);
+        }
+
         [UnityTest]
         public IEnumerator EveryPairOfWingsFollowsTheSunInOrbit()
         {

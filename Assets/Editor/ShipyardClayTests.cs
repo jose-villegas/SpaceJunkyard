@@ -140,7 +140,9 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(frames, 1);
             Assert.Less(longest, 0.25f, "A frame waited for the clay");
             Assert.Greater(whole, lightCount);
-            Assert.AreEqual(whole, mesh.vertexCount, "Left with the whole clay of the last edit, without waiting for the lighter");
+            // Quick workers may have the lighter clay done before the launch is seen. That it never waits for one has a test
+            // of its own.
+            Assert.That(mesh.vertexCount, Is.EqualTo(whole).Or.EqualTo(lightCount), "Left with other clay than that of the last edit");
 
             while (BigShipTests.Fingerprint(mesh) != light)
             {
