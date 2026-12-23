@@ -3,10 +3,9 @@ Shader "SpaceJunkyard/Panel Ghost"
     Properties
     {
         _Clear ("Free space", Color) = (0.62, 0.95, 0.9, 1)
-        _Warn ("Blocked space", Color) = (1, 0.6, 0.48, 1)
-        _Stain ("Stripes on blocked clay", Color) = (1, 0.36, 0.27, 1)
+        _Warn ("Blocked space", Color) = (1, 0.2, 0.16, 1)
+        _Stain ("Stripes on blocked clay", Color) = (0.9, 0.1, 0.1, 1)
         _Dark ("Stripes between them", Color) = (0.05, 0.07, 0.19, 1)
-        _Line ("Where it enters", Color) = (1, 0.93, 0.85, 1)
         [HideInInspector] _Shown ("Shown", Float) = 0
         [HideInInspector] _Blocked ("Blocked", Float) = 0
         [HideInInspector][NoScaleOffset] _Reach ("Reach of the panels", 2D) = "black" {}
@@ -26,7 +25,6 @@ Shader "SpaceJunkyard/Panel Ghost"
             half4 _Warn;
             half4 _Stain;
             half4 _Dark;
-            half4 _Line;
             float4x4 _ToMount;
             float4x4 _ToGrain;
             float4 _Spot;
@@ -41,6 +39,17 @@ Shader "SpaceJunkyard/Panel Ghost"
         static const float BandPace = .45;
         static const float StripeLength = .3;
         static const float StripePace = .4;
+        // How much stronger the space is where it is blocked, and how much it covers at most.
+        static const half BlockedStrength = 2.2;
+        static const half MostCover = .92;
+        // The border of the marked clay goes from cream and narrow to red and wide and back, so many times in a second. Red is
+        // brighter than white can be, to stand out from the red stripes. Dark lines run along both sides.
+        static const half3 BorderLow = half3(1, .85, .69);
+        static const half3 BorderHigh = half3(1.6, .012, .01);
+        static const float BorderNarrow = .08;
+        static const float BorderWide = .16;
+        static const float BorderPace = .9;
+        static const float DarkWidth = .045;
         ENDHLSL
 
         // The skin of the space, brightest at its rim and gone a little way from the clay. Bands move over it the way that the
@@ -81,7 +90,10 @@ Shader "SpaceJunkyard/Panel Ghost"
                 // Soft at the edges, and an even mix where the bands are too fine to see.
                 half band = saturate((.25 - abs(frac(input.along) - .5)) / max(fwidth(input.along), .06) + .5);
                 half alpha = max((.05h + rim) * near, band * ((.24h + rim) * near + .14h * touch));
-                return half4(lerp(_Clear.rgb, _Warn.rgb, _Blocked), saturate(alpha) * _Shown);
+                // One colour goes before the other comes, so nothing between mint and red ever shows.
+                bool blocked = _Blocked > .5;
+                alpha = min(alpha * (blocked ? BlockedStrength : 1), MostCover) * abs(2 * _Blocked - 1);
+                return half4(blocked ? _Warn.rgb : _Clear.rgb, alpha * _Shown);
             }
             ENDHLSL
         }
@@ -132,20 +144,21 @@ Shader "SpaceJunkyard/Panel Ghost"
             {
                 float inside = ReachOf(input.place) - length(input.place);
                 inside = _Spot.w > 0 ? max(inside, _Spot.w - distance(input.place, _Spot.xyz)) : inside;
-                // A light line runs along the inside of the edge and a thin dark one outside, which shows on pale clay
-                // too. Their width is measured in the clay, because slopes on the screen jump from triangle to triangle.
+                // Widths are measured in the clay, because slopes on the screen jump from triangle to triangle.
                 float pixel = 2 * unity_OrthoParams.y / _ScreenParams.y;
-                float width = max(.085, 4 * pixel);
                 float soft = clamp(fwidth(inside), .5 * pixel, 2 * pixel);
-                half cover = saturate((inside + width * .4) / soft + .5);
+                half pulse = smoothstep(0, 1, .5 - .5 * cos(TWO_PI * frac(_Time.y * BorderPace)));
+                float border = max(lerp(BorderNarrow, BorderWide, pulse), 4 * pixel);
+                float dark = max(DarkWidth, 2 * pixel);
+                half cover = saturate((inside + dark) / soft + .5);
                 clip(cover - .01h);
-                half area = saturate((inside - width) / soft + .5);
-                half rim = saturate(inside / soft + .5) * (1 - area);
+                half rim = saturate(inside / soft + .5) * (1 - saturate((inside - border) / soft + .5));
+                half area = saturate((inside - border - dark) / soft + .5);
                 // Softened over one pixel, and an even mix where the stripes are too fine to see.
                 half stripe = saturate((abs(frac(input.along) - .5) - .25) / max(fwidth(input.along), 1e-4) + .5);
                 half light = saturate((dot(normalize(input.normalVS), half3(-.43, .67, .6)) + .5h) / 1.5h);
                 half3 color = lerp(_Dark.rgb, lerp(_Dark.rgb, _Stain.rgb, stripe) * lerp(.65h, 1.1h, light), area);
-                return half4(lerp(color, _Line.rgb, rim), cover * _Shown);
+                return half4(lerp(color, lerp(BorderLow, BorderHigh, pulse), rim), cover * _Shown);
             }
             ENDHLSL
         }

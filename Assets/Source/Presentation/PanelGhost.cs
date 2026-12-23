@@ -185,9 +185,10 @@ namespace SpaceJunkyard.Presentation
             }
             // A set of wings may have been taken off since.
             var there = _found.Side >= 0 && _found.Side < 2 * wings.Length;
+            // The colour only changes while there is something to see. Otherwise the space comes in the right one.
+            _warmth = _shown > 0 ? Fade(_warmth, _found.Inside, step) : _found.Inside ? 1 : 0;
             _shown = Fade(_shown, there && now < _spaceUntil, step);
             _marked = Fade(_marked, there && now < _markUntil, step);
-            _warmth = Fade(_warmth, _found.Inside, step);
             _ghost.SetActive(there && _shown > 0);
             _mark.SetActive(there && _marked > 0);
             if (!there || (_shown <= 0 && _marked <= 0))

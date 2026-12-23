@@ -233,12 +233,12 @@ namespace SpaceJunkyard.Tests
             hand.Frame();
             Assert.IsTrue(hand.Unfinished, "One job is not enough");
             hand.Move(new Vector3(0, 0.4f, -3.38f));
-            Assert.LessOrEqual(hand.FramesToCoral(null), 3, "Queued between two jobs");
+            Assert.LessOrEqual(hand.FramesToRed(null), 3, "Queued between two jobs");
 
             hand.Forget();
             hand.Move(new Vector3(0, 0.4f, 0));
             hand.Move(new Vector3(0, 0.4f, -3.38f));
-            Assert.LessOrEqual(hand.FramesToCoral(null), 3, "Queued behind a running job");
+            Assert.LessOrEqual(hand.FramesToRed(null), 3, "Queued behind a running job");
         }
 
         [UnityTest]
@@ -251,7 +251,7 @@ namespace SpaceJunkyard.Tests
                 hand.Step(new Vector3(0, 0.4f, 0.01f * i));
             }
             var step = 0;
-            Assert.LessOrEqual(hand.FramesToCoral(() => new Vector3(0, 0.4f + 0.01f * (step++ % 5), -3.38f)), 5);
+            Assert.LessOrEqual(hand.FramesToRed(() => new Vector3(0, 0.4f + 0.01f * (step++ % 5), -3.38f)), 5);
             for (var i = 0; i < 60; i++)
             {
                 hand.Step(new Vector3(0, 0.4f + 0.01f * (i % 5), -3.38f));
@@ -415,7 +415,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             using var hand = new Hand(14);
             hand.Move(new Vector3(0, 0.4f, -3.38f));
-            Assert.LessOrEqual(hand.FramesToCoral(null), 3);
+            Assert.LessOrEqual(hand.FramesToRed(null), 3);
             for (var frame = 0; frame < 180; frame++)
             {
                 hand.Step(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
@@ -435,7 +435,7 @@ namespace SpaceJunkyard.Tests
                 using var hand = new Hand(sets);
                 var place = new Vector3(0, 0.4f, -3.38f);
                 hand.Move(place);
-                Assert.Less(hand.FramesToCoral(null), 4);
+                Assert.Less(hand.FramesToRed(null), 4);
                 hand.LetGo();
                 hand.Refuse(place);
                 hand.CarryOffUnseen($"{sets} sets of wings");
@@ -465,7 +465,18 @@ namespace SpaceJunkyard.Tests
             var heights = new[] { 5.1f, 5.11f, 5.1f, 5 };
             var step = 0;
             // As many answers as there are sides, and three that may be dropped.
-            Assert.LessOrEqual(hand.FramesToCoral(() => new Vector3(-3.2f, 0, heights[step++ % 4])), 31);
+            Assert.LessOrEqual(hand.FramesToRed(() => new Vector3(-3.2f, 0, heights[step++ % 4])), 31);
+        }
+
+        [UnityTest]
+        public IEnumerator PanelGhostIsRedFromTheFirstFrameOfARefusal()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(1);
+            hand.Refuse(new Vector3(0, 0.4f, -3.38f));
+            Assert.Less(hand.FramesToRed(null), 4);
+            Assert.IsTrue(hand.Ghost.GhostVisible);
+            Assert.AreEqual(1, hand.Warmth);
         }
 
         // Two sets of wings with a tank in front of one of them, and the first set is deleted.
@@ -497,7 +508,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             using var hand = new Hand(14);
             hand.Move(new Vector3(0, 0.4f, -3.38f));
-            Assert.Less(hand.FramesToCoral(null), 4);
+            Assert.Less(hand.FramesToRed(null), 4);
             for (var frame = 0; frame < 60; frame++)
             {
                 hand.Step(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
@@ -511,7 +522,7 @@ namespace SpaceJunkyard.Tests
                 hand.Await();
                 Assert.IsFalse(hand.Ghost.MarkVisible || hand.Ghost.GhostVisible, $"Frame {frame} without an answer");
             }
-            Assert.Less(hand.FramesToCoral(null), 10, "The answer shows");
+            Assert.Less(hand.FramesToRed(null), 10, "The answer shows");
         }
 
         // A tank held next to sets of wings that lie in each other, on a bare hull. Every frame has time for one job.
@@ -525,6 +536,7 @@ namespace SpaceJunkyard.Tests
             internal PanelGhost Ghost { get; }
             internal bool Unfinished { get; private set; }
             internal float Marked => Read<float>("_marked");
+            internal float Warmth => Read<float>("_warmth");
             internal Vector3 SpacePlace => Read<GameObject>("_ghost").transform.position;
 
             private Hand()
@@ -648,7 +660,7 @@ namespace SpaceJunkyard.Tests
                 Ghost.Update(_wings, _now, 1 / 60f);
             }
 
-            internal int FramesToCoral(Func<Vector3> way)
+            internal int FramesToRed(Func<Vector3> way)
             {
                 for (var frame = 1; frame < 300; frame++)
                 {
@@ -662,7 +674,7 @@ namespace SpaceJunkyard.Tests
                     }
                     if (Ghost.MarkVisible)
                     {
-                        TestContext.WriteLine($"{_wings.Length} sets of wings: coral after {frame} frames");
+                        TestContext.WriteLine($"{_wings.Length} sets of wings: red after {frame} frames");
                         return frame;
                     }
                     // As the yard does at the end of every frame.
