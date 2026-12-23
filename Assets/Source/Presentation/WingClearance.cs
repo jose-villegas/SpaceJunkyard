@@ -15,6 +15,8 @@ namespace SpaceJunkyard.Presentation
         // Allows for rounding when stacks are compared as a whole.
         private const float Touch = 0.001f;
 
+        // A point in a panel that hits the ship. Means something only once Hits found one.
+        internal float3 Contact;
         internal ClayField Field;
         internal FixedList4096Bytes<ClayPiece> Wings;
         // Distance calculations so far. Unlike time, this is the same on every device.
@@ -101,6 +103,12 @@ namespace SpaceJunkyard.Presentation
                 Split(ref ranges, range, open, drift);
             }
             return false;
+        }
+
+        // Whether the panels on one side hit the ship or the arms of other wings. The first half of Blocked, for that side.
+        internal bool Hits(int side)
+        {
+            return HitsShip(new Stack(Wings[side / 2], side), side / 2);
         }
 
         private bool Tangles(in Stack a, in Stack b)
@@ -237,19 +245,58 @@ namespace SpaceJunkyard.Presentation
             ranges.Add(high);
         }
 
+        // Halves the panel until each piece is clear, or too small to matter. Zero if the range has to be split anyway.
         private float Clearance(in ClayPiece leaf, int wing, float enough)
         {
+            var half = SolarLeaf.Size.xz - SolarLeaf.Size.y;
+            // In the last ranges only contact counts.
+            var last = enough <= Finest;
+            var clear = last ? 0 : enough;
             Work++;
-            var gap = Distance(leaf.Center, wing) - math.length(SolarLeaf.Size.xz);
-            if (gap > enough)
+            var middle = Distance(leaf.Center, wing);
+            var gap = middle - math.length(half);
+            if (gap > clear || middle < clear)
             {
-                return gap;
+                Contact = leaf.Center;
+                return middle < 0 ? middle : math.max(gap, 0);
             }
+            var smallest = math.max(Finest, 1.5f * enough);
+            // Middle and half size of each piece. Three side by side are almost square. The middle one has been looked at
+            // already, so it comes last.
+            half.x /= 3;
+            var open = new FixedList512Bytes<float4>();
+            open.Add(new float4(0, 0, half));
+            open.Add(new float4(-2 * half.x, 0, half));
+            open.Add(new float4(2 * half.x, 0, half));
             gap = float.MaxValue;
-            for (var i = 0; i < 15 && gap >= 0; i++)
+            while (open.Length > 0)
             {
+                var piece = open[^1];
+                open.Length--;
                 Work++;
-                gap = math.min(gap, Distance(Sample(leaf, i), wing));
+                var point = leaf.Center + math.rotate(leaf.Rotation, new float3(piece.x, 0, piece.y));
+                var distance = Distance(point, wing);
+                var radius = math.length(piece.zw);
+                if (distance < 0)
+                {
+                    Contact = point;
+                    return distance;
+                }
+                if (distance - radius > clear)
+                {
+                    gap = math.min(gap, distance - radius);
+                    continue;
+                }
+                if (!last && (distance < enough || radius < smallest))
+                {
+                    return 0;
+                }
+                if (radius >= smallest)
+                {
+                    var step = piece.z >= piece.w ? new float2(piece.z / 2, 0) : new float2(0, piece.w / 2);
+                    open.Add(new float4(piece.xy - step, piece.zw - step));
+                    open.Add(new float4(piece.xy + step, piece.zw - step));
+                }
             }
             return gap;
         }
@@ -295,11 +342,13 @@ namespace SpaceJunkyard.Presentation
             return leaf.Center + math.rotate(leaf.Rotation, place * SolarLeaf.Size);
         }
 
-        // To everything that stays put, except the wing's own arms.
+        // From a panel around this point to everything that stays put, except the wing's own arms. Panels have a round rim
+        // as thick as they are. The roomy boxes leave space for that already.
         private readonly float Distance(float3 point, int wing)
         {
-            var distance = math.min(math.min(Field.Distance(point), ShipSolid.DeckBounds.Distance(point)),
+            var boxes = math.min(ShipSolid.DeckBounds.Distance(point),
                 math.min(ShipSolid.FinBounds.Distance(point), ShipSolid.AntennaBounds.Distance(point)));
+            var distance = Field.Distance(point);
             for (var i = 0; i < Wings.Length; i++)
             {
                 if (i != wing)
@@ -308,7 +357,7 @@ namespace SpaceJunkyard.Presentation
                     distance = math.min(distance, ShipSolid.Spar(Wings[i], -1).Distance(point));
                 }
             }
-            return distance;
+            return math.min(distance - SolarLeaf.Size.y, boxes);
         }
 
         // Poses still to check, as low and high deployment and Sun angle, with one bit for each open panel or pair.
