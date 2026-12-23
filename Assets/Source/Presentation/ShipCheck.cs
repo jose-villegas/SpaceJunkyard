@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
@@ -14,6 +15,8 @@ namespace SpaceJunkyard.Presentation
         private NativeReference<Fit> _fit;
         // Whether each of the wings' tasks found them blocked, and the work it took.
         private NativeArray<int2> _wings;
+        // A task that found them blocked, the first as far as the others know.
+        private NativeArray<int> _blocked;
         private JobHandle _job;
 
         internal bool Running => _fit.IsCreated;
@@ -33,7 +36,8 @@ namespace SpaceJunkyard.Presentation
             }
             var clearance = new WingClearance { Field = field, Wings = wings };
             _wings = new NativeArray<int2>(clearance.Tasks, Allocator.Persistent);
-            var tasks = new ClearanceJob { Clearance = clearance, Results = _wings }.Schedule(_wings.Length, 1);
+            _blocked = new NativeArray<int>(1, Allocator.Persistent) { [0] = int.MaxValue };
+            var tasks = new ClearanceJob { Clearance = clearance, Results = _wings, Blocked = _blocked }.Schedule(_wings.Length, 1);
             var clay = new FitJob { Field = field, Wings = wings, Result = _fit }.Schedule();
             _job = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
             JobHandle.ScheduleBatchedJobs();
@@ -46,6 +50,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _fit.Dispose(_job);
                 _wings.Dispose(_job);
+                _blocked.Dispose(_job);
             }
             this = default;
         }
@@ -94,17 +99,29 @@ namespace SpaceJunkyard.Presentation
             internal ContactWork Contacts;
         }
 
-        // One of the wings' tasks, on its own.
+        // One of the wings' tasks, on its own. The verdict only takes the tasks up to the first that finds the wings blocked,
+        // so those after one that did are left out. Two may write at once: either is right, and the later only leaves out less.
         [BurstCompile]
         private struct ClearanceJob : IJobParallelFor
         {
             internal WingClearance Clearance;
             [WriteOnly] internal NativeArray<int2> Results;
+            [NativeDisableParallelForRestriction] internal NativeArray<int> Blocked;
 
             public void Execute(int index)
             {
+                ref var first = ref Blocked.AsSpan()[0];
+                if (index > Volatile.Read(ref first))
+                {
+                    Results[index] = default;
+                    return;
+                }
                 var clearance = Clearance;
                 var blocked = clearance.Blocks(index);
+                if (blocked && index < Volatile.Read(ref first))
+                {
+                    Volatile.Write(ref first, index);
+                }
                 Results[index] = new int2(blocked ? 1 : 0, clearance.Work);
             }
         }

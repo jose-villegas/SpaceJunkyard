@@ -6,9 +6,11 @@ using Unity.Jobs;
 
 namespace SpaceJunkyard.Tests
 {
-    // The ship check exactly as it was at 643983b, when it compared every part with every other. Kept only to show that
-    // the check that looks at neighbours gives the same verdicts. Burst compiled like the real one, so both see the same
-    // arithmetic. Parts are counted in a PartSet rather than bits of a uint, so it covers ships of any size.
+    // The search for loose parts as it was at 643983b, when it compared every part with every other, and the wings' tasks
+    // one after another. Kept only to show that looking at neighbours alone, and at the tasks side by side, gives the same
+    // verdicts. The shapes, the distances, the contact tests and what one task of the wings does are today's, so it shows
+    // nothing about those. Burst compiled like the real one, so both see the same arithmetic. Parts are counted in a
+    // PartSet rather than bits of a uint, so it covers ships of any size.
     internal static class ShipCheckReference
     {
         internal struct Verdict

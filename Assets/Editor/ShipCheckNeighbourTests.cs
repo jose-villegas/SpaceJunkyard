@@ -88,14 +88,74 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var (name, ship) in LargerClayDesigns.All())
             {
-                var expected = ShipCheckReference.Run(ship);
-                var inspection = default(ShipInspection);
-                new ShipCheck(ship).Finish(ship, ref inspection);
-                TestContext.WriteLine($"{name}: loose {Convert(expected.Loose)}, blocked {expected.Blocked}, {inspection.Pairs} contact tests");
-                Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of {name}");
-                Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of {name}");
-                Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of {name}");
+                AssertSameVerdict(name, ship);
             }
+        }
+
+        // As many parts as a ship may have: a frame, clusters clear of the hull, modules crowded between wings, parts
+        // anywhere, and one that may launch.
+        [Test]
+        public void ShipsOfTheMostPartsGetTheSameVerdictAsBefore()
+        {
+            foreach (var (name, ship) in new[]
+                     {
+                         ("frame", BigShipTests.Frame()), ("clusters", BigShipTests.Clusters()),
+                         ("crowded wings", BigShipTests.CrowdedWings()), ("loaded", BigShipTests.Loaded()),
+                         ("scattered 1", BigShipTests.Scattered(1, parts: ShipBlueprint.MaxParts)),
+                         ("scattered 2", BigShipTests.Scattered(2, parts: ShipBlueprint.MaxParts))
+                     })
+            {
+                Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count, name);
+                AssertSameVerdict(name, ship);
+            }
+        }
+
+        private static void AssertSameVerdict(string name, ShipBlueprint ship)
+        {
+            var expected = ShipCheckReference.Run(ship);
+            var inspection = default(ShipInspection);
+            new ShipCheck(ship).Finish(ship, ref inspection);
+            TestContext.WriteLine($"{name}: loose {expected.Loose}, blocked {expected.Blocked}, {inspection.Pairs} contact tests");
+            Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of {name}");
+            Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of {name}");
+            Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of {name}");
+        }
+
+        // Once some wings are found blocked, the tasks after them have nothing to add and end at once. The verdict and the
+        // work counted stay those of one thread that stops at the first.
+        [TestCase(15, 100000)]
+        [TestCase(127, 1000000)]
+        public void BlockedWingsEndTheSearch(int count, int most)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            for (var i = 0; i < count; i++)
+            {
+                ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Wings, new Vector3(-5.6f + 11.2f * i / (count - 1), 0.4f, 0)));
+            }
+            var expected = ShipCheckReference.Run(ship);
+            Assert.IsTrue(expected.Blocked);
+            var check = new ShipCheck(ship);
+            var done = Done(check);
+            var inspection = default(ShipInspection);
+            check.Finish(ship, ref inspection);
+            TestContext.WriteLine($"{count} wings: {inspection.Work} calculations counted, {done} done");
+            Assert.IsTrue(inspection.WingsBlocked);
+            Assert.AreEqual(expected.Work, inspection.Work);
+            Assert.Less(done, most);
+        }
+
+        // Every calculation of the wings' tasks, those after the first blocked one included.
+        private static long Done(object check)
+        {
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            ((Unity.Jobs.JobHandle)typeof(ShipCheck).GetField("_job", hidden).GetValue(check)).Complete();
+            var done = 0L;
+            foreach (var task in (Unity.Collections.NativeArray<int2>)typeof(ShipCheck).GetField("_wings", hidden).GetValue(check))
+            {
+                done += task.y;
+            }
+            return done;
         }
 
         // Parts far apart are never compared, and no pair twice: the costly contact tests stay within the pairs that touch.
@@ -166,11 +226,6 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(part);
             }
             return ship;
-        }
-
-        private static string Convert(PartSet parts)
-        {
-            return System.Convert.ToString(parts.Mask, 2);
         }
 
         private static PartSet Loose(in ShipInspection inspection)

@@ -46,6 +46,20 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
+        // As many parts as a ship may have, and ready to fly: the full ship with tanks fore and aft of it, out of the wings'
+        // way.
+        internal static ShipBlueprint Loaded()
+        {
+            var ship = Full();
+            ship.Name = "Loaded";
+            for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
+            {
+                var x = 2.9f + 1.3f * (i / 2 % 3);
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(i % 2 == 0 ? -x : x, i < 60 ? -0.6f : 0.4f, i / 6 % 10 - 4.5f)));
+            }
+            return ship;
+        }
+
         // A column of tanks and holds with three pairs of wings that clear it and each other.
         internal static ShipBlueprint ManyWings()
         {
