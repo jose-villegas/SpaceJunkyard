@@ -1,0 +1,12 @@
+{
+  "Version": 1,
+  "Id": "tank.standard",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "capsule", "Size": [1.54, 1.1]}
+  ],
+  "Stamps": [
+    {"Mark": "band", "Size": [0.12], "Color": "paprika", "Repeat": 2, "Step": [0.4, 0, 0]},
+    {"Mark": "cap", "Along": "x", "Mirror": "x", "Place": [0.6, 0, 0], "Color": "navy"}
+  ]
+}
