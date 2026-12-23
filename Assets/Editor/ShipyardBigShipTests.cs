@@ -150,16 +150,18 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return RoomMade();
-            SelectPart("hold.standard");
+            // The tap picks whatever is in front, so make sure that it is a tank.
+            SelectPart("tank.standard");
+            Assert.AreEqual("tank.standard", Part(Hidden<int>("_selected")).Id, "Picked another part");
             Press("remove");
-            Tap("tank.standard");
+            Tap("hold.standard");
             Assert.AreEqual(ShipBlueprint.MaxParts, Count());
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
             design = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
             yield return LeaveBay();
-            Assert.AreEqual(40, World.GetComponentData<ShipCargo>(ship).Capacity);
+            Assert.AreEqual(88, World.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
             CheckClay(design);
         }
