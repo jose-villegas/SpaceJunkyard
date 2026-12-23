@@ -147,7 +147,8 @@ namespace SpaceJunkyard.Tests
                 for (var i = 0; i < field.Pieces.Length; i++)
                 {
                     // The shape row chooses the paint.
-                    Assert.AreEqual((float)field.Pieces[i].Shape, texels[2 * ClayField.MaxPieces + i].x, $"{field.Pieces[i].Shape}");
+                    var shape = ShapeReference.Of(field.Pieces[i]);
+                    Assert.AreEqual((float)shape, texels[2 * ClayField.MaxPieces + i].x, $"{shape}");
                 }
             }
             finally

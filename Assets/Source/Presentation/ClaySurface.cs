@@ -21,7 +21,7 @@ namespace SpaceJunkyard.Presentation
         // Samples along one side of a brick.
         private const int Side = 8;
         // No piece reaches farther than this from its centre, however it is turned.
-        internal const float Farthest = 1.37f;
+        internal const float Farthest = 1.45f;
         // The quadric threshold of the lighter mesh: the root of the weighted mean squared distance, in units, from a
         // merged vertex to the planes merged into it. Not a bound on how far any point moves; ClayMeshTests measures that.
         // And the least cosine between a triangle and the clay's normals at its corners.

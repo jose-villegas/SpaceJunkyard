@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Tests
         [BurstCompile(CompileSynchronously = true)]
         private struct CompareJob : IJob
         {
-            internal ClayPiece Piece;
+            internal ShapeReference Piece;
             internal int Part;
             internal NativeArray<int> Off;
 
@@ -33,7 +33,7 @@ namespace SpaceJunkyard.Tests
                     var spread = math.abs(sides.c0) + math.abs(sides.c1) + math.abs(sides.c2);
                     var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
                     Off[0] += Differs(Piece.Distance(point), PartTable.Distance(Part, point));
-                    Off[1] += Differs(Piece.Nearest(point, sides), PartTable.Nearest(Part, point, spread, radius));
+                    Off[1] += Differs(Piece.Nearest(point, spread, radius), PartTable.Nearest(Part, point, spread, radius));
                     var way = math.normalize(point);
                     Off[2] += math.abs(Piece.Extent(way) - PartTable.Extent(Part, way)) > 1e-6f ? 1 : 0;
                 }
@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Tests
         public void ThePartMeasuresTheSameBitsAsTheCode(string id, object shape)
         {
             Assert.IsTrue(PartLibrary.TryFind(id, out var part));
-            var piece = new ClayPiece { Shape = (ClayShape)shape, Rotation = quaternion.identity };
+            var piece = new ShapeReference { Shape = (ClayShape)shape };
             using var off = new NativeArray<int>(4, Allocator.TempJob);
             new CompareJob { Piece = piece, Part = part, Off = off }.Schedule().Complete();
             Assert.AreEqual(0, off[3], "Burst did not compile the comparison");
@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, off[1], "Bounds of boxes that differ");
             Assert.AreEqual(0, off[2], "Reaches that differ");
             var row = PartTable.Row(part);
-            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Part),
+            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Solid),
                 Enumerable.Range(row.FirstSolid, row.Solids).Select(PartTable.Solid));
         }
 

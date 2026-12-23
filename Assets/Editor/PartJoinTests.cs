@@ -221,9 +221,9 @@ namespace SpaceJunkyard.Tests
                 {
                     closest = piece.Distance(point) < closest.Distance(point) ? piece : closest;
                 }
-                var hull = ClayPiece.RoundedBlock(point - ClayField.HullCenter, ClayField.HullBlock.xyz, ClayField.HullBlock.w);
+                var hull = ClayPiece.RoundedBlock(point - ShapeReference.HullCenter, ShapeReference.HullBlock.xyz, ShapeReference.HullBlock.w);
                 var weight = math.saturate(0.5f + 3 * (hull - closest.Distance(point)));
-                var expected = new float4(closest.Local(point), closest.Shape == ClayShape.Booster ? weight : -weight);
+                var expected = new float4(closest.Local(point), weight);
                 Assert.Less(math.cmax(math.abs(expected - field.PaintCoordinates(point))), 1e-5f, $"{point}");
             }
         }
@@ -243,7 +243,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, field.Distance(side), 0.001f);
             var paint = field.PaintCoordinates(side);
             Assert.Less(math.distance(Piece(booster).Local(side), paint.xyz), 1e-5f);
-            Assert.AreEqual(1, paint.w, "Full coverage, and the sign of a booster");
+            Assert.AreEqual(1, paint.w, "Full coverage");
         }
 
         // A soft seam that a hard booster almost touches.
@@ -434,7 +434,7 @@ namespace SpaceJunkyard.Tests
         // The smooth union that version 1 ships were modelled with, written out again on purpose.
         private static float Fold(in ClayField field, float blend, Func<ClayPiece, bool> include, float3 point)
         {
-            var distance = ClayPiece.RoundedBlock(point - ClayField.HullCenter, ClayField.HullBlock.xyz, ClayField.HullBlock.w);
+            var distance = ClayPiece.RoundedBlock(point - ShapeReference.HullCenter, ShapeReference.HullBlock.xyz, ShapeReference.HullBlock.w);
             foreach (var piece in field.Pieces)
             {
                 if (include(piece))

@@ -133,6 +133,12 @@ namespace SpaceJunkyard.Presentation
         internal float Thickness;
         // What the melts of its own can add to any shape.
         internal float Swell;
+        internal float DentDepth;
+        // Middle, corner radius and inner half size of the space cut out of a bowl.
+        internal float4 Bowl;
+        internal float3 BowlBlock;
+        // Which of the painted looks it wears. Until paint comes from the definition too.
+        internal int Paint;
     }
 
     // The numbers of every part of the game, for Burst. The hull comes first. Filled once before the first scene. Only in the
@@ -178,6 +184,11 @@ namespace SpaceJunkyard.Presentation
             {
                 throw new ArgumentException("The table takes one hull, before all other parts.");
             }
+            var hull = parts[Hull];
+            if (hull.Shapes.Length != 1 || hull.Dents.Length > 0 || hull.Shapes[0].Copies > 1 || hull.Shapes[0].Disc + hull.Shapes[0].Ring > 0)
+            {
+                throw new ArgumentException("The ship check only knows a hull of one block.");
+            }
             var lists = new Lists
             {
                 Rows = new UnsafeList<PartRow>(parts.Count, Allocator.Persistent),
@@ -200,6 +211,7 @@ namespace SpaceJunkyard.Presentation
         private static void Add(ref Lists lists, BakedPart part)
         {
             var first = part.Shapes[0];
+            var bowl = part.Solids.Any(solid => solid.Hollow) ? part.Shapes.First(shape => shape.Cuts) : default;
             lists.Rows.AddNoResize(new PartRow
             {
                 Block = new float4(first.Inner, first.Round), Middle = first.Place, Bound = part.Bound,
@@ -211,7 +223,9 @@ namespace SpaceJunkyard.Presentation
                 FirstSolid = lists.Solids.Length, Solids = part.Solids.Length,
                 FirstHalf = lists.Solids.Length + part.Solids.Length, Halves = part.HalfFilled.Length,
                 Size = part.Size, Spine = part.Spine, Thickness = part.Thickness,
-                Swell = part.Shapes.Sum(shape => shape.Cuts ? 0 : shape.Soft / 4)
+                Swell = part.Shapes.Sum(shape => shape.Cuts ? 0 : shape.Soft / 4),
+                DentDepth = part.Dents.Select(dent => dent.Depth).DefaultIfEmpty().Max(),
+                Bowl = new float4(bowl.Place, bowl.Round), BowlBlock = bowl.Inner, Paint = ClayBrushes.Paint(part.name)
             });
             foreach (var shape in part.Shapes)
             {
@@ -230,6 +244,16 @@ namespace SpaceJunkyard.Presentation
         internal static ref readonly PartRow Row(int part)
         {
             return ref Shared.Data.Rows.ElementAt(part);
+        }
+
+        internal static ref readonly TableShape Shape(int index)
+        {
+            return ref Shared.Data.Shapes.ElementAt(index);
+        }
+
+        internal static ref readonly PartDent Dent(int index)
+        {
+            return ref Shared.Data.Dents.ElementAt(index);
         }
 
         internal static SolidPart Solid(int index)

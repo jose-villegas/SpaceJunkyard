@@ -641,11 +641,20 @@ namespace SpaceJunkyard.Presentation
             // The samples of one block.
             private bool Fill(int first, int3 corner, int3 low, in ClayField near)
             {
-                var changed = false;
-                for (var i = 0; i < BlockSide * BlockSide * BlockSide; i++)
+                // A row along x in each entry, which is as long as a block is wide.
+                const int rows = BlockSide * BlockSide;
+                var run = new ClayRun(near, rows);
+                var points = run.Points;
+                for (var row = 0; row < rows; row++)
                 {
-                    var local = low + InBlock(i);
-                    changed |= Set(first + Index(local), near.Distance((float3)(corner + local) * Step));
+                    var from = corner + low + InBlock(row * BlockSide);
+                    points[row] = new float4x3((float4)(from.x + new int4(0, 1, 2, 3)) * Step, from.y * Step, from.z * Step);
+                }
+                run.Measure();
+                var changed = false;
+                for (var i = 0; i < rows * BlockSide; i++)
+                {
+                    changed |= Set(first + Index(low + InBlock(i)), run.Distances[i / BlockSide][i % BlockSide]);
                 }
                 return changed;
             }
@@ -874,10 +883,11 @@ namespace SpaceJunkyard.Presentation
                     }
                     return;
                 }
+                var run = new ClayRun(brick, 2);
                 for (var i = 0; i < mesh.Vertices.Length; i++)
                 {
                     ref var vertex = ref mesh.Vertices.ElementAt(i);
-                    vertex.Owner = Original(kept, Paint(ref vertex, brick));
+                    vertex.Owner = Original(kept, Paint(ref vertex, brick, run));
                 }
                 for (var block = 0; block < 8; block++)
                 {
@@ -891,6 +901,7 @@ namespace SpaceJunkyard.Presentation
             {
                 const float edge = BlockSide / 2f;
                 var near = default(ClayField);
+                var run = default(ClayRun);
                 var pieces = NearPieces.Unknown;
                 var made = false;
                 var same = false;
@@ -914,10 +925,11 @@ namespace SpaceJunkyard.Presentation
                         {
                             break;
                         }
+                        run = new ClayRun(near, 2);
                     }
                     if (!same || !Keep(ref vertex, before, ref old))
                     {
-                        vertex.Owner = Original(pieces.Kept, Paint(ref vertex, near));
+                        vertex.Owner = Original(pieces.Kept, Paint(ref vertex, near, run));
                     }
                 }
                 FinishedBlocks[slot * 8 + block] = pieces;
@@ -943,10 +955,10 @@ namespace SpaceJunkyard.Presentation
             }
 
             // Gives the vertex its normal and paint, and returns the place in this field of the piece it is painted by.
-            private static int Paint(ref BrickVertex vertex, in ClayField near)
+            private static int Paint(ref BrickVertex vertex, in ClayField near, in ClayRun run)
             {
-                vertex.Normal = near.Normal(vertex.Position);
-                vertex.Weight = math.abs(near.PaintCoordinates(vertex.Position, out var owner).w);
+                vertex.Normal = run.Normal(vertex.Position);
+                vertex.Weight = near.PaintCoordinates(vertex.Position, out var owner).w;
                 return owner;
             }
 

@@ -10,7 +10,7 @@ namespace SpaceJunkyard.Presentation
     // Files keep the id of a part, never its place.
     internal static class PartLibrary
     {
-        private static Dictionary<string, int> _places = new();
+        private static Dictionary<string, ushort> _places = new();
 
         // The Editor has done this before, unless parts could not be loaded then.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -45,11 +45,11 @@ namespace SpaceJunkyard.Presentation
                 throw new InvalidOperationException($"No clay for {string.Join(", ", missing)}.");
             }
             PartTable.Fill(modules.Select(module => baked[module.Id]).ToArray());
-            _places = modules.Select((module, place) => (module.Id, place)).ToDictionary(entry => entry.Id, entry => entry.place);
+            _places = modules.Select((module, place) => (module.Id, Place: (ushort)place)).ToDictionary(entry => entry.Id, entry => entry.Place);
         }
 
         // False for parts that are not clay, such as wings, which unfold.
-        internal static bool TryFind(string id, out int place)
+        internal static bool TryFind(string id, out ushort place)
         {
             return _places.TryGetValue(id, out place);
         }

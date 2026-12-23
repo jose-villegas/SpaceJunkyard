@@ -35,14 +35,14 @@ namespace SpaceJunkyard.Tests
         public void APartIsBakedToTheNumbersOfTheCode(string id, object shape)
         {
             var part = Load(id);
-            var piece = new ClayPiece { Shape = (ClayShape)shape, Rotation = quaternion.identity };
+            var piece = new ShapeReference { Shape = (ClayShape)shape };
             Assert.AreEqual(id, part.name);
             // The code has some of these typed in, so the last digit may differ. Whoever reads them allows far more.
             const float digit = 2.5e-7f;
             Assert.LessOrEqual(math.cmax(math.abs(piece.Size() - part.Size)), digit);
             Assert.AreEqual(piece.Bound(), part.Bound, digit);
             Assert.AreEqual(piece.Reach(), part.Spine + part.Thickness, digit);
-            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Part), part.Solids);
+            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Solid), part.Solids);
             var halves = piece.Banded ? piece.HalfFilledParts() : 0;
             CollectionAssert.AreEqual(Enumerable.Range(0, halves).Select(piece.HalfFilled), part.HalfFilled);
             var random = new Random(7);
@@ -58,8 +58,8 @@ namespace SpaceJunkyard.Tests
         {
             var part = Load("hull.command");
             var shape = part.Shapes.Single();
-            Assert.AreEqual(ClayField.HullCenter, shape.Place);
-            Assert.AreEqual(ClayField.HullBlock, new float4(shape.Inner, shape.Round));
+            Assert.AreEqual(ShapeReference.HullCenter, shape.Place);
+            Assert.AreEqual(ShapeReference.HullBlock, new float4(shape.Inner, shape.Round));
         }
 
         [Test]
@@ -188,8 +188,8 @@ namespace SpaceJunkyard.Tests
         public void EveryCopyCountsInTheReach()
         {
             var part = Bake(Beam.Replace("STEP", "0.55"));
-            var beam = new ClayPiece { Shape = ClayShape.Beam, Rotation = quaternion.identity };
-            CollectionAssert.AreEqual(Enumerable.Range(0, beam.Parts()).Select(beam.Part), part.Solids);
+            var beam = new ShapeReference { Shape = ClayShape.Beam };
+            CollectionAssert.AreEqual(Enumerable.Range(0, beam.Parts()).Select(beam.Solid), part.Solids);
             // Its first band alone, or the row's middle, would fit.
             StringAssert.Contains("shape 2 reaches 1.5", Refusal(Beam.Replace("STEP", "0.7")));
         }

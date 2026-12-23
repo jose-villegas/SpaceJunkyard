@@ -102,7 +102,8 @@ namespace SpaceJunkyard.Presentation
 
         private readonly float4x4 Key()
         {
-            return new float4x4(new float4(Piece.Center, (float)Piece.Shape), Piece.Rotation.value, Block, Disc);
+            // Blocks and the first part of the catalogue count the same, as they did when the hull had no number.
+            return new float4x4(new float4(Piece.Center, math.max(Piece.Part - 1, 0)), Piece.Rotation.value, Block, Disc);
         }
 
         private readonly bool Finds(in ShipSolid other, float reach, ref ContactWork work)
@@ -148,13 +149,13 @@ namespace SpaceJunkyard.Presentation
 
         private readonly int Parts()
         {
-            return Block.w == 0 ? Piece.Parts() : 1;
+            return Block.w == 0 ? Piece.Solids() : 1;
         }
 
         private readonly SolidPart Part(int index)
         {
             return Block.w == 0
-                ? Piece.Part(index)
+                ? Piece.Solid(index)
                 : new SolidPart { Inner = Block.xyz, Radius = Block.w, Disc = Disc, DiscAxis = 1 };
         }
 
