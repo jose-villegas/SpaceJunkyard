@@ -484,7 +484,8 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowTag()
         {
-            if (_selected >= 0)
+            // The name would cover the mark on blocked clay.
+            if (_selected >= 0 && !_ghost.MarkVisible)
             {
                 var part = _draft.Blueprint.Parts[_selected];
                 var point = _camera.WorldToViewportPoint(part.Position);
