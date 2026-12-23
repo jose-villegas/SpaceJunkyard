@@ -13,7 +13,7 @@
     --warning: rgb(255, 213, 122);
     --info: rgb(137, 235, 222);
     /* More than the player can pay. */
-    --price: rgb(255, 148, 112);
-    --price-light: rgb(255, 184, 158);
-    --price-lip: rgb(140, 62, 58);
+    --over: rgb(255, 148, 112);
+    --over-light: rgb(255, 184, 158);
+    --over-lip: rgb(140, 62, 58);
 }

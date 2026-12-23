@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
 
@@ -33,11 +34,10 @@ namespace SpaceJunkyard.Presentation
                 box.Add(row);
                 _rows.Add((row, words));
             }
-            _rows[^1].Row.Add(_more);
         }
 
-        // The most important first.
-        internal void Show(IReadOnlyList<YardMessage> messages)
+        // The most important first. Those left out already are counted with the ones that do not fit.
+        internal void Show(IReadOnlyList<YardMessage> messages, int left)
         {
             for (var i = 0; i < _rows.Count; i++)
             {
@@ -50,7 +50,10 @@ namespace SpaceJunkyard.Presentation
                     row.EnableInClassList(style, used && messages[i].Level == level);
                 }
             }
-            var hidden = messages.Count - _rows.Count;
+            var shown = Math.Min(messages.Count, _rows.Count);
+            var hidden = messages.Count - shown + left;
+            // Behind the last message in sight.
+            _rows[Math.Max(shown, 1) - 1].Row.Add(_more);
             _more.text = hidden > 0 ? $"+{hidden}" : "";
             _more.style.display = hidden > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }

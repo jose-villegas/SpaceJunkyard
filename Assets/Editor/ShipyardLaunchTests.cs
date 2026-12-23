@@ -78,9 +78,10 @@ namespace SpaceJunkyard.Tests
             // The answer to a press comes first and keeps what is wrong in sight, but not what is only unfinished.
             var hud = Hidden<ShipyardHud>("_hud");
             hud.Notify("yard.saved", MessageLevel.Info);
-            AssertShown("wrong", "info error", "Design saved\nThe solar wings need room to unfold");
+            AssertShown("wrong", "info error", "Design saved\nThe solar wings need room to unfold", "+2");
             Judge(new ShipInspection { Over = 150 });
-            AssertShown("over", "info", "Design saved");
+            AssertShown("over", "info", "Design saved", "+1");
+            Assert.AreEqual("Design saved", _root.Q("more").parent.Q<Label>(className: "words").text, "The number is in sight");
 
             // What failed is red in words. The ship itself is fine, and so is Launch.
             Judge(new ShipInspection());
@@ -111,9 +112,12 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(_yard.Checking);
                 var edited = Time.realtimeSinceStartup;
                 yield return null;
-                // Another edit does not put it off.
-                Press("blend");
-                yield return Within(5, () => Look() == "checking");
+                // Further edits do not put it off, however quickly they follow each other.
+                yield return Within(5, () =>
+                {
+                    Press("blend");
+                    return Look() == "checking";
+                });
                 Assert.Greater(Time.realtimeSinceStartup - edited, 0.25f, "Kept for a moment");
                 AssertShown("checking", "info", "Checking");
                 Gate.Set();
@@ -123,6 +127,17 @@ namespace SpaceJunkyard.Tests
                 // Another design says nothing about the last one, so nothing is kept.
                 HoldCheck(true);
                 OpenDesign(ShipBlueprintTests.Mochi());
+                AssertShown("checking", "info", "Checking");
+                Gate.Set();
+                yield return Settle();
+
+                // Nor when Undo brings the last one back. Taking back a mere edit is still about the same ship.
+                HoldCheck(true);
+                SelectPart("hold.standard");
+                Press("blend");
+                Press("undo");
+                AssertShown("ready", "info", "All systems fitted");
+                Press("undo");
                 AssertShown("checking", "info", "Checking");
                 Gate.Set();
                 yield return Settle();
@@ -154,6 +169,53 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => Look() == "checking");
                 Gate.Set();
                 yield return Settle();
+                AssertShown("wrong", "error", "Not attached: Fuel tank");
+
+                // The same goes for a part held by its arrow.
+                OpenDesign(ShipBlueprintTests.Mochi());
+                yield return Settle();
+                HoldCheck(true);
+                SelectPart("drive.booster");
+                Press("offset");
+                yield return null;
+                yield return null;
+                Press("blend");
+                var arrow = Arrow(0);
+                Touch(0, arrow, TouchPhase.Began);
+                Assert.IsTrue(Hidden<bool>("_holding"), "The arrow is taken");
+                yield return Wait(0.6f);
+                Assert.AreEqual("ready", Look(), "While its arrow is held");
+                Touch(0, arrow, TouchPhase.Ended);
+                yield return Within(5, () => Look() == "checking");
+                Gate.Set();
+                yield return Settle();
+            }
+            finally
+            {
+                Gate.Set();
+            }
+        }
+
+        // Saved while Launch waits for the check: the refusal still says why.
+        [UnityTest]
+        public IEnumerator ARefusalAfterSavingShowsItsReason()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            yield return Settle();
+            try
+            {
+                HoldCheck(true);
+                var loose = ShipBlueprintTests.Mochi();
+                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                OpenDesign(loose);
+                Press("launch");
+                Press("save");
+                AssertShown("checking", "info", "Design saved");
+                Gate.Set();
+                yield return Settle();
+                yield return null;
+                Assert.AreEqual(0, Launches());
                 AssertShown("wrong", "error", "Not attached: Fuel tank");
             }
             finally

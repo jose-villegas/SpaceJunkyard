@@ -127,7 +127,7 @@ Button.active {
     color: rgb(255, 198, 93);
 }
 .card #price.over {
-    color: rgb(255, 148, 112);
+    color: var(--over);
     opacity: 0.7;
 }
 #included {
@@ -372,7 +372,7 @@ Button.glyph:disabled {
     color: rgb(255, 198, 93);
 }
 #left.over {
-    color: rgb(255, 148, 112);
+    color: var(--over);
 }
 #status {
     min-height: 84px;
@@ -468,7 +468,7 @@ Button.glyph:disabled {
     -unity-text-auto-size: best-fit 11px 14px;
     white-space: nowrap;
     -unity-text-align: middle-right;
-    color: var(--price);
+    color: var(--over);
 }
 #launch.ready {
     background-color: var(--ready);
@@ -499,17 +499,17 @@ Button.glyph:disabled {
 }
 #launch.over {
     padding: 0 64px;
-    border-color: var(--price-lip);
+    border-color: var(--over-lip);
 }
 #launch.over #launch-mark {
     background-image: url("Lucide/coins.png");
-    -unity-background-image-tint-color: var(--price);
+    -unity-background-image-tint-color: var(--over);
 }
 #launch.over #launch-over {
     display: flex;
 }
 #launch.over:hover #launch-over {
-    color: var(--price-light);
+    color: var(--over-light);
 }
 /* Open: the designs to choose from over the figures, inside the panel. */
 #designs {

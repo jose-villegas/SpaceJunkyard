@@ -557,7 +557,10 @@ namespace SpaceJunkyard.Presentation
         private void Undo()
         {
             LetGo();
-            _draft.Undo();
+            if (_draft.Undo())
+            {
+                _hud.ForgetVerdict();
+            }
             _selected = -1;
             Refresh();
         }
@@ -632,7 +635,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (!_inspection.Ready)
             {
-                _hud.RevealVerdict();
+                _hud.ShowReasons();
                 if (_inspection.WingsBlocked)
                 {
                     ShowBlockedPanels();

@@ -321,6 +321,14 @@ namespace SpaceJunkyard.Presentation
             RevealVerdict();
         }
 
+        // Why the ship stays. What was said since the press, such as that the design is saved, makes way.
+        internal void ShowReasons()
+        {
+            _notice = null;
+            ShowMessages();
+            RevealVerdict();
+        }
+
         // Scrolls the verdict into view once the panel is laid out, and again if it changes for a moment after.
         internal void RevealVerdict()
         {
@@ -1053,10 +1061,11 @@ namespace SpaceJunkyard.Presentation
         private void ShowMessages()
         {
             var messages = _shown is { } verdict ? Problems(verdict) : new List<YardMessage>();
+            var left = 0;
             if (_notice is { } notice)
             {
-                // The answer to the last press must not hide what is wrong with the ship.
-                messages.RemoveAll(message => message.Level != MessageLevel.Error);
+                // The answer to the last press must not hide what is wrong with the ship. The rest is only counted.
+                left = messages.RemoveAll(message => message.Level != MessageLevel.Error);
                 messages.Insert(0, new YardMessage(notice.Level, _text.Get(notice.Key)));
             }
             else if (messages.Count == 0 && _shown is { } fine)
@@ -1065,7 +1074,7 @@ namespace SpaceJunkyard.Presentation
                 var key = _aboard != null && !fine.Changed ? "yard.refitHint" : fine.Inspection.Checking ? "yard.checking" : "yard.complete";
                 messages.Add(new YardMessage(MessageLevel.Info, _text.Get(key)));
             }
-            _messages.Show(messages);
+            _messages.Show(messages, left);
         }
 
         // Everything between this design and a launch, errors first.
