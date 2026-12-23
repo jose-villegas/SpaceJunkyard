@@ -34,6 +34,8 @@ namespace SpaceJunkyard.Presentation
         private bool _busy;
         // The running job is about a design that is gone.
         private bool _stale;
+        // The part in hand has moved since the running job started.
+        private bool _late;
         // The running job looks at the whole ship after a refused launch, not at a part in hand.
         private bool _judging;
         // Starts once the running job is done. Only the newest one counts.
@@ -117,6 +119,7 @@ namespace SpaceJunkyard.Presentation
         internal void Release()
         {
             _stale |= _busy && _judging;
+            _late = _busy;
             _sure = false;
             _spaceUntil = math.min(_spaceUntil, _now + LingerSeconds);
             _markUntil = math.min(_markUntil, _now + LingerSeconds);
@@ -222,15 +225,16 @@ namespace SpaceJunkyard.Presentation
         {
             _running.Complete();
             _busy = false;
+            var late = _late;
+            _late = false;
             if (_stale)
             {
                 _stale = false;
                 return;
             }
             var found = _job.Found.Value;
-            // Out of date once something newer waits. Only while a part moves on during every single job, an answer about
-            // where it just was is better than none.
-            if (_waiting && _dropped < MostDropped)
+            // Only while a part moves on during every single job, an answer about where it just was is better than none.
+            if (late && _dropped < MostDropped)
             {
                 _dropped++;
                 _hit = found.Inside ? found.Side : -1;
@@ -249,7 +253,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _found = found;
-            _sure = !_waiting;
+            _sure = !late;
             _spaceUntil = now + (_judging ? RefusedSeconds : LingerSeconds);
             _markUntil = !found.Inside ? now : _judging ? float.PositiveInfinity : _spaceUntil;
             _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);

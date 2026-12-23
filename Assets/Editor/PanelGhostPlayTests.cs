@@ -42,6 +42,39 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(play.Refused > 20 && play.Gripped > 20 && play.Faded > 20, play.Summary);
         }
 
+        // An answer about a contact comes in the very frame in which the tank leaves it. Nothing showed before, and from then
+        // on every place is clear.
+        [UnityTest]
+        public IEnumerator PanelGhostStartsNoWarningOnceThePartHasLeft()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            OpenDesign(WithTank(new Vector3(-2.2f, -0.2f, -3.2f), ClayJoin.Soft));
+            yield return Settle();
+            _yard.enabled = false;
+            var play = new GhostPlay(_yard, _root.Q("tag"));
+            play.WithAWorkerHeldUp(() =>
+            {
+                play.MoveTo(new Vector3(-1.2f, -0.2f, -3.2f));
+                Assert.IsTrue(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
+                for (var frame = 0; frame < 5; frame++)
+                {
+                    play.Advance(false);
+                }
+                for (var frame = 0; frame < 60; frame++)
+                {
+                    play.MoveTo(new Vector3(-2.2f + 0.01f * (frame % 9), -0.2f, -3.2f));
+                    Assert.IsTrue(frame >= 9 || !ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
+                    play.Advance(frame % 5 == 0);
+                    Assert.IsFalse(Shows("Blocked clay"), $"Frame {frame}");
+                    Assert.IsTrue(Named(), $"The label in frame {frame}");
+                }
+            });
+        }
+
         // Plays with one tank next to sets of wings on a bare hull, and keeps its own account of what may show and what must.
         private sealed class GhostPlay
         {
@@ -78,6 +111,7 @@ namespace SpaceJunkyard.Tests
             private bool _mustStay;
             private bool _gapless;
             private int _dropped;
+            // What the running job looks at.
             private (Vector3 Place, bool Valid, bool Judging, int Age, int Delay, int Revision) _look;
 
             internal int Refused { get; private set; }
@@ -98,8 +132,13 @@ namespace SpaceJunkyard.Tests
                 _ghost = Get<PanelGhost>(yard, "_ghost");
             }
 
-            // All in one go, so that the worker is free again whatever happens.
             internal void Run(int sets, int frames)
+            {
+                WithAWorkerHeldUp(() => Play(sets, frames));
+            }
+
+            // All in one go, so that the worker is free again whatever happens.
+            internal void WithAWorkerHeldUp(System.Action play)
             {
                 HoldUp.Go = false;
                 HoldUp.Held = 0;
@@ -107,8 +146,8 @@ namespace SpaceJunkyard.Tests
                 JobHandle.ScheduleBatchedJobs();
                 try
                 {
-                    Assert.IsTrue(SpinWait.SpinUntil(() => HoldUp.Held > 0, 5000));
-                    Play(sets, frames);
+                    Assert.IsTrue(SpinWait.SpinUntil(() => HoldUp.Held > 0, 60000), "A worker is free");
+                    play();
                 }
                 finally
                 {
@@ -217,18 +256,22 @@ namespace SpaceJunkyard.Tests
 
             private void Carry(bool contact, int frames)
             {
-                PickUp();
-                for (; frames > 0; frames--)
+                for (PickUp(); frames > 0; frames--)
                 {
                     if (_random.NextInt(5) > 0)
                     {
-                        var place = Places[_random.NextInt(3) + (contact ? 0 : 3)];
-                        _yard.Draft.Place(Tank, place, Quaternion.identity);
-                        Set(_yard, "_moved", true);
-                        Call("Reshape");
+                        MoveTo(Places[_random.NextInt(3) + (contact ? 0 : 3)]);
                     }
                     Frame();
                 }
+            }
+
+            internal void MoveTo(Vector3 place)
+            {
+                PickUp();
+                _yard.Draft.Place(Tank, place, Quaternion.identity);
+                Set(_yard, "_moved", true);
+                Call("Reshape");
             }
 
             private void PickUp()
@@ -289,30 +332,14 @@ namespace SpaceJunkyard.Tests
             private void Frame()
             {
                 _frame++;
-                _now += Tick;
                 var busy = Get<bool>(_ghost, "_busy");
                 var done = busy && _look.Age++ >= _look.Delay;
-                var waiting = Get<bool>(_ghost, "_waiting");
-                var running = Get<JobHandle>(_ghost, "_running");
                 var (space, mark) = (Get<float>(_ghost, "_shown"), Get<float>(_ghost, "_marked"));
-                if (done)
-                {
-                    running.Complete();
-                }
-                else if (busy)
-                {
-                    Set(_ghost, "_running", _blocker);
-                }
-                Call("ShowPanelSpace", _now, Tick);
-                if (busy && !done)
-                {
-                    Set(_ghost, "_running", running);
-                }
-                Call("ShowTag");
+                Advance(done);
 
                 var changed = Revision != _seen;
                 Notice(InHand);
-                var refusal = done && Answer(waiting);
+                var refusal = done && Answer();
                 Started(done || !busy);
                 if (InHand && !changed && _confirmed == Revision)
                 {
@@ -328,6 +355,34 @@ namespace SpaceJunkyard.Tests
                 Demand(mark, Get<float>(_ghost, "_marked"), refusal);
             }
 
+            // One frame of the yard. A job that still runs is either done in it or not.
+            internal void Advance(bool done)
+            {
+                _now += Tick;
+                var running = Get<JobHandle>(_ghost, "_running");
+                var late = Get<bool>(_ghost, "_busy") && !done;
+                if (late)
+                {
+                    Set(_ghost, "_running", _blocker);
+                }
+                else
+                {
+                    running.Complete();
+                }
+                try
+                {
+                    Call("ShowPanelSpace", _now, Tick);
+                }
+                finally
+                {
+                    if (late)
+                    {
+                        Set(_ghost, "_running", running);
+                    }
+                }
+                Call("ShowTag");
+            }
+
             // The design may be another one than in the last frame.
             private void Notice(bool inHand)
             {
@@ -341,20 +396,21 @@ namespace SpaceJunkyard.Tests
                 _spaceAllowed = math.min(_spaceAllowed, last);
                 _gapless = inHand && (_gapless || _mustStay) && Touches(Place);
                 _mustStay = false;
-                // In a drag an answer may be one job old, but never one about a refusal.
+                // In a drag an older answer can still count, but never one about a refusal.
                 _look.Valid &= inHand && !_look.Judging;
                 _dropped = inHand ? _dropped : 0;
             }
 
             // Whether a refusal was confirmed.
-            private bool Answer(bool waiting)
+            private bool Answer()
             {
                 if (!_look.Valid)
                 {
                     return false;
                 }
                 _look.Valid = false;
-                if (waiting && _dropped < 3)
+                // About where the tank was before. Only the fourth in a row may say something.
+                if (_look.Revision != Revision && _dropped < 3)
                 {
                     _dropped++;
                     return false;
@@ -379,8 +435,7 @@ namespace SpaceJunkyard.Tests
             {
                 if (free && Get<bool>(_ghost, "_busy"))
                 {
-                    var job = Get<PanelSpace>(_ghost, "_job");
-                    _look = (job.Clay.Pieces[0].Center, true, Get<bool>(_ghost, "_judging"), 0, _random.NextInt(5), Revision);
+                    _look = (Place, true, _launched == Revision, 0, _random.NextInt(5), Revision);
                 }
             }
 
