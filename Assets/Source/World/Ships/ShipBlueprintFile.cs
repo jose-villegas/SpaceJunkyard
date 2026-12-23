@@ -8,18 +8,25 @@ namespace SpaceJunkyard.World.Ships
     internal static class ShipBlueprintFile
     {
         private const int MaxBytes = 64 * 1024;
+        // Added to the name of the file while a save is being written.
+        private const string DraftSuffix = ".tmp";
 
         // A failed save leaves the previous file as it was. One that does not load may still hold a ship, for a newer build or
-        // a repair, so it is never written over: kept is where it went, or null.
+        // a repair, so it is never written over: kept is where it went, or null. With keep, neither is one that loads.
         internal static bool TrySave(string path, ShipBlueprint blueprint, ShipCatalog catalog, out string kept,
-            out string error)
+            out string error, bool keep = false)
         {
             kept = null;
             if (!blueprint.TryDerive(catalog, out _, out error))
             {
                 return false;
             }
-            var draft = path + ".tmp";
+            // Writing the draft would destroy the ship of a save that was cut short.
+            if (!TryRecover(path, catalog, out var damaged, out error))
+            {
+                return false;
+            }
+            var draft = path + DraftSuffix;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
@@ -33,17 +40,38 @@ namespace SpaceJunkyard.World.Ships
                 {
                     File.Move(draft, path);
                 }
-                else if (TryLoad(path, catalog, out _, out _))
-                {
-                    File.Replace(draft, path, null);
-                }
                 else
                 {
-                    var aside = FreeName(path);
-                    // Renames the old file, and names it back if the new one cannot take its place.
+                    var aside = keep || !TryLoad(path, catalog, out _, out _) ? FreeName(path) : null;
+                    // Renames the old file if it gets a name, and names it back if the new one cannot take its place.
                     File.Replace(draft, path, aside);
-                    kept = aside;
+                    damaged ??= aside;
                 }
+                kept = damaged;
+                return true;
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                error = failure.Message;
+                return false;
+            }
+        }
+
+        // A crash during a save can leave its ship only in the draft, with no file at the path. Finishes that save, or keeps a
+        // draft that does not load like any other unreadable file. A draft beside a file is from a save that never counted.
+        internal static bool TryRecover(string path, ShipCatalog catalog, out string kept, out string error)
+        {
+            kept = error = null;
+            var draft = path + DraftSuffix;
+            if (File.Exists(path) || !File.Exists(draft))
+            {
+                return true;
+            }
+            var aside = TryLoad(draft, catalog, out _, out _) ? null : FreeName(path);
+            try
+            {
+                File.Move(draft, aside ?? path);
+                kept = aside;
                 return true;
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)

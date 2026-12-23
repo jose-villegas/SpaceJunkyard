@@ -15,6 +15,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Tests
@@ -400,7 +401,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(4, Directory.GetFileSystemEntries(_folder).Length);
         }
 
-        [Test]
+        // Elsewhere an open file can still be renamed.
+        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
         public void SaveFailsWhenTheUnreadableFileCannotBeMovedAside()
         {
             var old = Encoding.UTF8.GetBytes("damaged");
@@ -445,13 +447,117 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out error), error);
             Assert.IsNull(kept);
             CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
+            AssertSaved(path, Mochi());
         }
 
-        private string WriteSave(byte[] content)
+        [Test]
+        public void ReadableFileIsKeptWhenAsked()
+        {
+            var old = Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi()));
+            var path = WriteSave(old);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out var kept, out var error, true), error);
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
+            AssertSaved(path, Mochi("hold.large"));
+
+            File.Delete(path);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out kept, out error, true), error);
+            Assert.IsNull(kept, "Nothing there to keep");
+        }
+
+        // The state after a crash between moving the old file aside and moving the new one in.
+        [Test]
+        public void InterruptedSaveIsFinished()
+        {
+            var ship = Mochi("hold.large");
+            var path = WriteSave(Encoding.UTF8.GetBytes(JsonUtility.ToJson(ship)), ".tmp");
+            var aside = Path.Combine(_folder, "ship.unreadable-1.json");
+            File.WriteAllText(aside, "damaged");
+            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, Catalog(), out var kept, out var error), error);
+            Assert.IsNull(kept);
+            AssertSaved(path, ship);
+            Assert.AreEqual("damaged", File.ReadAllText(aside));
+            CollectionAssert.AreEquivalent(new[] { path, aside }, Directory.GetFileSystemEntries(_folder));
+        }
+
+        [Test]
+        public void SavingFinishesTheInterruptedSaveFirst()
+        {
+            var old = Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi("hold.large")));
+            var path = WriteSave(old, ".tmp");
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out var error, true), error);
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
+            AssertSaved(path, Mochi());
+        }
+
+        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public void FailedSaveLeavesTheInterruptedOneWhole()
+        {
+            var old = Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi("hold.large")));
+            var path = WriteSave(old, ".tmp");
+            // Others may write the file, but not move it.
+            using (new FileStream(path + ".tmp", FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out var error));
+                Assert.IsNull(kept);
+                Assert.IsNotEmpty(error);
+            }
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(path + ".tmp"));
+            CollectionAssert.AreEqual(new[] { path + ".tmp" }, Directory.GetFileSystemEntries(_folder));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DamagedDraftWithoutASaveIsKept(bool save)
+        {
+            var old = Encoding.UTF8.GetBytes("{\"Version\":2");
+            var path = WriteSave(old, ".tmp");
+            string kept, error;
+            var done = save
+                ? ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out kept, out error)
+                : ShipBlueprintFile.TryRecover(path, Catalog(), out kept, out error);
+            Assert.IsTrue(done, error);
+            Assert.AreEqual(Path.Combine(_folder, "ship.unreadable-1.json"), kept);
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
+            CollectionAssert.AreEquivalent(save ? new[] { path, kept } : new[] { kept }, Directory.GetFileSystemEntries(_folder));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DraftBesideASaveIsNoInterruptedSave(bool whole)
+        {
+            var draft = Encoding.UTF8.GetBytes(whole ? JsonUtility.ToJson(Mochi("hold.large")) : "{\"Version\":2");
+            WriteSave(draft, ".tmp");
+            var path = WriteSave(Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi())));
+            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, Catalog(), out var kept, out var error), error);
+            Assert.IsNull(kept);
+            AssertSaved(path, Mochi());
+            CollectionAssert.AreEqual(draft, File.ReadAllBytes(path + ".tmp"));
+
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out kept, out error), error);
+            Assert.IsNull(kept);
+            AssertSaved(path, Mochi("hold.large"));
+            CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
+        }
+
+        [Test]
+        public void NothingSavedIsNothingToRecover()
+        {
+            Assert.IsTrue(ShipBlueprintFile.TryRecover(Path.Combine(_folder, "ship.json"), Catalog(), out var kept, out var error), error);
+            Assert.IsNull(kept);
+            Assert.IsFalse(Directory.Exists(_folder));
+        }
+
+        private static void AssertSaved(string path, ShipBlueprint ship)
+        {
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out var error), error);
+            Assert.AreEqual(JsonUtility.ToJson(ship), JsonUtility.ToJson(loaded));
+        }
+
+        private string WriteSave(byte[] content, string suffix = "")
         {
             Directory.CreateDirectory(_folder);
             var path = Path.Combine(_folder, "ship.json");
-            File.WriteAllBytes(path, content);
+            File.WriteAllBytes(path + suffix, content);
             return path;
         }
 
