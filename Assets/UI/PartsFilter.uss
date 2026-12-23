@@ -76,7 +76,6 @@
 .filter-choice {
     flex-shrink: 0;
     height: 48px;
-    margin: 0 0 4px 0;
     padding: 0;
     border-radius: 13px;
     align-items: center;
@@ -91,6 +90,11 @@
     font-size: 11px;
     -unity-text-align: middle-center;
     white-space: nowrap;
+}
+/* Keep the 11-point height while fitting the longest words beside the spec sheet. */
+.narrow-labels .filter-choice Label {
+    width: 110%;
+    scale: 0.9 1;
 }
 .filter-icon {
     width: 20px;

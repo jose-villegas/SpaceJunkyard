@@ -54,8 +54,14 @@ namespace SpaceJunkyard.Presentation
             root.RegisterCallback<PointerDownEvent>(Outside, TrickleDown.TrickleDown);
             root.RegisterCallback<NavigationMoveEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
             _tray.RegisterCallback<NavigationSubmitEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
-            _tray.RegisterCallback<NavigationCancelEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
-            _tray.RegisterCallback<KeyDownEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
+            _tray.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                // Android Back can send Escape or Cancel during touch use.
+                if (evt.keyCode != KeyCode.Escape)
+                {
+                    ShowFocus();
+                }
+            }, TrickleDown.TrickleDown);
             root.RegisterCallback<FocusInEvent>(evt =>
             {
                 if (_options.ClassListContains("revealed") && evt.target is VisualElement item &&
@@ -170,6 +176,7 @@ namespace SpaceJunkyard.Presentation
             {
                 if (_tray.panel.GetCapturingElement(i) is VisualElement held && held != _handle)
                 {
+                    GameSound.Await();
                     return;
                 }
             }
@@ -224,11 +231,14 @@ namespace SpaceJunkyard.Presentation
             _options.contentContainer.style.width = grid.Width;
             _options.style.height = grid.Height;
             _tray.EnableInClassList("tight-filter", grid.Gap == 2);
+            var buttonWidth = grid.Step - grid.Gap;
+            _options.EnableInClassList("narrow-labels", buttonWidth < 48);
             // A rounded viewport can be a fraction narrower than the row. Leave the trailing gap free.
             for (var i = 0; i < _buttons.Count; i++)
             {
-                _buttons[i].style.width = grid.Step - grid.Gap;
+                _buttons[i].style.width = buttonWidth;
                 _buttons[i].style.marginRight = (i + 1) % grid.Columns == 0 ? 0 : grid.Gap;
+                _buttons[i].style.marginTop = i < grid.Columns ? 0 : 4;
             }
             _surface.Resize(new Vector2(grid.Width + 46, grid.Height + 6), animate);
         }

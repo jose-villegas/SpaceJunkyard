@@ -91,13 +91,14 @@ namespace SpaceJunkyard.Tests
                 Assert.Greater(choices[4].worldBound.y, choices[0].worldBound.yMax);
                 Assert.IsTrue(choices.All(choice => Inside(options.contentViewport.worldBound, choice.worldBound)));
                 var tray = sample.Q("tray");
-                foreach (var height in new[] { 135, 90 })
+                foreach (var height in new[] { 135, 120, 90 })
                 {
                     tray.style.maxHeight = height;
                     yield return null;
                     yield return null;
+                    Assert.AreEqual(0, choices.Last().resolvedStyle.marginBottom, $"Last row, height {height}");
                     var reach = Reach(options.contentContainer);
-                    Assert.AreEqual(height == 90, reach > options.contentViewport.layout.height + 1,
+                    Assert.AreEqual(height == 90, reach > options.contentViewport.layout.height + 0.5f,
                         $"Tray {tray.layout}, viewport {options.contentViewport.layout}, content reaches {reach}");
                     yield return CheckFades(options, () => options.scrollOffset.y, y => options.scrollOffset = new Vector2(0, y),
                         options.contentViewport, options.contentContainer, $"Eight options, height {height}");
@@ -150,6 +151,25 @@ namespace SpaceJunkyard.Tests
             yield return null;
             AssertFocusOnFilter("filter-all");
             Assert.AreNotEqual(gold, (Color32)all.resolvedStyle.borderBottomColor);
+            foreach (var escape in new[] { true, false })
+            {
+                if (escape)
+                {
+                    Key(KeyCode.Escape);
+                }
+                else
+                {
+                    using var cancel = NavigationCancelEvent.GetPooled();
+                    cancel.target = all;
+                    all.SendEvent(cancel);
+                }
+                yield return null;
+                AssertFocusOnFilter("parts-filter");
+                Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor, escape ? "Escape" : "Cancel");
+                Tap("parts-filter");
+                yield return null;
+                yield return null;
+            }
             Tap("filter-holds");
             yield return null;
             Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
@@ -248,6 +268,41 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator PartFilterDismissalCannotResumeAnOldTraySlide()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                var shelf = _root.Q("shelf").worldBound;
+                var stock = _root.Q("stock");
+                var from = _root.Q("drive.booster").worldBound.center;
+                Drag(from, new Vector2(from.x, shelf.yMin + 4));
+                yield return null;
+                var slid = stock.resolvedStyle.translate.y;
+                Assert.Less(slid, -20);
+                Tap("parts-filter");
+                yield return null;
+                yield return null;
+                Assert.IsTrue(Shown(_root.Q("filter-options")));
+                var lower = _root.Q("solar.wings").worldBound.center;
+                Assert.IsTrue(shelf.Contains(lower));
+                Drag(lower, lower + Vector2.down * 3);
+                yield return null;
+                Assert.IsFalse(Shown(_root.Q("filter-options")));
+                Assert.AreEqual(slid, stock.resolvedStyle.translate.y, 0.1f, Strokes());
+                Assert.AreEqual(1, Count());
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator PartFilterSurvivesFoldingAndDraggingWithinOneVisit()
         {
             yield return new EnterPlayMode();
@@ -283,9 +338,11 @@ namespace SpaceJunkyard.Tests
                 Touch(0, card, TouchPhase.Began);
                 Touch(0, Bench().center, TouchPhase.Moved);
                 Assert.AreEqual(2, Count());
+                Listen();
                 Tap("parts-filter", 1);
                 yield return null;
                 Assert.IsFalse(Shown(_root.Q("filter-options")));
+                Assert.AreEqual(0, Count("Tap"), "A blocked filter press is silent");
                 Touch(0, card, TouchPhase.Ended);
                 Assert.AreEqual(1, Count());
                 Tap("tank.standard");
@@ -328,7 +385,8 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             try
             {
-                var screens = Phones.Append(("Pixel safe area", 2032, 960, 360f)).Append(("Desktop", 1600, 900, 96f));
+                var screens = Phones.Append(("Pixel safe area", 2032, 960, 360f))
+                    .Append(("Pixel both panels", 2044, 960, 360f)).Append(("Desktop", 1600, 900, 96f));
                 foreach (var (name, width, height, dpi) in screens)
                 {
                     foreach (var size in UiSize.Choices)
@@ -337,6 +395,10 @@ namespace SpaceJunkyard.Tests
                         yield return UseScreen(width, height, dpi);
                         yield return Open("design");
                         yield return Open("tray");
+                        if (width == 2044 && size == 130)
+                        {
+                            Assert.IsTrue(Shown(_root.Q("design")), "Both panels at the 640-point threshold");
+                        }
                         yield return CheckFilterLayout($"{name} {size}", text);
                     }
                 }
@@ -385,7 +447,9 @@ namespace SpaceJunkyard.Tests
                 foreach (var choice in choices)
                 {
                     var key = choice.name.Replace("filter-", "filter.");
-                    Assert.AreEqual(text.Get(key), choice.Q<Label>().text, $"{where} {language.Code} {key}");
+                    var label = choice.Q<Label>();
+                    Assert.AreEqual(text.Get(key), label.text, $"{where} {language.Code} {key}");
+                    Assert.IsTrue(Inside(choice.worldBound, label.worldBound), $"{where} {language.Code} {label.text}");
                 }
                 CheckFit(options, $"{where} {language.Code}");
                 CheckFingers(options, where);

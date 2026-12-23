@@ -248,6 +248,8 @@ namespace SpaceJunkyard.Presentation
             root.Q("modules").Add(root.Q("included"));
             _filter = new PartsFilter(root, _cards, () =>
             {
+                // A dismissal over a card consumes the next press before the shelf can start a new stroke.
+                _strokes.Clear();
                 StopChoosing();
                 HideNames();
             }, () => Slide(-_slid));
