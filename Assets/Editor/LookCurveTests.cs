@@ -72,6 +72,17 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [TestCase("PC")]
+        [TestCase("Mobile")]
+        public void OnlyRealLightsGlow(string quality)
+        {
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"Assets/Settings/{quality}_RPAsset.asset");
+            Assert.IsTrue(pipeline.volumeProfile.TryGet(out Bloom bloom));
+            Assert.IsTrue(bloom.IsActive() && bloom.threshold.overrideState);
+            // The pipeline takes the setting as gamma, not as light.
+            Assert.AreEqual(5, Mathf.GammaToLinearSpace(bloom.threshold.value), 0.05f, "Lit clay reaches 3, big stars 12");
+        }
+
         private static Color[] Table(string quality)
         {
             var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>($"Assets/Settings/{quality}_Renderer.asset");
