@@ -117,6 +117,28 @@ namespace SpaceJunkyard.Presentation
                         ? FindsHollow(part, other, next, reach, ref work)
                         : SolidPart.Meet(part, Piece, next, other.Piece, reach, ref work, out _, out _))
                     {
+                        return !(IsHold() && other.IsHold()) || FindsHold(other, reach, ref work);
+                    }
+                }
+            }
+            return false;
+        }
+
+        private readonly bool IsHold()
+        {
+            return Block.w == 0 && Piece.Banded;
+        }
+
+        // Two holds whose boxes come within reach. Where a band of one crosses a band of the other, both dips would count
+        // as clay on top of each other, so each counts only half filled.
+        private readonly bool FindsHold(in ShipSolid other, float reach, ref ContactWork work)
+        {
+            for (var i = 0; i < Piece.HalfFilledParts(); i++)
+            {
+                for (var j = 0; j < other.Piece.HalfFilledParts(); j++)
+                {
+                    if (SolidPart.Meet(Piece.HalfFilled(i), Piece, other.Piece.HalfFilled(j), other.Piece, reach, ref work, out _, out _))
+                    {
                         return true;
                     }
                 }
@@ -248,6 +270,13 @@ namespace SpaceJunkyard.Presentation
         private readonly float4 Bound()
         {
             return Disc > 0 ? new float4(Block.x + Disc, Block.y, Disc, Block.w) : Block;
+        }
+
+        // Half size of a box around the solid, along the ship's axes.
+        internal readonly float3 Extents()
+        {
+            var sides = Sides();
+            return math.abs(sides.c0) + math.abs(sides.c1) + math.abs(sides.c2);
         }
 
         // Half the box around the solid, along its own axes, as columns.

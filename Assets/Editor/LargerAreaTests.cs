@@ -16,14 +16,15 @@ namespace SpaceJunkyard.Tests
         private static readonly Quaternion Across = Quaternion.Euler(0, 90, 0);
 
         // Price, then the fingerprints of the lighter and the whole mesh, as made before the area grew. Taken again when the
-        // collector became a bucket and the holds crates, which only changed the shape of those parts.
+        // collector became a bucket and the holds crates, and when the bands of the holds got dips, which only changed the
+        // shape of those parts.
         private static readonly Dictionary<string, (int Price, string Light, string Whole)> OldDesigns = new()
         {
-            ["starter"] = (800, "87960B65D9A45B9C", "782FAE3523B95CD3"),
-            ["full"] = (2150, "10C4C752CD72E887", "6DE7FAD97A39BA00"),
+            ["starter"] = (800, "81A42668EABDB432", "B541CFAEFD71B2A2"),
+            ["full"] = (2150, "DE42B57718D13FB6", "4EF4E52EDB0835E6"),
             ["corners"] = (1875, "9DA3E1773C63CA1F", "B03F0C008BA43A48"),
-            ["version 1"] = (800, "EF09068662A6BEF5", "67A5040B8B9E927B"),
-            ["many wings"] = (1650, "E9BB69CE9F1383E1", "AB29E17C88FAF95B")
+            ["version 1"] = (800, "D4F6877741342C19", "585DBB8B2636CA7A"),
+            ["many wings"] = (1650, "2189B5E94BB809C6", "56DF0157B7DEAD73")
         };
 
         // Two boosters far out on beams to each side and a large hold behind, with the wings above it.

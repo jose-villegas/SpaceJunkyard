@@ -6,14 +6,16 @@ using Unity.Jobs;
 
 namespace SpaceJunkyard.Tests
 {
-    // The ship check exactly as it was at 643983b, when it compared every part with every other. Kept only to show that
-    // the check that looks at neighbours gives the same verdicts. Burst compiled like the real one, so both see the same
-    // arithmetic.
+    // The search for loose parts as it was at 643983b, when it compared every part with every other, and the wings' tasks
+    // one after another. Kept only to show that looking at neighbours alone, and at the tasks side by side, gives the same
+    // verdicts. The shapes, the distances, the contact tests and what one task of the wings does are today's, so it shows
+    // nothing about those. Burst compiled like the real one, so both see the same arithmetic. Parts are counted in a
+    // PartSet rather than bits of a uint, so it covers ships of any size.
     internal static class ShipCheckReference
     {
         internal struct Verdict
         {
-            internal uint Loose;
+            internal PartSet Loose;
             internal bool Blocked;
             internal int Work;
         }
@@ -31,23 +33,26 @@ namespace SpaceJunkyard.Tests
             }
             job.Run();
             var fit = result.Value;
-            var loose = 0u;
+            var loose = new PartSet();
             var clay = 0;
             var wings = 0;
             for (var i = 0; i < blueprint.Parts.Count; i++)
             {
                 var id = blueprint.Parts[i].Id;
                 var attached = id == ShipClay.Hull ||
-                    (id == ShipClay.Wings ? fit.Wings >> wings++ & 1 : fit.Clay >> clay++ & 1) != 0;
-                loose |= attached ? 0 : 1u << i;
+                    (id == ShipClay.Wings ? fit.Wings.Contains(wings++) : fit.Clay.Contains(clay++));
+                if (!attached)
+                {
+                    loose.Add(i);
+                }
             }
             return new Verdict { Loose = loose, Blocked = fit.Blocked, Work = fit.Work };
         }
 
         private struct Fit
         {
-            internal uint Clay;
-            internal uint Wings;
+            internal PartSet Clay;
+            internal PartSet Wings;
             internal bool Blocked;
             internal int Work;
             internal int Boxes;
@@ -59,7 +64,7 @@ namespace SpaceJunkyard.Tests
             private const float Contact = 0.01f;
 
             internal ClayField Field;
-            internal FixedList512Bytes<ClayPiece> Wings;
+            internal FixedList4096Bytes<ClayPiece> Wings;
             internal NativeReference<Fit> Result;
 
             public void Execute()
@@ -72,35 +77,45 @@ namespace SpaceJunkyard.Tests
                     if (HoldsArm(ShipSolid.Spar(Wings[i], 1), fit.Clay, ref fit.Boxes) &&
                         HoldsArm(ShipSolid.Spar(Wings[i], -1), fit.Clay, ref fit.Boxes))
                     {
-                        fit.Wings |= 1u << i;
+                        fit.Wings.Add(i);
                     }
                 }
                 Result.Value = fit;
             }
 
-            private readonly uint AttachClay(ref int boxes)
+            private readonly PartSet AttachClay(ref int boxes)
             {
-                var soft = 0u;
-                var attached = 0u;
+                var soft = new PartSet();
+                var attached = new PartSet();
                 for (var i = 0; i < Field.Pieces.Length; i++)
                 {
-                    soft |= Field.Pieces[i].Hard ? 0 : 1u << i;
-                    attached |= HoldsHull(Solid(i)) ? 1u << i : 0;
+                    if (!Field.Pieces[i].Hard)
+                    {
+                        soft.Add(i);
+                    }
+                    if (HoldsHull(Solid(i)))
+                    {
+                        attached.Add(i);
+                    }
                 }
                 attached |= Grow(attached & soft, soft);
-                uint previous;
+                PartSet previous;
                 do
                 {
                     previous = attached;
                     var searched = attached;
                     for (var i = 0; i < Field.Pieces.Length; i++)
                     {
-                        var piece = 1u << i;
-                        if ((searched & piece) == 0)
+                        if (!searched.Contains(i))
                         {
-                            var group = (soft & piece) == 0 ? piece : Grow(piece, soft);
+                            var piece = new PartSet();
+                            piece.Add(i);
+                            var group = soft.Contains(i) ? Grow(piece, soft) : piece;
                             searched |= group;
-                            attached |= Holds(group, attached, soft, ref boxes) ? group : 0;
+                            if (Holds(group, attached, soft, ref boxes))
+                            {
+                                attached |= group;
+                            }
                         }
                     }
                 }
@@ -108,28 +123,31 @@ namespace SpaceJunkyard.Tests
                 return attached;
             }
 
-            private readonly uint Grow(uint group, uint soft)
+            private readonly PartSet Grow(PartSet group, PartSet soft)
             {
-                uint previous;
+                PartSet previous;
                 do
                 {
                     previous = group;
                     for (var i = 0; i < Field.Pieces.Length; i++)
                     {
-                        group |= (soft & ~group & 1u << i) != 0 && Meets(Solid(i), group) ? 1u << i : 0;
+                        if (soft.Contains(i) && !group.Contains(i) && Meets(Solid(i), group))
+                        {
+                            group.Add(i);
+                        }
                     }
                 }
                 while (group != previous);
                 return group;
             }
 
-            private readonly bool Holds(uint loose, uint attached, uint soft, ref int boxes)
+            private readonly bool Holds(PartSet loose, PartSet attached, PartSet soft, ref int boxes)
             {
-                var isSoft = (loose & soft) != 0;
+                var isSoft = !(loose & soft).IsEmpty;
                 var hard = isSoft ? attached & ~soft : loose;
                 for (var i = 0; i < Field.Pieces.Length; i++)
                 {
-                    if ((hard >> i & 1) != 0 && Rests(Solid(i), isSoft ? loose : attached, !isSoft, ref boxes))
+                    if (hard.Contains(i) && Rests(Solid(i), isSoft ? loose : attached, !isSoft, ref boxes))
                     {
                         return true;
                     }
@@ -137,23 +155,23 @@ namespace SpaceJunkyard.Tests
                 return false;
             }
 
-            private readonly bool HoldsArm(in ShipSolid arm, uint attached, ref int boxes)
+            private readonly bool HoldsArm(in ShipSolid arm, PartSet attached, ref int boxes)
             {
                 return HoldsHull(arm) || Rests(arm, attached, true, ref boxes);
             }
 
-            private readonly bool Rests(in ShipSolid hard, uint on, bool hull, ref int boxes)
+            private readonly bool Rests(in ShipSolid hard, PartSet on, bool hull, ref int boxes)
             {
                 return Meets(hard, on) || hard.Meets(Surface(on, false, hull), Contact, ref boxes) ||
                     hard.Meets(Surface(on, true, false), Contact, ref boxes);
             }
 
-            private readonly ClayGroup Surface(uint pieces, bool hard, bool hull)
+            private readonly ClayGroup Surface(PartSet pieces, bool hard, bool hull)
             {
                 var clay = new ClayGroup { Blend = hard ? 0 : Field.Blend, Hull = hull };
                 for (var i = 0; i < Field.Pieces.Length; i++)
                 {
-                    if ((pieces >> i & 1) != 0 && Field.Pieces[i].Hard == hard)
+                    if (pieces.Contains(i) && Field.Pieces[i].Hard == hard)
                     {
                         clay.Pieces.Add(Field.Pieces[i]);
                     }
@@ -166,11 +184,11 @@ namespace SpaceJunkyard.Tests
                 return Meets(part, ShipSolid.Hull) || Near(part, ShipSolid.Deck, Contact) || Near(part, ShipSolid.Fin, Contact);
             }
 
-            private readonly bool Meets(in ShipSolid part, uint others)
+            private readonly bool Meets(in ShipSolid part, PartSet others)
             {
                 for (var i = 0; i < Field.Pieces.Length; i++)
                 {
-                    if ((others >> i & 1) != 0 && Meets(part, Solid(i)))
+                    if (others.Contains(i) && Meets(part, Solid(i)))
                     {
                         return true;
                     }

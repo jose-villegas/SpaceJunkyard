@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
@@ -11,6 +12,8 @@ using UnityEngine.Rendering;
 namespace SpaceJunkyard.Presentation
 {
     // The surface of the clay, from bricks of samples kept between edits, and a lighter mesh made of it once the edits stop.
+    // While edits come, the clay is drawn in units of bricks, and an edit uploads only the units it reached. The whole
+    // surface is put together in the order of the grid only to be made lighter, and to leave with a ship.
     internal sealed class ClaySurface : IDisposable
     {
         internal const float MaxBlend = ShipBlueprint.MaxBlend;
@@ -27,14 +30,25 @@ namespace SpaceJunkyard.Presentation
         // Seconds without an edit, and without a part in hand, before the mesh is made lighter. Nudges in a row then share
         // one lighter mesh instead of each waiting behind the last.
         internal const float Rest = 0.2f;
+        // Vertices the lighter mesh may keep for each piece of clay, the hull included, and at least and at most for a
+        // vessel. Most ships stay within it at the usual error. Dozens of large holds don't, whatever their number: a ship
+        // over its budget is loosened further, and one that is still over at the widest error keeps the rest.
+        internal const int VerticesPerPiece = 250;
+        internal const int LeastBudget = 16000;
+        internal const int MostBudget = 32000;
         internal static readonly float3 Travel = ShipBlueprint.Reach;
         // Bricks from the middle to each end of the workspace, enough for any design. Jobs get it from here: Burst keeps a
         // copy of static values, which went stale when the workspace changed size.
         private static readonly int3 Half = (int3)math.ceil((Travel + Farthest + MaxBlend) / (Side * Step));
         private static readonly ProfilerMarker UploadMarker = new("Clay.Upload");
+        // Lighter meshes still being made for clay that left with its ship, after the surface that began them is gone.
+        private static readonly List<Delivery> Deliveries = new();
 
         private readonly Renderer _renderer;
         private readonly Texture2D _brushes;
+        // The units as drawn: their meshes, and their renderers when there is a renderer to copy.
+        private readonly List<Mesh> _unitMeshes = new();
+        private readonly List<MeshRenderer> _unitRenderers = new();
         private ClayBricks _bricks;
         // Every cell the surface crosses, and the lighter mesh made from it once the edits stop. Each has its own packed
         // copy, so an edit never waits for the lighter mesh of the one before.
@@ -45,25 +59,48 @@ namespace SpaceJunkyard.Presentation
         private ClayField _buildField;
         private ClayField _reduceField;
         private JobHandle _build;
-        // The lighter mesh reads the full lists first. The next edit only waits for that copy.
+        // The whole surface in the order of the grid, packed. It reads the bricks, so the next edit waits for it.
+        private JobHandle _merge;
+        // The lighter mesh reads the full lists first. The next merge only waits for that copy.
         private JobHandle _copied;
         private JobHandle _reduce;
         private bool _building;
+        private bool _merging;
         private bool _reducing;
+        private int _uploaded;
+        private bool _showingUnits;
         // Counts the edits. A lighter mesh made for an older one is thrown away.
         private int _revision;
         private int _reduceRevision;
         private int _lightRevision;
+        // The edit last drawn in units, the one being merged whole, and the one whose whole surface is packed.
+        private int _drawnRevision;
+        private int _mergeRevision;
+        private int _wholeRevision;
+        // The lighter mesh of the latest edit belongs to a delivery now.
+        private bool _handedOff;
         // Whether the mesh shows the full surface of the latest edit, which still waits to be made lighter.
         private bool _heavy;
         private float _editedAt;
 
         // The mesh shows the lighter mesh of the latest edit, and nothing is being built.
         internal bool Light => !_building && !_heavy && _revision > 0 && _lightRevision == _revision;
+        // The latest edit is ready to leave with a ship, whole or lighter, and nothing is being built.
+        internal bool Built => !_building && !_merging && _revision > 0 &&
+            (_wholeRevision == _revision || _lightRevision == _revision);
+        // Lighter meshes still to be delivered to clay that left.
+        internal static int Undelivered => Deliveries.Count;
         // Bricks the surface passes through, and how many of them the last edit meshed again. Once the build is done.
         internal int ActiveBricks => _bricks.Active;
         internal int MeshedBricks => _bricks.Meshed;
+        internal int CandidateBricks => _bricks.Candidates;
         internal long BrickBytes => _bricks.RetainedBytes();
+        // The latest edit is drawn, in units while edits come, and how many units there are and how many it uploaded.
+        internal bool Drawn => !_building && _revision > 0 && (_drawnRevision == _revision || _lightRevision == _revision);
+        internal int Units => _unitMeshes.Count;
+        internal int UploadedUnits => _uploaded;
+        // Whether the units are drawn instead of the mesh.
+        internal bool ShowingUnits => _showingUnits;
         // The renderer, if any, gets the brushes that paint the mesh.
         internal ClaySurface(Renderer renderer = null)
         {
@@ -87,14 +124,18 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            // Scene unload may interrupt a drag. The workers still own these buffers.
+            // Scene unload may interrupt a drag. The workers still own these buffers. A lighter mesh may take them long yet,
+            // so nothing here waits for it.
             _build.Complete();
-            _reduce.Complete();
+            _merge.Complete();
+            _copied.Complete();
             _bricks.Dispose();
             _full.Dispose();
-            _light.Dispose();
             _wholePacked.Dispose();
-            _lightPacked.Dispose();
+            if (!_handedOff)
+            {
+                DropLight();
+            }
             if (_brushes != null)
             {
                 // The renderer may already be gone with its scene.
@@ -104,20 +145,66 @@ namespace SpaceJunkyard.Presentation
                 }
                 CoreUtils.Destroy(_brushes);
             }
+            foreach (var unit in _unitRenderers)
+            {
+                if (unit != null)
+                {
+                    CoreUtils.Destroy(unit.gameObject);
+                }
+            }
+            foreach (var unit in _unitMeshes)
+            {
+                CoreUtils.Destroy(unit);
+            }
         }
 
-        // Keep only the latest edit queued while a previous snapshot is being extracted. An edit shows the full surface
-        // as soon as it can. Once edits have stopped for the given seconds, the lighter mesh replaces it: never while a
-        // part is held, at once when the ship leaves.
+        // The mesh of one unit, by its place in the list.
+        internal Mesh UnitMesh(int unit)
+        {
+            return _unitMeshes[unit];
+        }
+
+        // Keep only the latest edit queued while a previous snapshot is being extracted. An edit is drawn in full as soon
+        // as it can be. Once edits have stopped for the given seconds, the lighter mesh replaces it: never while a part is
+        // held, at once when the ship leaves.
         internal bool Update(Mesh mesh, in ClayField field, bool dirty, float rest = Rest)
+        {
+            Collect(mesh, dirty, rest);
+            if (dirty)
+            {
+                if (_building)
+                {
+                    return true;
+                }
+                Schedule(field);
+                return false;
+            }
+            if (_heavy && !_building && Time.realtimeSinceStartup - _editedAt >= rest)
+            {
+                // Whole, the edit can leave with a ship even while the lighter mesh of an older one is still being made.
+                Merge();
+                if (!_reducing)
+                {
+                    Lighten();
+                }
+            }
+            return false;
+        }
+
+        // Takes back whatever the workers finished, returning ownership to the main thread only once all its jobs are done.
+        private void Collect(Mesh mesh, bool dirty, float rest)
         {
             if (_building && _build.IsCompleted)
             {
-                // Return ownership to the main thread only once all jobs are done.
-                _build.Complete();
-                _building = false;
-                Upload(mesh, _wholePacked, _buildField);
+                FinishBuild();
+                ShowUnits(true);
                 _heavy = true;
+            }
+            if (_merging && _merge.IsCompleted)
+            {
+                _merge.Complete();
+                _merging = false;
+                _wholeRevision = _mergeRevision;
             }
             if (_reducing && _reduce.IsCompleted)
             {
@@ -129,37 +216,39 @@ namespace SpaceJunkyard.Presentation
                     ShowLight(mesh);
                 }
             }
-            if (dirty)
+        }
+
+        // Shows the latest edit on the mesh, whole if it is not yet lighter, so a ship can leave with it. Once Built.
+        internal void ShowBuilt(Mesh mesh)
+        {
+            if (Light)
             {
-                if (_building)
-                {
-                    return true;
-                }
-                Schedule(field);
-                return false;
+                return;
             }
-            if (_heavy && !_reducing && !_building && Time.realtimeSinceStartup - _editedAt >= rest)
+            if (_lightRevision == _revision)
             {
-                Lighten();
+                ShowLight(mesh);
+                return;
             }
-            return false;
+            Upload(mesh, _wholePacked, _buildField);
+            ShowUnits(false);
         }
 
         // Waits for the workers, so the mesh shows the latest edit, made lighter, when this returns. Shows nothing on the
         // way there. For tools and tests; the yard waits across frames instead.
         internal void Finish(Mesh mesh, in ClayField field, bool dirty)
         {
-            _build.Complete();
-            _reduce.Complete();
             var whole = _building || _heavy;
-            _building = false;
+            FinishBuild();
+            _merge.Complete();
+            _merging = false;
+            _reduce.Complete();
             var reduced = _reducing && _reduceRevision == _revision;
             _reducing = false;
             if (dirty)
             {
                 Schedule(field);
-                _build.Complete();
-                _building = false;
+                FinishBuild();
                 whole = true;
                 reduced = false;
             }
@@ -168,11 +257,68 @@ namespace SpaceJunkyard.Presentation
                 Lighten();
                 _reduce.Complete();
                 _reducing = false;
+                _merging = false;
+                _wholeRevision = _mergeRevision;
             }
             // Shown even if nothing changed: the mesh may be a new one.
             _lightRevision = _revision;
             Upload(mesh, _lightPacked, _reduceField);
+            ShowUnits(false);
             _heavy = false;
+        }
+
+        // Most vertices of the lighter mesh of this field.
+        internal static int Budget(in ClayField field)
+        {
+            return math.clamp(VerticesPerPiece * (field.Pieces.Length + 1), LeastBudget, MostBudget);
+        }
+
+        // The mesh left with a ship showing the latest edit, perhaps not yet made lighter. The lighter mesh is then made
+        // and put on it after this surface is gone, unless the mesh is gone first. Call before Dispose.
+        internal void HandOff(Mesh mesh)
+        {
+            if (Light || _revision == 0)
+            {
+                return;
+            }
+            FinishBuild();
+            if (_reduceRevision != _revision)
+            {
+                // A lighter mesh of an older edit is no use to anyone, but may still be on its way.
+                if (_reducing)
+                {
+                    DropLight();
+                    _light = new MeshLists(LeastBudget);
+                    _lightPacked = new PackedMesh(LeastBudget);
+                }
+                Lighten();
+                JobHandle.ScheduleBatchedJobs();
+            }
+            Deliveries.Add(new Delivery { Mesh = mesh, Job = _reduce, Light = _light, Packed = _lightPacked });
+            _handedOff = true;
+            _reducing = false;
+        }
+
+        // Puts every lighter mesh that is ready on its clay, or all of them, waiting if need be.
+        internal static void Deliver(bool all)
+        {
+            for (var i = Deliveries.Count - 1; i >= 0; i--)
+            {
+                var delivery = Deliveries[i];
+                if (!all && !delivery.Job.IsCompleted)
+                {
+                    continue;
+                }
+                delivery.Job.Complete();
+                if (delivery.Mesh != null)
+                {
+                    using var timing = UploadMarker.Auto();
+                    Upload(delivery.Mesh, delivery.Packed);
+                }
+                delivery.Light.Dispose();
+                delivery.Packed.Dispose();
+                Deliveries.RemoveAt(i);
+            }
         }
 
         // Packs and uploads a mesh made elsewhere, as the surface would. For tests of the packing.
@@ -198,11 +344,92 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The whole surface of the latest finished build, without making it lighter. For tests.
+        // The whole surface of the latest edit, in the order of the grid, without making it lighter. For tests.
         internal void ShowWhole(Mesh mesh)
         {
-            _build.Complete();
+            FinishBuild();
+            if (_wholeRevision != _revision && (!_merging || _mergeRevision != _revision))
+            {
+                _merge.Complete();
+                _copied.Complete();
+                _merge = new PackJob { Mesh = _full, Packed = _wholePacked }.Schedule(_bricks.Merge(_full, default));
+                _mergeRevision = _revision;
+            }
+            _merge.Complete();
+            _merging = false;
+            _wholeRevision = _mergeRevision;
             Upload(mesh, _wholePacked);
+        }
+
+        // Takes back the bricks and units of the latest build and uploads the units it changed.
+        private void FinishBuild()
+        {
+            _build.Complete();
+            if (!_building)
+            {
+                return;
+            }
+            _building = false;
+            using var timing = UploadMarker.Auto();
+            var dirty = _bricks.DirtyUnits;
+            _uploaded = dirty.Length;
+            foreach (var unit in dirty)
+            {
+                while (_unitMeshes.Count <= unit.Unit)
+                {
+                    AddUnit();
+                }
+                Upload(_unitMeshes[unit.Unit], unit);
+            }
+            if (_brushes != null)
+            {
+                ClayBrushes.Write(_brushes, _buildField);
+            }
+            _drawnRevision = _revision;
+        }
+
+        // A mesh for one more unit, drawn like the renderer if there is one.
+        private void AddUnit()
+        {
+            var mesh = new Mesh { name = "Clay unit", indexFormat = IndexFormat.UInt32 };
+            mesh.MarkDynamic();
+            _unitMeshes.Add(mesh);
+            if (_renderer == null)
+            {
+                return;
+            }
+            var unit = new GameObject("Clay unit") { hideFlags = HideFlags.DontSave, layer = _renderer.gameObject.layer };
+            unit.transform.SetParent(_renderer.transform, false);
+            unit.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = unit.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = _renderer.sharedMaterials;
+            renderer.shadowCastingMode = _renderer.shadowCastingMode;
+            renderer.receiveShadows = _renderer.receiveShadows;
+            renderer.renderingLayerMask = _renderer.renderingLayerMask;
+            var block = new MaterialPropertyBlock();
+            _renderer.GetPropertyBlock(block);
+            renderer.SetPropertyBlock(block);
+            renderer.enabled = _showingUnits;
+            _unitRenderers.Add(renderer);
+        }
+
+        // Draws the units instead of the mesh, or the other way round.
+        private void ShowUnits(bool units)
+        {
+            if (_showingUnits == units)
+            {
+                return;
+            }
+            _showingUnits = units;
+            if (_renderer == null)
+            {
+                return;
+            }
+            _renderer.forceRenderingOff = units;
+            foreach (var renderer in _unitRenderers)
+            {
+                renderer.enabled = units;
+            }
         }
 
         // Only the lighter mesh of the latest edit is shown. One made for an older edit is thrown away.
@@ -214,6 +441,7 @@ namespace SpaceJunkyard.Presentation
             }
             _lightRevision = _revision;
             Upload(mesh, _lightPacked, _reduceField);
+            ShowUnits(false);
             _heavy = false;
         }
 
@@ -227,23 +455,46 @@ namespace SpaceJunkyard.Presentation
                     throw new ArgumentOutOfRangeException(nameof(field), $"A part at {piece.Center} is outside the workspace");
                 }
             }
-            // The lighter mesh may still be copying the last full lists. Only the merge into them waits for that.
-            var merged = _bricks.Schedule(field, Half, _full, _copied);
-            _build = new PackJob { Mesh = _full, Packed = _wholePacked }.Schedule(merged);
+            // A merge of the last edit may still be reading the bricks.
+            _build = _bricks.Schedule(field, Half, _merge);
             _buildField = field;
             _building = true;
             _revision++;
             _editedAt = Time.realtimeSinceStartup;
         }
 
-        // Works from the full surface already built, so the samples are not taken again.
+        // Puts the whole surface of the latest edit together, once. Works from the bricks already built, so the samples are
+        // not taken again.
+        private void Merge()
+        {
+            if (_mergeRevision == _revision)
+            {
+                return;
+            }
+            // The lighter mesh of the last edit may still be copying the full lists.
+            var merged = _bricks.Merge(_full, JobHandle.CombineDependencies(_build, _copied));
+            _merge = new PackJob { Mesh = _full, Packed = _wholePacked }.Schedule(merged);
+            _merging = true;
+            _mergeRevision = _revision;
+        }
+
+        // Frees the lists of the lighter mesh once the workers are done with them, without waiting for that.
+        private void DropLight()
+        {
+            _light.Dispose(_reduce);
+            _lightPacked.Dispose(_reduce);
+            JobHandle.ScheduleBatchedJobs();
+        }
+
         private void Lighten()
         {
-            _copied = new CopyJob { From = _full, To = _light }.Schedule(_build);
+            Merge();
+            _copied = new CopyJob { From = _full, To = _light }.Schedule(_merge);
             var reduce = new ClayReductionJob
             {
-                Error = Tolerance, Facing = Facing, Vertices = _light.Vertices, Normals = _light.Normals,
-                Owners = _light.Owners, Weights = _light.Weights, Indices = _light.Indices
+                Field = _buildField, Error = Tolerance, Facing = Facing, Budget = Budget(_buildField),
+                Vertices = _light.Vertices, Normals = _light.Normals, Owners = _light.Owners, Weights = _light.Weights,
+                Indices = _light.Indices
             }.Schedule(_copied);
             _reduce = new PackJob { Mesh = _light, Packed = _lightPacked }.Schedule(reduce);
             _reduceField = _buildField;
@@ -259,6 +510,27 @@ namespace SpaceJunkyard.Presentation
             {
                 ClayBrushes.Write(_brushes, field);
             }
+        }
+
+        // One unit, from its range in the lists of the units the last edit changed.
+        private void Upload(Mesh mesh, in ClayBricks.UnitRange unit)
+        {
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            var vertices = unit.Vertices;
+            var indices = unit.Indices;
+            mesh.Clear();
+            mesh.SetVertexBufferParams(vertices.y, ClayVertex.Layout);
+            mesh.SetVertexBufferData(_bricks.UnitVertices.AsArray(), vertices.x, 0, vertices.y, 0, quiet);
+            mesh.SetIndexBufferParams(indices.y, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(_bricks.UnitIndices.AsArray(), indices.x, 0, indices.y, quiet);
+            var bounds = new Bounds();
+            if (vertices.y > 0)
+            {
+                bounds.SetMinMax(unit.Lower, unit.Upper);
+            }
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, indices.y) { bounds = bounds, vertexCount = vertices.y }, quiet);
+            mesh.bounds = bounds;
         }
 
         private static void Upload(Mesh mesh, in PackedMesh packed)
@@ -326,6 +598,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // A lighter mesh on its way to clay that has left.
+        private struct Delivery
+        {
+            internal Mesh Mesh;
+            internal JobHandle Job;
+            internal MeshLists Light;
+            internal PackedMesh Packed;
+        }
+
         // A mesh ready to upload.
         private struct PackedMesh : IDisposable
         {
@@ -348,6 +629,14 @@ namespace SpaceJunkyard.Presentation
                 ShortIndices.Dispose();
                 WideIndices.Dispose();
                 Bounds.Dispose();
+            }
+
+            internal void Dispose(JobHandle after)
+            {
+                Vertices.Dispose(after);
+                ShortIndices.Dispose(after);
+                WideIndices.Dispose(after);
+                Bounds.Dispose(after);
             }
         }
 
@@ -392,6 +681,15 @@ namespace SpaceJunkyard.Presentation
                 Owners.Dispose();
                 Weights.Dispose();
                 Indices.Dispose();
+            }
+
+            internal void Dispose(JobHandle after)
+            {
+                Vertices.Dispose(after);
+                Normals.Dispose(after);
+                Owners.Dispose(after);
+                Weights.Dispose(after);
+                Indices.Dispose(after);
             }
         }
     }

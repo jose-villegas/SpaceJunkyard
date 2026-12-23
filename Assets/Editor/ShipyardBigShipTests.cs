@@ -39,6 +39,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, CrowdedParts(), "Tapped parts must not land on top of each other");
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
+            // Then as many as a ship may hold.
+            OpenDesign(BigShipTests.Brimful(JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint))));
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Tap("tank.standard");
             Assert.AreEqual("No room for more parts", Status());
@@ -74,11 +77,9 @@ namespace SpaceJunkyard.Tests
 
             yield return OpenBay();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
-            Tap("tank.standard");
-            Assert.AreEqual("No room for more parts", Status());
             yield return RoomMade();
 
-            // Every place is taken and the habitat says no. Nothing may be lost.
+            // A tank swapped for a large hold costs more than the cash, and the habitat says no. Nothing may be lost.
             SelectPart("tank.standard");
             Press("remove");
             Tap("hold.large");
@@ -120,6 +121,46 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             yield return LeaveBay();
             Assert.AreEqual(cash, Cash(World));
+            Assert.AreEqual(88, World.GetComponentData<ShipCargo>(ship).Capacity);
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
+            CheckClay(design);
+        }
+
+        // The whole way with as many parts as a ship may have: launched, a delivery, and a refit that swaps a tank.
+        [UnityTest]
+        public IEnumerator AShipOfTheMostPartsDeliversAndIsRefitted()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(30000);
+            var design = BigShipTests.Loaded();
+            OpenDesign(design);
+            yield return Settle();
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            Assert.AreEqual("All systems fitted", Status());
+            Press("launch");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            CheckClay(design);
+            yield return CollectPocket();
+            var cash = Cash(World);
+            PressFlight("sell");
+            yield return AwaitBerth();
+            Assert.Greater(Cash(World), cash);
+
+            yield return OpenBay();
+            Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            yield return RoomMade();
+            // The tap picks whatever is in front, so make sure that it is a tank.
+            SelectPart("tank.standard");
+            Assert.AreEqual("tank.standard", Part(Hidden<int>("_selected")).Id, "Picked another part");
+            Press("remove");
+            Tap("hold.standard");
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            design = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Press("launch");
+            yield return LeaveBay();
             Assert.AreEqual(88, World.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
             CheckClay(design);

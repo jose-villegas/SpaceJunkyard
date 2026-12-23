@@ -17,6 +17,8 @@ namespace SpaceJunkyard.Tests
         private const float Step = 0.005f;
         // Reaches beyond the widest soft bridge.
         private const float Farthest = 0.3f;
+        // How deep the dips round a hold are, and a little for rounding.
+        private const float Dip = 0.0301f;
         // How far a collector's rim stands above its middle.
         private const float RimHeight = 0.26f;
         private static readonly string[] Ids =
@@ -313,13 +315,34 @@ namespace SpaceJunkyard.Tests
                 var a = pair.First;
                 var b = Place(pair);
                 var result = new Result { Second = b };
-                result.Lowest = math.max(Lowest(a, b), Lowest(b, a));
+                var (fullA, fullB) = (Filled(a), Filled(b));
+                result.Lowest = math.max(Lowest(fullA, fullB), Lowest(fullB, fullA));
+                if (a.Block.w == 0 && a.Piece.Banded && b.Piece.Banded)
+                {
+                    // Two holds hold where their clay does, and never farther than the depth of one dip beyond that.
+                    (fullA, fullB) = (a, b);
+                    result.Lowest = math.max(result.Lowest, math.max(Lowest(a, b), Lowest(b, a)) - Dip);
+                }
                 result.Highest = result.Lowest > pair.Reach
                     ? float.MaxValue
-                    : math.min(Highest(a, b, pair.Reach - ShipSolid.Tolerance), Highest(b, a, pair.Reach - ShipSolid.Tolerance));
+                    : math.min(Highest(fullA, fullB, pair.Reach - ShipSolid.Tolerance), Highest(fullB, fullA, pair.Reach - ShipSolid.Tolerance));
                 result.Reaches.x = a.Reaches(b, pair.Reach, ref result.Work);
                 result.Reaches.y = b.Reaches(a, pair.Reach, ref result.Back);
                 Results[index] = result;
+            }
+
+            // The ship check counts the shallow dips round a hold as clay, so a hold holds on to other parts like the plain
+            // box it was.
+            private static ShipSolid Filled(in ShipSolid solid)
+            {
+                const float edge = 0.16f;
+                if (solid.Block.w > 0 || !solid.Piece.Banded)
+                {
+                    return solid;
+                }
+                var box = new ShipSolid(solid.Piece.Center, new float4(solid.Piece.Size() - edge, edge));
+                box.Piece.Rotation = solid.Piece.Rotation;
+                return box;
             }
 
             // Out to the gap aimed for. Rims that face each other are set this far apart instead, where the gap may well be
