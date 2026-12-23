@@ -47,10 +47,15 @@ namespace SpaceJunkyard.Presentation
         private bool _refused;
         // The last look found something.
         private bool _near;
+        // The last look was about where the part is now.
+        private bool _sure;
         private PanelSpace.Finding _found = new() { Side = -1 };
         // The map on the graphics card is the one for this mount.
         private float3 _pole;
         private float _until;
+        // How long the mark stays after a refusal while the part in hand waits for a new answer.
+        private float _hold;
+        private float _now;
         private float _shown;
         private float _marked;
         private float _warmth;
@@ -104,13 +109,21 @@ namespace SpaceJunkyard.Presentation
             _grain = Matrix4x4.TRS(grip.position, grip.rotation, Vector3.one).inverse;
             _next = new Request { Clay = clay, Wings = wings, Wing = wing, Piece = piece };
             _waiting = true;
+            _sure = false;
+            if (_refused)
+            {
+                // Another design now. What shows fades, unless an answer says in time that it is still so.
+                _refused = false;
+                _hold = _now + LingerSeconds;
+                _until = math.min(_until, _hold);
+            }
             Look();
         }
 
         // The part in hand rests where the last look found it.
         internal void Stay(float now)
         {
-            _until = _near ? math.max(_until, now + LingerSeconds) : _until;
+            _until = _near && _sure ? math.max(_until, now + LingerSeconds) : _until;
         }
 
         // Shows where the panels are blocked for a while, and keeps the mark until something changes. What shows until the
@@ -128,14 +141,15 @@ namespace SpaceJunkyard.Presentation
         internal void Forget()
         {
             _stale = _busy;
-            _refused = _waiting = _near = false;
+            _refused = _waiting = _near = _sure = false;
             _more = _dropped = 0;
             _hit = -1;
-            _until = 0;
+            _until = _hold = 0;
         }
 
         internal void Update(in FixedList4096Bytes<ClayPiece> wings, float now, float step)
         {
+            _now = now;
             if (_busy && _running.IsCompleted)
             {
                 Finish(now);
@@ -143,7 +157,7 @@ namespace SpaceJunkyard.Presentation
             // A set of wings may have been taken off since.
             var there = _found.Side >= 0 && _found.Side < 2 * wings.Length;
             var ghost = there && now < _until;
-            var mark = there && _found.Inside && (ghost || (_refused && _near));
+            var mark = there && _found.Inside && (ghost || now < _hold || (_refused && _near));
             _shown = Fade(_shown, ghost, step);
             _marked = Fade(_marked, mark, step);
             _warmth = Fade(_warmth, _found.Inside, step);
@@ -221,14 +235,13 @@ namespace SpaceJunkyard.Presentation
                 {
                     // Nothing is close. The last shape stays while it fades.
                     _near = false;
-                    _until = now;
+                    _until = _hold = now;
                     _refused = false;
                 }
                 return;
             }
             _near = true;
-            // Until here a refused mark stays, or it would dip when its part is picked up.
-            _refused &= _judging;
+            _sure = !_waiting;
             _found = found;
             _until = now + (_judging ? RefusedSeconds : LingerSeconds);
             _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);

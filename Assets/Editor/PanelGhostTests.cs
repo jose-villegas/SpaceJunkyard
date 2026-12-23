@@ -227,6 +227,68 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // With this many wings no job answers everything about a part that never rests, so nothing ever says that it is clear.
+        [UnityTest]
+        public IEnumerator RefusedMarkGoesWhenThePartIsCarriedIntoTheClear()
+        {
+            yield return new EnterPlayMode();
+            foreach (var seconds in new[] { 5, 0.5f })
+            {
+                using var hand = new Hand(14);
+                hand.RefuseAndRest(new Vector3(0, 0.4f, -3.38f), seconds);
+                for (var frame = 0; frame < 360; frame++)
+                {
+                    hand.Move(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
+                    hand.Frame();
+                    Assert.IsTrue(hand.Unfinished, "Every answer is about some of the sides");
+                    Assert.IsFalse(frame > 60 && (hand.Ghost.MarkVisible || hand.Ghost.GhostVisible), $"{seconds} s of rest, frame {frame}");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RefusedMarkHasNoGapWhileThePartStillBlocks()
+        {
+            yield return new EnterPlayMode();
+            foreach (var slow in new[] { false, true })
+            {
+                using var hand = new Hand(14);
+                var place = new Vector3(0, 0.4f, -3.38f);
+                hand.RefuseAndRest(place, 5);
+                for (var frame = 0; frame < 120; frame++)
+                {
+                    if (slow)
+                    {
+                        hand.MoveOn(place, frame);
+                    }
+                    else
+                    {
+                        hand.Move(place + new Vector3(0, 0.01f * (frame % 5), 0));
+                        hand.Frame();
+                    }
+                    Assert.AreEqual(1, hand.Marked, $"Frame {frame}, slow jobs {slow}");
+                }
+            }
+        }
+
+        // A finger that stops for a frame now and then says nothing new about what showed before.
+        [UnityTest]
+        public IEnumerator PanelGhostGoesInTheClearThoughThePartRestsNowAndThen()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(14);
+            hand.Move(new Vector3(0, 0.4f, -3.38f));
+            Assert.LessOrEqual(hand.FramesToCoral(null), 3);
+            for (var frame = 0; frame < 180; frame++)
+            {
+                hand.Move(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
+                hand.Frame();
+                hand.Rest();
+                Assert.IsTrue(hand.Unfinished, "Every answer is about some of the sides");
+                Assert.IsFalse(frame > 30 && (hand.Ghost.MarkVisible || hand.Ghost.GhostVisible), $"Frame {2 * frame}");
+            }
+        }
+
         // A tank held next to sets of wings that lie in each other, on a bare hull. Every frame has time for one job.
         private sealed class Hand : IDisposable
         {
@@ -236,6 +298,7 @@ namespace SpaceJunkyard.Tests
 
             internal PanelGhost Ghost { get; }
             internal bool Unfinished { get; private set; }
+            internal float Marked => Read<float>("_marked");
 
             internal Hand(int sets)
             {
@@ -262,6 +325,26 @@ namespace SpaceJunkyard.Tests
             internal void Refuse(Vector3 place)
             {
                 Ghost.Refuse(Clay(place), _wings);
+            }
+
+            internal void RefuseAndRest(Vector3 place, float seconds)
+            {
+                Refuse(place);
+                for (var frame = 0; frame < 60 * seconds; frame++)
+                {
+                    Frame();
+                    Ghost.Look();
+                }
+                Assert.AreEqual(1, Marked, "The mark stays while nothing changes");
+                Assert.AreEqual(seconds < 4, Ghost.GhostVisible, "The space goes after a while");
+            }
+
+            // Still in hand, in the same place.
+            internal void Rest()
+            {
+                Ghost.Stay(_now);
+                Ghost.Look();
+                Frame();
             }
 
             internal void Frame()
