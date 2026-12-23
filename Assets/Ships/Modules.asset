@@ -15,6 +15,7 @@ MonoBehaviour:
   _modules:
   - Id: hull.command
     Root: 1
+    Kind: 0
     Price: 0
     CargoCapacity: 0
     SecondsPerPiece: 0
@@ -26,6 +27,7 @@ MonoBehaviour:
     PanelFoldSeconds: 0
   - Id: drive.booster
     Root: 0
+    Kind: 1
     Price: 125
     CargoCapacity: 0
     SecondsPerPiece: 0
@@ -37,6 +39,7 @@ MonoBehaviour:
     PanelFoldSeconds: 0
   - Id: tank.standard
     Root: 0
+    Kind: 2
     Price: 150
     CargoCapacity: 0
     SecondsPerPiece: 0
@@ -48,6 +51,7 @@ MonoBehaviour:
     PanelFoldSeconds: 0
   - Id: solar.wings
     Root: 0
+    Kind: 3
     Price: 150
     CargoCapacity: 0
     SecondsPerPiece: 0
@@ -59,6 +63,7 @@ MonoBehaviour:
     PanelFoldSeconds: 8
   - Id: collector.scoop
     Root: 0
+    Kind: 4
     Price: 150
     CargoCapacity: 0
     SecondsPerPiece: 0.3
@@ -70,6 +75,7 @@ MonoBehaviour:
     PanelFoldSeconds: 0
   - Id: hold.standard
     Root: 0
+    Kind: 5
     Price: 100
     CargoCapacity: 24
     SecondsPerPiece: 0
@@ -81,6 +87,7 @@ MonoBehaviour:
     PanelFoldSeconds: 0
   - Id: hold.large
     Root: 0
+    Kind: 5
     Price: 250
     CargoCapacity: 40
     SecondsPerPiece: 0
@@ -92,6 +99,7 @@ MonoBehaviour:
     PanelFoldSeconds: 0
   - Id: frame.beam
     Root: 0
+    Kind: 6
     Price: 50
     CargoCapacity: 0
     SecondsPerPiece: 0
