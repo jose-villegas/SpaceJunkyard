@@ -21,6 +21,8 @@ namespace SpaceJunkyard.Presentation
         // smoothly and needs few vertices. The shader draws a fine groove in its middle.
         private const float DipWidth = 0.125f;
         private const float DipDepth = 0.03f;
+        // How far from the middle of its band a dip is half as deep as there.
+        private const float HalfDip = 0.0676f;
         // No distance may change faster than the point moves. On the slopes of a dip it would, by up to this much.
         private const float DipSlope = 1.07f;
         // Keeps rounding from putting a point on the wrong side of a surface.
@@ -138,7 +140,7 @@ namespace SpaceJunkyard.Presentation
 
         // Convex parts that make up the piece between them. What fills the rounded corners of a collector's bowl is not
         // convex, so its last part is a box around that. The dips of a hold count as clay, so a part laid across a band
-        // holds on as it would beside it.
+        // holds on as it would beside it. Two holds share that allowance: see HalfFilled.
         internal readonly int Parts()
         {
             return Shape switch
@@ -170,6 +172,31 @@ namespace SpaceJunkyard.Presentation
                         : new SolidPart { Center = new float3(BandStep * (index - 3), 0, 0), Inner = Band.xyz, Radius = Band.w };
             }
             return whole;
+        }
+
+        internal readonly bool Banded => Shape is ClayShape.Hold or ClayShape.LargeHold;
+
+        // Convex parts of a hold with its dips only half filled: a crate half a dip smaller all round, and the full crate
+        // before, between and after the bands. They hold all of its clay and reach at most half a dip past it.
+        internal readonly int HalfFilledParts()
+        {
+            return Shape == ClayShape.Hold ? 4 : 5;
+        }
+
+        internal readonly SolidPart HalfFilled(int index)
+        {
+            var whole = Part(0);
+            if (index == 0)
+            {
+                whole.Radius -= DipDepth / 2;
+                return whole;
+            }
+            var (step, last) = (Shape == ClayShape.Hold ? 0.5f : 0.55f, HalfFilledParts() - 1);
+            var end = whole.Inner.x + whole.Radius;
+            // The bands before and after this part of the crate.
+            var before = (index - 1 - last / 2f) * step + HalfDip;
+            var after = (index - last / 2f) * step - HalfDip;
+            return whole.Slab(0, new float2(index == 1 ? -end : before, index == last ? end : after));
         }
 
         // The floor, the four walls and the box around the bowl's corners.
@@ -320,7 +347,7 @@ namespace SpaceJunkyard.Presentation
         // Whether a point on the surface is on one of the long rounded edges of a hold, which its bands go round.
         internal readonly bool OnBandedEdge(float3 point)
         {
-            if (Shape != ClayShape.Hold && Shape != ClayShape.LargeHold)
+            if (!Banded)
             {
                 return false;
             }

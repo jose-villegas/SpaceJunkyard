@@ -17,6 +17,8 @@ namespace SpaceJunkyard.Tests
         private const float Step = 0.005f;
         // Reaches beyond the widest soft bridge.
         private const float Farthest = 0.3f;
+        // How deep the dips round a hold are, and a little for rounding.
+        private const float Dip = 0.0301f;
         // How far a collector's rim stands above its middle.
         private const float RimHeight = 0.26f;
         private static readonly string[] Ids =
@@ -315,6 +317,12 @@ namespace SpaceJunkyard.Tests
                 var result = new Result { Second = b };
                 var (fullA, fullB) = (Filled(a), Filled(b));
                 result.Lowest = math.max(Lowest(fullA, fullB), Lowest(fullB, fullA));
+                if (a.Block.w == 0 && a.Piece.Banded && b.Piece.Banded)
+                {
+                    // Two holds hold where their clay does, and never farther than the depth of one dip beyond that.
+                    (fullA, fullB) = (a, b);
+                    result.Lowest = math.max(result.Lowest, math.max(Lowest(a, b), Lowest(b, a)) - Dip);
+                }
                 result.Highest = result.Lowest > pair.Reach
                     ? float.MaxValue
                     : math.min(Highest(fullA, fullB, pair.Reach - ShipSolid.Tolerance), Highest(fullB, fullA, pair.Reach - ShipSolid.Tolerance));
@@ -323,11 +331,12 @@ namespace SpaceJunkyard.Tests
                 Results[index] = result;
             }
 
-            // The ship check counts the shallow dips round a hold as clay, so a hold holds on like the plain box it was.
+            // The ship check counts the shallow dips round a hold as clay, so a hold holds on to other parts like the plain
+            // box it was.
             private static ShipSolid Filled(in ShipSolid solid)
             {
                 const float edge = 0.16f;
-                if (solid.Block.w > 0 || solid.Piece.Shape != ClayShape.Hold && solid.Piece.Shape != ClayShape.LargeHold)
+                if (solid.Block.w > 0 || !solid.Piece.Banded)
                 {
                     return solid;
                 }

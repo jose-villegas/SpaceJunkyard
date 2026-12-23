@@ -212,6 +212,17 @@ namespace SpaceJunkyard.Tests
             AssertHeld(held, first, second);
         }
 
+        // Two crates that cross with a band of each over a band of the other, 0.057 apart. The dips count as clay, but only
+        // for as much as the deepest one, not for both on top of each other.
+        [Test]
+        public void CratesThatCrossAtTheirBandsDoNotHoldOverBothDips()
+        {
+            var first = ShipLaunchTests.Part("hold.large", new Vector3(1.6f, 0.017f, -1.7f), Quaternion.Euler(45, 0, 0));
+            var second = ShipLaunchTests.Part("hold.large", new Vector3(1.74f, 1.983f, -1.84f), Quaternion.Euler(45, -90, 0));
+            first.Join = second.Join = ClayJoin.Hard;
+            AssertHeld(false, first, second);
+        }
+
         // A hard crate stood on an edge under a hard beam. The empty space between two bands must not count as beam.
         [TestCase(-1.985f, false)]
         [TestCase(-1.96f, true)]
