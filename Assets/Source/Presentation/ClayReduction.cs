@@ -3,6 +3,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+using SpaceJunkyard.World.Ships;
 using Unity.Profiling;
 
 namespace SpaceJunkyard.Presentation
@@ -10,14 +11,17 @@ namespace SpaceJunkyard.Presentation
     // Merges vertices of the Surface Nets mesh wherever the merged vertex stays within Error, as a root mean square, of
     // the planes around it. Flat and gently curved clay needs few triangles; creases, melts and paint borders keep
     // theirs. A vertex only ever moves onto a neighbour, so every vertex left keeps the normal and paint the field gave
-    // it. Single threaded and in a fixed order, so the same field always gives the same mesh. Compiled before its first
-    // run in the editor too: without Burst it takes seconds.
+    // it. Single threaded and in a fixed order, so the same field always gives the same mesh. A mesh still over its budget
+    // of vertices then takes the cheapest of the costlier merges, until it fits. Compiled before its first run in the
+    // editor too: without Burst it takes seconds.
     [BurstCompile(CompileSynchronously = true)]
     internal struct ClayReductionJob : IJob
     {
         private static readonly ProfilerMarker Marker = new("Clay.Reduce");
+        internal ClayField Field;
         internal float Error;
         internal float Facing;
+        internal int Budget;
         internal NativeList<float3> Vertices;
         internal NativeList<float3> Normals;
         internal NativeList<int> Owners;
@@ -29,9 +33,9 @@ namespace SpaceJunkyard.Presentation
             using var timing = Marker.Auto();
             new ClayReduction
             {
-                Error = Error, Facing = Facing, Vertices = Vertices, Normals = Normals, Owners = Owners, Weights = Weights,
-                Indices = Indices
-            }.Run();
+                Error = Error, Facing = Facing, Budget = Budget, Vertices = Vertices, Normals = Normals, Owners = Owners,
+                Weights = Weights, Indices = Indices
+            }.Run(Field);
         }
     }
 
@@ -48,10 +52,17 @@ namespace SpaceJunkyard.Presentation
         private const int Crowd = 48;
         // Each round collapses about a tenth of what is left. Far more than any ship needs.
         private const int Passes = 256;
+        // Over budget, the allowed error doubles each time no merge is left, up to this many times the error.
+        private const float Widest = 32;
+        // Bands round the edges of a hold show every corner of their outline, so merges there have to be three times as
+        // close. Costs are squared.
+        private const double Care = 9;
 
         internal float Error;
         // Least cosine between a new triangle and the field normal at each of its corners.
         internal float Facing;
+        // Most vertices the mesh should end with, or 0 for no limit.
+        internal int Budget;
         internal NativeList<float3> Vertices;
         internal NativeList<float3> Normals;
         internal NativeList<int> Owners;
@@ -59,6 +70,7 @@ namespace SpaceJunkyard.Presentation
         internal NativeList<int> Indices;
 
         private NativeArray<int> _labels;
+        private NativeArray<bool> _careful;
         // The farthest vertex each way stays, so the bounds stay those of the full surface.
         private NativeArray<bool> _pinned;
         private NativeArray<int> _kinds;
@@ -73,11 +85,16 @@ namespace SpaceJunkyard.Presentation
         private NativeList<Collapse> _candidates;
         private NativeArray<int> _filled;
         private int _pass;
+        // Vertices still in use, and the most error a merge may cost this round, squared.
+        private int _left;
+        private double _limit;
 
-        internal void Run()
+        // The field is the clay the mesh was made of, whose pieces the owners are.
+        internal void Run(in ClayField field)
         {
             var count = Vertices.Length;
             _labels = new NativeArray<int>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            _careful = new NativeArray<bool>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             _pinned = new NativeArray<bool>(count, Allocator.Temp);
             _kinds = new NativeArray<int>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             _quadrics = new NativeArray<Quadric>(count, Allocator.Temp);
@@ -88,29 +105,45 @@ namespace SpaceJunkyard.Presentation
             _locked = new NativeArray<int>(count, Allocator.Temp);
             _best = new NativeArray<Collapse>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             _candidates = new NativeList<Collapse>(count, Allocator.Temp);
-            Label();
+            Label(field);
             Pin();
             Connect();
             Measure();
-            for (_pass = 1; _pass <= Passes; _pass++)
+            _left = count;
+            _limit = (double)Error * Error;
+            var last = Passes;
+            for (_pass = 1; _pass <= last; _pass++)
             {
                 Refresh();
-                if (!Shrink())
+                if (Shrink())
+                {
+                    Connect();
+                    continue;
+                }
+                if (Budget <= 0 || _left <= Budget || _limit >= (double)Widest * Widest * Error * Error)
                 {
                     break;
                 }
-                Connect();
+                // Every vertex looks for its cheapest merge again, under the wider limit.
+                _limit *= 4;
+                last = _pass + Passes;
+                for (var v = 0; v < _touched.Length; v++)
+                {
+                    _touched[v] = _pass;
+                }
             }
             Compact();
         }
 
-        // Pieces share hull paint, so only the paint a vertex shows tells borders apart.
-        private void Label()
+        // Pieces share hull paint, so only the paint a vertex shows tells borders apart. Blended paint sits MaxParts above a
+        // piece's own, clear of every other piece's.
+        private void Label(in ClayField field)
         {
             for (var v = 0; v < _labels.Length; v++)
             {
                 var weight = Weights[v];
-                _labels[v] = weight <= Plain ? 0 : 1 + Owners[v] + (weight < Detail ? 64 : 0);
+                _labels[v] = weight <= Plain ? 0 : 1 + Owners[v] + (weight < Detail ? ShipBlueprint.MaxParts : 0);
+                _careful[v] = weight >= Detail && Owners[v] < field.Pieces.Length && field.Pieces[Owners[v]].OnBandedEdge(Vertices[v]);
             }
         }
 
@@ -330,10 +363,10 @@ namespace SpaceJunkyard.Presentation
         private bool Shrink()
         {
             _candidates.Clear();
-            var limit = (double)Error * Error;
+            var widened = _limit > (double)Error * Error;
             foreach (var best in _best)
             {
-                if (best.To >= 0 && best.Cost <= limit)
+                if (best.To >= 0 && best.Cost <= _limit)
                 {
                     _candidates.Add(best);
                 }
@@ -343,6 +376,11 @@ namespace SpaceJunkyard.Presentation
             var done = 0;
             foreach (var collapse in _candidates)
             {
+                // Merges beyond the error only go as far as the budget needs.
+                if (widened && _left <= Budget)
+                {
+                    break;
+                }
                 if (_locked[collapse.From] == _pass || _locked[collapse.To] == _pass)
                 {
                     continue;
@@ -350,6 +388,7 @@ namespace SpaceJunkyard.Presentation
                 if (TryCollapse(collapse.From, collapse.To, ref ring))
                 {
                     done++;
+                    _left--;
                 }
                 else
                 {
@@ -377,7 +416,7 @@ namespace SpaceJunkyard.Presentation
                     continue;
                 }
                 var sum = _quadrics[v] + _quadrics[w];
-                var error = sum.Error(Vertices[w]);
+                var error = sum.Error(Vertices[w]) * (_careful[v] || _careful[w] ? Care : 1);
                 if (error < cost)
                 {
                     cost = error;

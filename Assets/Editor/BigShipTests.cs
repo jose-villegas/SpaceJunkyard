@@ -46,6 +46,20 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
+        // As many parts as a ship may have, and ready to fly: the full ship with tanks fore and aft of it, out of the wings'
+        // way.
+        internal static ShipBlueprint Loaded()
+        {
+            var ship = Full();
+            ship.Name = "Loaded";
+            for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
+            {
+                var x = 2.9f + 1.3f * (i / 2 % 3);
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(i % 2 == 0 ? -x : x, i < 60 ? -0.6f : 0.4f, i / 6 % 10 - 4.5f)));
+            }
+            return ship;
+        }
+
         // A column of tanks and holds with three pairs of wings that clear it and each other.
         internal static ShipBlueprint ManyWings()
         {
@@ -68,21 +82,121 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Fifteen clay pieces anywhere in the workspace, turned any way, with mixed joins.
-        internal static ShipBlueprint Scattered(uint seed, float blend = ShipBlueprint.SoftBlend)
+        // Clay pieces anywhere in the workspace, turned any way, with mixed joins: fifteen unless told otherwise.
+        internal static ShipBlueprint Scattered(uint seed, float blend = ShipBlueprint.SoftBlend, int parts = ShipBlueprintTests.OldMaxParts)
         {
             var random = new Unity.Mathematics.Random(seed);
             var ids = new[] { "tank.standard", "drive.booster", "collector.scoop", "hold.standard", "hold.large" };
             var ship = ShipBlueprintTests.Mochi();
             ship.Blend = blend;
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
-            while (ship.Parts.Count < ShipBlueprint.MaxParts)
+            while (ship.Parts.Count < parts)
             {
                 var reach = ShipBlueprint.Reach * (ship.Parts.Count % 2 == 0 ? 1 : 0.5f);
                 var part = ShipLaunchTests.Part(ids[random.NextInt(ids.Length)], random.NextFloat3(-reach, reach), random.NextQuaternionRotation());
                 part.Join = random.NextInt(3) == 0 ? ClayJoin.Hard : ClayJoin.Soft;
                 ship.Parts.Add(part);
             }
+            return ship;
+        }
+
+        // The ship with tanks added in sheets above and below the hull, up to this many parts: as many as it may hold
+        // unless told otherwise.
+        internal static ShipBlueprint Brimful(ShipBlueprint ship, int parts = ShipBlueprint.MaxParts)
+        {
+            for (var i = 0; ship.Parts.Count < parts; i++)
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(i % 10 - 4.5f, i < 100 ? 1.8f : -1.8f, i / 10 % 10 - 4.5f)));
+            }
+            return ship;
+        }
+
+        // A frame of beams across the whole workspace, end to end and band to band, hung with modules: a station.
+        internal static ShipBlueprint Frame()
+        {
+            var ship = Bare("Frame");
+            var random = new Unity.Mathematics.Random(128);
+            var across = Quaternion.Euler(0, 90, 0);
+            // Rows along the length at five widths, and columns across at four lengths.
+            foreach (var z in new[] { -4.6f, -2.3f, 0f, 2.3f, 4.6f })
+            {
+                foreach (var x in new[] { -4.4f, -2.2f, 2.2f, 4.4f })
+                {
+                    ship.Parts.Add(Mixed("frame.beam", new float3(x, -0.15f, z), Quaternion.identity, ref random));
+                }
+            }
+            foreach (var x in new[] { -3.3f, -1.1f, 1.1f, 3.3f })
+            {
+                foreach (var z in new[] { -3.45f, -1.15f, 1.15f, 3.45f })
+                {
+                    ship.Parts.Add(Mixed("frame.beam", new float3(x, 0.15f, z), across, ref random));
+                }
+            }
+            // Modules resting on the beams above and below.
+            while (ship.Parts.Count < ShipBlueprint.MaxParts)
+            {
+                var beam = ship.Parts[1 + random.NextInt(ship.Parts.Count - 1)];
+                var along = (float3)(beam.Rotation * Vector3.right) * 0.55f * random.NextInt(-2, 3);
+                var place = (float3)beam.Position + along + new float3(0, random.NextBool() ? 0.75f : -0.75f, 0);
+                if (beam.Id == "frame.beam" && math.all(math.abs(place) <= (float3)ShipBlueprint.Reach) && math.abs(place.x) > 1.6f)
+                {
+                    ship.Parts.Add(Mixed(Modules[random.NextInt(Modules.Length)], place, Quaternion.Euler(0, 90 * random.NextInt(4), 0), ref random));
+                }
+            }
+            return ship;
+        }
+
+        // The three pairs of wings of ManyWings, and touching grids of modules between their arms, out of their way.
+        internal static ShipBlueprint CrowdedWings()
+        {
+            var ship = ManyWings();
+            ship.Name = "Crowded wings";
+            var random = new Unity.Mathematics.Random(7);
+            // The pleats unfold about 1.7 outwards from hinges three units along each arm.
+            for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
+            {
+                var column = i % 15;
+                var x = column < 10 ? 2.7f + 0.55f * (column % 5) : -2.75f - 0.55f * (column % 5);
+                var z = -0.825f + 0.55f * (i / 75 * 2 + (column >= 5 && column < 10 ? 1 : 0));
+                var place = new float3(x, -1.1f + 0.55f * (i / 15 % 5), z);
+                ship.Parts.Add(Mixed(Modules[random.NextInt(Modules.Length)], place, Quaternion.Euler(0, 90 * random.NextInt(4), 0), ref random));
+            }
+            return ship;
+        }
+
+        // Sixteen clusters of eight modules that hold each other but not the hull.
+        internal static ShipBlueprint Clusters()
+        {
+            var ship = Bare("Clusters");
+            var random = new Unity.Mathematics.Random(16);
+            for (var group = 0; group < 16; group++)
+            {
+                var center = new float3(-4.5f + 3f * (group % 4), group / 4 % 2 == 0 ? -1.2f : 1.2f, group / 8 == 0 ? -4f : 4f);
+                center.z += group / 4 % 2 == 0 ? 0 : 1.6f * math.sign(-center.z);
+                for (var i = 0; i < 8 && ship.Parts.Count < ShipBlueprint.MaxParts; i++)
+                {
+                    var place = center + new float3(0.6f * (i % 2), 0.55f * (i / 2 % 2) - 0.3f, 0.6f * (i / 4));
+                    ship.Parts.Add(Mixed(Modules[random.NextInt(Modules.Length)], place, Quaternion.identity, ref random));
+                }
+            }
+            return ship;
+        }
+
+        private static readonly string[] Modules = { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large" };
+
+        // A third of them hard.
+        private static ShipPart Mixed(string id, float3 place, Quaternion turn, ref Unity.Mathematics.Random random)
+        {
+            var part = ShipLaunchTests.Part(id, place, turn);
+            part.Join = random.NextInt(3) == 0 ? ClayJoin.Hard : ClayJoin.Soft;
+            return part;
+        }
+
+        private static ShipBlueprint Bare(string name)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Name = name;
+            ship.Parts.RemoveAll(part => part.Id != "hull.command");
             return ship;
         }
 
@@ -132,6 +246,83 @@ namespace SpaceJunkyard.Tests
                 }
             }
             Assert.Less(left, 1500 * 8, "Most pieces are too far away to matter");
+        }
+
+        // A brick's pieces are pruned again for each block in it. At the most parts too, every distance, paint and owner
+        // within the block stays the same to the last bit.
+        [TestCase("scattered 128")]
+        [TestCase("frame")]
+        [TestCase("crowded wings")]
+        [TestCase("clusters")]
+        public void PruningABrickAgainForEachBlockChangesNothing(string name)
+        {
+            var field = ShipClay.Build(ClayMeshTests.Design(name));
+            var random = new Unity.Mathematics.Random(9);
+            var kept = 0;
+            var left = 0;
+            for (var i = 0; i < 1500; i++)
+            {
+                var center = field.Pieces[random.NextInt(field.Pieces.Length)].Center + random.NextFloat3(-0.8f, 0.8f);
+                var brick = field.Near(center, 0.4f, out var inBrick);
+                // The block and the brick touch in a corner.
+                var middle = center + random.NextFloat3Direction() * 0.2f;
+                var block = brick.Near(middle, 0.2f, out var inBlock);
+                kept += brick.Pieces.Length;
+                left += block.Pieces.Length;
+                for (var n = 0; n < 12; n++)
+                {
+                    var point = middle + random.NextFloat3Direction() * 0.2f * random.NextFloat(0.5f, 1);
+                    Assert.IsTrue(field.Distance(point).Equals(block.Distance(point)), $"{point} from {middle}");
+                    Assert.IsTrue(field.PaintCoordinates(point, out var owner).Equals(block.PaintCoordinates(point, out var own)),
+                        $"{point} from {middle}");
+                    Assert.AreEqual(owner, Place(inBrick, Place(inBlock, own)), $"Owner at {point}");
+                    // A normal looks a little past its point, so that has to lie within the block too.
+                    var inner = middle + (point - middle) * 0.85f;
+                    Assert.IsTrue(field.Normal(inner).Equals(block.Normal(inner)), $"Normal at {inner}");
+                }
+            }
+            TestContext.WriteLine($"{name}: {kept / 1500f:0.0} pieces a brick, {left / 1500f:0.0} a block");
+            Assert.Less(left, kept);
+        }
+
+        // Hard clay buried in soft clay, or soft clay behind hard clay, neither shows nor paints, so it is left out. With no
+        // soft piece near, a hard piece inside the hull still tells whose paint it is.
+        [Test]
+        public void ClayHiddenBehindOtherClayIsLeftOut()
+        {
+            var soft = new ClayPiece { Center = new float3(4, 0, 0), Shape = ClayShape.LargeHold, Rotation = quaternion.identity };
+            var hard = new ClayPiece { Center = new float3(4, 0, 0), Shape = ClayShape.Collector, Hard = true, Rotation = quaternion.identity };
+            var field = new ClayField { Blend = ShipBlueprint.SoftBlend };
+            field.Pieces.Add(soft);
+            field.Pieces.Add(hard);
+            field.Near(new float3(4, 0.64f, 0), 0.1f, out var kept);
+            Assert.AreEqual("{0}", kept.ToString(), "The small hard piece lies deep inside the soft one");
+
+            field = new ClayField { Blend = ShipBlueprint.SoftBlend };
+            soft.Shape = ClayShape.Collector;
+            hard.Shape = ClayShape.LargeHold;
+            field.Pieces.Add(soft);
+            field.Pieces.Add(hard);
+            var near = field.Near(new float3(4, 0.64f, 0), 0.1f, out kept);
+            Assert.AreEqual("{1}", kept.ToString(), "The small soft piece lies deep inside the hard one");
+            Assert.IsTrue(near.ClearOfHull);
+
+            field = new ClayField { Blend = ShipBlueprint.SoftBlend };
+            hard.Shape = ClayShape.Collector;
+            hard.Center = ClayField.HullCenter;
+            field.Pieces.Add(hard);
+            field.Near(ClayField.HullCenter + new float3(0, 0.9f, 0), 0.1f, out kept);
+            Assert.AreEqual("{0}", kept.ToString(), "Nothing else can own the paint");
+        }
+
+        private static int Place(in PartSet kept, int index)
+        {
+            var place = kept.Next(-1);
+            for (; index > 0; index--)
+            {
+                place = kept.Next(place);
+            }
+            return place;
         }
 
         // Walks every cell of the workspace and looks at every piece, the slow way.
@@ -292,7 +483,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void FullShipSurvivesSaveAndReopenAndTheSeventeenthPartIsRefused()
+        public void FullShipSurvivesSaveAndReopenAndOneMorePartIsRefused()
         {
             var folder = Path.Combine(Path.GetTempPath(), "sj-big-" + Guid.NewGuid().ToString("N"));
             try
@@ -300,7 +491,8 @@ namespace SpaceJunkyard.Tests
                 var catalog = ShipBlueprintTests.Catalog();
                 var ship = Full();
                 ship.Parts[3].Join = ship.Parts[9].Join = ClayJoin.Hard;
-                Assert.AreEqual(16, ship.Parts.Count);
+                Brimful(ship);
+                Assert.AreEqual(128, ship.Parts.Count);
                 var path = Path.Combine(folder, "draft.json");
                 Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
@@ -314,7 +506,7 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
                 var saved = File.ReadAllText(path);
                 Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out error));
-                StringAssert.Contains("up to 16", error);
+                StringAssert.Contains("up to 128", error);
                 Assert.AreEqual(saved, File.ReadAllText(path));
             }
             finally
@@ -392,7 +584,7 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, Vector3.zero));
             }
-            Assert.AreEqual(ShipBlueprint.MaxParts, ship.Parts.Count);
+            Assert.AreEqual(ShipBlueprintTests.OldMaxParts, ship.Parts.Count);
             var specs = ShipBlueprintTests.Derive(ship);
             ShipBlueprintTests.Catalog().TryFind(id, out var module);
             Assert.AreEqual(675 + added * module.Price, specs.Price);

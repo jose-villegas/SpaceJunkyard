@@ -6,6 +6,7 @@ namespace SpaceJunkyard.Presentation
     // Follows every panel from folded to open under sunlight from all around the orbit. Steep mounts whip the panels
     // round within a fraction of a degree, so fixed steps would miss that. Instead, a range of poses is done once the
     // panel is farther from everything than it can move within the range. Otherwise the range is split.
+    // Each stack against the ship, then each pair of stacks, is a task of its own that may run on any thread.
     internal struct WingClearance
     {
         // Ranges that move a panel less than this are not split again.
@@ -15,28 +16,55 @@ namespace SpaceJunkyard.Presentation
         private const float Touch = 0.001f;
 
         internal ClayField Field;
-        internal FixedList512Bytes<ClayPiece> Wings;
+        internal FixedList4096Bytes<ClayPiece> Wings;
         // Distance calculations so far. Unlike time, this is the same on every device.
         internal int Work;
 
+        // Every stack, then every pair of stacks on different wings.
+        internal readonly int Tasks
+        {
+            get
+            {
+                var stacks = 2 * Wings.Length;
+                var tasks = stacks;
+                for (var i = 0; i < stacks; i++)
+                {
+                    tasks += stacks - 2 * (i / 2 + 1);
+                }
+                return tasks;
+            }
+        }
+
         internal bool Blocked()
         {
-            for (var i = 0; i < 2 * Wings.Length; i++)
+            for (var task = 0; task < Tasks; task++)
             {
-                if (HitsShip(new Stack(Wings[i / 2], i), i / 2))
+                if (Blocks(task))
                 {
                     return true;
                 }
             }
-            for (var i = 0; i < 2 * Wings.Length; i++)
+            return false;
+        }
+
+        // Whether this task finds panels that hit something. Adds what it took to the work.
+        internal bool Blocks(int task)
+        {
+            var stacks = 2 * Wings.Length;
+            if (task < stacks)
             {
-                for (var j = 2 * (i / 2 + 1); j < 2 * Wings.Length; j++)
+                return HitsShip(new Stack(Wings[task / 2], task), task / 2);
+            }
+            task -= stacks;
+            for (var i = 0; i < stacks; i++)
+            {
+                var first = 2 * (i / 2 + 1);
+                if (task < stacks - first)
                 {
-                    if (Tangles(new Stack(Wings[i / 2], i), new Stack(Wings[j / 2], j)))
-                    {
-                        return true;
-                    }
+                    var j = first + task;
+                    return Tangles(new Stack(Wings[i / 2], i), new Stack(Wings[j / 2], j));
                 }
+                task -= stacks - first;
             }
             return false;
         }

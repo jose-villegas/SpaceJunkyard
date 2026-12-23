@@ -212,6 +212,17 @@ namespace SpaceJunkyard.Tests
             AssertHeld(held, first, second);
         }
 
+        // Two crates that cross with a band of each over a band of the other, 0.057 apart. The dips count as clay, but only
+        // for as much as the deepest one, not for both on top of each other.
+        [Test]
+        public void CratesThatCrossAtTheirBandsDoNotHoldOverBothDips()
+        {
+            var first = ShipLaunchTests.Part("hold.large", new Vector3(1.6f, 0.017f, -1.7f), Quaternion.Euler(45, 0, 0));
+            var second = ShipLaunchTests.Part("hold.large", new Vector3(1.74f, 1.983f, -1.84f), Quaternion.Euler(45, -90, 0));
+            first.Join = second.Join = ClayJoin.Hard;
+            AssertHeld(false, first, second);
+        }
+
         // A hard crate stood on an edge under a hard beam. The empty space between two bands must not count as beam.
         [TestCase(-1.985f, false)]
         [TestCase(-1.96f, true)]
@@ -481,6 +492,21 @@ namespace SpaceJunkyard.Tests
             var tank = ShipLaunchTests.Part("tank.standard", new Vector3(x, -0.14f, z));
             tank.Join = join;
             return tank;
+        }
+
+        // Wings well away from the hull, each arm resting on a beam of its own that a beam from the hull carries. The
+        // hull and the beam out to them stay clear of the arms, so without either beam under them the wings come loose.
+        [Test]
+        public void WingsAwayFromTheHullNeedTheBeamsUnderBothArms()
+        {
+            var reach = Beam(new Vector3(2.4f, -0.15f, 0), 0, ClayJoin.Soft);
+            var left = Beam(new Vector3(3.3f, -0.15f, 1.4f), 90, ClayJoin.Soft);
+            var right = Beam(new Vector3(3.3f, -0.15f, -1.4f), 90, ClayJoin.Soft);
+            var wings = ShipLaunchTests.Part("solar.wings", new Vector3(3.3f, 0.09f, 0));
+            CollectionAssert.IsEmpty(Loose(reach, left, right, wings));
+            CollectionAssert.AreEqual(new[] { wings }, Loose(reach, left, wings), "Without the right beam");
+            CollectionAssert.AreEqual(new[] { wings }, Loose(reach, right, wings), "Without the left beam");
+            CollectionAssert.AreEquivalent(new[] { left, right, wings }, Loose(left, right, wings), "Without the beam from the hull");
         }
 
         private static ShipPart Beam(Vector3 place, float turn, ClayJoin join)
