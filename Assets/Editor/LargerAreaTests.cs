@@ -105,8 +105,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(50, beam.Price);
             Assert.IsFalse(beam.Root);
             Assert.IsTrue(beam.HasJoin, "Soft or hard like any clay part");
-            var adds = new ShipModule { Id = beam.Id, Price = beam.Price };
-            Assert.AreEqual(JsonUtility.ToJson(adds), JsonUtility.ToJson(beam), "Nothing but its price");
+            var adds = new ShipModule { Id = beam.Id, Price = beam.Price, Kind = PartKind.Beam };
+            Assert.AreEqual(JsonUtility.ToJson(adds), JsonUtility.ToJson(beam), "Nothing but its price and kind");
 
             var part = ShipLaunchTests.Part("frame.beam", Vector3.zero);
             var field = ShipClay.Alone(part).Value;
