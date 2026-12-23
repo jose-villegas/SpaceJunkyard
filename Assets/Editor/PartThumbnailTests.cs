@@ -337,6 +337,15 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheCurveIsPartOfEveryPicture()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
+            using var subject = studio.Place(Hold);
+            StringAssert.Contains("Assets/Art/Look/LookCurve.hlsl", PartThumbnailBake.Describe(studio, subject, fill));
+        }
+
+        [Test]
         public void TheEditorsQualityLevelDoesNotChangeTheVerdict()
         {
             var sources = PartThumbnailBake.CurrentSources();

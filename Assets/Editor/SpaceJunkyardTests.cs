@@ -16,6 +16,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -70,6 +71,7 @@ namespace SpaceJunkyard.Tests
                 QualitySettings.SetQualityLevel(mobile);
                 yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
                     new LoadSceneParameters(LoadSceneMode.Single));
+                Assert.IsTrue(Camera.main.GetComponent<UniversalAdditionalCameraData>().renderPostProcessing, "Phones have the curve too");
                 yield return WithInput(CheckTouch);
             }
             finally
