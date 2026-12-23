@@ -18,8 +18,11 @@ namespace SpaceJunkyard.Tests
     {
         private const string Folder = "Assets/Ships/Parts/";
         private const string Box = "{\"Shape\":\"box\",\"Size\":[1,1,1]}";
+        private const string RoundedBox = "{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":0.1}";
         private const string Beam = "{\"Shape\":\"box\",\"Size\":[2.38,0.3,0.3],\"Round\":0.09}," +
             "{\"Shape\":\"box\",\"Size\":[0.18,0.4,0.4],\"Round\":0.06,\"Repeat\":5,\"Step\":[STEP,0,0]}";
+
+        private const string Dented = "{\"Mark\":\"band\",\"Size\":[0.3],\"Depth\":-0.03,\"Soft\":0.13}";
 
         private readonly List<BakedPart> _parts = new();
 
@@ -118,7 +121,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ShapesJoinInTheirOrderAndDentsGoIntoTheFirstBefore()
+        public void ShapesJoinInTheirOrder()
         {
             const string cut = "{\"Shape\":\"ball\",\"Does\":\"cut\",\"Size\":[0.6]}";
             const string ball = "{\"Shape\":\"ball\",\"Size\":[0.4]}";
@@ -141,6 +144,8 @@ namespace SpaceJunkyard.Tests
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1e999,1]}", "")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,NaN,1]}", "Line 1")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1]}", "3 numbers")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1,1]}", "Shapes[0].Size has 4 entries")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Repeat\":2.0000000000000001,\"Step\":[0.1,0,0]}", "Shapes[0].Repeat")]
         [TestCase("{\"Shape\":\"box\",\"Size\":\"big\"}", "Shapes[0].Size")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":0.6}", "too small")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":-0.1}", "")]
@@ -156,6 +161,9 @@ namespace SpaceJunkyard.Tests
             StringAssert.Contains(reason, Refusal(shapes));
         }
 
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.1],\"Color\":\"navy\",\"Repeat\":3,\"Step\":[0,0.2,0]}", "along x")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.1],\"Color\":\"navy\",\"Repeat\":3,\"Step\":[0,0,0.2]}", "along x")]
+        [TestCase("{\"Mark\":\"circle\",\"Face\":\"up\",\"Size\":[0.1],\"Color\":\"navy\",\"Repeat\":3,\"Step\":[0,0.2,0]}", "along x or z")]
         [TestCase("{\"Mark\":\"comet\",\"Color\":\"navy\"}", "comet")]
         [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"pink\"}", "pink")]
         [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"navy\",\"For\":\"hold\"}", "Stamps[0].For")]
@@ -168,12 +176,49 @@ namespace SpaceJunkyard.Tests
             StringAssert.Contains(reason, Refusal(Box, stamp));
         }
 
+        // Clay at (0.3, 0.395, 0) and (0.3, 0.39, 0) would lie outside of every solid that stands for a half filled dent.
+        [TestCase("0.4", "-0.03")]
+        [TestCase("0.25", "-0.1")]
+        public void ABandIsNotPressedIntoARoundedEnd(string width, string depth)
+        {
+            var band = $"{{\"Mark\":\"band\",\"Place\":[0.3,0,0],\"Size\":[{width}],\"Soft\":0.125,\"Depth\":{depth}}}";
+            StringAssert.Contains("straight sides", Refusal("{\"Shape\":\"ball\",\"Size\":[1]}", band));
+        }
+
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.8],\"Depth\":-0.03,\"Soft\":0.125}", TestName = "A dent up to the end of the straight sides")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.35],\"Depth\":-0.03,\"Soft\":0.125,\"Repeat\":2,\"Step\":[0.35,0,0]}", TestName = "Dents that touch")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.01],\"Color\":\"navy\",\"Repeat\":2,\"Step\":[0.01,0,0]}", TestName = "The smallest size and step")]
+        public void WhatIsJustWithinTheLimitsIsBaked(string stamp)
+        {
+            Assert.IsNotNull(Bake(RoundedBox, stamp));
+        }
+
+        [Test]
+        public void AnIdIsNoLongerThanAShipCanSave()
+        {
+            // Two bytes each in UTF-8.
+            var id = new string('é', 30);
+            Assert.IsNotNull(Keep(PartBake.Bake(PartRecipe.Read(Text(Box, "", id + "a")))));
+            StringAssert.Contains("61 bytes", Assert.Throws<FormatException>(() => PartBake.Bake(PartRecipe.Read(Text(Box, "", id + "é")))).Message);
+        }
+
+        // The Editor would keep it until scripts reload.
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"pink\"}")]
+        [TestCase("{\"Mark\":\"band\",\"Place\":[0.5,0,0],\"Size\":[0.4],\"Depth\":-0.03,\"Soft\":0.125}")]
+        public void ARefusedRecipeLeavesNoAssetBehind(string stamp)
+        {
+            var before = UnityEngine.Resources.FindObjectsOfTypeAll<BakedPart>().Length;
+            Refusal(RoundedBox, stamp);
+            Assert.AreEqual(before, UnityEngine.Resources.FindObjectsOfTypeAll<BakedPart>().Length);
+        }
+
         // JSON has no way to say these, but another reader might.
         [TestCase(double.NaN)]
         [TestCase(double.PositiveInfinity)]
         [TestCase(double.NegativeInfinity)]
         public void NoNumberMayBeEndless(double number)
         {
+            Assert.IsNotNull(Bake(RoundedBox, Dented), "Only the number is wrong");
             Refused(recipe => recipe.Shapes[0].Size[1] = number);
             Refused(recipe => recipe.Shapes[0].Place = new[] { 0, number, 0 });
             Refused(recipe => recipe.Shapes[0].Round = number);
@@ -187,6 +232,7 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("{\"Version\":2,\"Glow\":1}", "version 1, not 2")]
         [TestCase("{\"Id\":\"a\"}", "version 1, not 0")]
+        [TestCase("{\"Version\":1.0000000000000001}", "whole number")]
         [TestCase("{\"Version\":1,\"Glow\":1}", "Glow")]
         [TestCase("{\"Version\":1,\"Shapes\":[[[[[[[[1]]]]]]]]}", "inside each other")]
         [TestCase("{\"Version\":1,\n\"Id\":}", "Line 2")]
@@ -244,9 +290,9 @@ namespace SpaceJunkyard.Tests
             return part;
         }
 
-        private BakedPart Bake(string shapes)
+        private BakedPart Bake(string shapes, string stamps = "")
         {
-            return Keep(PartBake.Bake(PartRecipe.Read(Text(shapes, ""))));
+            return Keep(PartBake.Bake(PartRecipe.Read(Text(shapes, stamps))));
         }
 
         private static BakedPart Load(string id)
@@ -256,9 +302,9 @@ namespace SpaceJunkyard.Tests
             return part;
         }
 
-        private static string Text(string shapes, string stamps)
+        private static string Text(string shapes, string stamps, string id = "a")
         {
-            return $"{{\"Version\":1,\"Id\":\"a\",\"Color\":\"mint\",\"Shapes\":[{shapes}],\"Stamps\":[{stamps}]}}";
+            return $"{{\"Version\":1,\"Id\":\"{id}\",\"Color\":\"mint\",\"Shapes\":[{shapes}],\"Stamps\":[{stamps}]}}";
         }
 
         private static string Refusal(string shapes, string stamps = "")
@@ -268,7 +314,7 @@ namespace SpaceJunkyard.Tests
 
         private static void Refused(Action<PartRecipe> change)
         {
-            var recipe = PartRecipe.Read(Text(Box, "{\"Mark\":\"band\",\"Size\":[0.3],\"Depth\":-0.03,\"Soft\":0.13}"));
+            var recipe = PartRecipe.Read(Text(RoundedBox, Dented));
             change(recipe);
             Assert.Throws<FormatException>(() => PartBake.Bake(recipe));
         }
@@ -281,13 +327,13 @@ namespace SpaceJunkyard.Tests
             {
                 var shape = part.Shapes[i];
                 var next = Blocks(shape.Place, shape.Inner, shape.Round, shape.Step, shape.Copies, point);
-                distance = i == 0 ? Dented(part, point, next)
+                distance = i == 0 ? Pressed(part, point, next)
                     : shape.Cuts ? -ClayField.Melt(-distance, next, shape.Soft) : ClayField.Melt(distance, next, shape.Soft);
             }
             return distance;
         }
 
-        private static float Dented(BakedPart part, float3 point, float distance)
+        private static float Pressed(BakedPart part, float3 point, float distance)
         {
             var first = part.Shapes[0];
             var sides = ClayPiece.RoundedBlock(new float3(0, point.yz), first.Inner, first.Round);

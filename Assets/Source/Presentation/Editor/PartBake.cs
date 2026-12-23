@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -14,8 +16,8 @@ namespace SpaceJunkyard.Presentation.Editor
         // travel 5.6, 2 and 5.5 of that, melting with others may take 0.5, and the last step of 0.05 closes the surface.
         internal const float MostReach = 1.45f;
         // Our largest parts have 2 shapes, 13 stamps, 6 solids and 18 marks. More cost time at every point or pixel.
-        private const int MostShapes = 8;
-        private const int MostStamps = 24;
+        internal const int MostShapes = 8;
+        internal const int MostStamps = 24;
         private const int MostSolids = 32;
         private const int MostMarks = 32;
         // The hull of a beam full of the thinnest bands would not need more.
@@ -27,6 +29,8 @@ namespace SpaceJunkyard.Presentation.Editor
         // have to be a bit of both, which nothing draws yet.
         private const double GrooveSoft = 0.1;
         private const double DentSoft = 0.125;
+        // Two sums that should be equal may differ by this much.
+        private const float Rounding = 0.00001f;
         // Farther than any part reaches, for marks without an end.
         private const float Far = 16;
 
@@ -41,21 +45,34 @@ namespace SpaceJunkyard.Presentation.Editor
         internal static BakedPart Bake(PartRecipe recipe)
         {
             var (shapes, stamps) = (recipe.Shapes ?? Array.Empty<RecipeShape>(), recipe.Stamps ?? Array.Empty<RecipeStamp>());
-            Expect(!string.IsNullOrEmpty(recipe.Id), "A part needs an Id.");
+            // As much as a saved ship keeps of it.
+            Expect(!string.IsNullOrEmpty(recipe.Id) && Encoding.UTF8.GetByteCount(recipe.Id) <= FixedString64Bytes.UTF8MaxLengthInBytes,
+                $"A part needs an Id of up to {FixedString64Bytes.UTF8MaxLengthInBytes} bytes.");
             Expect(shapes.Length is > 0 and <= MostShapes, $"A part has 1 to {MostShapes} shapes, not {shapes.Length}.");
             Expect(stamps.Length <= MostStamps, $"A part has up to {MostStamps} stamps, not {stamps.Length}.");
-            var part = ScriptableObject.CreateInstance<BakedPart>();
-            part.Color = Pigment(recipe.Color);
-            part.Shapes = shapes.Select(Shape).ToArray();
-            Expect(!part.Shapes[0].Cuts && part.Shapes[0].Soft == 0, "The first shape can only be added.");
-            Expect(part.Shapes.Sum(shape => shape.Cuts ? 0 : shape.Copies) <= MostSolids, $"A part has up to {MostSolids} shapes with all copies.");
+            var color = Pigment(recipe.Color);
+            var bodies = shapes.Select(Shape).ToArray();
+            Expect(!bodies[0].Cuts && bodies[0].Soft == 0, "The first shape can only be added.");
+            Expect(bodies.Sum(shape => shape.Cuts ? 0 : shape.Copies) <= MostSolids, $"A part has up to {MostSolids} shapes with all copies.");
             Expect(stamps.Sum(stamp => string.IsNullOrEmpty(stamp.Mirror) ? 1 : 2) <= MostMarks, $"A part has up to {MostMarks} marks with their mirrors.");
             var relief = stamps.Where(stamp => stamp.Depth != 0).ToLookup(stamp => stamp.Soft >= DentSoft, Dent);
-            part.Grooves = relief[false].ToArray();
-            part.Dents = relief[true].ToArray();
-            part.Marks = stamps.SelectMany(Marks).ToArray();
-            Bounds(part);
-            HalfFill(part);
+            var (grooves, dents) = (relief[false].ToArray(), relief[true].ToArray());
+            var marks = stamps.SelectMany(Marks).ToArray();
+            var solids = Solids(bodies);
+            ExpectOnStraightSides(bodies[0], dents.Concat(grooves));
+            var halfFilled = HalfFilled(bodies, solids[0], dents);
+            // Only now, because nobody would throw away the asset of a recipe that was refused.
+            var part = ScriptableObject.CreateInstance<BakedPart>();
+            (part.Color, part.Shapes, part.Dents, part.Grooves, part.Marks) = (color, bodies, dents, grooves, marks);
+            (part.Solids, part.HalfFilled) = (solids, halfFilled);
+            foreach (var solid in solids)
+            {
+                var far = math.abs(solid.Center) + solid.Inner;
+                part.Size = math.max(part.Size, far + solid.Radius);
+                part.Spine = math.max(part.Spine, far.x);
+                part.Thickness = math.max(part.Thickness, math.length(far.yz) + solid.Radius);
+            }
+            part.Bound = math.length(part.Size);
             return part;
         }
 
@@ -99,7 +116,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 $"The Soft of a pressed band is {Say(Least)} to {Say(GrooveSoft)}, or {Say(DentSoft)} and more, not {Say(entry.Soft)}.");
             var width = Sizes(entry.Size, 1, "band")[0];
             var (copies, step) = Copies(entry.Repeat, entry.Step);
-            Expect(copies == 1 || step.x >= width, "Pressed bands lie side by side along x.");
+            Expect(copies == 1 || entry.Step[0] >= width, "Pressed bands lie side by side along x.");
             // The slope is steepest at this many depths per width.
             var steepest = 8 / (3 * Math.Sqrt(3)) * -entry.Depth / entry.Soft;
             return new PartDent
@@ -157,6 +174,10 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(cap || string.IsNullOrEmpty(entry.Along) && string.IsNullOrEmpty(entry.Mirror), $"A {entry.Mark} has no Along and no Mirror.");
             Expect(!cap || entry.Repeat == 0 && entry.Size is null or { Length: 0 }, "A cap has no Size and no Repeat.");
             Expect(!cap || string.IsNullOrEmpty(entry.Mirror) || Axis(entry.Mirror) == Axis(entry.Along), "A cap is mirrored along its own axis.");
+            // A band goes all round and a mark on top goes all the way up, so copies along those axes would change nothing.
+            var step = Vector(entry.Step, "Step");
+            Expect(!band || math.all(step.yz == 0), "Bands repeat along x only.");
+            Expect(!face || step.y == 0, $"A {entry.Mark} on top repeats along x or z only.");
             // A band and a cap go all round, so only their place along one axis counts.
             var place = Vector(entry.Place, "Place");
             place[cap ? Axis(entry.Along) : 0] = 0;
@@ -178,71 +199,70 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // Cuts and dents count as filled, so the check of a ship never misses clay.
-        private static void Bounds(BakedPart part)
+        private static SolidPart[] Solids(PartShape[] shapes)
         {
-            var swell = Swell(part.Shapes);
+            var swell = Swell(shapes);
             var solids = new List<SolidPart>();
-            for (var i = 0; i < part.Shapes.Length; i++)
+            for (var i = 0; i < shapes.Length; i++)
             {
-                var shape = part.Shapes[i];
+                var shape = shapes[i];
                 for (var copy = 0; copy < shape.Copies && !shape.Cuts; copy++)
                 {
                     var place = shape.Place + (copy - (shape.Copies - 1) / 2f) * shape.Step;
-                    var (far, round) = (math.abs(place) + shape.Inner, shape.Round + swell[i]);
-                    var reach = math.length(far) + round;
+                    var solid = new SolidPart { Center = place, Inner = shape.Inner, Radius = shape.Round + swell[i] };
+                    var reach = math.length(math.abs(place) + solid.Inner) + solid.Radius;
                     Expect(reach <= MostReach, $"The clay of shape {i + 1} reaches {Say(reach)} from the middle of the part. {Say(MostReach)} is the most.");
-                    part.Size = math.max(part.Size, far + round);
-                    part.Spine = math.max(part.Spine, far.x);
-                    part.Thickness = math.max(part.Thickness, math.length(far.yz) + round);
-                    solids.Add(new SolidPart { Center = place, Inner = shape.Inner, Radius = round });
+                    solids.Add(solid);
                 }
             }
-            part.Bound = math.length(part.Size);
-            part.Solids = solids.ToArray();
+            return solids.ToArray();
+        }
+
+        // On a rounded end a dent would lie deeper than the solids that stand for it, and they would miss clay.
+        private static void ExpectOnStraightSides(PartShape first, IEnumerable<PartDent> dents)
+        {
+            foreach (var dent in dents)
+            {
+                Expect(first.Copies == 1 && math.all(first.Place == 0), "Bands are pressed into a single first shape in the middle of the part.");
+                Expect(dent.Depth <= first.Round, "A band is pressed in no deeper than the first shape is round.");
+                Expect(math.abs(dent.Place) + (dent.Copies - 1) / 2f * dent.Step + dent.Flat + dent.Soft <= first.Inner.x + Rounding,
+                    "A pressed band goes past the straight sides of the first shape.");
+            }
         }
 
         // Half a dent smaller all round, and the full shape before, between and after the dents. They hold all of the clay and
         // reach at most half a dent past it.
-        private static void HalfFill(BakedPart part)
+        private static SolidPart[] HalfFilled(PartShape[] shapes, SolidPart whole, PartDent[] dents)
         {
-            part.HalfFilled = Array.Empty<SolidPart>();
-            if (part.Dents.Length + part.Grooves.Length == 0)
+            if (dents.Length == 0)
             {
-                return;
+                return Array.Empty<SolidPart>();
             }
-            var (first, whole) = (part.Shapes[0], part.Solids[0]);
-            Expect(first.Copies == 1 && math.all(first.Place == 0), "Bands are pressed into a single first shape in the middle of the part.");
-            var end = first.Inner.x + first.Round;
-            foreach (var dent in part.Dents.Concat(part.Grooves))
-            {
-                Expect(dent.Depth <= first.Round, "A band is pressed in no deeper than the first shape is round.");
-                Expect(math.abs(dent.Place) + (dent.Copies - 1) / 2f * dent.Step + dent.Flat + dent.Soft <= end, "A pressed band goes past the end of the first shape.");
-            }
-            if (part.Dents.Length == 0)
-            {
-                return;
-            }
-            Expect(part.Dents.Length == 1 && part.Shapes.Length == 1, "Only a part of one shape with one row of wide pressed bands works yet.");
-            var row = part.Dents[0];
+            Expect(dents.Length == 1 && shapes.Length == 1, "Only a part of one shape with one row of wide pressed bands works yet.");
+            var row = dents[0];
+            var end = whole.Inner.x + whole.Radius;
             // How far from the middle of its band a dent is half as deep as there, rounded down.
             var half = (float)(Math.Floor(10000 * (row.Flat + row.Soft * Math.Sqrt(1 - Math.Sqrt(0.5)))) / 10000);
             var last = row.Copies + 1;
-            part.HalfFilled = new SolidPart[last + 1];
-            part.HalfFilled[0] = whole;
-            part.HalfFilled[0].Radius -= row.Depth / 2;
+            var solids = new SolidPart[last + 1];
+            solids[0] = whole;
+            solids[0].Radius -= row.Depth / 2;
             for (var index = 1; index <= last; index++)
             {
                 var before = row.Place + (index - 1 - last / 2f) * row.Step + half;
                 var after = row.Place + (index - last / 2f) * row.Step - half;
-                part.HalfFilled[index] = whole.Slab(0, new float2(index == 1 ? -end : before, index == last ? end : after));
+                solids[index] = whole.Slab(0, new float2(index == 1 ? -end : before, index == last ? end : after));
             }
+            return solids;
         }
 
         private static (int Copies, float3 Step) Copies(int repeat, double[] step)
         {
             var way = Vector(step, "Step");
             Expect(repeat is >= 0 and <= MostCopies, $"A Repeat goes up to {MostCopies}, not {repeat}.");
-            Expect(repeat > 1 ? math.csum((int3)(way != 0)) == 1 && math.cmax(way) >= Least : math.all(way == 0),
+            // As they are written: rounded to a float, a step of 0.01 would be too small.
+            var ways = (step ?? Array.Empty<double>()).Where(number => number != 0).ToArray();
+            Expect(repeat > 1 ? ways.Length == 1 && ways[0] >= Least : ways.Length == 0,
                 "A Repeat of 2 or more needs a Step along one axis, and a Step needs a Repeat.");
             return (math.max(repeat, 1), way);
         }

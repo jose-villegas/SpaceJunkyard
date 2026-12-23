@@ -33,8 +33,12 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             var fields = RecipeText.Read(text) as Dictionary<string, object> ?? throw new FormatException("A recipe starts with a brace.");
             // First, because a newer recipe may have fields that this game does not know.
-            var version = fields.TryGetValue(nameof(Version), out var given) ? given : 0.0;
-            if (version is not (double)CurrentVersion)
+            var version = fields.TryGetValue(nameof(Version), out var given) ? given : 0;
+            if (version is not int)
+            {
+                throw new FormatException("The Version is a whole number.");
+            }
+            if (version is not CurrentVersion)
             {
                 throw new FormatException($"This game reads recipes of version {CurrentVersion}, not {version}.");
             }
@@ -57,16 +61,22 @@ namespace SpaceJunkyard.Presentation.Editor
             switch (value)
             {
                 case List<object> items when type.IsArray:
-                    var array = Array.CreateInstance(type.GetElementType()!, items.Count);
+                    var entry = type.GetElementType()!;
+                    var most = entry == typeof(RecipeShape) ? PartBake.MostShapes : entry == typeof(RecipeStamp) ? PartBake.MostStamps : 3;
+                    if (items.Count > most)
+                    {
+                        throw new FormatException($"{where} has {items.Count} entries. {most} is the most.");
+                    }
+                    var array = Array.CreateInstance(entry, items.Count);
                     for (var i = 0; i < items.Count; i++)
                     {
-                        array.SetValue(Fit(type.GetElementType(), items[i], $"{where}[{i}]"), i);
+                        array.SetValue(Fit(entry, items[i], $"{where}[{i}]"), i);
                     }
                     return array;
                 case Dictionary<string, object> fields when type == typeof(RecipeShape) || type == typeof(RecipeStamp):
                     return Fill(type, fields, where + ".");
-                case double number when type == typeof(int) && number is >= 0 and <= short.MaxValue && number % 1 == 0:
-                    return (int)number;
+                case int number when type == typeof(double):
+                    return (double)number;
                 default:
                     return value.GetType() == type ? value : throw new FormatException($"{where} is not what belongs there.");
             }

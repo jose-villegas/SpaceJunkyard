@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // Reads JSON to dictionaries, lists, doubles and strings, the same in every language. JsonUtility would skip fields it
+    // Reads JSON to dictionaries, lists, numbers and strings, the same in every language. JsonUtility would skip fields it
     // does not know and read a slip as zero. Knows only what recipes need: no escapes, no true, false or null.
     internal sealed class RecipeText
     {
@@ -93,6 +93,11 @@ namespace SpaceJunkyard.Presentation.Editor
                 return word[1..^1];
             }
             var number = Take(Number) ?? throw Wrong("a number, a text in quotes or a list");
+            // Whole only as it is written: 1.0000000000000001 would round to 1.
+            if (int.TryParse(number, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole))
+            {
+                return whole;
+            }
             return double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value
                 : throw Wrong("a smaller number");
         }
