@@ -35,9 +35,16 @@ Shader "SpaceJunkyard/Panel Ghost"
         CBUFFER_END
         TEXTURE2D(_Reach);
         SAMPLER(sampler_Reach);
+
+        // Length of a pair of bands or stripes, light and dark together, and how many pairs pass in a second.
+        static const float BandLength = .7;
+        static const float BandPace = .45;
+        static const float StripeLength = .3;
+        static const float StripePace = .4;
         ENDHLSL
 
-        // The skin of the space, brightest at its rim and gone a little way from the clay.
+        // The skin of the space, brightest at its rim and gone a little way from the clay. Bands move over it the way that the
+        // panels unfold, away from the ship.
         Pass
         {
             Name "Space"
@@ -51,6 +58,7 @@ Shader "SpaceJunkyard/Panel Ghost"
                 float4 positionCS : SV_POSITION;
                 half3 normalWS : TEXCOORD0;
                 half beyond : TEXCOORD1;
+                float along : TEXCOORD2;
             };
 
             Varyings SpaceVertex(float3 positionOS : POSITION, float3 normalOS : NORMAL, float beyond : TEXCOORD0)
@@ -59,6 +67,7 @@ Shader "SpaceJunkyard/Panel Ghost"
                 o.positionCS = TransformObjectToHClip(positionOS);
                 o.normalWS = TransformObjectToWorldNormal(normalOS);
                 o.beyond = beyond;
+                o.along = positionOS.z / BandLength - frac(_Time.y * BandPace);
                 return o;
             }
 
@@ -68,7 +77,10 @@ Shader "SpaceJunkyard/Panel Ghost"
                 half facing = abs(dot(normalize(input.normalWS), (half3)UNITY_MATRIX_V[2].xyz));
                 half near = 1 - smoothstep(.8h, 3.2h, input.beyond);
                 half touch = 1 - smoothstep(0, .8h, input.beyond);
-                half alpha = (.1h + .62h * pow(1 - facing, 2.6h)) * near + .14h * touch;
+                half rim = .62h * pow(1 - facing, 2.6h);
+                // Soft at the edges, and an even mix where the bands are too fine to see.
+                half band = saturate((.25 - abs(frac(input.along) - .5)) / max(fwidth(input.along), .06) + .5);
+                half alpha = max((.05h + rim) * near, band * ((.24h + rim) * near + .14h * touch));
                 return half4(lerp(_Clear.rgb, _Warn.rgb, _Blocked), saturate(alpha) * _Shown);
             }
             ENDHLSL
@@ -100,7 +112,7 @@ Shader "SpaceJunkyard/Panel Ghost"
                 o.place = mul(_ToMount, float4(world, 1)).xyz;
                 o.normalVS = TransformWorldToViewNormal(TransformObjectToWorldNormal(normalOS));
                 // Layers through the clay, tilted so that they come out slanted on every face of a part. Counts stripe pairs.
-                o.along = dot(mul(_ToGrain, float4(world, 1)).xyz, float3(.8, .5, .35)) / .3;
+                o.along = dot(mul(_ToGrain, float4(world, 1)).xyz, float3(.8, .5, .35)) / StripeLength + frac(_Time.y * StripePace);
                 return o;
             }
 
