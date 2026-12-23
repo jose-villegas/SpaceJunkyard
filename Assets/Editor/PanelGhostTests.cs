@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Collections;
 using Unity.Jobs;
@@ -62,43 +64,83 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // In hand the clay is drawn in units, and at rest as one mesh.
+        // In hand the clay is drawn in units, and at rest as one mesh. A refit has a layer of its own.
         [UnityTest]
         public IEnumerator PanelGhostMarksTheClayThatIsDrawn()
         {
             yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return EnterYard();
-            LoadMochi();
-            OpenDesign(WithTank(new Vector3(3.4f, Blocking.y, -2.2f), ClayJoin.Soft));
-            yield return Settle();
-            // The view may still draw back, and the finger has to land on the tank.
-            yield return Wait(1);
-            var tank = Count() - 1;
-            Touch(0, At(Part(tank).Position), TouchPhase.Began);
-            Touch(0, At(Blocking), TouchPhase.Moved);
-            yield return Wait(0.6f);
-            Assert.Greater(MarkedMeshes(), 1, "In hand");
-            Touch(0, At(Blocking), TouchPhase.Ended);
-            yield return Settle();
-            yield return Wait(1);
-            Press("launch");
-            yield return Wait(0.6f);
-            Assert.AreEqual(1, MarkedMeshes(), "At rest");
+            var design = WithTank(new Vector3(3.4f, Blocking.y, -2.2f), ClayJoin.Soft);
+            foreach (var refit in new[] { false, true })
+            {
+                if (refit)
+                {
+                    var ship = World.CreateEntity();
+                    ShipDesign.Store(World, ship, design, 800);
+                    World.AddComponentData(ship, new ShipFuel(1));
+                    World.AddComponentData(ship, ShipName.From("Mochi"));
+                    World.AddComponentData(World.CreateEntity(), new RefitBay { Ship = ship });
+                }
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                yield return EnterYard();
+                if (!refit)
+                {
+                    LoadMochi();
+                    OpenDesign(design);
+                }
+                yield return Settle();
+                // The view may still draw back, and the finger has to land on the tank.
+                yield return Wait(1);
+                var tank = Count() - 1;
+                Touch(0, At(Part(tank).Position), TouchPhase.Began);
+                Touch(0, At(Blocking), TouchPhase.Moved);
+                yield return Wait(0.6f);
+                CheckMarks($"In hand, refit {refit}", true);
+                Touch(0, At(Blocking), TouchPhase.Ended);
+                yield return Settle();
+                yield return Wait(1);
+                Press("launch");
+                yield return Wait(0.6f);
+                CheckMarks($"At rest, refit {refit}", false);
+            }
         }
 
-        // How many there are. They have to be the ones that the yard draws.
-        private int MarkedMeshes()
+        // Goes by what the camera draws: all clay in the space of the panels has a mark on it, and nothing else has.
+        private void CheckMarks(string when, bool units)
         {
-            var shell = (MeshFilter)typeof(Shipyard).GetField("_shell", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(_yard);
-            var mark = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Panel ghost.mat").shader;
-            var drawn = shell.GetComponentsInChildren<MeshRenderer>().Where(clay => clay.enabled && !clay.forceRenderingOff).ToLookup(
-                clay => clay.sharedMaterial.shader == mark, clay => clay.GetComponent<MeshFilter>().sharedMesh);
-            var clay = drawn[false].Where(mesh => mesh.name is "Yard clay" or "Clay unit").ToArray();
-            var marked = drawn[true].Where(mesh => mesh.name != "Panel space").ToArray();
-            CollectionAssert.AreEquivalent(clay, marked);
-            return marked.Length;
+            T Read<T>(object of, string name) => (T)of.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(of);
+            var ghost = Read<PanelGhost>(_yard, "_ghost");
+            var markClay = Read<Material>(ghost, "_markClay");
+            var reach = Read<Texture2D>(ghost, "_map").GetPixelData<Unity.Mathematics.half>(0);
+            var toMount = markClay.GetMatrix("_ToMount");
+            var spot = markClay.GetVector("_Spot");
+            var drawn = Read<MeshFilter>(_yard, "_shell").GetComponentsInChildren<MeshRenderer>().Where(clay =>
+                clay.enabled && !clay.forceRenderingOff && (_camera.cullingMask & 1 << clay.gameObject.layer) != 0).ToArray();
+            Mesh MeshOf(MeshRenderer clay) => clay.GetComponent<MeshFilter>().sharedMesh;
+            var clay = drawn.Where(one => one.sharedMaterial != markClay && MeshOf(one).name == (units ? "Clay unit" : "Yard clay")).ToArray();
+            var marked = drawn.Where(one => one.sharedMaterial == markClay).Select(MeshOf).ToArray();
+            var inside = clay.Where(one => MeshOf(one).vertices.Any(point => IsInside(one.transform.TransformPoint(point)))).Select(MeshOf).ToArray();
+            TestContext.WriteLine($"{when}: {clay.Length} meshes of clay, {inside.Length} in the space, {marked.Length} marked");
+            Assert.IsNotEmpty(inside, when);
+            CollectionAssert.IsSubsetOf(inside, marked, when);
+            CollectionAssert.IsSubsetOf(marked, clay.Select(MeshOf), when);
+            CollectionAssert.AllItemsAreUnique(marked, when);
+
+            // As the shader does it.
+            bool IsInside(Vector3 point)
+            {
+                var place = toMount.MultiplyPoint3x4(point);
+                var way = place / (Mathf.Abs(place.x) + Mathf.Abs(place.y) + Mathf.Abs(place.z));
+                var at = new Vector2(way.x, way.z);
+                if (way.y < 0)
+                {
+                    at = new Vector2((1 - Mathf.Abs(way.z)) * Mathf.Sign(way.x), (1 - Mathf.Abs(way.x)) * Mathf.Sign(way.z));
+                }
+                // The least reach at the four nodes around it, to be sure.
+                var (x, y) = ((int)((at.x + 1) * 24), (int)((at.y + 1) * 24));
+                var least = Enumerable.Range(0, 4).Min(i => (float)reach[Mathf.Min(y + i / 2, 48) * 49 + Mathf.Min(x + i % 2, 48)]);
+                return least > place.magnitude || spot.w > Vector3.Distance(place, spot);
+            }
         }
 
         [UnityTest]

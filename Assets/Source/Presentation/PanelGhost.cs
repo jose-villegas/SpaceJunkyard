@@ -295,7 +295,8 @@ namespace SpaceJunkyard.Presentation
 
         private static GameObject Item(string name, GameObject parent, Mesh mesh, Material clay)
         {
-            var item = new GameObject(name);
+            // A refit draws only the yard's own layer.
+            var item = new GameObject(name) { layer = parent.layer };
             item.transform.SetParent(parent.transform, false);
             item.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = item.AddComponent<MeshRenderer>();
