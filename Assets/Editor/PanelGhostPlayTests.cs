@@ -1,0 +1,475 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    public partial class ShipyardTests
+    {
+        // Random play in the real yard, with answers that take up to four frames more than they need. Whatever shows needs
+        // a reason, and whatever has a reason shows.
+        [UnityTest]
+        public IEnumerator PanelGhostAlwaysHasAReasonHoweverOnePlays()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            yield return Settle();
+            // From here on only the test moves the yard's clock.
+            _yard.enabled = false;
+            var play = new GhostPlay(_yard, _root.Q("tag"));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var sets in new[] { 1, 5, 14 })
+            {
+                play.Run(sets, 5000);
+                yield return null;
+            }
+            TestContext.WriteLine($"{play.Summary}\n{clock.Elapsed.TotalSeconds:F1} s");
+            Assert.IsEmpty(play.Faults, play.Summary);
+            Assert.IsTrue(play.Refused > 20 && play.Gripped > 20 && play.Faded > 20, play.Summary);
+        }
+
+        // Plays with one tank next to sets of wings on a bare hull, and keeps its own account of what may show and what must.
+        private sealed class GhostPlay
+        {
+            private const float Tick = 1 / 60f;
+            private const float Linger = 0.5f;
+            private const float Slack = 0.001f;
+            // Frames after which an answer must have come, however many jobs it took.
+            private const int Patience = 150;
+            // Three that touch the panels, then three in the clear.
+            private static readonly Vector3[] Places = Enumerable.Range(0, 6)
+                .Select(i => new Vector3(0, 0.4f + 0.01f * (i % 3), i < 3 ? -3.38f : 0)).ToArray();
+
+            private readonly Shipyard _yard;
+            private readonly PanelGhost _ghost;
+            private readonly VisualElement _tag;
+            // Stands in for a look that is not done.
+            private JobHandle _blocker;
+            private readonly SortedDictionary<string, (int Times, string First)> _faults = new();
+            private Unity.Mathematics.Random _random = new(20261223);
+            private int _sets;
+            private int _undos;
+            private int _frame;
+            private float _now = 1000;
+
+            // Whether a launch is refused with the tank in the clear, because the wings are in each other's way.
+            private bool _tangled;
+            // What the test knows.
+            private int _seen;
+            private int _confirmed;
+            private int _launched;
+            private int _launchFrame;
+            private float _markAllowed;
+            private float _spaceAllowed;
+            private bool _mustStay;
+            private bool _gapless;
+            private int _dropped;
+            private (Vector3 Place, bool Valid, bool Judging, int Age, int Delay, int Revision) _look;
+
+            internal int Refused { get; private set; }
+            internal int Gripped { get; private set; }
+            internal int Faded { get; private set; }
+            internal IEnumerable<string> Faults => _faults.Keys;
+            internal string Summary => $"{Refused} refusals and {Gripped} drags shown, {Faded} fades\n" +
+                string.Join("\n", _faults.Select(fault => $"{fault.Key}: {fault.Value.Times} times, first {fault.Value.First}"));
+
+            private int Tank => _yard.Draft.Blueprint.Parts.Count - 1;
+            private Vector3 Place => _yard.Draft.Blueprint.Parts[Tank].Position;
+            private int Revision => _yard.Draft.Revision;
+            private bool InHand => Get<bool>(_yard, "_holding") && Get<bool>(_yard, "_moved") && Get<int>(_yard, "_selected") >= 0;
+
+            internal GhostPlay(Shipyard yard, VisualElement tag)
+            {
+                (_yard, _tag) = (yard, tag);
+                _ghost = Get<PanelGhost>(yard, "_ghost");
+            }
+
+            // All in one go, so that the worker is free again whatever happens.
+            internal void Run(int sets, int frames)
+            {
+                HoldUp.Go = false;
+                HoldUp.Held = 0;
+                _blocker = new HoldUp().Schedule(1, 1);
+                JobHandle.ScheduleBatchedJobs();
+                try
+                {
+                    Assert.IsTrue(SpinWait.SpinUntil(() => HoldUp.Held > 0, 5000));
+                    Play(sets, frames);
+                }
+                finally
+                {
+                    HoldUp.Go = true;
+                    _blocker.Complete();
+                }
+            }
+
+            private void Play(int sets, int frames)
+            {
+                _sets = sets;
+                LetGo();
+                var bare = Design(Places[0]);
+                bare.Parts.RemoveAt(bare.Parts.Count - 1);
+                var without = Blocked(bare);
+                _tangled = without.Contains(true);
+                foreach (var place in Places)
+                {
+                    // In the clear the tank makes no difference on any side.
+                    var with = Blocked(Design(place));
+                    Assert.IsTrue(Touches(place) ? with.Contains(true) : with.SequenceEqual(without), $"{sets} sets of wings, tank at {place}");
+                }
+                Open(Places[3]);
+                _undos = 0;
+                Set(_yard, "_selected", -1);
+                Wait(60);
+                for (var end = _frame + frames; _frame < end;)
+                {
+                    Act();
+                }
+                LetGo();
+            }
+
+            private void Act()
+            {
+                switch (_random.NextInt(12))
+                {
+                    case < 4:
+                        Carry(_random.NextInt(3) > 0, _random.NextInt(1, 30));
+                        if (_random.NextInt(3) == 0)
+                        {
+                            // As players do: let go, look, and launch.
+                            LetGo();
+                            Wait(_random.NextInt(20, 70));
+                            LaunchAndGoOn();
+                        }
+                        break;
+                    case 4:
+                        // In hand, maybe without having moved.
+                        PickUp();
+                        Set(_yard, "_moved", true);
+                        Wait(_random.NextInt(1, 70));
+                        break;
+                    case 5:
+                        LetGo();
+                        break;
+                    case 6:
+                        LetGo();
+                        Wait(_random.NextInt(1, 80));
+                        break;
+                    case < 10:
+                        LaunchAndGoOn();
+                        break;
+                    case 10:
+                        LetGo();
+                        if (_undos > 0 && _random.NextBool())
+                        {
+                            _undos--;
+                            _yard.Draft.Undo();
+                            Set(_yard, "_selected", -1);
+                            Call("Reshape");
+                        }
+                        else
+                        {
+                            Open(Places[_random.NextInt(Places.Length)]);
+                        }
+                        Wait(_random.NextInt(3));
+                        break;
+                    default:
+                        LetGo();
+                        // Nothing, a set of wings or the tank. The hull is never selected.
+                        var selected = _random.NextInt(Tank + 1);
+                        Set(_yard, "_selected", selected == 0 ? -1 : selected);
+                        Wait(_random.NextInt(1, 10));
+                        break;
+                }
+            }
+
+            // Now and then the space goes, and only the stripes stay. Often the part is moved before the answer is there.
+            private void LaunchAndGoOn()
+            {
+                Launch();
+                switch (_random.NextInt(8))
+                {
+                    case 0:
+                        Wait(280);
+                        break;
+                    case < 4:
+                        Carry(_random.NextBool(), _random.NextInt(1, 30));
+                        break;
+                    case < 6:
+                        Wait(_random.NextInt(1, 40));
+                        break;
+                }
+            }
+
+            private void Carry(bool contact, int frames)
+            {
+                PickUp();
+                for (; frames > 0; frames--)
+                {
+                    if (_random.NextInt(5) > 0)
+                    {
+                        var place = Places[_random.NextInt(3) + (contact ? 0 : 3)];
+                        _yard.Draft.Place(Tank, place, Quaternion.identity);
+                        Set(_yard, "_moved", true);
+                        Call("Reshape");
+                    }
+                    Frame();
+                }
+            }
+
+            private void PickUp()
+            {
+                if (!Get<bool>(_yard, "_holding"))
+                {
+                    _yard.Draft.Begin();
+                    Set(_yard, "_selected", Tank);
+                    Set(_yard, "_holding", true);
+                    Set(_yard, "_moved", false);
+                }
+            }
+
+            private void LetGo()
+            {
+                if (Get<bool>(_yard, "_holding"))
+                {
+                    _undos += _yard.Draft.End() ? 1 : 0;
+                    Set(_yard, "_holding", false);
+                    Set(_yard, "_moved", false);
+                }
+                _gapless = false;
+            }
+
+            private void Open(Vector3 place)
+            {
+                _undos += place != Place ? 1 : 0;
+                _yard.Draft.Load(Design(place));
+                Set(_yard, "_selected", -1);
+                Call("Reshape");
+            }
+
+            private void Launch()
+            {
+                LetGo();
+                if (!Touches(Place) && !_tangled)
+                {
+                    return;
+                }
+                Notice(false);
+                var busy = Get<bool>(_ghost, "_busy");
+                Call("ShowBlockedPanels");
+                // Whatever still runs is not about the refusal, and the drag is over.
+                _look.Valid = false;
+                _dropped = 0;
+                (_launched, _launchFrame) = (Revision, _frame);
+                Started(!busy);
+            }
+
+            private void Wait(int frames)
+            {
+                for (; frames > 0; frames--)
+                {
+                    Frame();
+                }
+            }
+
+            private void Frame()
+            {
+                _frame++;
+                _now += Tick;
+                var busy = Get<bool>(_ghost, "_busy");
+                var done = busy && _look.Age++ >= _look.Delay;
+                var waiting = Get<bool>(_ghost, "_waiting");
+                var running = Get<JobHandle>(_ghost, "_running");
+                var (space, mark) = (Get<float>(_ghost, "_shown"), Get<float>(_ghost, "_marked"));
+                if (done)
+                {
+                    running.Complete();
+                }
+                else if (busy)
+                {
+                    Set(_ghost, "_running", _blocker);
+                }
+                Call("ShowPanelSpace", _now, Tick);
+                if (busy && !done)
+                {
+                    Set(_ghost, "_running", running);
+                }
+                Call("ShowTag");
+
+                var changed = Revision != _seen;
+                Notice(InHand);
+                var refusal = done && Answer(waiting);
+                Started(done || !busy);
+                if (InHand && !changed && _confirmed == Revision)
+                {
+                    Allow(Linger, Linger);
+                }
+                if (_launched == Revision && _confirmed == Revision)
+                {
+                    // Refused again, or right after a drag. The contact is known already.
+                    Allow(Tick, Tick);
+                }
+                Judge("space", space, Get<float>(_ghost, "_shown"), _spaceAllowed);
+                Judge("stripes", mark, Get<float>(_ghost, "_marked"), _markAllowed);
+                Demand(mark, Get<float>(_ghost, "_marked"), refusal);
+            }
+
+            // The design may be another one than in the last frame.
+            private void Notice(bool inHand)
+            {
+                if (Revision == _seen)
+                {
+                    return;
+                }
+                _seen = Revision;
+                var last = _now - Tick + (inHand ? Linger : 0);
+                _markAllowed = math.min(_markAllowed, last);
+                _spaceAllowed = math.min(_spaceAllowed, last);
+                _gapless = inHand && (_gapless || _mustStay) && Touches(Place);
+                _mustStay = false;
+                // In a drag an answer may be one job old, but never one about a refusal.
+                _look.Valid &= inHand && !_look.Judging;
+                _dropped = inHand ? _dropped : 0;
+            }
+
+            // Whether a refusal was confirmed.
+            private bool Answer(bool waiting)
+            {
+                if (!_look.Valid)
+                {
+                    return false;
+                }
+                _look.Valid = false;
+                if (waiting && _dropped < 3)
+                {
+                    _dropped++;
+                    return false;
+                }
+                _dropped = 0;
+                if (!(Touches(_look.Place) || (_look.Judging && _tangled)))
+                {
+                    return false;
+                }
+                _confirmed = _look.Revision;
+                Allow(_look.Judging ? float.PositiveInfinity : Linger, _look.Judging ? 4 : Linger);
+                return _look.Judging;
+            }
+
+            private void Allow(float mark, float space)
+            {
+                _markAllowed = math.max(_markAllowed, _now + mark);
+                _spaceAllowed = math.max(_spaceAllowed, _now + space);
+            }
+
+            private void Started(bool free)
+            {
+                if (free && Get<bool>(_ghost, "_busy"))
+                {
+                    var job = Get<PanelSpace>(_ghost, "_job");
+                    _look = (job.Clay.Pieces[0].Center, true, Get<bool>(_ghost, "_judging"), 0, _random.NextInt(5), Revision);
+                }
+            }
+
+            private void Judge(string what, float before, float after, float allowed)
+            {
+                // Out of time it only fades, at the usual pace.
+                if (_now > allowed + Tick && after > math.max(before - Tick / 0.25f, 0) + Slack)
+                {
+                    Fault(before <= 0 ? $"{what} without a reason" : $"{what} longer than its reason");
+                }
+                Faded += what == "stripes" && before > 0 && after <= 0 ? 1 : 0;
+            }
+
+            private void Demand(float before, float after, bool refusal)
+            {
+                var contact = Touches(Place);
+                if ((_mustStay || _gapless) && after < before - Slack)
+                {
+                    Fault(_mustStay ? "stripes of a refusal go" : "gap in a drag that blocks");
+                    _gapless = _mustStay = false;
+                }
+                if (refusal && after > 0)
+                {
+                    Refused += _mustStay ? 0 : 1;
+                    _mustStay = true;
+                }
+                if (_launched == Revision && _frame == _launchFrame + Patience && after < 1)
+                {
+                    Fault("refusal does not show");
+                }
+                if (InHand && contact && after > before && !_mustStay)
+                {
+                    Gripped += _gapless ? 0 : 1;
+                    _gapless = true;
+                }
+                if (Get<int>(_yard, "_selected") >= 0 && _tag.style.display.value == DisplayStyle.None != after > 0)
+                {
+                    Fault("label does not go with the stripes");
+                }
+            }
+
+            private void Fault(string what)
+            {
+                var first = _faults.TryGetValue(what, out var known) ? known.First
+                    : $"with {_sets} sets of wings in frame {_frame}, in hand {InHand}, touching {Touches(Place)}, refused {_launched == Revision}";
+                _faults[what] = (known.Times + 1, first);
+            }
+
+            private static bool Touches(Vector3 place)
+            {
+                return place.z < -1;
+            }
+
+            private ShipBlueprint Design(Vector3 place)
+            {
+                var design = WithTank(place, ClayJoin.Soft);
+                design.Parts.RemoveAll(part => part.Id != ShipClay.Hull && part.Position != place);
+                for (var i = 0; i < _sets; i++)
+                {
+                    design.Parts.Insert(1, ShipLaunchTests.Part(ShipClay.Wings, Vector3.zero, Quaternion.Euler(0, 0, 1 + 6f * i / 13)));
+                }
+                return design;
+            }
+
+            // What the launch check says about the panels on every side.
+            private static bool[] Blocked(ShipBlueprint design)
+            {
+                var clearance = new WingClearance { Field = ShipClay.Build(design) };
+                foreach (var part in design.Parts.Where(part => part.Id == ShipClay.Wings))
+                {
+                    clearance.Wings.Add(ShipClay.Mount(part));
+                }
+                return Enumerable.Range(0, 2 * clearance.Wings.Length).Select(clearance.Hits).ToArray();
+            }
+
+            private void Call(string method, params object[] arguments)
+            {
+                typeof(Shipyard).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_yard, arguments);
+            }
+
+            private static T Get<T>(object from, string name)
+            {
+                return (T)from.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(from);
+            }
+
+            private static void Set(object on, string name, object value)
+            {
+                on.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(on, value);
+            }
+        }
+    }
+}
