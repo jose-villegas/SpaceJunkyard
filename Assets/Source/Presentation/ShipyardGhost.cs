@@ -10,53 +10,75 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private Material _ghostClay;
 
         private PanelGhost _ghost;
-        // Revision of the design that was refused with blocked panels.
-        private int _refused = -1;
+        // Revision of the design that the ghost is about, because a part in hand moved or a launch was refused.
+        private int _haunted = -1;
+        // Where every set of wings is mounted, and in which revision.
+        private FixedList4096Bytes<ClayPiece> _mounts;
+        private int _mounted = -1;
 
         private void ShowPanelSpace()
         {
-            var wings = Wings(out var held);
+            FindMounts();
             // First take what the last look found, so that the next one starts in the same frame.
-            _ghost.Update(wings, Time.unscaledTime, Time.unscaledDeltaTime);
-            if (_holding && _moved && _selected >= 0)
+            _ghost.Update(_mounts, Time.unscaledTime, Time.unscaledDeltaTime);
+            var inHand = _holding && _moved && _selected >= 0;
+            if (_draft.Revision == _haunted)
             {
-                var part = _draft.Blueprint.Parts[_selected];
-                if (held < 0)
+                if (inHand)
                 {
-                    _ghost.Follow(ShipClay.Alone(part).Value, wings, held, new Pose(part.Position, part.Rotation));
-                }
-                else
-                {
-                    // The wings move, the clay that they run into stays.
-                    _ghost.Follow(_field, wings, held, Pose.identity);
+                    _ghost.Stay(Time.unscaledTime);
                 }
             }
-            else if (_draft.Revision != _refused)
+            else if (inHand)
+            {
+                FollowHand();
+            }
+            else
             {
                 _ghost.Forget();
             }
+            _haunted = _draft.Revision;
+            _ghost.Look();
+        }
+
+        private void FollowHand()
+        {
+            var part = _draft.Blueprint.Parts[_selected];
+            var wings = part.Id == ShipClay.Wings;
+            // Wings and pieces of clay are in the same order as their parts.
+            var index = 0;
+            for (var i = 0; i < _selected; i++)
+            {
+                var id = _draft.Blueprint.Parts[i].Id;
+                index += id != ShipClay.Hull && id == ShipClay.Wings == wings ? 1 : 0;
+            }
+            // Wings move, but the clay that they run into stays.
+            var grip = wings ? Pose.identity : new Pose(part.Position, part.Rotation);
+            _ghost.Follow(_field, _mounts, wings ? index : -1, wings ? -1 : index, grip);
         }
 
         private void ShowBlockedPanels()
         {
-            _refused = _draft.Revision;
-            _ghost.Refuse(_field, Wings(out _));
+            FindMounts();
+            _haunted = _draft.Revision;
+            _ghost.Refuse(_field, _mounts);
         }
 
-        // Every set of wings, and which of them is selected, or -1.
-        private FixedList4096Bytes<ClayPiece> Wings(out int selected)
+        private void FindMounts()
         {
-            var wings = new FixedList4096Bytes<ClayPiece>();
-            selected = -1;
-            for (var i = 0; i < _draft.Blueprint.Parts.Count; i++)
+            if (_mounted == _draft.Revision)
             {
-                if (_draft.Blueprint.Parts[i].Id == ShipClay.Wings)
+                return;
+            }
+            _mounted = _draft.Revision;
+            _mounts.Clear();
+            foreach (var part in _draft.Blueprint.Parts)
+            {
+                if (part.Id == ShipClay.Wings)
                 {
-                    selected = i == _selected ? wings.Length : selected;
-                    wings.Add(ShipClay.Mount(_draft.Blueprint.Parts[i]));
+                    _mounts.Add(ShipClay.Mount(part));
                 }
             }
-            return wings;
         }
     }
 }

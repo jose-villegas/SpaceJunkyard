@@ -14,12 +14,12 @@ namespace SpaceJunkyard.Presentation
         // How long the space stays after the part is let go, and after a refused launch.
         private const float LingerSeconds = 0.5f;
         private const float RefusedSeconds = 4;
-        private const int Count = PanelSpace.Nodes * PanelSpace.Nodes;
         private static readonly int Shown = Shader.PropertyToID("_Shown");
         private static readonly int Blocked = Shader.PropertyToID("_Blocked");
         private static readonly int ToMount = Shader.PropertyToID("_ToMount");
         private static readonly int ToGrain = Shader.PropertyToID("_ToGrain");
         private static readonly int Reach = Shader.PropertyToID("_Reach");
+        private static readonly int Spot = Shader.PropertyToID("_Spot");
 
         private readonly Mesh _space;
         private readonly Texture2D _map;
@@ -30,10 +30,19 @@ namespace SpaceJunkyard.Presentation
         private PanelSpace _job;
         private JobHandle _running;
         private bool _busy;
+        // The running job is about a design that is gone.
+        private bool _stale;
         // The running job looks at the whole ship after a refused launch, not at a part in hand.
         private bool _judging;
+        // Starts once the running job is done. Only the newest one counts.
+        private Request _next;
+        private bool _waiting;
         private bool _refused;
+        // The last look found something.
+        private bool _near;
         private PanelSpace.Finding _found = new() { Side = -1 };
+        // The map on the graphics card is the one for this mount.
+        private float3 _pole;
         private float _until;
         private float _shown;
         private float _marked;
@@ -51,7 +60,7 @@ namespace SpaceJunkyard.Presentation
             Root.transform.SetParent(ship.transform, false);
             _space = new Mesh { name = "Panel space" };
             _space.MarkDynamic();
-            _space.SetVertexBufferParams(Count, new VertexAttributeDescriptor(VertexAttribute.Position),
+            _space.SetVertexBufferParams(PanelSpace.Count, new VertexAttributeDescriptor(VertexAttribute.Position),
                 new VertexAttributeDescriptor(VertexAttribute.Normal),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 1));
             _space.SetIndices(Triangles(), MeshTopology.Triangles, 0, false);
@@ -68,24 +77,12 @@ namespace SpaceJunkyard.Presentation
             _markClay.SetTexture(Reach, _map);
             _ghost = Item("Space", _space, _ghostClay);
             _mark = Item("Blocked clay", ship.sharedMesh, _markClay);
-            _job = new PanelSpace
-            {
-                Reach = new NativeArray<float>(Count, Allocator.Persistent),
-                Pole = new NativeReference<float3>(Allocator.Persistent),
-                Found = new NativeReference<PanelSpace.Finding>(Allocator.Persistent),
-                Surface = new NativeArray<PanelSpace.Point>(Count, Allocator.Persistent),
-                Map = new NativeArray<half>(Count, Allocator.Persistent)
-            };
+            _job = new PanelSpace(Allocator.Persistent);
         }
 
         public void Dispose()
         {
-            _running.Complete();
-            _job.Reach.Dispose();
-            _job.Pole.Dispose();
-            _job.Found.Dispose();
-            _job.Surface.Dispose();
-            _job.Map.Dispose();
+            _job.Dispose(_running);
             UnityEngine.Object.Destroy(_space);
             UnityEngine.Object.Destroy(_map);
             UnityEngine.Object.Destroy(_ghostClay);
@@ -93,27 +90,38 @@ namespace SpaceJunkyard.Presentation
             UnityEngine.Object.Destroy(Root);
         }
 
-        // The part in hand moved. Looks at one set of wings against all the clay, or at the clay in hand against all wings.
-        // The grip is the pose of the clay in hand.
-        internal void Follow(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int held, Pose grip)
+        // The part in hand moved. Looks at one set of wings against all the clay, or at one piece of the clay against all
+        // wings. The grip is the pose of the clay in hand.
+        internal void Follow(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int wing, int piece, Pose grip)
         {
             _grain = Matrix4x4.TRS(grip.position, grip.rotation, Vector3.one).inverse;
-            Look(clay, wings, held, false);
+            _next = new Request { Clay = clay, Wings = wings, Wing = wing, Piece = piece };
+            _waiting = true;
+            Look();
+        }
+
+        // The part in hand rests where the last look found it.
+        internal void Stay(float now)
+        {
+            _until = _near ? math.max(_until, now + LingerSeconds) : _until;
         }
 
         // Shows where the panels are blocked for a while, and keeps the mark until something changes.
         internal void Refuse(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings)
         {
-            _running.Complete();
-            _busy = false;
+            Forget();
             _refused = true;
-            Look(clay, wings, -1, true);
+            _next = new Request { Clay = clay, Wings = wings, Wing = -1, Piece = -1, Judging = true };
+            _waiting = true;
+            Look();
         }
 
-        // The design is no longer the one that was refused.
+        // The design is no longer the one that was looked at.
         internal void Forget()
         {
-            _refused = false;
+            _stale = _busy;
+            _refused = _waiting = _near = false;
+            _until = 0;
         }
 
         internal void Update(in FixedList4096Bytes<ClayPiece> wings, float now, float step)
@@ -140,17 +148,28 @@ namespace SpaceJunkyard.Presentation
             _ghostClay.SetFloat(Shown, _shown);
             _ghostClay.SetFloat(Blocked, _warmth);
             _markClay.SetFloat(Shown, _marked);
+            _markClay.SetVector(Spot, _found.Spot);
             _markClay.SetMatrix(ToMount, _ghost.transform.worldToLocalMatrix);
             _markClay.SetMatrix(ToGrain, _grain * Root.transform.worldToLocalMatrix);
         }
 
-        private void Look(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int held, bool judging)
+        // Starts what waits, unless a job still runs. Nothing ever waits for the workers.
+        internal void Look()
         {
-            if (_busy)
+            if (_busy || !_waiting)
             {
                 return;
             }
-            (_job.Clay, _job.Wings, _job.Held, _judging) = (clay, wings, held, judging);
+            (_job.Clay, _job.Wings, _job.HeldWing, _job.HeldPiece) = (_next.Clay, _next.Wings, _next.Wing, _next.Piece);
+            _job.Shown = _near ? _found.Side : -1;
+            _judging = _next.Judging;
+            _waiting = false;
+            Run(0);
+        }
+
+        private void Run(int from)
+        {
+            _job.Next = from;
             _busy = true;
             _running = _job.Schedule();
             JobHandle.ScheduleBatchedJobs();
@@ -160,8 +179,19 @@ namespace SpaceJunkyard.Presentation
         {
             _running.Complete();
             _busy = false;
+            if (_stale)
+            {
+                _stale = false;
+                return;
+            }
             var found = _job.Found.Value;
-            if (found.Side < 0)
+            if (found.Next > 0)
+            {
+                Run(found.Next);
+                return;
+            }
+            _near = found.Side >= 0;
+            if (!_near)
             {
                 // The last shape stays while it fades.
                 _until = now;
@@ -172,9 +202,13 @@ namespace SpaceJunkyard.Presentation
             _refused &= _judging;
             _found = found;
             _until = now + (_judging ? RefusedSeconds : LingerSeconds);
-            _space.SetVertexBufferData(_job.Surface, 0, 0, Count, 0, MeshUpdateFlags.DontRecalculateBounds);
-            _map.SetPixelData(_job.Map, 0);
-            _map.Apply(false);
+            _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);
+            if (math.any(_pole != found.Pole))
+            {
+                _pole = found.Pole;
+                _map.SetPixelData(_job.Map, 0);
+                _map.Apply(false);
+            }
         }
 
         private static float Fade(float value, bool on, float step)
@@ -209,6 +243,16 @@ namespace SpaceJunkyard.Presentation
                 cell.CopyTo(indices, 6 * i);
             }
             return indices;
+        }
+
+        private struct Request
+        {
+            internal ClayField Clay;
+            internal FixedList4096Bytes<ClayPiece> Wings;
+            // The set of wings or the piece of clay in hand, or -1.
+            internal int Wing;
+            internal int Piece;
+            internal bool Judging;
         }
     }
 }

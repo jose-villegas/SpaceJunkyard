@@ -25,7 +25,7 @@ namespace SpaceJunkyard.Tests
                 Quaternion.Euler(0, heading, 0) * Quaternion.Euler(0, 0, lean)));
             // Clay at the hinge, so that the space is drawn.
             var hinge = PanelSpace.Mount(wing, 0);
-            Look(ClayField.Lone(new ClayPiece { Center = hinge.pos, Rotation = quaternion.identity }), wing, space =>
+            Look(ClayField.Lone(new ClayPiece { Center = hinge.pos, Rotation = quaternion.identity }), wing, 0, space =>
             {
                 Assert.AreEqual(0, space.Found.Value.Side);
                 var random = new Unity.Mathematics.Random(3);
@@ -59,12 +59,13 @@ namespace SpaceJunkyard.Tests
             var ship = ShipBlueprintTests.Mochi();
             var tank = ShipLaunchTests.Part("tank.standard", new Vector3(x, -0.2f, z));
             var wings = ShipClay.Mount(ship.Parts.Find(part => part.Id == ShipClay.Wings));
-            Look(ShipClay.Alone(tank).Value, wings, space =>
+            ship.Parts.Add(tank);
+            var clay = ShipClay.Build(ship);
+            Look(clay, wings, clay.Pieces.Length - 1, space =>
             {
                 Assert.AreEqual(near ? 1 : -1, space.Found.Value.Side);
                 Assert.AreEqual(inside, space.Found.Value.Inside);
             });
-            ship.Parts.Add(tank);
             Assert.AreEqual(inside, ShipLaunchTests.Inspect(ship).WingsBlocked, "The launch check agrees");
         }
 
@@ -73,40 +74,115 @@ namespace SpaceJunkyard.Tests
         {
             var ship = ShipBlueprintTests.Mochi();
             var wings = ShipClay.Mount(ship.Parts.Find(part => part.Id == ShipClay.Wings));
-            Look(ShipClay.Build(ship), wings, space => Assert.AreEqual(-1, space.Found.Value.Side));
+            var clay = ShipClay.Build(ship);
+            for (var piece = -1; piece < clay.Pieces.Length; piece++)
+            {
+                Look(clay, wings, piece, space => Assert.AreEqual(-1, space.Found.Value.Side, $"Piece {piece} in hand"));
+            }
         }
 
-        private static void Look(ClayField clay, ClayPiece wing, System.Action<PanelSpace> judge)
+        // The panels hit something exactly where the launch check says so, wherever the wings and one more part are.
+        [Test]
+        public void ItAgreesWithTheLaunchCheckEverywhere()
         {
-            const int count = PanelSpace.Nodes * PanelSpace.Nodes;
-            var space = new PanelSpace
+            var random = new Unity.Mathematics.Random(47);
+            var blocked = 0;
+            using var space = new Looker();
+            for (var i = 0; i < 400; i++)
             {
-                Clay = clay, Held = -1, Reach = new NativeArray<float>(count, Allocator.TempJob),
-                Pole = new NativeReference<float3>(Allocator.TempJob),
-                Found = new NativeReference<PanelSpace.Finding>(Allocator.TempJob),
-                Surface = new NativeArray<PanelSpace.Point>(count, Allocator.TempJob),
-                Map = new NativeArray<half>(count, Allocator.TempJob)
-            };
-            space.Wings.Add(wing);
-            try
-            {
-                space.Run();
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                space.Run();
-                var again = clock.Elapsed.TotalMilliseconds;
-                space.Pole.Value = default;
-                clock.Restart();
-                space.Run();
-                TestContext.WriteLine($"{again:F2} ms, {clock.Elapsed.TotalMilliseconds:F2} ms for another mounting");
-                judge(space);
+                var ship = ShipBlueprintTests.Mochi();
+                var wings = ship.Parts.Find(part => part.Id == ShipClay.Wings);
+                if (i % 2 == 0)
+                {
+                    wings.Position = random.NextFloat3(new float3(-1, 0, -0.5f), new float3(1, 0.8f, 0.5f));
+                    wings.Rotation = Quaternion.Euler(random.NextFloat3(-20, 20));
+                }
+                var tank = ShipLaunchTests.Part("tank.standard", random.NextFloat3(new float3(-3, -1.5f, -4.5f), new float3(3, 2, 4.5f)));
+                tank.Join = random.NextInt(3) == 0 ? ClayJoin.Hard : ClayJoin.Soft;
+                ship.Parts.Add(tank);
+                var expected = ShipLaunchTests.Inspect(ship).WingsBlocked;
+                blocked += expected ? 1 : 0;
+                var name = $"{tank.Join} tank at {tank.Position}, wings at {wings.Position} {wings.Rotation}";
+                var clay = ShipClay.Build(ship);
+                var mount = ShipClay.Mount(wings);
+                Assert.AreEqual(expected, space.Look(clay, mount, -1, -1).Inside, $"{name}, refused");
+                Assert.AreEqual(expected, space.Look(clay, mount, 0, -1).Inside, $"{name}, wings in hand");
+                var held = space.Look(clay, mount, -1, clay.Pieces.Length - 1).Inside;
+                ship.Parts.Remove(tank);
+                // Whatever is in the way without the tank is not about the tank.
+                Assert.IsTrue(held == expected || (expected && ShipLaunchTests.Inspect(ship).WingsBlocked), $"{name}, tank in hand");
             }
-            finally
+            Assert.That(blocked, Is.InRange(50, 350), "Both kinds");
+        }
+
+        // Only sides near the part count, and what is left after a while waits for the next look.
+        [Test]
+        public void ManyWingsAreLookedAtALittleAtATime()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(-1.6f, -0.2f, -2.6f)));
+            var clay = ShipClay.Build(ship);
+            using var looker = new Looker();
+            looker.Space.Clay = clay;
+            looker.Space.HeldPiece = clay.Pieces.Length - 1;
+            for (var i = 0; i < 14; i++)
             {
-                space.Reach.Dispose();
-                space.Pole.Dispose();
-                space.Found.Dispose();
-                space.Surface.Dispose();
-                space.Map.Dispose();
+                looker.Space.Wings.Add(new ClayPiece
+                {
+                    Center = new float3(i % 5 - 2, 0.3f, i / 5 * 0.1f), Rotation = quaternion.Euler(0, 0.1f * i, 0.05f * i)
+                });
+            }
+            var runs = 0;
+            do
+            {
+                looker.Space.Run();
+                runs++;
+                Assert.Less(looker.Space.Found.Value.Work, 250000);
+                looker.Space.Next = looker.Space.Found.Value.Next;
+            }
+            while (looker.Space.Next > 0 && runs < 28);
+            Assert.AreEqual(-1, looker.Space.Next, "It comes to an end");
+            // Far from every hinge there is nothing to do.
+            var piece = looker.Space.Clay.Pieces[looker.Space.HeldPiece];
+            piece.Center = new float3(0, 0, -12);
+            looker.Space.Clay.Pieces[looker.Space.HeldPiece] = piece;
+            looker.Space.Next = 0;
+            looker.Space.Run();
+            Assert.AreEqual(0, looker.Space.Found.Value.Work);
+            Assert.AreEqual(-1, looker.Space.Found.Value.Side);
+        }
+
+        private static void Look(ClayField clay, ClayPiece wing, int piece, System.Action<PanelSpace> judge)
+        {
+            using var looker = new Looker();
+            looker.Look(clay, wing, -1, piece);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            looker.Look(clay, wing, -1, piece);
+            TestContext.WriteLine($"{clock.Elapsed.TotalMilliseconds:F2} ms, {looker.Space.Found.Value.Work} samples");
+            judge(looker.Space);
+        }
+
+        private sealed class Looker : System.IDisposable
+        {
+            internal PanelSpace Space = new(Allocator.Persistent);
+
+            internal PanelSpace.Finding Look(in ClayField clay, in ClayPiece wing, int heldWing, int heldPiece)
+            {
+                (Space.Clay, Space.HeldWing, Space.HeldPiece, Space.Next) = (clay, heldWing, heldPiece, 0);
+                Space.Wings.Clear();
+                Space.Wings.Add(wing);
+                do
+                {
+                    Space.Run();
+                    Space.Next = Space.Found.Value.Next;
+                }
+                while (Space.Next > 0);
+                return Space.Found.Value;
+            }
+
+            public void Dispose()
+            {
+                Space.Dispose(default);
             }
         }
     }

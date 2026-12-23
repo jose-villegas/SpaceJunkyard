@@ -1,0 +1,166 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using System.Threading;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Jobs.LowLevel.Unsafe;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace SpaceJunkyard.Tests
+{
+    public partial class ShipyardTests
+    {
+        private static readonly Vector3 Blocking = new(-1.2f, -0.2f, -3.2f);
+
+        // Contacts so slight that the map of the space alone gets them wrong, and one through a melted seam.
+        [UnityTest]
+        public IEnumerator PanelGhostAgreesWithTheLaunchCheck()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            foreach (var (place, join, blocked) in new[]
+            {
+                (new Vector3(-0.5f, 0.8f, 2.1f), ClayJoin.Soft, true),
+                (new Vector3(-1.3f, -0.7f, 2.4f), ClayJoin.Soft, false),
+                (new Vector3(0.7f, -0.2f, 2.1f), ClayJoin.Soft, true),
+                (new Vector3(0.7f, -0.2f, 2.1f), ClayJoin.Hard, false)
+            })
+            {
+                var name = $"{join} tank at {place}";
+                OpenDesign(WithTank(new Vector3(3.4f, place.y, -2.2f), join));
+                yield return Settle();
+                // The view may still draw back, and the finger has to land on the tank.
+                yield return Wait(1);
+                var tank = Count() - 1;
+                Touch(0, At(Part(tank).Position), TouchPhase.Began);
+                Touch(0, At(place), TouchPhase.Moved);
+                yield return Wait(0.6f);
+                Assert.Less(Vector3.Distance(Part(tank).Position, place), 0.01f, name);
+                Assert.AreEqual(blocked, ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, name);
+                Assert.AreEqual(blocked, Shows("Blocked clay"), $"{name} in hand");
+                Touch(0, At(place), TouchPhase.Ended);
+                yield return Settle();
+                if (blocked)
+                {
+                    yield return Wait(1);
+                    Press("launch");
+                    yield return Wait(0.6f);
+                    Assert.IsTrue(Shows("Space") && Shows("Blocked clay"), $"{name} refused");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PanelGhostGoesWithTheDesignThatWasRefused()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            foreach (var (seconds, open) in new[] { (0f, false), (0.02f, false), (0.5f, false), (0f, true), (0.02f, true), (0.5f, true) })
+            {
+                // Undo leads back to wings in the same place.
+                LoadMochi();
+                OpenDesign(WithTank(Blocking, ClayJoin.Soft));
+                yield return Settle();
+                Press("launch");
+                if (seconds > 0)
+                {
+                    yield return Wait(seconds);
+                }
+                if (open)
+                {
+                    LoadMochi();
+                }
+                else
+                {
+                    Press("undo");
+                }
+                yield return Wait(0.4f);
+                for (var until = Time.realtimeSinceStartup + 0.5f; Time.realtimeSinceStartup < until;)
+                {
+                    Assert.IsFalse(Shows("Space") || Shows("Blocked clay"), $"{(open ? "Open" : "Undo")} after {seconds} s");
+                    yield return null;
+                }
+            }
+        }
+
+        // With every worker held up, anything that waits for them would do their work itself.
+        [UnityTest]
+        public IEnumerator PanelGhostNeverWaitsForTheWorkers()
+        {
+            yield return new EnterPlayMode();
+            var ship = new GameObject("Ship", typeof(MeshFilter)).GetComponent<MeshFilter>();
+            var ghost = new PanelGhost(AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Panel ghost.mat"), ship);
+            var design = WithTank(Blocking, ClayJoin.Soft);
+            var wings = new FixedList4096Bytes<ClayPiece>();
+            wings.Add(ShipClay.Mount(design.Parts.Find(part => part.Id == ShipClay.Wings)));
+            JobHandle Running() => (JobHandle)typeof(PanelGhost).GetField("_running", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ghost);
+            HoldUp.Go = false;
+            HoldUp.Held = 0;
+            var held = new HoldUp().Schedule(JobsUtility.JobWorkerCount, 1);
+            JobHandle.ScheduleBatchedJobs();
+            JobHandle look = default;
+            try
+            {
+                var deadline = Time.realtimeSinceStartup + 5;
+                while (HoldUp.Held < JobsUtility.JobWorkerCount && Time.realtimeSinceStartup < deadline)
+                {
+                    Thread.Sleep(1);
+                }
+                Assert.AreEqual(JobsUtility.JobWorkerCount, HoldUp.Held, "Every worker is held up");
+                ghost.Refuse(ShipClay.Build(design), wings);
+                look = Running();
+                Assert.IsFalse(look.IsCompleted);
+                ghost.Refuse(ShipClay.Build(design), wings);
+                Assert.IsFalse(look.IsCompleted, "Launch pressed twice");
+                look = Running();
+                ghost.Dispose();
+                ghost = null;
+                Assert.IsFalse(look.IsCompleted, "Leaving the yard");
+            }
+            finally
+            {
+                HoldUp.Go = true;
+                held.Complete();
+                look.Complete();
+                ghost?.Dispose();
+                UnityEngine.Object.Destroy(ship.gameObject);
+            }
+        }
+
+        private struct HoldUp : IJobParallelFor
+        {
+            internal static volatile bool Go;
+            internal static int Held;
+
+            public void Execute(int index)
+            {
+                Interlocked.Increment(ref Held);
+                while (!Go)
+                {
+                    Thread.Sleep(1);
+                }
+            }
+        }
+
+        private static ShipBlueprint WithTank(Vector3 place, ClayJoin join)
+        {
+            var design = ShipBlueprintTests.Mochi();
+            var tank = ShipLaunchTests.Part("tank.standard", place);
+            tank.Join = join;
+            design.Parts.Add(tank);
+            return design;
+        }
+    }
+}

@@ -10,6 +10,7 @@ Shader "SpaceJunkyard/Panel Ghost"
         [HideInInspector] _Shown ("Shown", Float) = 0
         [HideInInspector] _Blocked ("Blocked", Float) = 0
         [HideInInspector][NoScaleOffset] _Reach ("Reach of the panels", 2D) = "black" {}
+        [HideInInspector] _Spot ("Contact that the map has little of", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -28,6 +29,7 @@ Shader "SpaceJunkyard/Panel Ghost"
             half4 _Line;
             float4x4 _ToMount;
             float4x4 _ToGrain;
+            float4 _Spot;
             half _Shown;
             half _Blocked;
         CBUFFER_END
@@ -117,6 +119,7 @@ Shader "SpaceJunkyard/Panel Ghost"
             half4 MarkFragment(Varyings input) : SV_Target
             {
                 float inside = ReachOf(input.place) - length(input.place);
+                inside = _Spot.w > 0 ? max(inside, _Spot.w - distance(input.place, _Spot.xyz)) : inside;
                 // A light line runs along the inside of the edge and a thin dark one outside, which shows on pale clay
                 // too. Their width is measured in the clay, because slopes on the screen jump from triangle to triangle.
                 float pixel = 2 * unity_OrthoParams.y / _ScreenParams.y;
