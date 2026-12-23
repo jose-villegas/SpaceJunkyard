@@ -52,6 +52,10 @@ namespace SpaceJunkyard.Presentation
             EdgeFades.Watch(_options);
             AddChoices();
             root.RegisterCallback<PointerDownEvent>(Outside, TrickleDown.TrickleDown);
+            root.RegisterCallback<NavigationMoveEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
+            _tray.RegisterCallback<NavigationSubmitEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
+            _tray.RegisterCallback<NavigationCancelEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
+            _tray.RegisterCallback<KeyDownEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
             root.RegisterCallback<FocusInEvent>(evt =>
             {
                 if (_options.ClassListContains("revealed") && evt.target is VisualElement item &&
@@ -184,8 +188,14 @@ namespace SpaceJunkyard.Presentation
             });
         }
 
+        private void ShowFocus()
+        {
+            _tray.AddToClassList("filter-navigation");
+        }
+
         private void Outside(PointerDownEvent evt)
         {
+            _tray.RemoveFromClassList("filter-navigation");
             if (!IsOpen || evt.target is not VisualElement target || _handle.Contains(target) || target == _handle ||
                 _options.Contains(target) || target == _options)
             {
@@ -206,7 +216,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var right = _design.resolvedStyle.display == DisplayStyle.None ? _yard.worldBound.xMax - 8 : _design.worldBound.xMin;
+            var right = _design.resolvedStyle.display == DisplayStyle.None ? _yard.worldBound.xMax - 8 : _design.worldBound.xMin - 6;
             var room = right - _tray.worldBound.xMax;
             var grid = FilterGrid.Fit(room, _tray.layout.height, _buttons.Count);
             _columns = grid.Columns;
@@ -290,8 +300,8 @@ namespace SpaceJunkyard.Presentation
         {
             // The handle has its own 44 points. Leave room for the curve below the last row.
             var available = Mathf.FloorToInt(room) - 46;
-            var columns = available >= count * 53 ? count : Mathf.Clamp(available / 48, 1, (count + 1) / 2);
-            var step = Mathf.Clamp(available / columns, 48, 56);
+            var columns = available >= count * 53 ? count : Mathf.Clamp(available / 47, 1, (count + 1) / 2);
+            var step = Mathf.Clamp(available / columns, 47, 56);
             var rows = (count + columns - 1) / columns;
             return new FilterGrid(columns, step, Mathf.Min(rows * 52, Mathf.Max(48, Mathf.FloorToInt(height) - 18)));
         }

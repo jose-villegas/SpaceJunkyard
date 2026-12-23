@@ -31,7 +31,7 @@
     align-items: center;
     justify-content: center;
 }
-#parts-filter:hover #filter-face, #parts-filter:focus #filter-face {
+#parts-filter:hover #filter-face {
     background-color: rgb(62, 78, 120);
 }
 #parts-filter.active #filter-face {
@@ -52,6 +52,8 @@
 #filter-options {
     display: none;
     opacity: 0;
+    overflow: hidden;
+    border-bottom-right-radius: 15px;
     padding: 0;
     margin: 0;
     transition: opacity 0.06s ease-out 0.07s;
@@ -80,11 +82,8 @@
     align-items: center;
     justify-content: center;
 }
-.filter-choice:focus {
+.filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus #filter-face {
     border-bottom-color: rgb(255, 198, 93);
-}
-.filter-choice.active:focus {
-    border-bottom-color: rgb(51, 151, 151);
 }
 .filter-choice Label {
     width: 100%;
