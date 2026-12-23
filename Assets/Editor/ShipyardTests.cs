@@ -79,7 +79,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$800", "$200", "24", "4");
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
-            Assert.IsTrue(_root.Q("status").ClassListContains("done"));
+            Assert.AreEqual("info", Levels());
             Assert.AreEqual(8, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
             yield return SpaceJunkyardTests.AwaitChange(() => mesh.bounds.size.z > bare.z + 1);
 
@@ -509,7 +509,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             StringAssert.Contains("The solar wings need room to unfold", Status());
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            Assert.AreEqual("Design saved\nNot attached: Booster", Status(), "Saved, but it still cannot fly");
             Press("launch");
             StringAssert.Contains("The solar wings need room to unfold", Status());
 
@@ -551,9 +551,8 @@ namespace SpaceJunkyard.Tests
             OpenDesign(ready);
             Assert.IsTrue(_yard.Checking, "The check must not hold up the edit");
             Assert.AreEqual("Checking", Status());
-            Assert.IsFalse(_root.Q("status").ClassListContains("done"));
-            Assert.IsFalse(_root.Q("status").ClassListContains("warning"));
-            Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
+            Assert.AreEqual("info", Levels());
+            Assert.AreEqual("checking", Look());
             var text = (Localizer)LocalizerHost.Current;
             foreach (var language in text.Set.All)
             {
@@ -1064,7 +1063,26 @@ namespace SpaceJunkyard.Tests
 
         private string Status()
         {
-            return _root.Q<Label>("status").text;
+            return Words(_root);
+        }
+
+        // The messages in the design panel, a line for each.
+        internal static string Words(VisualElement yard)
+        {
+            return string.Join("\n", yard.Query<Label>(className: "words").ToList().Select(words => words.text).Where(text => text != ""));
+        }
+
+        // The levels of those messages, in the same order.
+        private string Levels()
+        {
+            return string.Join(" ", _root.Query(className: "message").Where(row => row.Q<Label>(className: "words").text != "").ToList()
+                .Select(row => new[] { "info", "warning", "error" }.Single(row.ClassListContains)));
+        }
+
+        // What Launch looks like.
+        private string Look()
+        {
+            return new[] { "checking", "wrong", "over", "unfinished", "ready" }.Single(_root.Q("launch").ClassListContains);
         }
 
         private void Press(string button)

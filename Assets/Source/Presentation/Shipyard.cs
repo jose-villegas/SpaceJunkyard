@@ -358,7 +358,7 @@ namespace SpaceJunkyard.Presentation
                 _launching = _departing = false;
                 StartCheck();
             }
-            _hud.Show(_draft, _inspection, _selected);
+            _hud.Show(_draft, _inspection, _selected, _holding);
         }
 
         // A check cannot be stopped halfway, so never let more than one run.
@@ -570,6 +570,7 @@ namespace SpaceJunkyard.Presentation
         {
             LetGo();
             _draft.Reset();
+            _hud.ForgetVerdict();
             _selected = -1;
             Refresh();
         }
@@ -590,6 +591,7 @@ namespace SpaceJunkyard.Presentation
         {
             LetGo();
             _draft.Load(blueprint);
+            _hud.ForgetVerdict();
             _selected = -1;
             Refresh();
         }
@@ -606,6 +608,8 @@ namespace SpaceJunkyard.Presentation
             Refresh();
             if (_check.Running)
             {
+                // The last verdict is no answer to this press.
+                _hud.ShowLatest();
                 // The verdict speaks for the press that waits for it. Pressing again is only a tap.
                 if (!_launching)
                 {
@@ -678,11 +682,11 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var error))
             {
-                _hud.Notify("yard.saved", false);
+                _hud.Notify("yard.saved", MessageLevel.Info);
                 return;
             }
             Debug.LogWarning($"Could not save the draft: {error}", this);
-            _hud.Notify("yard.saveFailed", true);
+            _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
 
         // Mochi first, built in from the game and never written over, then the design saved last, under its own name. Save
@@ -710,7 +714,7 @@ namespace SpaceJunkyard.Presentation
             }
             // The design on the bench stays as it was.
             Debug.LogWarning($"Could not open the draft: {error}", this);
-            _hud.Notify("yard.openFailed", true);
+            _hud.Notify("yard.openFailed", MessageLevel.Error);
         }
     }
 }
