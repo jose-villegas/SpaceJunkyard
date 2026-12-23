@@ -74,6 +74,8 @@ namespace SpaceJunkyard.Presentation
         private bool _departing;
         // The design as a key press left it. While it stays so, another press may follow as the key repeats.
         private int _nudged = -1;
+        // The saved design did not open. The player has not seen the ship that the next save would replace.
+        private bool _unseen;
         private bool _launched;
         private bool _leaving;
 
@@ -680,9 +682,19 @@ namespace SpaceJunkyard.Presentation
         private void Save()
         {
             LetGo();
-            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var error))
+            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var kept, out var error, _unseen))
             {
-                _hud.Notify("yard.saved", MessageLevel.Info);
+                _unseen = false;
+                if (kept == null)
+                {
+                    _hud.Notify("yard.saved", MessageLevel.Info);
+                }
+                else
+                {
+                    Debug.LogWarning($"The last save could not be read and was kept as {kept}", this);
+                    _hud.Notify("yard.savedKept", MessageLevel.Warning);
+                    _hud.RevealVerdict();
+                }
                 return;
             }
             Debug.LogWarning($"Could not save the draft: {error}", this);
@@ -694,6 +706,7 @@ namespace SpaceJunkyard.Presentation
         private void ListDesigns()
         {
             LetGo();
+            FinishSave();
             string saved = null;
             if (File.Exists(DraftPath))
             {
@@ -707,14 +720,26 @@ namespace SpaceJunkyard.Presentation
         private void Open()
         {
             LetGo();
+            FinishSave();
             if (ShipBlueprintFile.TryLoad(DraftPath, _catalog, out var blueprint, out var error))
             {
+                _unseen = false;
                 Replace(blueprint);
                 return;
             }
             // The design on the bench stays as it was.
+            _unseen = true;
             Debug.LogWarning($"Could not open the draft: {error}", this);
             _hud.Notify("yard.openFailed", MessageLevel.Error);
+        }
+
+        // The player finds the last ship even if the game stopped while saving it.
+        private void FinishSave()
+        {
+            if (!ShipBlueprintFile.TryRecover(DraftPath, _catalog, out var kept, out var error) || kept != null)
+            {
+                Debug.LogWarning($"Could not finish the last save: {error ?? $"its draft was kept as {kept}"}", this);
+            }
         }
     }
 }

@@ -83,6 +83,7 @@ yard.complete = Wszystkie systemy gotowe
 yard.checking = Sprawdzanie
 yard.full = Brak miejsca na więcej części
 yard.saved = Projekt zapisany
+yard.savedKept = Projekt zapisany. Stary plik został zachowany
 yard.saveFailed = Nie udało się zapisać projektu
 yard.openFailed = Nie udało się otworzyć projektu
 yard.launch = Start

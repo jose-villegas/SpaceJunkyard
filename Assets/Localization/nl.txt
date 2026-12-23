@@ -83,6 +83,7 @@ yard.complete = Alle systemen geplaatst
 yard.checking = Controle bezig
 yard.full = Geen plaats voor meer onderdelen
 yard.saved = Ontwerp opgeslagen
+yard.savedKept = Ontwerp opgeslagen. Het oude bestand is bewaard
 yard.saveFailed = Ontwerp niet opgeslagen
 yard.openFailed = Ontwerp kan niet worden geopend
 yard.launch = Lanceren

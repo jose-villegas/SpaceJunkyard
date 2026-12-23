@@ -927,7 +927,7 @@ namespace SpaceJunkyard.Tests
 
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out _, out var error), error);
             File.WriteAllText(_yard.DraftPath, Regex.Replace(File.ReadAllText(_yard.DraftPath), "\"Version\":\\s*\\d+", "\"Version\": 1"));
             StringAssert.IsMatch("\"Version\":\\s*1\\b", File.ReadAllText(_yard.DraftPath));
             Press("open");

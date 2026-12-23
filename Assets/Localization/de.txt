@@ -83,6 +83,7 @@ yard.complete = Alle Systeme eingebaut
 yard.checking = Prüfung läuft
 yard.full = Kein Platz für weitere Teile
 yard.saved = Entwurf gespeichert
+yard.savedKept = Entwurf gespeichert. Die alte Datei bleibt erhalten
 yard.saveFailed = Speichern fehlgeschlagen
 yard.openFailed = Entwurf lässt sich nicht öffnen
 yard.launch = Starten

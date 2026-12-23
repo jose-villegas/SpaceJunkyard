@@ -1,3 +1,4 @@
+using System;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
@@ -11,6 +12,7 @@ namespace SpaceJunkyard.Presentation
 
     // A convex part of a ship solid along the solid's own axes: a block or a disc with everything within a radius of it,
     // or a slab cut from one.
+    [Serializable]
     internal struct SolidPart
     {
         // The bounds on a gap have met when they are this close.
@@ -18,19 +20,19 @@ namespace SpaceJunkyard.Presentation
         // Rounding may keep them from meeting. Between bounds this close either answer is within the tolerance.
         private const float Enough = ShipSolid.Tolerance / 2;
 
-        internal float3 Center;
-        internal float3 Inner;
-        internal float Radius;
+        public float3 Center;
+        public float3 Inner;
+        public float Radius;
         // Widens the block to a disc of this radius across the axis, x or y.
-        internal float Disc;
-        internal int DiscAxis;
+        public float Disc;
+        public int DiscAxis;
         // Keeps only what lies between these places along the axis. No cut where they are equal.
-        internal float2 Cut;
-        internal int CutAxis;
+        public float2 Cut;
+        public int CutAxis;
         // A box in a collector's bowl, where only what the collector fills counts. Keeps what lies past a plane.
-        internal bool Hollow;
-        internal float3 Out;
-        internal float Past;
+        public bool Hollow;
+        public float3 Out;
+        public float Past;
 
         internal readonly SolidPart Slab(int axis, float2 between)
         {

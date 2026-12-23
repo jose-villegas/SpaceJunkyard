@@ -494,7 +494,7 @@ namespace SpaceJunkyard.Tests
                 Brimful(ship);
                 Assert.AreEqual(128, ship.Parts.Count);
                 var path = Path.Combine(folder, "draft.json");
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 Assert.AreEqual(JsonUtility.ToJson(ship), JsonUtility.ToJson(loaded));
                 Assert.AreEqual(2, loaded.Version);
@@ -505,7 +505,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(draft.CanUndo, "A refusal leaves nothing behind");
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
                 var saved = File.ReadAllText(path);
-                Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out error));
+                Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out error));
                 StringAssert.Contains("up to 128", error);
                 Assert.AreEqual(saved, File.ReadAllText(path));
             }
