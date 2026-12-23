@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // Works a recipe out to plain numbers. Checks everything before anything is copied out, and refuses what it cannot make
+    // Works a part definition out to plain numbers. Checks everything before anything is copied out, and refuses what it cannot make
     // exactly, with a FormatException that says why.
     internal static class PartBake
     {
@@ -42,15 +42,15 @@ namespace SpaceJunkyard.Presentation.Editor
             ["paprika"] = new float3(0.79f, 0.036f, 0.015f), ["orange"] = new float3(1, 0.18f, 0.02f)
         };
 
-        internal static BakedPart Bake(PartRecipe recipe)
+        internal static BakedPart Bake(PartDefinition definition)
         {
-            var (shapes, stamps) = (recipe.Shapes ?? Array.Empty<RecipeShape>(), recipe.Stamps ?? Array.Empty<RecipeStamp>());
+            var (shapes, stamps) = (definition.Shapes ?? Array.Empty<DefinitionShape>(), definition.Stamps ?? Array.Empty<DefinitionStamp>());
             // As much as a saved ship keeps of it.
-            Expect(!string.IsNullOrEmpty(recipe.Id) && Encoding.UTF8.GetByteCount(recipe.Id) <= FixedString64Bytes.UTF8MaxLengthInBytes,
+            Expect(!string.IsNullOrEmpty(definition.Id) && Encoding.UTF8.GetByteCount(definition.Id) <= FixedString64Bytes.UTF8MaxLengthInBytes,
                 $"A part needs an Id of up to {FixedString64Bytes.UTF8MaxLengthInBytes} bytes.");
             Expect(shapes.Length is > 0 and <= MostShapes, $"A part has 1 to {MostShapes} shapes, not {shapes.Length}.");
             Expect(stamps.Length <= MostStamps, $"A part has up to {MostStamps} stamps, not {stamps.Length}.");
-            var color = Pigment(recipe.Color);
+            var color = Pigment(definition.Color);
             var bodies = shapes.Select(Shape).ToArray();
             Expect(!bodies[0].Cuts && bodies[0].Soft == 0, "The first shape can only be added.");
             Expect(bodies.Sum(shape => shape.Cuts ? 0 : shape.Copies) <= MostSolids, $"A part has up to {MostSolids} shapes with all copies.");
@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Presentation.Editor
             var solids = Solids(bodies);
             ExpectOnStraightSides(bodies[0], dents.Concat(grooves));
             var halfFilled = HalfFilled(bodies, solids[0], dents);
-            // Only now, because nobody would throw away the asset of a recipe that was refused.
+            // Only now, because nobody would throw away the asset of a definition that was refused.
             var part = ScriptableObject.CreateInstance<BakedPart>();
             (part.Color, part.Shapes, part.Dents, part.Grooves, part.Marks) = (color, bodies, dents, grooves, marks);
             (part.Solids, part.HalfFilled) = (solids, halfFilled);
@@ -76,7 +76,7 @@ namespace SpaceJunkyard.Presentation.Editor
             return part;
         }
 
-        private static PartShape Shape(RecipeShape entry)
+        private static PartShape Shape(DefinitionShape entry)
         {
             var shape = new PartShape { Place = Vector(entry.Place, "Place"), Cuts = entry.Does == "cut" };
             Expect(entry.Does is null or "" or "add" or "cut" or "melt", $"This game does not know what a shape does that says {entry.Does}.");
@@ -108,7 +108,7 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // A band that is pressed in.
-        private static PartDent Dent(RecipeStamp entry)
+        private static PartDent Dent(DefinitionStamp entry)
         {
             Expect(entry.Mark == "band", $"A {entry.Mark} cannot be pressed in yet.");
             Expect(entry.Depth < 0, "A band cannot be raised yet. Its Depth goes below zero.");
@@ -126,7 +126,7 @@ namespace SpaceJunkyard.Presentation.Editor
             };
         }
 
-        private static IEnumerable<PartMark> Marks(RecipeStamp entry)
+        private static IEnumerable<PartMark> Marks(DefinitionStamp entry)
         {
             Fits(entry);
             if (string.IsNullOrEmpty(entry.Color))
@@ -163,7 +163,7 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // Refuses what the mark has no use for, so that nobody wonders why it changes nothing.
-        private static void Fits(RecipeStamp entry)
+        private static void Fits(DefinitionStamp entry)
         {
             var (band, cap, face) = (entry.Mark == "band", entry.Mark == "cap", entry.Mark is "panel" or "circle");
             Expect(band || cap || face, $"This game does not know the mark {entry.Mark}.");

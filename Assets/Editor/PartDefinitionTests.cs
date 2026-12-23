@@ -14,7 +14,7 @@ using Random = Unity.Mathematics.Random;
 
 namespace SpaceJunkyard.Tests
 {
-    public class PartRecipeTests
+    public class PartDefinitionTests
     {
         private const string Folder = "Assets/Ships/Parts/";
         private const string Box = "{\"Shape\":\"box\",\"Size\":[1,1,1]}";
@@ -198,14 +198,14 @@ namespace SpaceJunkyard.Tests
         {
             // Two bytes each in UTF-8.
             var id = new string('é', 30);
-            Assert.IsNotNull(Keep(PartBake.Bake(PartRecipe.Read(Text(Box, "", id + "a")))));
-            StringAssert.Contains("61 bytes", Assert.Throws<FormatException>(() => PartBake.Bake(PartRecipe.Read(Text(Box, "", id + "é")))).Message);
+            Assert.IsNotNull(Keep(PartBake.Bake(PartDefinition.Read(Text(Box, "", id + "a")))));
+            StringAssert.Contains("61 bytes", Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(Text(Box, "", id + "é")))).Message);
         }
 
         // The Editor would keep it until scripts reload.
         [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"pink\"}")]
         [TestCase("{\"Mark\":\"band\",\"Place\":[0.5,0,0],\"Size\":[0.4],\"Depth\":-0.03,\"Soft\":0.125}")]
-        public void ARefusedRecipeLeavesNoAssetBehind(string stamp)
+        public void ARefusedDefinitionLeavesNoAssetBehind(string stamp)
         {
             var before = UnityEngine.Resources.FindObjectsOfTypeAll<BakedPart>().Length;
             Refusal(RoundedBox, stamp);
@@ -219,15 +219,15 @@ namespace SpaceJunkyard.Tests
         public void NoNumberMayBeEndless(double number)
         {
             Assert.IsNotNull(Bake(RoundedBox, Dented), "Only the number is wrong");
-            Refused(recipe => recipe.Shapes[0].Size[1] = number);
-            Refused(recipe => recipe.Shapes[0].Place = new[] { 0, number, 0 });
-            Refused(recipe => recipe.Shapes[0].Round = number);
-            Refused(recipe => recipe.Shapes[0].Soft = number);
-            Refused(recipe => recipe.Shapes[0].Step = new[] { number, 0, 0 });
-            Refused(recipe => recipe.Stamps[0].Size[0] = number);
-            Refused(recipe => recipe.Stamps[0].Depth = number);
-            Refused(recipe => recipe.Stamps[0].Soft = number);
-            Refused(recipe => recipe.Stamps[0].Round = number);
+            Refused(definition => definition.Shapes[0].Size[1] = number);
+            Refused(definition => definition.Shapes[0].Place = new[] { 0, number, 0 });
+            Refused(definition => definition.Shapes[0].Round = number);
+            Refused(definition => definition.Shapes[0].Soft = number);
+            Refused(definition => definition.Shapes[0].Step = new[] { number, 0, 0 });
+            Refused(definition => definition.Stamps[0].Size[0] = number);
+            Refused(definition => definition.Stamps[0].Depth = number);
+            Refused(definition => definition.Stamps[0].Soft = number);
+            Refused(definition => definition.Stamps[0].Round = number);
         }
 
         [TestCase("{\"Version\":2,\"Glow\":1}", "version 1, not 2")]
@@ -237,32 +237,32 @@ namespace SpaceJunkyard.Tests
         [TestCase("{\"Version\":1,\"Shapes\":[[[[[[[[1]]]]]]]]}", "inside each other")]
         [TestCase("{\"Version\":1,\n\"Id\":}", "Line 2")]
         [TestCase("{\"Version\":1} and more", "the end")]
-        [TestCase("not a recipe", "Line 1")]
+        [TestCase("not a definition", "Line 1")]
         [TestCase("", "Line 1")]
-        public void ATextThatIsNoRecipeIsRefusedWithAReason(string text, string reason)
+        public void ATextThatIsNoDefinitionIsRefusedWithAReason(string text, string reason)
         {
-            StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PartRecipe.Read(text)).Message);
+            StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PartDefinition.Read(text)).Message);
         }
 
         [Test]
         public void ATextThatIsTooLongIsNotEvenRead()
         {
-            var text = new string('[', PartRecipe.MostBytes + 1);
-            StringAssert.Contains("longer than 8 KB", Assert.Throws<FormatException>(() => PartRecipe.Read(text)).Message);
+            var text = new string('[', PartDefinition.MostBytes + 1);
+            StringAssert.Contains("longer than 8 KB", Assert.Throws<FormatException>(() => PartDefinition.Read(text)).Message);
         }
 
         // German writes a comma where a number has its point.
         [TestCase("hold.large")]
         [TestCase("tank.standard")]
-        public void ARecipeStaysTheSameInEveryLanguage(string id)
+        public void ADefinitionStaysTheSameInEveryLanguage(string id)
         {
             var language = CultureInfo.CurrentCulture;
             try
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-                var recipe = PartRecipe.Read(File.ReadAllText($"{Folder}{id}.part"));
-                var text = UnityEngine.JsonUtility.ToJson(recipe);
-                var again = PartRecipe.Read(text);
+                var definition = PartDefinition.Read(File.ReadAllText($"{Folder}{id}.part"));
+                var text = UnityEngine.JsonUtility.ToJson(definition);
+                var again = PartDefinition.Read(text);
                 Assert.AreEqual(text, UnityEngine.JsonUtility.ToJson(again));
                 var part = Keep(PartBake.Bake(again));
                 part.name = id;
@@ -292,7 +292,7 @@ namespace SpaceJunkyard.Tests
 
         private BakedPart Bake(string shapes, string stamps = "")
         {
-            return Keep(PartBake.Bake(PartRecipe.Read(Text(shapes, stamps))));
+            return Keep(PartBake.Bake(PartDefinition.Read(Text(shapes, stamps))));
         }
 
         private static BakedPart Load(string id)
@@ -309,14 +309,14 @@ namespace SpaceJunkyard.Tests
 
         private static string Refusal(string shapes, string stamps = "")
         {
-            return Assert.Throws<FormatException>(() => PartBake.Bake(PartRecipe.Read(Text(shapes, stamps)))).Message;
+            return Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(Text(shapes, stamps)))).Message;
         }
 
-        private static void Refused(Action<PartRecipe> change)
+        private static void Refused(Action<PartDefinition> change)
         {
-            var recipe = PartRecipe.Read(Text(RoundedBox, Dented));
-            change(recipe);
-            Assert.Throws<FormatException>(() => PartBake.Bake(recipe));
+            var definition = PartDefinition.Read(Text(RoundedBox, Dented));
+            change(definition);
+            Assert.Throws<FormatException>(() => PartBake.Bake(definition));
         }
 
         // What the numbers of a part mean, one step after the other.

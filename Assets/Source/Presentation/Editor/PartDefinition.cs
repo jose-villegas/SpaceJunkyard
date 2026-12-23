@@ -10,29 +10,29 @@ namespace SpaceJunkyard.Presentation.Editor
     // number is rounded only once. A field that is missing, zero or empty means its default. Whatever this game does not
     // know is refused by name, never skipped.
     [Serializable]
-    internal sealed class PartRecipe
+    internal sealed class PartDefinition
     {
-        // Goes up when old games could misread a recipe. Not the version of the bake, which is the importer's.
+        // Goes up when old games could misread a definition. Not the version of the bake, which is the importer's.
         internal const int CurrentVersion = 1;
-        // The longest recipe of ours has 2.6 KB. This leaves room and keeps a ship with many different parts small.
+        // The longest definition of ours has 2.6 KB. This leaves room and keeps a ship with many different parts small.
         internal const int MostBytes = 8 * 1024;
 
         public int Version;
         public string Id;
         public string Color;
         // The first one is the body. The others join it in this order.
-        public RecipeShape[] Shapes;
-        public RecipeStamp[] Stamps;
+        public DefinitionShape[] Shapes;
+        public DefinitionStamp[] Stamps;
 
         // Throws a FormatException that says what is wrong.
-        internal static PartRecipe Read(string text)
+        internal static PartDefinition Read(string text)
         {
             if (Encoding.UTF8.GetByteCount(text) > MostBytes)
             {
-                throw new FormatException($"The recipe is longer than {MostBytes / 1024} KB.");
+                throw new FormatException($"The part definition is longer than {MostBytes / 1024} KB.");
             }
-            var fields = RecipeText.Read(text) as Dictionary<string, object> ?? throw new FormatException("A recipe starts with a brace.");
-            // First, because a newer recipe may have fields that this game does not know.
+            var fields = DefinitionText.Read(text) as Dictionary<string, object> ?? throw new FormatException("A part definition starts with a brace.");
+            // First, because a newer definition may have fields that this game does not know.
             var version = fields.TryGetValue(nameof(Version), out var given) ? given : 0;
             if (version is not int)
             {
@@ -40,9 +40,9 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             if (version is not CurrentVersion)
             {
-                throw new FormatException($"This game reads recipes of version {CurrentVersion}, not {version}.");
+                throw new FormatException($"This game reads part definitions of version {CurrentVersion}, not {version}.");
             }
-            return (PartRecipe)Fill(typeof(PartRecipe), fields, "");
+            return (PartDefinition)Fill(typeof(PartDefinition), fields, "");
         }
 
         private static object Fill(Type type, Dictionary<string, object> fields, string where)
@@ -62,7 +62,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 case List<object> items when type.IsArray:
                     var entry = type.GetElementType()!;
-                    var most = entry == typeof(RecipeShape) ? PartBake.MostShapes : entry == typeof(RecipeStamp) ? PartBake.MostStamps : 3;
+                    var most = entry == typeof(DefinitionShape) ? PartBake.MostShapes : entry == typeof(DefinitionStamp) ? PartBake.MostStamps : 3;
                     if (items.Count > most)
                     {
                         throw new FormatException($"{where} has {items.Count} entries. {most} is the most.");
@@ -73,7 +73,7 @@ namespace SpaceJunkyard.Presentation.Editor
                         array.SetValue(Fit(entry, items[i], $"{where}[{i}]"), i);
                     }
                     return array;
-                case Dictionary<string, object> fields when type == typeof(RecipeShape) || type == typeof(RecipeStamp):
+                case Dictionary<string, object> fields when type == typeof(DefinitionShape) || type == typeof(DefinitionStamp):
                     return Fill(type, fields, where + ".");
                 case int number when type == typeof(double):
                     return (double)number;
@@ -84,7 +84,7 @@ namespace SpaceJunkyard.Presentation.Editor
     }
 
     [Serializable]
-    internal sealed class RecipeShape
+    internal sealed class DefinitionShape
     {
         // Box, ball, or capsule along x.
         public string Shape;
@@ -103,7 +103,7 @@ namespace SpaceJunkyard.Presentation.Editor
     }
 
     [Serializable]
-    internal sealed class RecipeStamp
+    internal sealed class DefinitionStamp
     {
         // Band across x, cap beyond a place, or panel and circle on a face.
         public string Mark;

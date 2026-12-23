@@ -4,7 +4,7 @@ using UnityEditor.AssetImporters;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // Bakes a recipe when it is imported, so the game never reads one while it plays. The version goes up with the bake,
+    // Bakes a part definition when it is imported, so the game never reads one while it plays. The version goes up with the bake,
     // and when BakedPart changes, its name and place included: otherwise old imports stay.
     [ScriptedImporter(2, "part")]
     internal sealed class PartImporter : ScriptedImporter
@@ -13,13 +13,13 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             try
             {
-                if (new FileInfo(context.assetPath).Length > PartRecipe.MostBytes)
+                if (new FileInfo(context.assetPath).Length > PartDefinition.MostBytes)
                 {
-                    throw new FormatException($"The recipe is longer than {PartRecipe.MostBytes / 1024} KB.");
+                    throw new FormatException($"The part definition is longer than {PartDefinition.MostBytes / 1024} KB.");
                 }
-                var recipe = PartRecipe.Read(File.ReadAllText(context.assetPath));
-                var part = PartBake.Bake(recipe);
-                part.name = recipe.Id;
+                var definition = PartDefinition.Read(File.ReadAllText(context.assetPath));
+                var part = PartBake.Bake(definition);
+                part.name = definition.Id;
                 context.AddObjectToAsset("part", part);
                 context.SetMainObject(part);
             }

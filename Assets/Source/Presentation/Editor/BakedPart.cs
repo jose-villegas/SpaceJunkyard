@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // A recipe worked out to plain numbers, along the part's own axes. Copies lie evenly around the place that is given.
+    // A part definition worked out to plain numbers, along the part's own axes. Copies lie evenly around the place that is given.
     internal sealed class BakedPart : ScriptableObject
     {
         // Half the box around all of its clay, and the radius of a ball that holds this box.

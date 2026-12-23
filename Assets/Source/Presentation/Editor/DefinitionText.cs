@@ -7,10 +7,10 @@ using System.Text.RegularExpressions;
 namespace SpaceJunkyard.Presentation.Editor
 {
     // Reads JSON to dictionaries, lists, numbers and strings, the same in every language. JsonUtility would skip fields it
-    // does not know and read a slip as zero. Knows only what recipes need: no escapes, no true, false or null.
-    internal sealed class RecipeText
+    // does not know and read a slip as zero. Knows only what definitions need: no escapes, no true, false or null.
+    internal sealed class DefinitionText
     {
-        // The numbers of a shape in the list of a recipe. More would only tie up the stack.
+        // The numbers of a shape in the list of a definition. More would only tie up the stack.
         private const int Deepest = 4;
         private static readonly Regex Space = new(@"\G[ \t\r\n]*");
         private static readonly Regex Number = new(@"\G-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?");
@@ -19,14 +19,14 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly string _text;
         private int _at;
 
-        private RecipeText(string text)
+        private DefinitionText(string text)
         {
             _text = text;
         }
 
         internal static object Read(string text)
         {
-            var reader = new RecipeText(text);
+            var reader = new DefinitionText(text);
             var value = reader.Value(0);
             return reader._at == text.Length ? value : throw reader.Wrong("the end");
         }
