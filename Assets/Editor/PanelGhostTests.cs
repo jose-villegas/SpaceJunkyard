@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -411,6 +412,19 @@ namespace SpaceJunkyard.Tests
             hand.CarryOffUnseen("Another refusal");
         }
 
+        // The closest side is hit whenever the answer is dropped, and clear whenever it counts. Another one is hit all the time.
+        [UnityTest]
+        public IEnumerator PanelGhostFindsAContactBehindOneThatComesAndGoes()
+        {
+            yield return new EnterPlayMode();
+            var places = Enumerable.Repeat(new Vector3(-1, 0, 5), 12).Prepend(new Vector3(-3.2f, 0, 2.75f)).Append(new Vector3(-4, 0, -1.75f));
+            using var hand = new Hand(places);
+            var heights = new[] { 5.1f, 5.11f, 5.1f, 5 };
+            var step = 0;
+            // As many answers as there are sides, and three that may be dropped.
+            Assert.LessOrEqual(hand.FramesToCoral(() => new Vector3(-3.2f, 0, heights[step++ % 4])), 31);
+        }
+
         // Launched right after a drag with too many wings to be sure of the clear place before.
         [UnityTest]
         public IEnumerator PendingRefusalShowsNoContactOfAnEarlierPlace()
@@ -440,15 +454,30 @@ namespace SpaceJunkyard.Tests
         {
             private readonly GameObject _ship = new("Ship", typeof(MeshFilter));
             private readonly FixedList4096Bytes<ClayPiece> _wings;
+            private readonly ClayJoin _join = ClayJoin.Soft;
             private float _now = 1;
 
             internal PanelGhost Ghost { get; }
             internal bool Unfinished { get; private set; }
             internal float Marked => Read<float>("_marked");
 
-            internal Hand(int sets)
+            private Hand()
             {
                 Ghost = new PanelGhost(AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Panel ghost.mat"), _ship.GetComponent<MeshFilter>());
+            }
+
+            // A hard tank and sets of wings side by side.
+            internal Hand(IEnumerable<Vector3> places) : this()
+            {
+                _join = ClayJoin.Hard;
+                foreach (var place in places)
+                {
+                    _wings.Add(new ClayPiece { Center = place, Rotation = Quaternion.identity });
+                }
+            }
+
+            internal Hand(int sets) : this()
+            {
                 for (var i = 0; i < sets; i++)
                 {
                     _wings.Add(new ClayPiece { Rotation = Quaternion.Euler(0, 0, 1 + 6f * i / 13) });
@@ -571,9 +600,9 @@ namespace SpaceJunkyard.Tests
                 UnityEngine.Object.Destroy(_ship);
             }
 
-            private static ClayField Clay(Vector3 place)
+            private ClayField Clay(Vector3 place)
             {
-                var design = WithTank(place, ClayJoin.Soft);
+                var design = WithTank(place, _join);
                 design.Parts.RemoveAll(part => part.Id != ShipClay.Hull && part.Position != place);
                 return ShipClay.Build(design);
             }

@@ -227,6 +227,7 @@ namespace SpaceJunkyard.Presentation
             }
             (_job.Clay, _job.Wings, _job.HeldWing, _job.HeldPiece) = (_next.Clay, _next.Wings, _next.Wing, _next.Piece);
             _job.Shown = _hit >= 0 ? _hit : _now < math.max(_spaceUntil, _markUntil) ? _found.Side : -1;
+            _job.Marked = _found.Inside && _now < _markUntil;
             _judging = _next.Judging;
             _waiting = false;
             _hit = -1;

@@ -84,6 +84,8 @@ namespace SpaceJunkyard.Presentation
         internal int Next;
         // A contact was shown, so no side has waited yet.
         internal bool Anew;
+        // A contact shows, so there is time to look for others.
+        internal bool Marked;
         // One map after another. Kept between runs, like the direction that the Sun circles around as each map's mount sees
         // it, on which nothing but the map depends, and when it was last used.
         internal NativeArray<float> Reach;
@@ -137,6 +139,10 @@ namespace SpaceJunkyard.Presentation
                 {
                     Judge(_steps[next].x, (Step)_steps[next].y, ref found);
                 }
+            }
+            if (!Marked && Next == 0 && found.Inside && next <= front && front < found.Steps && (HeldWing >= 0 || HeldPiece >= 0))
+            {
+                Pass(_steps[front].x, ref found);
             }
             found.Next = found.Inside || next == found.Steps ? -1 : next;
             if (found.Next < 0 && !found.Inside)
@@ -265,6 +271,17 @@ namespace SpaceJunkyard.Presentation
             {
                 (found.Side, found.Gap) = (side, gap);
             }
+        }
+
+        // A hit ended the look before the side that waited the longest had its turn. It has it now, because the answer may be
+        // dropped. If it is hit too it keeps its place, to show as soon as the other one is clear.
+        private void Pass(int side, ref Finding found)
+        {
+            var waited = _waited[side];
+            var other = new Finding { Side = -1, Gap = Close, Steps = found.Steps };
+            Judge(side, Step.Hit, ref other);
+            found.Work += other.Work;
+            _waited[side] = other.Inside ? waited : 0;
         }
 
         // How close this side is has been measured already.
