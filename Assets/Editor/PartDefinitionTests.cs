@@ -16,7 +16,7 @@ namespace SpaceJunkyard.Tests
 {
     public class PartDefinitionTests
     {
-        private const string Folder = "Assets/Ships/Parts/";
+        private const string Folder = "Assets/Ships/Resources/Parts/";
         private const string Box = "{\"Shape\":\"box\",\"Size\":[1,1,1]}";
         private const string RoundedBox = "{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":0.1}";
         private const string Beam = "{\"Shape\":\"box\",\"Size\":[2.38,0.3,0.3],\"Round\":0.09}," +

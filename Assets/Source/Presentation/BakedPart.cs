@@ -7,6 +7,8 @@ namespace SpaceJunkyard.Presentation
     // A part definition worked out to plain numbers, along the part's own axes. Copies lie evenly around the place that is given.
     internal sealed class BakedPart : ScriptableObject
     {
+        // The one that all others hang on.
+        public bool Hull;
         // Half the box around all of its clay, and the radius of a ball that holds this box.
         public float3 Size;
         public float Bound;

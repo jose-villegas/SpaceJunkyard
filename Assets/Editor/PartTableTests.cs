@@ -1,0 +1,113 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using Random = Unity.Mathematics.Random;
+
+namespace SpaceJunkyard.Tests
+{
+    public class PartTableTests
+    {
+        // As Burst compiles both, which is what the clay is made with.
+        [BurstCompile(CompileSynchronously = true)]
+        private struct CompareJob : IJob
+        {
+            internal ClayPiece Piece;
+            internal int Part;
+            internal NativeArray<int> Off;
+
+            public void Execute()
+            {
+                CountWithoutBurst(ref Off);
+                var random = new Random(5);
+                for (var i = 0; i < 200000; i++)
+                {
+                    var point = random.NextFloat3(-2, 2);
+                    var sides = float3x3.Scale(random.NextFloat3(0, i % 3 * 0.2f));
+                    var spread = math.abs(sides.c0) + math.abs(sides.c1) + math.abs(sides.c2);
+                    var radius = math.sqrt(math.lengthsq(sides.c0) + math.lengthsq(sides.c1) + math.lengthsq(sides.c2));
+                    Off[0] += Differs(Piece.Distance(point), PartTable.Distance(Part, point));
+                    Off[1] += Differs(Piece.Nearest(point, sides), PartTable.Nearest(Part, point, spread, radius));
+                    var way = math.normalize(point);
+                    Off[2] += math.abs(Piece.Extent(way) - PartTable.Extent(Part, way)) > 1e-6f ? 1 : 0;
+                }
+            }
+
+            // Left out by Burst, so it only counts where the job fell back to plain C#.
+            [BurstDiscard]
+            private static void CountWithoutBurst(ref NativeArray<int> off)
+            {
+                off[3]++;
+            }
+
+            private static int Differs(float one, float other)
+            {
+                return math.asuint(one) != math.asuint(other) ? 1 : 0;
+            }
+        }
+
+        [TestCase("drive.booster", ClayShape.Booster)]
+        [TestCase("tank.standard", ClayShape.Tank)]
+        [TestCase("collector.scoop", ClayShape.Collector)]
+        [TestCase("hold.standard", ClayShape.Hold)]
+        [TestCase("hold.large", ClayShape.LargeHold)]
+        [TestCase("frame.beam", ClayShape.Beam)]
+        public void ThePartMeasuresTheSameBitsAsTheCode(string id, object shape)
+        {
+            Assert.IsTrue(PartLibrary.TryFind(id, out var part));
+            var piece = new ClayPiece { Shape = (ClayShape)shape, Rotation = quaternion.identity };
+            using var off = new NativeArray<int>(4, Allocator.TempJob);
+            new CompareJob { Piece = piece, Part = part, Off = off }.Schedule().Complete();
+            Assert.AreEqual(0, off[3], "Burst did not compile the comparison");
+            Assert.AreEqual(0, off[0], "Distances that differ");
+            Assert.AreEqual(0, off[1], "Bounds of boxes that differ");
+            Assert.AreEqual(0, off[2], "Reaches that differ");
+            var row = PartTable.Row(part);
+            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Part),
+                Enumerable.Range(row.FirstSolid, row.Solids).Select(PartTable.Solid));
+        }
+
+        // The old shapes came in this order, and equal places are told apart by it.
+        [Test]
+        public void ThePlacesFollowTheCatalogueInAnyOrderOfLoading()
+        {
+            var (catalog, parts) = (Resources.Load<ShipCatalog>("Modules"), Resources.LoadAll<BakedPart>("Parts"));
+            try
+            {
+                PartLibrary.Use(catalog, parts.OrderByDescending(part => part.name));
+                var ids = new[] { "hull.command", "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large", "frame.beam" };
+                for (var i = 0; i < ids.Length; i++)
+                {
+                    Assert.IsTrue(PartLibrary.TryFind(ids[i], out var place), ids[i]);
+                    Assert.AreEqual(i, place, ids[i]);
+                }
+                Assert.AreEqual(ids.Length, PartTable.Count);
+                Assert.IsFalse(PartLibrary.TryFind("solar.wings", out _), "Wings are not clay");
+            }
+            finally
+            {
+                PartLibrary.Load();
+            }
+        }
+
+        // What was there before stays when a fill is refused.
+        [Test]
+        public void ATableWithAPartMissingOrTwiceIsRefused()
+        {
+            var (catalog, parts) = (Resources.Load<ShipCatalog>("Modules"), Resources.LoadAll<BakedPart>("Parts"));
+            StringAssert.Contains("tank.standard",
+                Assert.Throws<InvalidOperationException>(() => PartLibrary.Use(catalog, parts.Where(part => part.name != "tank.standard"))).Message);
+            StringAssert.Contains("Two parts",
+                Assert.Throws<InvalidOperationException>(() => PartLibrary.Use(catalog, parts.Append(parts[0]))).Message);
+            Assert.Throws<ArgumentException>(() => PartTable.Fill(parts.Where(part => !part.Hull).ToArray()));
+            Assert.IsTrue(PartLibrary.TryFind("tank.standard", out var tank));
+            Assert.AreEqual(-0.55f, PartTable.Distance(tank, 0), 1e-6f);
+        }
+    }
+}

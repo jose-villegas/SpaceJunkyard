@@ -62,13 +62,15 @@ namespace SpaceJunkyard.Presentation.Editor
             var relief = stamps.Where(stamp => stamp.Depth != 0).ToLookup(stamp => stamp.Soft >= DentSoft, Dent);
             var (grooves, dents) = (relief[false].ToArray(), relief[true].ToArray());
             var marks = stamps.SelectMany(Marks).ToArray();
-            var solids = Solids(bodies, definition.Role == "hull");
+            var hull = definition.Role == "hull";
+            var solids = Solids(bodies, hull);
             ExpectOnStraightSides(bodies[0], dents.Concat(grooves));
             var halfFilled = HalfFilled(bodies, solids[0], dents);
             var flame = Vector(definition.Flame, "Flame");
             Expect(math.all(flame.yz == 0), "A Flame leaves the part along x.");
             // Only now, because nobody would throw away the asset of a definition that was refused.
             var part = ScriptableObject.CreateInstance<BakedPart>();
+            part.Hull = hull;
             (part.Color, part.Shapes, part.Dents, part.Grooves, part.Marks) = (color, bodies, dents, grooves, marks);
             (part.Solids, part.HalfFilled, part.Flame) = (IsBowl(bodies) ? BowlSolids(solids[0], bodies[1]) : solids, halfFilled, flame);
             foreach (var solid in solids)

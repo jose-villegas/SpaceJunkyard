@@ -48,7 +48,7 @@ namespace SpaceJunkyard.Tests
 
         internal static ShipCatalog Catalog()
         {
-            var catalog = AssetDatabase.LoadAssetAtPath<ShipCatalog>("Assets/Ships/Modules.asset");
+            var catalog = AssetDatabase.LoadAssetAtPath<ShipCatalog>("Assets/Ships/Resources/Modules.asset");
             Assert.IsNotNull(catalog);
             return catalog;
         }

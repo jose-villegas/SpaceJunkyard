@@ -1,0 +1,57 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SpaceJunkyard.World.Ships;
+using UnityEngine;
+
+namespace SpaceJunkyard.Presentation
+{
+    // Knows where in PartTable each part of the catalogue is. Apart from it, because Burst takes no class with managed lists.
+    // Files keep the id of a part, never its place.
+    internal static class PartLibrary
+    {
+        private static Dictionary<string, int> _places = new();
+
+        // The Editor has done this before, unless parts could not be loaded then.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        internal static void LoadOnce()
+        {
+            if (_places.Count == 0)
+            {
+                Load();
+            }
+        }
+
+        internal static void Load()
+        {
+            Use(Resources.Load<ShipCatalog>("Modules"), Resources.LoadAll<BakedPart>("Parts"));
+        }
+
+        // In the order of the catalogue, whatever order the parts were loaded in.
+        internal static void Use(ShipCatalog catalog, IEnumerable<BakedPart> parts)
+        {
+            var baked = new Dictionary<string, BakedPart>();
+            foreach (var part in parts)
+            {
+                if (!baked.TryAdd(part.name, part))
+                {
+                    throw new InvalidOperationException($"Two parts have the id {part.name}.");
+                }
+            }
+            var modules = catalog.Modules.ToArray().Where(module => module.Root || module.HasJoin).OrderBy(module => !module.Root).ToArray();
+            var missing = modules.Where(module => !baked.ContainsKey(module.Id)).Select(module => module.Id).ToArray();
+            if (missing.Length > 0)
+            {
+                throw new InvalidOperationException($"No clay for {string.Join(", ", missing)}.");
+            }
+            PartTable.Fill(modules.Select(module => baked[module.Id]).ToArray());
+            _places = modules.Select((module, place) => (module.Id, place)).ToDictionary(entry => entry.Id, entry => entry.place);
+        }
+
+        // False for parts that are not clay, such as wings, which unfold.
+        internal static bool TryFind(string id, out int place)
+        {
+            return _places.TryGetValue(id, out place);
+        }
+    }
+}
