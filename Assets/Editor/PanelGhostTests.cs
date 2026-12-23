@@ -192,6 +192,41 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The part has always moved on by the time a job is done. Now and then an answer that is one job old has to do.
+        [UnityTest]
+        public IEnumerator PanelGhostShowsEvenIfEveryJobTakesLongerThanAFrame()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(1);
+            for (var job = 1; job <= 60; job++)
+            {
+                hand.MoveOn(new Vector3(0, 0.4f, -3.38f), job);
+                Assert.AreEqual(job > 3, hand.Ghost.MarkVisible, $"After {job} jobs");
+            }
+        }
+
+        // Not even when so many answers in a row were dropped that one about a drag would show.
+        [UnityTest]
+        public IEnumerator PanelGhostNeverShowsAnOldRefusalHoweverSlowTheJobs()
+        {
+            yield return new EnterPlayMode();
+            var away = new Vector3(0, 0.4f, -12);
+            for (var dropped = 0; dropped < 6; dropped++)
+            {
+                using var hand = new Hand(1);
+                for (var job = 0; job < dropped; job++)
+                {
+                    hand.MoveOn(away, job);
+                }
+                hand.Refuse(new Vector3(0, 0.4f, -3.38f));
+                for (var job = 0; job < 10; job++)
+                {
+                    hand.MoveOn(away, job);
+                    Assert.IsFalse(hand.Ghost.MarkVisible || hand.Ghost.GhostVisible, $"{dropped} dropped before, {job} jobs after");
+                }
+            }
+        }
+
         // A tank held next to sets of wings that lie in each other, on a bare hull. Every frame has time for one job.
         private sealed class Hand : IDisposable
         {
@@ -214,6 +249,14 @@ namespace SpaceJunkyard.Tests
             internal void Move(Vector3 place)
             {
                 Ghost.Follow(Clay(place), _wings, -1, 0, new Pose(place, Quaternion.identity));
+            }
+
+            // The first move starts a job unless one runs, and the second always waits behind it.
+            internal void MoveOn(Vector3 place, int step)
+            {
+                Move(place + new Vector3(0, 0.01f * (step % 5), 0));
+                Move(place + new Vector3(0, 0.01f * (step % 5) + 0.005f, 0));
+                Frame();
             }
 
             internal void Refuse(Vector3 place)
