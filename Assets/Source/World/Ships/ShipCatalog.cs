@@ -3,6 +3,18 @@ using UnityEngine;
 
 namespace SpaceJunkyard.World.Ships
 {
+    // Serialized on each module. Keep these values stable when the catalogue grows.
+    internal enum PartKind
+    {
+        None = 0,
+        Drive = 1,
+        Tanks = 2,
+        Solar = 3,
+        Scoop = 4,
+        Holds = 5,
+        Beam = 6
+    }
+
     // Zero means the module does not provide that capability.
     [Serializable]
     internal struct ShipModule
@@ -10,6 +22,7 @@ namespace SpaceJunkyard.World.Ships
         [Tooltip("Written to player saves. Never rename or reuse an ID.")]
         public string Id;
         public bool Root;
+        public PartKind Kind;
         [Min(0)] public int Price;
         [Min(0)] public int CargoCapacity;
         [Min(0)] public float SecondsPerPiece;
