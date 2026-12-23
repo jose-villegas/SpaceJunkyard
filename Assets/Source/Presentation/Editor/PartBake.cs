@@ -22,9 +22,9 @@ namespace SpaceJunkyard.Presentation.Editor
         private const int MostMarks = 32;
         // The hull of a beam full of the thinnest bands would not need more.
         private const int MostCopies = 16;
-        // Nothing smaller than a fifth of a step of the grid would show, and nothing larger fits.
+        // Nothing smaller than a fifth of a step of the grid would show. Nothing larger than the grid is high fits.
         private const double Least = 0.01;
-        private const double Most = 2 * MostReach;
+        private const double Most = 8;
         // Relief as fine as the grid only bends the light. From two and a half steps on it is all clay. Between them it would
         // have to be a bit of both, which nothing draws yet.
         private const double GrooveSoft = 0.1;
@@ -33,6 +33,9 @@ namespace SpaceJunkyard.Presentation.Editor
         private const float Rounding = 0.00001f;
         // Farther than any part reaches, for marks without an end.
         private const float Far = 16;
+
+        // What the grid leaves for a hull, which does not travel, from the middle of the ship.
+        private static readonly float3 HullRoom = new(7.05f, 3.45f, 7.05f);
 
         // Linear pigments, as in WorkshopPaint.hlsl.
         internal static readonly Dictionary<string, float3> Pigments = new()
@@ -50,6 +53,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 $"A part needs an Id of up to {FixedString64Bytes.UTF8MaxLengthInBytes} bytes.");
             Expect(shapes.Length is > 0 and <= MostShapes, $"A part has 1 to {MostShapes} shapes, not {shapes.Length}.");
             Expect(stamps.Length <= MostStamps, $"A part has up to {MostStamps} stamps, not {stamps.Length}.");
+            Expect(definition.Role is null or "" or "hull", $"This game does not know the role {definition.Role}.");
             var color = Pigment(definition.Color);
             var bodies = shapes.Select(Shape).ToArray();
             Expect(!bodies[0].Cuts && bodies[0].Soft == 0, "The first shape can only be added.");
@@ -58,19 +62,21 @@ namespace SpaceJunkyard.Presentation.Editor
             var relief = stamps.Where(stamp => stamp.Depth != 0).ToLookup(stamp => stamp.Soft >= DentSoft, Dent);
             var (grooves, dents) = (relief[false].ToArray(), relief[true].ToArray());
             var marks = stamps.SelectMany(Marks).ToArray();
-            var solids = Solids(bodies);
+            var solids = Solids(bodies, definition.Role == "hull");
             ExpectOnStraightSides(bodies[0], dents.Concat(grooves));
             var halfFilled = HalfFilled(bodies, solids[0], dents);
+            var flame = Vector(definition.Flame, "Flame");
+            Expect(math.all(flame.yz == 0), "A Flame leaves the part along x.");
             // Only now, because nobody would throw away the asset of a definition that was refused.
             var part = ScriptableObject.CreateInstance<BakedPart>();
             (part.Color, part.Shapes, part.Dents, part.Grooves, part.Marks) = (color, bodies, dents, grooves, marks);
-            (part.Solids, part.HalfFilled) = (solids, halfFilled);
+            (part.Solids, part.HalfFilled, part.Flame) = (IsBowl(bodies) ? BowlSolids(solids[0], bodies[1]) : solids, halfFilled, flame);
             foreach (var solid in solids)
             {
-                var far = math.abs(solid.Center) + solid.Inner;
+                var far = Box(solid);
                 part.Size = math.max(part.Size, far + solid.Radius);
                 part.Spine = math.max(part.Spine, far.x);
-                part.Thickness = math.max(part.Thickness, math.length(far.yz) + solid.Radius);
+                part.Thickness = math.max(part.Thickness, Across(solid) + solid.Radius);
             }
             part.Bound = math.length(part.Size);
             return part;
@@ -80,7 +86,7 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             var shape = new PartShape { Place = Vector(entry.Place, "Place"), Cuts = entry.Does == "cut" };
             Expect(entry.Does is null or "" or "add" or "cut" or "melt", $"This game does not know what a shape does that says {entry.Does}.");
-            Expect(entry.Shape == "box" || entry.Round == 0, $"A {entry.Shape} has no Round.");
+            Expect(entry.Shape is "box" or "cylinder" || entry.Round == 0, $"A {entry.Shape} has no Round.");
             var soft = entry.Does is "cut" or "melt";
             Expect(soft || entry.Soft == 0, "Only a cut or a melt has a Soft.");
             shape.Soft = Within(entry.Soft, entry.Does == "melt" ? Least : 0, 1, "Soft");
@@ -98,6 +104,17 @@ namespace SpaceJunkyard.Presentation.Editor
                     var capsule = Sizes(entry.Size, 2, "capsule");
                     round = capsule[1] / 2;
                     shape.Inner.x = Inner(capsule[0], round);
+                    break;
+                case "cylinder":
+                    var cylinder = Sizes(entry.Size, 2, "cylinder");
+                    shape.Inner.x = Inner(cylinder[0], round);
+                    shape.Disc = Inner(cylinder[1], round);
+                    break;
+                case "ring":
+                    var ring = Sizes(entry.Size, 2, "ring");
+                    round = ring[1] / 2;
+                    shape.Ring = Inner(ring[0], round);
+                    Expect(entry.Repeat <= 1, "A ring cannot repeat yet.");
                     break;
                 default:
                     throw new FormatException($"This game does not know the shape {entry.Shape}.");
@@ -198,8 +215,8 @@ namespace SpaceJunkyard.Presentation.Editor
             return swell;
         }
 
-        // Cuts and dents count as filled, so the check of a ship never misses clay.
-        private static SolidPart[] Solids(PartShape[] shapes)
+        // Cuts, dents and the hole of a ring count as filled, so the check of a ship never misses clay.
+        private static SolidPart[] Solids(PartShape[] shapes, bool hull)
         {
             var swell = Swell(shapes);
             var solids = new List<SolidPart>();
@@ -209,13 +226,57 @@ namespace SpaceJunkyard.Presentation.Editor
                 for (var copy = 0; copy < shape.Copies && !shape.Cuts; copy++)
                 {
                     var place = shape.Place + (copy - (shape.Copies - 1) / 2f) * shape.Step;
-                    var solid = new SolidPart { Center = place, Inner = shape.Inner, Radius = shape.Round + swell[i] };
-                    var reach = math.length(math.abs(place) + solid.Inner) + solid.Radius;
-                    Expect(reach <= MostReach, $"The clay of shape {i + 1} reaches {Say(reach)} from the middle of the part. {Say(MostReach)} is the most.");
+                    var solid = new SolidPart { Center = place, Inner = shape.Inner, Disc = shape.Disc + shape.Ring, Radius = shape.Round + swell[i] };
+                    var far = Box(solid);
+                    Expect(!hull || math.all(far + solid.Radius <= HullRoom), $"Shape {i + 1} of the hull does not fit into the space for ships.");
+                    var reach = math.length(new float2(far.x, Across(solid))) + solid.Radius;
+                    Expect(hull || reach <= MostReach, $"The clay of shape {i + 1} reaches {Say(reach)} from the middle of the part. {Say(MostReach)} is the most.");
                     solids.Add(solid);
                 }
             }
             return solids.ToArray();
+        }
+
+        // Half the box around the inner block or disc of a solid, from the middle of the part.
+        private static float3 Box(SolidPart solid)
+        {
+            return math.abs(solid.Center) + solid.Inner + new float3(0, solid.Disc, solid.Disc);
+        }
+
+        // How far it reaches from x.
+        private static float Across(SolidPart solid)
+        {
+            return solid.Disc > 0 ? math.length(solid.Center.yz) + solid.Disc : math.length(Box(solid).yz);
+        }
+
+        // One crisp box cut out of the top of another, with a floor and walls on all sides. Only this cut splits into convex
+        // parts. Every other one counts as filled.
+        private static bool IsBowl(PartShape[] shapes)
+        {
+            if (shapes.Length != 2 || !shapes[1].Cuts || shapes[1].Soft > 0)
+            {
+                return false;
+            }
+            var (box, cut) = (shapes[0], shapes[1]);
+            var (outer, inner) = (box.Inner + box.Round, cut.Inner + cut.Round);
+            return box.Copies == 1 && cut.Copies == 1 && box.Disc + box.Ring + cut.Disc + cut.Ring == 0 && math.all(box.Place == 0) &&
+                math.all(cut.Place.xz == 0) && math.all(inner.xz < outer.xz) && cut.Place.y - inner.y > -outer.y &&
+                cut.Place.y + cut.Inner.y > outer.y;
+        }
+
+        // The floor, the four walls and the box around the bowl's corners.
+        private static SolidPart[] BowlSolids(SolidPart whole, PartShape cut)
+        {
+            var bowl = cut.Inner + cut.Round;
+            var floor = cut.Place.y - bowl.y;
+            var top = whole.Inner + whole.Radius;
+            var (x, z) = (new float2(bowl.x, top.x), new float2(bowl.z, top.z));
+            var half = (top.y - floor) / 2;
+            return new[]
+            {
+                whole.Slab(1, new float2(-top.y, floor)), whole.Slab(0, -x.yx), whole.Slab(0, x), whole.Slab(2, -z.yx), whole.Slab(2, z),
+                new SolidPart { Center = new float3(0, floor + half, 0), Inner = new float3(bowl.x, half, bowl.z), Hollow = true }
+            };
         }
 
         // On a rounded end a dent would lie deeper than the solids that stand for it, and they would miss clay.
@@ -224,6 +285,7 @@ namespace SpaceJunkyard.Presentation.Editor
             foreach (var dent in dents)
             {
                 Expect(first.Copies == 1 && math.all(first.Place == 0), "Bands are pressed into a single first shape in the middle of the part.");
+                Expect(first.Disc + first.Ring == 0, "Bands are pressed into a box or a capsule only.");
                 Expect(dent.Depth <= first.Round, "A band is pressed in no deeper than the first shape is round.");
                 Expect(math.abs(dent.Place) + (dent.Copies - 1) / 2f * dent.Step + dent.Flat + dent.Soft <= first.Inner.x + Rounding,
                     "A pressed band goes past the straight sides of the first shape.");

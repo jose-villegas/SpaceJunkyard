@@ -6,7 +6,7 @@ namespace SpaceJunkyard.Presentation.Editor
 {
     // Bakes a part definition when it is imported, so the game never reads one while it plays. The version goes up with the bake,
     // and when BakedPart changes, its name and place included: otherwise old imports stay.
-    [ScriptedImporter(2, "part")]
+    [ScriptedImporter(3, "part")]
     internal sealed class PartImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext context)
