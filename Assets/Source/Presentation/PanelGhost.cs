@@ -224,7 +224,7 @@ namespace SpaceJunkyard.Presentation
         private void Finish(float now)
         {
             _running.Complete();
-            _busy = false;
+            _busy = _job.Anew = false;
             var late = _late;
             _late = false;
             if (_stale)
@@ -241,6 +241,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _dropped = 0;
+            _job.Anew = found.Inside;
             _more = math.max(found.Next, 0);
             if (!found.Fresh)
             {

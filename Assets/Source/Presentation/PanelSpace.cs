@@ -82,6 +82,8 @@ namespace SpaceJunkyard.Presentation
         internal int Shown;
         // Where to go on, or zero for a new look.
         internal int Next;
+        // A contact was shown, so no side has waited yet.
+        internal bool Anew;
         // One map after another. Kept between runs, like the direction that the Sun circles around as each map's mount sees
         // it, on which nothing but the map depends, and when it was last used.
         internal NativeArray<float> Reach;
@@ -91,9 +93,9 @@ namespace SpaceJunkyard.Presentation
         internal NativeReference<Finding> Found;
         internal NativeArray<Point> Surface;
         internal NativeArray<half> Map;
-        // The steps of this look, and the sides that had their turn since the last look that came to its end.
+        // The steps of this look, and for each side how many looks have begun since it had its turn.
         private NativeArray<int2> _steps;
-        private NativeArray<bool> _seen;
+        private NativeArray<int> _waited;
 
         internal PanelSpace(Allocator allocator) : this()
         {
@@ -105,7 +107,7 @@ namespace SpaceJunkyard.Presentation
             Surface = new NativeArray<Point>(Count, allocator);
             Map = new NativeArray<half>(Count, allocator);
             _steps = new NativeArray<int2>(2 * Sides, allocator);
-            _seen = new NativeArray<bool>(Sides, allocator);
+            _waited = new NativeArray<int>(Sides, allocator);
         }
 
         // Once this job is done with them, without waiting for it.
@@ -118,16 +120,18 @@ namespace SpaceJunkyard.Presentation
             Surface.Dispose(job);
             Map.Dispose(job);
             _steps.Dispose(job);
-            _seen.Dispose(job);
+            _waited.Dispose(job);
         }
 
         public void Execute()
         {
-            var found = Next > 0 ? Found.Value : new Finding { Side = -1, Gap = Close, Steps = Plan() };
+            var front = 0;
+            var found = Next > 0 ? Found.Value : new Finding { Side = -1, Gap = Close, Steps = Plan(out front) };
             found.Work = 0;
             found.Fresh = false;
             var next = Next;
-            for (; next < found.Steps && !found.Inside && found.Work < Enough; next++)
+            // A new look always comes to a side that waited, however much the ones in front of it cost.
+            for (; next < found.Steps && !found.Inside && (found.Work < Enough || (Next == 0 && next <= front)); next++)
             {
                 if (_steps[next].y != (int)Step.None)
                 {
@@ -135,9 +139,10 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             found.Next = found.Inside || next == found.Steps ? -1 : next;
-            if (found.Next < 0)
+            if (found.Next < 0 && !found.Inside)
             {
-                Forget();
+                // Every side had its turn.
+                Wait(true);
             }
             // Before the end only what is shown already, or would be the first to show.
             if (found.Side >= 0 && (found.Next < 0 || (!found.Drawn && (Shown < 0 || Shown == found.Side))))
@@ -155,48 +160,42 @@ namespace SpaceJunkyard.Presentation
             return new RigidTransform(turn, wing.Center + math.rotate(turn, new float3(0, 0, ShipClay.HingeDistance)));
         }
 
-        // The side that shows and the one closest to the part in hand get all their steps first. A look that is dropped for
-        // a newer one has only come to some of the others, so the next one begins with the rest of them. That way
-        // a part that never rests still meets every side.
-        private int Plan()
+        // The side that shows and the one closest to the part in hand get all their steps first. A look about a part that
+        // never rests is soon dropped for a newer one, so after these two comes the side that waited the longest. Each has
+        // its turn after at most as many looks as there are sides within reach.
+        private int Plan(out int front)
         {
-            var order = Order(out var fresh);
-            if (!fresh)
-            {
-                Forget();
-                order = Order(out _);
-            }
+            Wait(Anew);
+            var order = Order(out front);
             var steps = 0;
-            var full = math.min(HeldPiece < 0 ? order.Length : Shown >= 0 ? 2 : 1, order.Length);
+            var full = HeldPiece < 0 ? order.Length : front;
             for (var i = 0; i < order.Length; i++)
             {
-                _steps[steps++] = new int2((int)order[i].y, (int)(i < full ? Step.Both : Step.Hit));
+                _steps[steps++] = new int2((int)order[i].z, (int)(i < full ? Step.Both : Step.Hit));
             }
             for (var i = full; i < order.Length; i++)
             {
-                _steps[steps++] = new int2((int)order[i].y, (int)Step.Near);
+                _steps[steps++] = new int2((int)order[i].z, (int)Step.Near);
             }
             return steps;
         }
 
-        private void Forget()
+        private void Wait(bool over)
         {
             for (var i = 0; i < Sides; i++)
             {
-                _seen[i] = false;
+                _waited[i] = over ? 0 : _waited[i] + 1;
             }
         }
 
-        // The sides that the part in hand can reach, or all of them. Each comes after what it is sorted by. Fresh unless
-        // every one had its turn.
-        private readonly FixedList4096Bytes<float2> Order(out bool fresh)
+        // The sides that the part in hand can reach, or all of them. Each comes after how long it waited and how far it is.
+        // Counts those that are in front whether they waited or not.
+        private readonly FixedList4096Bytes<float3> Order(out int front)
         {
-            const float later = 1000;
-            var order = new FixedList4096Bytes<float2>();
+            var order = new FixedList4096Bytes<float3>();
             var closest = new float2(float.MaxValue, -1);
             var first = math.max(2 * HeldWing, 0);
             var end = HeldWing < 0 ? 2 * Wings.Length : first + 2;
-            fresh = false;
             for (var side = first; side < end; side++)
             {
                 var far = 0f;
@@ -208,18 +207,21 @@ namespace SpaceJunkyard.Presentation
                     {
                         continue;
                     }
+                    closest = far < closest.x ? new float2(far, side) : closest;
                 }
-                closest = far < closest.x ? new float2(far, side) : closest;
-                fresh |= !_seen[side];
-                order.Add(new float2(_seen[side] ? far + later : far, side));
+                order.Add(new float3(_waited[side], far, side));
             }
-            fresh |= order.Length == 0;
+            front = 0;
             for (var i = 0; i < order.Length; i++)
             {
                 var next = order[i];
-                next.x = next.y == Shown ? -2 * later : next.y == closest.y ? -later : next.x;
+                if (next.z == Shown || next.z == closest.y)
+                {
+                    next.x = next.z == Shown ? float.PositiveInfinity : float.MaxValue;
+                    front++;
+                }
                 var at = i;
-                for (; at > 0 && order[at - 1].x > next.x; at--)
+                for (; at > 0 && (order[at - 1].x < next.x || (order[at - 1].x == next.x && order[at - 1].y > next.y)); at--)
                 {
                     order[at] = order[at - 1];
                 }
@@ -242,7 +244,7 @@ namespace SpaceJunkyard.Presentation
             var contact = float3.zero;
             var hits = step != Step.Near && Hits(clay, side, ref found, out contact);
             var gap = float.MaxValue;
-            _seen[side] = true;
+            _waited[side] = step == Step.Near ? _waited[side] : 0;
             if (hits && HeldPiece >= 0 && Hits(rest, side, ref found, out _))
             {
                 // Another part is in the way there already.
