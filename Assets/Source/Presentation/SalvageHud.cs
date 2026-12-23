@@ -36,6 +36,7 @@ namespace SpaceJunkyard.Presentation
         private Button _sell;
         private Button _refit;
         private SalvageGuide _guide;
+        private FleetControls _fleet;
         private FlightSounds _sounds;
         private ButtonTaps _taps;
         private VisualElement _cargoFill;
@@ -99,6 +100,7 @@ namespace SpaceJunkyard.Presentation
             _message = null;
             _map = new OrbitMap(_orbitPanel);
             _guide = new SalvageGuide(_selection.Q("tip"), _bridge);
+            _fleet = new FleetControls(commands, _bridge, _guide);
             _language = GameLanguage.Watch(Translate);
             _collect.clicked += Collect;
             _sell.clicked += Sell;
@@ -132,6 +134,7 @@ namespace SpaceJunkyard.Presentation
             _refit.clicked -= OpenYard;
             _bridge.YardClosed -= ReturnToFlight;
             _guide.Dispose();
+            _fleet.Dispose();
             _bridge.CashChanged -= ShowCash;
             _bridge.SelectionChanged -= ShowSelection;
             _bridge.FuelChanged -= ShowFuel;
@@ -160,6 +163,7 @@ namespace SpaceJunkyard.Presentation
             _sell.text = text.Get("hud.sell");
             _refit.text = text.Get("hud.refit");
             _guide.Translate(text);
+            _fleet.Translate(text);
             _selection.Q<Label>("cargo-label").text = text.Get("hud.cargo");
             _fuel.Q<Label>("fuel-label").text = text.Get("hud.fuel");
             _energy.Q<Label>("energy-label").text = text.Get("hud.energy");
@@ -476,6 +480,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 Running = Burning = false;
                 Ignition = 0;
+                UpdateFleet(entity);
                 Updated?.Invoke();
                 return;
             }
@@ -483,6 +488,7 @@ namespace SpaceJunkyard.Presentation
             UpdateBurn(entity);
             ShipRadius = SystemAPI.TryGetSingleton<ShipExtent>(out var extent) && extent.Ship == entity ? extent.Radius : 0;
             UpdateReach(entity);
+            UpdateFleet(entity);
             Updated?.Invoke();
         }
 
@@ -657,8 +663,7 @@ namespace SpaceJunkyard.Presentation
                 FuelChanged?.Invoke(percent);
             }
             var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
-            // Reserve 0% for the exact point where the command receiver shuts down.
-            var charge = battery.Powered ? System.Math.Max(1, (int)(100 * battery.Remaining / battery.Capacity)) : 0;
+            var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
             if (charge != EnergyPercent || sunlit != Sunlit)

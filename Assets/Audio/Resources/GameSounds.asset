@@ -161,7 +161,7 @@ MonoBehaviour:
     Group:
     Volume: 0.636
     PitchVariation: 0
-    Spacing: 30
+    Spacing: 0
     Voices: 1
     Priority: 4
     Loop: 0
@@ -173,7 +173,7 @@ MonoBehaviour:
     Group:
     Volume: 0.707
     PitchVariation: 0
-    Spacing: 30
+    Spacing: 0
     Voices: 1
     Priority: 4
     Loop: 0

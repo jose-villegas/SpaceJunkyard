@@ -1,21 +1,47 @@
+using System.Text;
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
 using Unity.Entities;
 
 namespace SpaceJunkyard.World.Ships
 {
-    // A paid design on its way to orbit. It waits in the ECS world, which outlives the scene change.
+    // The player's ships in the order they were bought. A number is never used again within a game, even after its ship is gone.
+    internal struct ShipNumber : IComponentData
+    {
+        public int Value;
+    }
+
+    // What ships are made from, and where the first one starts.
+    internal struct ShipSlip : IComponentData
+    {
+        public Entity Prefab;
+        public Entity Body;
+        public Orbiter Start;
+        public int MostShips;
+        // The scene has had its first ship.
+        public bool Used;
+    }
+
+    // A new ship. It waits in the ECS world, which outlives the scene change.
     internal struct ShipLaunch : IComponentData
     {
+        public Deal Deal;
         public ShipName Name;
         public ShipSpecs Specs;
-        // What is left after paying for the ship.
-        public long Cash;
-        public bool Paid;
-        // Set once the design has taken over the scene's starting ship.
+        // Asked to build it. The first ship of a game has none, as its flight has yet to load.
+        public StationId Station;
+        // The first ship of a game brings the money to start with. Later ones are paid from what is there.
+        public bool NewGame;
+        public long Funds;
+        // Set once the ship is in orbit.
         public Entity Ship;
 
-        // Only the latest accepted launch counts.
-        internal static Entity Request(EntityManager manager, in ShipLaunch launch)
+        internal readonly bool Due => Deal.Accepted && !Deal.Repeated && Ship == Entity.Null;
+
+        // Starts a new game. Only the latest one counts.
+        internal static Entity Request(EntityManager manager, ShipLaunch launch)
         {
             using var waiting = manager.CreateEntityQuery(typeof(ShipLaunch));
             manager.DestroyEntity(waiting);
@@ -23,48 +49,105 @@ namespace SpaceJunkyard.World.Ships
             RefitBay.Close(manager);
             using var refits = manager.CreateEntityQuery(typeof(ShipRefit));
             manager.DestroyEntity(refits);
+            launch.NewGame = true;
+            return Add(manager, launch);
+        }
+
+        // Asks a station for one more ship like this one, name and number apart.
+        internal static Entity RequestTwin(EntityManager manager, Entity model, StationId station)
+        {
+            using var ledger = manager.CreateEntityQuery(typeof(Ledger));
+            var name = manager.GetComponentData<ShipName>(model).Value.ToString();
+            var request = Add(manager, new ShipLaunch
+            {
+                Name = ShipName.From(Number(name, ledger.GetSingleton<Ledger>().LastShip + 1)),
+                Specs = ShipSpecs.Of(manager, model), Station = station
+            });
+            ShipDesign.Copy(manager, model, request);
+            return request;
+        }
+
+        // Mochi, Mochi 2, Mochi 3. Long names give way so that the number always shows.
+        internal static string Number(string name, int number)
+        {
+            var space = name.LastIndexOf(' ');
+            if (space > 0 && int.TryParse(name[(space + 1)..], out _))
+            {
+                name = name[..space];
+            }
+            var suffix = $" {number}";
+            while (Encoding.UTF8.GetByteCount(name + suffix) > FixedString64Bytes.UTF8MaxLengthInBytes)
+            {
+                name = name[..^(name.Length > 1 && char.IsLowSurrogate(name[^1]) ? 2 : 1)];
+            }
+            return name + suffix;
+        }
+
+        private static Entity Add(EntityManager manager, ShipLaunch launch)
+        {
+            launch.Deal = Ledger.Ask(manager);
             var request = manager.CreateEntity();
             manager.AddComponentData(request, launch);
             return request;
         }
     }
 
+    // Delivers paid ships once the flight has loaded, and shows the player the latest.
     [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
-    [UpdateAfter(typeof(GameInitializer))]
+    [UpdateAfter(typeof(LedgerSystem))]
     internal partial struct ShipLaunchSystem : ISystem
     {
+        private EntityQuery _launches;
+
         public void OnCreate(ref SystemState state)
         {
-            state.RequireForUpdate<ShipLaunch>();
+            _launches = SystemAPI.QueryBuilder().WithAll<ShipLaunch>().Build();
+            // WorldSubScene can finish loading several frames after SampleScene opens.
+            state.RequireForUpdate<ShipSlip>();
+            state.RequireForUpdate<ShipSelection>();
+            state.RequireForUpdate<Ledger>();
         }
 
         public void OnUpdate(ref SystemState state)
         {
-            var request = SystemAPI.GetSingletonEntity<ShipLaunch>();
-            var launch = SystemAPI.GetComponent<ShipLaunch>(request);
-            if (!launch.Paid)
+            var manager = state.EntityManager;
+            using var requests = _launches.ToEntityArray(Allocator.Temp);
+            foreach (var request in requests)
             {
-                // Replace the balance and speed, which may be left over from an earlier game.
-                SystemAPI.SetSingleton(new GameResources { Cash = launch.Cash });
-                SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 1;
-                launch.Paid = true;
-                SystemAPI.SetComponent(request, launch);
-            }
-            // WorldSubScene can finish loading several frames after SampleScene opens.
-            if (launch.Ship != Entity.Null || !SystemAPI.TryGetSingleton<ShipSelection>(out var selection))
-            {
-                return;
-            }
-            launch.Ship = selection.Resolve(state.EntityManager);
-            if (launch.Ship != Entity.Null)
-            {
-                SystemAPI.SetComponent(request, launch);
-                launch.Specs.Outfit(state.EntityManager, launch.Ship, launch.Name.Value.ToString());
-                if (SystemAPI.HasComponent<ShipDesign>(request))
+                var launch = manager.GetComponentData<ShipLaunch>(request);
+                if (!launch.Due)
                 {
-                    ShipDesign.Copy(state.EntityManager, request, launch.Ship);
+                    continue;
+                }
+                var built = BuildingBerth.TryFind(manager, launch.Station, StationBerth.Reach(manager, request), out var berth);
+                launch.Ship = Build(ref state, built ? berth.Orbit : SystemAPI.GetSingleton<ShipSlip>().Start);
+                manager.SetComponentData(request, launch);
+                launch.Specs.Outfit(manager, launch.Ship, launch.Name.Value.ToString());
+                if (manager.HasComponent<ShipDesign>(request))
+                {
+                    ShipDesign.Copy(manager, request, launch.Ship);
                 }
             }
+            // The flight opened without a launch, as from the editor. It comes with the ship as authored.
+            if (requests.Length == 0 && !SystemAPI.GetSingleton<ShipSlip>().Used)
+            {
+                Build(ref state, SystemAPI.GetSingleton<ShipSlip>().Start);
+            }
+        }
+
+        private Entity Build(ref SystemState state, Orbiter start)
+        {
+            var manager = state.EntityManager;
+            var slip = SystemAPI.GetSingleton<ShipSlip>();
+            slip.Used = true;
+            SystemAPI.SetSingleton(slip);
+            var number = ++SystemAPI.GetSingletonRW<Ledger>().ValueRW.LastShip;
+            var ship = manager.Instantiate(slip.Prefab);
+            manager.AddComponentData(ship, start);
+            manager.AddComponentData(ship, new OrbiterPoint(slip.Body));
+            manager.AddComponentData(ship, new ShipNumber { Value = number });
+            SystemAPI.SetSingleton(new ShipSelection { Ship = ship });
+            return ship;
         }
     }
 }

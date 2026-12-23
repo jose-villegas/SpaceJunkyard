@@ -15,10 +15,12 @@ namespace SpaceJunkyard.Presentation
         Sell,
         Buyer,
         Paid,
-        Refitted
+        Refitted,
+        Refused
     }
 
-    // One short line above the selected ship: what to do next, what a habitat paid, or what a refit changed.
+    // One short line above the selected ship: what to do next, what a habitat paid, what a refit changed, or that a
+    // purchase came to nothing.
     internal sealed class SalvageGuide : IDisposable
     {
         // Real time, so fast-forward cannot skip the receipt of a ship that leaves straight away.
@@ -34,6 +36,7 @@ namespace SpaceJunkyard.Presentation
         private Entity _ship;
         private int _sale;
         private bool _fresh;
+        private bool _refused;
 
         internal Tip Shown { get; private set; }
 
@@ -57,6 +60,14 @@ namespace SpaceJunkyard.Presentation
         internal void Translate(ILocalizer text)
         {
             _text = text;
+            Refresh();
+        }
+
+        // The habitat did not build another ship.
+        internal void Refuse()
+        {
+            _refused = true;
+            _timer.ExecuteLater(ReceiptMilliseconds);
             Refresh();
         }
 
@@ -87,7 +98,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ForgetReceipt()
         {
-            _fresh = false;
+            _fresh = _refused = false;
             Refresh();
         }
 
@@ -96,6 +107,10 @@ namespace SpaceJunkyard.Presentation
             if (_bridge.Selected == Entity.Null)
             {
                 return Tip.None;
+            }
+            if (_refused)
+            {
+                return Tip.Refused;
             }
             if (_bridge.Refitted)
             {

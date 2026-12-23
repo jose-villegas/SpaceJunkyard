@@ -32,6 +32,36 @@
     background-image: url("Lucide/coins.png");
     -unity-background-image-tint-color: rgb(255, 198, 93);
 }
+#again {
+    display: none;
+    left: 18px;
+    top: 80px;
+    min-height: 44px;
+    max-width: 290px;
+    margin: 0;
+    padding: 4px 14px;
+    border-width: 0;
+    color: rgb(255, 242, 204);
+    font-size: 17px;
+}
+#again:disabled {
+    opacity: 1;
+}
+#again-icon {
+    flex-shrink: 0;
+    background-image: url("Lucide/plus.png");
+}
+#again-words {
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+#again-price {
+    flex-shrink: 0;
+    margin: 0 0 0 10px;
+    padding: 0;
+    color: rgb(255, 198, 93);
+}
 #selection-panel {
     display: none;
     bottom: 18px;
@@ -59,6 +89,52 @@
     font-size: 15px;
     color: rgb(137, 235, 222);
     margin: 0;
+}
+/* Only with more than one ship. */
+#selection-panel #previous-ship, #selection-panel #next-ship {
+    display: none;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-width: 0;
+    background-color: rgb(50, 64, 101);
+    background-size: 24px 24px;
+    background-position: center;
+    background-repeat: no-repeat;
+    -unity-background-image-tint-color: rgb(137, 235, 222);
+}
+#previous-ship {
+    background-image: url("Lucide/chevron-left.png");
+}
+#next-ship {
+    background-image: url("Lucide/chevron-right.png");
+}
+#selection-panel.fleet #previous-ship, #selection-panel.fleet #next-ship {
+    display: flex;
+}
+.fleet #ship-words {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    margin-right: 6px;
+}
+/* Another ship needs help. */
+#help {
+    display: none;
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border-radius: 10px;
+    background-color: rgb(255, 169, 80);
+    color: rgb(36, 27, 55);
+    font-size: 13px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
 }
 .meter {
     margin: 4px 3px 0;
@@ -326,6 +402,27 @@
     max-width: none;
     padding: 8px;
 }
+/* Beside the speeds, which keep their width, as the ship's panel and its tip need the height below the money. */
+.compact #again {
+    left: auto;
+    right: 212px;
+    top: 8px;
+    max-width: 236px;
+    padding: 2px 10px;
+    font-size: 14px;
+}
+.compact #again-price {
+    margin-left: 6px;
+}
+.compact .fleet #rocket {
+    display: none;
+}
+.compact .fleet #ship-words {
+    margin-left: 6px;
+}
+.compact #selection-panel #previous-ship, .compact #selection-panel #next-ship {
+    width: 44px;
+}
 .compact #ship-name {
     max-width: 180px;
     font-size: 17px;
@@ -427,6 +524,11 @@
 .compact.slim .gauge {
     display: none;
 }
+/* With a second ship the name says which one this is. */
+.compact.slim .fleet #ship-name {
+    display: flex;
+    font-size: 14px;
+}
 .compact.slim #meters {
     flex-direction: row;
     flex-wrap: wrap;
@@ -452,6 +554,13 @@
 }
 .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     margin-left: 2px;
+}
+/* The plus and the price fit between the money and the speeds. */
+.compact.slim #again-words {
+    display: none;
+}
+.compact.slim #again-price {
+    margin-left: 0;
 }
 .compact.slim #orbit-panel {
     width: 196px;

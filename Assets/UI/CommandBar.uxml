@@ -4,11 +4,15 @@
     <SpaceJunkyard.Presentation.SafeArea>
         <ui:VisualElement name="selection-panel" class="panel">
             <ui:VisualElement name="ship-heading" class="row">
+                <ui:Button name="previous-ship" />
                 <ui:VisualElement name="rocket" class="icon" />
-                <ui:VisualElement>
+                <ui:VisualElement name="ship-words">
                     <ui:Label name="ship-name" />
                     <ui:Label name="status" />
                 </ui:VisualElement>
+                <ui:Button name="next-ship">
+                    <ui:Label name="help" text="!" picking-mode="Ignore" />
+                </ui:Button>
             </ui:VisualElement>
             <ui:VisualElement name="meters">
                 <ui:VisualElement name="fuel" class="row meter">
@@ -53,6 +57,11 @@
                 <ui:Label name="tip-amount" picking-mode="Ignore" />
             </ui:VisualElement>
         </ui:VisualElement>
+        <ui:Button name="again" class="panel row">
+            <ui:VisualElement name="again-icon" class="icon" picking-mode="Ignore" />
+            <ui:Label name="again-words" picking-mode="Ignore" />
+            <ui:Label name="again-price" picking-mode="Ignore" />
+        </ui:Button>
         <ui:VisualElement name="orbit-panel" class="panel" picking-mode="Ignore">
             <ui:Label name="arrival-time" />
             <ui:VisualElement name="tracks" picking-mode="Ignore" />

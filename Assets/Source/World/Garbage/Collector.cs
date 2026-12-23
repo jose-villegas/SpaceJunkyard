@@ -1,3 +1,5 @@
+using SpaceJunkyard.World.Ships;
+using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
 
 namespace SpaceJunkyard.World.Garbage
@@ -37,6 +39,14 @@ namespace SpaceJunkyard.World.Garbage
         public Entity Buyer;
     }
 
+    // Cells held out to a buyer. They stay aboard until the answer.
+    internal struct CargoOffer
+    {
+        public Deal Deal;
+        public int Cells;
+        public StationId Station;
+    }
+
     public struct Collector : IComponentData
     {
         public Entity Target;
@@ -47,6 +57,7 @@ namespace SpaceJunkyard.World.Garbage
         public CollectionPhase Phase;
         internal double PickupCutoff;
         internal double NextAction;
+        internal CargoOffer Offer;
         internal CargoSale LastSale;
         // Whether the ship was waiting in a berth at the last collection tick. Payments check again.
         internal bool Berthed;
