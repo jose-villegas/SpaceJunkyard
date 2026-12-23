@@ -164,15 +164,13 @@ namespace SpaceJunkyard.Tests
             using var hand = new Hand(14);
             for (var i = 0; i < 6; i++)
             {
-                hand.Move(new Vector3(0, 0.4f, 0.01f * i));
-                hand.Frame();
+                hand.Step(new Vector3(0, 0.4f, 0.01f * i));
             }
             var step = 0;
             Assert.LessOrEqual(hand.FramesToCoral(() => new Vector3(0, 0.4f + 0.01f * (step++ % 5), -3.38f)), 5);
             for (var i = 0; i < 60; i++)
             {
-                hand.Move(new Vector3(0, 0.4f + 0.01f * (i % 5), -3.38f));
-                hand.Frame();
+                hand.Step(new Vector3(0, 0.4f + 0.01f * (i % 5), -3.38f));
                 Assert.IsTrue(hand.Ghost.MarkVisible, "It stays");
             }
         }
@@ -182,13 +180,64 @@ namespace SpaceJunkyard.Tests
         public IEnumerator PanelGhostNeverShowsARefusalThatIsOutOfDate()
         {
             yield return new EnterPlayMode();
-            using var hand = new Hand(1);
-            hand.Refuse(new Vector3(0, 0.4f, -3.38f));
-            hand.Move(new Vector3(0, 0.4f, -12));
-            for (var i = 0; i < 10; i++)
+            foreach (var sets in new[] { 1, 5, 14 })
             {
-                hand.Frame();
-                Assert.IsFalse(hand.Ghost.MarkVisible || hand.Ghost.GhostVisible);
+                using var hand = new Hand(sets);
+                hand.Refuse(new Vector3(0, 0.4f, -3.38f));
+                for (var frame = 0; frame < 60; frame++)
+                {
+                    hand.Step(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
+                    Assert.IsFalse(hand.Ghost.MarkVisible || hand.Ghost.GhostVisible, $"{sets} sets of wings, frame {frame}");
+                }
+            }
+        }
+
+        // The whole yard, in a frame that has both an answer about the refused design and a change to it.
+        [UnityTest]
+        public IEnumerator PanelGhostDropsARefusalThatIsDoneAsTheDesignChanges()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            foreach (var change in new[] { "undo", "open", "move" })
+            {
+                LoadMochi();
+                OpenDesign(WithTank(Blocking, ClayJoin.Soft));
+                yield return Settle();
+                // The view may still draw back, and the finger has to land on the tank.
+                yield return Wait(1);
+                var ghost = (PanelGhost)typeof(Shipyard).GetField("_ghost", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(_yard);
+                Assert.IsFalse(Shows("Space") || Shows("Blocked clay"), change);
+                Press("launch");
+                var look = (JobHandle)typeof(PanelGhost).GetField("_running", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ghost);
+                Assert.IsTrue((bool)typeof(PanelGhost).GetField("_busy", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ghost), "Refused at once");
+                var tank = Count() - 1;
+                switch (change)
+                {
+                    case "undo":
+                        Press("undo");
+                        break;
+                    case "open":
+                        LoadMochi();
+                        break;
+                    default:
+                        var away = new Vector3(3.4f, Blocking.y, -2.2f);
+                        Touch(0, At(Part(tank).Position), TouchPhase.Began);
+                        Touch(0, At(away), TouchPhase.Moved);
+                        Assert.Less(Vector3.Distance(Part(tank).Position, away), 0.01f, "The tank is in hand");
+                        break;
+                }
+                look.Complete();
+                for (var frame = 0; frame < 30; frame++)
+                {
+                    yield return null;
+                    Assert.IsFalse(Shows("Space") || Shows("Blocked clay"), $"{change}, frame {frame}");
+                }
+                if (change == "move")
+                {
+                    Touch(0, At(Part(tank).Position), TouchPhase.Ended);
+                }
             }
         }
 
@@ -219,6 +268,12 @@ namespace SpaceJunkyard.Tests
                     hand.MoveOn(away, job);
                 }
                 hand.Refuse(new Vector3(0, 0.4f, -3.38f));
+                if (dropped > 0)
+                {
+                    // The refusal waits for the last job of the drag.
+                    hand.Frame();
+                    hand.Ghost.Look();
+                }
                 for (var job = 0; job < 10; job++)
                 {
                     hand.MoveOn(away, job);
@@ -238,9 +293,8 @@ namespace SpaceJunkyard.Tests
                 hand.RefuseAndRest(new Vector3(0, 0.4f, -3.38f), seconds);
                 for (var frame = 0; frame < 360; frame++)
                 {
-                    hand.Move(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
-                    hand.Frame();
-                    Assert.IsTrue(hand.Unfinished, "Every answer is about some of the sides");
+                    hand.Step(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
+                    Assert.IsTrue(frame == 0 || hand.Unfinished, "Every answer is about some of the sides");
                     Assert.IsFalse(frame > 60 && (hand.Ghost.MarkVisible || hand.Ghost.GhostVisible), $"{seconds} s of rest, frame {frame}");
                 }
             }
@@ -263,8 +317,7 @@ namespace SpaceJunkyard.Tests
                     }
                     else
                     {
-                        hand.Move(place + new Vector3(0, 0.01f * (frame % 5), 0));
-                        hand.Frame();
+                        hand.Step(place + new Vector3(0, 0.01f * (frame % 5), 0));
                     }
                     Assert.AreEqual(1, hand.Marked, $"Frame {frame}, slow jobs {slow}");
                 }
@@ -281,8 +334,7 @@ namespace SpaceJunkyard.Tests
             Assert.LessOrEqual(hand.FramesToCoral(null), 3);
             for (var frame = 0; frame < 180; frame++)
             {
-                hand.Move(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
-                hand.Frame();
+                hand.Step(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
                 hand.Rest();
                 Assert.IsTrue(hand.Unfinished, "Every answer is about some of the sides");
                 Assert.IsFalse(frame > 30 && (hand.Ghost.MarkVisible || hand.Ghost.GhostVisible), $"Frame {2 * frame}");
@@ -309,17 +361,27 @@ namespace SpaceJunkyard.Tests
                 }
             }
 
+            // A frame in which the part moves and a job is done, in the same order as in the yard.
+            internal void Step(Vector3 place)
+            {
+                Ghost.Release();
+                Frame();
+                Move(place);
+            }
+
+            // The part moves, but the job that runs is not done.
             internal void Move(Vector3 place)
             {
+                Ghost.Release();
                 Ghost.Follow(Clay(place), _wings, -1, 0, new Pose(place, Quaternion.identity));
             }
 
-            // The first move starts a job unless one runs, and the second always waits behind it.
+            // Every job takes a few frames. The first move starts one unless one runs, and the second always waits behind it.
             internal void MoveOn(Vector3 place, int step)
             {
                 Move(place + new Vector3(0, 0.01f * (step % 5), 0));
                 Move(place + new Vector3(0, 0.01f * (step % 5) + 0.005f, 0));
-                Frame();
+                Step(place + new Vector3(0, 0.01f * (step % 5) + 0.002f, 0));
             }
 
             internal void Refuse(Vector3 place)
@@ -342,9 +404,9 @@ namespace SpaceJunkyard.Tests
             // Still in hand, in the same place.
             internal void Rest()
             {
+                Frame();
                 Ghost.Stay(_now);
                 Ghost.Look();
-                Frame();
             }
 
             internal void Frame()
@@ -361,9 +423,12 @@ namespace SpaceJunkyard.Tests
                 {
                     if (way != null)
                     {
-                        Move(way());
+                        Step(way());
                     }
-                    Frame();
+                    else
+                    {
+                        Frame();
+                    }
                     if (Ghost.MarkVisible)
                     {
                         TestContext.WriteLine($"{_wings.Length} sets of wings: coral after {frame} frames");

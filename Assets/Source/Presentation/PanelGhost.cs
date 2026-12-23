@@ -106,18 +106,25 @@ namespace SpaceJunkyard.Presentation
         // wings. The grip is the pose of the clay in hand.
         internal void Follow(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int wing, int piece, Pose grip)
         {
+            Release();
             _grain = Matrix4x4.TRS(grip.position, grip.rotation, Vector3.one).inverse;
             _next = new Request { Clay = clay, Wings = wings, Wing = wing, Piece = piece };
             _waiting = true;
-            _sure = false;
+            Look();
+        }
+
+        // The part in hand moved, so the design is another one than was refused. Comes before the next answer is taken. An
+        // answer about the refusal no longer counts. What shows already fades, unless a new one says in time that it is
+        // still so.
+        internal void Release()
+        {
+            _stale |= _busy && _judging;
             if (_refused)
             {
-                // Another design now. What shows fades, unless an answer says in time that it is still so.
-                _refused = false;
-                _hold = _now + LingerSeconds;
+                _hold = _near && _sure ? _now + LingerSeconds : 0;
                 _until = math.min(_until, _hold);
             }
-            Look();
+            _refused = _sure = false;
         }
 
         // The part in hand rests where the last look found it.
@@ -157,7 +164,7 @@ namespace SpaceJunkyard.Presentation
             // A set of wings may have been taken off since.
             var there = _found.Side >= 0 && _found.Side < 2 * wings.Length;
             var ghost = there && now < _until;
-            var mark = there && _found.Inside && (ghost || now < _hold || (_refused && _near));
+            var mark = there && _found.Inside && (ghost || now < _hold || (_refused && _near && _sure));
             _shown = Fade(_shown, ghost, step);
             _marked = Fade(_marked, mark, step);
             _warmth = Fade(_warmth, _found.Inside, step);
@@ -221,7 +228,7 @@ namespace SpaceJunkyard.Presentation
             var found = _job.Found.Value;
             // Out of date once something newer waits. Only while a part moves on during every single job, an answer about
             // where it just was is better than none.
-            if (_waiting && (_judging || _dropped < MostDropped))
+            if (_waiting && _dropped < MostDropped)
             {
                 _dropped++;
                 _hit = found.Inside ? found.Side : -1;

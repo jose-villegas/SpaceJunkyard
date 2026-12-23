@@ -19,25 +19,28 @@ namespace SpaceJunkyard.Presentation
         private void ShowPanelSpace()
         {
             FindMounts();
-            // First take what the last look found, so that the next one starts in the same frame.
-            _ghost.Update(_mounts, Time.unscaledTime, Time.unscaledDeltaTime);
             var inHand = _holding && _moved && _selected >= 0;
-            if (_draft.Revision == _haunted)
+            var changed = _draft.Revision != _haunted;
+            _haunted = _draft.Revision;
+            // Before any answer is taken, which may be about the design as it was.
+            if (changed && inHand)
             {
-                if (inHand)
-                {
-                    _ghost.Stay(Time.unscaledTime);
-                }
+                _ghost.Release();
             }
-            else if (inHand)
-            {
-                FollowHand();
-            }
-            else
+            else if (changed)
             {
                 _ghost.Forget();
             }
-            _haunted = _draft.Revision;
+            // First take what the last look found, so that the next one starts in the same frame.
+            _ghost.Update(_mounts, Time.unscaledTime, Time.unscaledDeltaTime);
+            if (changed && inHand)
+            {
+                FollowHand();
+            }
+            else if (inHand)
+            {
+                _ghost.Stay(Time.unscaledTime);
+            }
             _ghost.Look();
         }
 
