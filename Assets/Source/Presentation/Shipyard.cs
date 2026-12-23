@@ -140,6 +140,8 @@ namespace SpaceJunkyard.Presentation
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay);
             MoveToYard(_gizmo.Root);
+            _ghost = new PanelGhost(_ghostClay, _shell);
+            MoveToYard(_ghost.Root);
             ListenForHands();
             Refresh();
             _taps = new ButtonTaps(GetComponent<UIDocument>().rootVisualElement, GameSound.Tap);
@@ -157,6 +159,7 @@ namespace SpaceJunkyard.Presentation
             var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
             _dirty = _surface.Update(_mesh, _field, _dirty, rest);
             Depart();
+            ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
             ShowTag();
             AwaitRefit();
         }
@@ -173,6 +176,7 @@ namespace SpaceJunkyard.Presentation
             }
             _surface?.Dispose();
             _gizmo?.Dispose();
+            _ghost?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -625,6 +629,10 @@ namespace SpaceJunkyard.Presentation
             if (!_inspection.Ready)
             {
                 _hud.RevealVerdict();
+                if (_inspection.WingsBlocked)
+                {
+                    ShowBlockedPanels();
+                }
                 GameSound.Act(GameSound.Book.Refuse);
                 return;
             }

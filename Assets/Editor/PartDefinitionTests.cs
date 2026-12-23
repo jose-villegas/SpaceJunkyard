@@ -1,0 +1,359 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Editor;
+using Unity.Mathematics;
+using UnityEditor;
+using Object = UnityEngine.Object;
+using Random = Unity.Mathematics.Random;
+
+namespace SpaceJunkyard.Tests
+{
+    public class PartDefinitionTests
+    {
+        private const string Folder = "Assets/Ships/Parts/";
+        private const string Box = "{\"Shape\":\"box\",\"Size\":[1,1,1]}";
+        private const string RoundedBox = "{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":0.1}";
+        private const string Beam = "{\"Shape\":\"box\",\"Size\":[2.38,0.3,0.3],\"Round\":0.09}," +
+            "{\"Shape\":\"box\",\"Size\":[0.18,0.4,0.4],\"Round\":0.06,\"Repeat\":5,\"Step\":[STEP,0,0]}";
+
+        private const string Dented = "{\"Mark\":\"band\",\"Size\":[0.3],\"Depth\":-0.03,\"Soft\":0.13}";
+
+        private readonly List<BakedPart> _parts = new();
+
+        [TestCase("hold.large", ClayShape.LargeHold)]
+        [TestCase("tank.standard", ClayShape.Tank)]
+        public void APartIsBakedToTheNumbersOfTheCode(string id, object shape)
+        {
+            var part = Load(id);
+            var piece = new ClayPiece { Shape = (ClayShape)shape, Rotation = quaternion.identity };
+            Assert.AreEqual(id, part.name);
+            Assert.AreEqual(piece.Size(), part.Size);
+            Assert.AreEqual(piece.Bound(), part.Bound);
+            Assert.AreEqual(piece.Reach(), part.Spine + part.Thickness);
+            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Part), part.Solids);
+            var halves = piece.Banded ? piece.HalfFilledParts() : 0;
+            CollectionAssert.AreEqual(Enumerable.Range(0, halves).Select(piece.HalfFilled), part.HalfFilled);
+            var random = new Random(7);
+            for (var i = 0; i < 20000; i++)
+            {
+                var point = random.NextFloat3(-1.6f, 1.6f);
+                Assert.AreEqual(piece.Distance(point), Distance(part, point), 1e-6f, point.ToString());
+            }
+        }
+
+        [Test]
+        public void TheFineGroovesOfACrateOnlyBendTheLight()
+        {
+            var part = Load("hold.large");
+            var groove = part.Grooves.Single();
+            Assert.AreEqual(1, part.Dents.Length);
+            // GrooveHalf and GrooveDepth in ClayGroove.hlsl.
+            Assert.AreEqual((0f, 0.05f, 0.02f), (groove.Flat, groove.Soft, groove.Depth));
+            Assert.AreEqual((0f, 0.55f, 3), (groove.Place, groove.Step, groove.Copies));
+        }
+
+        [TestCase("hold.large", 0, 0, 0.84f, "vanilla", TestName = "A band of the crate")]
+        [TestCase("hold.large", 0.55f, -0.64f, 0, "vanilla", TestName = "Its band goes all round")]
+        [TestCase("hold.large", 0.3f, 0, 0.84f, "orange", TestName = "Beside the band")]
+        [TestCase("hold.large", 0.275f, 0.64f, 0.2f, "navy", TestName = "A hatch on top")]
+        [TestCase("hold.large", 0.275f, -0.64f, 0.2f, "orange", TestName = "No hatch below")]
+        [TestCase("hold.large", -0.275f, 0.64f, -0.3f, "vanilla", TestName = "The handle covers the hatch")]
+        [TestCase("tank.standard", 0, 0.55f, 0, "vanilla", TestName = "The middle of the tank")]
+        [TestCase("tank.standard", -0.2f, 0, 0.55f, "paprika", TestName = "A ring of the tank")]
+        [TestCase("tank.standard", 0.7f, 0, 0, "navy", TestName = "A valve cap")]
+        [TestCase("tank.standard", -0.7f, 0, 0, "navy", TestName = "The mirrored valve cap")]
+        public void LaterMarksCoverEarlierOnes(string id, float x, float y, float z, string pigment)
+        {
+            var part = Load(id);
+            var color = part.Color;
+            foreach (var mark in part.Marks)
+            {
+                color = Blocks(mark.Place, mark.Inner, mark.Round, mark.Step, mark.Copies, new float3(x, y, z)) < 0 ? mark.Color : color;
+            }
+            Assert.AreEqual(PartBake.Pigments[pigment], color);
+        }
+
+        [Test]
+        public void ThePigmentsAreThoseOfThePaint()
+        {
+            var paint = File.ReadAllText("Assets/Art/Clay/WorkshopPaint.hlsl");
+            foreach (var (name, pigment) in PartBake.Pigments)
+            {
+                var there = Regex.Match(paint, $@"half3 {name} = half3\((.+), (.+), (.+)\);", RegexOptions.IgnoreCase);
+                Assert.IsTrue(there.Success, name);
+                for (var i = 0; i < 3; i++)
+                {
+                    Assert.AreEqual(float.Parse(there.Groups[i + 1].Value, CultureInfo.InvariantCulture), pigment[i], name);
+                }
+            }
+        }
+
+        // Six melts on one spot swell far more than a quarter of one of them.
+        [Test]
+        public void MeltsOnOneSpotStayInsideTheBounds()
+        {
+            const string more = ",\"Does\":\"melt\",\"Soft\":0.4}";
+            var part = Bake("{\"Shape\":\"ball\",\"Size\":[1]}," +
+                string.Join(",", new[] { "1", "1", "1.2", "1.4", "1.6" }.Select(size => $"{{\"Shape\":\"ball\",\"Size\":[{size}]{more}")));
+            var point = new float3(0.901f, 0, 0);
+            Assert.Less(Distance(part, point), 0, "There is clay");
+            Assert.IsTrue(part.Solids.Any(solid => math.length(point - solid.Center) < solid.Radius), "A solid holds it");
+            Assert.Greater(part.Size.x, point.x);
+            Assert.Greater(part.Spine + part.Thickness, point.x);
+            var swell = part.Solids.Select((solid, i) => solid.Radius - part.Shapes[i].Round).ToArray();
+            Assert.That(swell, Is.EqualTo(new[] { 0.5f, 0.5f, 0.4f, 0.3f, 0.2f, 0.1f }).Within(1e-6f));
+        }
+
+        [Test]
+        public void EveryCopyCountsInTheReach()
+        {
+            var part = Bake(Beam.Replace("STEP", "0.55"));
+            var beam = new ClayPiece { Shape = ClayShape.Beam, Rotation = quaternion.identity };
+            CollectionAssert.AreEqual(Enumerable.Range(0, beam.Parts()).Select(beam.Part), part.Solids);
+            // Its first band alone, or the row's middle, would fit.
+            StringAssert.Contains("shape 2 reaches 1.5", Refusal(Beam.Replace("STEP", "0.7")));
+        }
+
+        [Test]
+        public void ShapesJoinInTheirOrder()
+        {
+            const string cut = "{\"Shape\":\"ball\",\"Does\":\"cut\",\"Size\":[0.6]}";
+            const string ball = "{\"Shape\":\"ball\",\"Size\":[0.4]}";
+            Assert.Less(Distance(Bake($"{Box},{cut},{ball}"), 0), 0, "Added after the cut");
+            Assert.Greater(Distance(Bake($"{Box},{ball},{cut}"), 0), 0, "Cut after it was added");
+            var soft = Bake($"{Box},{cut.Replace("}", ",\"Soft\":0.1}")}");
+            Assert.AreEqual((true, 0.1f), (soft.Shapes[1].Cuts, soft.Shapes[1].Soft));
+            Assert.AreEqual(1, soft.Solids.Length, "A cut is no solid");
+            Assert.AreEqual(0, soft.Solids[0].Radius, "Nor does it swell");
+        }
+
+        // Nothing is copied out before it was refused, so even a huge repeat takes no time or memory.
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Repeat\":30000,\"Step\":[0.1,0,0]}", "Repeat")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Repeat\":2000000000,\"Step\":[0.1,0,0]}", "Repeat")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Repeat\":-2,\"Step\":[0.1,0,0]}", "Repeat")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Repeat\":2.5,\"Step\":[0.1,0,0]}", "Repeat")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Repeat\":3}", "Step")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[0,1,1]}", "Size")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,-1,1]}", "Size")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1e999,1]}", "")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,NaN,1]}", "Line 1")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1]}", "3 numbers")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1,1]}", "Shapes[0].Size has 4 entries")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Repeat\":2.0000000000000001,\"Step\":[0.1,0,0]}", "Shapes[0].Repeat")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":\"big\"}", "Shapes[0].Size")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":0.6}", "too small")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":-0.1}", "")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[2.8,2.8,2.8]}", "1.45")]
+        [TestCase("{\"Shape\":\"knot\",\"Size\":[1]}", "knot")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Turn\":[0,0,45]}", "Shapes[0].Turn")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1]},{\"Shape\":\"ball\",\"Does\":\"explode\",\"Size\":[1]}", "explode")]
+        [TestCase("{\"Shape\":\"ball\",\"Does\":\"cut\",\"Size\":[1]}", "first shape")]
+        [TestCase("{\"Shape\":\"ball\",\"Size\":[1],\"Size\":[2]}", "twice")]
+        [TestCase("", "1 to 8 shapes")]
+        public void AShapeThatCannotBeMadeIsRefusedWithAReason(string shapes, string reason)
+        {
+            StringAssert.Contains(reason, Refusal(shapes));
+        }
+
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.1],\"Color\":\"navy\",\"Repeat\":3,\"Step\":[0,0.2,0]}", "along x")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.1],\"Color\":\"navy\",\"Repeat\":3,\"Step\":[0,0,0.2]}", "along x")]
+        [TestCase("{\"Mark\":\"circle\",\"Face\":\"up\",\"Size\":[0.1],\"Color\":\"navy\",\"Repeat\":3,\"Step\":[0,0.2,0]}", "along x or z")]
+        [TestCase("{\"Mark\":\"comet\",\"Color\":\"navy\"}", "comet")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"pink\"}", "pink")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"navy\",\"For\":\"hold\"}", "Stamps[0].For")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.3],\"Depth\":-0.03,\"Soft\":0.11}", "0.125")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.3],\"Depth\":0.03,\"Soft\":0.13}", "raised")]
+        [TestCase("{\"Mark\":\"circle\",\"Size\":[0.3],\"Color\":\"navy\"}", "Face")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"navy\",\"Repeat\":17,\"Step\":[0.1,0,0]}", "Repeat")]
+        public void AStampThatCannotBeMadeIsRefusedWithAReason(string stamp, string reason)
+        {
+            StringAssert.Contains(reason, Refusal(Box, stamp));
+        }
+
+        // Clay at (0.3, 0.395, 0) and (0.3, 0.39, 0) would lie outside of every solid that stands for a half filled dent.
+        [TestCase("0.4", "-0.03")]
+        [TestCase("0.25", "-0.1")]
+        public void ABandIsNotPressedIntoARoundedEnd(string width, string depth)
+        {
+            var band = $"{{\"Mark\":\"band\",\"Place\":[0.3,0,0],\"Size\":[{width}],\"Soft\":0.125,\"Depth\":{depth}}}";
+            StringAssert.Contains("straight sides", Refusal("{\"Shape\":\"ball\",\"Size\":[1]}", band));
+        }
+
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.8],\"Depth\":-0.03,\"Soft\":0.125}", TestName = "A dent up to the end of the straight sides")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.35],\"Depth\":-0.03,\"Soft\":0.125,\"Repeat\":2,\"Step\":[0.35,0,0]}", TestName = "Dents that touch")]
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.01],\"Color\":\"navy\",\"Repeat\":2,\"Step\":[0.01,0,0]}", TestName = "The smallest size and step")]
+        public void WhatIsJustWithinTheLimitsIsBaked(string stamp)
+        {
+            Assert.IsNotNull(Bake(RoundedBox, stamp));
+        }
+
+        [Test]
+        public void AnIdIsNoLongerThanAShipCanSave()
+        {
+            // Two bytes each in UTF-8.
+            var id = new string('é', 30);
+            Assert.IsNotNull(Keep(PartBake.Bake(PartDefinition.Read(Text(Box, "", id + "a")))));
+            StringAssert.Contains("61 bytes", Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(Text(Box, "", id + "é")))).Message);
+        }
+
+        // The Editor would keep it until scripts reload.
+        [TestCase("{\"Mark\":\"band\",\"Size\":[0.2],\"Color\":\"pink\"}")]
+        [TestCase("{\"Mark\":\"band\",\"Place\":[0.5,0,0],\"Size\":[0.4],\"Depth\":-0.03,\"Soft\":0.125}")]
+        public void ARefusedDefinitionLeavesNoAssetBehind(string stamp)
+        {
+            var before = UnityEngine.Resources.FindObjectsOfTypeAll<BakedPart>().Length;
+            Refusal(RoundedBox, stamp);
+            Assert.AreEqual(before, UnityEngine.Resources.FindObjectsOfTypeAll<BakedPart>().Length);
+        }
+
+        // JSON has no way to say these, but another reader might.
+        [TestCase(double.NaN)]
+        [TestCase(double.PositiveInfinity)]
+        [TestCase(double.NegativeInfinity)]
+        public void NoNumberMayBeEndless(double number)
+        {
+            Assert.IsNotNull(Bake(RoundedBox, Dented), "Only the number is wrong");
+            Refused(definition => definition.Shapes[0].Size[1] = number);
+            Refused(definition => definition.Shapes[0].Place = new[] { 0, number, 0 });
+            Refused(definition => definition.Shapes[0].Round = number);
+            Refused(definition => definition.Shapes[0].Soft = number);
+            Refused(definition => definition.Shapes[0].Step = new[] { number, 0, 0 });
+            Refused(definition => definition.Stamps[0].Size[0] = number);
+            Refused(definition => definition.Stamps[0].Depth = number);
+            Refused(definition => definition.Stamps[0].Soft = number);
+            Refused(definition => definition.Stamps[0].Round = number);
+        }
+
+        [TestCase("{\"Version\":2,\"Glow\":1}", "version 1, not 2")]
+        [TestCase("{\"Id\":\"a\"}", "version 1, not 0")]
+        [TestCase("{\"Version\":1.0000000000000001}", "whole number")]
+        [TestCase("{\"Version\":1,\"Glow\":1}", "Glow")]
+        [TestCase("{\"Version\":1,\"Shapes\":[[[[[[[[1]]]]]]]]}", "inside each other")]
+        [TestCase("{\"Version\":1,\n\"Id\":}", "Line 2")]
+        [TestCase("{\"Version\":1} and more", "the end")]
+        [TestCase("not a definition", "Line 1")]
+        [TestCase("", "Line 1")]
+        public void ATextThatIsNoDefinitionIsRefusedWithAReason(string text, string reason)
+        {
+            StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PartDefinition.Read(text)).Message);
+        }
+
+        [Test]
+        public void ATextThatIsTooLongIsNotEvenRead()
+        {
+            var text = new string('[', PartDefinition.MostBytes + 1);
+            StringAssert.Contains("longer than 8 KB", Assert.Throws<FormatException>(() => PartDefinition.Read(text)).Message);
+        }
+
+        // German writes a comma where a number has its point.
+        [TestCase("hold.large")]
+        [TestCase("tank.standard")]
+        public void ADefinitionStaysTheSameInEveryLanguage(string id)
+        {
+            var language = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                var definition = PartDefinition.Read(File.ReadAllText($"{Folder}{id}.part"));
+                var text = UnityEngine.JsonUtility.ToJson(definition);
+                var again = PartDefinition.Read(text);
+                Assert.AreEqual(text, UnityEngine.JsonUtility.ToJson(again));
+                var part = Keep(PartBake.Bake(again));
+                part.name = id;
+                Assert.AreEqual(EditorJsonUtility.ToJson(Load(id)), EditorJsonUtility.ToJson(part));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = language;
+            }
+        }
+
+        [TearDown]
+        public void ThrowAway()
+        {
+            foreach (var part in _parts)
+            {
+                Object.DestroyImmediate(part);
+            }
+            _parts.Clear();
+        }
+
+        private BakedPart Keep(BakedPart part)
+        {
+            _parts.Add(part);
+            return part;
+        }
+
+        private BakedPart Bake(string shapes, string stamps = "")
+        {
+            return Keep(PartBake.Bake(PartDefinition.Read(Text(shapes, stamps))));
+        }
+
+        private static BakedPart Load(string id)
+        {
+            var part = AssetDatabase.LoadAssetAtPath<BakedPart>($"{Folder}{id}.part");
+            Assert.IsNotNull(part, id);
+            return part;
+        }
+
+        private static string Text(string shapes, string stamps, string id = "a")
+        {
+            return $"{{\"Version\":1,\"Id\":\"{id}\",\"Color\":\"mint\",\"Shapes\":[{shapes}],\"Stamps\":[{stamps}]}}";
+        }
+
+        private static string Refusal(string shapes, string stamps = "")
+        {
+            return Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(Text(shapes, stamps)))).Message;
+        }
+
+        private static void Refused(Action<PartDefinition> change)
+        {
+            var definition = PartDefinition.Read(Text(RoundedBox, Dented));
+            change(definition);
+            Assert.Throws<FormatException>(() => PartBake.Bake(definition));
+        }
+
+        // What the numbers of a part mean, one step after the other.
+        private static float Distance(BakedPart part, float3 point)
+        {
+            var distance = 0f;
+            for (var i = 0; i < part.Shapes.Length; i++)
+            {
+                var shape = part.Shapes[i];
+                var next = Blocks(shape.Place, shape.Inner, shape.Round, shape.Step, shape.Copies, point);
+                distance = i == 0 ? Pressed(part, point, next)
+                    : shape.Cuts ? -ClayField.Melt(-distance, next, shape.Soft) : ClayField.Melt(distance, next, shape.Soft);
+            }
+            return distance;
+        }
+
+        private static float Pressed(BakedPart part, float3 point, float distance)
+        {
+            var first = part.Shapes[0];
+            var sides = ClayPiece.RoundedBlock(new float3(0, point.yz), first.Inner, first.Round);
+            foreach (var dent in part.Dents)
+            {
+                for (var copy = 0; copy < dent.Copies; copy++)
+                {
+                    var place = dent.Place + (copy - (dent.Copies - 1) / 2f) * dent.Step;
+                    var slope = math.max(math.abs(point.x - place) - dent.Flat, 0) / dent.Soft;
+                    var depth = math.saturate(1 - slope * slope);
+                    distance = math.max(distance, (sides + dent.Depth * depth * depth) / dent.Slope);
+                }
+            }
+            return distance;
+        }
+
+        private static float Blocks(float3 place, float3 inner, float round, float3 step, int copies, float3 point)
+        {
+            return Enumerable.Range(0, copies).Min(copy =>
+                ClayPiece.RoundedBlock(point - place - (copy - (copies - 1) / 2f) * step, inner, round));
+        }
+    }
+}

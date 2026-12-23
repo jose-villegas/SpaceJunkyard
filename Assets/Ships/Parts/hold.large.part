@@ -1,0 +1,15 @@
+{
+  "Version": 1,
+  "Id": "hold.large",
+  "Color": "orange",
+  "Shapes": [
+    {"Shape": "box", "Size": [2.18, 1.28, 1.68], "Round": 0.16}
+  ],
+  "Stamps": [
+    {"Mark": "band", "Size": [0.25], "Soft": 0.125, "Depth": -0.03, "Repeat": 3, "Step": [0.55, 0, 0]},
+    {"Mark": "band", "Size": [0.1], "Soft": 0.05, "Depth": -0.02, "Repeat": 3, "Step": [0.55, 0, 0]},
+    {"Mark": "band", "Size": [0.11], "Color": "vanilla", "Repeat": 3, "Step": [0.55, 0, 0]},
+    {"Mark": "panel", "Face": "up", "Place": [0, 0.48, 0], "Size": [0.38, 1.04], "Round": 0.04, "Color": "navy", "Repeat": 2, "Step": [0.55, 0, 0]},
+    {"Mark": "circle", "Face": "up", "Place": [0, 0.48, -0.3], "Size": [0.09], "Color": "vanilla", "Repeat": 2, "Step": [0.55, 0, 0]}
+  ]
+}

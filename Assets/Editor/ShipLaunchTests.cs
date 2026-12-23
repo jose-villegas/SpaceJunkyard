@@ -17,7 +17,7 @@ namespace SpaceJunkyard.Tests
     {
         private const int Funds = 1000;
         // Distance calculations allowed for one inspection.
-        private const int MostWork = 250000;
+        private const int MostWork = 215000;
         // Panels that scrape past each other need a closer look.
         private const int MostWorkTouching = 500000;
 
@@ -119,6 +119,35 @@ namespace SpaceJunkyard.Tests
             ship = ShipBlueprintTests.Mochi();
             ship.Parts.Add(Part("solar.wings", new Vector3(0.4f, 0.305f, 0)));
             Assert.IsTrue(Inspect(ship).WingsBlocked, "Two sets of panels through each other");
+        }
+
+        // The tank's round side comes up between points that lie a third of a panel apart.
+        [Test]
+        public void ATankThatOnlyGrazesThePanelsBlocksThem()
+        {
+            var ship = ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi());
+            var tank = Part("tank.standard", new Vector3(-1, 1.9f, 2.4f));
+            tank.Join = ClayJoin.Hard;
+            ship.Parts.Add(tank);
+            Assert.IsTrue(Inspect(ship).WingsBlocked);
+            tank.Position.z = 2.2f;
+            Assert.IsFalse(Inspect(ship).WingsBlocked, "The panels just pass it");
+        }
+
+        // The yard checks these after every edit.
+        [Test]
+        public void ClearShipsTakeLittleWork()
+        {
+            foreach (var (ship, most) in new[]
+            {
+                (ShipBlueprintTests.Mochi(), 5000), (Traveller(), 4000), (BigShipTests.Full(), 5000), (BigShipTests.ManyWings(), 17000)
+            })
+            {
+                var inspection = Inspect(ship);
+                TestContext.WriteLine($"{ship.Name}: {inspection.Work} calculations");
+                Assert.IsFalse(inspection.WingsBlocked, ship.Name);
+                Assert.Less(inspection.Work, most, ship.Name);
+            }
         }
 
         [Test]
