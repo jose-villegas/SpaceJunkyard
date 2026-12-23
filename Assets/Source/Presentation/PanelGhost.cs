@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         // How long the space stays after the part is let go, and after a refused launch.
         private const float LingerSeconds = 0.5f;
         private const float RefusedSeconds = 4;
+        // Answers about where a part in hand was that may be dropped in a row, because it moved on while a job ran.
+        private const int MostDropped = 3;
         private static readonly int Shown = Shader.PropertyToID("_Shown");
         private static readonly int Blocked = Shader.PropertyToID("_Blocked");
         private static readonly int ToMount = Shader.PropertyToID("_ToMount");
@@ -37,6 +39,11 @@ namespace SpaceJunkyard.Presentation
         // Starts once the running job is done. Only the newest one counts.
         private Request _next;
         private bool _waiting;
+        // Where the look goes on if nothing newer waits, or zero.
+        private int _more;
+        private int _dropped;
+        // The side that an answer hit which was dropped, or -1. The next look begins there.
+        private int _hit = -1;
         private bool _refused;
         // The last look found something.
         private bool _near;
@@ -106,10 +113,11 @@ namespace SpaceJunkyard.Presentation
             _until = _near ? math.max(_until, now + LingerSeconds) : _until;
         }
 
-        // Shows where the panels are blocked for a while, and keeps the mark until something changes.
+        // Shows where the panels are blocked for a while, and keeps the mark until something changes. What shows until the
+        // answer comes has to be about the same design. Otherwise forget it first.
         internal void Refuse(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings)
         {
-            Forget();
+            _stale = _busy;
             _refused = true;
             _next = new Request { Clay = clay, Wings = wings, Wing = -1, Piece = -1, Judging = true };
             _waiting = true;
@@ -121,6 +129,8 @@ namespace SpaceJunkyard.Presentation
         {
             _stale = _busy;
             _refused = _waiting = _near = false;
+            _more = _dropped = 0;
+            _hit = -1;
             _until = 0;
         }
 
@@ -133,7 +143,7 @@ namespace SpaceJunkyard.Presentation
             // A set of wings may have been taken off since.
             var there = _found.Side >= 0 && _found.Side < 2 * wings.Length;
             var ghost = there && now < _until;
-            var mark = there && _found.Inside && (ghost || _refused);
+            var mark = there && _found.Inside && (ghost || (_refused && _near));
             _shown = Fade(_shown, ghost, step);
             _marked = Fade(_marked, mark, step);
             _warmth = Fade(_warmth, _found.Inside, step);
@@ -153,23 +163,33 @@ namespace SpaceJunkyard.Presentation
             _markClay.SetMatrix(ToGrain, _grain * Root.transform.worldToLocalMatrix);
         }
 
-        // Starts what waits, unless a job still runs. Nothing ever waits for the workers.
+        // Starts what waits, or goes on with the last look, unless a job still runs. Nothing ever waits for the workers.
         internal void Look()
         {
-            if (_busy || !_waiting)
+            if (_busy)
             {
                 return;
             }
+            if (!_waiting)
+            {
+                if (_more > 0)
+                {
+                    Run(_more);
+                }
+                return;
+            }
             (_job.Clay, _job.Wings, _job.HeldWing, _job.HeldPiece) = (_next.Clay, _next.Wings, _next.Wing, _next.Piece);
-            _job.Shown = _near ? _found.Side : -1;
+            _job.Shown = _hit >= 0 ? _hit : _near ? _found.Side : -1;
             _judging = _next.Judging;
             _waiting = false;
+            _hit = -1;
             Run(0);
         }
 
         private void Run(int from)
         {
             _job.Next = from;
+            _more = 0;
             _busy = true;
             _running = _job.Schedule();
             JobHandle.ScheduleBatchedJobs();
@@ -185,19 +205,28 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var found = _job.Found.Value;
-            if (found.Next > 0)
+            // Out of date once something newer waits. Only while a part moves on during every single job, an answer about
+            // where it just was is better than none.
+            if (_waiting && (_judging || _dropped < MostDropped))
             {
-                Run(found.Next);
+                _dropped++;
+                _hit = found.Inside ? found.Side : -1;
                 return;
             }
-            _near = found.Side >= 0;
-            if (!_near)
+            _dropped = 0;
+            _more = math.max(found.Next, 0);
+            if (!found.Fresh)
             {
-                // The last shape stays while it fades.
-                _until = now;
-                _refused = false;
+                if (found.Next < 0)
+                {
+                    // Nothing is close. The last shape stays while it fades.
+                    _near = false;
+                    _until = now;
+                    _refused = false;
+                }
                 return;
             }
+            _near = true;
             // Until here a refused mark stays, or it would dip when its part is picked up.
             _refused &= _judging;
             _found = found;

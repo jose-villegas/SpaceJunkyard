@@ -60,6 +60,10 @@ namespace SpaceJunkyard.Presentation
         private void ShowBlockedPanels()
         {
             FindMounts();
+            if (_draft.Revision != _haunted)
+            {
+                _ghost.Forget();
+            }
             _haunted = _draft.Revision;
             _ghost.Refuse(_field, _mounts);
         }

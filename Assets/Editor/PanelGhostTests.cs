@@ -139,6 +139,135 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // With many wings one look takes several jobs, one for each frame here. The newest place of the part goes first.
+        [UnityTest]
+        public IEnumerator PanelGhostDropsALookThatIsOutOfDate()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(14);
+            hand.Move(new Vector3(0, 0.4f, 0));
+            hand.Frame();
+            Assert.IsTrue(hand.Unfinished, "One job is not enough");
+            hand.Move(new Vector3(0, 0.4f, -3.38f));
+            Assert.LessOrEqual(hand.FramesToCoral(null), 3, "Queued between two jobs");
+
+            hand.Ghost.Forget();
+            hand.Move(new Vector3(0, 0.4f, 0));
+            hand.Move(new Vector3(0, 0.4f, -3.38f));
+            Assert.LessOrEqual(hand.FramesToCoral(null), 3, "Queued behind a running job");
+        }
+
+        [UnityTest]
+        public IEnumerator PanelGhostKeepsUpWithAPartThatNeverRests()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(14);
+            for (var i = 0; i < 6; i++)
+            {
+                hand.Move(new Vector3(0, 0.4f, 0.01f * i));
+                hand.Frame();
+            }
+            var step = 0;
+            Assert.LessOrEqual(hand.FramesToCoral(() => new Vector3(0, 0.4f + 0.01f * (step++ % 5), -3.38f)), 5);
+            for (var i = 0; i < 60; i++)
+            {
+                hand.Move(new Vector3(0, 0.4f + 0.01f * (i % 5), -3.38f));
+                hand.Frame();
+                Assert.IsTrue(hand.Ghost.MarkVisible, "It stays");
+            }
+        }
+
+        // The part was picked up and carried off before the refused design was looked at.
+        [UnityTest]
+        public IEnumerator PanelGhostNeverShowsARefusalThatIsOutOfDate()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(1);
+            hand.Refuse(new Vector3(0, 0.4f, -3.38f));
+            hand.Move(new Vector3(0, 0.4f, -12));
+            for (var i = 0; i < 10; i++)
+            {
+                hand.Frame();
+                Assert.IsFalse(hand.Ghost.MarkVisible || hand.Ghost.GhostVisible);
+            }
+        }
+
+        // A tank held next to sets of wings that lie in each other, on a bare hull. Every frame has time for one job.
+        private sealed class Hand : IDisposable
+        {
+            private readonly GameObject _ship = new("Ship", typeof(MeshFilter));
+            private readonly FixedList4096Bytes<ClayPiece> _wings;
+            private float _now = 1;
+
+            internal PanelGhost Ghost { get; }
+            internal bool Unfinished { get; private set; }
+
+            internal Hand(int sets)
+            {
+                Ghost = new PanelGhost(AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Panel ghost.mat"), _ship.GetComponent<MeshFilter>());
+                for (var i = 0; i < sets; i++)
+                {
+                    _wings.Add(new ClayPiece { Rotation = Quaternion.Euler(0, 0, 1 + 6f * i / 13) });
+                }
+            }
+
+            internal void Move(Vector3 place)
+            {
+                Ghost.Follow(Clay(place), _wings, -1, 0, new Pose(place, Quaternion.identity));
+            }
+
+            internal void Refuse(Vector3 place)
+            {
+                Ghost.Refuse(Clay(place), _wings);
+            }
+
+            internal void Frame()
+            {
+                Read<JobHandle>("_running").Complete();
+                Unfinished = Read<PanelSpace>("_job").Found.Value.Next > 0;
+                _now += 1 / 60f;
+                Ghost.Update(_wings, _now, 1 / 60f);
+            }
+
+            internal int FramesToCoral(Func<Vector3> way)
+            {
+                for (var frame = 1; frame < 300; frame++)
+                {
+                    if (way != null)
+                    {
+                        Move(way());
+                    }
+                    Frame();
+                    if (Ghost.MarkVisible)
+                    {
+                        TestContext.WriteLine($"{_wings.Length} sets of wings: coral after {frame} frames");
+                        return frame;
+                    }
+                    // As the yard does at the end of every frame.
+                    Ghost.Look();
+                }
+                return 300;
+            }
+
+            public void Dispose()
+            {
+                Ghost.Dispose();
+                UnityEngine.Object.Destroy(_ship);
+            }
+
+            private static ClayField Clay(Vector3 place)
+            {
+                var design = WithTank(place, ClayJoin.Soft);
+                design.Parts.RemoveAll(part => part.Id != ShipClay.Hull && part.Position != place);
+                return ShipClay.Build(design);
+            }
+
+            private T Read<T>(string name)
+            {
+                return (T)typeof(PanelGhost).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Ghost);
+            }
+        }
+
         private struct HoldUp : IJobParallelFor
         {
             internal static volatile bool Go;

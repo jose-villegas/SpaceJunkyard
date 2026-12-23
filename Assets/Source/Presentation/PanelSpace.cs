@@ -32,6 +32,17 @@ namespace SpaceJunkyard.Presentation
         // clay that belongs to one.
         private const float Patch = 0.25f;
         private const float Beside = 0.6f;
+        // Two for every set of wings that fits the list.
+        private const int Sides = 256;
+
+        // What one step of a look does. Hits are quick to rule out, so they come before how close the space is.
+        private enum Step
+        {
+            Both,
+            Hit,
+            Near,
+            None
+        }
 
         internal struct Point
         {
@@ -50,6 +61,10 @@ namespace SpaceJunkyard.Presentation
             // Where the look goes on, or -1 once it is done.
             internal int Next;
             internal int Work;
+            internal int Steps;
+            // The surface and the map were drawn in this run, or earlier in this look.
+            internal bool Fresh;
+            internal bool Drawn;
             // A round place to mark besides what lies inside the map, seen like the space. Its radius can be zero.
             internal float4 Spot;
             // Tells the maps apart.
@@ -76,6 +91,9 @@ namespace SpaceJunkyard.Presentation
         internal NativeReference<Finding> Found;
         internal NativeArray<Point> Surface;
         internal NativeArray<half> Map;
+        // The steps of this look, and the sides that had their turn since the last look that came to its end.
+        private NativeArray<int2> _steps;
+        private NativeArray<bool> _seen;
 
         internal PanelSpace(Allocator allocator) : this()
         {
@@ -86,6 +104,8 @@ namespace SpaceJunkyard.Presentation
             Found = new NativeReference<Finding>(allocator);
             Surface = new NativeArray<Point>(Count, allocator);
             Map = new NativeArray<half>(Count, allocator);
+            _steps = new NativeArray<int2>(2 * Sides, allocator);
+            _seen = new NativeArray<bool>(Sides, allocator);
         }
 
         // Once this job is done with them, without waiting for it.
@@ -97,22 +117,33 @@ namespace SpaceJunkyard.Presentation
             Found.Dispose(job);
             Surface.Dispose(job);
             Map.Dispose(job);
+            _steps.Dispose(job);
+            _seen.Dispose(job);
         }
 
         public void Execute()
         {
-            var order = Order();
-            var found = Next > 0 ? Found.Value : new Finding { Side = -1, Gap = Close };
+            var found = Next > 0 ? Found.Value : new Finding { Side = -1, Gap = Close, Steps = Plan() };
             found.Work = 0;
+            found.Fresh = false;
             var next = Next;
-            for (; next < order.Length && !found.Inside && found.Work < Enough; next++)
+            for (; next < found.Steps && !found.Inside && found.Work < Enough; next++)
             {
-                Judge((int)order[next].y, ref found);
+                if (_steps[next].y != (int)Step.None)
+                {
+                    Judge(_steps[next].x, (Step)_steps[next].y, ref found);
+                }
             }
-            found.Next = found.Inside || next == order.Length ? -1 : next;
-            if (found.Side >= 0)
+            found.Next = found.Inside || next == found.Steps ? -1 : next;
+            if (found.Next < 0)
+            {
+                Forget();
+            }
+            // Before the end only what is shown already, or would be the first to show.
+            if (found.Side >= 0 && (found.Next < 0 || (!found.Drawn && (Shown < 0 || Shown == found.Side))))
             {
                 Draw(ref found);
+                found.Fresh = found.Drawn = true;
             }
             Found.Value = found;
         }
@@ -124,12 +155,48 @@ namespace SpaceJunkyard.Presentation
             return new RigidTransform(turn, wing.Center + math.rotate(turn, new float3(0, 0, ShipClay.HingeDistance)));
         }
 
-        // The sides that the part in hand can reach, the closest first, or all of them. Each comes after what it is sorted by.
-        private readonly FixedList4096Bytes<float2> Order()
+        // The side that shows and the one closest to the part in hand get all their steps first. A look that is dropped for
+        // a newer one has only come to some of the others, so the next one begins with the rest of them. That way
+        // a part that never rests still meets every side.
+        private int Plan()
         {
+            var order = Order(out var fresh);
+            if (!fresh)
+            {
+                Forget();
+                order = Order(out _);
+            }
+            var steps = 0;
+            var full = math.min(HeldPiece < 0 ? order.Length : Shown >= 0 ? 2 : 1, order.Length);
+            for (var i = 0; i < order.Length; i++)
+            {
+                _steps[steps++] = new int2((int)order[i].y, (int)(i < full ? Step.Both : Step.Hit));
+            }
+            for (var i = full; i < order.Length; i++)
+            {
+                _steps[steps++] = new int2((int)order[i].y, (int)Step.Near);
+            }
+            return steps;
+        }
+
+        private void Forget()
+        {
+            for (var i = 0; i < Sides; i++)
+            {
+                _seen[i] = false;
+            }
+        }
+
+        // The sides that the part in hand can reach, or all of them. Each comes after what it is sorted by. Fresh unless
+        // every one had its turn.
+        private readonly FixedList4096Bytes<float2> Order(out bool fresh)
+        {
+            const float later = 1000;
             var order = new FixedList4096Bytes<float2>();
+            var closest = new float2(float.MaxValue, -1);
             var first = math.max(2 * HeldWing, 0);
             var end = HeldWing < 0 ? 2 * Wings.Length : first + 2;
+            fresh = false;
             for (var side = first; side < end; side++)
             {
                 var far = 0f;
@@ -142,36 +209,51 @@ namespace SpaceJunkyard.Presentation
                         continue;
                     }
                 }
-                far = side == Shown ? float.MinValue : far;
-                order.Add(new float2(far, side));
-                for (var i = order.Length - 1; i > 0 && order[i - 1].x > far; i--)
+                closest = far < closest.x ? new float2(far, side) : closest;
+                fresh |= !_seen[side];
+                order.Add(new float2(_seen[side] ? far + later : far, side));
+            }
+            fresh |= order.Length == 0;
+            for (var i = 0; i < order.Length; i++)
+            {
+                var next = order[i];
+                next.x = next.y == Shown ? -2 * later : next.y == closest.y ? -later : next.x;
+                var at = i;
+                for (; at > 0 && order[at - 1].x > next.x; at--)
                 {
-                    order[i] = order[i - 1];
-                    order[i - 1] = new float2(far, side);
+                    order[at] = order[at - 1];
                 }
+                order[at] = next;
             }
             return order;
         }
 
-        private void Judge(int side, ref Finding found)
+        private void Judge(int side, Step step, ref Finding found)
         {
             var mount = Mount(Wings[side / 2], side);
             // Only what is near makes a difference, down to the last bit.
             var clay = Clay.Near(mount.pos, Farthest);
-            var hits = Hits(clay, side, ref found, out var contact);
-            var gap = float.MaxValue;
-            // After a refusal only the hit matters. Wings in hand are the cause of whatever they hit.
-            if ((!hits || HeldPiece >= 0) && (HeldWing >= 0 || HeldPiece >= 0))
+            var rest = Clay;
+            if (HeldPiece >= 0)
             {
-                var rest = Clay;
-                if (HeldPiece >= 0)
-                {
-                    rest.Pieces.RemoveAt(HeldPiece);
-                    rest = rest.Near(mount.pos, Farthest);
-                }
+                rest.Pieces.RemoveAt(HeldPiece);
+                rest = rest.Near(mount.pos, Farthest);
+            }
+            var contact = float3.zero;
+            var hits = step != Step.Near && Hits(clay, side, ref found, out contact);
+            var gap = float.MaxValue;
+            _seen[side] = true;
+            if (hits && HeldPiece >= 0 && Hits(rest, side, ref found, out _))
+            {
+                // Another part is in the way there already.
                 gap = Gap(clay, rest, mount, ref found);
-                // Another part may be in the way there already.
-                hits = hits && (gap < Close || !Hits(rest, side, ref found, out _));
+                hits = gap < Close;
+                Skip(side, found.Steps);
+            }
+            else if (!hits && step != Step.Hit && (HeldWing >= 0 || HeldPiece >= 0))
+            {
+                // After a refusal only the hit matters.
+                gap = Gap(clay, rest, mount, ref found);
             }
             if (hits)
             {
@@ -180,6 +262,18 @@ namespace SpaceJunkyard.Presentation
             else if (gap < found.Gap)
             {
                 (found.Side, found.Gap) = (side, gap);
+            }
+        }
+
+        // How close this side is has been measured already.
+        private void Skip(int side, int steps)
+        {
+            for (var i = 0; i < steps; i++)
+            {
+                if (_steps[i].x == side && _steps[i].y == (int)Step.Near)
+                {
+                    _steps[i] = new int2(side, (int)Step.None);
+                }
             }
         }
 
