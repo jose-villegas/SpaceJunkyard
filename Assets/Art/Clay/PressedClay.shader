@@ -59,6 +59,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             #include "ClayLighting.hlsl"
             #if defined(_CLAY_FIELD)
                 #include "WorkshopPaint.hlsl"
+                #include "ClayGroove.hlsl"
                 TEXTURE2D(_ClayBrushes);
 
                 // The vertex carries its paint weight in w and the piece that paints it in the normal's w. Its place in
@@ -69,6 +70,13 @@ Shader "SpaceJunkyard/Pressed Clay"
                     float4 center = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 0), 0);
                     float4 rotation = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 1), 0);
                     return float4(BrushSpace(position.xyz - center.xyz, rotation), position.w * center.w);
+                }
+
+                float3 BrushAxis(float piece)
+                {
+                    float4 rotation = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2((int)round(piece * 127), 1), 0);
+                    // BrushSpace undoes a rotation. The opposite one puts the axis where the part has it.
+                    return BrushSpace(float3(1, 0, 0), float4(-rotation.xyz, rotation.w));
                 }
 
                 // Which part the piece is, for the rest of its paint.
@@ -104,6 +112,8 @@ Shader "SpaceJunkyard/Pressed Clay"
                 #if defined(_CLAY_FIELD)
                     // The same for the whole triangle, which never blends two shapes' markings.
                     nointerpolation float shape : TEXCOORD5;
+                    // Which way that part's length lies.
+                    nointerpolation half3 axis : TEXCOORD6;
                 #endif
             };
 
@@ -144,6 +154,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                 #if defined(_CLAY_FIELD)
                     o.data = BrushData(input.positionOS, input.normalOS.w);
                     o.shape = BrushShape(input.normalOS.w);
+                    o.axis = BrushAxis(input.normalOS.w);
                 #else
                     o.pigment = half4(PositivePow(input.pigment.rgb, 2.2), input.pigment.a);
                     o.data = input.data;
@@ -162,6 +173,9 @@ Shader "SpaceJunkyard/Pressed Clay"
                 #if defined(_CLAY_FIELD)
                     half4 pigment = half4(WorkshopPaint(input.positionOS, input.data, input.shape), 1);
                     half2 finish = half2(.64h, 0);
+                    float3 normal = normalize(input.normalOS);
+                    pigment.a = PressGroove(input.data, input.shape, input.axis, fwidth(input.data.x), normal);
+                    input.normalOS = normal;
                 #else
                     half4 pigment = input.pigment;
                     half2 finish = input.data.xy;
