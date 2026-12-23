@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace SpaceJunkyard.Presentation.Editor
+{
+    // What a part looks like, as it is saved: one format for the parts of the game and those that players will sculpt.
+    // Lengths are in yard units and sizes are full sizes, along the part's own axes: x along it, y up. Doubles, so that each
+    // number is rounded only once. A field that is missing, zero or empty means its default. Whatever this game does not
+    // know is refused by name, never skipped.
+    [Serializable]
+    internal sealed class PartRecipe
+    {
+        // Goes up when old games could misread a recipe. Not the version of the bake, which is the importer's.
+        internal const int CurrentVersion = 1;
+        // The longest recipe of ours has 2.6 KB. This leaves room and keeps a ship with many different parts small.
+        internal const int MostBytes = 8 * 1024;
+
+        public int Version;
+        public string Id;
+        public string Color;
+        // The first one is the body. The others join it in this order.
+        public RecipeShape[] Shapes;
+        public RecipeStamp[] Stamps;
+
+        // Throws a FormatException that says what is wrong.
+        internal static PartRecipe Read(string text)
+        {
+            if (Encoding.UTF8.GetByteCount(text) > MostBytes)
+            {
+                throw new FormatException($"The recipe is longer than {MostBytes / 1024} KB.");
+            }
+            var fields = RecipeText.Read(text) as Dictionary<string, object> ?? throw new FormatException("A recipe starts with a brace.");
+            // First, because a newer recipe may have fields that this game does not know.
+            var version = fields.TryGetValue(nameof(Version), out var given) ? given : 0.0;
+            if (version is not (double)CurrentVersion)
+            {
+                throw new FormatException($"This game reads recipes of version {CurrentVersion}, not {version}.");
+            }
+            return (PartRecipe)Fill(typeof(PartRecipe), fields, "");
+        }
+
+        private static object Fill(Type type, Dictionary<string, object> fields, string where)
+        {
+            var target = Activator.CreateInstance(type);
+            foreach (var (name, value) in fields)
+            {
+                var field = type.GetField(name) ?? throw new FormatException($"This game does not know the field {where}{name}.");
+                field.SetValue(target, Fit(field.FieldType, value, where + name));
+            }
+            return target;
+        }
+
+        private static object Fit(Type type, object value, string where)
+        {
+            switch (value)
+            {
+                case List<object> items when type.IsArray:
+                    var array = Array.CreateInstance(type.GetElementType()!, items.Count);
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        array.SetValue(Fit(type.GetElementType(), items[i], $"{where}[{i}]"), i);
+                    }
+                    return array;
+                case Dictionary<string, object> fields when type == typeof(RecipeShape) || type == typeof(RecipeStamp):
+                    return Fill(type, fields, where + ".");
+                case double number when type == typeof(int) && number is >= 0 and <= short.MaxValue && number % 1 == 0:
+                    return (int)number;
+                default:
+                    return value.GetType() == type ? value : throw new FormatException($"{where} is not what belongs there.");
+            }
+        }
+    }
+
+    [Serializable]
+    internal sealed class RecipeShape
+    {
+        // Box, ball, or capsule along x.
+        public string Shape;
+        // Add, unless it says cut or melt.
+        public string Does;
+        public double[] Place;
+        // Three sizes of a box, the width of a ball, or length and width of a capsule.
+        public double[] Size;
+        // Corner radius of a box.
+        public double Round;
+        // How far a melt flows, or how far the rim of a cut is rounded.
+        public double Soft;
+        // How many in all, this far apart along one axis, evenly around the place.
+        public int Repeat;
+        public double[] Step;
+    }
+
+    [Serializable]
+    internal sealed class RecipeStamp
+    {
+        // Band across x, cap beyond a place, or panel and circle on a face.
+        public string Mark;
+        // Where a cap lies: x, y, z, or -x, -y, -z.
+        public string Along;
+        // Only up so far. The mark shows from the height of its place on.
+        public string Face;
+        public double[] Place;
+        public double[] Size;
+        public double Round;
+        // Presses a band in where it is below zero, with slopes this wide inside its edges.
+        public double Depth;
+        public double Soft;
+        // Without one nothing is painted.
+        public string Color;
+        public int Repeat;
+        public double[] Step;
+        // The axis to show a cap at both ends of.
+        public string Mirror;
+    }
+}
