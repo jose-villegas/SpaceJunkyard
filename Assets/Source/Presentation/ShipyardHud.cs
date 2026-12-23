@@ -1064,8 +1064,9 @@ namespace SpaceJunkyard.Presentation
             var left = 0;
             if (_notice is { } notice)
             {
-                // The answer to the last press must not hide what is wrong with the ship. The rest is only counted.
-                left = messages.RemoveAll(message => message.Level != MessageLevel.Error);
+                // The answer to the last press must not hide what is wrong with the ship. Other reasons are only counted, tips are not.
+                left = messages.FindAll(message => message.Level == MessageLevel.Warning).Count;
+                messages.RemoveAll(message => message.Level != MessageLevel.Error);
                 messages.Insert(0, new YardMessage(notice.Level, _text.Get(notice.Key)));
             }
             else if (messages.Count == 0 && _shown is { } fine)

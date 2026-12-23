@@ -383,7 +383,7 @@ Button.glyph:disabled {
     font-size: 14px;
     justify-content: center;
 }
-/* An icon, then its words. The second row, if any, ends with how many more there are. */
+/* An icon, then its words. The last one in sight ends with how many more there are. */
 .message {
     flex-direction: row;
     align-items: flex-start;

@@ -50,6 +50,9 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             Assert.AreEqual("info warning", Levels(), "A bare hull is not wrong, only unfinished");
             Assert.AreEqual("unfinished", Look());
+            var hud = Hidden<ShipyardHud>("_hud");
+            hud.Notify("yard.saved", MessageLevel.Info);
+            AssertShown("unfinished", "info", "Design saved", "+1");
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
             AssertShown("ready", "info", "All systems fitted");
@@ -76,7 +79,6 @@ namespace SpaceJunkyard.Tests
             AssertShown("wrong", "error warning", "The solar wings need room to unfold\n$150 over budget", "+1");
 
             // The answer to a press comes first and keeps what is wrong in sight, but not what is only unfinished.
-            var hud = Hidden<ShipyardHud>("_hud");
             hud.Notify("yard.saved", MessageLevel.Info);
             AssertShown("wrong", "info error", "Design saved\nThe solar wings need room to unfold", "+2");
             Judge(new ShipInspection { Over = 150 });
@@ -131,17 +133,6 @@ namespace SpaceJunkyard.Tests
                 Gate.Set();
                 yield return Settle();
 
-                // Nor when Undo brings the last one back. Taking back a mere edit is still about the same ship.
-                HoldCheck(true);
-                SelectPart("hold.standard");
-                Press("blend");
-                Press("undo");
-                AssertShown("ready", "info", "All systems fitted");
-                Press("undo");
-                AssertShown("checking", "info", "Checking");
-                Gate.Set();
-                yield return Settle();
-
                 // The button still looks ready when it is pressed, but the ship waits for its own verdict.
                 HoldCheck(true);
                 SelectPart("hold.standard");
@@ -189,6 +180,35 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => Look() == "checking");
                 Gate.Set();
                 yield return Settle();
+            }
+            finally
+            {
+                Gate.Set();
+            }
+        }
+
+        // Taking back an edit is still about the same ship. Undo after Open brings another one back.
+        [UnityTest]
+        public IEnumerator UndoKeepsTheVerdictOnlyForTheSameDesign()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            yield return Settle();
+            OpenDesign(ShipBlueprintTests.Mochi());
+            yield return Settle();
+            try
+            {
+                HoldCheck(true);
+                SelectPart("hold.standard");
+                Press("blend");
+                Press("undo");
+                AssertShown("ready", "info", "All systems fitted");
+                Press("undo");
+                Assert.AreEqual(1, Count(), "The bare hull is back");
+                Assert.AreEqual("checking", Look());
+                Gate.Set();
+                yield return Settle();
+                Assert.AreEqual("unfinished", Look());
             }
             finally
             {
@@ -278,6 +298,7 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             try
             {
+                var hud = Hidden<ShipyardHud>("_hud");
                 var details = _root.Q<ScrollView>("details");
                 var whole = 0;
                 foreach (var size in new[] { 100, 130 })
@@ -290,7 +311,7 @@ namespace SpaceJunkyard.Tests
                         text.Use(language);
                         Judge(new ShipInspection { WingsBlocked = true });
                         details.scrollOffset = Vector2.zero;
-                        Hidden<ShipyardHud>("_hud").RevealVerdict();
+                        hud.ShowReasons();
                         yield return null;
                         yield return null;
                         yield return null;
@@ -318,6 +339,13 @@ namespace SpaceJunkyard.Tests
                             Assert.LessOrEqual(words.yMax, clear.yMax + 0.5f, $"{state}, clear {clear}");
                             whole++;
                         }
+
+                        // The longest answer to a press, alone with the number of reasons behind it.
+                        Judge(new ShipInspection { Over = 150, Missing = ShipNeeds.Drive });
+                        hud.Notify("yard.savedKept", MessageLevel.Warning);
+                        yield return null;
+                        yield return null;
+                        CheckNumber($"{language.Code} at {size} %");
                     }
                 }
                 Debug.Log($"{whole} reasons whole in sight");
@@ -404,6 +432,23 @@ namespace SpaceJunkyard.Tests
                 Assert.GreaterOrEqual(amount.layout.xMin, word.xMax - 0.5f, $"{where}: the amount {amount.text}");
                 var figures = amount.MeasureTextSize(amount.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
                 Assert.LessOrEqual(figures.x * 11 / 14, amount.contentRect.width + 0.5f, $"{where}: the amount {amount.text}");
+            }
+        }
+
+        // The number stands in the box beside the only message, and neither is cut.
+        private void CheckNumber(string where)
+        {
+            var words = _root.Q<Label>(className: "words");
+            var more = _root.Q<Label>("more");
+            Assert.AreEqual(("+2", words.parent), (more.text, more.parent), where);
+            Assert.LessOrEqual(words.worldBound.xMax, more.worldBound.xMin + 0.5f, $"{where}: beside the words");
+            var box = _root.Q("status").worldBound;
+            Assert.IsTrue(more.worldBound.xMax <= box.xMax + 0.5f && more.worldBound.yMax <= box.yMax + 0.5f, $"{where}: {more.worldBound} in {box}");
+            foreach (var label in new[] { words, more })
+            {
+                var room = label.contentRect;
+                var needs = label.MeasureTextSize(label.text, room.width + 0.5f, VisualElement.MeasureMode.AtMost, 0, VisualElement.MeasureMode.Undefined);
+                Assert.IsTrue(needs.x <= room.width + 1 && needs.y <= room.height + 1, $"{where}: {label.text} needs {needs} in {room}");
             }
         }
 
