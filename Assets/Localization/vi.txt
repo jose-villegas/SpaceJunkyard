@@ -83,6 +83,7 @@ yard.complete = Đã lắp đủ hệ thống
 yard.checking = Đang kiểm tra
 yard.full = Không còn chỗ lắp thêm
 yard.saved = Đã lưu thiết kế
+yard.savedKept = Đã lưu thiết kế. Tệp cũ được giữ lại
 yard.saveFailed = Không thể lưu thiết kế
 yard.openFailed = Không thể mở thiết kế
 yard.launch = Phóng

@@ -83,6 +83,7 @@ yard.complete = Semua sistem terpasang
 yard.checking = Memeriksa
 yard.full = Tidak muat komponen lagi
 yard.saved = Desain tersimpan
+yard.savedKept = Desain tersimpan. Berkas lama tetap ada
 yard.saveFailed = Desain gagal disimpan
 yard.openFailed = Desain gagal dibuka
 yard.launch = Luncurkan

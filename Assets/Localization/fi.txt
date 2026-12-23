@@ -83,6 +83,7 @@ yard.complete = Kaikki järjestelmät asennettu
 yard.checking = Tarkistetaan
 yard.full = Lisää osia ei mahdu
 yard.saved = Suunnitelma tallennettu
+yard.savedKept = Suunnitelma tallennettu. Vanha tiedosto säilytettiin
 yard.saveFailed = Tallennus epäonnistui
 yard.openFailed = Suunnitelmaa ei voitu avata
 yard.launch = Laukaise

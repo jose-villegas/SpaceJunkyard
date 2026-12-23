@@ -83,6 +83,7 @@ yard.complete = Tüm sistemler takıldı
 yard.checking = Kontrol ediliyor
 yard.full = Daha fazla parça sığmıyor
 yard.saved = Tasarım kaydedildi
+yard.savedKept = Tasarım kaydedildi. Eski dosya saklandı
 yard.saveFailed = Tasarım kaydedilemedi
 yard.openFailed = Tasarım açılamadı
 yard.launch = Fırlat

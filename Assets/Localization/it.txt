@@ -83,6 +83,7 @@ yard.complete = Tutti i sistemi installati
 yard.checking = Controllo in corso
 yard.full = Non c'è posto per altri pezzi
 yard.saved = Progetto salvato
+yard.savedKept = Progetto salvato. Il vecchio file è stato conservato
 yard.saveFailed = Impossibile salvare il progetto
 yard.openFailed = Impossibile aprire il progetto
 yard.launch = Lancia
