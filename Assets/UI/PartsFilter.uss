@@ -108,24 +108,3 @@
 .active .filter-icon {
     -unity-background-image-tint-color: rgb(17, 22, 52);
 }
-.filter-check {
-    display: none;
-    position: absolute;
-    width: 11px;
-    height: 11px;
-    right: 3px;
-    top: 4px;
-    border-radius: 6px;
-}
-.active .filter-check {
-    display: flex;
-}
-#filter-face .filter-check {
-    right: -2px;
-    top: -1px;
-    background-color: rgb(17, 22, 52);
-    color: rgb(137, 235, 222);
-}
-#parts-filter.active .filter-icon {
-    translate: 0 3px;
-}

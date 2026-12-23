@@ -28,21 +28,6 @@ namespace SpaceJunkyard.Presentation
             MarkDirtyRepaint();
         }
 
-        internal static VisualElement Check()
-        {
-            var check = new VisualElement { pickingMode = PickingMode.Ignore };
-            check.AddToClassList("filter-check");
-            check.generateVisualContent += context =>
-            {
-                var pen = Stroke(context, check.resolvedStyle.color);
-                pen.MoveTo(new Vector2(2, 5));
-                pen.LineTo(new Vector2(4, 7));
-                pen.LineTo(new Vector2(9, 2));
-                pen.Stroke();
-            };
-            return check;
-        }
-
         private static string ClassFor(PartKind kind)
         {
             return kind switch
@@ -57,26 +42,20 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
-        private static Painter2D Stroke(MeshGenerationContext context, Color ink)
-        {
-            var pen = context.painter2D;
-            pen.strokeColor = ink;
-            pen.lineWidth = 2;
-            pen.lineCap = LineCap.Round;
-            pen.lineJoin = LineJoin.Round;
-            pen.BeginPath();
-            return pen;
-        }
-
         private void Draw(MeshGenerationContext context)
         {
             if (_kind != PartKind.None)
             {
                 return;
             }
-            var pen = Stroke(context, resolvedStyle.color);
+            var pen = context.painter2D;
+            pen.BeginPath();
             if (_handle)
             {
+                pen.strokeColor = resolvedStyle.color;
+                pen.lineWidth = 2;
+                pen.lineCap = LineCap.Round;
+                pen.lineJoin = LineJoin.Round;
                 pen.MoveTo(new Vector2(2, 2));
                 pen.LineTo(new Vector2(18, 2));
                 pen.LineTo(new Vector2(12, 10));

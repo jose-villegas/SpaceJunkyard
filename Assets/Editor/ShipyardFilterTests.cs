@@ -172,11 +172,15 @@ namespace SpaceJunkyard.Tests
             }
             Tap("filter-holds");
             yield return null;
+            yield return null;
             Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
+            AssertSelectedTab(face);
             Press("parts-filter");
             yield return null;
             yield return null;
             AssertFocusOnFilter("filter-holds");
+            AssertSelectedTab(face);
+            Assert.AreEqual(face.resolvedStyle.backgroundColor, holds.resolvedStyle.backgroundColor);
             Assert.AreEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
             Press("filter-holds");
             yield return null;
@@ -468,6 +472,17 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.IsFalse(area.Overlaps(other.worldBound), $"{where} {control.name} {area} covers {other.name} {other.worldBound}");
             }
+        }
+
+        private static void AssertSelectedTab(VisualElement face)
+        {
+            Assert.AreEqual(new Color32(137, 235, 222, 255), (Color32)face.resolvedStyle.backgroundColor);
+            var icon = face.Q<FilterIcon>();
+            var center = face.LocalToWorld(face.contentRect.center);
+            // UI Toolkit rounds the face and the glyph to screen pixels independently.
+            var pixel = 1f / face.panel.scaledPixelsPerPoint;
+            Assert.AreEqual(center.x, icon.worldBound.center.x, pixel);
+            Assert.AreEqual(center.y, icon.worldBound.center.y, pixel);
         }
 
         private void AssertFocusOnFilter(string name)

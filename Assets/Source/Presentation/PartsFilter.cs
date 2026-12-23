@@ -44,7 +44,6 @@ namespace SpaceJunkyard.Presentation
             _tray.Insert(2, _options);
             var face = new VisualElement { name = "filter-face", pickingMode = PickingMode.Ignore };
             face.Add(_icon);
-            face.Add(FilterIcon.Check());
             _handle.Add(face);
             _handle.clicked += () => GameSound.Press(Toggle);
             _options.contentContainer.AddToClassList("filter-grid");
@@ -127,7 +126,6 @@ namespace SpaceJunkyard.Presentation
             button.EnableInClassList("active", all);
             button.Add(icon);
             button.Add(new Label { pickingMode = PickingMode.Ignore });
-            button.Add(FilterIcon.Check());
             Action select = () => Select(button, kind);
             button.clicked += () => GameSound.Press(select);
             _options.Add(button);
