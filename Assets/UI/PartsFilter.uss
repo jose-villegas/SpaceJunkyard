@@ -44,10 +44,16 @@
 .filtering #filter-face {
     width: 40px;
     height: 48px;
+    flex-shrink: 0;
+}
+.filtering.tight-filter #filter-face {
+    width: 42px;
 }
 #filter-options {
     display: none;
     opacity: 0;
+    padding: 0;
+    margin: 0;
     transition: opacity 0.06s ease-out 0.07s;
     position: absolute;
     left: 100%;
@@ -68,14 +74,17 @@
 .filter-choice {
     flex-shrink: 0;
     height: 48px;
-    margin: 0 4px 4px 0;
+    margin: 0 0 4px 0;
     padding: 0;
     border-radius: 13px;
     align-items: center;
     justify-content: center;
 }
-.filter-choice:focus, #parts-filter:focus #filter-face {
+.filter-choice:focus {
     border-bottom-color: rgb(255, 198, 93);
+}
+.filter-choice.active:focus {
+    border-bottom-color: rgb(51, 151, 151);
 }
 .filter-choice Label {
     width: 100%;
@@ -101,8 +110,8 @@
     position: absolute;
     width: 11px;
     height: 11px;
-    right: 2px;
-    top: 2px;
+    right: 3px;
+    top: 4px;
     border-radius: 6px;
 }
 .active .filter-check {

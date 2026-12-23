@@ -61,6 +61,7 @@ namespace SpaceJunkyard.Presentation
         private readonly Label _status;
         private readonly IVisualElementScheduledItem _revealEnd;
         private readonly EdgeFades _trayFades;
+        private readonly PartsFilter _filter;
         private readonly Label _tag;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
@@ -245,6 +246,11 @@ namespace SpaceJunkyard.Presentation
             }
             // The note about the hull takes the cell after the last card, so seven cards and the note fit four rows.
             root.Q("modules").Add(root.Q("included"));
+            _filter = new PartsFilter(root, _cards, () =>
+            {
+                StopChoosing();
+                HideNames();
+            }, () => Slide(-_slid));
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -645,6 +651,7 @@ namespace SpaceJunkyard.Presentation
         // Opens or folds a side panel. Where there is no room for both, opening one folds the other.
         private void Fold(string side)
         {
+            _filter.Close(false);
             var open = !IsOpen(side);
             _yard.EnableInClassList(side + "-shut", !open);
             if (open && _yard.layout.width < RoomForBoth)
@@ -701,6 +708,7 @@ namespace SpaceJunkyard.Presentation
         // and list of the yard lets go of the fingers on it.
         internal void Ask()
         {
+            _filter.Close(false);
             for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
             {
                 if (_root.panel.GetCapturingElement(pointer) is VisualElement held && _yard.Contains(held))
@@ -753,6 +761,11 @@ namespace SpaceJunkyard.Presentation
 
         private bool GoBack()
         {
+            if (_filter.IsOpen)
+            {
+                GameSound.Press(() => _filter.Close(true));
+                return true;
+            }
             if (Asking)
             {
                 GameSound.Press(StopAsking);
@@ -778,6 +791,7 @@ namespace SpaceJunkyard.Presentation
         // Open lists Mochi first, built in, then the design saved last if there is one, in place of the figures.
         internal void ShowDesigns(string mochi, string saved)
         {
+            _filter.Close(false);
             HideNames();
             _root.Q<Label>("design-mochi-name").text = mochi;
             _root.Q<Label>("design-saved-name").text = saved ?? "";
@@ -858,7 +872,7 @@ namespace SpaceJunkyard.Presentation
         {
             for (var item = target; item != null && item != _root; item = item.parent)
             {
-                if (!string.IsNullOrEmpty(item.tooltip) && _tray.Contains(item))
+                if (!_filter.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
                 {
                     ShowName(item);
                     _nameEnd.ExecuteLater(NameShown);
@@ -870,7 +884,8 @@ namespace SpaceJunkyard.Presentation
         // Beside the tray, so the finger that asked does not cover it.
         private void ShowName(VisualElement item)
         {
-            var at = _nameTip.parent.WorldToLocal(new Vector2(_tray.worldBound.xMax + 10, item.worldBound.center.y));
+            var inset = item.worldBound.center.y < _tray.worldBound.yMin + 72 ? 48 : 10;
+            var at = _nameTip.parent.WorldToLocal(new Vector2(_tray.worldBound.xMax + inset, item.worldBound.center.y));
             _nameTip.text = item.tooltip;
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
@@ -906,6 +921,7 @@ namespace SpaceJunkyard.Presentation
         private void Translate(ILocalizer text)
         {
             _text = text;
+            _filter.Translate(text);
             GameLanguage.ApplyFont(_root, text.Language);
             foreach (var name in Buttons)
             {

@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Presentation
             face.Add(_icon);
             face.Add(FilterIcon.Check());
             _handle.Add(face);
-            _handle.clicked += Toggle;
+            _handle.clicked += () => GameSound.Press(Toggle);
             _options.contentContainer.AddToClassList("filter-grid");
             _options.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             EdgeFades.Watch(_options);
@@ -54,7 +54,8 @@ namespace SpaceJunkyard.Presentation
             root.RegisterCallback<PointerDownEvent>(Outside, TrickleDown.TrickleDown);
             root.RegisterCallback<FocusInEvent>(evt =>
             {
-                if (IsOpen && evt.target is VisualElement item && item != _handle && !_options.Contains(item))
+                if (_options.ClassListContains("revealed") && evt.target is VisualElement item &&
+                    item != _handle && !_options.Contains(item))
                 {
                     Close(false);
                 }
@@ -117,7 +118,8 @@ namespace SpaceJunkyard.Presentation
             button.Add(icon);
             button.Add(new Label { pickingMode = PickingMode.Ignore });
             button.Add(FilterIcon.Check());
-            button.clicked += () => Select(button, kind);
+            Action select = () => Select(button, kind);
+            button.clicked += () => GameSound.Press(select);
             _options.Add(button);
             _buttons.Add(button);
             return button;
@@ -209,10 +211,14 @@ namespace SpaceJunkyard.Presentation
             var grid = FilterGrid.Fit(room, _tray.layout.height, _buttons.Count);
             _columns = grid.Columns;
             _options.style.width = grid.Width;
+            _options.contentContainer.style.width = grid.Width;
             _options.style.height = grid.Height;
-            foreach (var button in _buttons)
+            _tray.EnableInClassList("tight-filter", grid.Gap == 2);
+            // A rounded viewport can be a fraction narrower than the row. Leave the trailing gap free.
+            for (var i = 0; i < _buttons.Count; i++)
             {
-                button.style.width = grid.Step - 4;
+                _buttons[i].style.width = grid.Step - grid.Gap;
+                _buttons[i].style.marginRight = (i + 1) % grid.Columns == 0 ? 0 : grid.Gap;
             }
             _surface.Resize(new Vector2(grid.Width + 46, grid.Height + 6), animate);
         }
@@ -270,6 +276,7 @@ namespace SpaceJunkyard.Presentation
         internal readonly int Columns;
         internal readonly int Step;
         internal readonly int Height;
+        internal int Gap => Step < 53 ? 2 : 4;
         internal int Width => Columns * Step;
 
         private FilterGrid(int columns, int step, int height)
@@ -283,7 +290,7 @@ namespace SpaceJunkyard.Presentation
         {
             // The handle has its own 44 points. Leave room for the curve below the last row.
             var available = Mathf.FloorToInt(room) - 46;
-            var columns = available >= count * 53 ? count : Mathf.Clamp(available / 53, 1, (count + 1) / 2);
+            var columns = available >= count * 53 ? count : Mathf.Clamp(available / 48, 1, (count + 1) / 2);
             var step = Mathf.Clamp(available / columns, 48, 56);
             var rows = (count + columns - 1) / columns;
             return new FilterGrid(columns, step, Mathf.Min(rows * 52, Mathf.Max(48, Mathf.FloorToInt(height) - 18)));

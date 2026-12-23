@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Shipyard.uss" />
+    <Style src="PartsFilter.uss" />
     <ui:VisualElement name="space" focusable="true" />
     <ui:Label name="tag" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.SafeArea name="yard">
