@@ -125,6 +125,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.IsSubsetOf(inside, marked, when);
             CollectionAssert.IsSubsetOf(marked, clay.Select(MeshOf), when);
             CollectionAssert.AllItemsAreUnique(marked, when);
+            Assert.IsTrue(!units || marked.Length < clay.Length, $"{when}: clay far from the space is not drawn again");
 
             // As the shader does it.
             bool IsInside(Vector3 point)

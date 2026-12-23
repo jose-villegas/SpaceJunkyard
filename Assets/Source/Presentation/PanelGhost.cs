@@ -219,10 +219,23 @@ namespace SpaceJunkyard.Presentation
                 _units.Add(Item("Blocked unit", _mark, clay.UnitMesh(_units.Count), _markClay));
             }
             _mark.GetComponent<MeshRenderer>().enabled = !clay.ShowingUnits;
-            foreach (var unit in _units)
+            var area = MarkedArea();
+            for (var i = 0; i < _units.Count; i++)
             {
-                unit.SetActive(clay.ShowingUnits);
+                _units[i].SetActive(clay.ShowingUnits && area.Intersects(clay.UnitMesh(i).bounds));
             }
+        }
+
+        // A box around the space and the round place that may be marked besides, with room for the edge of the mark.
+        private Bounds MarkedArea()
+        {
+            var area = _space.bounds;
+            area.Encapsulate(new Bounds((Vector3)_found.Spot.xyz, 2 * _found.Spot.w * Vector3.one));
+            area.Expand(0.3f);
+            _ghost.transform.GetLocalPositionAndRotation(out var place, out var turn);
+            var axes = new float3x3(turn);
+            var half = math.abs(axes.c0) * area.extents.x + math.abs(axes.c1) * area.extents.y + math.abs(axes.c2) * area.extents.z;
+            return new Bounds(place + turn * area.center, 2 * half);
         }
 
         // Starts what waits, or goes on with the last look, unless a job still runs. Nothing ever waits for the workers.
@@ -295,6 +308,7 @@ namespace SpaceJunkyard.Presentation
             _spaceUntil = now + (_judging ? RefusedSeconds : LingerSeconds);
             _markUntil = !found.Inside ? now : _judging ? float.PositiveInfinity : _spaceUntil;
             _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);
+            _space.RecalculateBounds();
             if (math.any(_pole != found.Pole))
             {
                 _pole = found.Pole;
