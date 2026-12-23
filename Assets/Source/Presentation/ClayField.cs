@@ -17,9 +17,12 @@ namespace SpaceJunkyard.Presentation
 
     internal struct ClayPiece
     {
-        // Half width and depth of the groove under each band of a hold.
-        private const float GrooveWidth = 0.05f;
-        private const float GrooveDepth = 0.03f;
+        // Half width and depth of the dip that each band of a hold lies in. Wider than the grid of the clay, so it bends
+        // smoothly and needs few vertices. The shader draws a fine groove in its middle.
+        private const float DipWidth = 0.125f;
+        private const float DipDepth = 0.03f;
+        // No distance may change faster than the point moves. On the slopes of a dip it would, by up to this much.
+        private const float DipSlope = 1.07f;
         // Keeps rounding from putting a point on the wrong side of a surface.
         private const float Clear = 0.00001f;
         // Beams have a raised band every this far along them, at both ends too.
@@ -38,7 +41,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Hard;
         internal quaternion Rotation;
 
-        // A collector's bowl and the grooves round a hold are cut into the rounded box. They only take clay away, so the box
+        // A collector's bowl and the dips round a hold are taken out of the rounded box. They only take clay away, so the box
         // still bounds every shape.
         internal readonly float Distance(float3 point)
         {
@@ -47,17 +50,19 @@ namespace SpaceJunkyard.Presentation
             {
                 ClayShape.Booster => math.min(Core(p), Collar(p)),
                 ClayShape.Collector => math.max(Rounded(p), -RoundedBlock(p - Bowl.xyz, BowlBlock, Bowl.w)),
-                ClayShape.Hold => Grooved(Rounded(p), math.abs(math.abs(p.x) - 0.25f)),
-                ClayShape.LargeHold => Grooved(Rounded(p), math.abs(p.x - 0.55f * math.clamp(math.round(p.x / 0.55f), -1, 1))),
+                ClayShape.Hold => Dipped(p, math.abs(math.abs(p.x) - 0.25f)),
+                ClayShape.LargeHold => Dipped(p, math.abs(p.x - 0.55f * math.clamp(math.round(p.x / 0.55f), -1, 1))),
                 ClayShape.Beam => Beam(p),
                 _ => Rounded(p)
             };
         }
 
-        // Away from its middle the groove follows the surface; in the middle it sinks to its depth.
-        private static float Grooved(float whole, float groove)
+        // The dips go round the crate's long sides, never into its ends. Band is how far the middle of the nearest one is.
+        private readonly float Dipped(float3 p, float band)
         {
-            return math.max(whole, math.min(GrooveWidth - groove, whole + GrooveDepth));
+            var dip = math.saturate(1 - band * band / (DipWidth * DipWidth));
+            var sides = Rounded(new float3(0, p.yz));
+            return math.max(Rounded(p), (sides + DipDepth * dip * dip) / DipSlope);
         }
 
         // Never more than the distance from any point of a box. The columns are half its sides.
@@ -74,7 +79,7 @@ namespace SpaceJunkyard.Presentation
                 ClayShape.Booster => math.min(Core(corner), Collar(Local(center)) - radius),
                 ClayShape.Tank => Rounded(corner),
                 // Cuts only take clay away, and no point of the box comes closer than its middle less the radius. Exact for
-                // a single point, so a bowl or a groove is never mistaken for clay.
+                // a single point, so a bowl or a dip is never mistaken for clay.
                 _ => math.max(Rounded(corner), Distance(center) - radius)
             };
         }
@@ -132,15 +137,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Convex parts that make up the piece between them. What fills the rounded corners of a collector's bowl is not
-        // convex, so its last part is a box around that.
+        // convex, so its last part is a box around that. The dips of a hold count as clay, so a part laid across a band
+        // holds on as it would beside it.
         internal readonly int Parts()
         {
             return Shape switch
             {
                 ClayShape.Booster => 2,
                 ClayShape.Collector or ClayShape.Beam => 6,
-                ClayShape.Hold => 4,
-                ClayShape.LargeHold => 5,
                 _ => 1
             };
         }
@@ -165,18 +169,7 @@ namespace SpaceJunkyard.Presentation
                         ? new SolidPart { Inner = Bar.xyz, Radius = Bar.w }
                         : new SolidPart { Center = new float3(BandStep * (index - 3), 0, 0), Inner = Band.xyz, Radius = Band.w };
             }
-            if (index == 0)
-            {
-                // As deep as the grooves go.
-                whole.Radius -= GrooveDepth;
-                return whole;
-            }
-            // What stands between the grooves, one side after the other.
-            var end = block.x + block.w;
-            var ridge = Shape == ClayShape.LargeHold
-                ? index < 3 ? new float2(GrooveWidth, 0.55f - GrooveWidth) : new float2(0.55f + GrooveWidth, end)
-                : index == 1 ? new float2(GrooveWidth - 0.25f, 0.25f - GrooveWidth) : new float2(0.25f + GrooveWidth, end);
-            return whole.Slab(0, index % 2 == 0 ? ridge : -ridge.yx);
+            return whole;
         }
 
         // The floor, the four walls and the box around the bowl's corners.
@@ -322,6 +315,17 @@ namespace SpaceJunkyard.Presentation
         {
             return math.all(math.asuint(Center) == math.asuint(other.Center)) && Shape == other.Shape &&
                 Hard == other.Hard && math.all(math.asuint(Rotation.value) == math.asuint(other.Rotation.value));
+        }
+
+        // Whether a point on the surface is on one of the long rounded edges of a hold, which its bands go round.
+        internal readonly bool OnBandedEdge(float3 point)
+        {
+            if (Shape != ClayShape.Hold && Shape != ClayShape.LargeHold)
+            {
+                return false;
+            }
+            var past = math.abs(Local(point)).yz - Block().yz;
+            return math.all(past > -DipDepth);
         }
 
         internal static float RoundedBlock(float3 p, float3 inner, float radius)

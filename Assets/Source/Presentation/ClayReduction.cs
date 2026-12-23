@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation
     internal struct ClayReductionJob : IJob
     {
         private static readonly ProfilerMarker Marker = new("Clay.Reduce");
+        internal ClayField Field;
         internal float Error;
         internal float Facing;
         internal int Budget;
@@ -34,7 +35,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Error = Error, Facing = Facing, Budget = Budget, Vertices = Vertices, Normals = Normals, Owners = Owners,
                 Weights = Weights, Indices = Indices
-            }.Run();
+            }.Run(Field);
         }
     }
 
@@ -53,6 +54,9 @@ namespace SpaceJunkyard.Presentation
         private const int Passes = 256;
         // Over budget, the allowed error doubles each time no merge is left, up to this many times the error.
         private const float Widest = 32;
+        // Bands round the edges of a hold show every corner of their outline, so merges there have to be three times as
+        // close. Costs are squared.
+        private const double Care = 9;
 
         internal float Error;
         // Least cosine between a new triangle and the field normal at each of its corners.
@@ -66,6 +70,7 @@ namespace SpaceJunkyard.Presentation
         internal NativeList<int> Indices;
 
         private NativeArray<int> _labels;
+        private NativeArray<bool> _careful;
         // The farthest vertex each way stays, so the bounds stay those of the full surface.
         private NativeArray<bool> _pinned;
         private NativeArray<int> _kinds;
@@ -84,10 +89,12 @@ namespace SpaceJunkyard.Presentation
         private int _left;
         private double _limit;
 
-        internal void Run()
+        // The field is the clay the mesh was made of, whose pieces the owners are.
+        internal void Run(in ClayField field)
         {
             var count = Vertices.Length;
             _labels = new NativeArray<int>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            _careful = new NativeArray<bool>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             _pinned = new NativeArray<bool>(count, Allocator.Temp);
             _kinds = new NativeArray<int>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             _quadrics = new NativeArray<Quadric>(count, Allocator.Temp);
@@ -98,7 +105,7 @@ namespace SpaceJunkyard.Presentation
             _locked = new NativeArray<int>(count, Allocator.Temp);
             _best = new NativeArray<Collapse>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             _candidates = new NativeList<Collapse>(count, Allocator.Temp);
-            Label();
+            Label(field);
             Pin();
             Connect();
             Measure();
@@ -130,12 +137,13 @@ namespace SpaceJunkyard.Presentation
 
         // Pieces share hull paint, so only the paint a vertex shows tells borders apart. Blended paint sits MaxParts above a
         // piece's own, clear of every other piece's.
-        private void Label()
+        private void Label(in ClayField field)
         {
             for (var v = 0; v < _labels.Length; v++)
             {
                 var weight = Weights[v];
                 _labels[v] = weight <= Plain ? 0 : 1 + Owners[v] + (weight < Detail ? ShipBlueprint.MaxParts : 0);
+                _careful[v] = weight >= Detail && Owners[v] < field.Pieces.Length && field.Pieces[Owners[v]].OnBandedEdge(Vertices[v]);
             }
         }
 
@@ -408,7 +416,7 @@ namespace SpaceJunkyard.Presentation
                     continue;
                 }
                 var sum = _quadrics[v] + _quadrics[w];
-                var error = sum.Error(Vertices[w]);
+                var error = sum.Error(Vertices[w]) * (_careful[v] || _careful[w] ? Care : 1);
                 if (error < cost)
                 {
                     cost = error;

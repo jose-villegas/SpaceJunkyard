@@ -313,13 +313,27 @@ namespace SpaceJunkyard.Tests
                 var a = pair.First;
                 var b = Place(pair);
                 var result = new Result { Second = b };
-                result.Lowest = math.max(Lowest(a, b), Lowest(b, a));
+                var (fullA, fullB) = (Filled(a), Filled(b));
+                result.Lowest = math.max(Lowest(fullA, fullB), Lowest(fullB, fullA));
                 result.Highest = result.Lowest > pair.Reach
                     ? float.MaxValue
-                    : math.min(Highest(a, b, pair.Reach - ShipSolid.Tolerance), Highest(b, a, pair.Reach - ShipSolid.Tolerance));
+                    : math.min(Highest(fullA, fullB, pair.Reach - ShipSolid.Tolerance), Highest(fullB, fullA, pair.Reach - ShipSolid.Tolerance));
                 result.Reaches.x = a.Reaches(b, pair.Reach, ref result.Work);
                 result.Reaches.y = b.Reaches(a, pair.Reach, ref result.Back);
                 Results[index] = result;
+            }
+
+            // The ship check counts the shallow dips round a hold as clay, so a hold holds on like the plain box it was.
+            private static ShipSolid Filled(in ShipSolid solid)
+            {
+                const float edge = 0.16f;
+                if (solid.Block.w > 0 || solid.Piece.Shape != ClayShape.Hold && solid.Piece.Shape != ClayShape.LargeHold)
+                {
+                    return solid;
+                }
+                var box = new ShipSolid(solid.Piece.Center, new float4(solid.Piece.Size() - edge, edge));
+                box.Piece.Rotation = solid.Piece.Rotation;
+                return box;
             }
 
             // Out to the gap aimed for. Rims that face each other are set this far apart instead, where the gap may well be

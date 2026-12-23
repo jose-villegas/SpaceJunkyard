@@ -464,8 +464,9 @@ namespace SpaceJunkyard.Presentation
             _copied = new CopyJob { From = _full, To = _light }.Schedule(_merge);
             var reduce = new ClayReductionJob
             {
-                Error = Tolerance, Facing = Facing, Budget = Budget(_buildField), Vertices = _light.Vertices,
-                Normals = _light.Normals, Owners = _light.Owners, Weights = _light.Weights, Indices = _light.Indices
+                Field = _buildField, Error = Tolerance, Facing = Facing, Budget = Budget(_buildField),
+                Vertices = _light.Vertices, Normals = _light.Normals, Owners = _light.Owners, Weights = _light.Weights,
+                Indices = _light.Indices
             }.Schedule(_copied);
             _reduce = new PackJob { Mesh = _light, Packed = _lightPacked }.Schedule(reduce);
             _reduceField = _buildField;

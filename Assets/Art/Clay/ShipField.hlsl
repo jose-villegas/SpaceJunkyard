@@ -11,20 +11,25 @@ float Beam(float3 p)
     return min(bar, RoundedBlock(p, float3(.03, .14, .14), .06));
 }
 
-// The booster, tank, collector, two holds and the beam are shapes 0 to 5. The collector's bowl and the grooves under
-// the bands of a hold are cut into their rounded boxes.
+// A rounded box with a shallow dip round it under each band, .25 wide and .03 deep. See ClayPiece.Dipped.
+float Hold(float3 p, bool large)
+{
+    float4 block = HoldBlock(large);
+    float band = HoldBand(p, large) / .125;
+    float dip = saturate(1 - band * band);
+    float sides = RoundedBlock(float3(0, p.yz), block.xyz, block.w);
+    return max(RoundedBlock(p, block.xyz, block.w), (sides + .03 * dip * dip) / 1.07);
+}
+
+// The booster, tank, collector, two holds and the beam are shapes 0 to 5.
 float BrushDistance(float3 p, float shape)
 {
     if (shape > 4.5)
         return Beam(p);
+    if (shape > 2.5)
+        return Hold(p, shape > 3.5);
     if (shape > 1.5)
-    {
-        float4 block = shape > 3.5 ? float4(.93, .48, .68, .16)
-            : shape > 2.5 ? float4(.56, .34, .46, .16) : float4(.16, .1, .3, .16);
-        float whole = RoundedBlock(p, block.xyz, block.w);
-        if (shape < 2.5) return max(whole, -CollectorBowl(p));
-        return max(whole, min(.05 - HoldBand(p, shape > 3.5), whole + .03));
-    }
+        return max(RoundedBlock(p, float3(.16, .1, .3), .16), -CollectorBowl(p));
     if (shape > .5)
     {
         p.x -= clamp(p.x, -.22, .22);

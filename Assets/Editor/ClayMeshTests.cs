@@ -60,14 +60,11 @@ namespace SpaceJunkyard.Tests
         // touch, Surface Nets pinches edges between four triangles, so the count of vertices and indices above does not
         // hold for them; the test below holds them to the whole surface instead. Not the scattered one: with 127 pieces
         // turned any way, a third hard, its whole surface has more than the one flaw in a hundred triangles allowed there.
-        // It also has an allowance of its own over the budget: crates with tight corners and grooves and collectors with a
-        // bowl leave more vertices whose merges the facing check refuses, and how the clay looks counts for more. With the
-        // rounder shapes before them it kept to the budget.
-        [TestCase("scattered 128", 36000)]
-        [TestCase("frame", 0)]
-        [TestCase("crowded wings", 0)]
-        [TestCase("clusters", 0)]
-        public void FullShipsStayWithinTheirBudget(string name, int allowance)
+        [TestCase("scattered 128")]
+        [TestCase("frame")]
+        [TestCase("crowded wings")]
+        [TestCase("clusters")]
+        public void FullShipsStayWithinTheirBudget(string name)
         {
             var field = ShipClay.Build(Design(name));
             Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length + Wings(Design(name)), "Every part but the hull");
@@ -76,7 +73,7 @@ namespace SpaceJunkyard.Tests
                 var bytes = 12L * mesh.vertexCount + 2L * mesh.GetIndexCount(0);
                 TestContext.WriteLine($"{name}: {mesh.vertexCount} vertices of {ClaySurface.Budget(field)}, {bytes} bytes, " +
                     $"{(double)bytes / mesh.vertexCount:0.000} per vertex");
-                Assert.LessOrEqual(mesh.vertexCount, allowance > 0 ? allowance : ClaySurface.Budget(field));
+                Assert.LessOrEqual(mesh.vertexCount, ClaySurface.Budget(field));
                 Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat);
                 Assert.AreEqual(12, mesh.GetVertexBufferStride(0));
             });
