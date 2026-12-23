@@ -31,7 +31,8 @@ namespace SpaceJunkyard.Presentation
         // one lighter mesh instead of each waiting behind the last.
         internal const float Rest = 0.2f;
         // Vertices the lighter mesh may keep for each piece of clay, the hull included, and at least and at most for a
-        // vessel. Designs of up to sixty-four pieces only ever need the error to stay within the least.
+        // vessel. Most ships stay within it at the usual error. Dozens of large holds don't, whatever their number: a ship
+        // over its budget is loosened further, and one that is still over at the widest error keeps the rest.
         internal const int VerticesPerPiece = 250;
         internal const int LeastBudget = 16000;
         internal const int MostBudget = 32000;
@@ -123,7 +124,8 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            // Scene unload may interrupt a drag. The workers still own these buffers, all but a lighter mesh handed off.
+            // Scene unload may interrupt a drag. The workers still own these buffers. A lighter mesh may take them long yet,
+            // so nothing here waits for it.
             _build.Complete();
             _merge.Complete();
             _copied.Complete();
@@ -132,9 +134,7 @@ namespace SpaceJunkyard.Presentation
             _wholePacked.Dispose();
             if (!_handedOff)
             {
-                _reduce.Complete();
-                _light.Dispose();
-                _lightPacked.Dispose();
+                DropLight();
             }
             if (_brushes != null)
             {
@@ -179,9 +179,14 @@ namespace SpaceJunkyard.Presentation
                 Schedule(field);
                 return false;
             }
-            if (_heavy && !_reducing && !_building && Time.realtimeSinceStartup - _editedAt >= rest)
+            if (_heavy && !_building && Time.realtimeSinceStartup - _editedAt >= rest)
             {
-                Lighten();
+                // Whole, the edit can leave with a ship even while the lighter mesh of an older one is still being made.
+                Merge();
+                if (!_reducing)
+                {
+                    Lighten();
+                }
             }
             return false;
         }
@@ -279,8 +284,13 @@ namespace SpaceJunkyard.Presentation
             FinishBuild();
             if (_reduceRevision != _revision)
             {
-                // A lighter mesh of an older edit is no use to anyone.
-                _reduce.Complete();
+                // A lighter mesh of an older edit is no use to anyone, but may still be on its way.
+                if (_reducing)
+                {
+                    DropLight();
+                    _light = new MeshLists(LeastBudget);
+                    _lightPacked = new PackedMesh(LeastBudget);
+                }
                 Lighten();
                 JobHandle.ScheduleBatchedJobs();
             }
@@ -453,14 +463,32 @@ namespace SpaceJunkyard.Presentation
             _editedAt = Time.realtimeSinceStartup;
         }
 
-        // Works from the full surface already built, so the samples are not taken again.
-        private void Lighten()
+        // Puts the whole surface of the latest edit together, once. Works from the bricks already built, so the samples are
+        // not taken again.
+        private void Merge()
         {
+            if (_mergeRevision == _revision)
+            {
+                return;
+            }
             // The lighter mesh of the last edit may still be copying the full lists.
             var merged = _bricks.Merge(_full, JobHandle.CombineDependencies(_build, _copied));
             _merge = new PackJob { Mesh = _full, Packed = _wholePacked }.Schedule(merged);
             _merging = true;
             _mergeRevision = _revision;
+        }
+
+        // Frees the lists of the lighter mesh once the workers are done with them, without waiting for that.
+        private void DropLight()
+        {
+            _light.Dispose(_reduce);
+            _lightPacked.Dispose(_reduce);
+            JobHandle.ScheduleBatchedJobs();
+        }
+
+        private void Lighten()
+        {
+            Merge();
             _copied = new CopyJob { From = _full, To = _light }.Schedule(_merge);
             var reduce = new ClayReductionJob
             {
@@ -602,6 +630,14 @@ namespace SpaceJunkyard.Presentation
                 WideIndices.Dispose();
                 Bounds.Dispose();
             }
+
+            internal void Dispose(JobHandle after)
+            {
+                Vertices.Dispose(after);
+                ShortIndices.Dispose(after);
+                WideIndices.Dispose(after);
+                Bounds.Dispose(after);
+            }
         }
 
         [BurstCompile]
@@ -645,6 +681,15 @@ namespace SpaceJunkyard.Presentation
                 Owners.Dispose();
                 Weights.Dispose();
                 Indices.Dispose();
+            }
+
+            internal void Dispose(JobHandle after)
+            {
+                Vertices.Dispose(after);
+                Normals.Dispose(after);
+                Owners.Dispose(after);
+                Weights.Dispose(after);
+                Indices.Dispose(after);
             }
         }
     }

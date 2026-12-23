@@ -70,7 +70,7 @@ namespace SpaceJunkyard.Presentation
         private bool _dirty = true;
         // Launch was pressed, but the design is still being checked.
         private bool _launching;
-        // The design passed, and leaves as soon as its lighter clay is ready.
+        // The design passed, and leaves as soon as its clay is built, whole or lighter.
         private bool _departing;
         // The design as a key press left it. While it stays so, another press may follow as the key repeats.
         private int _nudged = -1;
@@ -626,8 +626,8 @@ namespace SpaceJunkyard.Presentation
                 GameSound.Act(GameSound.Book.Refuse);
                 return;
             }
-            // The yard keeps running while the lighter clay of the last edit is made. Nothing is paid until then, and the
-            // leaving speaks for the press that waits for it.
+            // The yard keeps running while the whole clay of the last edit is put together. Nothing is paid until then, and
+            // the leaving speaks for the press that waits for it.
             if (!_departing)
             {
                 GameSound.Await();

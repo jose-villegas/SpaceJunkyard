@@ -66,6 +66,52 @@ namespace SpaceJunkyard.Tests
             yield return Within(10, () => Launches() == 1 || SceneManager.GetActiveScene().name == "SampleScene");
         }
 
+        // The lighter clay of the design before may take long. The design on the bench leaves without it, whole, and the
+        // yard closes behind it without waiting either.
+        [UnityTest]
+        public IEnumerator AShipLeavesWhileTheLighterClayOfTheDesignBeforeIsStillMade()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            OpenDesign(ShipBlueprintTests.Mochi());
+            var surface = Hidden<ClaySurface>("_surface");
+            yield return Within(10, () => ClayMeshTests.Reducing(surface));
+            using var held = new HeldReduction(surface);
+            var design = ShipLaunchTests.Traveller();
+            OpenDesign(design);
+            Press("launch");
+            yield return Within(10, () => Launches() == 1);
+            var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
+            ClayMeshTests.WithWhole(ShipClay.Build(design),
+                whole => Assert.AreEqual(whole.vertexCount, mesh.vertexCount, "Left with other clay than the whole"));
+            yield return EnterOrbit();
+            Assert.IsTrue(held.Held, "The yard waited for the lighter clay of the design before");
+            yield return SpaceJunkyardTests.AwaitChange(() => ClaySurface.Undelivered == 0);
+            Assert.IsTrue(held.Held, "The ship's lighter clay waited for that of the design before");
+            ClayMeshTests.WithLight(ShipClay.Build(design),
+                light => Assert.AreEqual(BigShipTests.Fingerprint(light), BigShipTests.Fingerprint(mesh)));
+        }
+
+        [UnityTest]
+        public IEnumerator ACancelledRefitDoesNotWaitForItsLighterClay()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return MoorMochi();
+            yield return OpenBay();
+            yield return Settle();
+            SwapHold();
+            var surface = Hidden<ClaySurface>("_surface");
+            yield return Within(10, () => ClayMeshTests.Reducing(surface));
+            using var held = new HeldReduction(surface);
+            Press("cancel");
+            yield return LeaveBay();
+            Assert.IsTrue(held.Held, "Leaving waited for the lighter clay");
+        }
+
         // Presses launch once the design is judged and only its clay is still being built, takes the wings while that is
         // made, moves them by this much and holds them until it is done, checks, and lets go.
         private IEnumerator MoveWingsWhileLeaving(bool handle, Vector3 by, System.Action whileHeld)

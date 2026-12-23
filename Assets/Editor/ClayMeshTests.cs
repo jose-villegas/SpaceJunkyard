@@ -330,6 +330,79 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // An edit while the lighter mesh of the one before is still being made. The edit is ready to leave all the same, and
+        // gets a lighter mesh of its own once it has left, with the old one still unfinished.
+        [Test]
+        public void AnEditLeavesWhileTheLighterMeshOfTheOneBeforeIsStillMade()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var field = ShipClay.Build(ship);
+            var surface = new ClaySurface();
+            var mesh = new Mesh();
+            HeldReduction held = null;
+            try
+            {
+                var dirty = surface.Update(mesh, field, true, 0);
+                Await(surface, mesh, field, ref dirty, () => Reducing(surface), 0);
+                held = new HeldReduction(surface);
+                ship.Parts[1].Position.y += 0.1f;
+                field = ShipClay.Build(ship);
+                dirty = true;
+                Await(surface, mesh, field, ref dirty, () => !dirty && surface.Built || !held.Held, 0);
+                Assert.IsTrue(held.Held, "Waited for the lighter mesh of the edit before");
+                surface.ShowBuilt(mesh);
+                WithWhole(field, fresh => Assert.AreEqual(BigShipTests.Fingerprint(fresh), BigShipTests.Fingerprint(mesh)));
+
+                surface.HandOff(mesh);
+                surface.Dispose();
+                surface = null;
+                Assert.IsTrue(held.Held, "Leaving waited for the lighter mesh of the edit before");
+                var clock = Stopwatch.StartNew();
+                while (ClaySurface.Undelivered > 0 && clock.Elapsed.TotalSeconds < 15)
+                {
+                    System.Threading.Thread.Yield();
+                    ClaySurface.Deliver(false);
+                }
+                Assert.IsTrue(held.Held, "The lighter mesh waited for the one before");
+                WithLight(field, fresh => Assert.AreEqual(BigShipTests.Fingerprint(fresh), BigShipTests.Fingerprint(mesh)));
+            }
+            finally
+            {
+                held?.Dispose();
+                surface?.Dispose();
+                ClaySurface.Deliver(true);
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        // Clay nobody wants any more, as when a refit is cancelled. Its lighter mesh ends on the workers and leaves
+        // nothing behind.
+        [Test]
+        public void ClayIsThrownAwayWithoutWaitingForItsLighterMesh()
+        {
+            var field = ShipClay.Build(ShipBlueprintTests.Mochi());
+            Unity.Collections.LowLevel.Unsafe.UnsafeUtility.ForgiveLeaks();
+            var surface = new ClaySurface();
+            var mesh = new Mesh();
+            try
+            {
+                var dirty = surface.Update(mesh, field, true, 0);
+                Await(surface, mesh, field, ref dirty, () => Reducing(surface), 0);
+                using (var held = new HeldReduction(surface))
+                {
+                    surface.Dispose();
+                    Assert.IsTrue(held.Held, "Waited for the lighter mesh");
+                }
+                // The workers free the lists right after it.
+                System.Threading.Thread.Sleep(500);
+                Assert.AreEqual(0, Unity.Collections.LowLevel.Unsafe.UnsafeUtility.CheckForLeaks());
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
         // Two hard tanks whose Surface Nets vertices fall a ten-thousandth of a unit apart across x = 1.25. Rounded to
         // half precision on their own, they met and left triangles with no area between them.
         [Test]
