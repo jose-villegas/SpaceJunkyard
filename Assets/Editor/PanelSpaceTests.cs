@@ -9,6 +9,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
@@ -135,18 +136,62 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(new Vector3(-1.6f, height, -2.6f)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space"));
             Assert.IsFalse(Shows("Blocked clay"), "It does not touch yet");
+            Assert.IsTrue(Named(), "The part's name shows as always");
             Touch(0, At(new Vector3(-1.2f, height, -3.2f)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
+            Assert.IsFalse(Named(), "The name does not cover the mark");
             Touch(0, At(new Vector3(-1.2f, height, -3.2f)), TouchPhase.Ended);
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space") && !Shows("Blocked clay"));
+            Assert.IsTrue(Named(), "The name is back");
 
             yield return Settle();
             Press("launch");
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space") && Shows("Blocked clay"));
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space"));
             Assert.IsTrue(Shows("Blocked clay"), "The mark stays until something changes");
+            Assert.IsFalse(Named(), "The name stays away as long as the mark");
             Press("undo");
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Blocked clay"));
+        }
+
+        [UnityTest]
+        public IEnumerator PanelSpaceShowsWhereWingsInHandRunIntoAPart()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            yield return Settle();
+            var wings = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == ShipClay.Wings);
+            var start = Part(wings).Position;
+            // The folded panels in front.
+            var grip = start + new Vector3(0, 0.41f, -3.38f);
+            Touch(0, At(grip), TouchPhase.Began);
+            Touch(0, At(grip + new Vector3(-1.36f, 0, 0)), TouchPhase.Moved);
+            Assert.Less(Vector3.Distance(Part(wings).Position, start + new Vector3(-1.36f, 0, 0)), 0.01f, "The wings are in hand");
+            var until = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < until)
+            {
+                Assert.IsFalse(Shows("Space") || Shows("Blocked clay"), "Nothing to see in free space");
+                yield return null;
+            }
+            // Towards the booster on that side.
+            Touch(0, At(grip + new Vector3(0, 0, -0.07f)), TouchPhase.Moved);
+            yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space"));
+            Assert.IsFalse(Shows("Blocked clay"), "It does not touch yet");
+            Touch(0, At(grip + new Vector3(0, 0, -0.35f)), TouchPhase.Moved);
+            yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
+            Assert.IsFalse(Named(), "The name does not cover the mark");
+            Assert.IsTrue(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, "The launch check agrees");
+            Touch(0, At(grip + new Vector3(0, 0, -0.35f)), TouchPhase.Ended);
+            yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space") && !Shows("Blocked clay"));
+            Assert.IsTrue(Named(), "The name is back");
+        }
+
+        private bool Named()
+        {
+            return _root.Q("tag").style.display.value == DisplayStyle.Flex;
         }
 
         // Finds only what is switched on.

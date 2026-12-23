@@ -18,8 +18,16 @@ namespace SpaceJunkyard.Presentation
             var wings = Wings(out var held);
             if (_holding && _moved && _selected >= 0)
             {
-                var clay = held < 0 ? ShipClay.Alone(_draft.Blueprint.Parts[_selected]) : _field;
-                _ghost.Follow(clay.Value, wings, held);
+                var part = _draft.Blueprint.Parts[_selected];
+                if (held < 0)
+                {
+                    _ghost.Follow(ShipClay.Alone(part).Value, wings, held, new Pose(part.Position, part.Rotation));
+                }
+                else
+                {
+                    // The wings move, the clay that they run into stays.
+                    _ghost.Follow(_field, wings, held, Pose.identity);
+                }
             }
             else if (_draft.Revision != _refused)
             {

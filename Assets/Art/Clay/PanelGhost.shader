@@ -4,7 +4,8 @@ Shader "SpaceJunkyard/Panel Ghost"
     {
         _Clear ("Free space", Color) = (0.62, 0.95, 0.9, 1)
         _Warn ("Blocked space", Color) = (1, 0.6, 0.48, 1)
-        _Stain ("Blocked clay", Color) = (0.93, 0.13, 0.08, 1)
+        _Stain ("Stripes on blocked clay", Color) = (1, 0.36, 0.27, 1)
+        _Dark ("Stripes between them", Color) = (0.05, 0.07, 0.19, 1)
         _Line ("Where it enters", Color) = (1, 0.93, 0.85, 1)
         [HideInInspector] _Shown ("Shown", Float) = 0
         [HideInInspector] _Blocked ("Blocked", Float) = 0
@@ -23,8 +24,10 @@ Shader "SpaceJunkyard/Panel Ghost"
             half4 _Clear;
             half4 _Warn;
             half4 _Stain;
+            half4 _Dark;
             half4 _Line;
             float4x4 _ToMount;
+            float4x4 _ToGrain;
             half _Shown;
             half _Blocked;
         CBUFFER_END
@@ -69,7 +72,7 @@ Shader "SpaceJunkyard/Panel Ghost"
             ENDHLSL
         }
 
-        // The ship's clay once more, only where it is inside the space.
+        // The ship's clay once more, only where it is inside the space. Stripes tell it from any paint, also without colour.
         Pass
         {
             Name "Mark"
@@ -84,6 +87,7 @@ Shader "SpaceJunkyard/Panel Ghost"
                 float4 positionCS : SV_POSITION;
                 float3 place : TEXCOORD0;
                 half3 normalVS : TEXCOORD1;
+                float along : TEXCOORD2;
             };
 
             Varyings MarkVertex(float3 positionOS : POSITION, float3 normalOS : NORMAL)
@@ -93,6 +97,8 @@ Shader "SpaceJunkyard/Panel Ghost"
                 o.positionCS = TransformWorldToHClip(world);
                 o.place = mul(_ToMount, float4(world, 1)).xyz;
                 o.normalVS = TransformWorldToViewNormal(TransformObjectToWorldNormal(normalOS));
+                // Layers through the clay, tilted so that they come out slanted on every face of a part. Counts stripe pairs.
+                o.along = dot(mul(_ToGrain, float4(world, 1)).xyz, float3(.8, .5, .35)) / .3;
                 return o;
             }
 
@@ -111,13 +117,20 @@ Shader "SpaceJunkyard/Panel Ghost"
             half4 MarkFragment(Varyings input) : SV_Target
             {
                 float inside = ReachOf(input.place) - length(input.place);
-                half pixel = max(fwidth(inside), 1e-4);
-                half stain = saturate(inside / pixel);
-                half rim = saturate(2.5h - abs(inside / pixel));
-                clip(max(stain, rim) - .01h);
+                // A light line runs along the inside of the edge and a thin dark one outside, which shows on pale clay
+                // too. Their width is measured in the clay, because slopes on the screen jump from triangle to triangle.
+                float pixel = 2 * unity_OrthoParams.y / _ScreenParams.y;
+                float width = max(.085, 4 * pixel);
+                float soft = clamp(fwidth(inside), .5 * pixel, 2 * pixel);
+                half cover = saturate((inside + width * .4) / soft + .5);
+                clip(cover - .01h);
+                half area = saturate((inside - width) / soft + .5);
+                half rim = saturate(inside / soft + .5) * (1 - area);
+                // Softened over one pixel, and an even mix where the stripes are too fine to see.
+                half stripe = saturate((abs(frac(input.along) - .5) - .25) / max(fwidth(input.along), 1e-4) + .5);
                 half light = saturate((dot(normalize(input.normalVS), half3(-.43, .67, .6)) + .5h) / 1.5h);
-                half3 color = lerp(_Stain.rgb * lerp(.6h, 1.1h, light), _Line.rgb, rim);
-                return half4(color, max(stain * .85h, rim) * _Shown);
+                half3 color = lerp(_Dark.rgb, lerp(_Dark.rgb, _Stain.rgb, stripe) * lerp(.65h, 1.1h, light), area);
+                return half4(lerp(color, _Line.rgb, rim), cover * _Shown);
             }
             ENDHLSL
         }

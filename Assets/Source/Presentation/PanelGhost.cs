@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly int Shown = Shader.PropertyToID("_Shown");
         private static readonly int Blocked = Shader.PropertyToID("_Blocked");
         private static readonly int ToMount = Shader.PropertyToID("_ToMount");
+        private static readonly int ToGrain = Shader.PropertyToID("_ToGrain");
         private static readonly int Reach = Shader.PropertyToID("_Reach");
 
         private readonly Mesh _space;
@@ -37,6 +38,8 @@ namespace SpaceJunkyard.Presentation
         private float _shown;
         private float _marked;
         private float _warmth;
+        // Where the stripes on the clay start. They move along with the part in hand.
+        private Matrix4x4 _grain = Matrix4x4.identity;
 
         internal GameObject Root { get; }
         internal bool GhostVisible => _ghost.activeSelf;
@@ -91,8 +94,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The part in hand moved. Looks at one set of wings against all the clay, or at the clay in hand against all wings.
-        internal void Follow(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int held)
+        // The grip is the pose of the clay in hand.
+        internal void Follow(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int held, Pose grip)
         {
+            _grain = Matrix4x4.TRS(grip.position, grip.rotation, Vector3.one).inverse;
             _refused = false;
             Look(clay, wings, held, false);
         }
@@ -137,6 +142,7 @@ namespace SpaceJunkyard.Presentation
             _ghostClay.SetFloat(Blocked, _warmth);
             _markClay.SetFloat(Shown, _marked);
             _markClay.SetMatrix(ToMount, _ghost.transform.worldToLocalMatrix);
+            _markClay.SetMatrix(ToGrain, _grain * Root.transform.worldToLocalMatrix);
         }
 
         private void Look(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int held, bool judging)
