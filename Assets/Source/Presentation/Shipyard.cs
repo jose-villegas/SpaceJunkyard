@@ -156,7 +156,7 @@ namespace SpaceJunkyard.Presentation
             var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
             _dirty = _surface.Update(_mesh, _field, _dirty, rest);
             Depart();
-            ShowPanelSpace();
+            ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
             ShowTag();
             AwaitRefit();
         }

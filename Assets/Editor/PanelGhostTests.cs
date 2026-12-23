@@ -341,6 +341,60 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Let go, faded, refused, and carried off before the answer.
+        [UnityTest]
+        public IEnumerator FadedMarkStaysAwayWhenARefusedPartIsCarriedOff()
+        {
+            yield return new EnterPlayMode();
+            foreach (var sets in new[] { 1, 5, 14 })
+            {
+                using var hand = new Hand(sets);
+                var place = new Vector3(0, 0.4f, -3.38f);
+                hand.Move(place);
+                Assert.Less(hand.FramesToCoral(null), 4);
+                hand.LetGo();
+                hand.Refuse(place);
+                hand.CarryOffUnseen($"{sets} sets of wings");
+            }
+        }
+
+        // The mark of an earlier design has faded, and another one is refused.
+        [UnityTest]
+        public IEnumerator RefusalBringsNoMarkOfAnEarlierDesignBack()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(5);
+            hand.RefuseAndRest(new Vector3(0, 0.4f, -3.38f), 1);
+            hand.Ghost.Forget();
+            hand.LetGo();
+            hand.Refuse(new Vector3(0, 0.45f, -3.38f));
+            hand.CarryOffUnseen("Another refusal");
+        }
+
+        // Launched right after a drag with too many wings to be sure of the clear place before.
+        [UnityTest]
+        public IEnumerator PendingRefusalShowsNoContactOfAnEarlierPlace()
+        {
+            yield return new EnterPlayMode();
+            using var hand = new Hand(14);
+            hand.Move(new Vector3(0, 0.4f, -3.38f));
+            Assert.Less(hand.FramesToCoral(null), 4);
+            for (var frame = 0; frame < 60; frame++)
+            {
+                hand.Step(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
+            }
+            Assert.IsFalse(hand.Ghost.MarkVisible || hand.Ghost.GhostVisible);
+            var place = new Vector3(0, 0.45f, -3.38f);
+            hand.Step(place);
+            hand.Refuse(place);
+            for (var frame = 0; frame < 5; frame++)
+            {
+                hand.Await();
+                Assert.IsFalse(hand.Ghost.MarkVisible || hand.Ghost.GhostVisible, $"Frame {frame} without an answer");
+            }
+            Assert.Less(hand.FramesToCoral(null), 10, "The answer shows");
+        }
+
         // A tank held next to sets of wings that lie in each other, on a bare hull. Every frame has time for one job.
         private sealed class Hand : IDisposable
         {
@@ -404,9 +458,40 @@ namespace SpaceJunkyard.Tests
             // Still in hand, in the same place.
             internal void Rest()
             {
+                Ghost.Stay(_now + 1 / 60f);
                 Frame();
-                Ghost.Stay(_now);
                 Ghost.Look();
+            }
+
+            // Until everything has faded.
+            internal void LetGo()
+            {
+                for (var frame = 0; frame < 60; frame++)
+                {
+                    Frame();
+                    Ghost.Look();
+                }
+                Assert.IsFalse(Ghost.MarkVisible || Ghost.GhostVisible, "Faded");
+            }
+
+            internal void CarryOffUnseen(string name)
+            {
+                for (var frame = 0; frame < 60; frame++)
+                {
+                    Step(new Vector3(0, 0.4f + 0.01f * (frame % 5), 0));
+                    Assert.IsFalse(Ghost.MarkVisible || Ghost.GhostVisible, $"{name}, frame {frame}");
+                }
+            }
+
+            // A frame in which the job that runs is not done.
+            internal void Await()
+            {
+                var busy = typeof(PanelGhost).GetField("_busy", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsTrue((bool)busy.GetValue(Ghost));
+                busy.SetValue(Ghost, false);
+                _now += 1 / 60f;
+                Ghost.Update(_wings, _now, 1 / 60f);
+                busy.SetValue(Ghost, true);
             }
 
             internal void Frame()

@@ -16,7 +16,7 @@ namespace SpaceJunkyard.Presentation
         private FixedList4096Bytes<ClayPiece> _mounts;
         private int _mounted = -1;
 
-        private void ShowPanelSpace()
+        private void ShowPanelSpace(float now, float step)
         {
             FindMounts();
             var inHand = _holding && _moved && _selected >= 0;
@@ -31,15 +31,15 @@ namespace SpaceJunkyard.Presentation
             {
                 _ghost.Forget();
             }
+            else if (inHand)
+            {
+                _ghost.Stay(now);
+            }
             // First take what the last look found, so that the next one starts in the same frame.
-            _ghost.Update(_mounts, Time.unscaledTime, Time.unscaledDeltaTime);
+            _ghost.Update(_mounts, now, step);
             if (changed && inHand)
             {
                 FollowHand();
-            }
-            else if (inHand)
-            {
-                _ghost.Stay(Time.unscaledTime);
             }
             _ghost.Look();
         }
