@@ -36,8 +36,6 @@ Material:
     - _Scale: 0.31
     - _Wrap: 0.24
     m_Colors:
-    - _Fill: {r: 0.53, g: 0.62, b: 0.78999996, a: 1}
-    - _Rim: {r: 1, g: 0.65, b: 0.38999996, a: 1}
     - _SolarLight: {r: 0, g: 0, b: 0, a: -1}
     - _SolarOccluder: {r: 0, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []
