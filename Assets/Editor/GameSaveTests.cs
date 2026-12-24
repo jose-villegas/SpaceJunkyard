@@ -430,6 +430,8 @@ namespace SpaceJunkyard.Tests
                 save => save.Pockets[0].NextSpawnTime = double.NaN,
                 save => save.Pockets[0].Station.Body = null,
                 save => save.Pockets.First(pocket => pocket.Cells.Length > 0).Cells[0].Rotation = default,
+                save => save.Pockets.First(pocket => pocket.Cells.Length > 0).Cells[0].Rotation.x = float.NaN,
+                save => save.Pockets.First(pocket => pocket.Cells.Length > 0).Cells[0].Scale = float.PositiveInfinity,
                 save => save.Pockets.First(pocket => pocket.Cells.Length > 0).Cells[0].Destination.x = float.NaN
             };
             for (var i = 0; i < damages.Length; i++)

@@ -146,9 +146,9 @@ namespace SpaceJunkyard.World.Saves
 
         private static bool IsSound(SavedCell cell)
         {
-            // Negated comparisons also reject NaN.
-            return Finite(cell.Release) && math.all(math.isfinite((float3)cell.Destination)) && cell.Scale > 0 &&
-                !(math.abs(math.lengthsq(((quaternion)cell.Rotation).value) - 1) >= 0.001f);
+            // The comparison is false for NaN as well.
+            return Finite(cell.Release, cell.Scale) && math.all(math.isfinite((float3)cell.Destination)) && cell.Scale > 0 &&
+                math.abs(math.lengthsq(((quaternion)cell.Rotation).value) - 1) < 0.001f;
         }
 
         private static bool Finite(params Exact[] values)
