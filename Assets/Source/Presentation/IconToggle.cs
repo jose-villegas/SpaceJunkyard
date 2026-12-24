@@ -4,6 +4,15 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
+    // The numbers are kept between games.
+    internal enum PanelSize
+    {
+        Icon = 0,
+        Open = 1,
+        // Only the row beside the icon.
+        Line = 2
+    }
+
     // A panel that shrinks to its icon. The icon is the toggle and keeps its place, and the rest unfolds beside it. It stays
     // as the player left it, also in the next game, and apart for the compact layout, which has less room.
     internal sealed class IconToggle : IDisposable
@@ -13,15 +22,25 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _panel;
         private readonly SafeArea _area;
         private readonly string _key;
+        private readonly PanelSize _first;
+        private readonly bool _line;
         private readonly Button _icon;
         private readonly Label _value;
         private readonly IconDrum _faces;
-        private bool _open;
+        private bool _givesWay;
+
+        // The player tapped the icon.
+        internal event Action Tapped;
 
         // The one number that matters while the panel is closed. The open panel shows it itself.
         internal string Value
         {
-            set => _value.text = value;
+            set
+            {
+                _value.text = value;
+                // Without it the picture has the middle of the icon.
+                _value.style.display = value.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            }
         }
 
         internal string Tooltip
@@ -29,47 +48,78 @@ namespace SpaceJunkyard.Presentation
             set => _icon.tooltip = value;
         }
 
+        // What the player chose, and what there is room for.
+        internal PanelSize Chosen { get; private set; }
+        internal PanelSize Size => _givesWay && Chosen == PanelSize.Open ? Smaller : Chosen;
+
+        private PanelSize Smaller => _line ? PanelSize.Line : PanelSize.Icon;
         private string Key => _key + (_area.Compact ? ".compact" : ".usual");
 
         // The panel has the class "fold" and holds a button "fold-icon" with a face for each state, the closed one with a
-        // label "fold-value", and what unfolds as "fold-body".
-        internal IconToggle(VisualElement panel, string key)
+        // label "fold-value" if it has a number to show, and what unfolds as "fold-body". With a line in between, what that
+        // leaves out is "fold-details". The first size is that of a new game.
+        internal IconToggle(VisualElement panel, string key, PanelSize first = PanelSize.Icon, bool line = false)
         {
             _panel = panel;
             _key = Preference + key;
+            _first = first;
+            _line = line;
             _area = panel.GetFirstAncestorOfType<SafeArea>();
             _icon = panel.Q<Button>(className: "fold-icon");
             _value = _icon.Q<Label>(className: "fold-value");
             _faces = new IconDrum(_icon, _icon.Q(className: "closed-face"), _icon.Q(className: "open-face"));
-            _icon.clicked += Toggle;
+            _icon.clicked += Tap;
             _area.CompactChanged += Restore;
             Restore();
         }
 
         public void Dispose()
         {
-            _icon.clicked -= Toggle;
+            _icon.clicked -= Tap;
             _area.CompactChanged -= Restore;
             _faces.Dispose();
         }
 
-        private void Toggle()
+        // Smaller for as long as a neighbour needs the room. The choice stays, and a tap brings the panel back.
+        internal void GiveWay(bool givesWay)
         {
-            Show(!_open, !UiMotion.Reduced);
-            Preferences.Store.SetInt(Key, _open ? 1 : 0);
-            Preferences.Store.Save();
+            if (_givesWay != givesWay)
+            {
+                _givesWay = givesWay;
+                Show(!UiMotion.Reduced);
+            }
+        }
+
+        private void Tap()
+        {
+            if (Size == Chosen)
+            {
+                Chosen = Chosen switch
+                {
+                    PanelSize.Icon => PanelSize.Open,
+                    PanelSize.Open => Smaller,
+                    _ => PanelSize.Icon
+                };
+                Preferences.Store.SetInt(Key, (int)Chosen);
+                Preferences.Store.Save();
+            }
+            _givesWay = false;
+            Show(!UiMotion.Reduced);
+            Tapped?.Invoke();
         }
 
         private void Restore()
         {
-            Show(Preferences.Store.GetInt(Key, 0) == 1, false);
+            Chosen = (PanelSize)Preferences.Store.GetInt(Key, (int)_first);
+            _givesWay = false;
+            Show(false);
         }
 
-        private void Show(bool open, bool animate)
+        private void Show(bool animate)
         {
-            _open = open;
-            _panel.EnableInClassList("open", open);
-            _faces.Show(open, animate);
+            _panel.EnableInClassList("open", Size != PanelSize.Icon);
+            _panel.EnableInClassList("line", Size == PanelSize.Line);
+            _faces.Show(Size != PanelSize.Icon, animate);
         }
     }
 }
