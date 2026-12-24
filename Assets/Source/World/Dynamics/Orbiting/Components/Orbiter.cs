@@ -66,6 +66,14 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             };
         }
 
+        // In a straight line, for two orbits around the same body.
+        internal readonly double Distance(Orbiter other)
+        {
+            var apart = _radius * _radius + other._radius * other._radius -
+                2 * _radius * other._radius * math.cos(_currentAngle - other._currentAngle);
+            return math.sqrt(math.max(0, apart));
+        }
+
         public readonly double TimeForAngle(double mass, double angle = 0)
         {
             var period = Period(mass);

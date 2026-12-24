@@ -821,8 +821,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(longName, name.text);
             Assert.Less(panel.worldBound.xMax, panel.parent.Q("simulation-panel").worldBound.xMin);
             Assert.IsTrue(name.isElided);
-            Assert.IsFalse(panel.Q<Button>("orbit-toggle").ClassListContains("active"));
-            Assert.AreEqual(1, panel.Q("orbit-icon").style.opacity.value);
+            Assert.IsTrue(panel.Q<Button>("orbit-toggle").ClassListContains("active"), "Open for the next ship too");
             Assert.AreEqual(earnings, cash.text);
             Submit(button);
             yield return AwaitChange(() => target.enabled && manager.GetComponentData<Collector>(second).Target != Entity.Null);
@@ -832,6 +831,8 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(current.enabled || target.enabled || button.enabledSelf);
             Assert.AreEqual(DisplayStyle.None, panel.style.display.value);
+            Assert.IsFalse(panel.Q<Button>("orbit-toggle").ClassListContains("active"), "No ship, no orbit");
+            Assert.AreEqual(1, panel.Q("orbit-icon").style.opacity.value);
             Assert.AreEqual(earnings, cash.text);
             Assert.AreEqual(Entity.Null, tracker.TrackedEntity);
             manager.SetEnabled(second, true);

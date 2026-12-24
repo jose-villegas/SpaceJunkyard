@@ -140,7 +140,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(24, before.CargoCapacity);
             Assert.AreEqual(4, before.FlightsPerRefuel);
 
-            _world.GetExistingSystem<ShipRefitSystem>().Update(_world.Unmanaged);
+            _world.GetExistingSystem<LedgerSystem>().Update(_world.Unmanaged);
             Assert.AreEqual(110, Cash, "An answered request is not charged again");
             Assert.IsFalse(Ask(ShipBlueprintTests.Mochi()), "Each visit pays for one design");
             Assert.AreEqual(110, Cash);
@@ -430,7 +430,7 @@ namespace SpaceJunkyard.Tests
                 Ship = _ship, Name = ShipName.From(design.Name), Specs = specs
             });
             ShipDesign.Store(_manager, request, design, specs.Price, reach);
-            _world.GetOrCreateSystem<ShipRefitSystem>().Update(_world.Unmanaged);
+            _world.GetOrCreateSystem<LedgerSystem>().Update(_world.Unmanaged);
             var answer = _manager.GetComponentData<ShipRefit>(request);
             Assert.AreNotEqual(answer.Accepted, answer.Refused);
             return answer.Accepted;

@@ -7,6 +7,8 @@ namespace SpaceJunkyard.World.Ships
     // The design a ship was built from, kept aboard so a habitat can change it. Its name is in ShipName.
     internal struct ShipDesign : IComponentData
     {
+        // The same for every ship built from it, so that they can share one entry in a saved game. Zero until paid.
+        public int Number;
         public float Blend;
         // For parts added in a refit.
         public ClayJoin Join;

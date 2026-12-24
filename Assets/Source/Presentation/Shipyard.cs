@@ -34,7 +34,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private TextAsset _reference;
         [SerializeField] private GameObject _wingsPrefab;
         [SerializeField] private Material _handleClay;
-        [SerializeField, Min(0)] private int _funds = 1000;
+        [SerializeField] private Economy _economy;
 
         private readonly List<Transform> _wings = new();
         private Camera _camera;
@@ -679,7 +679,7 @@ namespace SpaceJunkyard.Presentation
             var specs = _draft.Specs;
             var launch = new ShipLaunch
             {
-                Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Cash = _budget.Left(specs.Price)
+                Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
             ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh);
             SceneManager.LoadSceneAsync("SampleScene");
