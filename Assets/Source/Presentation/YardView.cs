@@ -19,6 +19,11 @@ namespace SpaceJunkyard.Presentation
             return new Pose(camera.position - turn * view.position, turn);
         }
 
+        internal static bool IsShallow(Vector3 forward)
+        {
+            return Mathf.Abs(forward.y) < Mathf.Sin(Shallow * Mathf.Deg2Rad) - 1e-4f;
+        }
+
         // What a drag moves a part along: level from above and below, and upright from the side, turned to the viewer.
         internal static Plane DragPlane(Quaternion view, Vector3 part)
         {
@@ -99,11 +104,6 @@ namespace SpaceJunkyard.Presentation
         private static float Cross(Vector2 a, Vector2 b)
         {
             return a.x * b.y - a.y * b.x;
-        }
-
-        internal static bool IsShallow(Vector3 forward)
-        {
-            return Mathf.Abs(forward.y) < Mathf.Sin(Shallow * Mathf.Deg2Rad) - 1e-4f;
         }
     }
 }

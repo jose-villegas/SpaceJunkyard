@@ -99,8 +99,9 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The part shows at this spot. The bench is the free space between the panels. A part outside it still has its handles inside. A bench too
-        // small for them shrinks them, but never below a size a finger can tell apart, given in dp for each point.
+        // The part shows at this spot. The bench is the free space between the panels. A part outside it still has its
+        // handles inside. A bench too small for them shrinks them, but never below a size a finger can tell apart, given in
+        // dp for each point.
         internal void Show(Pose eye, Vector3 part, Vector2 spot, float perPoint, bool turning, Rect bench, float dpPerPoint)
         {
             _eye = eye;
@@ -244,10 +245,12 @@ namespace SpaceJunkyard.Presentation
             return turn * Quaternion.AngleAxis(Mathf.Atan2(-toward.z, toward.x) * Mathf.Rad2Deg, Vector3.up);
         }
 
-        // Level arrows point down the screen, so they never lie on top of the one that points up.
+        // Level arrows point down the screen, so they never lie on top of the one that points up. From above that is toward
+        // the viewer, from below away. Exactly level counts as from above, or both could point the same way.
         private float Side(int axis)
         {
-            return axis != 1 && Vector3.Dot(Axes[axis], _eye.up) > 0 ? -1 : 1;
+            var away = Vector3.Dot(Axes[axis], _eye.forward);
+            return axis != 1 && (_eye.forward.y > 0 ? away < 0 : away > 0) ? -1 : 1;
         }
 
         // Turns an axis just enough for its handle to be seen and dragged from here.

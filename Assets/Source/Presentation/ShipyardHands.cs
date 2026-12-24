@@ -31,6 +31,8 @@ namespace SpaceJunkyard.Presentation
         private const float ReturnSpeed = 400;
         // Parts can be dragged from this deep in the hull.
         private const float Buried = 0.6f;
+        // How far the middle of a part from the tray stays in front of the clay it lands on. Every part still touches it.
+        private const float Proud = 0.1f;
 
         private readonly Dictionary<int, Vector2> _fingers = new();
         // The mouse pointer that pans with the right or middle button, or -1.
@@ -54,6 +56,8 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _grabOffset;
         // What the part in hand moves along.
         private Plane _bench;
+        // A part from the tray, seen from the side: it lands on the clay under the finger.
+        private bool _landing;
 
         private void ListenForHands()
         {
@@ -99,7 +103,6 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _returning = false;
             // Grabbing a part redraws the name, so keep what was typed as a separate step.
             _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
@@ -110,9 +113,10 @@ namespace SpaceJunkyard.Presentation
                 // A second finger always zooms. Keep what the first one did so far.
                 DropPart();
                 _pinched = true;
+                _returning = false;
                 return;
             }
-            _moved = _carried = false;
+            _moved = _carried = _landing = false;
             _pressed = evt.position;
             // Only Place takes hold of the part itself. Elsewhere a drag that misses the handles looks around.
             if (TakeHandle(evt.position, evt.pointerType) || _tool != Tool.Place)
@@ -136,13 +140,21 @@ namespace SpaceJunkyard.Presentation
             _draft.Begin();
             _returning = false;
             var spot = FreeSpot(id);
-            if (_eye.forward.y > 0 && !YardView.IsShallow(_eye.forward))
+            // Wings belong in the middle of the ship, and reach out past it to both sides.
+            _landing = YardView.IsShallow(_eye.forward) && id != ShipClay.Wings;
+            if (_landing)
+            {
+                // Beside the hull it stays level with the middle.
+                spot = Middle;
+            }
+            else if (_eye.forward.y > 0 && !YardView.IsShallow(_eye.forward))
             {
                 // Seen from below, any higher it would vanish in the hull.
                 spot.y = Underneath;
             }
             _bench = YardView.DragPlane(_eye.rotation, spot);
-            if (!_draft.TryAdd(id, YardView.PointAt(RayAt(position), _bench)))
+            _grabOffset = Vector3.zero;
+            if (!_draft.TryAdd(id, SpotAt(position)))
             {
                 _draft.End();
                 _hud.NotifyFull();
@@ -150,7 +162,6 @@ namespace SpaceJunkyard.Presentation
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
             _holding = _moved = _carried = true;
-            _grabOffset = Vector3.zero;
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
@@ -172,10 +183,13 @@ namespace SpaceJunkyard.Presentation
             Vector2 position = evt.position;
             _fingers[evt.pointerId] = position;
             var delta = position - last;
+            var still = !_moved;
             _moved |= _holding && _handle < 0
                 ? delta != Vector2.zero
                 : Vector2.Distance(position, _pressed) > TapSlop;
             _carried |= _holding && Vector2.Distance(position, _pressed) > TapSlop;
+            // A tap does not end the way back to the usual view, and a drag does.
+            _returning &= !(still && _moved);
             if (_fingers.Count == 2)
             {
                 Pinch(evt.pointerId, last, position);
@@ -218,13 +232,44 @@ namespace SpaceJunkyard.Presentation
             if (_handle < 0)
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                _draft.Place(_selected, YardView.PointAt(RayAt(position), _bench) + _grabOffset, part.Rotation);
+                _draft.Place(_selected, SpotAt(position), part.Rotation);
                 Reshape();
             }
             else if (_moved)
             {
                 PullHandle(position);
             }
+        }
+
+        // Where the part in hand goes. A part from the tray that is seen from the side keeps to the front of the clay under
+        // the finger, or it would vanish in or behind the ship. Past the clay it goes on along the same plane.
+        private Vector3 SpotAt(Vector2 position)
+        {
+            var ray = RayAt(position);
+            var far = _camera.farClipPlane;
+            var clay = _landing ? ClayAt(ray, far) : far;
+            if (clay < far)
+            {
+                _bench = YardView.DragPlane(_eye.rotation, ray.GetPoint(clay - Proud));
+            }
+            return YardView.PointAt(ray, _bench) + _grabOffset;
+        }
+
+        // Depth to the hull, its cabin and fin, and all clay parts but the one in hand.
+        private float ClayAt(Ray ray, float far)
+        {
+            var depth = ShipClay.March(ray, ShipSolid.Hull.Distance, far);
+            depth = Mathf.Min(depth, ShipClay.March(ray, ShipSolid.Deck.Distance, far));
+            depth = Mathf.Min(depth, ShipClay.March(ray, ShipSolid.Fin.Distance, far));
+            var parts = _draft.Blueprint.Parts;
+            for (var i = 0; i < parts.Count; i++)
+            {
+                if (parts[i].Id != ShipClay.Wings && !(_holding && i == _selected))
+                {
+                    depth = Mathf.Min(depth, ShipClay.Hit(ray, parts[i], far));
+                }
+            }
+            return depth;
         }
 
         private void Release(PointerUpEvent evt)
@@ -400,8 +445,8 @@ namespace SpaceJunkyard.Presentation
 
         private void TurnBack()
         {
-            // A part in hand stays under the finger.
-            if (!_returning || _holding)
+            // It waits for fingers, so a part in hand stays under them.
+            if (!_returning || _fingers.Count > 0)
             {
                 return;
             }
@@ -451,7 +496,7 @@ namespace SpaceJunkyard.Presentation
             var from = _pivot;
             var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
             LookAt(_pivot + (_eye.right * push.x + _eye.up * push.y) * step);
-            var spot = YardView.PointAt(RayAt(position), _bench) + _grabOffset;
+            var spot = SpotAt(position);
             if (math.any(math.abs((float3)spot) > ShipBlueprint.Reach))
             {
                 LookAt(from);

@@ -74,6 +74,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             var home = new Vector3(2, -1, 2);
+            var (all, side, below) = (0, 0, 0);
             foreach (var angle in Angles)
             {
                 var design = Bare();
@@ -87,6 +88,9 @@ namespace SpaceJunkyard.Tests
                     // The hull is in front of it.
                     continue;
                 }
+                all++;
+                side += Mathf.Abs(angle.x) < 20 ? 1 : 0;
+                below += angle.x <= -20 ? 1 : 0;
                 var to = from + new Vector2(-30, -24);
                 Drag(from, to);
                 var place = Part(1).Position;
@@ -101,6 +105,55 @@ namespace SpaceJunkyard.Tests
                 }
                 Press("undo");
                 Assert.AreEqual(home, Part(1).Position, "One step");
+            }
+            Assert.GreaterOrEqual(all, 6, "Angles that show the part");
+            Assert.Greater(side, 0, "From the side");
+            Assert.Greater(below, 0, "From below");
+        }
+
+        [UnityTest]
+        public IEnumerator APartFromTheTrayLandsOnTheSideInSight()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var hull = (Vector3)ShipSolid.Hull.Piece.Center;
+            foreach (var pitch in new[] { 0, 15, -15 })
+            {
+                foreach (var yaw in new[] { 23, 45, 90, 203, 300 })
+                {
+                    foreach (var id in new[] { "tank.standard", "drive.booster" })
+                    {
+                        foreach (var aside in new[] { -0.9f, 0, 0.9f })
+                        {
+                            var where = $"{id}, {aside} aside, from {pitch}, {yaw}";
+                            OpenDesign(Bare());
+                            Look(new Vector2(pitch, yaw));
+                            yield return RoomMade();
+                            var spot = At(hull + Eye.right * aside);
+                            Drag(_root.Q(id).worldBound.center, spot);
+                            Assert.AreEqual(2, Count(), where);
+                            var part = Part(1);
+                            AssertClose(spot, At(part.Position), where);
+                            var ray = new Ray(part.Position - Eye.forward * 30, Eye.forward);
+                            var skin = ShipClay.March(ray, ShipSolid.Hull.Distance, 60);
+                            Assert.Less(ShipClay.Hit(ray, part, 60), skin - 0.3f, $"{where}: in front of the hull");
+                            Assert.Less(ShipSolid.Hull.Distance(part.Position), 0.2f, $"{where}: on the hull");
+                        }
+                    }
+                }
+            }
+            // On the cabin, and on another part.
+            foreach (var spot in new[] { new Vector3(-0.9f, 1.3f, 0), hull })
+            {
+                OpenDesign(Bare());
+                Look(new Vector2(0, 23));
+                yield return RoomMade();
+                Drag(_root.Q("drive.booster").worldBound.center, At(hull));
+                Drag(_root.Q("tank.standard").worldBound.center, At(spot));
+                Assert.AreEqual(3, Count());
+                Assert.IsTrue(Taken(2, At(spot)), $"At {spot} the last one is in front");
+                var ray = new Ray(Part(2).Position - Eye.forward * 30, Eye.forward);
+                Assert.Less(ShipClay.Hit(ray, Part(2), 60), ShipClay.March(ray, ShipSolid.Deck.Distance, 60), $"{spot}");
             }
         }
 
@@ -216,9 +269,12 @@ namespace SpaceJunkyard.Tests
                 yield return RoomMade();
                 TurnHome(key);
                 yield return null;
+                // One tap too many changes nothing.
+                Tap(Empty());
+                Assert.IsFalse(Back());
                 yield return Within(2, Back);
             }
-            // A finger stops it.
+            // It waits for a finger, and a drag ends it.
             Look(new Vector2(-70, 190));
             yield return RoomMade();
             TurnHome(true);
@@ -231,7 +287,14 @@ namespace SpaceJunkyard.Tests
                 yield return null;
             }
             Assert.AreEqual(held, Eye.rotation);
-            Touch(0, empty, TouchPhase.Ended);
+            Touch(0, empty + Vector2.right * 60, TouchPhase.Moved);
+            Touch(0, empty + Vector2.right * 60, TouchPhase.Ended);
+            held = Eye.rotation;
+            for (var i = 0; i < 5; i++)
+            {
+                yield return null;
+            }
+            Assert.AreEqual(held, Eye.rotation);
 
             // With a part in hand it waits.
             Look(new Vector2(-40, 23));

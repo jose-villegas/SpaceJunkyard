@@ -370,7 +370,7 @@ namespace SpaceJunkyard.Tests
                         foreach (var spot in spots)
                         {
                             foreach (var view in new[] { new Vector2(20, 0), new Vector2(20, 45), new Vector2(39, 23), new Vector2(88, 180), new Vector2(50, 270),
-                                new Vector2(0, 90), new Vector2(-3, 40), new Vector2(-39, 23), new Vector2(-88, 180) })
+                                new Vector2(0, 90), new Vector2(0, 135), new Vector2(0, 315), new Vector2(-3, 40), new Vector2(-39, 23), new Vector2(-88, 180) })
                             {
                                 yield return CheckHandles(spot, view, $"{shape}, zoom {zoom}, part {spot}, view {view}");
                             }
