@@ -17,7 +17,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 
 **Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
 
-- Each part in the tray shows its picture, the one thing it adds and its price. The design panel shows each figure as an icon and number with its name under it, in pairs: cost and funds left, cargo and collection time, flights per refuel and burn time, energy and sunlight charge. A part's icon in the tray is the icon of the line it adds to.
+- Each part in the tray shows its picture, the one thing it adds and its price. The design panel shows each figure as an icon and number with its name under it, in pairs: cost and funds left, cargo and collection time, flights per tank, weight and burn time, energy and sunlight charge. Flights, weight and burn time are those of the ship with full tanks and a full hold. A tank's card shows how many flights it would add to this ship. **< 1** flight means that the ship has to refuel on its first trip. A part's icon in the tray is the icon of the line it adds to.
 - Point at a part or its icon, touch it or move the focus to it, and its name shows beside the tray. A long press on a part only names it. A selected part also carries its name on the bench.
 
 - The three icons choose how to work on a part. **Place** drags it freely across the bench, or up and down and sideways when you look at the ship from the side. **Offset** shows three arrows that slide the selected part along the ship, across it, or up and down. **Turn** shows three rings that turn it around the same axes. Only the near half of a ring can be taken. Where two rings cross, the one the finger keeps to as it sets off is the one that turns, and it lights up at once.
@@ -31,7 +31,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 - The view draws back by itself when a part would end up behind the controls, but never while you hold one or after you pan away. Desktop also has **Delete** and **Ctrl+Z**, the wheel to lift whatever you hold, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
 - The **Beam** costs $50 and adds nothing but reach: a bar with five raised bands that carries parts far from the hull.
 
-The remaining $200 covers one $150 upgrade: a second tank for eight flights per refuel instead of four, or the large hold for 40 cells instead of 24. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
+The remaining $200 covers one $150 upgrade: a second tank for six flights with a full hold instead of three, or the large hold for 40 cells instead of 24, which leaves two. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
 
 **Launch** pays for the ship and flies it in low Earth orbit. The funds left over go with it. A design stays on the bench, with the reason beside it, until:
 
@@ -45,9 +45,9 @@ The remaining $200 covers one $150 upgrade: a second tank for eight flights per 
 After a sale, tap **Refit** while the ship waits in the habitat's berth. The yard opens with the ship as it flies, and the simulation stops until you leave.
 
 - You pay only the difference. Parts you replace count towards the price, but removing them never returns cash. Moving parts and changing joins is free.
-- Cost becomes the refit cost. Cargo and flights per refuel show the old value, an arrow, then the new one.
+- Cost becomes the refit cost. Cargo and flights show the old value, an arrow, then the new one.
 - Each visit pays for one design. **Cancel** changes nothing. **Reset** goes back to the ship that arrived.
-- The tank keeps its fill level and the battery its charge. The ship needs enough fuel to reach a depot.
+- The tank keeps its fill level and the battery its charge. The ship needs enough fuel to reach a depot with the cargo aboard.
 
 A ship with 128 parts has no room left, so take one off first. The Mochi in a directly opened SampleScene has no blueprint and cannot be refitted.
 
@@ -59,7 +59,7 @@ A ship blueprint stores a name, how far soft clay flows, and up to 128 modules, 
 - Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
 - Part centers stay within 5.6 fore and aft, 5.5 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75, or at 2.8 and 2.75, refuse a bigger ship and leave its file alone.
 - A ship that reaches farther than 1.5 flight units from its centre, wings aside, waits that much farther ahead of a station's berth. Mochi and every design that fits the old area keep the usual berth, give or take 0.13 for parts at its very corners.
-- [Modules](../../Assets/Ships/Modules.asset) holds prices and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs), then rebake the tray pictures.
+- [Modules](../../Assets/Ships/Modules.asset) holds prices, weights and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a shape in [ShipClay](../../Assets/Source/Presentation/ShipClay.cs), then rebake the tray pictures.
 
 ### Tray pictures
 

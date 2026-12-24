@@ -355,7 +355,7 @@ namespace SpaceJunkyard.Tests
                                 ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
                                 ("buyer", text.Get("tip.buyer"), null),
                                 ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240"),
-                                ("refitted", $"{text.Get("hud.cargo")}  24 > 40\n{text.Get("yard.flights")}  4 > 6", null)
+                                ("refitted", $"{text.Get("hud.cargo")}  24 > 40\n{text.Get("yard.flights")}  3 > 6", null)
                             };
                             foreach (var (state, words, paid) in says)
                             {

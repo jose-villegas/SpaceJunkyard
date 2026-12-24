@@ -16,3 +16,7 @@ MonoBehaviour:
   _pricePerCell: 10
   _yardFee: 0
   _mostShips: 2
+  _cellWeight: 0.1
+  _fuelWeight: 13.333333
+  _exhaustSpeed: 0.73
+  _ratedWeight: 9.6

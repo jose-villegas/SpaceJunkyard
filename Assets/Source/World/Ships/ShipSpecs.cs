@@ -20,10 +20,11 @@ namespace SpaceJunkyard.World.Ships
     // Authored ships and player blueprints both become flight components here.
     internal struct ShipSpecs
     {
-        // Fuel for one flight from the parking orbit to the first debris ring, in ShipFuel units.
-        internal const double FirstFlightFuel = 0.0374231;
+        // The change of speed for one flight from the parking orbit to the first debris ring.
+        internal const double FirstFlight = 0.0374231;
 
         public int Price;
+        public ShipWeight Weight;
         public int CargoCapacity;
         public float SecondsPerPiece;
         public float BurnSeconds;
@@ -47,11 +48,15 @@ namespace SpaceJunkyard.World.Ships
             (SecondsPerPiece > 0 ? 0 : ShipNeeds.Collector) |
             (CargoCapacity > 0 ? 0 : ShipNeeds.Hold);
         internal readonly bool Flightworthy => Missing == ShipNeeds.None;
-        internal readonly int FlightsPerRefuel => Flights(FuelCapacity);
+        // With a full hold, as every figure of the yard. An empty ship does better.
+        internal readonly int FlightsPerRefuel => Flights(Weight, FuelCapacity, CargoCapacity);
+        internal readonly double FullRange => Weight.Range(CargoCapacity, FuelCapacity);
+        // As heavy as the ship gets.
+        internal readonly double FullBurnSeconds => Weight.BurnSeconds(BurnSeconds, CargoCapacity, FuelCapacity);
 
-        internal static int Flights(double fuelCapacity)
+        internal static int Flights(in ShipWeight weight, double fuelCapacity, int cargoCapacity)
         {
-            return (int)(fuelCapacity / FirstFlightFuel);
+            return (int)(weight.Range(cargoCapacity, fuelCapacity) / FirstFlight);
         }
 
         // What a ship in service was built to do.
@@ -62,6 +67,7 @@ namespace SpaceJunkyard.World.Ships
             return new ShipSpecs
             {
                 Price = manager.GetComponentData<ShipDesign>(ship).Price,
+                Weight = manager.GetComponentData<ShipWeight>(ship),
                 CargoCapacity = manager.GetComponentData<ShipCargo>(ship).Capacity,
                 SecondsPerPiece = collector.SecondsPerPiece,
                 BurnSeconds = collector.BurnSeconds,
@@ -76,6 +82,7 @@ namespace SpaceJunkyard.World.Ships
         internal void Add(in ShipModule module)
         {
             Price += module.Price;
+            Weight.Dry += module.Weight;
             CargoCapacity += module.CargoCapacity;
             SecondsPerPiece = Share(SecondsPerPiece, module.SecondsPerPiece);
             BurnSeconds = Share(BurnSeconds, module.BurnSeconds);
@@ -93,6 +100,7 @@ namespace SpaceJunkyard.World.Ships
             manager.AddComponentData(ship, ShipName.From(name));
             manager.AddComponentData(ship, Cargo);
             manager.AddComponentData(ship, Fuel);
+            manager.AddComponentData(ship, Weight);
             manager.AddComponentData(ship, Energy);
             manager.AddComponentData(ship, Collector);
             manager.AddComponentData(ship, default(OrbitTransfer));
@@ -107,6 +115,7 @@ namespace SpaceJunkyard.World.Ships
             cargo.Count = manager.GetComponentData<ShipCargo>(ship).Count;
             manager.SetComponentData(ship, cargo);
             manager.SetComponentData(ship, manager.GetComponentData<ShipFuel>(ship).Resize(FuelCapacity));
+            manager.SetComponentData(ship, Weight);
             manager.SetComponentData(ship, manager.GetComponentData<ShipEnergy>(ship).Fit(Energy));
             var collector = manager.GetComponentData<Collector>(ship);
             collector.SecondsPerPiece = SecondsPerPiece;

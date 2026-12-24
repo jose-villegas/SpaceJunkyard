@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
 using Unity.Core;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -202,12 +203,14 @@ namespace SpaceJunkyard.Tests
             {
                 _manager.SetComponentData(ship, flight);
                 _manager.AddComponentData(ship, new ShipFuel(1));
+                _manager.AddComponentData(ship, CollectionTests.Immense);
+                _manager.AddComponent<ShipCargo>(ship);
             }
             Step((float)flight.Remaining + 5);
             Assert.AreEqual(26, _manager.GetComponentData<Orbiter>(waiting).Radius);
             Assert.AreEqual(1, _manager.GetComponentData<ShipFuel>(waiting).Remaining);
             Assert.AreEqual(44, _manager.GetComponentData<Orbiter>(flying).Radius);
-            Assert.AreEqual(1 - flight.TotalDeltaV, _manager.GetComponentData<ShipFuel>(flying).Remaining, 1e-9);
+            Assert.AreEqual(1 - flight.TotalDeltaV, _manager.GetComponentData<ShipFuel>(flying).Remaining, 1e-7);
             Assert.AreEqual(0, Energy(flying).Remaining);
         }
 

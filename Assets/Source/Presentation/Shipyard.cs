@@ -384,7 +384,8 @@ namespace SpaceJunkyard.Presentation
             if (_draft.Revision != _inspected)
             {
                 _inspected = _draft.Revision;
-                _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null, ShipClay.FlightReach(_field));
+                _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null, _cells,
+                    ShipClay.FlightReach(_field));
                 // A launch that waits is about another design.
                 _launching = _departing = false;
                 StartCheck();

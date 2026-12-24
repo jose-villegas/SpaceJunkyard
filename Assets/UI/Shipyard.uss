@@ -290,7 +290,7 @@ Button.glyph:disabled {
 }
 .pair {
     align-items: flex-start;
-    margin-bottom: 6px;
+    margin-bottom: 3px;
 }
 .spec {
     flex-grow: 1;
@@ -298,12 +298,11 @@ Button.glyph:disabled {
     padding-right: 6px;
 }
 .rule {
-    padding-top: 6px;
+    padding-top: 4px;
     border-top-width: 1px;
     border-top-color: rgb(62, 70, 105);
 }
 .caption {
-    margin-top: 1px;
     padding-left: 25px;
     font-size: 12px;
     white-space: normal;
@@ -341,6 +340,9 @@ Button.glyph:disabled {
     background-image: url("Lucide/sun.png");
     -unity-background-image-tint-color: rgb(255, 213, 122);
 }
+.weight {
+    background-image: url("Lucide/weight.png");
+}
 .timer {
     background-image: url("Lucide/timer.png");
 }
@@ -376,7 +378,7 @@ Button.glyph:disabled {
 }
 #status {
     min-height: 84px;
-    margin: 6px 0 8px;
+    margin: 4px 0 6px;
     padding: 4px 10px;
     border-radius: 14px;
     background-color: rgb(29, 36, 72);
@@ -425,7 +427,7 @@ Button.glyph:disabled {
 #save, #open, #cancel {
     flex-grow: 1;
     flex-basis: 0;
-    height: 52px;
+    height: 48px;
     font-size: 16px;
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;

@@ -14,11 +14,30 @@ namespace SpaceJunkyard.World.Garbage
             public int Stops;
         }
 
+        // The ship as it sets off.
+        internal struct Craft
+        {
+            public ShipWeight Weight;
+            public ShipFuel Fuel;
+            public ShipCargo Cargo;
+            public double RatedBurnSeconds;
+
+            internal readonly double BurnSeconds => Weight.BurnSeconds(RatedBurnSeconds, Cargo.Count, Fuel.Remaining);
+
+            // Fuel for a leg with what is aboard now.
+            internal readonly double Needed(double deltaV, double left = 0)
+            {
+                return Weight.Needed(deltaV, Cargo.Count, left);
+            }
+        }
+
         private readonly Orbiter _ship;
         private readonly double _mass;
         private readonly double _burnSeconds;
         private readonly double _preparation;
-        private readonly ShipFuel _fuel;
+        private readonly Craft _craft;
+        // Cells aboard once the ship is where it was sent, at worst: a pocket may fill the hold, and a buyer may be gone.
+        private readonly int _cellsAfter;
         private readonly bool _requireOnwardTrip;
         private NativeList<Dock> _docks;
         private double _earliest;
@@ -26,16 +45,17 @@ namespace SpaceJunkyard.World.Garbage
         private OrbitTransfer _flight;
         private bool _hasDestination;
 
-        internal CollectionRoute(Orbiter ship, double mass, double burnSeconds, ShipFuel fuel, NativeList<Dock> docks,
-            double preparation, bool fixedOrder)
+        internal CollectionRoute(Orbiter ship, double mass, in Craft craft, NativeList<Dock> docks, double preparation,
+            bool selling, bool fixedOrder)
         {
             this = default;
             _ship = ship;
             _mass = mass;
-            _burnSeconds = burnSeconds;
+            _burnSeconds = craft.BurnSeconds;
             _preparation = preparation;
-            _fuel = fuel;
-            _requireOnwardTrip = fixedOrder || fuel.Remaining >= fuel.Capacity;
+            _craft = craft;
+            _cellsAfter = selling ? craft.Cargo.Count : craft.Cargo.Capacity;
+            _requireOnwardTrip = fixedOrder || craft.Fuel.Remaining >= craft.Fuel.Capacity;
             _docks = docks;
             _earliest = double.MaxValue;
         }
@@ -50,7 +70,7 @@ namespace SpaceJunkyard.World.Garbage
                 return;
             }
             var reserve = candidate.Remaining > 0 ? Reserve(destination) : 0;
-            if (!_fuel.CanSpend(candidate.TotalDeltaV + reserve))
+            if (!_craft.Fuel.CanSpend(_craft.Needed(candidate.TotalDeltaV, reserve)))
             {
                 if (_requireOnwardTrip && _target == Entity.Null)
                 {
@@ -99,12 +119,12 @@ namespace SpaceJunkyard.World.Garbage
                 var reserve = OrbitTransfer.Plan(destination, dock.Orbit, _mass, _burnSeconds);
                 minimum = math.min(minimum, reserve.TotalDeltaV);
             }
-            return minimum;
+            return _craft.Weight.Needed(minimum, _cellsAfter);
         }
 
         private void MarkPredecessors(Orbiter destination, double reserve, int stops)
         {
-            var full = new ShipFuel(_fuel.Capacity);
+            var full = new ShipFuel(_craft.Fuel.Capacity);
             for (var i = 0; i < _docks.Length; i++)
             {
                 var dock = _docks[i];
@@ -113,7 +133,7 @@ namespace SpaceJunkyard.World.Garbage
                     continue;
                 }
                 var trip = OrbitTransfer.Plan(dock.Orbit, destination, _mass, _burnSeconds);
-                if (full.CanSpend(trip.TotalDeltaV + reserve))
+                if (full.CanSpend(_craft.Needed(trip.TotalDeltaV, reserve)))
                 {
                     dock.Stops = stops;
                     _docks[i] = dock;
@@ -153,12 +173,12 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 found = true;
                 var candidate = OrbitTransfer.Plan(_ship, dock.Orbit, _mass, _burnSeconds, _preparation);
-                var full = _fuel.Remaining >= _fuel.Capacity;
+                var full = _craft.Fuel.Remaining >= _craft.Fuel.Capacity;
                 if (full && candidate.Remaining == 0)
                 {
                     continue;
                 }
-                if (candidate.Remaining < _earliest && _fuel.CanSpend(candidate.TotalDeltaV))
+                if (candidate.Remaining < _earliest && _craft.Fuel.CanSpend(_craft.Needed(candidate.TotalDeltaV)))
                 {
                     _earliest = candidate.Remaining;
                     _target = dock.Anchor;
