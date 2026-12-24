@@ -559,6 +559,64 @@ Button.glyph:disabled {
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+/* One of the player's files: what opens it, and beside it a bin for one that can go. */
+.design-line {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    margin: 0 0 8px;
+}
+.design-line .design-row {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    justify-content: flex-start;
+    height: auto;
+    min-height: 56px;
+    margin: 0;
+    padding: 4px 14px;
+}
+.design-line .mark {
+    width: 22px;
+    height: 22px;
+    margin: 0 10px 0 0;
+    background-image: url("Lucide/triangle-alert.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+.design-words {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    -unity-text-align: middle-left;
+}
+.design-note {
+    font-size: 13px;
+    white-space: normal;
+    color: rgb(179, 187, 216);
+}
+.bin {
+    margin-left: 6px;
+    background-image: url("Lucide/trash-2.png");
+}
+/* It does not open: grey words on a flat dark card, with only the bin raised. */
+.design-line.faulty {
+    border-radius: 16px;
+    background-color: rgb(30, 36, 72);
+}
+.design-line.faulty .design-row {
+    padding-right: 4px;
+    border-color: rgba(0, 0, 0, 0);
+    background-color: rgba(0, 0, 0, 0);
+}
+.faulty .design-row:disabled {
+    opacity: 1;
+}
+.faulty .design-name {
+    color: rgb(179, 187, 216);
+}
+.faulty .bin {
+    margin: 0 6px 0 0;
+}
 #design-built-in {
     flex-shrink: 0;
     margin-left: 8px;
@@ -576,7 +634,7 @@ Button.glyph:disabled {
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-/* Reset asks first, over a dimmed yard. */
+/* Reset and Delete ask first, over a dimmed yard. */
 #ask {
     display: none;
     position: absolute;
@@ -595,6 +653,8 @@ Button.glyph:disabled {
     position: relative;
     width: 320px;
     padding: 18px;
+    /* Nothing of the yard shows through the question. */
+    background-color: rgb(17, 22, 52);
 }
 #ask-question {
     font-size: 19px;
@@ -766,6 +826,18 @@ Button.glyph:disabled {
 }
 .compact .design-name {
     font-size: 17px;
+}
+.compact .design-line {
+    margin-bottom: 6px;
+}
+.compact .design-line .design-row {
+    height: auto;
+    min-height: 48px;
+    margin: 0;
+    padding: 3px 10px;
+}
+.compact .design-line.faulty .design-row {
+    padding-right: 4px;
 }
 .compact #ask-cancel, .compact #ask-reset {
     height: 48px;

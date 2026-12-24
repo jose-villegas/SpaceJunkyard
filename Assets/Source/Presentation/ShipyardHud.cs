@@ -59,8 +59,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _ask;
         private readonly TextField _name;
         private readonly ScrollView _details;
-        // The designs Open lists.
-        private readonly ScrollView _choices;
+        private readonly DesignList _designs;
         private readonly VisualElement _status;
         private readonly MessageBox _messages;
         // The soft edge over the lower end of the figures.
@@ -98,6 +97,9 @@ namespace SpaceJunkyard.Presentation
         // What came of the last press, until the next edit.
         private (string Key, MessageLevel Level)? _notice;
         private string _tagged;
+        // What the question over the yard asks, and what happens if the player says yes.
+        private (string Ask, string Note, string Yes, string Name) _question;
+        private Action _agreed;
         // The pointer whose release is activating a card or an icon, or keys.
         private int _activatedBy = Keys;
         private bool _compact;
@@ -143,11 +145,20 @@ namespace SpaceJunkyard.Presentation
             }
         }
         internal bool Asking => _ask.ClassListContains("shown");
-        internal bool Choosing => _design.ClassListContains("choosing");
 
         internal event Action<string> Tapped;
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
+        internal event Action<ShipFile> Opened
+        {
+            add => _designs.Opened += value;
+            remove => _designs.Opened -= value;
+        }
+        internal event Action<ShipFile, string> Deleting
+        {
+            add => _designs.Deleting += value;
+            remove => _designs.Deleting -= value;
+        }
 
         internal ShipyardHud(VisualElement root, ShipCatalog catalog, in YardBudget budget)
         {
@@ -210,9 +221,13 @@ namespace SpaceJunkyard.Presentation
             {
                 NameOnRequest(root.Q<Button>(name));
             }
-            // Reset asks first. Cancel, Back or Escape, or a tap beside the question, leave the design as it is.
+            // Reset and Delete ask first. Cancel, Back or Escape, or a tap beside the question, leave the design as it is.
             root.Q<Button>("ask-cancel").clicked += () => GameSound.Press(StopAsking);
-            root.Q<Button>("ask-reset").clicked += StopAsking;
+            root.Q<Button>("ask-reset").clicked += () =>
+            {
+                StopAsking();
+                GameSound.Press(_agreed);
+            };
             _ask.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.target == _ask)
@@ -221,12 +236,11 @@ namespace SpaceJunkyard.Presentation
                 }
             });
             _ask.RegisterCallback<NavigationMoveEvent>(MoveWithinQuestion, TrickleDown.TrickleDown);
-            // Choosing a design to open, or not.
-            _choices = root.Q<ScrollView>("choices");
-            EdgeFades.Watch(_choices);
-            root.Q<Button>("designs-cancel").clicked += () => GameSound.Press(StopChoosing);
-            root.Q<Button>("design-mochi").clicked += StopChoosing;
-            root.Q<Button>("design-saved").clicked += StopChoosing;
+            _designs = new DesignList(root, Space, (button, pressed) =>
+            {
+                NameOnRequest(button);
+                Connect(button, pressed);
+            });
             // Back on a phone, and Escape, arrive as either event; whichever comes first closes, and the other finds it closed.
             // They come from the panel's root once a tap on nothing in particular has taken the focus away.
             _keys = root.panel.visualTree;
@@ -263,7 +277,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // A dismissal over a card consumes the next press before the shelf can start a new stroke.
                 _strokes.Clear();
-                StopChoosing();
+                _designs.Close();
                 HideNames();
             }, () => Slide(-_slid));
             _language = GameLanguage.Watch(Translate);
@@ -291,14 +305,7 @@ namespace SpaceJunkyard.Presentation
 
         internal void On(string name, Action pressed)
         {
-            var button = _root.Q<Button>(name);
-            button.clicked += () =>
-            {
-                if (!OnlyNamed(button))
-                {
-                    GameSound.Press(pressed);
-                }
-            };
+            Connect(_root.Q<Button>(name), pressed);
         }
 
         internal bool OverTray(Vector2 position)
@@ -328,7 +335,7 @@ namespace SpaceJunkyard.Presentation
         internal void RevealVerdict()
         {
             // The list Open shows would cover it.
-            StopChoosing();
+            _designs.Close();
             _revealing = true;
             _revealEnd.ExecuteLater(RevealTime);
             _status.schedule.Execute(RevealStatus);
@@ -460,6 +467,34 @@ namespace SpaceJunkyard.Presentation
             GameSound.Act(GameSound.Book.Refuse);
         }
 
+        // What cannot be taken back lightly asks first, with Cancel taking the keys so that Enter or a stray key changes
+        // nothing. Every button and list of the yard lets go of the fingers on it.
+        internal void Ask(string ask, string note, string yes, Action agreed, string name = null)
+        {
+            _question = (ask, note, yes, name);
+            _agreed = agreed;
+            PutQuestion();
+            _filter.Close(false);
+            for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
+            {
+                if (_root.panel.GetCapturingElement(pointer) is VisualElement held && _yard.Contains(held))
+                {
+                    held.ReleasePointer(pointer);
+                }
+            }
+            HideNames();
+            _ask.AddToClassList("shown");
+            _ask.Q("ask-cancel").Focus();
+        }
+
+        // Mochi and the player's files, in place of the figures.
+        internal void ShowDesigns(string mochi, IReadOnlyList<ShipFile> files)
+        {
+            _filter.Close(false);
+            HideNames();
+            _designs.Show(mochi, files);
+        }
+
         internal void ShowTag(string id, Vector2 position)
         {
             if (_tagged != id)
@@ -484,6 +519,18 @@ namespace SpaceJunkyard.Presentation
         internal static string Dollars(long amount)
         {
             return amount < 0 ? $"-${-amount}" : $"${amount}";
+        }
+
+        // A button that was only held to learn its name does nothing.
+        private void Connect(Button button, Action pressed)
+        {
+            button.clicked += () =>
+            {
+                if (!OnlyNamed(button))
+                {
+                    GameSound.Press(pressed);
+                }
+            };
         }
 
         // A picture of the part, what it adds and its price. Its name shows when asked for.
@@ -763,23 +810,6 @@ namespace SpaceJunkyard.Presentation
             return reach;
         }
 
-        // Starting over asks first, with Cancel taking the keys so that Enter or a stray key keeps the design. Every button
-        // and list of the yard lets go of the fingers on it.
-        internal void Ask()
-        {
-            _filter.Close(false);
-            for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
-            {
-                if (_root.panel.GetCapturingElement(pointer) is VisualElement held && _yard.Contains(held))
-                {
-                    held.ReleasePointer(pointer);
-                }
-            }
-            HideNames();
-            _ask.AddToClassList("shown");
-            _ask.Q("ask-cancel").Focus();
-        }
-
         // The keys go back and forth between the two answers, and nowhere else.
         private void MoveWithinQuestion(NavigationMoveEvent evt)
         {
@@ -830,9 +860,9 @@ namespace SpaceJunkyard.Presentation
                 GameSound.Press(StopAsking);
                 return true;
             }
-            if (Choosing)
+            if (_designs.IsOpen)
             {
-                GameSound.Press(StopChoosing);
+                GameSound.Press(_designs.Close);
                 return true;
             }
             return false;
@@ -843,34 +873,23 @@ namespace SpaceJunkyard.Presentation
             if (Asking)
             {
                 _ask.RemoveFromClassList("shown");
-                Space.Focus();
-            }
-        }
-
-        // Open lists Mochi first, built in, then the design saved last if there is one, in place of the figures.
-        internal void ShowDesigns(string mochi, string saved)
-        {
-            _filter.Close(false);
-            HideNames();
-            _root.Q<Label>("design-mochi-name").text = mochi;
-            _root.Q<Label>("design-saved-name").text = saved ?? "";
-            _root.Q("design-saved").style.display = saved == null ? DisplayStyle.None : DisplayStyle.Flex;
-            _design.AddToClassList("choosing");
-            _root.Q("design-mochi").Focus();
-            _choices.scrollOffset = Vector2.zero;
-        }
-
-        private void StopChoosing()
-        {
-            if (Choosing)
-            {
-                _design.RemoveFromClassList("choosing");
-                // Unless the keys are elsewhere, as on Launch.
-                if (_root.focusController.focusedElement is not VisualElement focused || _choices.Contains(focused))
+                if (_designs.IsOpen)
+                {
+                    _designs.Focus();
+                }
+                else
                 {
                     Space.Focus();
                 }
             }
+        }
+
+        private void PutQuestion()
+        {
+            var (ask, note, yes, name) = _question;
+            _root.Q<Label>("ask-question").text = name == null ? _text.Get(ask) : _text.Format(ask, "name", name);
+            _root.Q<Label>("ask-note").text = _text.Get(note);
+            _root.Q<Button>("ask-reset").text = _text.Get(yes);
         }
 
         private void HideNames()
@@ -985,6 +1004,7 @@ namespace SpaceJunkyard.Presentation
         {
             _text = text;
             _filter.Translate(text);
+            _designs.Translate(text);
             GameLanguage.ApplyFont(_root, text.Language);
             foreach (var name in Buttons)
             {
@@ -999,10 +1019,11 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q(name).tooltip = text.Get(key);
             }
-            _root.Q<Label>("ask-question").text = text.Get("yard.resetAsk");
-            _root.Q<Label>("ask-note").text = text.Get("yard.resetNote");
+            if (Asking)
+            {
+                PutQuestion();
+            }
             _root.Q<Button>("ask-cancel").text = text.Get("yard.dismiss");
-            _root.Q<Button>("ask-reset").text = text.Get("yard.reset");
             _root.Q<Label>("designs-title").text = text.Get("yard.open");
             _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
             _root.Q<Button>("designs-cancel").text = text.Get("yard.dismiss");

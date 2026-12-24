@@ -122,9 +122,8 @@
                             <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
                             <ui:Label name="design-built-in" picking-mode="Ignore" />
                         </ui:Button>
-                        <ui:Button name="design-saved" class="design-row">
-                            <ui:Label name="design-saved-name" class="design-name" picking-mode="Ignore" />
-                        </ui:Button>
+                        <!-- The player's own, a row each. -->
+                        <ui:VisualElement name="design-files" />
                         <ui:Button name="designs-cancel" />
                     </ui:ScrollView>
                 </ui:VisualElement>
@@ -137,11 +136,11 @@
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
     <ui:Label name="name-tip" picking-mode="Ignore" />
-    <!-- Reset asks first. Cancel, Back, Escape or a tap beside the question leave the design as it is. -->
+    <!-- Reset and Delete ask first. Cancel, Back, Escape or a tap beside the question leave everything as it is. -->
     <ui:VisualElement name="ask">
         <!-- Takes the keys when tapped, so that they stay on the question. -->
         <ui:VisualElement name="ask-box" class="panel" focusable="true">
-            <ui:Label name="ask-question" />
+            <ui:Label name="ask-question" enable-rich-text="false" />
             <ui:Label name="ask-note" />
             <ui:VisualElement class="row">
                 <ui:Button name="ask-cancel" />
