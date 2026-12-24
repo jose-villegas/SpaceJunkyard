@@ -4,11 +4,16 @@ using Unity.Mathematics;
 namespace SpaceJunkyard.World.Ships
 {
     // Which way a design flies and how hard each engine pushes. Forward is the direction with the largest balanced push.
-    // Both are set once for the design, from the worst of four loads: tanks full or empty, holds full or empty. In flight
-    // nothing follows the load.
+    // Both are set once for the design and are in balance at every load: the centre of mass always lies between those of
+    // four loads, tanks full or empty and holds full or empty.
     internal struct ShipBalance
     {
         private const int Loads = 4;
+        // Directions to begin from: all around, and in the level plane, where most engines lie.
+        private const int Around = 60;
+        private const int Level = 36;
+        // Less push than this is rounding.
+        private const double Least = 0.01;
 
         // From the command hull. Zero without a balanced push.
         internal double3 Forward;
@@ -42,29 +47,50 @@ namespace SpaceJunkyard.World.Ships
         {
             Span<Engine> room = stackalloc Engine[ShipBlueprint.MaxParts];
             var count = Collect(blueprint, catalog, room, out var fastest);
-            var specs = CentreOfMass.Of(blueprint, catalog);
-            Span<double3> centres = stackalloc double3[Loads + 1];
+            var mass = CentreOfMass.Of(blueprint, catalog);
+            Span<double3> centres = stackalloc double3[Loads];
             for (var i = 0; i < Loads; i++)
             {
-                centres[i] = specs.Filled(i / 2, i % 2);
+                centres[i] = mass.Filled(i / 2, i % 2);
             }
-            centres[Loads] = specs.Filled(0.5, 0.5);
-            balance = Find(room[..count], centres[..Loads], centres[Loads], throttles[..count]);
-            balance.BurnSeconds = balance.Flies ? (float)(fastest / balance.Push) : 0;
+            balance = Find(room[..count], centres, fastest, throttles[..count]);
             return count;
         }
 
-        // The middle is one more centre of mass, only to look for directions from.
-        internal static ShipBalance Find(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double3 middle, Span<double> throttles)
+        // Fastest is the burn of the strongest engine alone.
+        internal static ShipBalance Find(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double fastest, Span<double> throttles)
         {
-            var search = new Search(engines, centres, throttles);
+            var search = new Search(engines, centres, throttles, stackalloc double3[64]);
             for (var i = 0; i < 6; i++)
             {
                 var axis = Axis(i, out var favour);
                 search.Look(axis, favour);
             }
-            search.Follow(middle);
-            return search.Finish();
+            // Different starts lead to different directions, and a ship that only just balances is found from few of them.
+            var sum = search.Sum(false);
+            if (math.length(sum) > 0.05)
+            {
+                search.Climb(math.normalize(sum));
+            }
+            foreach (ref readonly var engine in engines)
+            {
+                search.Climb(math.normalize(engine.Push));
+            }
+            for (var i = 0; i < Around + Level; i++)
+            {
+                search.Climb(Start(i));
+            }
+            return search.Finish(fastest);
+        }
+
+        // Evenly spread: a spiral from top to bottom by the golden angle, then a ring.
+        private static double3 Start(int index)
+        {
+            var level = index - Around;
+            var y = level < 0 ? 1 - (2 * index + 1.0) / Around : 0;
+            math.sincos(level < 0 ? index * 2.399963229728653 : level * 2 * math.PI_DBL / Level, out var z, out var x);
+            var flat = math.sqrt(1 - y * y);
+            return new double3(flat * x, y, flat * z);
         }
 
         private static int Collect(ShipBlueprint blueprint, ShipCatalog catalog, Span<Engine> engines, out double fastest)
@@ -90,67 +116,82 @@ namespace SpaceJunkyard.World.Ships
 
         private ref struct Search
         {
+            private const int MostSteps = 12;
+            // As good as the same direction.
+            private const double Same = 0.99999;
+
             private readonly ReadOnlySpan<Engine> _engines;
             private readonly ReadOnlySpan<double3> _centres;
             private readonly Span<double> _throttles;
+            // Where climbs have ended. Another that comes there is done.
+            private readonly Span<double3> _seen;
+            private int _count;
             private double3 _best;
             private double _score;
 
-            internal Search(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, Span<double> throttles)
+            internal Search(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, Span<double> throttles, Span<double3> seen)
             {
                 _engines = engines;
                 _centres = centres;
                 _throttles = throttles;
+                _seen = seen;
+                _count = 0;
                 _best = 0;
                 _score = 0;
             }
 
             internal void Look(double3 forward, double favour)
             {
-                var push = Worst(forward, out _);
-                if (push > 0.001 && push * favour > _score + 1e-6)
+                var push = Throttles.Solve(_engines, _centres, forward, _throttles);
+                if (push > Least && push * favour > _score + 1e-6)
                 {
                     _best = forward;
                     _score = push * favour;
                 }
             }
 
-            // Throttling turns the sum of all pushes, so follow the balanced push until it stands still. Once from each
-            // centre of mass and with more and less tolerance, as each may lead to another direction.
-            internal void Follow(double3 middle)
+            // Lets the push go to the side and then turns forward along it, until it stands still. Its throttles are in
+            // balance for the new forward too, so the push never gets less on the way.
+            internal void Climb(double3 forward)
             {
-                var sum = Sum(false);
-                var start = math.length(sum) > 0.05 ? math.normalize(sum) : new double3(-1, 0, 0);
-                Look(start, 1);
-                for (var i = -1; i < _centres.Length; i++)
+                var last = 0.0;
+                for (var i = 0; i < MostSteps; i++)
                 {
-                    foreach (var share in stackalloc double[] { 0.95, 0.5, 0 })
-                    {
-                        Look(Follow(start, i < 0 ? middle : _centres[i], Throttles.Miss * share), 1);
-                    }
-                }
-                for (var i = 0; _score == 0 && i < _engines.Length; i++)
-                {
-                    Look(math.normalize(_engines[i].Push), 1);
-                }
-            }
-
-            private readonly double3 Follow(double3 forward, double3 centre, double miss)
-            {
-                for (var i = 0; i < 3; i++)
-                {
-                    Throttles.Solve(_engines, centre, forward, _throttles, miss, true);
+                    Throttles.Solve(_engines, _centres, forward, _throttles, true);
                     var sum = Sum(true);
-                    if (math.length(sum) < 0.05)
+                    var push = math.length(sum);
+                    if (push < Least)
+                    {
+                        return;
+                    }
+                    forward = sum / push;
+                    if (Seen(forward))
+                    {
+                        return;
+                    }
+                    if (push < last * 1.0005)
                     {
                         break;
                     }
-                    forward = math.normalize(sum);
+                    last = push;
                 }
-                return forward;
+                _seen[_count++ % _seen.Length] = forward;
+                Look(forward, 1);
             }
 
-            private readonly double3 Sum(bool throttled)
+            private readonly bool Seen(double3 forward)
+            {
+                foreach (var seen in _seen[..math.min(_count, _seen.Length)])
+                {
+                    if (math.dot(seen, forward) > Same)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            internal readonly double3 Sum(bool throttled)
             {
                 double3 sum = 0;
                 for (var i = 0; i < _engines.Length; i++)
@@ -160,31 +201,15 @@ namespace SpaceJunkyard.World.Ships
                 return sum;
             }
 
-            private readonly double Worst(double3 forward, out int load)
-            {
-                var worst = double.MaxValue;
-                load = 0;
-                for (var i = 0; i < _centres.Length; i++)
-                {
-                    var push = Throttles.Solve(_engines, _centres[i], forward, _throttles);
-                    if (push < worst)
-                    {
-                        worst = push;
-                        load = i;
-                    }
-                }
-                return worst;
-            }
-
-            internal readonly ShipBalance Finish()
+            internal readonly ShipBalance Finish(double fastest)
             {
                 _throttles.Clear();
                 if (_score == 0)
                 {
                     return default;
                 }
-                Worst(_best, out var load);
-                return new ShipBalance { Forward = _best, Push = Throttles.Solve(_engines, _centres[load], _best, _throttles) };
+                var push = Throttles.Solve(_engines, _centres, _best, _throttles);
+                return new ShipBalance { Forward = _best, Push = push, BurnSeconds = (float)(fastest / push) };
             }
         }
     }

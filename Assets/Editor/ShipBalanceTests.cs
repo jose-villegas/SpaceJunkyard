@@ -60,7 +60,7 @@ namespace SpaceJunkyard.Tests
             var engines = Scattered(seed, count);
             var throttles = new double[count];
             var centre = new double3(0.2, -0.1, 0.1);
-            var push = Throttles.Solve(engines, centre, Nose, throttles);
+            var push = Throttles.Solve(engines, new[] { centre }, Nose, throttles);
             Assert.That(push, Is.InRange(0.995 * exact - 1e-3, exact + 1e-3));
             AssertBalanced(engines, throttles, centre, Nose, push);
         }
@@ -75,9 +75,9 @@ namespace SpaceJunkyard.Tests
                 new Engine { Place = new double3(1, 0, -2), Push = Nose / 2 }
             };
             var throttles = new double[3];
-            Assert.AreEqual(2, Throttles.Solve(engines, 0, Nose, throttles), 1e-3);
+            Assert.AreEqual(2, Throttles.Solve(engines, new double3[1], Nose, throttles), 1e-3);
             // Without one of them the strong one has to give way.
-            Assert.Less(Throttles.Solve(engines.AsSpan(0, 2), 0, Nose, throttles), 1.3);
+            Assert.Less(Throttles.Solve(engines.AsSpan(0, 2), new double3[1], Nose, throttles), 1.3);
             Assert.Less(throttles[0], 0.8);
             Assert.AreEqual(1, throttles[1], 1e-3);
         }
@@ -116,6 +116,120 @@ namespace SpaceJunkyard.Tests
             Assert.That(() => { ShipBalance.Of(ship, catalog, again, out second); }, Is.Not.AllocatingGCMemory());
             Assert.AreEqual((first.Forward, first.Push, first.BurnSeconds), (second.Forward, second.Push, second.BurnSeconds));
             CollectionAssert.AreEqual(throttles, again);
+        }
+
+        // Two of the three engines nearly face each other, so only a narrow range of directions has a balanced push.
+        [Test]
+        public void AShipThatOnlyJustBalancesStillFindsItsWay()
+        {
+            var ship = Boosted((-1.5f, 0, -3, 255), (-1.5f, 0.5f, 2, 90), (2, -0.5f, -1.5f, 345));
+            var balance = Of(ship, out var throttles);
+            Assert.AreEqual(1.316, balance.Push, 5e-3);
+            AssertBalancedAtEveryLoad(ship, balance, throttles);
+        }
+
+        // On its own, each load would allow another push: 1.14, 1.35, 1.08 and 1.
+        [Test]
+        public void OneSetOfThrottlesHoldsAtEveryLoadAndAnEngineThatPointsBackMayHelp()
+        {
+            var ship = Boosted((1, 0.5f, -2, 270), (-2, 1, -3, 315), (0, 1, 4, 45));
+            var balance = Of(ship, out var throttles);
+            Assert.AreEqual(1.005, balance.Push, 5e-3);
+            AssertBalancedAtEveryLoad(ship, balance, throttles);
+            var engines = Engines(ship);
+            Assert.Less(math.dot(engines[2].Push, balance.Forward), -0.3);
+            Assert.Greater(throttles[2], 0.3);
+            var alone = new double[4];
+            for (var i = 0; i < 4; i++)
+            {
+                alone[i] = Throttles.Solve(engines, new[] { Mass(ship).Filled(i / 2, i % 2) }, balance.Forward, new double[3]);
+                Assert.GreaterOrEqual(alone[i], balance.Push - 5e-3);
+            }
+            Assert.Greater(math.max(math.cmax(new double3(alone[0], alone[1], alone[2])), alone[3]), 1.3);
+        }
+
+        // Against a look in every direction. A hull axis may win with up to a quarter less push, the nose with a little less
+        // still. The first seeds are ships that fewer starts have missed, and one
+        // where the solver runs away in the direction it would like best.
+        [Test]
+        public void NoShipIsRefusedWhileAnyDirectionHasAPush()
+        {
+            var flying = 0;
+            for (var i = 0; i < 40; i++)
+            {
+                var seed = i switch { 0 => 1000149u, 1 => 1000275u, 2 => 1000308u, 3 => 1001581u, 4 => 1003371u, 5 => 1005843u, _ => (uint)i };
+                var ship = Random(seed);
+                var engines = Engines(ship);
+                var centres = new double3[4];
+                for (var load = 0; load < 4; load++)
+                {
+                    centres[load] = Mass(ship).Filled(load / 2, load % 2);
+                }
+                var room = new double[engines.Length];
+                var most = 0.0;
+                for (var angle = 0; angle < 360; angle += 3)
+                {
+                    math.sincos(math.radians((double)angle), out var z, out var x);
+                    most = math.max(most, Throttles.Solve(engines, centres, new double3(x, 0, z), room));
+                }
+                foreach (var engine in engines)
+                {
+                    most = math.max(most, Throttles.Solve(engines, centres, engine.Push, room));
+                }
+                var balance = Of(ship, out var throttles);
+                Assert.GreaterOrEqual(balance.Push, 0.95 * most / 1.3, $"Ship {seed}");
+                if (balance.Flies)
+                {
+                    flying++;
+                    AssertBalancedAtEveryLoad(ship, balance, throttles);
+                }
+            }
+            Assert.Greater(flying, 20);
+        }
+
+        // Mochi with other boosters: place, and turn about the upright axis in degrees.
+        private static ShipBlueprint Boosted(params (float X, float Y, float Z, float Turn)[] boosters)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id == "drive.booster");
+            foreach (var (x, y, z, turn) in boosters)
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(x, y, z), Quaternion.Euler(0, turn, 0)));
+            }
+            return ship;
+        }
+
+        // Two to six boosters anywhere, all level.
+        private static ShipBlueprint Random(uint seed)
+        {
+            var random = new Unity.Mathematics.Random(unchecked(seed * 7919 + 1));
+            var boosters = new (float, float, float, float)[random.NextInt(2, 7)];
+            for (var i = 0; i < boosters.Length; i++)
+            {
+                boosters[i] = (random.NextInt(-8, 9) / 2f, random.NextInt(-2, 3) / 2f, random.NextInt(-8, 9) / 2f, 15 * random.NextInt(24));
+            }
+            return Boosted(boosters);
+        }
+
+        private static CentreOfMass Mass(ShipBlueprint ship)
+        {
+            return CentreOfMass.Of(ship, ShipBlueprintTests.Catalog());
+        }
+
+        private static Engine[] Engines(ShipBlueprint ship)
+        {
+            return ship.Parts.FindAll(part => part.Id == "drive.booster").ConvertAll(part => new Engine
+            {
+                Place = (float3)part.Position, Push = math.normalize((double3)(float3)(part.Rotation * Vector3.left))
+            }).ToArray();
+        }
+
+        private static void AssertBalancedAtEveryLoad(ShipBlueprint ship, ShipBalance balance, double[] throttles)
+        {
+            for (var i = 0; i < 9; i++)
+            {
+                AssertBalanced(Engines(ship), throttles, Mass(ship).Filled(i / 3 / 2.0, i % 3 / 2.0), balance.Forward, balance.Push);
+            }
         }
 
         // Mochi with its boosters turned about the upright axis, in degrees.
