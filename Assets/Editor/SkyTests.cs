@@ -33,6 +33,34 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, across / up, 0.03f);
         }
 
+        // Shares of the height of the screen, from its edges, that the panels of the flight take up.
+        [TestCase(16f / 9)]
+        [TestCase(16f / 10)]
+        [TestCase(20f / 9)]
+        public void NoBrightStarShinesThroughAPanelInFlight(float shape)
+        {
+            var sky = Sky("SampleScene");
+            var light = Light(sky);
+            // The sky hangs at a distance of 130 and the camera sees 60 degrees of it.
+            var high = 2 * 130 * Mathf.Tan(30 * Mathf.Deg2Rad);
+            var (left, bottom) = (-0.5f * shape * high, -0.5f * high);
+            var panels = new[]
+            {
+                new Rect(left, bottom, 0.5f * high, 0.545f * high),
+                new Rect(left, bottom + 0.87f * high, 0.19f * high, 0.13f * high),
+                new Rect(-left - 0.55f * high, bottom, 0.55f * high, 0.13f * high)
+            };
+            for (var at = 0; at < light.Length; at++)
+            {
+                var place = new Vector2(((at % 2048 + 0.5f) / 2048 - 0.5f) * sky.transform.lossyScale.x,
+                    ((at / 2048 + 0.5f) / 1280 - 0.5f) * sky.transform.lossyScale.y);
+                if (light[at].maxColorComponent > 0.5f && panels.Any(panel => panel.Contains(place)))
+                {
+                    Assert.Fail($"A star of {light[at].maxColorComponent} at {place}");
+                }
+            }
+        }
+
         [TestCase("Habitat")]
         [TestCase("Solar Relay")]
         [TestCase("Fuel Depot")]
