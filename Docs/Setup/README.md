@@ -35,7 +35,7 @@ The first launcher build needs Node 22+, Chrome and ffmpeg with H.264 and AAC su
 - **iOS** · Export an Xcode project. Sign and run the Metal player on a Mac.
 - **Windows** · Keep the executable and its supporting files together.
 
-**Mobile** uses Forward+, 80% render scale and bilinear upscaling with HDR and real-time shadows off. Both landscape orientations respect the safe area. **PC** uses native resolution, HDR and shadows.
+**Mobile** uses Forward+, 80% render scale, bilinear upscaling and HDR, with real-time shadows off. Both landscape orientations respect the safe area. **PC** uses native resolution, HDR and shadows.
 
 ## Verify
 
