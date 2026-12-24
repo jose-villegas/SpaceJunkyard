@@ -71,9 +71,9 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Flight");
             Assert.IsTrue(menu.IsOpen);
             var flight = Root("Commands");
-            Assert.IsFalse(flight.Q("speed-10").enabledInHierarchy);
+            Assert.IsFalse(flight.Q("speed-20").enabledInHierarchy);
             yield return ThreeFingers(false);
-            yield return SpaceJunkyardTests.AwaitChange(() => flight.Q("speed-10").enabledInHierarchy);
+            yield return SpaceJunkyardTests.AwaitChange(() => flight.Q("speed-20").enabledInHierarchy);
             CollectionAssert.AreEqual(new[] { "game.money", "yard.parts" }, menu.ExportStars());
 
             yield return SceneManager.LoadSceneAsync(0);
