@@ -19,7 +19,8 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action YardClosed;
         internal event System.Action<int> FuelChanged;
         internal event System.Action EnergyChanged;
-        internal event System.Action<int> SpeedChanged;
+        // How fast the time runs, or whether it does.
+        internal event System.Action TimeChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
         // Every frame of the flight, once everything here is up to date.
         internal event System.Action Updated;
@@ -37,14 +38,18 @@ namespace SpaceJunkyard.Presentation
         private BerthSearch _berths;
         private (Entity Ship, long Cash, int Ships) _priced;
         private float _nextPrice;
+        private LastRefit _refit;
 
         internal OrbitExposure Exposure { get; } = new();
-        internal int Speed { get; private set; } = 1;
+        internal int Speed { get; private set; } = GameDynamics.Speeds[0];
+        internal bool Paused { get; private set; }
         internal long Cash { get; private set; }
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }
+        // The ship has an order but not the energy for its burns.
+        internal bool LowBattery { get; private set; }
         internal bool Sunlit { get; private set; }
-        // The clock moves and the ship has power. Without either its engines are silent.
+        // The clock moves. Otherwise the engines are silent. The battery does not matter: braking may take the last of it.
         internal bool Running { get; private set; }
         // The engines show a flame. A fast-forwarded burn shows one for longer than it lasts.
         internal bool Burning { get; private set; }
@@ -59,11 +64,8 @@ namespace SpaceJunkyard.Presentation
         internal bool AtYard => Berthed && _designed;
         internal bool Berthed { get; private set; }
         internal CargoSale Sale { get; private set; }
-        internal PreviousFit Before { get; private set; }
-        internal int FlightsPerRefuel { get; private set; }
-        // True from a refit that changed something until the sale that shows what it was worth.
-        internal bool Refitted => Before.CargoCapacity > 0 && Before.Sale == Sale.Number &&
-            (Before.CargoCapacity != Cargo.Capacity || Before.FlightsPerRefuel != FlightsPerRefuel);
+        // A refit is done with the sale that came before it.
+        internal bool Paid => Sale.Number > _refit.Sale;
         internal Orbiter Destination { get; private set; }
         // How far the selected ship's parts reach from its centre, or 0 before they are measured.
         internal float ShipRadius { get; private set; }
@@ -142,7 +144,14 @@ namespace SpaceJunkyard.Presentation
 
         internal void RequestSpeed(int rate)
         {
-            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = rate;
+            ref var clock = ref SystemAPI.GetSingletonRW<GameDynamics>().ValueRW;
+            clock.RequestedSpeed = rate;
+            clock.Paused = false;
+        }
+
+        internal void RequestPause(bool paused)
+        {
+            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Paused = paused;
         }
 
         internal bool RequestCollection()
@@ -191,11 +200,12 @@ namespace SpaceJunkyard.Presentation
                 Cash = cash;
                 CashChanged?.Invoke(cash);
             }
-            var speed = SystemAPI.GetSingleton<GameDynamics>().Speed;
-            if (Speed != speed)
+            var clock = SystemAPI.GetSingleton<GameDynamics>();
+            if (Speed != clock.Speed || Paused != clock.Paused)
             {
-                Speed = speed;
-                SpeedChanged?.Invoke(speed);
+                Speed = clock.Speed;
+                Paused = clock.Paused;
+                TimeChanged?.Invoke();
             }
             var open = SystemAPI.HasSingleton<RefitBay>();
             if (_yardOpen && !open)
@@ -263,7 +273,7 @@ namespace SpaceJunkyard.Presentation
         {
             SystemAPI.TryGetComponent<EngineExhaust>(entity, out var exhaust);
             var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
-            Running = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0 && EnergyPercent > 0;
+            Running = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0;
             Burning = Running && (flight.Burning || exhaust.Remaining > 0);
             Ignition = flight.BurnDeltaV;
         }
@@ -271,17 +281,13 @@ namespace SpaceJunkyard.Presentation
         // Sales and refits. Returns true if either is news.
         private bool ReadBusiness(Entity entity, in Collector ship)
         {
-            SystemAPI.TryGetComponent<PreviousFit>(entity, out var before);
-            SystemAPI.TryGetComponent<ShipFuel>(entity, out var fuel);
-            var flights = ShipSpecs.Flights(fuel.Capacity);
+            SystemAPI.TryGetComponent<LastRefit>(entity, out var refit);
             var designed = SystemAPI.HasComponent<ShipDesign>(entity);
             var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || designed != _designed ||
-                before.Sale != Before.Sale || before.CargoCapacity != Before.CargoCapacity ||
-                before.FlightsPerRefuel != Before.FlightsPerRefuel || flights != FlightsPerRefuel;
+                refit.Sale != _refit.Sale;
             Sale = ship.LastSale;
             Berthed = ship.Berthed;
-            Before = before;
-            FlightsPerRefuel = flights;
+            _refit = refit;
             _designed = designed;
             return changed;
         }
@@ -314,8 +320,10 @@ namespace SpaceJunkyard.Presentation
             var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
-            if (charge != EnergyPercent || sunlit != Sunlit)
+            var low = !battery.CanDepart && SystemAPI.GetComponent<Collector>(entity).Phase == CollectionPhase.Searching;
+            if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery)
             {
+                LowBattery = low;
                 EnergyPercent = charge;
                 Sunlit = sunlit;
                 EnergyChanged?.Invoke();

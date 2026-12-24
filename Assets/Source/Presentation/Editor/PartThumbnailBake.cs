@@ -303,6 +303,8 @@ namespace SpaceJunkyard.Presentation.Editor
                 // URP gives a light its extra data on the first render otherwise, which would change the source.
                 Light.GetUniversalAdditionalLightData();
                 Camera = Copy(shipyard.GetComponent<Camera>());
+                // Its noise hides steps in the dark sky on a screen. A stored picture stays free of it.
+                Camera.GetUniversalAdditionalCameraData().dithering = false;
                 var angles = shipyard.transform.eulerAngles;
                 // The yard keeps only the pitch and the turn of its camera.
                 Camera.transform.rotation = Quaternion.Euler(angles.x, angles.y, 0);

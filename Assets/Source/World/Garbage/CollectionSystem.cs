@@ -27,7 +27,7 @@ namespace SpaceJunkyard.World.Garbage
             var clock = SystemAPI.GetSingleton<GameDynamics>();
             foreach (var (collector, request, flight, orbit, point, fuel, energy, ship) in SystemAPI.Query<RefRW<Collector>,
                          RefRW<CollectRequest>, RefRW<OrbitTransfer>, RefRO<Orbiter>, RefRO<OrbiterPoint>,
-                         RefRW<ShipFuel>, RefRO<ShipEnergy>>().WithAll<ShipCargo>().WithEntityAccess())
+                         RefRW<ShipFuel>, RefRO<ShipEnergy>>().WithAll<ShipCargo, ShipWeight>().WithEntityAccess())
             {
                 ref var order = ref collector.ValueRW;
                 order.Berthed = false;
@@ -38,10 +38,16 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
                 var reach = StationBerth.Reach(state.EntityManager, ship);
-                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime) && energy.ValueRO.Powered)
+                // Short of energy for both burns, a ship keeps its order and leaves once it has charged.
+                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime) && energy.ValueRO.CanDepart)
                 {
+                    var craft = new CollectionRoute.Craft
+                    {
+                        Weight = SystemAPI.GetComponent<ShipWeight>(ship), Fuel = fuel.ValueRO, Cargo = cargo,
+                        RatedBurnSeconds = order.BurnSeconds
+                    };
                     FindIntercept(ref state, ship, ref order, ref flight.ValueRW, orbit.ValueRO, point.ValueRO.Body,
-                        body.Mass, fuel.ValueRO, clock.ElapsedTime, energy.ValueRO.OpenSeconds, reach);
+                        body.Mass, craft, clock.ElapsedTime, energy.ValueRO.OpenSeconds, reach);
                 }
                 ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
                     power, energy.ValueRO, reach);
@@ -128,7 +134,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FindIntercept(ref SystemState state, Entity self, ref Collector order, ref OrbitTransfer flight,
-            Orbiter ship, Entity body, double mass, ShipFuel fuel, double now, double preparation, float reach)
+            Orbiter ship, Entity body, double mass, in CollectionRoute.Craft craft, double now, double preparation, float reach)
         {
             order.Phase = CollectionPhase.Searching;
             if (!SystemAPI.HasBuffer<OrbitalAreaBufferEntry>(body))
@@ -138,10 +144,10 @@ namespace SpaceJunkyard.World.Garbage
             var areas = SystemAPI.GetBufferLookup<OrbitalAreaBufferEntry>(true)[body];
             // Keep clear of the other ships if there is anywhere else to go. Otherwise rather share a place than wait forever.
             using var others = FindOthers(ref state, self);
-            if (!TryRoute(ref state, others, ref order, ref flight, ship, areas, mass, fuel, now, preparation, reach))
+            if (!TryRoute(ref state, others, ref order, ref flight, ship, areas, mass, craft, now, preparation, reach))
             {
                 others.Clear();
-                TryRoute(ref state, others, ref order, ref flight, ship, areas, mass, fuel, now, preparation, reach);
+                TryRoute(ref state, others, ref order, ref flight, ship, areas, mass, craft, now, preparation, reach);
             }
             if (order.Phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
             {
@@ -152,8 +158,8 @@ namespace SpaceJunkyard.World.Garbage
 
         // False if the other ships leave no way. Then nothing has changed.
         private bool TryRoute(ref SystemState state, NativeList<OccupiedPlace> others, ref Collector order, ref OrbitTransfer flight,
-            Orbiter ship, DynamicBuffer<OrbitalAreaBufferEntry> areas, double mass, ShipFuel fuel, double now,
-            double preparation, float reach)
+            Orbiter ship, DynamicBuffer<OrbitalAreaBufferEntry> areas, double mass,
+            in CollectionRoute.Craft craft, double now, double preparation, float reach)
         {
             using var docks = new NativeList<CollectionRoute.Dock>(Allocator.Temp);
             foreach (var area in areas)
@@ -165,7 +171,7 @@ namespace SpaceJunkyard.World.Garbage
                 }
             }
             var fixedOrder = order.Selling || order.ReturnPocket != Entity.Null;
-            var route = new CollectionRoute(ship, mass, order.BurnSeconds, fuel, docks, preparation, fixedOrder);
+            var route = new CollectionRoute(ship, mass, craft, docks, preparation, order.Selling, fixedOrder);
             FindDestinations(ref state, ref route, others, areas, order, now, reach);
             var planned = order;
             var path = flight;

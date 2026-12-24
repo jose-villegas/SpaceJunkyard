@@ -75,18 +75,14 @@ namespace SpaceJunkyard.World.Ships
         {
             var fuel = manager.GetComponentData<ShipFuel>(Ship).Resize(Specs.FuelCapacity);
             var reach = StationBerth.Reach(manager, request);
-            return Specs.Flightworthy && FirstTrip.CanFinish(Specs, reach) && FirstTrip.CanReachDepot(Specs, fuel, reach) &&
-                manager.GetComponentData<ShipCargo>(Ship).Count <= Specs.CargoCapacity;
+            var cells = manager.GetComponentData<ShipCargo>(Ship).Count;
+            return Specs.Flightworthy && FirstTrip.CanFinish(Specs, reach) && FirstTrip.CanReachDepot(Specs, fuel, cells, reach) &&
+                cells <= Specs.CargoCapacity;
         }
 
         internal readonly void Fit(EntityManager manager, Entity request)
         {
-            manager.AddComponentData(Ship, new PreviousFit
-            {
-                Sale = manager.GetComponentData<Collector>(Ship).LastSale.Number,
-                CargoCapacity = manager.GetComponentData<ShipCargo>(Ship).Capacity,
-                FlightsPerRefuel = ShipSpecs.Flights(manager.GetComponentData<ShipFuel>(Ship).Capacity)
-            });
+            manager.AddComponentData(Ship, new LastRefit { Sale = manager.GetComponentData<Collector>(Ship).LastSale.Number });
             manager.SetComponentData(Ship, Name);
             Specs.Refit(manager, Ship);
             ShipDesign.Copy(manager, request, Ship);
@@ -94,12 +90,9 @@ namespace SpaceJunkyard.World.Ships
         }
     }
 
-    // The capabilities a refit replaced, so the next flight can be compared with the last one.
-    internal struct PreviousFit : IComponentData
+    internal struct LastRefit : IComponentData
     {
-        // The latest sale when the ship was refitted.
+        // The latest sale when the ship was refitted. Its receipt is old news.
         public int Sale;
-        public int CargoCapacity;
-        public int FlightsPerRefuel;
     }
 }

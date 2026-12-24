@@ -1,0 +1,50 @@
+/* The signs both screens share. Palette.uss comes before it. */
+
+/* On the top right corner of an icon. The same dark plate for every level; only the sign has a colour. */
+.badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background-color: rgb(14, 20, 44);
+}
+/* Drawn for this size: stronger lines and no detail inside. */
+.badge-sign {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 12px;
+    height: 12px;
+}
+.badge.info .badge-sign {
+    background-image: url("Icons/badge-info.png");
+    -unity-background-image-tint-color: var(--info);
+}
+.badge.warning .badge-sign {
+    background-image: url("Icons/badge-warning.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+.badge.error .badge-sign {
+    background-image: url("Icons/badge-error.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+
+/* The game is working on it. */
+.waiting-dots {
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+.waiting-dots.shown {
+    opacity: 1;
+}
+.dot {
+    position: absolute;
+    top: 44.2%;
+    width: 16.7%;
+    height: 16.7%;
+    border-radius: 50%;
+    background-color: rgb(179, 187, 216);
+}

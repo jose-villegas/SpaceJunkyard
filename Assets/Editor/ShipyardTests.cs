@@ -77,7 +77,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(_yard.Draft.Specs.Flightworthy, id);
                 Tap(id);
             }
-            AssertSpecs("$800", "$200", "24", "4");
+            AssertSpecs("$800", "$200", "24", "3");
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
             Assert.AreEqual("info", Levels());
@@ -85,24 +85,24 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => mesh.bounds.size.z > bare.z + 1);
 
             Tap("tank.standard");
-            AssertSpecs("$950", "$50", "24", "8");
+            AssertSpecs("$950", "$50", "24", "6");
             Assert.IsTrue(_yard.Draft.Specs.Flightworthy);
             Press("undo");
-            AssertSpecs("$800", "$200", "24", "4");
+            AssertSpecs("$800", "$200", "24", "3");
 
             // Trade the small hold for the large one.
             Press("undo");
             Tap("hold.large");
-            AssertSpecs("$950", "$50", "40", "4");
+            AssertSpecs("$950", "$50", "40", "2");
             Assert.IsTrue(_yard.Draft.Specs.Flightworthy);
 
             StartOver();
             AssertSpecs("$0", "$1000", "0", "0");
             Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
             Press("undo");
-            AssertSpecs("$950", "$50", "40", "4");
+            AssertSpecs("$950", "$50", "40", "2");
             LoadMochi();
-            AssertSpecs("$800", "$200", "24", "4");
+            AssertSpecs("$800", "$200", "24", "3");
             Assert.AreEqual("Mochi", _root.Q<TextField>("ship-name").value);
             Assert.AreEqual(JsonUtility.ToJson(ShipBlueprintTests.Mochi()), JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
@@ -197,7 +197,7 @@ namespace SpaceJunkyard.Tests
             Press("designs-cancel");
             LoadMochi();
             Tap("hold.large");
-            AssertSpecs("$1050", "-$50", "64", "4");
+            AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("$50 over budget", Status());
             Assert.IsTrue(_root.Q("left").ClassListContains("over"));
             var name = _root.Q<TextField>("ship-name");
@@ -215,7 +215,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Heavy Mochi", _root.Q<Label>("design-saved-name").text);
             Press("design-saved");
             Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint));
-            AssertSpecs("$1050", "-$50", "64", "4");
+            AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("Heavy Mochi", name.value);
 
             StartOver();
@@ -503,7 +503,7 @@ namespace SpaceJunkyard.Tests
             LoadMochi();
             Tap("hold.large");
             yield return AssertRejected("$50 over budget");
-            AssertSpecs("$1050", "-$50", "64", "4");
+            AssertSpecs("$1050", "-$50", "64", "2");
 
             var loose = ShipBlueprintTests.Mochi();
             loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
@@ -539,7 +539,7 @@ namespace SpaceJunkyard.Tests
             OpenDesign(ShipLaunchTests.SteepWings(true));
             yield return AssertRejected("The solar wings need room to unfold");
             OpenDesign(ShipLaunchTests.SteepWings(false));
-            AssertSpecs("$800", "$200", "24", "4");
+            AssertSpecs("$800", "$200", "24", "3");
             yield return AssertRejected("The solar wings need room to unfold");
             yield return null;
             Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
@@ -623,7 +623,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
             Assert.AreEqual("Not attached: Hold", Status());
             Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
-            AssertSpecs("$800", "$200", "24", "4");
+            AssertSpecs("$800", "$200", "24", "3");
             AssertNear(goal, Part(hold).Position);
 
             Touch(1, empty, TouchPhase.Ended);
@@ -676,7 +676,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             var design = ShipLaunchTests.Traveller();
             OpenDesign(design);
-            AssertSpecs("$925", "$75", "48", "8");
+            AssertSpecs("$925", "$75", "48", "5");
             // Launch right away. The clay of the last edit must still reach orbit.
             Press("launch");
             Assert.AreEqual(0, Launches(), "Nothing is paid before the check is done");

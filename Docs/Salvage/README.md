@@ -5,7 +5,7 @@
 - **Resources** (top left) shows your cash.
 - **Selection** (bottom left) shows the ship’s name, activity, fuel, energy, cargo and orders. Deselecting a ship leaves its cargo and current order intact.
 - **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
-- **Simulation** (bottom right) controls time for every ship and station, even with no selection.
+- **Time** (top right) is a clock with the current speed. Tap it to show or hide **pause** and the three speeds, which count for every ship and station, even with no selection. The game remembers whether they are open.
 
 Pinch in open space, turn the mouse wheel, or hold **+** or **−** to move the camera closer to or further from the selected ship. The tilt stays the same and the ship stays centred. Zoom works while paused and at any speed, and it never changes the simulation. Closest, the ship fills the view. Furthest, you see its whole orbit and the stations around it. The zoom you choose stays the same after a refit or when you switch ships. A pinch never presses a button. The wheel over a panel scrolls the panel.
 
@@ -38,11 +38,13 @@ Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to 
 
 At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
 
-A short tip above the Selection panel points to **Collect** and then **Sell**. At the habitat it shows how many cells were sold and what they paid. While the ship waits there with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat). After a refit the tip compares the old and new ship until the next sale.
+A short tip above the Selection panel points to **Collect** and then **Sell**. At the habitat it shows how many cells were sold and what they paid. While the ship waits there with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat). After a refit the tip points to **Collect** again.
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 
-Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
+Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Keys **1** to **3** choose a speed too.
+
+**Pause** or **Space** stops the whole simulation. You can still look around, switch ships and give orders: a ship plans its trip at once and leaves when time goes on. Space goes back to the speed before, and any speed ends the pause.
 
 ## Solar energy
 
@@ -57,15 +59,17 @@ Leave Mochi in its starting orbit at **120×** to watch an eclipse. The gold sun
 
 Watch the shadow move across the station ring. Ships, stations and drifting cells darken as they cross it. Station windows and engine plumes stay visible on the night side.
 
-At **0%**, new commands are rejected. A ship that has ignited its engines finishes the transfer, including braking. If power runs out during service, Mochi pauses, coasts to recover enough charge for one fold in shadow, then stows the wings and resumes. Missed launch windows are replanned.
+Each burn takes **10** of the battery’s 180 units. A trip has two, so a ship leaves only with energy for both. The first is paid at ignition. The second is set aside, and darkness cannot drain it, so every ship that leaves can brake. If nothing else is left, the gauge stops there. A ship with too little for a trip keeps its order, shows **Low battery** and leaves by itself after charging.
+
+At **0%**, new commands are rejected. If power runs out during service, Mochi pauses, coasts to recover enough charge for one fold in shadow, then stows the wings and resumes. Missed launch windows are replanned.
 
 ## Fuel
 
 ![Mochi refilling beside a fuel depot with the selected ship’s fuel gauge visible](refueling.webp)
 
-Each ship starts full. Both acceleration and braking use fuel in proportion to the change in velocity. Coasting and pickup are free. The first trip uses about a quarter of Mochi’s tank.
+Each ship starts full. Both acceleration and braking use fuel, more for a heavier ship. Parts, fuel and cargo all weigh something, so a full hold makes the way to the buyer dearer than the way to the pocket, and every further tank adds a little less range. Heavy ships also burn longer, and more boosters shorten that. A burn lasts at most 4% of the flight, so a very heavy ship with few boosters burns shorter than its weight asks for, for the same fuel. Coasting and pickup are free. The first trip uses about a quarter of Mochi’s tank.
 
-**Collect** keeps enough fuel to reach a depot after pickup. If no stocked pocket fits that budget, **To depot** marks the trip to a refueling berth. Mochi fills up for free, then resumes the order automatically. **No fuel route** means the ship is holding its orbit and checking again for a safe route.
+**Collect** keeps enough fuel to reach a depot after pickup, even with a full hold. If no stocked pocket fits that budget, **To depot** marks the trip to a refueling berth. Mochi fills up for free, then resumes the order automatically. **No fuel route** means the ship is holding its orbit and checking again for a safe route.
 
 ## Station releases
 
@@ -99,12 +103,13 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 ## Tune [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity)
 
 - **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
-- **Player → Collector** sets the ship name, cargo capacity, pickup interval, burn duration, fuel capacity in units of velocity change, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
+- **Player → Collector** sets the ship name, cargo capacity, pickup interval, burn duration, fuel capacity (0.15 is one standard tank), dry weight in tonnes, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
 - [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station and price per cell.
 - [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
 - [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
 - [FlightView](../../Assets/Source/Presentation/FlightView.cs) holds the zoom limits. The near limit follows the selected ship's size. The far limit follows the ship's orbit, the orbit it is heading for and the ring of stations and pockets: about 149 units in the parking orbit and 186 at the stations. The usual view is 34 units.
+- [Economy](../../Assets/Settings/Economy.asset) sets what cells and fuel weigh, the exhaust speed, the weight boosters are rated for and the energy each burn takes. [Modules](../../Assets/Ships/Resources/Modules.asset) sets what each part weighs.
 - **GameAssets** supplies the solar relay, fuel depot, habitat and spent cell prefabs.
 
 HUD icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)

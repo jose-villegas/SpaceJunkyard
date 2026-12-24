@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.Assets.Spawning;
 using SpaceJunkyard.World.Astronomical;
@@ -16,6 +17,10 @@ namespace SpaceJunkyard.Tests
 {
     public class CollectionTests
     {
+        // So heavy that fuel and cargo make no difference to it: a unit of fuel is a unit of speed, within a millionth.
+        // For tests about routes rather than weight.
+        internal static readonly ShipWeight Immense = new() { Dry = 1e6, PerFuel = 1, Exhaust = 1e6, Rated = 1e6 };
+
         [TestCase(2, false)]
         [TestCase(4, false)]
         [TestCase(4, true)]
@@ -572,6 +577,8 @@ namespace SpaceJunkyard.Tests
             var ship = CreateOrbiter(manager, body, start);
             manager.AddComponentData(ship, flight);
             manager.AddComponentData(ship, new ShipFuel(1));
+            manager.AddComponentData(ship, Immense);
+            manager.AddComponent<ShipCargo>(ship);
             if (flight.Coasting)
             {
                 StepOrbits(world, math.max(0, (float)flight.UntilBurn - 0.1f));
@@ -583,7 +590,7 @@ namespace SpaceJunkyard.Tests
             var departure = manager.GetComponentData<OrbitTransfer>(ship).BurnDeltaV;
             StepOrbits(world, 10);
             var coast = manager.GetComponentData<ShipFuel>(ship).Remaining;
-            Assert.AreEqual(1 - math.abs(departure), coast, 1e-10);
+            Assert.AreEqual(1 - math.abs(departure), coast, 1e-7);
             if (seconds > 0)
             {
                 Assert.Greater(partial, coast, "The first burn should spend fuel progressively");
@@ -593,13 +600,15 @@ namespace SpaceJunkyard.Tests
             var other = CreateOrbiter(manager, body, start);
             manager.AddComponentData(other, flight);
             manager.AddComponentData(other, new ShipFuel(1));
+            manager.AddComponentData(other, Immense);
+            manager.AddComponent<ShipCargo>(other);
             StepOrbits(world, (float)flight.Remaining + 1);
             var arrival = manager.GetComponentData<OrbitTransfer>(ship).BurnDeltaV;
             var spent = math.abs(departure) + math.abs(arrival);
             Assert.AreEqual(spent, flight.TotalDeltaV, 1e-10);
             foreach (var entity in new[] { ship, other })
             {
-                Assert.AreEqual(1 - spent, manager.GetComponentData<ShipFuel>(entity).Remaining, 1e-10);
+                Assert.AreEqual(1 - spent, manager.GetComponentData<ShipFuel>(entity).Remaining, 1e-7);
             }
         }
 
@@ -648,7 +657,7 @@ namespace SpaceJunkyard.Tests
             var ship = RequestShip(manager, body, origin);
             var other = RequestShip(manager, body, origin);
             var budget = OrbitTransfer.Plan(origin, new Orbiter(44), 59721).TotalDeltaV;
-            var initial = full ? capacity : budget;
+            var initial = full ? capacity : budget + 1e-8;
             manager.SetComponentData(ship, new ShipFuel(capacity) { Remaining = initial });
             for (var slot = 8; slot < 72; slot += 24)
             {
@@ -664,12 +673,12 @@ namespace SpaceJunkyard.Tests
             StepOrbits(world, (float)manager.GetComponentData<OrbitTransfer>(ship).Remaining + 1);
             var dock = depot.Berth(manager.GetComponentData<Orbiter>(trip.Target));
             Assert.AreEqual(1, math.cos(dock.CurrentAngle - manager.GetComponentData<Orbiter>(ship).CurrentAngle), 1e-10);
-            Assert.AreEqual(initial - budget, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
-            Assert.AreEqual(0.15 - budget, manager.GetComponentData<ShipFuel>(other).Remaining, 1e-10);
+            Assert.AreEqual(initial - budget, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
+            Assert.AreEqual(0.15 - budget, manager.GetComponentData<ShipFuel>(other).Remaining, 1e-7);
             manager.DestroyEntity(other);
             TickOrder(world, 60);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
-            Assert.AreEqual(initial - budget + capacity / 2, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
+            Assert.AreEqual(initial - budget + capacity / 2, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
             TickOrder(world, 61);
             Assert.AreEqual(capacity, manager.GetComponentData<ShipFuel>(ship).Remaining);
             Assert.AreEqual(0, Cash(manager));
@@ -971,6 +980,142 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(30.5, manager.GetComponentData<Orbiter>(station).Time, 0.0001);
         }
 
+        // The launch wait, both burns and the coast, seen each time all speeds have reached the same moment.
+        [Test]
+        public void FastForward_FliesTheSameTripAtEverySpeed([ValueSource(typeof(GameDynamics), nameof(GameDynamics.Speeds))] int speed)
+        {
+            var (usual, fast) = (Fly(1), Fly(speed));
+            Assert.AreEqual(usual.Count, fast.Count);
+            for (var i = 0; i < usual.Count; i++)
+            {
+                var (expected, actual) = (usual[i], fast[i]);
+                Assert.AreEqual(expected.Remaining, actual.Remaining, 1e-4, $"Time left at moment {i}");
+                Assert.AreEqual(expected.Fuel, actual.Fuel, 1e-6, $"Fuel at moment {i}");
+                Assert.Less(math.distance(expected.Position, actual.Position), 0.001f, $"Place at moment {i}");
+            }
+            Assert.AreEqual(0, fast[^1].Remaining, "Arrived");
+            Assert.Less(fast[^1].Fuel, 1, "With both burns paid");
+        }
+
+        [Test]
+        public void Pause_ChangesNothingAboutATrip()
+        {
+            CollectionAssert.AreEqual(Fly(20), Fly(20, true));
+        }
+
+        [Test]
+        public void Pause_TakesAnOrderAndTheShipLeavesWhenTimeGoesOn()
+        {
+            using var world = new Unity.Entities.World("Order in a pause");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var ship = RequestShip(manager, body, new Orbiter(26, 0.88));
+            manager.SetComponentData(ship, new CollectRequest());
+            manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8) { Remaining = 50 });
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            SolarTick(world, 1);
+            var (charge, place) = (manager.GetComponentData<ShipEnergy>(ship).Remaining, manager.GetComponentData<Orbiter>(ship).CurrentAngle);
+            Assert.Less(charge, 50, "In the dark");
+            query.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
+            manager.SetComponentData(ship, new CollectRequest { Pending = true });
+            SolarTick(world, 1);
+            var plan = manager.GetComponentData<OrbitTransfer>(ship);
+            var target = manager.GetComponentData<Collector>(ship).Target;
+            Assert.AreNotEqual(Entity.Null, target, "The way is known at once");
+            Assert.Greater(plan.UntilBurn, 0);
+            for (var i = 0; i < 5; i++)
+            {
+                SolarTick(world, 60);
+            }
+            Assert.AreEqual(1, query.GetSingleton<GameDynamics>().ElapsedTime, 1e-6);
+            Assert.AreEqual((target, plan.Remaining), (manager.GetComponentData<Collector>(ship).Target, manager.GetComponentData<OrbitTransfer>(ship).Remaining));
+            Assert.AreEqual((charge, place), (manager.GetComponentData<ShipEnergy>(ship).Remaining, manager.GetComponentData<Orbiter>(ship).CurrentAngle));
+            query.GetSingletonRW<GameDynamics>().ValueRW.Paused = false;
+            SolarTick(world, 1);
+            Assert.AreEqual(plan.Remaining - 1, manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6, "Off it goes");
+
+            // Without power there is nobody to take an order, paused or not, and none comes back later.
+            query.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
+            var empty = RequestShip(manager, body, new Orbiter(26, 2));
+            manager.SetComponentData(empty, new ShipEnergy(180, 2, 1, 8) { Remaining = 0 });
+            SolarTick(world, 1);
+            Assert.AreEqual((CollectionPhase.Idle, false), (manager.GetComponentData<Collector>(empty).Phase, manager.GetComponentData<CollectRequest>(empty).Pending));
+        }
+
+        [Test]
+        public void Pause_SaleInTheBerthIsPaidOnceWhenTimeGoesOn()
+        {
+            using var world = new Unity.Entities.World("Sale in a pause");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var anchor = AddBuyer(manager, body);
+            var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
+            var ship = RequestShip(manager, body,
+                manager.GetComponentData<CargoBuyer>(station).Berth(manager.GetComponentData<Orbiter>(anchor)));
+            manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8));
+            manager.SetComponentData(ship, new ShipCargo { Count = 2, Capacity = 6 });
+            manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = true });
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            void Wait(bool paused, params float[] ticks)
+            {
+                query.GetSingletonRW<GameDynamics>().ValueRW.Paused = paused;
+                foreach (var seconds in ticks)
+                {
+                    SolarTick(world, seconds);
+                }
+            }
+            Wait(true, 1, 30, 30);
+            Assert.AreEqual((0L, 2), (Cash(manager), Load(manager, ship)), "The wings cannot fold yet");
+            Wait(false, 5);
+            var wings = manager.GetComponentData<ShipEnergy>(ship).Deployment;
+            Wait(true, 30, 30);
+            Assert.AreEqual((0L, wings), (Cash(manager), manager.GetComponentData<ShipEnergy>(ship).Deployment), "Half folded");
+            Wait(false, 5);
+            Assert.AreEqual((26L, 0), (Cash(manager), Load(manager, ship)));
+            Wait(true, 30);
+            Wait(false, 5);
+            Assert.AreEqual(26, Cash(manager), "Only once");
+        }
+
+        // What the ship does every 7.5 simulation seconds, in frames no longer than a sixteenth of a second. Pauses come
+        // between all of them.
+        private static List<(double Remaining, double Fuel, float3 Position)> Fly(int speed, bool pauses = false)
+        {
+            const float interval = 7.5f;
+            var frames = (int)math.ceil(interval * 16 / speed);
+            using var world = new Unity.Entities.World($"Flight at {speed}x");
+            var manager = world.EntityManager;
+            var body = CreateBody(manager, 0);
+            var start = new Orbiter(26);
+            var flight = OrbitTransfer.Plan(start, new Orbiter(44, 0.6), 59721, 8);
+            var ship = CreateOrbiter(manager, body, start);
+            manager.AddComponentData(ship, flight);
+            manager.AddComponentData(ship, new ShipFuel(1));
+            manager.AddComponentData(ship, Immense);
+            manager.AddComponent<ShipCargo>(ship);
+            world.GetOrCreateSystem<GameInitializer>();
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = speed;
+            var seen = new List<(double, double, float3)>();
+            for (var moment = 0; moment * interval < flight.Remaining + 10; moment++)
+            {
+                for (var i = 0; i < frames; i++)
+                {
+                    if (pauses)
+                    {
+                        query.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
+                        StepOrbits(world, 1);
+                        query.GetSingletonRW<GameDynamics>().ValueRW.Paused = false;
+                    }
+                    StepOrbits(world, interval / speed / frames);
+                }
+                Assert.AreEqual(speed, query.GetSingleton<GameDynamics>().Speed);
+                seen.Add((manager.GetComponentData<OrbitTransfer>(ship).Remaining,
+                    manager.GetComponentData<ShipFuel>(ship).Remaining, manager.GetComponentData<LocalTransform>(ship).Position));
+            }
+            return seen;
+        }
+
         [Test]
         public void Debris_DisablingStationCancelsQueuedCellsAndPreservesAirborneCells()
         {
@@ -1153,7 +1298,8 @@ namespace SpaceJunkyard.Tests
             clock.Update(world.Unmanaged);
             spawn.Update(world.Unmanaged);
             using var query = manager.CreateEntityQuery(typeof(GameDynamics));
-            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 30;
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 20;
+            world.SetTime(new TimeData(0.25, 0.15f));
             clock.Update(world.Unmanaged);
             spawn.Update(world.Unmanaged);
             var pieces = manager.GetBuffer<GarbageInstanceEntry>(patch);
@@ -1202,8 +1348,8 @@ namespace SpaceJunkyard.Tests
             collect.Update(world.Unmanaged);
             Assert.AreEqual(1, Load(manager, ship));
             using var query = manager.CreateEntityQuery(typeof(GameDynamics));
-            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 10;
-            world.SetTime(new TimeData(11.1, 0.1f));
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 20;
+            world.SetTime(new TimeData(11.05, 0.05f));
             clock.Update(world.Unmanaged);
             collect.Update(world.Unmanaged);
             playback.Update();
@@ -1324,7 +1470,7 @@ namespace SpaceJunkyard.Tests
             return patch;
         }
 
-        private static void StepOrbits(Unity.Entities.World world, float delta)
+        internal static void StepOrbits(Unity.Entities.World world, float delta)
         {
             world.SetTime(new TimeData(world.Time.ElapsedTime + delta, delta));
             world.GetOrCreateSystem<GameInitializer>().Update(world.Unmanaged);
@@ -1379,6 +1525,7 @@ namespace SpaceJunkyard.Tests
             var ship = CreateOrbiter(manager, body, orbit);
             manager.AddComponent<OrbitTransfer>(ship);
             manager.AddComponentData(ship, new ShipFuel(0.15));
+            manager.AddComponentData(ship, Immense);
             manager.AddComponentData(ship, new ShipEnergy(180, 2, 1));
             manager.AddComponentData(ship, new ShipCargo { Capacity = 24 });
             manager.AddComponentData(ship, new Collector { SecondsPerPiece = 1, BurnSeconds = 8 });

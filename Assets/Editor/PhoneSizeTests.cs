@@ -7,6 +7,7 @@ using NUnit.Framework;
 using Is = UnityEngine.TestTools.Constraints.Is;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
 using UnityEngine;
@@ -28,6 +29,12 @@ namespace SpaceJunkyard.Tests
         {
             ("iPhone SE", 1334, 750, 326), ("iPhone 15", 2202, 1179, 460), ("Pixel 9 Pro", 2074, 960, 360)
         };
+
+        // Small phones too, whose flight is slim at the usual size already. The iPhone is without its home bar.
+        private static readonly (string Name, int Width, int Height, float Dpi)[] FlightPhones = Phones.Concat(new[]
+        {
+            ("Small Android", 1280, 720, 320f), ("iPhone 13 mini", 2040, 1017, 476f)
+        }).ToArray();
 
         private RenderTexture _screen;
         private float _dpi;
@@ -322,7 +329,7 @@ namespace SpaceJunkyard.Tests
             var tips = 0;
             try
             {
-                foreach (var phone in Phones)
+                foreach (var phone in FlightPhones)
                 {
                     foreach (var size in UiSize.Choices)
                     {
@@ -335,6 +342,7 @@ namespace SpaceJunkyard.Tests
                         camera.targetTexture = _screen;
                         yield return Within(10, () => Mathf.Abs(_root.panel.visualTree.layout.width / _root.panel.visualTree.layout.height -
                             (float)phone.Width / phone.Height) < 0.01f);
+                        yield return OpenTime();
                         foreach (var language in text.Set.All)
                         {
                             text.Use(language);
@@ -348,14 +356,13 @@ namespace SpaceJunkyard.Tests
                                 CheckFingers(resources.rootVisualElement, where);
                             }
 
-                            // What the tip says: what to do next, the receipt of a sale with the refit it allows, and what a
-                            // refit changed.
+                            // What the tip says: what to do next, what it waits for, and the receipt of a sale with the refit it
+                            // allows.
                             var says = new (string State, string Message, string Amount)[]
                             {
                                 ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
-                                ("buyer", text.Get("tip.buyer"), null),
-                                ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240"),
-                                ("refitted", $"{text.Get("hud.cargo")}  24 > 40\n{text.Get("yard.flights")}  4 > 6", null)
+                                ("buyer", text.Get("tip.buyer"), null), ("charge", text.Get("tip.charge"), null),
+                                ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240")
                             };
                             foreach (var (state, words, paid) in says)
                             {
@@ -381,7 +388,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(Phones.Length * UiSize.Choices.Length * text.Set.All.Count * 5, tips);
+            Assert.AreEqual(FlightPhones.Length * UiSize.Choices.Length * text.Set.All.Count * 5, tips);
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
@@ -412,8 +419,9 @@ namespace SpaceJunkyard.Tests
                 yield return UsePanelScreen(commands.panelSettings, camera, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Within(10, () => tracker.TrackedEntity != Entity.Null);
                 Assert.IsNotNull(_root.Q(className: "slim"), "The smallest phone at 130 % is slim");
-                // With the orbit open, the most the screen has to hold.
+                // With the orbit and the speeds open, the most the screen has to hold.
                 SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
+                yield return OpenTime();
                 HoldBattery(ship);
 
                 // Collect with an empty tank finds no route to fuel.
@@ -443,6 +451,16 @@ namespace SpaceJunkyard.Tests
                 // A flat battery, as after a long eclipse.
                 yield return SetCharge(ship, 0);
                 yield return CheckSlimFlight("hud.noEnergy", resources, camera, tracker, () => checks++);
+
+                // An order given with too little for both burns.
+                yield return SetCharge(ship, 0.06);
+                SetPhase(ship, CollectionPhase.Searching);
+                yield return Within(5, () => _flight.Q<Label>("status").text == LocalizerHost.Current.Get("hud.lowBattery"));
+                Assert.AreEqual(LocalizerHost.Current.Get("tip.charge"), _flight.Q<Label>("tip-message").text);
+                yield return CheckSlimFlight("hud.lowBattery", resources, camera, tracker, () => checks++);
+                order = World.GetComponentData<Collector>(ship);
+                order.Finish();
+                World.SetComponentData(ship, order);
                 yield return SetCharge(ship, 0.9);
 
                 // Sold out, the empty ship waits in its berth with Collect and Refit.
@@ -457,7 +475,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(4 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
+            Assert.AreEqual(5 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
         }
 
         private IEnumerator CheckSlimFlight(string why, VisualElement resources, Camera camera,

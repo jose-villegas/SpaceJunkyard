@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Palette.uss" />
+    <Style src="Signs.uss" />
     <Style src="Salvage.uss" />
     <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>
@@ -12,7 +13,7 @@
                     <ui:Label name="status" />
                 </ui:VisualElement>
                 <ui:Button name="next-ship">
-                    <ui:VisualElement name="help" picking-mode="Ignore" />
+                    <SpaceJunkyard.Presentation.PanelBadge name="help" />
                 </ui:Button>
             </ui:VisualElement>
             <ui:VisualElement name="meters">
@@ -63,7 +64,10 @@
             <ui:VisualElement name="again-icon" class="icon" picking-mode="Ignore" />
             <ui:VisualElement name="again-ship" class="icon" picking-mode="Ignore" />
             <ui:Label name="again-words" picking-mode="Ignore" />
-            <ui:Label name="again-price" picking-mode="Ignore" />
+            <ui:VisualElement name="again-cost" picking-mode="Ignore">
+                <ui:Label name="again-price" picking-mode="Ignore" />
+                <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
+            </ui:VisualElement>
         </ui:Button>
         <ui:VisualElement name="orbit-panel" class="panel" picking-mode="Ignore">
             <ui:Label name="arrival-time" />
@@ -83,12 +87,24 @@
                 <ui:Label name="shadow-key" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement name="simulation-panel" class="panel row">
-            <ui:VisualElement name="timer" class="icon" />
-            <ui:Button name="speed-1" text="1×" />
-            <ui:Button name="speed-10" text="10×" />
-            <ui:Button name="speed-30" text="30×" />
-            <ui:Button name="speed-120" text="120×" />
+        <ui:VisualElement name="simulation-panel" class="panel fold">
+            <ui:Button name="time-toggle" class="fold-icon drum">
+                <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    <ui:VisualElement class="fold-sum" picking-mode="Ignore">
+                        <SpaceJunkyard.Presentation.TimeSign name="time-sign" />
+                        <ui:Label class="fold-value" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:Button>
+            <!-- Pause, and a button for each of GameDynamics.Speeds. -->
+            <ui:VisualElement name="speeds" class="row fold-body" />
+            <SpaceJunkyard.Presentation.PanelBadge name="time-stopped">
+                <SpaceJunkyard.Presentation.TimeSign />
+            </SpaceJunkyard.Presentation.PanelBadge>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </ui:UXML>

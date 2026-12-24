@@ -14,13 +14,11 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(UIDocument))]
     internal sealed class SalvageHud : MonoBehaviour
     {
-        private static readonly int[] Rates = { 1, 10, 30, 120 };
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
         [SerializeField, Tooltip("Hangs behind the ship at every zoom.")] private Transform _backdrop;
-        private readonly Button[] _speeds = new Button[Rates.Length];
-        private readonly System.Action[] _requests = new System.Action[Rates.Length];
+        private TimeControls _time;
         private SalvageHudSystem _bridge;
         private VisualElement _selection;
         private Entity _shownShip;
@@ -53,6 +51,7 @@ namespace SpaceJunkyard.Presentation
         private NumberDrum _energyPercent;
         private int _charge;
         private bool _powered;
+        private bool _low;
         private OrbitMap _map;
         private FlightZoom _zoom;
         private System.IDisposable _language;
@@ -77,14 +76,7 @@ namespace SpaceJunkyard.Presentation
             _refit = _selection.Q<Button>("refit");
             _cargoFill = _selection.Q("cargo-fill");
             _cargo = new NumberDrum(_selection.Q<Label>("cargo-count"));
-            var simulation = commands.Q("simulation-panel");
-            for (var i = 0; i < Rates.Length; i++)
-            {
-                var rate = Rates[i];
-                _speeds[i] = simulation.Q<Button>($"speed-{rate}");
-                _requests[i] = () => _bridge.RequestSpeed(rate);
-                _speeds[i].clicked += _requests[i];
-            }
+            _time = new TimeControls(commands, _bridge);
             _cash = new NumberDrum(_resources.rootVisualElement.Q<Label>("cash"));
             _status = _selection.Q<Label>("status");
             _fuel = _selection.Q("fuel");
@@ -107,9 +99,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.SelectionChanged += ShowSelection;
             _bridge.FuelChanged += ShowFuel;
             _bridge.EnergyChanged += ShowEnergy;
-            _bridge.SpeedChanged += ShowSpeed;
             _bridge.OrbitChanged += ShowFlight;
-            ShowSpeed(_bridge.Speed);
             ShowCash(_bridge.Cash);
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
@@ -136,7 +126,6 @@ namespace SpaceJunkyard.Presentation
             _bridge.SelectionChanged -= ShowSelection;
             _bridge.FuelChanged -= ShowFuel;
             _bridge.EnergyChanged -= ShowEnergy;
-            _bridge.SpeedChanged -= ShowSpeed;
             _bridge.OrbitChanged -= ShowFlight;
             _map.Dispose();
             _cash.Dispose();
@@ -145,10 +134,7 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Dispose();
             _exposure.Dispose();
             _orbitIcon.Dispose();
-            for (var i = 0; i < Rates.Length; i++)
-            {
-                _speeds[i].clicked -= _requests[i];
-            }
+            _time.Dispose();
         }
 
         private void Translate(ILocalizer text)
@@ -166,23 +152,13 @@ namespace SpaceJunkyard.Presentation
             _energy.Q<Label>("energy-label").text = text.Get("hud.energy");
             ShowEnergy();
             _orbitToggle.tooltip = text.Get("hud.orbit");
+            _time.Translate(text);
             _orbitPanel.Q<Label>("current").text = "- - -  " + text.Get("hud.current");
             _orbitPanel.Q<Label>("sun-key").text = text.Get("hud.sunlight");
             _orbitPanel.Q<Label>("shadow-key").text = text.Get("hud.shadow");
             _targetKey.Q<Label>("target").text = text.Get("hud.target");
             _map.Translate(text);
             _message = null;
-        }
-
-        private void ShowSpeed(int rate)
-        {
-            var mint = (Color)new Color32(137, 235, 222, 255);
-            for (var i = 0; i < Rates.Length; i++)
-            {
-                var active = Rates[i] == rate;
-                _speeds[i].style.backgroundColor = active ? mint : Color.clear;
-                _speeds[i].style.color = active ? (Color)new Color32(17, 22, 52, 255) : mint;
-            }
         }
 
         private void ShowCash(long cash)
@@ -328,9 +304,10 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
             _energyFill.style.width = Length.Percent(charge);
-            // Orders and tips depend on having power, not on how much.
-            if (_powered != charge > 0)
+            // Orders and tips depend on having power or enough of it to leave, not on how much.
+            if (_powered != charge > 0 || _low != _bridge.LowBattery)
             {
+                _low = _bridge.LowBattery;
                 _powered = charge > 0;
                 ShowActions();
             }
@@ -362,6 +339,10 @@ namespace SpaceJunkyard.Presentation
             if (_bridge.EnergyPercent == 0 && (flight.Remaining <= 0 || flight.Coasting))
             {
                 return "hud.noEnergy";
+            }
+            if (_bridge.LowBattery)
+            {
+                return "hud.lowBattery";
             }
             if (phase == CollectionPhase.FlyingToBuyer)
             {

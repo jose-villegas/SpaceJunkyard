@@ -19,7 +19,7 @@ namespace SpaceJunkyard.Tests
         private static readonly Dictionary<string, (string Icon, string Name, string Value, string Price)> Tray = new()
         {
             ["drive.booster"] = ("timer", "yard.burn", "16 s", "$125"),
-            ["tank.standard"] = ("tank", "yard.flights", "+4", "$150"),
+            ["tank.standard"] = ("tank", "yard.flights", "+9", "$150"),
             ["solar.wings"] = ("sun", "hud.sunlight", "+2/s", "$150"),
             ["collector.scoop"] = ("magnet", "hud.collect", "0.3 s", "$150"),
             ["hold.standard"] = ("package", "hud.cargo", "+24", "$100"),
@@ -31,7 +31,7 @@ namespace SpaceJunkyard.Tests
         {
             ["cost-row"] = "yard.cost", ["left-row"] = "yard.left", ["cargo-row"] = "hud.cargo",
             ["flights-row"] = "yard.flights", ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight",
-            ["burn-row"] = "yard.burn", ["collect-row"] = "hud.collect"
+            ["burn-row"] = "yard.burn", ["collect-row"] = "hud.collect", ["weight-row"] = "yard.weight"
         };
 
         [UnityTest]
@@ -149,7 +149,8 @@ namespace SpaceJunkyard.Tests
             var widest = new Dictionary<string, string>
             {
                 ["cost"] = "$8,888", ["left"] = "-$8,888", ["cargo-was"] = "888", ["cargo"] = "888",
-                ["collect"] = "8.8 s", ["flights-was"] = "888", ["flights"] = "888", ["burn"] = "88 s",
+                ["collect"] = "8.8 s", ["flights-was"] = "888", ["flights"] = "888", ["burn"] = "888 s",
+                ["weight"] = "888 t",
                 ["energy"] = "888", ["charge"] = "+8.8/s"
             };
             try
@@ -224,7 +225,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenTray();
             var pairs = new[]
             {
-                ("cost-row", "left-row"), ("cargo-row", "collect-row"), ("flights-row", "burn-row"),
+                ("cost-row", "left-row"), ("cargo-row", "collect-row"), ("weight-row", "burn-row"),
                 ("energy-row", "charge-row")
             };
             var above = float.MinValue;

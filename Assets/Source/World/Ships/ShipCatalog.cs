@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using UnityEngine;
 
 namespace SpaceJunkyard.World.Ships
@@ -25,6 +26,7 @@ namespace SpaceJunkyard.World.Ships
         public bool Root;
         public PartKind Kind;
         [Min(0)] public int Price;
+        [Min(0), Tooltip("In tonnes, without fuel or cargo.")] public float Weight;
         [Min(0)] public int CargoCapacity;
         [Min(0)] public float SecondsPerPiece;
         [Min(0)] public float BurnSeconds;
@@ -41,8 +43,11 @@ namespace SpaceJunkyard.World.Ships
     internal sealed class ShipCatalog : ScriptableObject
     {
         [SerializeField] private ShipModule[] _modules = Array.Empty<ShipModule>();
+        [SerializeField] private Economy _economy;
 
         internal ReadOnlySpan<ShipModule> Modules => _modules;
+        internal ShipWeight Weight => _economy.Weight;
+        internal float IgnitionEnergy => _economy.IgnitionEnergy;
 
         internal bool TryFind(string id, out ShipModule module)
         {

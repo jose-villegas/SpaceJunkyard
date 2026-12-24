@@ -136,9 +136,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(260, Order().LastSale.Paid);
             Assert.AreEqual(JsonUtility.ToJson(larger),
                 JsonUtility.ToJson(ShipDesign.Read(_manager, _ship, "Big Mochi")));
-            var before = _manager.GetComponentData<PreviousFit>(_ship);
-            Assert.AreEqual(24, before.CargoCapacity);
-            Assert.AreEqual(4, before.FlightsPerRefuel);
+            Assert.AreEqual(1, _manager.GetComponentData<LastRefit>(_ship).Sale, "The sale before it is done with");
 
             _world.GetExistingSystem<LedgerSystem>().Update(_world.Unmanaged);
             Assert.AreEqual(110, Cash, "An answered request is not charged again");
@@ -447,7 +445,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(cargo, _manager.GetComponentData<ShipCargo>(_ship), reason);
             Assert.AreEqual(JsonUtility.ToJson(ShipBlueprintTests.Mochi()),
                 JsonUtility.ToJson(ShipDesign.Read(_manager, _ship, "Mochi")), reason);
-            Assert.IsFalse(_manager.HasComponent<PreviousFit>(_ship), reason);
+            Assert.IsFalse(_manager.HasComponent<LastRefit>(_ship), reason);
         }
 
         private Collector Order()

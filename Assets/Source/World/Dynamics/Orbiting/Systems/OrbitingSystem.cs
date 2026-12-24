@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Garbage;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -41,11 +42,13 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             [ReadOnly] public ComponentLookup<Orbitable> Bodies;
             public double DeltaTime;
 
-            public void Execute(ref ShipFuel fuel, in OrbitTransfer flight, in OrbiterPoint point)
+            public void Execute(ref ShipFuel fuel, in ShipWeight weight, in ShipCargo cargo, in OrbitTransfer flight,
+                in OrbiterPoint point)
             {
                 if (point.TryResolve(Bodies, out _))
                 {
-                    fuel.Remaining = math.max(0, fuel.Remaining - flight.FuelCost(DeltaTime));
+                    var spent = weight.Spent(flight.DeltaVWithin(DeltaTime), cargo.Count, fuel.Remaining);
+                    fuel.Remaining = math.max(0, fuel.Remaining - spent);
                 }
             }
         }

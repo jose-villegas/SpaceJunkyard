@@ -53,6 +53,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
         public double Remaining => _duration + _halfBurn - _elapsed;
         public bool Coasting => _elapsed < -_halfBurn;
+        // Not the same as Coasting: a trip planned without preparation is at its first burn from the start.
+        internal bool AwaitsIgnition => _duration > 0 && !_ignited;
         public bool Burning => !Coasting && (_elapsed < _halfBurn || Circularizing);
         public double UntilBurn => Coasting ? -_halfBurn - _elapsed : math.max(0, Remaining - 2 * _halfBurn);
         public OrbitShape Shape { get; private set; }
@@ -118,7 +120,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return plan;
         }
 
-        internal readonly double FuelCost(double delta)
+        // The change of speed within this step, whichever way it goes.
+        internal readonly double DeltaVWithin(double delta)
         {
             if (_duration == 0 || delta <= 0)
             {
@@ -193,7 +196,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
         private static double HalfBurn(double burnSeconds, double duration)
         {
-            // The local cubic is accurate only for a short arc around each apsis.
+            // The local cubic is accurate only for a short arc around each apsis. So a burn takes at most 4% of the trip,
+            // and a very heavy ship with few boosters burns shorter than its weight asks for. It pays the same fuel.
             return math.clamp(burnSeconds * 0.5, 0, duration * 0.02);
         }
 
