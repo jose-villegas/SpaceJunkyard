@@ -230,6 +230,41 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(6, World.GetComponentData<PreviousFit>(ship).FlightsPerRefuel, "The free change was fitted");
         }
 
+        // Paid with cells left in its pocket, the ship wants to go back at once but braked on its reserve.
+        [UnityTest]
+        public IEnumerator ASaleIsShownBeforeTheLowBatteryOfAShipThatGoesBack()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            Press("launch");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            yield return SetCells(ship, 24);
+            PressFlight("sell");
+            PressFlight("speed-120");
+            yield return Within(120, () => World.GetComponentData<OrbitTransfer>(ship).Coasting);
+            var order = World.GetComponentData<Collector>(ship);
+            Assert.AreEqual(CollectionPhase.FlyingToBuyer, order.Phase);
+            order.ReturnPocket = Anchors(World)[0];
+            order.PickupCutoff = double.MaxValue;
+            World.SetComponentData(ship, order);
+            var battery = World.GetComponentData<ShipEnergy>(ship);
+            battery.Remaining = battery.Kept + 8;
+            World.SetComponentData(ship, battery);
+
+            yield return Within(120, () => Sales(ship) == 1);
+            PressFlight("speed-1");
+            yield return Within(2, () => _flight.Q<Label>("status").text == "Low battery");
+            Assert.AreEqual(CollectionPhase.Searching, World.GetComponentData<Collector>(ship).Phase, "It would leave if it could");
+            Assert.AreEqual("Cells sold: 24", Tip());
+            yield return Within(2, () => _flight.Q<Label>("tip-amount").text == "+$240");
+            yield return Within(10, () => Tip() == "Low battery, leaves once charged");
+        }
+
         [UnityTest]
         public IEnumerator CancelDuringACheckDropsTheWaitingLaunch()
         {

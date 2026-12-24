@@ -45,7 +45,8 @@ namespace SpaceJunkyard.World.Ships
         internal readonly ShipNeeds Missing =>
             (BurnSeconds > 0 ? 0 : ShipNeeds.Drive) |
             (FuelCapacity > 0 ? 0 : ShipNeeds.Fuel) |
-            (EnergyCapacity > 0 && SolarChargePerSecond > 0 && ShadowDrainPerSecond > 0 ? 0 : ShipNeeds.Power) |
+            // A battery too small for the two burns of a trip would never let the ship leave.
+            (EnergyCapacity > 0 && EnergyCapacity >= 2 * IgnitionEnergy && SolarChargePerSecond > 0 && ShadowDrainPerSecond > 0 ? 0 : ShipNeeds.Power) |
             (SecondsPerPiece > 0 ? 0 : ShipNeeds.Collector) |
             (CargoCapacity > 0 ? 0 : ShipNeeds.Hold);
         internal readonly bool Flightworthy => Missing == ShipNeeds.None;

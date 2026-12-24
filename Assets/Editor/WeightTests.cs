@@ -194,6 +194,17 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ABatteryTooSmallForATripIsNoPower()
+        {
+            var specs = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
+            Assert.IsTrue(specs.Flightworthy);
+            specs.EnergyCapacity = 2 * specs.IgnitionEnergy;
+            Assert.IsTrue(specs.Flightworthy);
+            specs.EnergyCapacity -= 0.1f;
+            Assert.AreEqual(ShipNeeds.Power, specs.Missing);
+        }
+
+        [Test]
         public void FuelThatIsEnoughForAnEmptyShipMayNotBeForALoadedOne()
         {
             var specs = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi("hold.large"));

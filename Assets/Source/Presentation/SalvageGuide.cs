@@ -133,7 +133,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return Tip.Refused;
             }
-            if (_bridge.LowBattery)
+            // The receipt first: a ship that returns to its pocket may be short of energy the moment it is paid.
+            if (_bridge.LowBattery && !_fresh)
             {
                 return Tip.Charge;
             }

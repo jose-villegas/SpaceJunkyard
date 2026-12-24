@@ -48,7 +48,7 @@ namespace SpaceJunkyard.Presentation
         // Nothing left but what is set aside for braking.
         internal bool OnlyKept { get; private set; }
         internal bool Sunlit { get; private set; }
-        // The clock moves and the ship has power. Without either its engines are silent.
+        // The clock moves. Otherwise the engines are silent. The battery does not matter: braking may take the last of it.
         internal bool Running { get; private set; }
         // The engines show a flame. A fast-forwarded burn shows one for longer than it lasts.
         internal bool Burning { get; private set; }
@@ -267,10 +267,8 @@ namespace SpaceJunkyard.Presentation
         {
             SystemAPI.TryGetComponent<EngineExhaust>(entity, out var exhaust);
             var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
-            var moving = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0;
-            // Braking may take the last of the battery.
-            Burning = moving && (flight.Burning || exhaust.Remaining > 0);
-            Running = Burning || moving && EnergyPercent > 0;
+            Running = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0;
+            Burning = Running && (flight.Burning || exhaust.Remaining > 0);
             Ignition = flight.BurnDeltaV;
         }
 

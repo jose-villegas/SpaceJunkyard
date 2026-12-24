@@ -333,6 +333,32 @@ namespace SpaceJunkyard.Tests
             yield return Hear("the launcher");
         }
 
+        // Steps so long that the ship brakes and stops within one of them, with the wings stowed and the battery empty after.
+        [UnityTest]
+        public IEnumerator BrakingOnTheLastOfTheBatteryIsHeard()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            PressFlight("collect");
+            PressFlight("speed-120");
+            yield return Within(120, () => World.GetComponentData<OrbitTransfer>(ship).Coasting);
+            yield return Within(5, () => Source("Burn") == null);
+            var battery = World.GetComponentData<ShipEnergy>(ship);
+            Assert.AreEqual(battery.Ignition, battery.Kept);
+            battery.Remaining = battery.Kept;
+            World.SetComponentData(ship, battery);
+            _heard.Clear();
+            Time.timeScale = 20;
+            yield return Within(60, () => World.GetComponentData<OrbitTransfer>(ship).Remaining == 0);
+            Time.timeScale = 1;
+            Assert.AreEqual(0, World.GetComponentData<ShipEnergy>(ship).Remaining, "Braking took the last");
+            yield return Within(3, () => Count("Burn") > 0);
+        }
+
         [UnityTest]
         public IEnumerator FastTripsNeverRattle()
         {

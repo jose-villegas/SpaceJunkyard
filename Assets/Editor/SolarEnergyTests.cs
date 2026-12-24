@@ -233,6 +233,39 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // On the ring it is on, a ship without preparation ignites at once, also if the clock stands still just then.
+        [Test]
+        public void ATripPlannedWhileTheClockStandsStillPaysForBothBurns()
+        {
+            _manager.DestroyEntity(_sun);
+            var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), Mass);
+            Assert.IsFalse(flight.Coasting);
+            foreach (var pauses in new[] { 0, 1, 3 })
+            {
+                var ship = Fueled(flight, 5000);
+                for (var i = 0; i < pauses; i++)
+                {
+                    Step(0);
+                }
+                Until(ship, 1f / 60);
+                var left = 5000 - 20 - flight.Remaining;
+                Assert.That(Energy(ship).Remaining, Is.InRange(left - 0.02, left + 0.001), $"{pauses} ticks of 0 s");
+                Assert.AreEqual(0, Energy(ship).Kept);
+                _manager.DestroyEntity(ship);
+
+                // With too little for both it does not leave at all.
+                ship = Fueled(flight, 19.9);
+                for (var i = 0; i < pauses; i++)
+                {
+                    Step(0);
+                }
+                Step(1f / 60);
+                Assert.AreEqual(0, _manager.GetComponentData<OrbitTransfer>(ship).Remaining, $"{pauses} ticks of 0 s");
+                Assert.AreEqual(1, _manager.GetComponentData<ShipFuel>(ship).Remaining);
+                _manager.DestroyEntity(ship);
+            }
+        }
+
         [Test]
         public void DarknessCannotDrainWhatIsKeptForBraking()
         {
