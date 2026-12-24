@@ -12,10 +12,11 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _panel;
         private readonly Button _previous;
         private readonly Button _next;
-        private readonly VisualElement _help;
+        private readonly PanelBadge _help;
         private readonly Button _again;
         private readonly Label _words;
         private readonly Label _price;
+        private readonly WaitingDots _buying;
         private readonly SalvageGuide _guide;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, SalvageGuide guide)
@@ -25,10 +26,11 @@ namespace SpaceJunkyard.Presentation
             _panel = root.Q("selection-panel");
             _previous = _panel.Q<Button>("previous-ship");
             _next = _panel.Q<Button>("next-ship");
-            _help = _next.Q("help");
+            _help = _next.Q<PanelBadge>("help");
             _again = root.Q<Button>("again");
             _words = _again.Q<Label>("again-words");
             _price = _again.Q<Label>("again-price");
+            _buying = _again.Q<WaitingDots>("again-buying");
             _previous.clicked += ShowPrevious;
             _next.clicked += ShowNext;
             _again.clicked += Buy;
@@ -55,11 +57,13 @@ namespace SpaceJunkyard.Presentation
         private void Refresh()
         {
             _panel.EnableInClassList("fleet", _bridge.Ships > 1);
-            _help.style.display = _bridge.HelpElsewhere ? DisplayStyle.Flex : DisplayStyle.None;
+            _help.Show(_bridge.HelpElsewhere ? MessageLevel.Warning : null);
             var offered = _bridge.AgainPrice > 0;
             _again.style.display = offered ? DisplayStyle.Flex : DisplayStyle.None;
             _again.SetEnabled(offered && !_bridge.Buying);
-            _price.text = _bridge.Buying ? "..." : $"${_bridge.AgainPrice}";
+            _price.text = $"${_bridge.AgainPrice}";
+            _price.EnableInClassList("buying", _bridge.Buying);
+            _buying.Waiting = _bridge.Buying;
         }
 
         private void ShowPrevious()

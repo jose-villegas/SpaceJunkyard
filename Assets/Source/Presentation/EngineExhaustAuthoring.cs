@@ -56,6 +56,7 @@ namespace SpaceJunkyard.Presentation
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<EngineExhaust>();
+            state.RequireForUpdate<GameDynamics>();
         }
 
         [BurstCompile]
@@ -64,7 +65,8 @@ namespace SpaceJunkyard.Presentation
             // Each ship writes its child transform through a lookup, so schedule a single writer.
             new ExhaustJob
             {
-                Seconds = SystemAPI.Time.DeltaTime,
+                // Flames go out in real time, but stand still with the world.
+                Seconds = SystemAPI.GetSingleton<GameDynamics>().Paused ? 0 : SystemAPI.Time.DeltaTime,
                 Batteries = SystemAPI.GetComponentLookup<ShipEnergy>(true),
                 Matrices = SystemAPI.GetComponentLookup<PostTransformMatrix>()
             }.Schedule();
