@@ -497,6 +497,7 @@ namespace SpaceJunkyard.Presentation
                 Indices = _light.Indices
             }.Schedule(_copied);
             _reduce = new PackJob { Mesh = _light, Packed = _lightPacked }.Schedule(reduce);
+            PartLibrary.Watch(_reduce);
             _reduceField = _buildField;
             _reduceRevision = _revision;
             _reducing = true;

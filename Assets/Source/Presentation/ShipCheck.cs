@@ -40,6 +40,7 @@ namespace SpaceJunkyard.Presentation
             var tasks = new ClearanceJob { Clearance = clearance, Results = _wings, Blocked = _blocked }.Schedule(_wings.Length, 1);
             var clay = new FitJob { Field = field, Wings = wings, Result = _fit }.Schedule();
             _job = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
+            PartLibrary.Watch(_job);
             JobHandle.ScheduleBatchedJobs();
         }
 

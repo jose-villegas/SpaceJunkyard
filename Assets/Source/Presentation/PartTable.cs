@@ -142,8 +142,8 @@ namespace SpaceJunkyard.Presentation
     }
 
     // The numbers of every part of the game, for Burst. The hull comes first. Filled once before the first scene. Only in the
-    // Editor another fill can follow, and then the old lists stay for whatever still reads them: a ship check can outlive its
-    // yard, and a light mesh can finish after launch.
+    // Editor another fill can follow. Readers look the lists up at every call and would mix both fills, so PartLibrary first
+    // waits for the jobs that can outlive whoever started them. The old lists stay until the scripts are loaded anew.
     internal static class PartTable
     {
         // The place of the hull.
@@ -202,7 +202,12 @@ namespace SpaceJunkyard.Presentation
             }
             if (Fills.All.Count == 0)
             {
-                AppDomain.CurrentDomain.DomainUnload += (_, _) => Fills.All.ForEach(old => old.Dispose());
+                AppDomain.CurrentDomain.DomainUnload += (_, _) =>
+                {
+                    // The shared memory outlives the scripts, and must not point at lists that are gone.
+                    Shared.Data = default;
+                    Fills.All.ForEach(old => old.Dispose());
+                };
             }
             Fills.All.Add(lists);
             Shared.Data = lists;

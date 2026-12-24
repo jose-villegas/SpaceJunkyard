@@ -1,11 +1,51 @@
+using System;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
+    // Room for one run on each worker, for as long as its owner lives. Temporary memory of a parallel job is only freed once the
+    // whole job ends, so runs that took their own would pile up over all the bricks.
+    internal struct ClayScratch : IDisposable
+    {
+        private readonly int _entries;
+        [NativeDisableParallelForRestriction] private NativeArray<float4x3> _points;
+        // The hard pieces' distances follow those of the soft ones.
+        [NativeDisableParallelForRestriction] private NativeArray<float4> _distances;
+        [NativeDisableParallelForRestriction] private NativeArray<ReadyPiece> _pieces;
+
+        internal ClayScratch(int entries, int workers, Allocator allocator)
+        {
+            _entries = entries;
+            _points = new NativeArray<float4x3>(entries * workers, allocator, NativeArrayOptions.UninitializedMemory);
+            _distances = new NativeArray<float4>(2 * entries * workers, allocator, NativeArrayOptions.UninitializedMemory);
+            _pieces = new NativeArray<ReadyPiece>(ClayField.MaxPieces * workers, allocator, NativeArrayOptions.UninitializedMemory);
+        }
+
+        internal readonly long Bytes =>
+            (long)_points.Length * UnsafeUtility.SizeOf<float4x3>() + (long)_distances.Length * UnsafeUtility.SizeOf<float4>() +
+            (long)_pieces.Length * UnsafeUtility.SizeOf<ReadyPiece>();
+
+        // Takes the place of the worker's last run.
+        internal readonly ClayRun Run(in ClayField field, int entries, int worker)
+        {
+            var first = worker * _entries;
+            return new ClayRun(field, _points.GetSubArray(first, entries), _distances.GetSubArray(2 * first, entries),
+                _distances.GetSubArray(2 * first + _entries, entries), _pieces.GetSubArray(worker * ClayField.MaxPieces, field.Pieces.Length));
+        }
+
+        public void Dispose()
+        {
+            _points.Dispose();
+            _distances.Dispose();
+            _pieces.Dispose();
+        }
+    }
+
     // Measures a field at many points, four in each entry, with the room for it kept from one run to the next. The same as
     // the field itself does, bit for bit. Goes piece by piece, so what kind of part a piece is gets decided once for a run.
-    // Its memory is temporary: it lives no longer than the job that made it.
+    // Its room is lent by a ClayScratch, so only one run at a time can use it.
     internal readonly struct ClayRun
     {
         internal readonly NativeArray<float4x3> Points;
@@ -16,17 +56,12 @@ namespace SpaceJunkyard.Presentation
         private readonly bool _clearOfHull;
         private readonly float _blend;
 
-        internal ClayRun(in ClayField field, int entries)
+        internal ClayRun(in ClayField field, NativeArray<float4x3> points, NativeArray<float4> distances, NativeArray<float4> hard, NativeArray<ReadyPiece> pieces)
         {
-            const NativeArrayOptions raw = NativeArrayOptions.UninitializedMemory;
-            Points = new NativeArray<float4x3>(entries, Allocator.Temp, raw);
-            Distances = new NativeArray<float4>(entries, Allocator.Temp, raw);
-            _hard = new NativeArray<float4>(entries, Allocator.Temp, raw);
-            _pieces = new NativeArray<ReadyPiece>(field.Pieces.Length, Allocator.Temp, raw);
+            (Points, Distances, _hard, _pieces) = (points, distances, hard, pieces);
             _hull = new ReadyPiece(new ClayPiece { Part = PartTable.Hull, Rotation = quaternion.identity });
             _clearOfHull = field.ClearOfHull || !field.HasHull;
             _blend = field.Blend;
-            var pieces = _pieces;
             for (var i = 0; i < pieces.Length; i++)
             {
                 pieces[i] = new ReadyPiece(field.Pieces[i]);

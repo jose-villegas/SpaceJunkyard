@@ -1146,7 +1146,8 @@ namespace SpaceJunkyard.Presentation
 
         private string ModuleName(string id)
         {
-            return _text.Get("module." + id);
+            // A part that only came as data has no translation. Its ID is better than an error.
+            return _text.TryGet("module." + id, out var name) ? name : id;
         }
 
         private string Seconds(float seconds)

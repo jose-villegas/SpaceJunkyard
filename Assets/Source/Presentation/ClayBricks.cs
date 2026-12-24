@@ -3,6 +3,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
+using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
 using Unity.Profiling;
 
@@ -75,6 +76,8 @@ namespace SpaceJunkyard.Presentation
         private NativeList<UnitRange> _dirtyUnits;
         private NativeList<ClayVertex> _unitVertices;
         private NativeList<int> _unitIndices;
+        // Only while a job runs, but kept so that no edit has to ask for it.
+        private ClayScratch _scratch;
 
         internal ClayBricks(int capacity)
         {
@@ -110,6 +113,7 @@ namespace SpaceJunkyard.Presentation
             _dirtyUnits = new NativeList<UnitRange>(64, Allocator.Persistent);
             _unitVertices = new NativeList<ClayVertex>(16 * capacity, Allocator.Persistent);
             _unitIndices = new NativeList<int>(96 * capacity, Allocator.Persistent);
+            _scratch = new ClayScratch(BlockSide * BlockSide, JobsUtility.ThreadIndexCount, Allocator.Persistent);
         }
 
         internal int Active
@@ -162,7 +166,7 @@ namespace SpaceJunkyard.Presentation
         // Bytes held between edits: every list at its capacity, each brick's own lists, and the hash tables by entry.
         internal readonly long RetainedBytes()
         {
-            long bytes = _samples.Capacity * sizeof(float);
+            var bytes = _scratch.Bytes + (long)_samples.Capacity * sizeof(float);
             bytes += (long)(_sampled.Capacity + _finished.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
             bytes += (long)(_sampledBlocks.Capacity + _finishedBlocks.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
             bytes += UnsafeUtility.SizeOf<ClayField>() + UnsafeUtility.SizeOf<PartSet>();
@@ -200,6 +204,7 @@ namespace SpaceJunkyard.Presentation
             _dirtyUnits.Dispose();
             _unitVertices.Dispose();
             _unitIndices.Dispose();
+            _scratch.Dispose();
             _slots.Dispose();
             _active.Dispose();
             _candidates.Dispose();
@@ -259,7 +264,7 @@ namespace SpaceJunkyard.Presentation
                 Finished = _finished.AsDeferredJobArray(), Moved = _moved,
                 Changes = _changes.AsDeferredJobArray(), Nearest = _nearest.AsDeferredJobArray(),
                 Soft = _soft.AsDeferredJobArray(),
-                Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray()
+                Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray(), Scratch = _scratch
             }.Schedule(_active, 4, slots);
             var mark = new MarkJob
             {
@@ -273,7 +278,7 @@ namespace SpaceJunkyard.Presentation
                 FinishedBlocks = _finishedBlocks.AsDeferredJobArray(), Moved = _moved,
                 Meshes = _meshes.AsDeferredJobArray(),
                 Lines = _lines.AsDeferredJobArray(), CellVertex = _cellVertex.AsDeferredJobArray(),
-                Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray()
+                Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray(), Scratch = _scratch
             }.Schedule(_active, 2, mark);
             var units = new UnitMarkJob
             {
@@ -541,6 +546,7 @@ namespace SpaceJunkyard.Presentation
         {
             private static readonly ProfilerMarker Marker = new("Clay.Sample");
             public ClayField Field;
+            public ClayScratch Scratch;
             [ReadOnly] public NativeArray<int> Active;
             [ReadOnly] public NativeArray<int3> Places;
             [ReadOnly] public NativeArray<byte> New;
@@ -643,7 +649,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // A row along x in each entry, which is as long as a block is wide.
                 const int rows = BlockSide * BlockSide;
-                var run = new ClayRun(near, rows);
+                var run = Scratch.Run(near, rows, JobsUtility.ThreadIndex);
                 var points = run.Points;
                 for (var row = 0; row < rows; row++)
                 {
@@ -738,6 +744,7 @@ namespace SpaceJunkyard.Presentation
         {
             private static readonly ProfilerMarker SurfaceNetsMarker = new("Clay.SurfaceNets");
             private static readonly ProfilerMarker FinishMarker = new("Clay.Finish");
+            public ClayScratch Scratch;
             [ReadOnly] public NativeArray<int> Active;
             [ReadOnly] public NativeArray<int3> Places;
             [ReadOnly] public NativeHashMap<int3, int> Slots;
@@ -883,7 +890,7 @@ namespace SpaceJunkyard.Presentation
                     }
                     return;
                 }
-                var run = new ClayRun(brick, 2);
+                var run = Scratch.Run(brick, 2, JobsUtility.ThreadIndex);
                 for (var i = 0; i < mesh.Vertices.Length; i++)
                 {
                     ref var vertex = ref mesh.Vertices.ElementAt(i);
@@ -904,6 +911,7 @@ namespace SpaceJunkyard.Presentation
                 var run = default(ClayRun);
                 var pieces = NearPieces.Unknown;
                 var made = false;
+                var ready = false;
                 var same = false;
                 var old = 0;
                 for (var i = 0; i < mesh.Vertices.Length; i++)
@@ -925,10 +933,12 @@ namespace SpaceJunkyard.Presentation
                         {
                             break;
                         }
-                        run = new ClayRun(near, 2);
                     }
                     if (!same || !Keep(ref vertex, before, ref old))
                     {
+                        // Most blocks of an edit keep every vertex and never need it.
+                        run = ready ? run : Scratch.Run(near, 2, JobsUtility.ThreadIndex);
+                        ready = true;
                         vertex.Owner = Original(pieces.Kept, Paint(ref vertex, near, run));
                     }
                 }

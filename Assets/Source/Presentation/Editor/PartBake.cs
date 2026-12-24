@@ -34,9 +34,6 @@ namespace SpaceJunkyard.Presentation.Editor
         // Farther than any part reaches, for marks without an end.
         private const float Far = 16;
 
-        // What the grid leaves for a hull, which does not travel, from the middle of the ship.
-        private static readonly float3 HullRoom = new(7.05f, 3.45f, 7.05f);
-
         // Linear pigments, as in WorkshopPaint.hlsl.
         internal static readonly Dictionary<string, float3> Pigments = new()
         {
@@ -63,11 +60,14 @@ namespace SpaceJunkyard.Presentation.Editor
             var (grooves, dents) = (relief[false].ToArray(), relief[true].ToArray());
             var marks = stamps.SelectMany(Marks).ToArray();
             var hull = definition.Role == "hull";
+            Expect(!hull || bodies.Length == 1 && bodies[0].Copies == 1 && bodies[0].Disc + bodies[0].Ring == 0 && dents.Length == 0,
+                "A hull is a single box, ball or capsule without wide pressed bands. The ship check knows no other yet.");
             var solids = Solids(bodies, hull);
             ExpectOnStraightSides(bodies[0], dents.Concat(grooves));
             var halfFilled = HalfFilled(bodies, solids[0], dents);
             var flame = Vector(definition.Flame, "Flame");
             Expect(math.all(flame.yz == 0), "A Flame leaves the part along x.");
+            Expect(flame.x >= 0, "A Flame cannot turn yet, so its place along x is not below zero.");
             // Only now, because nobody would throw away the asset of a definition that was refused.
             var part = ScriptableObject.CreateInstance<BakedPart>();
             part.Hull = hull;
@@ -230,9 +230,10 @@ namespace SpaceJunkyard.Presentation.Editor
                     var place = shape.Place + (copy - (shape.Copies - 1) / 2f) * shape.Step;
                     var solid = new SolidPart { Center = place, Inner = shape.Inner, Disc = shape.Disc + shape.Ring, Radius = shape.Round + swell[i] };
                     var far = Box(solid);
-                    Expect(!hull || math.all(far + solid.Radius <= HullRoom), $"Shape {i + 1} of the hull does not fit into the space for ships.");
                     var reach = math.length(new float2(far.x, Across(solid))) + solid.Radius;
-                    Expect(hull || reach <= MostReach, $"The clay of shape {i + 1} reaches {Say(reach)} from the middle of the part. {Say(MostReach)} is the most.");
+                    // Views and berths count on that much for the hull, whatever hangs on it.
+                    var most = hull ? ClayField.HullReach : MostReach;
+                    Expect(reach <= most, $"The clay of shape {i + 1} reaches {Say(reach)} from the middle of the part. {Say(most)} is the most.");
                     solids.Add(solid);
                 }
             }

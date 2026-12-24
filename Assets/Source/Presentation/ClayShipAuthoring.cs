@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private GameObject _shell;
         [SerializeField] private GameObject _wings;
         [SerializeField] private GameObject _plume;
+        [SerializeField, Tooltip("Where the plume is modelled to leave a nozzle, along x.")] private float _nozzleX = 1.05f;
 
         private sealed class Baker : Baker<ClayShipAuthoring>
         {
@@ -32,7 +33,8 @@ namespace SpaceJunkyard.Presentation
                     Wings = GetEntity(authoring._wings, TransformUsageFlags.Dynamic),
                     Plume = GetEntity(authoring._plume,
                         TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale),
-                    WingRoot = ShipClay.WingRoot(authoring._wings)
+                    WingRoot = ShipClay.WingRoot(authoring._wings),
+                    NozzleX = authoring._nozzleX
                 });
                 var replaced = AddBuffer<ReplacedClay>(ship);
                 foreach (var root in authoring._replaced)
@@ -53,6 +55,7 @@ namespace SpaceJunkyard.Presentation
         public Entity Wings;
         public Entity Plume;
         public float3 WingRoot;
+        public float NozzleX;
     }
 
     // Everything the next design takes off.
@@ -303,9 +306,10 @@ namespace SpaceJunkyard.Presentation
                 }
                 else if (PartLibrary.TryFindNozzle(part.Id.ToString(), out var nozzle))
                 {
-                    var flame = Attach(rig.Plume, rig.Frame, pose);
+                    // The plume moves to the nozzle as a whole, and still stretches from where it is modelled to begin.
+                    var flame = Attach(rig.Plume, rig.Frame, pose.Translate(math.rotate(pose.Rotation, new float3(nozzle - rig.NozzleX, 0, 0))));
                     fitted.Add(flame);
-                    plumes.Add(new ExhaustPlume { Flame = flame, NozzleX = nozzle });
+                    plumes.Add(new ExhaustPlume { Flame = flame, NozzleX = rig.NozzleX });
                 }
             }
             SystemAPI.GetBuffer<ReplacedClay>(ship).Reinterpret<Entity>().AddRange(fitted.AsArray());

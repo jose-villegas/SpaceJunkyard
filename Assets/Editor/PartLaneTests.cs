@@ -23,14 +23,15 @@ namespace SpaceJunkyard.Tests
             {
                 CountWithoutBurst(ref Off);
                 var random = new Random(Seed);
-                var run = new ClayRun(Field, 5000);
+                var run = new ClayScratch(5000, 1, Allocator.Temp).Run(Field, 5000, 0);
                 var points = run.Points;
                 for (var i = 0; i < points.Length; i++)
                 {
                     points[i] = new float4x3(random.NextFloat4(-4, 4), random.NextFloat4(-4, 4), random.NextFloat4(-4, 4));
                 }
                 run.Measure();
-                var normal = new ClayRun(Field, 2);
+                // The place of the second worker, as in a parallel job.
+                var normal = new ClayScratch(16, 2, Allocator.Temp).Run(Field, 2, 1);
                 for (var i = 0; i < 4 * points.Length; i++)
                 {
                     var (four, lane) = (points[i / 4], i % 4);

@@ -9,6 +9,8 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Presentation.Editor;
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEditor.Build;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 using Random = Unity.Mathematics.Random;
 
@@ -73,6 +75,46 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [Test]
+        public void AFlameCannotTurnYet()
+        {
+            var definition = PartDefinition.Read(Text(Box, ""));
+            definition.Flame = new double[] { 0.8, 0, 0 };
+            Assert.AreEqual(0.8f, Keep(PartBake.Bake(definition)).Flame.x);
+            definition.Flame[0] = -1;
+            StringAssert.Contains("below zero", Assert.Throws<FormatException>(() => PartBake.Bake(definition)).Message);
+        }
+
+        // Saves and pictures go by the Id, the build check and whoever looks for it by the file.
+        [Test]
+        public void AFileWithAnotherIdIsRefusedAndStopsTheBuild()
+        {
+            const string folder = "Assets/PartImportTest";
+            AssetDatabase.CreateFolder("Assets", "PartImportTest");
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                Assert.IsNotNull(Import("a"));
+                PartBuildCheck.Check();
+                Assert.IsNull(Import("other"));
+                StringAssert.Contains(folder + "/other.part", Assert.Throws<BuildFailedException>(PartBuildCheck.Check).Message);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+                LogAssert.ignoreFailingMessages = false;
+            }
+            PartBuildCheck.Check();
+
+            BakedPart Import(string name)
+            {
+                var path = $"{folder}/{name}.part";
+                File.WriteAllText(path, Text(Box, ""));
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                return AssetDatabase.LoadAssetAtPath<BakedPart>(path);
+            }
+        }
+
         // Only a hull may be larger than what travels through the yard, and only up to the space for ships.
         [Test]
         public void AHullMayBeLarger()
@@ -80,7 +122,9 @@ namespace SpaceJunkyard.Tests
             const string large = "{\"Shape\":\"box\",\"Size\":[4.3,1.81,2.54],\"Round\":0.81}";
             StringAssert.Contains("1.45", Refusal(large));
             Assert.IsNotNull(Bake(large, role: "hull"));
-            StringAssert.Contains("space for ships", Refusal("{\"Shape\":\"box\",\"Size\":[4,7.5,2]}", role: "hull"));
+            StringAssert.Contains("2.7 is the most", Refusal("{\"Shape\":\"box\",\"Size\":[4.6,3,2]}", role: "hull"));
+            StringAssert.Contains("single", Refusal($"{Box},{Box}", role: "hull"));
+            StringAssert.Contains("single", Refusal(RoundedBox, Dented, "hull"));
             StringAssert.Contains("captain", Refusal(Box, role: "captain"));
         }
 

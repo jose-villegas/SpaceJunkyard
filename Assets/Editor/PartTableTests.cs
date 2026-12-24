@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -94,6 +95,26 @@ namespace SpaceJunkyard.Tests
             {
                 PartLibrary.Load();
             }
+        }
+
+        private struct SlowJob : IJob
+        {
+            public void Execute()
+            {
+                Thread.Sleep(300);
+            }
+        }
+
+        // A ship check can still run after its yard is gone, and would read a part of each fill.
+        [Test]
+        public void ANewFillWaitsForWhoeverStillReads()
+        {
+            var job = new SlowJob().Schedule();
+            JobHandle.ScheduleBatchedJobs();
+            PartLibrary.Watch(job);
+            Assert.IsFalse(job.IsCompleted, "Nothing to wait for");
+            PartLibrary.Load();
+            Assert.IsTrue(job.IsCompleted);
         }
 
         [Test]

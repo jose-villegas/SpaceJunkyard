@@ -186,7 +186,7 @@ namespace SpaceJunkyard.Presentation
         internal const float Rounding = 0.001f;
 
         // Around the hull with its cabin, fin and antenna, from the ship's origin.
-        private const float HullReach = 2.7f;
+        internal const float HullReach = 2.7f;
 
         internal FixedList4096Bytes<ClayPiece> Pieces;
         // How far soft pieces flow into each other and the hull.

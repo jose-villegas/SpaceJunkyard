@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using SpaceJunkyard.World.Ships;
+using Unity.Jobs;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -12,6 +14,7 @@ namespace SpaceJunkyard.Presentation
     {
         private static Dictionary<string, ushort> _places = new();
         private static Dictionary<string, float> _nozzles = new();
+        private static JobHandle _reading;
 
         // The Editor has done this before, unless parts could not be loaded then.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -45,9 +48,17 @@ namespace SpaceJunkyard.Presentation
             {
                 throw new InvalidOperationException($"No clay for {string.Join(", ", missing)}.");
             }
+            _reading.Complete();
             PartTable.Fill(modules.Select(module => baked[module.Id]).ToArray());
             _places = modules.Select((module, place) => (module.Id, Place: (ushort)place)).ToDictionary(entry => entry.Id, entry => entry.Place);
             _nozzles = modules.Where(module => baked[module.Id].Flame.x != 0).ToDictionary(module => module.Id, module => baked[module.Id].Flame.x);
+        }
+
+        // For jobs that read the table and may be left to end on their own. The game never fills it again, so it need not know.
+        [Conditional("UNITY_EDITOR")]
+        internal static void Watch(JobHandle job)
+        {
+            _reading = JobHandle.CombineDependencies(_reading, job);
         }
 
         // False for parts that are not clay, such as wings, which unfold.

@@ -278,3 +278,4 @@ MonoBehaviour:
   _shell: {fileID: 3274471880108096391, guid: ef279009ccf9fbf40b7c4dd5d98fc700, type: 3}
   _wings: {fileID: 5289155843180661782, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
   _plume: {fileID: 2816236958777981558, guid: 5a01a2ea5f932dd4d9f73727622271fa, type: 3}
+  _nozzleX: 1.05
