@@ -144,7 +144,7 @@ namespace SpaceJunkyard.Presentation
             _landing = YardView.IsShallow(_eye.forward) && id != ShipClay.Wings;
             if (_landing)
             {
-                // Beside the hull it stays level with the middle.
+                // Level with the middle, until the finger first comes over clay.
                 spot = Middle;
             }
             else if (_eye.forward.y > 0 && !YardView.IsShallow(_eye.forward))
@@ -242,7 +242,8 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Where the part in hand goes. A part from the tray that is seen from the side keeps to the front of the clay under
-        // the finger, or it would vanish in or behind the ship. Past the clay it goes on along the same plane.
+        // the finger, or it would vanish in or behind the ship. Past the clay it stays as near as
+        // it was there, which helps to hang it beside another part.
         private Vector3 SpotAt(Vector2 position)
         {
             var ray = RayAt(position);
@@ -259,14 +260,15 @@ namespace SpaceJunkyard.Presentation
         private float ClayAt(Ray ray, float far)
         {
             var depth = ShipClay.March(ray, ShipSolid.Hull.Distance, far);
-            depth = Mathf.Min(depth, ShipClay.March(ray, ShipSolid.Deck.Distance, far));
-            depth = Mathf.Min(depth, ShipClay.March(ray, ShipSolid.Fin.Distance, far));
+            // Nothing behind the nearest clay so far matters.
+            depth = ShipClay.March(ray, ShipSolid.Deck.Distance, depth);
+            depth = ShipClay.March(ray, ShipSolid.Fin.Distance, depth);
             var parts = _draft.Blueprint.Parts;
             for (var i = 0; i < parts.Count; i++)
             {
                 if (parts[i].Id != ShipClay.Wings && !(_holding && i == _selected))
                 {
-                    depth = Mathf.Min(depth, ShipClay.Hit(ray, parts[i], far));
+                    depth = ShipClay.Hit(ray, parts[i], depth);
                 }
             }
             return depth;

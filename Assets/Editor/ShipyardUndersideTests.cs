@@ -268,10 +268,9 @@ namespace SpaceJunkyard.Tests
                 Look(new Vector2(-70, key ? 250 : -560));
                 yield return RoomMade();
                 TurnHome(key);
-                yield return null;
+                Assert.IsFalse(Back(), "It turns from the next frame on");
                 // One tap too many changes nothing.
                 Tap(Empty());
-                Assert.IsFalse(Back());
                 yield return Within(2, Back);
             }
             // It waits for a finger, and a drag ends it.
