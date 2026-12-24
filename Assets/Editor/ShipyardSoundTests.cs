@@ -103,16 +103,20 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             yield return Hear("undo", "Tap");
             System.IO.File.WriteAllText(_yard.DraftPath, "not a design");
-            Press("open");
-            yield return Hear("the list of designs", "Tap");
-            Press("design-saved");
-            yield return Hear("a design that does not read", "Refuse");
+            // Another program holds it.
+            using (new System.IO.FileStream(_yard.DraftPath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None))
+            {
+                Press("open");
+                yield return Hear("the list of designs", "Tap");
+                Press("design-saved");
+                yield return Hear("a design that does not read", "Refuse");
+            }
             Press("save");
             yield return Hear("a save that keeps the old file", "Tap");
 
             Press("reset");
             yield return Hear("reset", "Tap");
-            Press("ask-reset");
+            Press("ask-yes");
             yield return Hear("its answer", "Tap");
             var spot = new Vector3(0.4f, -0.13f, -1.8f);
             var card = _root.Q("drive.booster").worldBound.center;

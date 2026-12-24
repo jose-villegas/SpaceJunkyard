@@ -129,11 +129,11 @@ namespace SpaceJunkyard.Presentation
             _hud.On("undo", Undo);
             // Reset asks first, with nothing left in hand.
             _hud.On("reset", AskReset);
-            _hud.On("ask-reset", ResetDraft);
             _hud.On("save", Save);
             _hud.On("open", ListDesigns);
             _hud.On("design-mochi", LoadExample);
-            _hud.On("design-saved", Open);
+            _hud.Opened += Open;
+            _hud.Deleting += AskDelete;
             _hud.On("launch", Launch);
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay);
@@ -568,7 +568,10 @@ namespace SpaceJunkyard.Presentation
         private void AskReset()
         {
             LetGo();
-            _hud.Ask();
+            _hud.Ask(new YardQuestion
+            {
+                Ask = "yard.resetAsk", Note = "yard.resetNote", Yes = "yard.reset", Agreed = ResetDraft
+            });
         }
 
         private void ResetDraft()
@@ -710,36 +713,56 @@ namespace SpaceJunkyard.Presentation
             _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
 
-        // Mochi first, built in from the game and never written over, then the design saved last, under its own name. Save
-        // only ever writes the player's file.
+        // Mochi first, built in from the game and never written over, then the player's files: the design saved last and those
+        // that saves kept. Save only ever writes the first of them.
         private void ListDesigns()
         {
             LetGo();
             FinishSave();
-            string saved = null;
-            if (File.Exists(DraftPath))
-            {
-                // A file that does not read still shows, and says so when chosen.
-                saved = ShipBlueprintFile.TryLoad(DraftPath, _catalog, out var blueprint, out _) && !string.IsNullOrEmpty(blueprint.Name)
-                    ? blueprint.Name : _hud.DefaultName;
-            }
-            _hud.ShowDesigns(_example?.Name ?? "Mochi", saved);
+            var files = ShipFile.List(DraftPath, _catalog);
+            _unseen |= files.Exists(file => !file.Kept && file.Fault == ShipFault.Busy);
+            _hud.ShowDesigns(_example?.Name ?? "Mochi", files);
         }
 
-        private void Open()
+        // A kept file opens like an example: saving still writes the player's own.
+        private void Open(ShipFile file)
         {
             LetGo();
-            FinishSave();
-            if (ShipBlueprintFile.TryLoad(DraftPath, _catalog, out var blueprint, out var error))
+            if (ShipBlueprintFile.TryLoad(file.Path, _catalog, out var blueprint, out var error))
             {
-                _unseen = false;
+                _unseen &= file.Kept;
                 Replace(blueprint);
                 return;
             }
             // The design on the bench stays as it was.
-            _unseen = true;
+            _unseen |= !file.Kept;
             Debug.LogWarning($"Could not open the draft: {error}", this);
             _hud.Notify("yard.openFailed", MessageLevel.Error);
+        }
+
+        private void AskDelete(ShipFile file, string name, string time)
+        {
+            LetGo();
+            // This version cannot open it, but the ship may be whole.
+            var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
+            _hud.Ask(new YardQuestion
+            {
+                Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
+                Agreed = () => Delete(file), Name = name, Time = time, InList = true
+            });
+        }
+
+        private void Delete(ShipFile file)
+        {
+            if (file.TryDelete(_catalog, out var error))
+            {
+                // With the player's file gone, a ship from a save that never counted may be found and take its row.
+                ListDesigns();
+                return;
+            }
+            Debug.LogWarning($"Could not delete {file.Path}: {error}", this);
+            _hud.Notify("yard.deleteFailed", MessageLevel.Error);
+            _hud.RevealVerdict();
         }
 
         // The player finds the last ship even if the game stopped while saving it.
