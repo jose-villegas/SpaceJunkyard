@@ -23,8 +23,8 @@ namespace SpaceJunkyard.Presentation
         private CheatScreen _cheats;
         // The revision that the last drag left.
         private int _dragged = -1;
-        // The money of the flight before a loan that has not arrived yet.
-        private long? _balance;
+        // The ledger may not have settled the last loan yet.
+        private bool _awaiting;
         // How long the clay of the last edit took to show, and since when the next one is awaited.
         private (int Revision, float Since, float Took) _lag = (-1, -1, 0);
 
@@ -149,14 +149,14 @@ namespace SpaceJunkyard.Presentation
         // money is not for the yard, which keeps the budget it opened with.
         private void AwaitMoney()
         {
-            _balance = GameCheats.Cash;
+            _awaiting = true;
         }
 
         private void FollowMoney()
         {
-            if (_balance is { } before && GameCheats.Cash != before)
+            if (_awaiting && !CashCredit.Pending(Manager))
             {
-                _balance = null;
+                _awaiting = false;
                 ChangeMoney();
             }
         }

@@ -440,17 +440,22 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return SceneManager.LoadSceneAsync("Shipyard");
             yield return MoorMochi();
+            var own = Cash(World);
+            yield return SwitchMoney(true, "Flight");
+            yield return Within(5, () => Cash(World) == own + GameCheats.Plenty);
+            // The loan is there already, so nothing is left to wait for.
             yield return OpenBay();
-            var cash = Cash(World);
-            Assert.AreEqual(cash, Money());
-            SetCash(cash + 7);
+            yield return Settle();
+            Assert.AreEqual(own + GameCheats.Plenty, Money());
+            SetCash(own + 7 + GameCheats.Plenty);
             yield return Settle();
             yield return null;
-            Assert.AreEqual(cash, Money(), "The budget it opened with");
+            yield return null;
+            Assert.AreEqual(own + GameCheats.Plenty, Money(), "The budget it opened with");
             yield return SwitchMoney(true, "Yard");
-            yield return Within(5, () => Money() == cash + 7 + GameCheats.Plenty);
+            yield return Within(5, () => Money() == own + 7);
             yield return SwitchMoney(true, "Yard");
-            yield return Within(5, () => Money() == cash + 7);
+            yield return Within(5, () => Money() == own + 7 + GameCheats.Plenty);
         }
 
         // Neither ship is put where the other one is.
