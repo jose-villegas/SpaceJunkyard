@@ -378,8 +378,16 @@ namespace SpaceJunkyard.Tests
                 var face = launch.resolvedStyle.backgroundColor;
                 faces.Add(face);
                 AssertReadable(launch.resolvedStyle.color, face, $"{ship.State}: the word");
-                AssertReadable(_root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, face, $"{ship.State}: the icon");
-                Assert.IsNotNull(_root.Q("launch-mark").resolvedStyle.backgroundImage.texture, $"{ship.State}: no icon");
+                if (ship.Checking)
+                {
+                    Assert.IsTrue(_root.Q<WaitingDots>("launch-checking").Moving, "Dots while it is checked");
+                    AssertReadable(_root.Q(className: "dot").resolvedStyle.backgroundColor, face, "The dots");
+                }
+                else
+                {
+                    AssertReadable(_root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, face, $"{ship.State}: the icon");
+                    Assert.IsNotNull(_root.Q("launch-mark").resolvedStyle.backgroundImage.texture, $"{ship.State}: no icon");
+                }
                 if (ship.Over > 0)
                 {
                     AssertReadable(_root.Q("launch-over").resolvedStyle.color, face, "The amount");

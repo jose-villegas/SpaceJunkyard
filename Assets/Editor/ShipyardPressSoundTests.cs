@@ -166,7 +166,7 @@ namespace SpaceJunkyard.Tests
             // Open, Mochi, two speeds and Sell are taps. The launch waited for its check.
             Assert.AreEqual((5, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
             _heard.Clear();
-            PressFlight("speed-10");
+            PressFlight("speed-20");
             PressFlight("speed-1");
             yield return Hear("two speeds", "Tap", "Tap");
 
