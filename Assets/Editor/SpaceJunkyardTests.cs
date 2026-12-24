@@ -426,7 +426,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => icon.style.opacity.value < 0.001f);
             Assert.AreEqual(1, toggle.Q("orbit-active").style.opacity.value);
             Assert.Greater(tracks.contentRect.height, 100);
-            Assert.Less(details.worldBound.yMax, simulation.worldBound.yMin);
+            Assert.Less(simulation.worldBound.yMax, details.worldBound.yMin, "The orbit is below the clock");
             Assert.AreEqual(DisplayStyle.None, details.Q("target-key").resolvedStyle.display);
             Assert.AreEqual("Sunlight", details.Q<Label>("sun-key").text);
             Assert.AreEqual("Shadow", details.Q<Label>("shadow-key").text);
@@ -474,7 +474,7 @@ namespace SpaceJunkyard.Tests
             CheckOrbitExposure(manager, ship, current);
             yield return CheckCameraLock(manager, ship, camera);
             CheckPanels(manager, ship, true);
-            Submit(simulation.Q<Button>("speed-10"));
+            Submit(simulation.Q<Button>("speed-20"));
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
             CheckPanels(manager, ship, false);
             Assert.AreEqual("Matching orbit", status.text);
@@ -729,8 +729,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.Flex, simulation.resolvedStyle.display);
             Assert.AreEqual(DisplayStyle.Flex, cash.parent.resolvedStyle.display);
             var previous = manager.GetComponentData<ShipCargo>(ship).Count;
-            Submit(simulation.Q<Button>("speed-10"));
-            yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 10 &&
+            Submit(simulation.Q<Button>("speed-20"));
+            yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 20 &&
                 manager.GetComponentData<ShipCargo>(ship).Count > previous);
             Assert.AreEqual("$0", cash.text);
             Assert.AreEqual(DisplayStyle.None, panel.resolvedStyle.display);

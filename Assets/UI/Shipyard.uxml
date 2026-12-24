@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Palette.uss" />
+    <Style src="Signs.uss" />
     <Style src="Shipyard.uss" />
     <Style src="PartsFilter.uss" />
     <ui:VisualElement name="space" focusable="true" />
@@ -141,6 +142,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:Button name="launch">
+                <SpaceJunkyard.Presentation.WaitingDots name="launch-checking" />
                 <ui:VisualElement name="launch-mark" picking-mode="Ignore" />
                 <!-- The money that is missing. -->
                 <ui:Label name="launch-over" picking-mode="Ignore" />
