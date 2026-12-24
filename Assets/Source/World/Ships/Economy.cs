@@ -17,11 +17,14 @@ namespace SpaceJunkyard.World.Ships
         [SerializeField, Min(0.001f), Tooltip("One unit of fuel. A standard tank holds 0.15.")] private float _fuelWeight = 13.333333f;
         [SerializeField, Min(0.001f), Tooltip("Higher makes every tank last longer.")] private float _exhaustSpeed = 0.73f;
         [SerializeField, Min(0.001f), Tooltip("Ships of this weight burn for as long as the ShipCatalog says.")] private float _ratedWeight = 9.6f;
+        [Header("Energy")]
+        [SerializeField, Min(0), Tooltip("For each burn, and a trip has two. The hull's battery holds 180.")] private float _ignitionEnergy = 10;
 
         internal int Funds => _funds;
         internal int PricePerCell => _pricePerCell;
         internal int YardFee => _yardFee;
         internal int MostShips => _mostShips;
+        internal float IgnitionEnergy => _ignitionEnergy;
         // For a ship without parts.
         internal ShipWeight Weight => new()
         {

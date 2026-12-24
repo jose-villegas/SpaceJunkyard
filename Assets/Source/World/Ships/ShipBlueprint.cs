@@ -83,7 +83,7 @@ namespace SpaceJunkyard.World.Ships
 
         internal bool TryDerive(ShipCatalog catalog, out ShipSpecs specs, out string error)
         {
-            specs = new ShipSpecs { Weight = catalog.Weight };
+            specs = new ShipSpecs { Weight = catalog.Weight, IgnitionEnergy = catalog.IgnitionEnergy };
             error = CheckHeader();
             var roots = 0;
             for (var i = 0; error == null && i < Parts.Count; i++)
