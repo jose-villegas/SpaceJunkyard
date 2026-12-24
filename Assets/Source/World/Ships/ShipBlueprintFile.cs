@@ -96,8 +96,10 @@ namespace SpaceJunkyard.World.Ships
                 }
                 return TryParse(text, catalog, out blueprint, out error);
             }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            // Whatever it is, those who open and save must hear of it.
+            catch (Exception failure)
             {
+                blueprint = null;
                 error = failure.Message;
                 return false;
             }
@@ -158,6 +160,9 @@ namespace SpaceJunkyard.World.Ships
                     case '"':
                         quoted = !quoted;
                         break;
+                    // Comments and single quotes are no JSON, and could hide a double quote from this count.
+                    case '/' or '\'' when !quoted:
+                        throw new ArgumentException("The blueprint is no JSON.");
                     case '[' or '{' when !quoted && ++depth > MaxDepth:
                         throw new ArgumentException("The blueprint is nested too deeply.");
                     case ']' or '}' when !quoted:

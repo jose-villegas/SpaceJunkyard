@@ -71,8 +71,13 @@ namespace SpaceJunkyard.Tests
         {
             File.WriteAllText(_path, JsonUtility.ToJson(ShipBlueprintTests.Mochi()));
             File.WriteAllText(Copy(1), "damaged");
-            // Without a catalog, looking up a part throws.
-            CollectionAssert.AreEqual(new[] { ShipFault.Damaged, ShipFault.Damaged }, ShipFile.List(_path, null).Select(file => file.Fault));
+            // Without a catalog, looking up a part throws. That says nothing about the ship, so it is not offered to the bin.
+            var files = ShipFile.List(_path, null);
+            CollectionAssert.AreEqual(new[] { ShipFault.Busy, ShipFault.Damaged }, files.Select(file => file.Fault));
+            Assert.IsFalse(files[0].Deletable);
+            Assert.IsFalse(ShipBlueprintFile.TryLoad(_path, null, out var ship, out var error), "Opening and saving are told");
+            Assert.IsNull(ship);
+            Assert.IsNotEmpty(error);
         }
 
         // As many brackets as a file that is not too large can hold.
@@ -83,13 +88,15 @@ namespace SpaceJunkyard.Tests
             foreach (var content in new[]
                      {
                          deep, "{\"Version\":2,\"Name\":\"Deep\",\"Parts\":" + deep, "{\"Other\":" + deep + new string(']', 5000),
-                         string.Concat(Enumerable.Repeat("{\"a\":", 12000))
+                         string.Concat(Enumerable.Repeat("{\"a\":", 12000)),
+                         // A quote that opens no text must not hide them.
+                         "/*\"*/" + deep, "{\"Other\":/*\"*/" + deep, "'\"'" + deep, "{'\"':" + deep
                      })
             {
                 File.WriteAllText(_path, content);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 Assert.AreEqual(ShipFault.Damaged, List().Single().Fault);
-                Assert.Less(clock.ElapsedMilliseconds, 500, content[..20]);
+                Assert.Less(clock.ElapsedMilliseconds, 500, content[..4]);
                 ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out var error);
                 Debug.Log($"Deep file: {clock.ElapsedMilliseconds} ms, {error}");
             }

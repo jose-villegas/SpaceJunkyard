@@ -14,7 +14,7 @@ namespace SpaceJunkyard.World.Ships
         Newer,
         UnknownPart,
         Damaged,
-        // Out of reach for now, such as while another program holds it. The ship itself may be fine.
+        // Out of reach for now, such as while another program holds it, or this game failed at it. The ship may be fine.
         Busy
     }
 
@@ -95,10 +95,10 @@ namespace SpaceJunkyard.World.Ships
             }
             catch (Exception failure)
             {
-                // Whatever is in one file, the others must still be listed.
+                // Such as too little memory. The others must still be listed, and nothing says that this ship is broken.
                 Debug.LogWarning($"Could not make sense of {path}: {failure}");
                 name = null;
-                return ShipFault.Damaged;
+                return ShipFault.Busy;
             }
         }
 

@@ -568,7 +568,10 @@ namespace SpaceJunkyard.Presentation
         private void AskReset()
         {
             LetGo();
-            _hud.Ask("yard.resetAsk", "yard.resetNote", "yard.reset", ResetDraft);
+            _hud.Ask(new YardQuestion
+            {
+                Ask = "yard.resetAsk", Note = "yard.resetNote", Yes = "yard.reset", Agreed = ResetDraft
+            });
         }
 
         private void ResetDraft()
@@ -731,12 +734,16 @@ namespace SpaceJunkyard.Presentation
             _hud.Notify("yard.openFailed", MessageLevel.Error);
         }
 
-        private void AskDelete(ShipFile file, string name)
+        private void AskDelete(ShipFile file, string name, string time)
         {
             LetGo();
             // This version cannot open it, but the ship may be whole.
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            _hud.Ask("yard.deleteAsk", hope ? "yard.deleteNewer" : "yard.deleteNote", "yard.delete", () => Delete(file), name, true);
+            _hud.Ask(new YardQuestion
+            {
+                Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
+                Agreed = () => Delete(file), Name = name, Time = time, InList = true
+            });
         }
 
         private void Delete(ShipFile file)

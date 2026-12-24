@@ -12,6 +12,8 @@ namespace SpaceJunkyard.Presentation
     internal sealed class ShipyardHud : IDisposable
     {
         private const long NameShown = 1600;
+        // Of the words in #ask-box, which has no layout yet when the question is written.
+        private const float QuestionWidth = 284;
         // Holding a part this long only names it.
         private const long LongPress = 450;
         private const int Keys = -1;
@@ -97,11 +99,8 @@ namespace SpaceJunkyard.Presentation
         // What came of the last press, until the next edit.
         private (string Key, MessageLevel Level)? _notice;
         private string _tagged;
-        // What the question over the yard asks, and what happens if the player says yes.
-        private (string Ask, string Note, string Yes, string Name) _question;
-        private Action _agreed;
-        // It was asked from the list of designs, so the keys return there.
-        private bool _askedInList;
+        // The question over the yard, or the last one.
+        private YardQuestion _question;
         // The pointer whose release is activating a card or an icon, or keys.
         private int _activatedBy = Keys;
         private bool _compact;
@@ -156,7 +155,7 @@ namespace SpaceJunkyard.Presentation
             add => _designs.Opened += value;
             remove => _designs.Opened -= value;
         }
-        internal event Action<ShipFile, string> Deleting
+        internal event Action<ShipFile, string, string> Deleting
         {
             add => _designs.Deleting += value;
             remove => _designs.Deleting -= value;
@@ -228,7 +227,7 @@ namespace SpaceJunkyard.Presentation
             root.Q<Button>("ask-yes").clicked += () =>
             {
                 StopAsking();
-                GameSound.Press(_agreed);
+                GameSound.Press(_question.Agreed);
             };
             _ask.RegisterCallback<PointerDownEvent>(evt =>
             {
@@ -243,6 +242,8 @@ namespace SpaceJunkyard.Presentation
                 NameOnRequest(button);
                 Connect(button, pressed);
             });
+            // The name of an icon that went with it.
+            _designs.Closed += HideNames;
             // Back on a phone, and Escape, arrive as either event; whichever comes first closes, and the other finds it closed.
             // They come from the panel's root once a tap on nothing in particular has taken the focus away.
             _keys = root.panel.visualTree;
@@ -471,12 +472,9 @@ namespace SpaceJunkyard.Presentation
 
         // What cannot be taken back lightly asks first, with Cancel taking the keys so that Enter or a stray key changes
         // nothing. Every button and list of the yard lets go of the fingers on it.
-        internal void Ask(string ask, string note, string yes, Action agreed, string name = null,
-            bool inList = false)
+        internal void Ask(YardQuestion question)
         {
-            _question = (ask, note, yes, name);
-            _agreed = agreed;
-            _askedInList = inList;
+            _question = question;
             PutQuestion();
             _filter.Close(false);
             for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
@@ -877,7 +875,7 @@ namespace SpaceJunkyard.Presentation
             if (Asking)
             {
                 _ask.RemoveFromClassList("shown");
-                if (_askedInList)
+                if (_question.InList)
                 {
                     _designs.Focus();
                 }
@@ -890,10 +888,33 @@ namespace SpaceJunkyard.Presentation
 
         private void PutQuestion()
         {
-            var (ask, note, yes, name) = _question;
-            _root.Q<Label>("ask-question").text = name == null ? _text.Get(ask) : _text.Format(ask, "name", name);
-            _root.Q<Label>("ask-note").text = _text.Get(note);
-            _root.Q<Button>("ask-yes").text = _text.Get(yes);
+            var label = _root.Q<Label>("ask-question");
+            label.text = _question.Name == null ? _text.Get(_question.Ask) : AskAbout(label, _question.Name);
+            var note = _text.Get(_question.Note);
+            _root.Q<Label>("ask-note").text = _question.Time == null ? note : $"{_question.Time}\n{note}";
+            _root.Q<Button>("ask-yes").text = _text.Get(_question.Yes);
+        }
+
+        // On two lines at most, so that the answers stay on a small phone. A longer name loses its end.
+        private string AskAbout(Label label, string name)
+        {
+            var words = _text.Format(_question.Ask, "name", name);
+            var most = 2.5f * Height(label, "A");
+            for (var length = name.Length - 1; length > 0 && Height(label, words) > most; length--)
+            {
+                // Never half a character.
+                if (!char.IsHighSurrogate(name[length - 1]))
+                {
+                    words = _text.Format(_question.Ask, "name", name[..length].TrimEnd() + "…");
+                }
+            }
+            return words;
+        }
+
+        private static float Height(Label label, string words)
+        {
+            return label.MeasureTextSize(words, QuestionWidth, VisualElement.MeasureMode.AtMost, 0,
+                VisualElement.MeasureMode.Undefined).y;
         }
 
         private void HideNames()

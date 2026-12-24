@@ -75,9 +75,10 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("ask")));
                 Assert.AreEqual(1, _root.Q("ask-box").resolvedStyle.backgroundColor.a, 0.001f, "No row shows through the question");
-                Assert.AreEqual("Delete Tug <b>boat</b> (2026-12-01 14:05)?", _root.Q<Label>("ask-question").text);
+                Assert.AreEqual("Delete Tug <b>boat</b>?", _root.Q<Label>("ask-question").text);
                 Assert.IsFalse(_root.Q<Label>("ask-question").enableRichText, "The name is only ever text");
-                Assert.AreEqual("A newer version of the game could still open it. You cannot undo this.", _root.Q<Label>("ask-note").text);
+                Assert.AreEqual("2026-12-01 14:05\nA newer version of the game could still open it. You cannot undo this.",
+                    _root.Q<Label>("ask-note").text);
                 Assert.AreEqual("Delete", _root.Q<Button>("ask-yes").text);
                 Assert.AreSame(_root.Q("ask-cancel"), _root.panel.focusController.focusedElement, "Enter keeps the ship");
                 cancel();
@@ -163,7 +164,8 @@ namespace SpaceJunkyard.Tests
                     var time = $"2026-12-24 09:0{number}";
                     AssertFile($"design-kept-{number}", "Comet", time, number < 3 ? null : "Unknown part");
                     Press($"design-kept-{number}-delete");
-                    Assert.AreEqual($"Delete Comet ({time})?", _root.Q<Label>("ask-question").text);
+                    Assert.AreEqual("Delete Comet?", _root.Q<Label>("ask-question").text);
+                    StringAssert.StartsWith(time + "\n", _root.Q<Label>("ask-note").text);
                     Press("ask-cancel");
                 }
                 File.WriteAllText(_yard.DraftPath, "damaged");
@@ -257,6 +259,7 @@ namespace SpaceJunkyard.Tests
                         way.Focus();
                         Press(way.name);
                         yield return null;
+                        Assert.IsFalse(_root.Q("name-tip").ClassListContains("shown"), $"{where}: a name for what is gone");
                         Assert.IsFalse(_root.Q("design").ClassListContains("choosing"), where);
                         Assert.AreSame(_root.Q("space"), _root.panel.focusController.focusedElement, where);
                     }
@@ -264,6 +267,60 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
+                LeavePhone(saved);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ALongNameLeavesRoomForTheAnswers()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var good = WriteDesign("Comet");
+            // As long as a name can be, in words and in one piece.
+            var names = new[] { "The wonderfully long way home with many more words than a tag", new string('W', 61) };
+            for (var i = 0; i < names.Length; i++)
+            {
+                File.WriteAllText(CopyPath(i + 1), good.Replace("Comet", names[i]).Replace("hold.standard", "hold.gone"));
+                File.SetLastWriteTime(CopyPath(i + 1), new DateTime(2026, 12, 24, 9, 5, 0));
+            }
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Open("design");
+                var question = _root.Q<Label>("ask-question");
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    Press("open");
+                    var around = text.Format("yard.deleteAsk", "name", "|").Split('|');
+                    for (var i = 0; i < names.Length; i++)
+                    {
+                        var where = $"{language.Code}: name {i + 1}";
+                        Press($"design-kept-{i + 1}-delete");
+                        yield return null;
+                        yield return null;
+                        var box = _root.Q("ask-box");
+                        Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, box.worldBound), $"{where}: {box.worldBound}");
+                        CheckFit(box, where);
+                        CheckFingers(box, where);
+                        StringAssert.StartsWith(around[0] + names[i][..8], question.text, where);
+                        StringAssert.EndsWith("…" + around[1], question.text, where);
+                        var line = question.MeasureTextSize("A", 0, VisualElement.MeasureMode.Undefined, 0,
+                            VisualElement.MeasureMode.Undefined).y;
+                        Assert.Less(question.layout.height, 2.5f * line, $"{where}: two lines at most");
+                        StringAssert.StartsWith("2026-12-24 09:05\n", _root.Q<Label>("ask-note").text, where);
+                        Press("ask-cancel");
+                    }
+                    Press("designs-close");
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
                 LeavePhone(saved);
             }
         }

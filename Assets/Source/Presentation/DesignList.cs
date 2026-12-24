@@ -41,8 +41,9 @@ namespace SpaceJunkyard.Presentation
         internal bool IsOpen => _design.ClassListContains("choosing");
 
         internal event Action<ShipFile> Opened;
-        // With what tells it from the others: its name, its time or both.
-        internal event Action<ShipFile, string> Deleting;
+        // With the name the player knows it by, and the time of a copy that may share its name.
+        internal event Action<ShipFile, string, string> Deleting;
+        internal event Action Closed;
 
         internal DesignList(VisualElement root, VisualElement yard, Action<Button, Action> connect)
         {
@@ -97,6 +98,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     _yard.Focus();
                 }
+                Closed?.Invoke();
             }
         }
 
@@ -194,12 +196,12 @@ namespace SpaceJunkyard.Presentation
             bin.AddToClassList("glyph");
             bin.AddToClassList("takes");
             bin.AddToClassList("bin");
-            var time = Written(file, Moment);
-            var known = file.Name == null ? time : file.Kept ? $"{file.Name} ({time})" : file.Name;
+            var written = Written(file, Moment);
+            var time = file.Name != null && file.Kept ? written : null;
             _connect(bin, () =>
             {
                 _asked = _rows.IndexOf(row);
-                Deleting?.Invoke(file, known);
+                Deleting?.Invoke(file, file.Name ?? written, time);
             });
             row.Add(bin);
         }
