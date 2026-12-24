@@ -146,7 +146,9 @@ namespace SpaceJunkyard.World.Ships
             {
                 ref var ledger = ref SystemAPI.GetSingletonRW<Ledger>().ValueRW;
                 ledger.LastShip = ledger.LastDesign = 0;
-                SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 1;
+                ref var clock = ref SystemAPI.GetSingletonRW<GameDynamics>().ValueRW;
+                clock.RequestedSpeed = GameDynamics.Speeds[0];
+                clock.Paused = false;
             }
             SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash = budget.Left(price);
             NumberDesign(ref state, request);
