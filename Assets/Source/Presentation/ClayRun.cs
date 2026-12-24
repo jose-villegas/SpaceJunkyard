@@ -1,13 +1,13 @@
-using System;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Room for one run on each worker, for as long as its owner lives. Temporary memory of a parallel job is only freed once the
+    // Room for one run on each worker, for the jobs of one edit. Temporary memory of a parallel job is only freed once the
     // whole job ends, so runs that took their own would pile up over all the bricks.
-    internal struct ClayScratch : IDisposable
+    internal struct ClayScratch
     {
         private readonly int _entries;
         [NativeDisableParallelForRestriction] private NativeArray<float4x3> _points;
@@ -23,10 +23,6 @@ namespace SpaceJunkyard.Presentation
             _pieces = new NativeArray<ReadyPiece>(ClayField.MaxPieces * workers, allocator, NativeArrayOptions.UninitializedMemory);
         }
 
-        internal readonly long Bytes =>
-            (long)_points.Length * UnsafeUtility.SizeOf<float4x3>() + (long)_distances.Length * UnsafeUtility.SizeOf<float4>() +
-            (long)_pieces.Length * UnsafeUtility.SizeOf<ReadyPiece>();
-
         // Takes the place of the worker's last run.
         internal readonly ClayRun Run(in ClayField field, int entries, int worker)
         {
@@ -35,11 +31,11 @@ namespace SpaceJunkyard.Presentation
                 _distances.GetSubArray(2 * first + _entries, entries), _pieces.GetSubArray(worker * ClayField.MaxPieces, field.Pieces.Length));
         }
 
-        public void Dispose()
+        internal void Dispose(JobHandle after)
         {
-            _points.Dispose();
-            _distances.Dispose();
-            _pieces.Dispose();
+            _points.Dispose(after);
+            _distances.Dispose(after);
+            _pieces.Dispose(after);
         }
     }
 

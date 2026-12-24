@@ -76,8 +76,6 @@ namespace SpaceJunkyard.Presentation
         private NativeList<UnitRange> _dirtyUnits;
         private NativeList<ClayVertex> _unitVertices;
         private NativeList<int> _unitIndices;
-        // Only while a job runs, but kept so that no edit has to ask for it.
-        private ClayScratch _scratch;
 
         internal ClayBricks(int capacity)
         {
@@ -113,7 +111,6 @@ namespace SpaceJunkyard.Presentation
             _dirtyUnits = new NativeList<UnitRange>(64, Allocator.Persistent);
             _unitVertices = new NativeList<ClayVertex>(16 * capacity, Allocator.Persistent);
             _unitIndices = new NativeList<int>(96 * capacity, Allocator.Persistent);
-            _scratch = new ClayScratch(BlockSide * BlockSide, JobsUtility.ThreadIndexCount, Allocator.Persistent);
         }
 
         internal int Active
@@ -166,7 +163,7 @@ namespace SpaceJunkyard.Presentation
         // Bytes held between edits: every list at its capacity, each brick's own lists, and the hash tables by entry.
         internal readonly long RetainedBytes()
         {
-            var bytes = _scratch.Bytes + (long)_samples.Capacity * sizeof(float);
+            long bytes = _samples.Capacity * sizeof(float);
             bytes += (long)(_sampled.Capacity + _finished.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
             bytes += (long)(_sampledBlocks.Capacity + _finishedBlocks.Capacity) * UnsafeUtility.SizeOf<NearPieces>();
             bytes += UnsafeUtility.SizeOf<ClayField>() + UnsafeUtility.SizeOf<PartSet>();
@@ -204,7 +201,6 @@ namespace SpaceJunkyard.Presentation
             _dirtyUnits.Dispose();
             _unitVertices.Dispose();
             _unitIndices.Dispose();
-            _scratch.Dispose();
             _slots.Dispose();
             _active.Dispose();
             _candidates.Dispose();
@@ -256,6 +252,8 @@ namespace SpaceJunkyard.Presentation
                 CellVertex = _cellVertex, CellIndex = _cellIndex, New = _new, Changed = _changed, Refinish = _refinish,
                 Remesh = _remesh
             }.Schedule(measure);
+            // Not temporary memory, as a large build can take many frames. It goes as soon as the bricks are meshed.
+            var scratch = new ClayScratch(BlockSide * BlockSide, JobsUtility.ThreadIndexCount, Allocator.Persistent);
             var sample = new SampleJob
             {
                 Field = field, Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(),
@@ -264,7 +262,7 @@ namespace SpaceJunkyard.Presentation
                 Finished = _finished.AsDeferredJobArray(), Moved = _moved,
                 Changes = _changes.AsDeferredJobArray(), Nearest = _nearest.AsDeferredJobArray(),
                 Soft = _soft.AsDeferredJobArray(),
-                Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray(), Scratch = _scratch
+                Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray(), Scratch = scratch
             }.Schedule(_active, 4, slots);
             var mark = new MarkJob
             {
@@ -278,8 +276,9 @@ namespace SpaceJunkyard.Presentation
                 FinishedBlocks = _finishedBlocks.AsDeferredJobArray(), Moved = _moved,
                 Meshes = _meshes.AsDeferredJobArray(),
                 Lines = _lines.AsDeferredJobArray(), CellVertex = _cellVertex.AsDeferredJobArray(),
-                Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray(), Scratch = _scratch
+                Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray(), Scratch = scratch
             }.Schedule(_active, 2, mark);
+            scratch.Dispose(mesh);
             var units = new UnitMarkJob
             {
                 Active = _active, Places = _places, Removed = _removed, Refinish = _refinish, Remesh = _remesh,
