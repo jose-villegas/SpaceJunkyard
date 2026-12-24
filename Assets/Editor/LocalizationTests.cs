@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
 using UnityEngine;
@@ -7,6 +8,10 @@ namespace SpaceJunkyard.Tests
 {
     public class LocalizationTests
     {
+        // What is left of letters after a tool wrote them in a character set without them. Every font has a question mark,
+        // so the glyphs alone do not tell. A question at the end of a sentence is fine, also after a name filled in.
+        private static readonly Regex Damage = new(@"\?\s*\?|\?\w|\{[a-z](:[^}]*)?\}\s*\?|\uFFFD");
+
         [Test]
         public void ShippedLanguages_HaveCompleteTablesAndGlyphs()
         {
@@ -23,11 +28,34 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.IsTrue(language.Table.TryGet(key, out var value));
                     Assert.IsNotEmpty(value, $"{language.Code}: {key}");
+                    Assert.IsFalse(Damage.IsMatch(value), $"{language.Code}: {key} has lost letters: {value}");
+                    // A word that lost only its last letter looks like a question, but English does not ask one there.
+                    Assert.IsTrue(languages.Source.Table.TryGet(key, out var english));
+                    Assert.LessOrEqual(value.Count(c => c == '?'), english.Count(c => c == '?'), $"{language.Code}: {key} has lost letters: {value}");
                     text += value;
                 }
                 var missing = text.Distinct().Where(c => !font.HasCharacter(c));
                 CollectionAssert.IsEmpty(missing, language.Code);
             }
+        }
+
+        [TestCase("Fl?ge, voll beladen", true)]
+        [TestCase("Paino t?ynn?", true)]
+        [TestCase("????????", true)]
+        [TestCase("?? ??", true)]
+        [TestCase("? ? ?", true)]
+        [TestCase("?tat", true)]
+        [TestCase("{n} ?", true)]
+        [TestCase("{s:00}?", true)]
+        [TestCase("Fl\uFFFDge", true)]
+        [TestCase("Reset the design?", false)]
+        [TestCase("Delete {name}?", false)]
+        [TestCase("Supprimer {name} ?", false)]
+        [TestCase("\u00BFEliminar {name}?", false)]
+        [TestCase("Sure? It cannot be undone.", false)]
+        public void LostLettersAreToldFromQuestions(string text, bool damaged)
+        {
+            Assert.AreEqual(damaged, Damage.IsMatch(text));
         }
 
         [TestCase("es-MX", "es-419")]

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
@@ -18,6 +19,56 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
+        // Numbers follow the language of the game, not of the device. Too little to count still says that there is some.
+        [UnityTest]
+        public IEnumerator FlightsAndGainsReadRightInEveryLanguageAndForHeavyShips()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var text = (Localizer)LocalizerHost.Current;
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                LoadMochi();
+                yield return null;
+                Assert.AreEqual("+2.8", Gain());
+                text.Use(text.Set.Find("de"));
+                Assert.AreEqual("+2,8", Gain());
+                text.Use(text.Source);
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+                Tap("hold.large");
+                yield return null;
+                StringAssert.DoesNotContain(",", Gain());
+                System.Globalization.CultureInfo.CurrentCulture = culture;
+
+                // Every part but the last, so that there is room for one more tank.
+                OpenDesign(BigShipTests.Brimful(ShipBlueprintTests.Mochi(), ShipBlueprint.MaxParts - 1));
+                yield return null;
+                Assert.AreEqual("< 0.1", Gain());
+
+                var heavy = ShipBlueprintTests.Mochi();
+                for (var i = 0; i < 10; i++)
+                {
+                    heavy.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(i % 5 - 2, 1.8f, i / 5 * 3 - 1.5f)));
+                }
+                OpenDesign(heavy);
+                yield return Rolled();
+                Assert.AreEqual(0, _yard.Draft.Specs.FlightsPerRefuel);
+                Assert.IsTrue(FirstTrip.CanFinish(_yard.Draft.Specs), "It refuels on the way");
+                Assert.AreEqual("< 1", _root.Q<Label>("flights").text);
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = culture;
+                text.Use(text.Source);
+            }
+
+            string Gain()
+            {
+                return _root.Q("tank.standard").Q<Label>("effect").text;
+            }
+        }
+
         private static readonly ManualResetEventSlim Gate = new(true);
 
         private PanelSettings _phone;
