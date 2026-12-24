@@ -226,6 +226,7 @@ namespace SpaceJunkyard.Tests
             // Long after the receipt would have gone.
             yield return Wait(7);
             Assert.AreEqual("Collect cells to fill your hold", Tip());
+            Assert.IsTrue(MoneyAnswers(), "Back in flight");
         }
 
         // The rule for braking works quietly: the ship says what it does, as ever, and the sign is the usual one for shade.
@@ -374,6 +375,11 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Clock(World).ValueRO.Speed == 1);
         }
 
+        private static bool MoneyAnswers()
+        {
+            return GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle").enabledInHierarchy;
+        }
+
         private IEnumerator OpenBay()
         {
             yield return Within(60, () => _flight.Q("refit").enabledSelf);
@@ -381,6 +387,7 @@ namespace SpaceJunkyard.Tests
             var refit = _flight.Q<Button>("refit");
             SpaceJunkyardTests.Submit(refit);
             SpaceJunkyardTests.Submit(refit);
+            Assert.IsFalse(MoneyAnswers(), "The money while the yard loads");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             Assert.AreEqual(1, bays.CalculateEntityCount());
             yield return EnterYard();

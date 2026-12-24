@@ -677,6 +677,10 @@
 .compact.slim #resources-panel.open {
     width: 152px;
 }
+/* Room for a million. */
+.compact.slim #cash {
+    padding: 0 2px 0 53px;
+}
 .compact.slim #ship-details {
     padding: 6px 6px 4px;
 }

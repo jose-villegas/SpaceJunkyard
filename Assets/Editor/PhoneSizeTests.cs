@@ -548,6 +548,7 @@ namespace SpaceJunkyard.Tests
             CheckFit(selection, where);
             CheckFit(_root.Q("simulation-panel"), where);
             CheckFit(_root.Q("orbit-panel"), where);
+            CheckFit(panels[3], where);
             return (ship, panels);
         }
 

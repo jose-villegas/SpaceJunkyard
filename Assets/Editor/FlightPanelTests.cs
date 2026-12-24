@@ -221,8 +221,11 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => Says(badge, "error"));
             }
             // What does not work comes before what is low.
-            yield return SetCharge(ship, 0.1);
-            Assert.IsTrue(Says(badge, "error"));
+            foreach (var charge in new[] { 0.1, 0 })
+            {
+                yield return SetCharge(ship, charge);
+                Assert.IsTrue(Says(badge, "error"), $"At {charge:P0}");
+            }
             SetPhase(ship, CollectionPhase.Idle);
             yield return Within(5, () => Says(badge, "warning"));
             yield return SetCharge(ship, 0.9);
@@ -254,6 +257,14 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreNotSame(sign, badge.Q(className: "badge-sign").resolvedStyle.backgroundImage.texture, "Another sign");
             StringAssert.IsMatch(@"^\d+:\d{2}$", arrival.text);
+
+            // Open, the map says it itself.
+            yield return Fold(null, "orbit-toggle", PanelSize.Open);
+            var hidden = arrival.text;
+            yield return Wait(1.5f);
+            Assert.AreEqual(hidden, arrival.text);
+            yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+            yield return Within(2, () => arrival.text != hidden);
         }
 
         private static bool Says(VisualElement badge, params string[] looks)

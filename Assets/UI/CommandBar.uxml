@@ -16,7 +16,7 @@
                         <SpaceJunkyard.Presentation.PanelBadge name="help" />
                     </ui:Button>
                 </ui:VisualElement>
-                <ui:ScrollView name="ship-values" touch-scroll-type="Clamped">
+                <ui:ScrollView name="ship-values" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
                     <ui:VisualElement name="meters">
                         <ui:VisualElement name="fuel" class="row meter">
                             <ui:VisualElement name="tank" class="icon" />

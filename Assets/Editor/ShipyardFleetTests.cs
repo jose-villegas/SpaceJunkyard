@@ -168,7 +168,7 @@ namespace SpaceJunkyard.Tests
             var tip = _root.Q<Label>("tip-message");
             var panel = _root.Q("selection-panel");
             var checks = 0;
-            SetCash(123456);
+            SetCash(1234567);
             yield return Within(5, () => Shown(again));
             try
             {

@@ -114,7 +114,7 @@ namespace SpaceJunkyard.Presentation
             _sounds = new FlightSounds(_bridge);
             _taps = new ButtonTaps(commands, GameSound.Tap);
             _moneyTaps = new ButtonTaps(resources, GameSound.Tap);
-            _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge);
+            _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge, resources);
             GameSound.StartAmbience();
         }
 
@@ -283,6 +283,7 @@ namespace SpaceJunkyard.Presentation
         private void SetFlightEnabled(bool enabled)
         {
             GetComponent<UIDocument>().rootVisualElement.SetEnabled(enabled);
+            _resources.rootVisualElement.SetEnabled(enabled);
         }
 
         private void SetFlightVisible(bool visible)
@@ -332,8 +333,7 @@ namespace SpaceJunkyard.Presentation
                 _message = message;
                 _status.text = _text.Get(message);
             }
-            ShowState(message);
-            ShowArrival(flight.Remaining);
+            ShowState(phase, message);
             var open = _orbit.Size == PanelSize.Open;
             if (open)
             {
@@ -345,31 +345,35 @@ namespace SpaceJunkyard.Presentation
                 _map.Show(orbit, flight, _bridge.Destination, phase == CollectionPhase.Collecting,
                     _bridge.Exposure, _bridge.Sunlit);
             }
+            else
+            {
+                ShowArrival(flight.Remaining);
+            }
             _mapped = open;
         }
 
-        // The sign on the ship's icon, which stays when the panel is closed.
-        private void ShowState(string message)
+        // The sign on the ship's icon, which stays when the panel is closed. Being stuck comes before an empty battery, which
+        // charges by itself.
+        private void ShowState(CollectionPhase phase, string message)
         {
-            switch (message)
+            if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
             {
-                case "hud.noFuelRoute" or "hud.noBuyer":
-                    _state.Show(MessageLevel.Error);
-                    break;
-                case "hud.lowBattery":
-                case var _ when _bridge.EnergyPercent <= FlightSounds.LowCharge:
-                    _state.Show(MessageLevel.Warning);
-                    break;
-                default:
-                    _state.Show(MessageLevel.Info, message switch
-                    {
-                        "hud.matching" or "hud.depot" => "flying",
-                        "hud.buyer" => "selling",
-                        "hud.collecting" => "collecting",
-                        "hud.refueling" => "refueling",
-                        _ => "idle"
-                    });
-                    break;
+                _state.Show(MessageLevel.Error);
+            }
+            else if (_bridge.LowBattery || _bridge.EnergyPercent <= FlightSounds.LowCharge)
+            {
+                _state.Show(MessageLevel.Warning);
+            }
+            else
+            {
+                _state.Show(MessageLevel.Info, message switch
+                {
+                    "hud.matching" or "hud.depot" => "flying",
+                    "hud.buyer" => "selling",
+                    "hud.collecting" => "collecting",
+                    "hud.refueling" => "refueling",
+                    _ => "idle"
+                });
             }
         }
 
