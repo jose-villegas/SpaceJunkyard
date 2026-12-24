@@ -23,8 +23,8 @@ namespace SpaceJunkyard.Presentation
         private CheatScreen _cheats;
         // The revision that the last drag left.
         private int _dragged = -1;
-        // The money of the flight that the budget was made for.
-        private long _balance;
+        // The money of the flight before a loan that has not arrived yet.
+        private long? _balance;
         // How long the clay of the last edit took to show, and since when the next one is awaited.
         private (int Revision, float Since, float Took) _lag = (-1, -1, 0);
 
@@ -33,13 +33,12 @@ namespace SpaceJunkyard.Presentation
             var root = GetComponent<UIDocument>().rootVisualElement;
             _cheats = new CheatScreen(root)
             {
-                LetGo = LetGo, Remember = RememberHands, ChipArea = ChipArea, MoneyChanged = ChangeMoney,
+                LetGo = LetGo, Remember = RememberHands, ChipArea = ChipArea, MoneyChanged = Refitting ? AwaitMoney : ChangeMoney,
                 Funds = Refitting ? null : () => _economy.Funds
             };
             root.schedule.Execute(MeasureClay).Every(0);
             if (Refitting)
             {
-                _balance = GameCheats.Cash;
                 root.schedule.Execute(FollowMoney).Every(0);
             }
             GameCheats.Enter("Yard", _cheats,
@@ -146,13 +145,18 @@ namespace SpaceJunkyard.Presentation
             Refresh();
         }
 
-        // The ledger answers a little later, and a refit is paid from the flight's money.
+        // A refit is paid from the flight's money, where the ledger puts the loan a little later. Any other change of that
+        // money is not for the yard, which keeps the budget it opened with.
+        private void AwaitMoney()
+        {
+            _balance = GameCheats.Cash;
+        }
+
         private void FollowMoney()
         {
-            var balance = GameCheats.Cash;
-            if (balance != _balance)
+            if (_balance is { } before && GameCheats.Cash != before)
             {
-                _balance = balance;
+                _balance = null;
                 ChangeMoney();
             }
         }

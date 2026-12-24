@@ -303,10 +303,11 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(ShipClay.Hull, _yard.Draft.Blueprint.Parts.Single(part => part.Id == ShipClay.Hull).Id);
                 yield return null;
             }
-            StringAssert.StartsWith("-$", _root.Q<Label>("left").text);
+            var owed = Money();
+            Assert.Less(owed, 0);
             GameCheatsTests.Press("game.money", null);
             yield return null;
-            StringAssert.StartsWith("$9", _root.Q<Label>("left").text);
+            Assert.AreEqual(GameCheats.Plenty + owed, Money());
             GameCheats.Menu.Close();
             yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath));
@@ -431,6 +432,25 @@ namespace SpaceJunkyard.Tests
             yield return SwitchMoney(true, "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price - offer + paid);
             Assert.IsFalse(GameCheats.Rich);
+        }
+
+        [UnityTest]
+        public IEnumerator ARefitFollowsTheLoanButNoOtherMoney()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return MoorMochi();
+            yield return OpenBay();
+            var cash = Cash(World);
+            Assert.AreEqual(cash, Money());
+            SetCash(cash + 7);
+            yield return Settle();
+            yield return null;
+            Assert.AreEqual(cash, Money(), "The budget it opened with");
+            yield return SwitchMoney(true, "Yard");
+            yield return Within(5, () => Money() == cash + 7 + GameCheats.Plenty);
+            yield return SwitchMoney(true, "Yard");
+            yield return Within(5, () => Money() == cash + 7);
         }
 
         // Neither ship is put where the other one is.
