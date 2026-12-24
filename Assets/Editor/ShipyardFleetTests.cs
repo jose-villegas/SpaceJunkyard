@@ -31,6 +31,8 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(_flight.Q("again")));
             Assert.AreEqual(("Same again", "$800"), (_flight.Q<Label>("again-words").text, _flight.Q<Label>("again-price").text));
             _heard.Clear();
+            PressFlight("orbit-toggle");
+            yield return Hear("the orbit", "Tap");
 
             PressFlight("again");
             yield return Within(10, () => Ship(World) != first);
@@ -42,6 +44,9 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("again")), "Two are all there is room for");
             Assert.AreEqual("Mochi 2", _flight.Q<Label>("ship-name").text);
             CheckOwnClay(first, second);
+            Assert.IsTrue(Shown(_flight.Q("orbit-panel")), "The orbit stays open");
+            Assert.AreEqual("Switch ship", _flight.Q("next-ship").tooltip);
+            Assert.AreEqual("Switch ship", _flight.Q("previous-ship").tooltip);
 
             // An order given to one ship goes on while the other is in view.
             PressFlight("collect");
@@ -53,6 +58,7 @@ namespace SpaceJunkyard.Tests
                 PressFlight(button);
                 yield return Within(5, () => _flight.Q<Label>("ship-name").text == name);
                 Assert.AreEqual(ship, Ship(World));
+                Assert.IsTrue(Shown(_flight.Q("orbit-panel")), name);
                 yield return Hear(button, "Tap");
             }
             Assert.AreEqual(target, World.GetComponentData<Collector>(second).Target);
@@ -69,6 +75,13 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Shown(_flight.Q("help")));
             PressFlight("next-ship");
             yield return Within(5, () => !Shown(_flight.Q("help")));
+            foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
+            {
+                SetPhase(first, phase);
+                yield return Within(5, () => Shown(_flight.Q("help")));
+                SetPhase(first, CollectionPhase.Idle);
+                yield return Within(5, () => !Shown(_flight.Q("help")));
+            }
 
             yield return SceneManager.LoadSceneAsync(0);
             using var clay = World.CreateEntityQuery(typeof(OwnedClay));
@@ -98,11 +111,22 @@ namespace SpaceJunkyard.Tests
             SetCash(100);
             world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
             yield return Hear("a refusal", "Refuse");
-            Assert.AreEqual("The habitat could not build this ship", Tip());
+            Assert.AreEqual("Not enough money for this ship", Tip());
+            Assert.IsTrue(Shown(_flight.Q("tip-mark")) && _flight.Q("tip").ClassListContains("error"));
             Assert.IsFalse(Shown(_flight.Q("again")));
             Assert.AreEqual(100, Cash(World));
             Assert.AreEqual(0, Launches());
-            yield return Within(8, () => Tip() != "The habitat could not build this ship");
+
+            // A sale in the meantime gets its turn.
+            var order = World.GetComponentData<Collector>(Ship(World));
+            order.LastSale = new CargoSale { Number = 1, Cells = 7, Paid = 70 };
+            World.SetComponentData(Ship(World), order);
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Not enough money for this ship", Tip());
+            yield return Within(8, () => Tip() == "Cells sold: 7");
+            Assert.IsFalse(Shown(_flight.Q("tip-mark")) || _flight.Q("tip").ClassListContains("error"));
+            yield return Within(8, () => Tip() == "");
             using var ships = World.CreateEntityQuery(typeof(ShipNumber));
             Assert.AreEqual(1, ships.CalculateEntityCount());
 
@@ -113,6 +137,7 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             PressFlight("again");
             yield return Hear("a copy that cannot fly", "Tap", "Refuse");
+            Assert.AreEqual("The habitat could not build this ship", Tip());
             Assert.AreEqual((true, "$800"), (_flight.Q("again").enabledSelf, _flight.Q<Label>("again-price").text));
             Assert.AreEqual(900, Cash(World));
         }
@@ -153,6 +178,7 @@ namespace SpaceJunkyard.Tests
                             {
                                 again.style.display = state == "fleet" ? DisplayStyle.None : DisplayStyle.Flex;
                                 tip.text = text.Get(state == "refused" ? "tip.refused" : "tip.collect");
+                                tip.parent.EnableInClassList("error", state == "refused");
                                 panel.EnableInClassList("fleet", state == "fleet");
                                 _root.Q("help").style.display = DisplayStyle.Flex;
                                 yield return null;
@@ -175,6 +201,67 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Phones.Length * UiSize.Choices.Length * text.Set.All.Count * 3, checks);
         }
 
+        // The arrows leave less room for what the ship is doing. On phones there is only one.
+        [UnityTest]
+        public IEnumerator EveryStateFitsBesideTheArrows()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            HoldBattery(Ship(World));
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var panel = _root.Q("selection-panel");
+            var status = _root.Q<Label>("status");
+            var states = new[]
+            {
+                "idle", "search", "wait", "collecting", "matching", "depot", "refueling", "buyer", "noFuelRoute", "noBuyer", "noEnergy"
+            };
+            var misfits = new System.Collections.Generic.List<string>();
+            try
+            {
+                foreach (var screen in Phones.Append(("Desktop", 1600, 900, 96f)))
+                {
+                    foreach (var size in UiSize.Choices)
+                    {
+                        UiSize.Choose(size);
+                        yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, screen.Item2, screen.Item3, screen.Item4);
+                        foreach (var language in text.Set.All)
+                        {
+                            text.Use(language);
+                            panel.AddToClassList("fleet");
+                            // The flight writes what the ship is really doing once more.
+                            yield return null;
+                            yield return null;
+                            foreach (var state in states)
+                            {
+                                status.text = text.Get("hud." + state);
+                                yield return null;
+                                var room = status.contentRect.width;
+                                var wide = status.MeasureTextSize(status.text, 0, VisualElement.MeasureMode.Undefined, 0,
+                                    VisualElement.MeasureMode.Undefined).x * 11 / status.resolvedStyle.fontSize;
+                                var covered = new[] { "previous-ship", "next-ship" }.Select(name => _root.Q(name))
+                                    .Any(arrow => Shown(arrow) && arrow.worldBound.Overlaps(status.worldBound));
+                                if (wide > room + 0.5f || covered || !Inside(panel.worldBound, status.worldBound))
+                                {
+                                    misfits.Add($"{screen.Item1} at {size}%, {language.Code}: '{status.text}' {wide:F0} in {room:F0}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+            Assert.AreEqual(0, misfits.Count, string.Join("\n", misfits.Take(60)));
+        }
+
         private void CheckFleetControls(VisualElement resources, Camera camera, Entity tracked, bool fleet, string where)
         {
             var (ship, panels) = CheckFlightPanels(resources, camera, tracked, where);
@@ -182,7 +269,8 @@ namespace SpaceJunkyard.Tests
             if (fleet)
             {
                 Assert.IsTrue(Shown(_root.Q("ship-name")), $"{where}: which ship is it?");
-                foreach (var name in new[] { "previous-ship", "next-ship", "ship-name" })
+                Assert.IsFalse(Shown(_root.Q("previous-ship")), $"{where}: one arrow goes round");
+                foreach (var name in new[] { "next-ship", "ship-name" })
                 {
                     Assert.IsTrue(Inside(_root.Q("selection-panel").worldBound, _root.Q(name).worldBound), $"{where}: {name}");
                 }
@@ -198,6 +286,7 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(at.Overlaps(other.worldBound), $"{where}: {at} covers {other.name} at {other.worldBound}");
                 }
                 Assert.IsTrue(Shown(_root.Q("again-price")), $"{where}: what does it cost?");
+                Assert.IsTrue(Shown(_root.Q("again-words")) || Shown(_root.Q("again-ship")), $"{where}: what is it?");
                 CheckFit(again, where);
             }
             CheckFingers(_root, where);

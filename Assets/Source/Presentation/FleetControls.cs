@@ -1,5 +1,6 @@
 using System;
 using Shared.Localization;
+using SpaceJunkyard.World.Ships;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
@@ -48,6 +49,7 @@ namespace SpaceJunkyard.Presentation
         internal void Translate(ILocalizer text)
         {
             _again.tooltip = _words.text = text.Get("hud.again");
+            _previous.tooltip = _next.tooltip = text.Get("hud.switchShip");
         }
 
         private void Refresh()
@@ -75,12 +77,13 @@ namespace SpaceJunkyard.Presentation
             _bridge.BuyAgain();
         }
 
-        private void Answer(bool accepted)
+        private void Answer(Refusal reason)
         {
+            var accepted = reason == Refusal.None;
             GameSound.Play(accepted ? GameSound.Book.Launch : GameSound.Book.Refuse);
             if (!accepted)
             {
-                _guide.Refuse();
+                _guide.Refuse(reason);
             }
             Refresh();
         }

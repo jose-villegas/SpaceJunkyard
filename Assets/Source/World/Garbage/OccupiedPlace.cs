@@ -28,8 +28,19 @@ namespace SpaceJunkyard.World.Garbage
             // One that waits for its burn is still in the way.
             if (flight.Remaining <= 0 || flight.Coasting)
             {
-                places.Add(new OccupiedPlace { _orbit = orbit, _reach = math.max(StationBerth.SnugReach, reach) });
+                places.Add(At(orbit, reach));
             }
+        }
+
+        // The spot where a ship is now, wherever it is bound for.
+        internal static OccupiedPlace At(Orbiter orbit, float reach)
+        {
+            return new OccupiedPlace { _orbit = orbit, _reach = math.max(StationBerth.SnugReach, reach) };
+        }
+
+        internal static OccupiedPlace Berth(Entity anchor)
+        {
+            return new OccupiedPlace { _anchor = anchor };
         }
 
         internal static bool IsFree(in NativeList<OccupiedPlace> places, Entity anchor, bool pocket, Orbiter orbit, float reach)

@@ -75,12 +75,14 @@ namespace SpaceJunkyard.World.Ships
         private EntityQuery _launches;
         private EntityQuery _refits;
         private EntityQuery _ships;
+        private BerthSearch _berths;
 
         public void OnCreate(ref SystemState state)
         {
             _launches = SystemAPI.QueryBuilder().WithAll<ShipLaunch>().Build();
             _refits = SystemAPI.QueryBuilder().WithAll<ShipRefit>().Build();
             _ships = SystemAPI.QueryBuilder().WithAll<ShipNumber>().WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build();
+            _berths = new BerthSearch(state.EntityManager);
             state.RequireForUpdate<Ledger>();
             state.RequireForUpdate<GameResources>();
         }
@@ -127,8 +129,7 @@ namespace SpaceJunkyard.World.Ships
                 {
                     return Refusal.FleetFull;
                 }
-                var manager = state.EntityManager;
-                if (!BuildingBerth.TryFind(manager, launch.Station, StationBerth.Reach(manager, request), out var berth))
+                if (!_berths.TryFind(state.EntityManager, request, slip.Body, out var berth))
                 {
                     return Refusal.NoYard;
                 }

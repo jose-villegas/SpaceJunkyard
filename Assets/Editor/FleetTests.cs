@@ -90,6 +90,54 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(InBerth(Buy(first), Anchor(40)));
         }
 
+        // From ignition on it is bound for its target, but still where it was.
+        [Test]
+        public void NewShipKeepsClearOfOneThatHasJustLeftItsBerth()
+        {
+            var first = Launch();
+            Moor(first, _buyer);
+            Order(first, false);
+            for (var i = 0; i < 3600 && !Flight(first).Burning; i++)
+            {
+                CollectionTests.SolarTick(_world, 1);
+            }
+            Assert.IsTrue(Flight(first).Remaining > 0 && Flight(first).Burning, "On its way");
+            Cash = 1000;
+            var second = Buy(first);
+            Assert.IsTrue(InBerth(second, Anchor(40)));
+            var apart = _manager.GetComponentData<Orbiter>(first).Distance(_manager.GetComponentData<Orbiter>(second));
+            Assert.GreaterOrEqual(apart, 2 * StationBerth.SnugReach);
+        }
+
+        [Test]
+        public void PaidShipHoldsItsBerthUntilItIsBuiltAndThenGetsItsNumber()
+        {
+            var first = Launch();
+            using (var query = _manager.CreateEntityQuery(typeof(ShipSlip)))
+            {
+                query.GetSingletonRW<ShipSlip>().ValueRW.MostShips = 3;
+            }
+            Cash = 5000;
+            var paid = Ask(first);
+            var late = Ask(first);
+            _world.GetExistingSystem<LedgerSystem>().Update(_world.Unmanaged);
+            Assert.AreEqual(Refusal.None, _manager.GetComponentData<ShipLaunch>(paid).Deal.Reason);
+            Assert.AreEqual(Refusal.NoYard, _manager.GetComponentData<ShipLaunch>(late).Deal.Reason);
+            Assert.AreEqual((4200L, 1), (Cash, Ships()));
+            _manager.DestroyEntity(late);
+
+            var third = Buy(first);
+            var second = _manager.GetComponentData<ShipLaunch>(paid).Ship;
+            Assert.AreEqual((3400L, 3), (Cash, Ships()));
+            Assert.AreNotEqual(InBerth(second, _buyer), InBerth(third, _buyer));
+            Assert.AreNotEqual(InBerth(second, Anchor(40)), InBerth(third, Anchor(40)));
+            foreach (var ship in new[] { second, third })
+            {
+                Assert.AreEqual($"Mochi {Number(ship)}", _manager.GetComponentData<ShipName>(ship).Value.ToString());
+            }
+            Assert.AreEqual(5, Number(second) + Number(third));
+        }
+
         [Test]
         public void SameNumberPaysOnce()
         {
@@ -367,7 +415,7 @@ namespace SpaceJunkyard.Tests
 
         private Entity Ask(Entity model, bool settle = false)
         {
-            BuildingBerth.TryNearest(_manager, model, out var berth);
+            new BerthSearch(_manager).TryNearest(_manager, model, out var berth);
             var request = ShipLaunch.RequestTwin(_manager, model, berth.Station);
             if (settle)
             {
@@ -449,7 +497,12 @@ namespace SpaceJunkyard.Tests
 
         private bool Resting(Entity ship)
         {
-            return _manager.GetComponentData<OrbitTransfer>(ship).Remaining <= 0;
+            return Flight(ship).Remaining <= 0;
+        }
+
+        private OrbitTransfer Flight(Entity ship)
+        {
+            return _manager.GetComponentData<OrbitTransfer>(ship);
         }
 
         private ShipDesign Design(Entity ship)

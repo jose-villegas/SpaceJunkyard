@@ -195,10 +195,13 @@ namespace SpaceJunkyard.Presentation
         {
             var selected = _bridge.Selected != Entity.Null;
             var changed = _shownShip != _bridge.Selected;
+            if (!selected)
+            {
+                SetOrbitVisible(false, false);
+            }
             if (changed)
             {
                 _shownShip = _bridge.Selected;
-                SetOrbitVisible(false, false);
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
                 _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
                 _exposure.Show(_bridge.Sunlit, false);

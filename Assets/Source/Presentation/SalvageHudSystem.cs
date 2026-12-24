@@ -25,12 +25,18 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action Updated;
         internal event System.Action<float> ViewScaled;
         internal event Action FleetChanged;
-        internal event Action<bool> Bought;
+        // Why there is no new ship, or None if there is.
+        internal event Action<Refusal> Bought;
+        // Unless something changes, how often to look for an empty berth.
+        private const float PriceSeconds = 0.25f;
         private ShipName _name;
         private bool _designed;
         private bool _yardOpen;
         private float _viewScale = 1;
         private Entity _purchase;
+        private BerthSearch _berths;
+        private (Entity Ship, long Cash, int Ships) _priced;
+        private float _nextPrice;
 
         internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = 1;
@@ -88,6 +94,11 @@ namespace SpaceJunkyard.Presentation
         // For one more ship like the one in view, or 0 if there is no way to get it now.
         internal int AgainPrice { get; private set; }
         internal bool Buying => _purchase != Entity.Null;
+
+        protected override void OnCreate()
+        {
+            _berths = new BerthSearch(EntityManager);
+        }
 
         protected override void OnUpdate()
         {
@@ -366,11 +377,18 @@ namespace SpaceJunkyard.Presentation
 
         internal void BuyAgain()
         {
-            if (AgainPrice > 0 && !Buying && BuildingBerth.TryNearest(EntityManager, Selected, out var berth))
+            if (AgainPrice == 0 || Buying)
             {
-                _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station);
-                FleetChanged?.Invoke();
+                return;
             }
+            // The last berth may have been taken since the price was worked out.
+            if (!_berths.TryNearest(EntityManager, Selected, out var berth))
+            {
+                Bought?.Invoke(Refusal.NoYard);
+                return;
+            }
+            _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station);
+            FleetChanged?.Invoke();
         }
 
         private int Number(Entity ship)
@@ -396,7 +414,13 @@ namespace SpaceJunkyard.Presentation
                 Others.Add((ship, charge));
                 help |= charge == 0 || order.ValueRO.Phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer;
             }
-            var price = Buying ? AgainPrice : PriceAgain(selected, ships);
+            var price = AgainPrice;
+            if (!Buying && (_priced != (selected, Cash, ships) || UnityEngine.Time.unscaledTime >= _nextPrice))
+            {
+                _priced = (selected, Cash, ships);
+                _nextPrice = UnityEngine.Time.unscaledTime + PriceSeconds;
+                price = PriceAgain(selected, ships);
+            }
             if (ships != Ships || help != HelpElsewhere || price != AgainPrice)
             {
                 Ships = ships;
@@ -414,7 +438,7 @@ namespace SpaceJunkyard.Presentation
                 return 0;
             }
             var price = SystemAPI.GetComponent<ShipDesign>(selected).Price;
-            if (Cash < price || !BuildingBerth.TryNearest(EntityManager, selected, out var berth))
+            if (Cash < price || !_berths.TryNearest(EntityManager, selected, out var berth))
             {
                 return 0;
             }
@@ -429,22 +453,23 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var accepted = !EntityManager.Exists(_purchase);
-            if (!accepted)
+            var reason = Refusal.None;
+            if (EntityManager.Exists(_purchase))
             {
                 var launch = EntityManager.GetComponentData<ShipLaunch>(_purchase);
-                accepted = launch.Ship != Entity.Null;
-                if (!accepted && !launch.Deal.Refused)
+                if (launch.Ship == Entity.Null && !launch.Deal.Refused)
                 {
                     return;
                 }
-                if (!accepted)
-                {
-                    ClayShipSystem.Drop(EntityManager, _purchase);
-                }
+                reason = launch.Deal.Reason;
+            }
+            if (reason != Refusal.None)
+            {
+                ClayShipSystem.Drop(EntityManager, _purchase);
             }
             _purchase = Entity.Null;
-            Bought?.Invoke(accepted);
+            _nextPrice = 0;
+            Bought?.Invoke(reason);
         }
 
         // Reserve 0% for the exact point where the command receiver shuts down.

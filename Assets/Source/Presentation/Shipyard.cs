@@ -676,7 +676,7 @@ namespace SpaceJunkyard.Presentation
             var specs = _draft.Specs;
             var launch = new ShipLaunch
             {
-                Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _economy.Funds
+                Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
             ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh);
             SceneManager.LoadSceneAsync("SampleScene");

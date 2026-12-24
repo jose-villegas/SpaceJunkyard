@@ -51,6 +51,12 @@
     flex-shrink: 0;
     background-image: url("Lucide/plus.png");
 }
+/* Instead of the words where there is no room for them. */
+#again-ship {
+    display: none;
+    flex-shrink: 0;
+    background-image: url("Lucide/rocket.png");
+}
 #again-words {
     flex-shrink: 1;
     margin: 0;
@@ -113,28 +119,35 @@
 #selection-panel.fleet #previous-ship, #selection-panel.fleet #next-ship {
     display: flex;
 }
+/* The arrows take the room of the rocket, and the longest words for what the ship is doing still have to shrink. */
+.fleet #rocket {
+    display: none;
+}
 .fleet #ship-words {
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: 0;
-    margin-right: 6px;
+    margin: 0 6px;
+}
+.fleet #status {
+    white-space: nowrap;
+    -unity-text-auto-size: best-fit 11px 15px;
 }
 /* Another ship needs help. */
 #help {
     display: none;
     position: absolute;
-    top: -4px;
-    right: -4px;
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    padding: 0;
-    border-radius: 10px;
-    background-color: rgb(255, 169, 80);
-    color: rgb(36, 27, 55);
-    font-size: 13px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
+    top: -3px;
+    right: -3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background-color: rgb(14, 20, 44);
+    background-image: url("Lucide/triangle-alert.png");
+    background-size: 12px 12px;
+    background-position: center;
+    background-repeat: no-repeat;
+    -unity-background-image-tint-color: var(--warning);
 }
 .meter {
     margin: 4px 3px 0;
@@ -288,6 +301,21 @@
     border-left-width: 4px;
     border-left-color: rgb(255, 198, 93);
 }
+#tip.error {
+    color: var(--error-text);
+}
+#tip-mark {
+    display: none;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    background-image: url("Lucide/octagon-x.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+#tip.error #tip-mark {
+    display: flex;
+}
 #tip-message {
     flex-grow: 1;
     flex-shrink: 1;
@@ -414,11 +442,12 @@
 .compact #again-price {
     margin-left: 6px;
 }
-.compact .fleet #rocket {
+/* One arrow goes round all ships. */
+.compact #selection-panel.fleet #previous-ship {
     display: none;
 }
-.compact .fleet #ship-words {
-    margin-left: 6px;
+.compact .fleet #status {
+    -unity-text-auto-size: best-fit 11px 13px;
 }
 .compact #selection-panel #previous-ship, .compact #selection-panel #next-ship {
     width: 44px;
@@ -555,9 +584,17 @@
 .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     margin-left: 2px;
 }
-/* The plus and the price fit between the money and the speeds. */
+/* A plus, a ship and the price fit between the money and the speeds. */
 .compact.slim #again-words {
     display: none;
+}
+.compact.slim #again-ship {
+    display: flex;
+}
+.compact.slim #again .icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 3px;
 }
 .compact.slim #again-price {
     margin-left: 0;

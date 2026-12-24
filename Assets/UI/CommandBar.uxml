@@ -1,4 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Palette.uss" />
     <Style src="Salvage.uss" />
     <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>
@@ -11,7 +12,7 @@
                     <ui:Label name="status" />
                 </ui:VisualElement>
                 <ui:Button name="next-ship">
-                    <ui:Label name="help" text="!" picking-mode="Ignore" />
+                    <ui:VisualElement name="help" picking-mode="Ignore" />
                 </ui:Button>
             </ui:VisualElement>
             <ui:VisualElement name="meters">
@@ -53,12 +54,14 @@
                 <ui:Button name="refit" />
             </ui:VisualElement>
             <ui:VisualElement name="tip" class="row" picking-mode="Ignore">
+                <ui:VisualElement name="tip-mark" picking-mode="Ignore" />
                 <ui:Label name="tip-message" picking-mode="Ignore" />
                 <ui:Label name="tip-amount" picking-mode="Ignore" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:Button name="again" class="panel row">
             <ui:VisualElement name="again-icon" class="icon" picking-mode="Ignore" />
+            <ui:VisualElement name="again-ship" class="icon" picking-mode="Ignore" />
             <ui:Label name="again-words" picking-mode="Ignore" />
             <ui:Label name="again-price" picking-mode="Ignore" />
         </ui:Button>

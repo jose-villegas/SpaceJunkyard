@@ -19,11 +19,14 @@ namespace SpaceJunkyard.Tests
             var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/WorldSubScene.unity");
             try
             {
-                var player = System.Array.Find(scene.GetRootGameObjects(), root => root.GetComponent<CollectorAuthoring>());
+                using var selection = new SerializedObject(System.Array.Find(scene.GetRootGameObjects(),
+                    root => root.GetComponent<ShipSelectionAuthoring>()).GetComponent<ShipSelectionAuthoring>());
+                var player = (CollectorAuthoring)selection.FindProperty("_ship").objectReferenceValue;
+                var body = (GameObject)selection.FindProperty("_body").objectReferenceValue;
                 var orbit = player.GetComponent<OrbiterAuthoring>();
-                var ship = Diameter(player);
-                var earth = Diameter(orbit.Body);
-                var ring = orbit.Body.GetComponent<RequestOrbitableSpaceAuthoring>().Configuration[0];
+                var ship = Diameter(player.gameObject);
+                var earth = Diameter(body);
+                var ring = body.GetComponent<RequestOrbitableSpaceAuthoring>().Configuration[0];
                 foreach (var name in new[] { "Solar Relay", "Fuel Depot", "Habitat" })
                 {
                     var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/{name}.prefab");

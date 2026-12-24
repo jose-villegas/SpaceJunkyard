@@ -31,12 +31,13 @@ namespace SpaceJunkyard.Presentation
         private readonly Label _message;
         private readonly Label _amount;
         private readonly NumberDrum _paid;
-        private readonly IVisualElementScheduledItem _timer;
+        private readonly IVisualElementScheduledItem _receiptTimer;
+        private readonly IVisualElementScheduledItem _refusalTimer;
         private ILocalizer _text;
         private Entity _ship;
         private int _sale;
         private bool _fresh;
-        private bool _refused;
+        private Refusal _refusal;
 
         internal Tip Shown { get; private set; }
 
@@ -47,13 +48,16 @@ namespace SpaceJunkyard.Presentation
             _message = panel.Q<Label>("tip-message");
             _amount = panel.Q<Label>("tip-amount");
             _paid = new NumberDrum(_amount);
-            _timer = panel.schedule.Execute(ForgetReceipt);
-            _timer.Pause();
+            _receiptTimer = panel.schedule.Execute(ForgetReceipt);
+            _receiptTimer.Pause();
+            _refusalTimer = panel.schedule.Execute(ForgetRefusal);
+            _refusalTimer.Pause();
         }
 
         public void Dispose()
         {
-            _timer.Pause();
+            _receiptTimer.Pause();
+            _refusalTimer.Pause();
             _paid.Dispose();
         }
 
@@ -64,10 +68,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The habitat did not build another ship.
-        internal void Refuse()
+        internal void Refuse(Refusal reason)
         {
-            _refused = true;
-            _timer.ExecuteLater(ReceiptMilliseconds);
+            _refusal = reason;
+            _receiptTimer.Pause();
+            _refusalTimer.ExecuteLater(ReceiptMilliseconds);
             Refresh();
         }
 
@@ -82,12 +87,17 @@ namespace SpaceJunkyard.Presentation
             else if (sale.Number != _sale)
             {
                 _fresh = true;
-                _timer.ExecuteLater(ReceiptMilliseconds);
+                // A refusal keeps its time. The receipt comes after it.
+                if (_refusal == Refusal.None)
+                {
+                    _receiptTimer.ExecuteLater(ReceiptMilliseconds);
+                }
             }
             _sale = sale.Number;
             Shown = Choose();
             _panel.style.display = Shown == Tip.None ? DisplayStyle.None : DisplayStyle.Flex;
             _panel.EnableInClassList("paid", Shown == Tip.Paid);
+            _panel.EnableInClassList("error", Shown == Tip.Refused);
             _amount.style.display = Shown == Tip.Paid ? DisplayStyle.Flex : DisplayStyle.None;
             _message.text = Write(sale);
             if (Shown == Tip.Paid)
@@ -98,7 +108,17 @@ namespace SpaceJunkyard.Presentation
 
         private void ForgetReceipt()
         {
-            _fresh = _refused = false;
+            _fresh = false;
+            Refresh();
+        }
+
+        private void ForgetRefusal()
+        {
+            _refusal = Refusal.None;
+            if (_fresh)
+            {
+                _receiptTimer.ExecuteLater(ReceiptMilliseconds);
+            }
             Refresh();
         }
 
@@ -108,7 +128,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return Tip.None;
             }
-            if (_refused)
+            if (_refusal != Refusal.None)
             {
                 return Tip.Refused;
             }
@@ -136,6 +156,14 @@ namespace SpaceJunkyard.Presentation
                 case Tip.Paid:
                     var sold = _text.Format("tip.paid", "n", sale.Cells);
                     return _bridge.CanRefit ? $"{sold}\n{_text.Get("tip.refit")}" : sold;
+                case Tip.Refused:
+                    return _text.Get(_refusal switch
+                    {
+                        Refusal.Money => "tip.refusedMoney",
+                        Refusal.FleetFull => "tip.refusedFull",
+                        Refusal.NoYard => "tip.refusedYard",
+                        _ => "tip.refused"
+                    });
                 case Tip.Refitted:
                     return Compare();
                 default:

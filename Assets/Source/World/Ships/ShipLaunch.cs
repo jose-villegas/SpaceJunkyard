@@ -53,15 +53,12 @@ namespace SpaceJunkyard.World.Ships
             return Add(manager, launch);
         }
 
-        // Asks a station for one more ship like this one, name and number apart.
+        // Asks a station for one more ship like this one. It gets a number of its own once it is built.
         internal static Entity RequestTwin(EntityManager manager, Entity model, StationId station)
         {
-            using var ledger = manager.CreateEntityQuery(typeof(Ledger));
-            var name = manager.GetComponentData<ShipName>(model).Value.ToString();
             var request = Add(manager, new ShipLaunch
             {
-                Name = ShipName.From(Number(name, ledger.GetSingleton<Ledger>().LastShip + 1)),
-                Specs = ShipSpecs.Of(manager, model), Station = station
+                Name = manager.GetComponentData<ShipName>(model), Specs = ShipSpecs.Of(manager, model), Station = station
             });
             ShipDesign.Copy(manager, model, request);
             return request;
@@ -98,10 +95,12 @@ namespace SpaceJunkyard.World.Ships
     internal partial struct ShipLaunchSystem : ISystem
     {
         private EntityQuery _launches;
+        private BerthSearch _berths;
 
         public void OnCreate(ref SystemState state)
         {
             _launches = SystemAPI.QueryBuilder().WithAll<ShipLaunch>().Build();
+            _berths = new BerthSearch(state.EntityManager);
             // WorldSubScene can finish loading several frames after SampleScene opens.
             state.RequireForUpdate<ShipSlip>();
             state.RequireForUpdate<ShipSelection>();
@@ -119,10 +118,13 @@ namespace SpaceJunkyard.World.Ships
                 {
                     continue;
                 }
-                var built = BuildingBerth.TryFind(manager, launch.Station, StationBerth.Reach(manager, request), out var berth);
-                launch.Ship = Build(ref state, built ? berth.Orbit : SystemAPI.GetSingleton<ShipSlip>().Start);
+                var slip = SystemAPI.GetSingleton<ShipSlip>();
+                var built = _berths.TryFind(manager, request, slip.Body, out var berth);
+                launch.Ship = Build(ref state, built ? berth.Orbit : slip.Start);
                 manager.SetComponentData(request, launch);
-                launch.Specs.Outfit(manager, launch.Ship, launch.Name.Value.ToString());
+                var name = launch.Name.Value.ToString();
+                launch.Specs.Outfit(manager, launch.Ship,
+                    launch.NewGame ? name : ShipLaunch.Number(name, manager.GetComponentData<ShipNumber>(launch.Ship).Value));
                 if (manager.HasComponent<ShipDesign>(request))
                 {
                     ShipDesign.Copy(manager, request, launch.Ship);

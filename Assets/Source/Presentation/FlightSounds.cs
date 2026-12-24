@@ -116,7 +116,6 @@ namespace SpaceJunkyard.Presentation
         // What the last ship went through says nothing about this one.
         private void Meet()
         {
-            _batteries.Remove(_bridge.Selected);
             _filling = Filling(_bridge.Phase);
             _ignition = _bridge.Ignition;
             _puffEnd = 0;
@@ -125,6 +124,7 @@ namespace SpaceJunkyard.Presentation
         // A refit may change anything about the ship, and it had its own sound.
         private void Forget()
         {
+            _batteries.Remove(_ship);
             _ship = Entity.Null;
         }
 
