@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "com.sharedkit.baiyuandian": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.baiyuandian#baiyuandian/v0.1.2",
+    "com.sharedkit.cheats": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.cheats#0d2242d9ad49cc612eb55d6a4b1e02b7af2fe411",
     "com.sharedkit.introvideo": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
     "com.sharedkit.localization": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.2.0",
     "com.sharedkit.odometer": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",
@@ -57,6 +58,7 @@
   },
   "testables": [
     "com.sharedkit.baiyuandian",
+    "com.sharedkit.cheats",
     "com.sharedkit.introvideo",
     "com.sharedkit.localization",
     "com.sharedkit.odometer",
