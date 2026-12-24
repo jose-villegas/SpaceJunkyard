@@ -1,0 +1,477 @@
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+using PointerType = UnityEngine.UIElements.PointerType;
+
+namespace SpaceJunkyard.Presentation
+{
+    // One message on its own piece of clay, for everything that pops up: how it comes and goes, how long it stays, and how
+    // a finger or the mouse sends it away. Whoever shows it gives it its place, and hears why it left.
+    //
+    // It keeps only its swipe and its x. Every other touch goes on to what lies below it.
+    internal sealed class PopUp : VisualElement
+    {
+        internal const float ComingSeconds = 0.22f;
+        internal const float LeavingSeconds = 0.17f;
+        // How long the green tick shows before it leaves.
+        internal const float DoneSeconds = 0.7f;
+        private const float FadeSeconds = 0.15f;
+        private const float SpringSeconds = 0.18f;
+        // Between its place and where it is out of sight, beside its own size.
+        private const float Beyond = 24;
+        // How far a finger goes before it is clear what it wants.
+        private const float Slop = 8;
+        // Far enough to send it away, or fast enough in points per second.
+        private const float FarUp = 16;
+        private const float FarAside = 64;
+        private const float Fast = 500;
+        // A finger that rests this long before it lifts throws nothing.
+        private const float RestSeconds = 0.09f;
+
+        // Upwards, as the panel counts from its top.
+        internal static readonly Vector2 Top = new(0, -1);
+
+        private readonly MessageRow _row = new() { pickingMode = PickingMode.Ignore };
+        private readonly Button _out = new() { name = "pop-up-out", focusable = false };
+        private readonly MessageTime _time = new();
+        private readonly IVisualElementScheduledItem _frames;
+        private VisualElement _root;
+        private double _last;
+        private Stage _stage;
+
+        // The way it is on, from where to where, and how much of it can be seen at both ends.
+        private (Vector2 At, float Seen) _from;
+        private (Vector2 At, float Seen) _to;
+        private (Vector2 At, float Seen) _now;
+        private float _gone;
+        private float _length;
+
+        private int _finger = -1;
+        private Pull _pull;
+        private bool _aside;
+        private Vector2 _landed;
+        private Vector2 _position;
+        private float _speed;
+        private double _moved;
+
+        // Once for every message, as soon as it is clear.
+        internal event Action<MessageEnd> Left;
+
+        // The side it comes from and leaves to.
+        internal Vector2 Edge { get; set; } = Top;
+        // In a list, up and down scroll.
+        internal bool OnlySideways { get; set; }
+
+        // Room for an x that shows under the mouse. Not for fingers, and not for the name of a button.
+        internal bool Closable
+        {
+            set => EnableInClassList("closable", value);
+        }
+
+        // Its time stands still for as long as whoever shows it says so.
+        internal bool Kept { get; set; }
+
+        // On its way in, or there.
+        internal bool Shown => _stage is Stage.Coming or Stage.Standing;
+        // Until its reason is gone. Only such a message has a handle.
+        internal bool Lasts => Shown && _time.Lasts;
+        internal bool Held => _time.Held;
+        // It asks for frames only while there is something to see.
+        internal bool Running => _frames.isActive;
+
+        internal PopUp()
+        {
+            AddToClassList("pop-up");
+            usageHints = UsageHints.DynamicTransform;
+            _row.Query().ForEach(part => part.pickingMode = PickingMode.Ignore);
+            Add(_row);
+            var handle = new VisualElement { pickingMode = PickingMode.Ignore };
+            handle.AddToClassList("handle");
+            Add(handle);
+            _out.AddToClassList("out");
+            _out.clicked += () => Leave(MessageEnd.SentAway);
+            Add(_out);
+            _frames = schedule.Execute(Frame).Every(0);
+            Hide();
+
+            RegisterCallback<PointerDownEvent>(Land);
+            RegisterCallback<PointerMoveEvent>(Follow);
+            RegisterCallback<PointerUpEvent>(Lift);
+            RegisterCallback<PointerCancelEvent>(evt => Lose(evt.pointerId));
+            RegisterCallback<PointerCaptureOutEvent>(evt => Lose(evt.pointerId));
+            RegisterCallback<PointerLeaveEvent>(evt => _time.Held &= evt.pointerType == PointerType.touch);
+            RegisterCallback<WheelEvent>(PassOn);
+            RegisterCallback<AttachToPanelEvent>(evt =>
+            {
+                _root = evt.destinationPanel.visualTree;
+                _root.RegisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
+            });
+            RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                _root?.UnregisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
+                _root = null;
+                Leave(MessageEnd.Aside, true);
+            });
+        }
+
+        // Says whether it is shown: only an error takes the place of one that stays until its reason is gone.
+        internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false)
+        {
+            if (Lasts && level != MessageLevel.Error)
+            {
+                return false;
+            }
+            Leave(MessageEnd.Replaced, true);
+            _row.Show(level, words);
+            Kept = false;
+            _time.Start(level, words, readAloud, stays);
+            EnableInClassList("lasts", _time.Lasts);
+            RemoveFromClassList("done");
+            pickingMode = PickingMode.Position;
+            style.display = DisplayStyle.Flex;
+            // It starts to move once it has a size.
+            _stage = Stage.Coming;
+            _length = 0;
+            Put((Vector2.zero, 0));
+            _last = Time.realtimeSinceStartupAsDouble;
+            _frames.Resume();
+            return true;
+        }
+
+        // What it says was done shows as a green tick first.
+        internal void Leave(MessageEnd why, bool atOnce = false)
+        {
+            End(why, atOnce, Edge);
+        }
+
+        // Real time, also while the game runs faster or stands still.
+        internal void Pass(double seconds)
+        {
+            if (_stage == Stage.Away)
+            {
+                return;
+            }
+            if (_length <= 0 && _stage == Stage.Coming)
+            {
+                if (!(layout.width > 0))
+                {
+                    return;
+                }
+                Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
+                Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
+            }
+            // After a long pause it goes on from where it was.
+            Travel((float)Math.Clamp(seconds, 0, MessageTime.LongestStep));
+            if (Shown && !Kept)
+            {
+                _time.Pass(seconds);
+                if (_time.Over)
+                {
+                    Leave(MessageEnd.Over);
+                }
+            }
+        }
+
+        private void End(MessageEnd why, bool atOnce, Vector2 side)
+        {
+            if (!Shown)
+            {
+                if (atOnce && _stage != Stage.Away)
+                {
+                    Hide();
+                }
+                return;
+            }
+            LetGo();
+            pickingMode = PickingMode.Ignore;
+            // Before its first frame nobody has seen it.
+            if (atOnce || _stage == Stage.Coming && _length <= 0)
+            {
+                Hide();
+            }
+            else if (why == MessageEnd.Done)
+            {
+                AddToClassList("done");
+                _stage = Stage.Ticked;
+                Go((Vector2.zero, 1), DoneSeconds);
+            }
+            else
+            {
+                GoAway(side);
+            }
+            Left?.Invoke(why);
+        }
+
+        private void Frame()
+        {
+            var now = Time.realtimeSinceStartupAsDouble;
+            var passed = now - _last;
+            _last = now;
+            Pass(passed);
+        }
+
+        private void Travel(float seconds)
+        {
+            if (_length <= 0 || _pull == Pull.Along)
+            {
+                return;
+            }
+            _gone += seconds;
+            var part = Mathf.Clamp01(_gone / _length);
+            // It slows down as it arrives, and speeds up as it leaves.
+            var eased = _stage == Stage.Leaving ? part * part : 1 - Mathf.Pow(1 - part, 3);
+            Put((Vector2.Lerp(_from.At, _to.At, eased), Mathf.Lerp(_from.Seen, _to.Seen, eased)));
+            if (part < 1)
+            {
+                return;
+            }
+            _length = 0;
+            switch (_stage)
+            {
+                case Stage.Coming:
+                    _stage = Stage.Standing;
+                    break;
+                case Stage.Ticked:
+                    GoAway(Edge);
+                    break;
+                case Stage.Leaving:
+                    Hide();
+                    break;
+            }
+        }
+
+        private void GoAway(Vector2 side)
+        {
+            _stage = Stage.Leaving;
+            if (UiMotion.Reduced)
+            {
+                Go((_now.At, 0), FadeSeconds);
+            }
+            else
+            {
+                Go((OutOfSight(side), 1), LeavingSeconds);
+            }
+        }
+
+        private void Go((Vector2, float) to, float seconds)
+        {
+            (_from, _to, _gone, _length) = (_now, to, 0, seconds);
+        }
+
+        private void Put((Vector2 At, float Seen) now)
+        {
+            _now = now;
+            style.translate = new Translate(now.At.x, now.At.y);
+            style.opacity = now.Seen;
+        }
+
+        private Vector2 OutOfSight(Vector2 side)
+        {
+            return Vector2.Scale(side, layout.size + Beyond * Vector2.one);
+        }
+
+        private void Hide()
+        {
+            _stage = Stage.Away;
+            _length = 0;
+            _frames.Pause();
+            style.display = DisplayStyle.None;
+        }
+
+        private void Land(PointerDownEvent evt)
+        {
+            if (!Shown || evt.target != this)
+            {
+                return;
+            }
+            evt.StopPropagation();
+            if (evt.pointerType != PointerType.touch || _finger >= 0)
+            {
+                using var press = PointerDownEvent.GetPooled(evt);
+                SendBelow(press, evt.position);
+                return;
+            }
+            _finger = evt.pointerId;
+            _pull = Pull.Unclear;
+            _landed = _position = evt.position;
+            _speed = 0;
+            _moved = Time.realtimeSinceStartupAsDouble;
+            _time.Held = true;
+            this.CapturePointer(_finger);
+        }
+
+        // Two fingers are always for the game, so it gets the first one as well.
+        private void HearOthers(PointerDownEvent evt)
+        {
+            if (_finger >= 0 && evt.pointerId != _finger && evt.pointerType == PointerType.touch)
+            {
+                var from = _pull == Pull.Along ? _position : _landed;
+                SpringBack();
+                HandOn(from, false);
+            }
+        }
+
+        private void Follow(PointerMoveEvent evt)
+        {
+            if (evt.pointerType != PointerType.touch)
+            {
+                // A mouse that only lies where the message happens to come does not hold it.
+                _time.Held |= Shown && evt.deltaPosition != Vector3.zero;
+                return;
+            }
+            if (evt.pointerId != _finger)
+            {
+                return;
+            }
+            Vector2 position = evt.position;
+            var way = position - _landed;
+            if (_pull == Pull.Unclear)
+            {
+                if (way.magnitude <= Slop)
+                {
+                    return;
+                }
+                var sideways = Mathf.Abs(way.x) > Mathf.Abs(way.y);
+                if (!sideways && (OnlySideways || way.y > 0))
+                {
+                    HandOn(_landed, false);
+                    return;
+                }
+                _pull = Pull.Along;
+                _length = 0;
+                _stage = Stage.Standing;
+                _aside = sideways;
+            }
+            var now = Time.realtimeSinceStartupAsDouble;
+            if (now > _moved)
+            {
+                var step = _aside ? position.x - _position.x : position.y - _position.y;
+                _speed = 0.4f * _speed + 0.6f * step / (float)(now - _moved);
+                _moved = now;
+            }
+            _position = position;
+            Put((_aside ? new Vector2(way.x, 0) : new Vector2(0, Mathf.Min(way.y, 0)), 1));
+        }
+
+        private void Lift(PointerUpEvent evt)
+        {
+            if (evt.pointerId != _finger)
+            {
+                return;
+            }
+            if (_pull == Pull.Unclear)
+            {
+                HandOn(_landed, true);
+                return;
+            }
+            var way = _aside ? _now.At.x : _now.At.y;
+            var toward = Mathf.Sign(way);
+            var speed = Time.realtimeSinceStartupAsDouble - _moved > RestSeconds ? 0 : _speed * toward;
+            // Far or fast enough, and not on its way back.
+            if (way == 0 || speed < -50 || speed < Fast && Mathf.Abs(way) < (_aside ? FarAside : FarUp))
+            {
+                SpringBack();
+                LetGo();
+                return;
+            }
+            End(MessageEnd.SentAway, false, _aside ? new Vector2(toward, 0) : Top);
+        }
+
+        // The system took the finger, for example for a notification shade.
+        private void Lose(int pointer)
+        {
+            if (pointer == _finger)
+            {
+                SpringBack();
+                LetGo();
+            }
+        }
+
+        private void SpringBack()
+        {
+            if (_pull != Pull.Along)
+            {
+                return;
+            }
+            _pull = Pull.Unclear;
+            if (UiMotion.Reduced)
+            {
+                Put((Vector2.zero, 1));
+            }
+            else
+            {
+                Go((Vector2.zero, 1), SpringSeconds);
+            }
+        }
+
+        private void LetGo()
+        {
+            var finger = _finger;
+            _finger = -1;
+            _pull = Pull.Unclear;
+            _time.Held = false;
+            if (finger >= 0)
+            {
+                this.ReleasePointer(finger);
+            }
+        }
+
+        // What lies below gets the finger as if it had just landed there.
+        private void HandOn(Vector2 from, bool lifted)
+        {
+            var touch = new Touch { fingerId = _finger - PointerId.touchPointerIdBase, position = from, rawPosition = from, tapCount = 1 };
+            LetGo();
+            touch.phase = TouchPhase.Began;
+            using (var down = PointerDownEvent.GetPooled(touch))
+            {
+                SendBelow(down, from);
+            }
+            if (lifted)
+            {
+                touch.phase = TouchPhase.Ended;
+                using var up = PointerUpEvent.GetPooled(touch);
+                SendBelow(up, from);
+            }
+        }
+
+        private void PassOn(WheelEvent evt)
+        {
+            evt.StopPropagation();
+            using var wheel = WheelEvent.GetPooled(new Event
+            {
+                type = EventType.ScrollWheel, mousePosition = evt.mousePosition, delta = evt.delta, modifiers = evt.modifiers
+            });
+            SendBelow(wheel, evt.mousePosition);
+        }
+
+        private void SendBelow(EventBase evt, Vector2 at)
+        {
+            var (own, close) = (pickingMode, _out.pickingMode);
+            pickingMode = _out.pickingMode = PickingMode.Ignore;
+            var below = panel.Pick(at);
+            (pickingMode, _out.pickingMode) = (own, close);
+            if (below != null)
+            {
+                evt.target = below;
+                below.SendEvent(evt);
+            }
+        }
+
+        private enum Stage
+        {
+            Away,
+            Coming,
+            Standing,
+            // Shows its green tick.
+            Ticked,
+            Leaving
+        }
+
+        private enum Pull
+        {
+            Unclear,
+            // The message follows the finger.
+            Along
+        }
+    }
+}

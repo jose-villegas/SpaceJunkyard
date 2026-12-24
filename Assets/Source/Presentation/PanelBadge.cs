@@ -21,7 +21,7 @@ namespace SpaceJunkyard.Presentation
         internal void Show(MessageLevel? level)
         {
             style.display = level.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
-            foreach (var (item, look) in MessageBox.Levels)
+            foreach (var (item, look) in MessageLevels.Looks)
             {
                 EnableInClassList(look, item == level);
             }
