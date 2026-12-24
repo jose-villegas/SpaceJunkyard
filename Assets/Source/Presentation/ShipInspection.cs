@@ -49,7 +49,8 @@ namespace SpaceJunkyard.Presentation
         }
 
         // What the specs alone can tell. A ship check adds the rest. Reach is as in ShipDesign.
-        internal static ShipInspection Of(in ShipSpecs specs, in YardBudget budget, ShipFuel? aboard = null, float reach = 0)
+        internal static ShipInspection Of(in ShipSpecs specs, in YardBudget budget, ShipFuel? aboard = null, int cells = 0,
+            float reach = 0)
         {
             return new ShipInspection
             {
@@ -57,7 +58,7 @@ namespace SpaceJunkyard.Presentation
                 Over = budget.Over(specs.Price),
                 Stranded = specs.Flightworthy && !FirstTrip.CanFinish(specs, reach),
                 Dry = specs.Flightworthy && aboard is { } fuel &&
-                    !FirstTrip.CanReachDepot(specs, fuel.Resize(specs.FuelCapacity), reach),
+                    !FirstTrip.CanReachDepot(specs, fuel.Resize(specs.FuelCapacity), cells, reach),
                 Checking = true
             };
         }

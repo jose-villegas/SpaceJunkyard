@@ -75,8 +75,9 @@ namespace SpaceJunkyard.World.Ships
         {
             var fuel = manager.GetComponentData<ShipFuel>(Ship).Resize(Specs.FuelCapacity);
             var reach = StationBerth.Reach(manager, request);
-            return Specs.Flightworthy && FirstTrip.CanFinish(Specs, reach) && FirstTrip.CanReachDepot(Specs, fuel, reach) &&
-                manager.GetComponentData<ShipCargo>(Ship).Count <= Specs.CargoCapacity;
+            var cells = manager.GetComponentData<ShipCargo>(Ship).Count;
+            return Specs.Flightworthy && FirstTrip.CanFinish(Specs, reach) && FirstTrip.CanReachDepot(Specs, fuel, cells, reach) &&
+                cells <= Specs.CargoCapacity;
         }
 
         internal readonly void Fit(EntityManager manager, Entity request)
@@ -85,7 +86,7 @@ namespace SpaceJunkyard.World.Ships
             {
                 Sale = manager.GetComponentData<Collector>(Ship).LastSale.Number,
                 CargoCapacity = manager.GetComponentData<ShipCargo>(Ship).Capacity,
-                FlightsPerRefuel = ShipSpecs.Flights(manager.GetComponentData<ShipFuel>(Ship).Capacity)
+                FlightsPerRefuel = ShipSpecs.Of(manager, Ship).FlightsPerRefuel
             });
             manager.SetComponentData(Ship, Name);
             Specs.Refit(manager, Ship);

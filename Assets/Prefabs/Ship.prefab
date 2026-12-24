@@ -237,6 +237,8 @@ MonoBehaviour:
   _secondsPerPiece: 0.3
   _burnSeconds: 8
   _fuelCapacity: 0.15
+  _dryWeight: 7.6
+  _economy: {fileID: 11400000, guid: 7d93e0c4b2a64f1b8c5de6f0a1937b48, type: 2}
   _energyCapacity: 180
   _solarChargePerSecond: 2
   _shadowDrainPerSecond: 1

@@ -49,15 +49,15 @@ namespace SpaceJunkyard.Tests
         public void OnlyAShipThatCannotReachADepotIsStranded()
         {
             var specs = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
-            specs.FuelCapacity = 0.037f;
+            specs.FuelCapacity = 0.0295f;
             Assert.IsFalse(FirstTrip.CanFinish(specs), "Cannot even reach the ring");
-            specs.FuelCapacity = 0.0375f;
+            specs.FuelCapacity = 0.0305f;
             Assert.IsTrue(FirstTrip.CanFinish(specs), "Refuels on the way");
             specs.FuelCapacity = 0.15f;
             Assert.IsTrue(FirstTrip.CanFinish(specs));
             var inspection = Check(ShipBlueprintTests.Mochi(), new ShipSpecs
             {
-                BurnSeconds = 8, FuelCapacity = 0.037f, EnergyCapacity = 180, SolarChargePerSecond = 2,
+                Weight = specs.Weight, BurnSeconds = 8, FuelCapacity = 0.0295f, EnergyCapacity = 180, SolarChargePerSecond = 2,
                 ShadowDrainPerSecond = 1, SecondsPerPiece = 0.3f, CargoCapacity = 24, PanelFoldSeconds = 8
             }, Funds);
             Assert.IsTrue(inspection.Stranded);

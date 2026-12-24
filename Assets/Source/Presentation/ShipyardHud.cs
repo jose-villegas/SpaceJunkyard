@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly Dictionary<string, string> Figures = new()
         {
             ["left-row"] = "yard.left", ["cargo-row"] = "hud.cargo", ["flights-row"] = "yard.flights",
-            ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn",
+            ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn", ["weight-row"] = "yard.weight",
             ["collect-row"] = "hud.collect"
         };
 
@@ -382,11 +382,11 @@ namespace SpaceJunkyard.Presentation
             _cost.Show(Dollars(_budget.Cost(_specs.Price)), _specs.Price.CompareTo(last.Price));
             _left.Show(Dollars(_budget.Left(_specs.Price)), last.Price.CompareTo(_specs.Price));
             _cargo.Show($"{_specs.CargoCapacity}", _specs.CargoCapacity.CompareTo(last.CargoCapacity));
-            _flights.Show($"{_specs.FlightsPerRefuel}", _specs.FlightsPerRefuel.CompareTo(last.FlightsPerRefuel));
+            _flights.Show(Flights(_specs), _specs.FlightsPerRefuel.CompareTo(last.FlightsPerRefuel));
             if (_aboard is { } aboard)
             {
-                Compare("cargo-was", aboard.CargoCapacity, _specs.CargoCapacity);
-                Compare("flights-was", aboard.FlightsPerRefuel, _specs.FlightsPerRefuel);
+                Compare("cargo-was", $"{aboard.CargoCapacity}", $"{_specs.CargoCapacity}");
+                Compare("flights-was", Flights(aboard), Flights(_specs));
             }
             _root.Q("left").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
             foreach (var (module, card) in _cards)
@@ -1020,10 +1020,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         // What the ship had before, with an arrow to what it gets now. Nothing if that stays the same.
-        private void Compare(string label, int before, int after)
+        private void Compare(string label, string before, string after)
         {
             var was = _root.Q<Label>(label);
-            was.text = before == after ? "" : $"{before}";
+            was.text = before == after ? "" : before;
             was.style.display = before == after ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
@@ -1092,9 +1092,23 @@ namespace SpaceJunkyard.Presentation
         {
             _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
             _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
-            _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds(_specs.BurnSeconds) : "-";
+            _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds((float)_specs.FullBurnSeconds) : "-";
+            _root.Q<Label>("weight").text = Weight();
+            ShowGains();
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
             ShowMessages();
+        }
+
+        // The heavier the ship, the less a tank adds to it.
+        private void ShowGains()
+        {
+            foreach (var (module, card) in _cards)
+            {
+                if (module.FuelCapacity > 0)
+                {
+                    card.Q<Label>("effect").text = Effect(module).Value;
+                }
+            }
         }
 
         private void ShowMessages()
@@ -1126,12 +1140,34 @@ namespace SpaceJunkyard.Presentation
             return specs switch
             {
                 { CargoCapacity: > 0 } => ("package", "hud.cargo", $"+{specs.CargoCapacity}"),
-                { FuelCapacity: > 0 } => ("tank", "yard.flights", $"+{specs.FlightsPerRefuel}"),
+                { FuelCapacity: > 0 } => ("tank", "yard.flights", Gain(module)),
                 { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
                 { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
                 { SecondsPerPiece: > 0 } => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece)),
                 _ => ("beam", "yard.structure", _text.Get("yard.structure"))
             };
+        }
+
+        // Flights with a full hold that one more of these gives this ship.
+        private string Gain(in ShipModule module)
+        {
+            var next = _specs;
+            next.Add(module);
+            var flights = (next.FullRange - _specs.FullRange) / ShipSpecs.FirstFlight;
+            return flights < 0.1 ? _text.Format("yard.less", "n", 0.1) : _text.Format("yard.gain", "n", Math.Round(flights, 1));
+        }
+
+        // A tank too small for the first flight still gets a ship to its pocket, with a stop to refuel.
+        private string Flights(in ShipSpecs specs)
+        {
+            return specs.FuelCapacity > 0 && specs.FlightsPerRefuel == 0 ? _text.Format("yard.less", "n", 1) : $"{specs.FlightsPerRefuel}";
+        }
+
+        // With full tanks and a full hold.
+        private string Weight()
+        {
+            var weight = _specs.Weight.Total(_specs.CargoCapacity, _specs.FuelCapacity);
+            return _text.Format("yard.tonnes", "n", Math.Round(weight, weight < 100 ? 1 : 0));
         }
 
         private string Charge(float perSecond)

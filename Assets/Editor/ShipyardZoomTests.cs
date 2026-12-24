@@ -192,6 +192,7 @@ namespace SpaceJunkyard.Tests
             World.AddComponentData(other, World.GetComponentData<OrbiterPoint>(ship));
             World.AddComponentData(other, World.GetComponentData<Collector>(ship));
             World.AddComponentData(other, new ShipFuel(0.15));
+            World.AddComponentData(other, World.GetComponentData<ShipWeight>(ship));
             World.AddComponentData(other, new ShipCargo { Capacity = 9 });
             World.AddComponentData(other, new ShipEnergy(180, 2, 1));
             World.AddComponentData(other, new ShipName { Value = new FixedString64Bytes("Bare") });

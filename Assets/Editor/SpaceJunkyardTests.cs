@@ -441,7 +441,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
             yield return AwaitChange(() => target.enabled && marker.enabled);
             var flight = manager.GetComponentData<OrbitTransfer>(ship);
-            Assert.AreEqual(World.Ships.ShipSpecs.FirstFlightFuel, flight.TotalDeltaV, 1e-6, "The yard promises this range");
+            Assert.AreEqual(World.Ships.ShipSpecs.FirstFlight, flight.TotalDeltaV, 1e-6, "The yard promises this range");
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
             Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
@@ -503,8 +503,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(emptyTrack.xMin, loadedTrack.xMin, 0.01f);
             Assert.AreEqual(emptyTrack.width, loadedTrack.width, 0.01f);
             var fuel = manager.GetComponentData<ShipFuel>(ship);
-            Assert.AreEqual(fuel.Capacity - flight.TotalDeltaV, fuel.Remaining, 1e-8);
-            Assert.AreEqual("75%", percent.text);
+            var spent = manager.GetComponentData<ShipWeight>(ship).Spent(flight.TotalDeltaV, 0, fuel.Capacity);
+            Assert.AreEqual(fuel.Capacity - spent, fuel.Remaining, 1e-8);
+            Assert.AreEqual("76%", percent.text);
             Assert.AreEqual($"${balance.GetSingleton<GameResources>().Cash}", cash.text);
             Assert.AreEqual(DisplayStyle.None, details.resolvedStyle.display);
             Assert.IsFalse(toggle.ClassListContains("active"));
@@ -808,6 +809,7 @@ namespace SpaceJunkyard.Tests
             manager.AddComponentData(second, manager.GetComponentData<OrbiterPoint>(original));
             manager.AddComponentData(second, manager.GetComponentData<Collector>(original));
             manager.AddComponentData(second, new ShipFuel(0.15));
+            manager.AddComponentData(second, manager.GetComponentData<ShipWeight>(original));
             manager.AddComponentData(second, new ShipCargo { Capacity = 9 });
             manager.AddComponentData(second, new ShipEnergy(180, 2, 1));
             var longName = new string('W', 60);
@@ -843,7 +845,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => !current.enabled && !target.enabled && tracker.TrackedEntity == Entity.Null);
             manager.SetComponentData(selection, new ShipSelection { Ship = original });
             yield return AwaitChange(() => current.enabled && button.enabledSelf && tracker.TrackedEntity == original);
-            Assert.AreEqual("75%", percent.text);
+            Assert.AreEqual("76%", percent.text);
             Assert.IsFalse(target.enabled);
             Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);
             manager.DestroyEntity(second);
