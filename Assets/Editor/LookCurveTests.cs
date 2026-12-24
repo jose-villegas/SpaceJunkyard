@@ -18,7 +18,8 @@ namespace SpaceJunkyard.Tests
         public void PaperKeepsRoomForLightsAboveIt(string quality)
         {
             var table = Table(quality);
-            Assert.AreEqual(231, Shown(Look(table, Color.white)).r, 2, "White paper in full light");
+            // The curve says 231. Between the steps of the table it is a little less.
+            Assert.AreEqual(229, Shown(Look(table, Color.white)).r, 1, "White paper in full light");
             var before = -1f;
             foreach (var light in new[] { 0, 0.02f, 0.05f, 0.14f, 0.3f, 0.6f, 1, 1.6f, 3, 6, 12, 22, 32 })
             {
@@ -76,11 +77,35 @@ namespace SpaceJunkyard.Tests
         [TestCase("Mobile")]
         public void OnlyRealLightsGlow(string quality)
         {
-            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"Assets/Settings/{quality}_RPAsset.asset");
-            Assert.IsTrue(pipeline.volumeProfile.TryGet(out Bloom bloom));
+            Assert.IsTrue(Profile(quality).TryGet(out Bloom bloom));
             Assert.IsTrue(bloom.IsActive() && bloom.threshold.overrideState);
             // The pipeline takes the setting as gamma, not as light.
             Assert.AreEqual(5, Mathf.GammaToLinearSpace(bloom.threshold.value), 0.05f, "Lit clay reaches 3, big stars 12");
+        }
+
+        [Test]
+        public void PhonesGlowLikeTheDesktop()
+        {
+            var (desktop, phone) = (Profile("PC"), Profile("Mobile"));
+            Assert.IsTrue(desktop.TryGet(out Bloom bloom) & phone.TryGet(out Bloom small));
+            Assert.AreEqual(bloom.threshold.value, small.threshold.value);
+            Assert.AreEqual(bloom.intensity.value, small.intensity.value);
+            Assert.AreEqual(bloom.scatter.value, small.scatter.value);
+            Assert.AreEqual(bloom.tint.value, small.tint.value);
+            Assert.IsTrue(desktop.TryGet(out Vignette corners) & phone.TryGet(out Vignette same));
+            Assert.AreEqual(corners.intensity.value, same.intensity.value);
+            Assert.AreEqual(corners.smoothness.value, same.smoothness.value);
+        }
+
+        [Test]
+        public void HdrScreensStayOffUntilTheTableKnowsThem()
+        {
+            Assert.IsFalse(PlayerSettings.allowHDRDisplaySupport, "The table gives 0 to 1, an HDR screen wants nits");
+        }
+
+        private static VolumeProfile Profile(string quality)
+        {
+            return AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"Assets/Settings/{quality}_RPAsset.asset").volumeProfile;
         }
 
         private static Color[] Table(string quality)

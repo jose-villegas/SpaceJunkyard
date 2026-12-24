@@ -1,5 +1,5 @@
-// Takes the place of the pipeline's own table for HDR pictures, so the curve costs no pass of its own. Color grading in
-// volumes has no effect: every scene has the one look.
+// Takes the place of the pipeline's own table for HDR pictures, so the curve costs no pass of its own. Of the color
+// grading in volumes only the post exposure still works, as light before the curve. Every scene has the one look.
 Shader "Hidden/SpaceJunkyard/Look Table"
 {
     SubShader
@@ -15,6 +15,8 @@ Shader "Hidden/SpaceJunkyard/Look Table"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment FillTable
+            // Never a picture through a stand-in while the editor compiles, least of all a baked one.
+            #pragma editor_sync_compilation
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/PostProcessing/Common.hlsl"
             #include "LookCurve.hlsl"
