@@ -73,12 +73,22 @@
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
                     </ui:VisualElement>
+                    <!-- Alone on its line, for its long caption. -->
                     <ui:VisualElement class="row pair">
                         <ui:VisualElement name="flights-row" class="spec">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon tank" picking-mode="Ignore" />
                                 <ui:Label name="flights-was" class="was" />
                                 <ui:Label name="flights" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="row pair">
+                        <ui:VisualElement name="weight-row" class="spec">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon weight" picking-mode="Ignore" />
+                                <ui:Label name="weight" class="value" />
                             </ui:VisualElement>
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>

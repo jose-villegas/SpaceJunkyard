@@ -583,6 +583,7 @@ namespace SpaceJunkyard.Tests
             World.AddComponentData(ship, World.GetComponentData<Orbiter>(like));
             World.AddComponentData(ship, World.GetComponentData<OrbiterPoint>(like));
             World.AddComponentData(ship, new ShipFuel(0.15));
+            World.AddComponentData(ship, World.GetComponentData<ShipWeight>(like));
             World.AddComponentData(ship, new ShipCargo { Capacity = 24, Count = 20 });
             World.AddComponentData(ship, new ShipEnergy(180, 0, 0) { Remaining = 1 });
             World.AddComponentData(ship, World.GetComponentData<Collector>(like));

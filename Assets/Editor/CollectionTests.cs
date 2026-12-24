@@ -16,6 +16,10 @@ namespace SpaceJunkyard.Tests
 {
     public class CollectionTests
     {
+        // So heavy that fuel and cargo make no difference to it: a unit of fuel is a unit of speed, within a millionth.
+        // For tests about routes rather than weight.
+        internal static readonly ShipWeight Immense = new() { Dry = 1e6, PerFuel = 1, Exhaust = 1e6, Rated = 1e6 };
+
         [TestCase(2, false)]
         [TestCase(4, false)]
         [TestCase(4, true)]
@@ -572,6 +576,8 @@ namespace SpaceJunkyard.Tests
             var ship = CreateOrbiter(manager, body, start);
             manager.AddComponentData(ship, flight);
             manager.AddComponentData(ship, new ShipFuel(1));
+            manager.AddComponentData(ship, Immense);
+            manager.AddComponent<ShipCargo>(ship);
             if (flight.Coasting)
             {
                 StepOrbits(world, math.max(0, (float)flight.UntilBurn - 0.1f));
@@ -583,7 +589,7 @@ namespace SpaceJunkyard.Tests
             var departure = manager.GetComponentData<OrbitTransfer>(ship).BurnDeltaV;
             StepOrbits(world, 10);
             var coast = manager.GetComponentData<ShipFuel>(ship).Remaining;
-            Assert.AreEqual(1 - math.abs(departure), coast, 1e-10);
+            Assert.AreEqual(1 - math.abs(departure), coast, 1e-7);
             if (seconds > 0)
             {
                 Assert.Greater(partial, coast, "The first burn should spend fuel progressively");
@@ -593,13 +599,15 @@ namespace SpaceJunkyard.Tests
             var other = CreateOrbiter(manager, body, start);
             manager.AddComponentData(other, flight);
             manager.AddComponentData(other, new ShipFuel(1));
+            manager.AddComponentData(other, Immense);
+            manager.AddComponent<ShipCargo>(other);
             StepOrbits(world, (float)flight.Remaining + 1);
             var arrival = manager.GetComponentData<OrbitTransfer>(ship).BurnDeltaV;
             var spent = math.abs(departure) + math.abs(arrival);
             Assert.AreEqual(spent, flight.TotalDeltaV, 1e-10);
             foreach (var entity in new[] { ship, other })
             {
-                Assert.AreEqual(1 - spent, manager.GetComponentData<ShipFuel>(entity).Remaining, 1e-10);
+                Assert.AreEqual(1 - spent, manager.GetComponentData<ShipFuel>(entity).Remaining, 1e-7);
             }
         }
 
@@ -648,7 +656,7 @@ namespace SpaceJunkyard.Tests
             var ship = RequestShip(manager, body, origin);
             var other = RequestShip(manager, body, origin);
             var budget = OrbitTransfer.Plan(origin, new Orbiter(44), 59721).TotalDeltaV;
-            var initial = full ? capacity : budget;
+            var initial = full ? capacity : budget + 1e-8;
             manager.SetComponentData(ship, new ShipFuel(capacity) { Remaining = initial });
             for (var slot = 8; slot < 72; slot += 24)
             {
@@ -664,12 +672,12 @@ namespace SpaceJunkyard.Tests
             StepOrbits(world, (float)manager.GetComponentData<OrbitTransfer>(ship).Remaining + 1);
             var dock = depot.Berth(manager.GetComponentData<Orbiter>(trip.Target));
             Assert.AreEqual(1, math.cos(dock.CurrentAngle - manager.GetComponentData<Orbiter>(ship).CurrentAngle), 1e-10);
-            Assert.AreEqual(initial - budget, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
-            Assert.AreEqual(0.15 - budget, manager.GetComponentData<ShipFuel>(other).Remaining, 1e-10);
+            Assert.AreEqual(initial - budget, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
+            Assert.AreEqual(0.15 - budget, manager.GetComponentData<ShipFuel>(other).Remaining, 1e-7);
             manager.DestroyEntity(other);
             TickOrder(world, 60);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
-            Assert.AreEqual(initial - budget + capacity / 2, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-10);
+            Assert.AreEqual(initial - budget + capacity / 2, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
             TickOrder(world, 61);
             Assert.AreEqual(capacity, manager.GetComponentData<ShipFuel>(ship).Remaining);
             Assert.AreEqual(0, Cash(manager));
@@ -1324,7 +1332,7 @@ namespace SpaceJunkyard.Tests
             return patch;
         }
 
-        private static void StepOrbits(Unity.Entities.World world, float delta)
+        internal static void StepOrbits(Unity.Entities.World world, float delta)
         {
             world.SetTime(new TimeData(world.Time.ElapsedTime + delta, delta));
             world.GetOrCreateSystem<GameInitializer>().Update(world.Unmanaged);
@@ -1379,6 +1387,7 @@ namespace SpaceJunkyard.Tests
             var ship = CreateOrbiter(manager, body, orbit);
             manager.AddComponent<OrbitTransfer>(ship);
             manager.AddComponentData(ship, new ShipFuel(0.15));
+            manager.AddComponentData(ship, Immense);
             manager.AddComponentData(ship, new ShipEnergy(180, 2, 1));
             manager.AddComponentData(ship, new ShipCargo { Capacity = 24 });
             manager.AddComponentData(ship, new Collector { SecondsPerPiece = 1, BurnSeconds = 8 });

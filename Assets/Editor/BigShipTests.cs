@@ -570,11 +570,11 @@ namespace SpaceJunkyard.Tests
         }
 
         // One essential of each kind and ten more of one of them.
-        [TestCase("drive.booster", 4, 24)]
-        [TestCase("tank.standard", 44, 24)]
-        [TestCase("hold.large", 4, 424)]
-        [TestCase("solar.wings", 4, 24)]
-        [TestCase("collector.scoop", 4, 24)]
+        [TestCase("drive.booster", 1, 24)]
+        [TestCase("tank.standard", 19, 24)]
+        [TestCase("hold.large", 0, 424)]
+        [TestCase("solar.wings", 2, 24)]
+        [TestCase("collector.scoop", 2, 24)]
         public void FullShipsOfOneKindHaveSensibleNumbers(string id, int flights, int cargo)
         {
             var ship = ShipBlueprintTests.Mochi();
@@ -617,7 +617,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(16, ship.Parts.Count);
             Assert.AreEqual(2150, specs.Price);
             Assert.AreEqual(64, specs.CargoCapacity);
-            Assert.AreEqual(20, specs.FlightsPerRefuel);
+            Assert.AreEqual(7, specs.FlightsPerRefuel);
             Assert.AreEqual(16f / 6, specs.BurnSeconds, 1e-5f);
             var inspection = ShipLaunchTests.Inspect(ship);
             Assert.AreEqual(0u, inspection.Loose.Mask);

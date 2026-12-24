@@ -67,7 +67,10 @@ namespace SpaceJunkyard.Tests
             var target = Work(first).Target;
             Assert.AreNotEqual(Entity.Null, target);
 
+            // The new one is built to the same design, not with the same load.
+            _manager.SetComponentData(first, new ShipCargo { Count = 9, Capacity = 24 });
             var second = Buy(first);
+            Assert.AreEqual(0, _manager.GetComponentData<ShipCargo>(second).Count);
             Assert.AreEqual(200, Cash);
             Assert.AreEqual(target, Work(first).Target, "Its order goes on");
             Assert.AreEqual((1, 2), (Number(first), Number(second)));

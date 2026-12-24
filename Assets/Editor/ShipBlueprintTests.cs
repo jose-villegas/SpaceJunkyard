@@ -83,6 +83,9 @@ namespace SpaceJunkyard.Tests
             var order = manager.GetComponentData<Collector>(ship);
             Assert.AreEqual(specs.CargoCapacity, manager.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.AreEqual((double)specs.FuelCapacity, fuel.Capacity);
+            var weight = manager.GetComponentData<ShipWeight>(ship);
+            Assert.AreEqual(specs.Weight.Total(1, 1), weight.Total(1, 1), 1e-5);
+            Assert.AreEqual((specs.Weight.Exhaust, specs.Weight.Rated), (weight.Exhaust, weight.Rated));
             Assert.AreEqual((double)specs.EnergyCapacity, energy.Capacity);
             Assert.AreEqual(specs.SolarChargePerSecond, energy.ChargeRate);
             Assert.AreEqual(specs.ShadowDrainPerSecond, energy.DrainRate);

@@ -13,6 +13,7 @@ namespace SpaceJunkyard.Presentation
         // Null when the yard builds a new ship.
         private Entity _docked;
         private ShipFuel _tank;
+        private int _cells;
         private Entity _request;
         private Scene _flight;
         private int _layer;
@@ -29,6 +30,7 @@ namespace SpaceJunkyard.Presentation
             }
             _docked = bays.GetSingleton<RefitBay>().Ship;
             _tank = Manager.GetComponentData<ShipFuel>(_docked);
+            _cells = Manager.GetComponentData<ShipCargo>(_docked).Count;
             // Both scenes are modelled around the origin, so the yard draws only its own layer.
             _layer = LayerMask.NameToLayer("Yard");
             _camera.cullingMask = 1 << _layer;
