@@ -15,6 +15,7 @@ menu.auto = Otomatik
 menu.back = Geri
 hud.collect = Topla
 hud.orbit = Yörünge
+hud.speed = Hız
 hud.current = Mevcut
 hud.target = Hedef
 hud.none = Gemi yok

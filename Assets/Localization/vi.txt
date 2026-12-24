@@ -15,6 +15,7 @@ menu.auto = Tự động
 menu.back = Quay lại
 hud.collect = Thu gom
 hud.orbit = Quỹ đạo
+hud.speed = Tốc độ
 hud.current = Hiện tại
 hud.target = Mục tiêu
 hud.none = Chưa chọn tàu

@@ -87,11 +87,21 @@
                 <ui:Label name="shadow-key" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement name="simulation-panel" class="panel row">
-            <ui:VisualElement name="timer" class="icon" />
-            <ui:Button name="speed-1" text="1×" />
-            <ui:Button name="speed-20" text="20×" />
-            <ui:Button name="speed-120" text="120×" />
+        <ui:VisualElement name="simulation-panel" class="panel fold">
+            <ui:Button name="time-toggle" class="fold-icon drum">
+                <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    <ui:VisualElement class="fold-sum" picking-mode="Ignore">
+                        <SpaceJunkyard.Presentation.TimeSign name="time-sign" />
+                        <ui:Label class="fold-value" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:Button>
+            <!-- A button for each of GameDynamics.Speeds. -->
+            <ui:VisualElement name="speeds" class="row fold-body" />
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </ui:UXML>

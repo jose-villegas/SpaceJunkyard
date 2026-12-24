@@ -173,13 +173,14 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(again));
             try
             {
-                foreach (var phone in Phones)
+                foreach (var phone in FlightPhones)
                 {
                     foreach (var size in UiSize.Choices)
                     {
                         UiSize.Choose(size);
                         yield return UsePanelScreen(commands.panelSettings, camera, _root, phone.Width, phone.Height, phone.Dpi);
                         yield return Within(10, () => camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
+                        yield return OpenTime();
                         foreach (var language in text.Set.All)
                         {
                             text.Use(language);
@@ -207,7 +208,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(Phones.Length * UiSize.Choices.Length * text.Set.All.Count * 3, checks);
+            Assert.AreEqual(FlightPhones.Length * UiSize.Choices.Length * text.Set.All.Count * 3, checks);
         }
 
         // The arrows leave less room for what the ship is doing. On phones there is only one.

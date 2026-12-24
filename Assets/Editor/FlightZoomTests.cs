@@ -289,6 +289,8 @@ namespace SpaceJunkyard.Tests
             // The controls still answer a plain tap afterwards, and the view keeps its distance.
             Time.timeScale = 1;
             var zoomed = Distance;
+            yield return Tap(3, Middle(_hud.Q("time-toggle")));
+            yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("speed-120").worldBound.width > 0);
             yield return Tap(3, Middle(_hud.Q("speed-120")));
             yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 120);
             yield return Wheel(Free(), 1);

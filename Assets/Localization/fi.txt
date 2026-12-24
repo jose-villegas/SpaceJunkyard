@@ -15,6 +15,7 @@ menu.auto = Automaattinen
 menu.back = Takaisin
 hud.collect = Kerää
 hud.orbit = Kiertorata
+hud.speed = Nopeus
 hud.current = Nykyinen
 hud.target = Kohde
 hud.none = Ei alusta

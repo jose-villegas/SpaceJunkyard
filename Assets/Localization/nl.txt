@@ -15,6 +15,7 @@ menu.auto = Automatisch
 menu.back = Terug
 hud.collect = Verzamelen
 hud.orbit = Omloopbaan
+hud.speed = Snelheid
 hud.current = Huidig
 hud.target = Doel
 hud.none = Geen schip

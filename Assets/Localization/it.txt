@@ -15,6 +15,7 @@ menu.auto = Automatica
 menu.back = Indietro
 hud.collect = Raccogli
 hud.orbit = Orbita
+hud.speed = Velocità
 hud.current = Attuale
 hud.target = Obiettivo
 hud.none = Nessuna nave

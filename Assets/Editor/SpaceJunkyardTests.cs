@@ -426,7 +426,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => icon.style.opacity.value < 0.001f);
             Assert.AreEqual(1, toggle.Q("orbit-active").style.opacity.value);
             Assert.Greater(tracks.contentRect.height, 100);
-            Assert.Less(details.worldBound.yMax, simulation.worldBound.yMin);
+            Assert.Less(simulation.worldBound.yMax, details.worldBound.yMin, "The orbit is below the clock");
             Assert.AreEqual(DisplayStyle.None, details.Q("target-key").resolvedStyle.display);
             Assert.AreEqual("Sunlight", details.Q<Label>("sun-key").text);
             Assert.AreEqual("Shadow", details.Q<Label>("shadow-key").text);
