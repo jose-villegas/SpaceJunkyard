@@ -263,6 +263,8 @@ namespace SpaceJunkyard.Tests
                 // The wheel lifts whatever the mouse holds.
                 yield return RoomMade();
                 Press("place");
+                // It is hidden under the hull, where a drag takes only the part chosen before.
+                Choose(home);
                 Mouse(EventType.MouseDown, At(home));
                 for (var i = 0; i < 40; i++)
                 {
