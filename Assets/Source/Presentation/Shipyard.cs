@@ -736,13 +736,14 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             // This version cannot open it, but the ship may be whole.
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            _hud.Ask("yard.deleteAsk", hope ? "yard.deleteNewer" : "yard.deleteNote", "yard.delete", () => Delete(file), name);
+            _hud.Ask("yard.deleteAsk", hope ? "yard.deleteNewer" : "yard.deleteNote", "yard.delete", () => Delete(file), name, true);
         }
 
         private void Delete(ShipFile file)
         {
             if (file.TryDelete(_catalog, out var error))
             {
+                // With the player's file gone, a ship from a save that never counted may be found and take its row.
                 ListDesigns();
                 return;
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Shared.Localization;
 using SpaceJunkyard.World.Ships;
@@ -12,6 +13,7 @@ namespace SpaceJunkyard.Presentation
     // open. These are grey, say why, and can only be deleted.
     internal sealed class DesignList
     {
+        private const string Moment = "yyyy-MM-dd HH:mm";
         private static readonly Dictionary<ShipFault, string> Reasons = new()
         {
             [ShipFault.Newer] = "yard.needsNewer", [ShipFault.UnknownPart] = "yard.unknownPart",
@@ -19,9 +21,12 @@ namespace SpaceJunkyard.Presentation
         };
 
         private readonly VisualElement _design;
+        private readonly VisualElement _list;
         private readonly ScrollView _choices;
         private readonly VisualElement _rows;
         private readonly Label _mochi;
+        // In place of Cancel where the panel is small: beside the list, so it takes no room from the rows.
+        private readonly Button _close;
         // Gives the keys to the yard once the list is gone.
         private readonly VisualElement _yard;
         // Names an icon for whoever asks, and presses it otherwise.
@@ -30,16 +35,19 @@ namespace SpaceJunkyard.Presentation
         private IReadOnlyList<ShipFile> _files;
         // The row whose bin was pressed last. The keys return there.
         private int _asked;
+        // The bin the keys are being returned to.
+        private Button _returned;
 
         internal bool IsOpen => _design.ClassListContains("choosing");
 
         internal event Action<ShipFile> Opened;
-        // With the name the player knows it by.
+        // With what tells it from the others: its name, its time or both.
         internal event Action<ShipFile, string> Deleting;
 
         internal DesignList(VisualElement root, VisualElement yard, Action<Button, Action> connect)
         {
             _design = root.Q("design");
+            _list = root.Q("designs");
             _choices = root.Q<ScrollView>("choices");
             _rows = root.Q("design-files");
             _mochi = root.Q<Label>("design-mochi-name");
@@ -47,12 +55,15 @@ namespace SpaceJunkyard.Presentation
             _connect = connect;
             EdgeFades.Watch(_choices);
             root.Q<Button>("designs-cancel").clicked += () => GameSound.Press(Close);
+            _close = root.Q<Button>("designs-close");
+            connect(_close, Close);
             root.Q<Button>("design-mochi").clicked += Close;
         }
 
         internal void Translate(ILocalizer text)
         {
             _text = text;
+            _close.tooltip = text.Get("yard.dismiss");
             if (IsOpen)
             {
                 Fill();
@@ -82,7 +93,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _design.RemoveFromClassList("choosing");
                 // Unless the keys are elsewhere, as on Launch.
-                if (_design.focusController.focusedElement is not VisualElement focused || _choices.Contains(focused))
+                if (_design.focusController.focusedElement is not VisualElement focused || _list.Contains(focused))
                 {
                     _yard.Focus();
                 }
@@ -93,7 +104,16 @@ namespace SpaceJunkyard.Presentation
         internal void Focus()
         {
             var row = _rows.childCount > 0 ? _rows[Mathf.Min(_asked, _rows.childCount - 1)] : _choices.Q("design-mochi");
-            (row.Query<Button>().Last() ?? row).Focus();
+            _returned = row.Query<Button>().Last();
+            (_returned ?? row).Focus();
+        }
+
+        // True once for a button that got the keys back. The player just used it, so it need not be named.
+        internal bool GotBack(Button button)
+        {
+            var back = _returned == button;
+            _returned = null;
+            return back;
         }
 
         private void Fill()
@@ -110,7 +130,6 @@ namespace SpaceJunkyard.Presentation
         {
             var row = new VisualElement();
             row.AddToClassList("design-line");
-            var known = file.Name ?? file.Saved.ToString("yyyy-MM-dd");
             var open = new Button { name = name };
             open.AddToClassList("design-row");
             open.clicked += () =>
@@ -124,7 +143,7 @@ namespace SpaceJunkyard.Presentation
                 mark.AddToClassList("mark");
                 open.Add(mark);
             }
-            open.Add(Words(file, name, known));
+            open.Add(Words(file, name));
             row.Add(open);
             if (file.Fault is not (ShipFault.None or ShipFault.Busy))
             {
@@ -133,26 +152,32 @@ namespace SpaceJunkyard.Presentation
             }
             if (file.Deletable)
             {
-                AddBin(row, file, name, known);
+                AddBin(row, file, name);
             }
             _rows.Add(row);
         }
 
-        private VisualElement Words(ShipFile file, string name, string known)
+        private VisualElement Words(ShipFile file, string name)
         {
             var words = new VisualElement { pickingMode = PickingMode.Ignore };
             words.AddToClassList("design-words");
-            words.Add(Line($"{name}-name", "design-name", known));
+            words.Add(Line($"{name}-name", "design-name", file.Name ?? Written(file, "yyyy-MM-dd")));
+            // Copies often share the name of the design saved last.
+            if (file.Name == null || file.Kept)
+            {
+                words.Add(Line($"{name}-time", "design-time", Written(file, file.Name == null ? "HH:mm" : Moment)));
+            }
             if (file.Fault != ShipFault.None)
             {
                 words.Add(Line($"{name}-note", "design-note", _text.Get(Reasons[file.Fault])));
             }
-            else if (file.Kept)
-            {
-                // It may have the name of the design saved last.
-                words.Add(Line($"{name}-note", "design-note", file.Saved.ToString("yyyy-MM-dd")));
-            }
             return words;
+        }
+
+        // The same everywhere, whatever calendar the device follows.
+        private static string Written(ShipFile file, string format)
+        {
+            return file.Saved.ToString(format, CultureInfo.InvariantCulture);
         }
 
         private static Label Line(string name, string style, string text)
@@ -163,12 +188,14 @@ namespace SpaceJunkyard.Presentation
             return line;
         }
 
-        private void AddBin(VisualElement row, ShipFile file, string name, string known)
+        private void AddBin(VisualElement row, ShipFile file, string name)
         {
             var bin = new Button { name = $"{name}-delete", tooltip = _text.Get("yard.delete") };
             bin.AddToClassList("glyph");
             bin.AddToClassList("takes");
             bin.AddToClassList("bin");
+            var time = Written(file, Moment);
+            var known = file.Name == null ? time : file.Kept ? $"{file.Name} ({time})" : file.Name;
             _connect(bin, () =>
             {
                 _asked = _rows.IndexOf(row);

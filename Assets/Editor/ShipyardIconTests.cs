@@ -264,8 +264,8 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(text.Get("yard.resetAsk"), _root.Q<Label>("ask-question").text);
                 Assert.AreEqual(text.Get("yard.resetNote"), _root.Q<Label>("ask-note").text);
                 Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("ask-cancel").text);
-                Assert.AreEqual(text.Get("yard.reset"), _root.Q<Button>("ask-reset").text);
-                AssertColour(new Color32(255, 148, 112, 255), _root.Q("ask-reset").resolvedStyle.backgroundColor, "Reset in coral");
+                Assert.AreEqual(text.Get("yard.reset"), _root.Q<Button>("ask-yes").text);
+                AssertColour(new Color32(255, 148, 112, 255), _root.Q("ask-yes").resolvedStyle.backgroundColor, "Reset in coral");
                 Assert.AreSame(_root.Q("ask-cancel"), _root.panel.focusController.focusedElement, "Enter keeps the design");
                 CheckFit(_root.Q("ask-box"), name);
                 cancel();
@@ -310,16 +310,18 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     yield return null;
                     var where = phone.Name;
+                    // A phone has a small tab beside the list in place of Cancel.
+                    var leave = where == "Desktop" ? "designs-cancel" : "designs-close";
                     Assert.IsTrue(Shown(list), where);
                     Assert.IsTrue(Inside(_root.Q("design").worldBound, list.worldBound), $"{where}: inside the design panel");
-                    Assert.AreEqual(new[] { "design-mochi", "designs-cancel" }, Choices(list), $"{where}: nothing saved yet");
+                    Assert.AreEqual(new[] { "design-mochi", leave }, Choices(list), $"{where}: nothing saved yet");
                     Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text, where);
                     Assert.AreEqual(text.Get("yard.builtIn"), _root.Q<Label>("design-built-in").text, where);
                     Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("designs-cancel").text, where);
                     Assert.AreSame(_root.Q("design-mochi"), _root.panel.focusController.focusedElement, where);
                     CheckFit(list, where);
                     CheckFingers(list, where);
-                    Press("designs-cancel");
+                    Press(leave);
                     yield return null;
                     Assert.IsFalse(Shown(list), $"{where}: Cancel");
                 }
@@ -482,7 +484,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // With a design saved, the list Open shows fits the smallest phone at the largest size: the designs slide in the
-        // room the panel has, each comes whole into sight when it has the keys, and Cancel stays clear of Launch.
+        // room the panel has, each comes whole into sight when it has the keys, and the way out stays clear of Launch.
         [UnityTest]
         public IEnumerator OpenListFitsTheSmallestPhoneWithASavedDesign()
         {
@@ -505,9 +507,9 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.Less(_root.Q("design").layout.height, 150, "The room the smallest phone has");
                 var list = _root.Q("designs");
-                Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-cancel" },
+                Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-close" },
                     list.Query<Button>().Where(item => Displayed(item)).ToList().Select(item => item.name).ToArray());
-                foreach (var name in new[] { "design-mochi", "design-saved", "designs-cancel", "design-saved", "design-mochi" })
+                foreach (var name in new[] { "design-mochi", "design-saved", "designs-close", "design-saved", "design-mochi" })
                 {
                     _root.Q(name).Focus();
                     yield return null;
@@ -515,7 +517,8 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     Assert.IsTrue(Shown(_root.Q(name)), name);
                     var row = _root.Q(name).worldBound;
-                    var design = _root.Q("design").worldBound;
+                    // The tab hangs on the side of the panel.
+                    var design = name == "designs-close" ? _root.panel.visualTree.worldBound : _root.Q("design").worldBound;
                     var window = _root.Q(name).GetFirstAncestorOfType<ScrollView>()?.contentViewport.worldBound ?? design;
                     Assert.IsTrue(Inside(design, row), $"{name} at {row} leaves the panel {design}");
                     Assert.IsTrue(Inside(window, row), $"{name} at {row} is not whole in sight of {window}");
@@ -986,7 +989,7 @@ namespace SpaceJunkyard.Tests
         private void StartOver()
         {
             Press("reset");
-            Press("ask-reset");
+            Press("ask-yes");
         }
 
         // The name of an icon shows under it, on the screen, lined up with the icon's outer edge.

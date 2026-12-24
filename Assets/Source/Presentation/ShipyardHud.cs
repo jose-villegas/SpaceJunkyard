@@ -100,6 +100,8 @@ namespace SpaceJunkyard.Presentation
         // What the question over the yard asks, and what happens if the player says yes.
         private (string Ask, string Note, string Yes, string Name) _question;
         private Action _agreed;
+        // It was asked from the list of designs, so the keys return there.
+        private bool _askedInList;
         // The pointer whose release is activating a card or an icon, or keys.
         private int _activatedBy = Keys;
         private bool _compact;
@@ -223,7 +225,7 @@ namespace SpaceJunkyard.Presentation
             }
             // Reset and Delete ask first. Cancel, Back or Escape, or a tap beside the question, leave the design as it is.
             root.Q<Button>("ask-cancel").clicked += () => GameSound.Press(StopAsking);
-            root.Q<Button>("ask-reset").clicked += () =>
+            root.Q<Button>("ask-yes").clicked += () =>
             {
                 StopAsking();
                 GameSound.Press(_agreed);
@@ -469,10 +471,12 @@ namespace SpaceJunkyard.Presentation
 
         // What cannot be taken back lightly asks first, with Cancel taking the keys so that Enter or a stray key changes
         // nothing. Every button and list of the yard lets go of the fingers on it.
-        internal void Ask(string ask, string note, string yes, Action agreed, string name = null)
+        internal void Ask(string ask, string note, string yes, Action agreed, string name = null,
+            bool inList = false)
         {
             _question = (ask, note, yes, name);
             _agreed = agreed;
+            _askedInList = inList;
             PutQuestion();
             _filter.Close(false);
             for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
@@ -814,7 +818,7 @@ namespace SpaceJunkyard.Presentation
         private void MoveWithinQuestion(NavigationMoveEvent evt)
         {
             var cancel = _ask.Q("ask-cancel");
-            var reset = _ask.Q("ask-reset");
+            var yes = _ask.Q("ask-yes");
             evt.StopPropagation();
             _root.focusController.IgnoreEvent(evt);
             switch (evt.direction)
@@ -823,11 +827,11 @@ namespace SpaceJunkyard.Presentation
                     cancel.Focus();
                     break;
                 case NavigationMoveEvent.Direction.Right:
-                    reset.Focus();
+                    yes.Focus();
                     break;
                 case NavigationMoveEvent.Direction.Next:
                 case NavigationMoveEvent.Direction.Previous:
-                    (_root.focusController.focusedElement == cancel ? reset : cancel).Focus();
+                    (_root.focusController.focusedElement == cancel ? yes : cancel).Focus();
                     break;
             }
         }
@@ -873,7 +877,7 @@ namespace SpaceJunkyard.Presentation
             if (Asking)
             {
                 _ask.RemoveFromClassList("shown");
-                if (_designs.IsOpen)
+                if (_askedInList)
                 {
                     _designs.Focus();
                 }
@@ -889,7 +893,7 @@ namespace SpaceJunkyard.Presentation
             var (ask, note, yes, name) = _question;
             _root.Q<Label>("ask-question").text = name == null ? _text.Get(ask) : _text.Format(ask, "name", name);
             _root.Q<Label>("ask-note").text = _text.Get(note);
-            _root.Q<Button>("ask-reset").text = _text.Get(yes);
+            _root.Q<Button>("ask-yes").text = _text.Get(yes);
         }
 
         private void HideNames()
@@ -909,7 +913,13 @@ namespace SpaceJunkyard.Presentation
                     NameGlyph(button);
                 }
             });
-            button.RegisterCallback<FocusEvent>(_ => NameGlyph(button));
+            button.RegisterCallback<FocusEvent>(_ =>
+            {
+                if (!_designs.GotBack(button))
+                {
+                    NameGlyph(button);
+                }
+            });
             HearPresses(button, false);
         }
 

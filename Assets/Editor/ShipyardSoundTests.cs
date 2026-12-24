@@ -116,7 +116,7 @@ namespace SpaceJunkyard.Tests
 
             Press("reset");
             yield return Hear("reset", "Tap");
-            Press("ask-reset");
+            Press("ask-yes");
             yield return Hear("its answer", "Tap");
             var spot = new Vector3(0.4f, -0.13f, -1.8f);
             var card = _root.Q("drive.booster").worldBound.center;

@@ -124,8 +124,10 @@
                         </ui:Button>
                         <!-- The player's own, a row each. -->
                         <ui:VisualElement name="design-files" />
-                        <ui:Button name="designs-cancel" />
                     </ui:ScrollView>
+                    <!-- One way out, always in sight: Cancel under the list, or in the compact layout a tab on its side. -->
+                    <ui:Button name="designs-cancel" />
+                    <ui:Button name="designs-close" class="glyph" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:Button name="launch">
@@ -144,7 +146,7 @@
             <ui:Label name="ask-note" />
             <ui:VisualElement class="row">
                 <ui:Button name="ask-cancel" />
-                <ui:Button name="ask-reset" />
+                <ui:Button name="ask-yes" />
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

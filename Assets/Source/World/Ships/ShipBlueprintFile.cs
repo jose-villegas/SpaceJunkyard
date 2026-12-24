@@ -8,6 +8,8 @@ namespace SpaceJunkyard.World.Ships
     internal static class ShipBlueprintFile
     {
         private const int MaxBytes = 64 * 1024;
+        // Far more than a ship has. Deeper ones could use up the parser's stack.
+        private const int MaxDepth = 64;
         // Added to the name of the file while a save is being written.
         private const string DraftSuffix = ".tmp";
 
@@ -120,7 +122,7 @@ namespace SpaceJunkyard.World.Ships
             ShipBlueprint candidate;
             try
             {
-                candidate = JsonUtility.FromJson<ShipBlueprint>(json);
+                candidate = Read(json);
             }
             catch (ArgumentException failure)
             {
@@ -139,6 +141,31 @@ namespace SpaceJunkyard.World.Ships
             }
             blueprint = candidate;
             return true;
+        }
+
+        // Nothing but the text itself is checked. Throws for what is no JSON or goes too deep.
+        internal static ShipBlueprint Read(string json)
+        {
+            var depth = 0;
+            var quoted = false;
+            for (var i = 0; i < json.Length; i++)
+            {
+                switch (json[i])
+                {
+                    case '\\' when quoted:
+                        i++;
+                        break;
+                    case '"':
+                        quoted = !quoted;
+                        break;
+                    case '[' or '{' when !quoted && ++depth > MaxDepth:
+                        throw new ArgumentException("The blueprint is nested too deeply.");
+                    case ']' or '}' when !quoted:
+                        depth--;
+                        break;
+                }
+            }
+            return JsonUtility.FromJson<ShipBlueprint>(json);
         }
 
         // The files that saves moved aside, oldest number first.

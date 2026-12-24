@@ -23,14 +23,15 @@ namespace SpaceJunkyard.World.Ships
     {
         // Longer than any name the game saves.
         private const int MostName = 64;
-        private static readonly Regex VersionText = new("\"Version\"\\s*:\\s*(\\d{1,9})");
+        private static readonly Regex VersionText = new("\"Version\"\\s*:\\s*([0-9]{1,9})");
         private static readonly Regex NameText = new("\"Name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+        private static readonly Regex Breaks = new("[\\p{Cc}\\p{Zl}\\p{Zp}]");
 
         internal string Path { get; }
         // Moved aside by a save, not the file that saves write.
         internal bool Kept { get; }
         internal ShipFault Fault { get; }
-        // Null if it cannot be read.
+        // On one line. Null if it cannot be read.
         internal string Name { get; }
         internal DateTime Saved { get; }
         // The player's only good save is not taken away here, nor one that may be good.
@@ -42,7 +43,7 @@ namespace SpaceJunkyard.World.Ships
             Kept = kept;
             Fault = Inspect(path, catalog, out var name);
             Name = name;
-            Saved = File.GetLastWriteTime(path);
+            Saved = WrittenAt(path);
         }
 
         // The file that saves write, then the copies they kept. Read anew each time: a later version of the game may open
@@ -83,20 +84,31 @@ namespace SpaceJunkyard.World.Ships
 
         private static ShipFault Inspect(string path, ShipCatalog catalog, out string name)
         {
-            name = null;
-            string text;
             try
             {
-                text = ShipBlueprintFile.ReadStart(path, out var whole);
-                if (whole && ShipBlueprintFile.TryParse(text, catalog, out var ship, out _))
-                {
-                    name = ship.Name;
-                    return ShipFault.None;
-                }
+                return Judge(path, catalog, out name);
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
+                name = null;
                 return ShipFault.Busy;
+            }
+            catch (Exception failure)
+            {
+                // Whatever is in one file, the others must still be listed.
+                Debug.LogWarning($"Could not make sense of {path}: {failure}");
+                name = null;
+                return ShipFault.Damaged;
+            }
+        }
+
+        private static ShipFault Judge(string path, ShipCatalog catalog, out string name)
+        {
+            var text = ShipBlueprintFile.ReadStart(path, out var whole);
+            if (whole && ShipBlueprintFile.TryParse(text, catalog, out var ship, out _))
+            {
+                name = OneLine(ship.Name);
+                return ShipFault.None;
             }
             name = WrittenName(text);
             var version = VersionText.Match(text);
@@ -111,8 +123,26 @@ namespace SpaceJunkyard.World.Ships
         private static string WrittenName(string text)
         {
             var match = NameText.Match(text);
-            var name = match.Success ? Parse("{\"Name\":\"" + match.Groups[1].Value + "\"}")?.Name : null;
+            var name = match.Success ? OneLine(Parse("{\"Name\":\"" + match.Groups[1].Value + "\"}")?.Name) : null;
             return string.IsNullOrWhiteSpace(name) || name.Length > MostName ? null : name;
+        }
+
+        // An edited file may have line breaks and the like in a name.
+        private static string OneLine(string name)
+        {
+            return name == null ? null : Breaks.Replace(name, " ");
+        }
+
+        private static DateTime WrittenAt(string path)
+        {
+            try
+            {
+                return File.GetLastWriteTime(path);
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return default;
+            }
         }
 
         private static bool HasUnknownPart(string text, ShipCatalog catalog)
@@ -125,7 +155,7 @@ namespace SpaceJunkyard.World.Ships
         {
             try
             {
-                return JsonUtility.FromJson<ShipBlueprint>(json);
+                return ShipBlueprintFile.Read(json);
             }
             catch (ArgumentException)
             {

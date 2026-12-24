@@ -36,6 +36,9 @@ namespace SpaceJunkyard.Tests
             yield return Case("A newer version", newer, ShipFault.Newer, "Mochi");
             yield return Case("A newer version with a new part", newer.Replace("hold.standard", "hold.gone"), ShipFault.Newer, "Mochi");
             yield return Case("A newer version past the size limit", newer + new string(' ', 70000), ShipFault.Newer, "Mochi");
+            yield return Case("A version in other digits", good.Replace("\"Version\":2", "\"Version\":\u0663"), ShipFault.Damaged, "Mochi");
+            yield return Case("Line breaks in a good name", good.Replace("\"Mochi\"", "\"Mo\\n\\tchi\""), ShipFault.None, "Mo  chi");
+            yield return Case("Line breaks in a damaged name", good.Replace("\"Mochi\"", "\"Mo\\r\\u2028chi\"")[..^9], ShipFault.Damaged, "Mo  chi");
             yield return Case("An unknown part", good.Replace("hold.standard", "hold.gone"), ShipFault.UnknownPart, "Mochi");
             yield return Case("Too large", good + new string(' ', 70000), ShipFault.Damaged, "Mochi");
             yield return Case("Cut short", good[..(good.Length / 2)], ShipFault.Damaged, "Mochi");
@@ -60,6 +63,36 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((ShipFault)fault != ShipFault.None, file.Deletable, "The only good save is not offered to the bin");
             Assert.AreEqual((ShipFault)fault == ShipFault.None,
                 ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out _), "The list and Open agree");
+        }
+
+        // The parser gets no say in whether the list appears.
+        [Test]
+        public void WhateverGoesWrongWithAFileItIsListed()
+        {
+            File.WriteAllText(_path, JsonUtility.ToJson(ShipBlueprintTests.Mochi()));
+            File.WriteAllText(Copy(1), "damaged");
+            // Without a catalog, looking up a part throws.
+            CollectionAssert.AreEqual(new[] { ShipFault.Damaged, ShipFault.Damaged }, ShipFile.List(_path, null).Select(file => file.Fault));
+        }
+
+        // As many brackets as a file that is not too large can hold.
+        [Test]
+        public void DeeplyNestedFilesAreDamagedAndQuick()
+        {
+            var deep = new string('[', 60000);
+            foreach (var content in new[]
+                     {
+                         deep, "{\"Version\":2,\"Name\":\"Deep\",\"Parts\":" + deep, "{\"Other\":" + deep + new string(']', 5000),
+                         string.Concat(Enumerable.Repeat("{\"a\":", 12000))
+                     })
+            {
+                File.WriteAllText(_path, content);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                Assert.AreEqual(ShipFault.Damaged, List().Single().Fault);
+                Assert.Less(clock.ElapsedMilliseconds, 500, content[..20]);
+                ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out var error);
+                Debug.Log($"Deep file: {clock.ElapsedMilliseconds} ms, {error}");
+            }
         }
 
         [Test]
