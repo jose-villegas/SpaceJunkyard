@@ -202,7 +202,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator EachFlightEventIsHeardOnceAtAnySpeed([Values(1, 120)] int speed)
+        public IEnumerator EachFlightEventIsHeardOnceAtAnySpeed([Values(1, 20, 120)] int speed)
         {
             yield return new EnterPlayMode();
             Listen();
@@ -291,8 +291,8 @@ namespace SpaceJunkyard.Tests
             PressFlight("collect");
             PressFlight("speed-120");
             yield return Within(120, () => Burning(ship, 60));
-            PressFlight("speed-10");
-            yield return Within(120, () => Burning(ship, 8));
+            PressFlight("speed-20");
+            yield return Within(120, () => Burning(ship, 12));
             PressFlight("speed-1");
             yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).Burning);
             Time.timeScale = 0.05f;

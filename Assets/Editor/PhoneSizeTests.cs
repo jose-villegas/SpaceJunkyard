@@ -30,6 +30,12 @@ namespace SpaceJunkyard.Tests
             ("iPhone SE", 1334, 750, 326), ("iPhone 15", 2202, 1179, 460), ("Pixel 9 Pro", 2074, 960, 360)
         };
 
+        // Small phones too, whose flight is slim at the usual size already. The iPhone is without its home bar.
+        private static readonly (string Name, int Width, int Height, float Dpi)[] FlightPhones = Phones.Concat(new[]
+        {
+            ("Small Android", 1280, 720, 320f), ("iPhone 13 mini", 2040, 1017, 476f)
+        }).ToArray();
+
         private RenderTexture _screen;
         private float _dpi;
 
@@ -323,7 +329,7 @@ namespace SpaceJunkyard.Tests
             var tips = 0;
             try
             {
-                foreach (var phone in Phones)
+                foreach (var phone in FlightPhones)
                 {
                     foreach (var size in UiSize.Choices)
                     {
@@ -336,6 +342,7 @@ namespace SpaceJunkyard.Tests
                         camera.targetTexture = _screen;
                         yield return Within(10, () => Mathf.Abs(_root.panel.visualTree.layout.width / _root.panel.visualTree.layout.height -
                             (float)phone.Width / phone.Height) < 0.01f);
+                        yield return OpenTime();
                         foreach (var language in text.Set.All)
                         {
                             text.Use(language);
@@ -382,7 +389,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(Phones.Length * UiSize.Choices.Length * text.Set.All.Count * 6, tips);
+            Assert.AreEqual(FlightPhones.Length * UiSize.Choices.Length * text.Set.All.Count * 6, tips);
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
@@ -413,8 +420,9 @@ namespace SpaceJunkyard.Tests
                 yield return UsePanelScreen(commands.panelSettings, camera, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Within(10, () => tracker.TrackedEntity != Entity.Null);
                 Assert.IsNotNull(_root.Q(className: "slim"), "The smallest phone at 130 % is slim");
-                // With the orbit open, the most the screen has to hold.
+                // With the orbit and the speeds open, the most the screen has to hold.
                 SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
+                yield return OpenTime();
                 HoldBattery(ship);
 
                 // Collect with an empty tank finds no route to fuel.

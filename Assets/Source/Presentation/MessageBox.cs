@@ -11,7 +11,7 @@ namespace SpaceJunkyard.Presentation
         private const int Most = 2;
 
         // The style of each level.
-        private static readonly Dictionary<MessageLevel, string> Levels = new()
+        internal static readonly Dictionary<MessageLevel, string> Levels = new()
         {
             [MessageLevel.Info] = "info", [MessageLevel.Warning] = "warning", [MessageLevel.Error] = "error"
         };
