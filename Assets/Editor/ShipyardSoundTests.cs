@@ -333,7 +333,7 @@ namespace SpaceJunkyard.Tests
             yield return Hear("the launcher");
         }
 
-        // Steps so long that the ship brakes and stops within one of them, with the wings stowed and the battery empty after.
+        // One step is so long that the ship brakes and arrives within it. After it the battery is empty and no flame is left.
         [UnityTest]
         public IEnumerator BrakingOnTheLastOfTheBatteryIsHeard()
         {
@@ -345,17 +345,31 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             PressFlight("collect");
             yield return FlyBetweenBurns(ship);
+            // The burn takes 8 s. A step at 20x is at most 7 s long, so it cannot skip these 15 s.
+            yield return Within(60, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn is > 10 and < 25);
             PressFlight("speed-1");
-            yield return Within(5, () => Source("Burn") == null);
+            yield return Within(5, () => Source("Burn") == null && Clock(World).ValueRO.Speed == 1);
+            Assert.Greater(World.GetComponentData<OrbitTransfer>(ship).UntilBurn, 0, "It has not braked yet");
             var battery = World.GetComponentData<ShipEnergy>(ship);
             Assert.AreEqual(battery.Ignition, battery.Kept);
             battery.Remaining = battery.Kept;
             World.SetComponentData(ship, battery);
             _heard.Clear();
-            PressFlight("speed-120");
-            Time.timeScale = 20;
-            yield return Within(60, () => World.GetComponentData<OrbitTransfer>(ship).Remaining == 0);
-            Time.timeScale = 1;
+            Time.captureDeltaTime = 0.3f;
+            try
+            {
+                PressFlight("speed-120");
+                yield return Within(10, () =>
+                {
+                    var flight = World.GetComponentData<OrbitTransfer>(ship);
+                    Assert.IsFalse(flight.Burning, "Within one step");
+                    return flight.Remaining == 0;
+                });
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0;
+            }
             Assert.AreEqual(0, World.GetComponentData<ShipEnergy>(ship).Remaining, "Braking took the last");
             yield return Within(3, () => Count("Burn") > 0);
         }
