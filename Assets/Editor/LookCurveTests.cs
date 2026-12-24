@@ -103,6 +103,62 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(PlayerSettings.allowHDRDisplaySupport, "The table gives 0 to 1, an HDR screen wants nits");
         }
 
+        // Dithering takes the picture to sRGB and back. The pipeline's fast way there makes 1 of a dark 5, and 5 of a 10.
+        [TestCase("PC")]
+        [TestCase("Mobile")]
+        public void DitheringKeepsTheDarks(string quality)
+        {
+            var level = QualitySettings.GetQualityLevel();
+            var eye = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData));
+            var target = RenderTexture.GetTemporary(64, 64, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            try
+            {
+                QualitySettings.SetQualityLevel(System.Array.IndexOf(QualitySettings.names, quality), false);
+                var camera = eye.GetComponent<Camera>();
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.cullingMask = 0;
+                camera.targetTexture = target;
+                var data = eye.GetComponent<UniversalAdditionalCameraData>();
+                data.renderPostProcessing = true;
+                foreach (var shade in new[] { 10, 20, 40 })
+                {
+                    camera.backgroundColor = new Color32((byte)shade, (byte)shade, (byte)shade, 255);
+                    var plain = Greens(camera, data, false);
+                    var dithered = Greens(camera, data, true);
+                    Assert.Greater(plain.Average(), 2, $"A shade of {shade} is seen");
+                    CollectionAssert.AreNotEqual(plain, dithered, "The camera dithers");
+                    Assert.AreEqual(plain.Average(), dithered.Average(), 0.6, $"A shade of {shade}");
+                }
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(level, false);
+                Object.DestroyImmediate(eye);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        // Of 255, as a screen would get them.
+        private static int[] Greens(Camera camera, UniversalAdditionalCameraData data, bool dithering)
+        {
+            data.dithering = dithering;
+            camera.Render();
+            var target = camera.targetTexture;
+            var picture = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+            var previous = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                return picture.GetPixels32().Select(pixel => (int)pixel.g).ToArray();
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                Object.DestroyImmediate(picture);
+            }
+        }
+
         private static VolumeProfile Profile(string quality)
         {
             return AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"Assets/Settings/{quality}_RPAsset.asset").volumeProfile;

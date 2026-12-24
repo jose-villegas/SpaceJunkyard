@@ -102,13 +102,9 @@ namespace SpaceJunkyard.World.Saves
             {
                 _manager.AddComponent<Grounded>(ship);
             }
-            if (saved.Before.Refitted)
+            if (saved.Refitted)
             {
-                _manager.AddComponentData(ship, new PreviousFit
-                {
-                    Sale = saved.Before.Sale, CargoCapacity = saved.Before.CargoCapacity,
-                    FlightsPerRefuel = saved.Before.FlightsPerRefuel
-                });
+                _manager.AddComponentData(ship, new LastRefit { Sale = saved.RefitSale });
             }
             _manager.SetComponentData(ship, new CollectRequest { Pending = saved.Order.Pending, Sell = saved.Order.Sell });
             RestoreOrder(ship, saved, specs.Collector, grounded);
@@ -136,7 +132,7 @@ namespace SpaceJunkyard.World.Saves
             {
                 order.Finish();
                 // Once ignited, both burns are committed.
-                flight = flight.Coasting ? default : flight;
+                flight = flight.AwaitsIgnition ? default : flight;
             }
             _manager.SetComponentData(ship, order);
             _manager.SetComponentData(ship, flight);
@@ -150,7 +146,10 @@ namespace SpaceJunkyard.World.Saves
             battery.Remaining = saved.Charge;
             battery.OpenSeconds = saved.OpenSeconds;
             battery.Recovering = saved.Recovering;
-            _manager.SetComponentData(ship, battery.Fit(specs.Energy));
+            battery = battery.Fit(specs.Energy);
+            // Paid for at ignition, so it stays what it was then. A trip that was dropped needs none.
+            battery.Kept = _manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0 ? math.min(battery.Remaining, saved.Kept) : 0;
+            _manager.SetComponentData(ship, battery);
             var fuel = specs.Fuel;
             fuel.Remaining = math.min(fuel.Capacity, saved.Fuel);
             var needed = SafeFuel.Find(_manager, ship, grounded);

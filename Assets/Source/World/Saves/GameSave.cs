@@ -138,16 +138,6 @@ namespace SpaceJunkyard.World.Saves
         public SavedStation Buyer;
     }
 
-    // What the last refit replaced, if there was one.
-    [Serializable]
-    internal struct SavedFit
-    {
-        public bool Refitted;
-        public int Sale;
-        public int CargoCapacity;
-        public int FlightsPerRefuel;
-    }
-
     [Serializable]
     internal sealed class SavedShip
     {
@@ -160,12 +150,16 @@ namespace SpaceJunkyard.World.Saves
         public SavedFlight Flight;
         public Exact Fuel;
         public Exact Charge;
+        // The part of the charge that is set aside for the second burn of the trip under way.
+        public Exact Kept;
         public Exact OpenSeconds;
         public bool Recovering;
         public int Cells;
         public SavedOrder Order;
         public SavedSale LastSale;
-        public SavedFit Before;
+        public bool Refitted;
+        // The latest sale when it was refitted.
+        public int RefitSale;
     }
 
     // How long a planet, or a ring of stations around it, has gone round. All of a ring share one time.

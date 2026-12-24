@@ -232,7 +232,8 @@ namespace SpaceJunkyard.Tests
             var status = _root.Q<Label>("status");
             var states = new[]
             {
-                "idle", "search", "wait", "collecting", "matching", "depot", "refueling", "buyer", "noFuelRoute", "noBuyer", "noEnergy"
+                "idle", "search", "wait", "collecting", "matching", "depot", "refueling", "buyer", "noFuelRoute", "noBuyer", "noEnergy",
+                "lowBattery"
             };
             var misfits = new System.Collections.Generic.List<string>();
             try

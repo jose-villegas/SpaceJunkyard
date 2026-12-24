@@ -72,7 +72,7 @@ namespace SpaceJunkyard.Tests
             var moments = string.Join("\n", seen);
             TestContext.WriteLine(moments);
             foreach (var part in new[] { "WaitingForBurn", "Transferring first", "Transferring coast", "Transferring second", "Collecting",
-                         "FlyingToBuyer", "FlyingToDepot", "Refueling", "shadow", "charging" })
+                         "FlyingToBuyer", "FlyingToDepot", "Refueling", "charging", "coast sun kept", "coast shadow kept" })
             {
                 StringAssert.Contains(part, moments);
             }
@@ -110,6 +110,41 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(place.Rotation, shown.Rotation);
             }
             Assert.AreEqual(1, GameWorld.Get<GameDynamics>(copy.Manager).Speed);
+        }
+
+        // Saved between the two burns of a trip, with hardly more charge than what is set aside for the second.
+        [TestCase("sun")]
+        [TestCase("shadow")]
+        public void TheSecondBurnStaysPaidForAndDarknessCannotDrainIt(string light)
+        {
+            var game = Working();
+            Until(game, () => Moment(game).Contains($"Transferring coast {light}"));
+            var original = game.ShipAt(1);
+            var energy = game.Manager.GetComponentData<ShipEnergy>(original);
+            Assert.Greater(energy.Ignition, 0);
+            Assert.AreEqual(energy.Ignition, energy.Kept);
+            energy.Remaining = energy.Kept + 1;
+            game.Manager.SetComponentData(original, energy);
+            var copy = Load(Stored(game));
+            var ship = copy.ShipAt(1);
+            var (least, before) = (energy.Remaining, energy.Remaining);
+            for (var i = 0; i < 1800 && energy.Kept > 0; i++)
+            {
+                before = energy.Remaining;
+                CollectionTests.SolarTick(game.World, 1);
+                CollectionTests.SolarTick(copy.World, 1);
+                energy = copy.Manager.GetComponentData<ShipEnergy>(ship);
+                var expected = game.Manager.GetComponentData<ShipEnergy>(original);
+                Assert.AreEqual((expected.Remaining, expected.Kept, expected.Ignition), (energy.Remaining, energy.Kept, energy.Ignition));
+                Assert.GreaterOrEqual(energy.Remaining, energy.Kept);
+                least = energy.Kept > 0 ? math.min(least, energy.Remaining) : least;
+            }
+            Assert.AreEqual(0, energy.Kept, "Never came to its second burn");
+            Assert.Less(energy.Remaining, before, "The second burn takes its share");
+            if (light == "shadow")
+            {
+                Assert.AreEqual(energy.Ignition, least, "Drained down to what is set aside");
+            }
         }
 
         [Test]
@@ -428,6 +463,8 @@ namespace SpaceJunkyard.Tests
                 save => save.Ships[0].Cells = -1,
                 save => save.Ships[0].Fuel = -1,
                 save => save.Ships[0].Charge = double.PositiveInfinity,
+                save => save.Ships[0].Kept = -1,
+                save => save.Ships[0].Kept = (double)save.Ships[0].Charge + 1,
                 save => save.Ships[0].Order.Phase = CollectionPhase.NoBuyer + 1,
                 save => save.Ships[0].Orbit.Radius = 0,
                 save => save.Ships[0].Flight = new SavedFlight { Duration = 5 },
@@ -617,7 +654,8 @@ namespace SpaceJunkyard.Tests
             var energy = fleet.Manager.GetComponentData<ShipEnergy>(ship);
             var part = flight.Remaining <= 0 ? "rest" : flight.Coasting ? "waiting" : flight.Circularizing ? "second" :
                 flight.Burning ? "first" : "coast";
-            return $"{fleet.Work(ship).Phase} {part} {(energy.Sunlit ? "sun" : "shadow")} {(energy.Recovering ? "charging" : "")}";
+            return $"{fleet.Work(ship).Phase} {part} {(energy.Sunlit ? "sun" : "shadow")} " +
+                $"{(energy.Kept > 0 ? "kept" : "")} {(energy.Recovering ? "charging" : "")}";
         }
 
         // Through the text, as on a disk.
@@ -732,7 +770,11 @@ namespace SpaceJunkyard.Tests
                 Add<ShipCargo>(ship);
                 Add<Collector>(ship);
                 Add<CollectRequest>(ship);
-                text.Append($"refitted {manager.HasComponent<PreviousFit>(ship)}, grounded {manager.HasComponent<Grounded>(ship)}\n");
+                if (manager.HasComponent<LastRefit>(ship))
+                {
+                    Add<LastRefit>(ship);
+                }
+                text.Append($"grounded {manager.HasComponent<Grounded>(ship)}\n");
                 foreach (var part in manager.GetBuffer<DesignPart>(ship))
                 {
                     text.Append($"{part.Id} {part.Join}");

@@ -160,6 +160,7 @@ namespace SpaceJunkyard.World.Saves
             var design = _manager.GetComponentData<ShipDesign>(ship);
             var energy = _manager.GetComponentData<ShipEnergy>(ship);
             var order = _manager.GetComponentData<Collector>(ship);
+            var refitted = _manager.HasComponent<LastRefit>(ship);
             return new SavedShip
             {
                 Number = _manager.GetComponentData<ShipNumber>(ship).Value,
@@ -168,7 +169,7 @@ namespace SpaceJunkyard.World.Saves
                 Orbit = _manager.GetComponentData<Orbiter>(ship).Store(),
                 Flight = _manager.GetComponentData<OrbitTransfer>(ship).Store(),
                 Fuel = _manager.GetComponentData<ShipFuel>(ship).Remaining,
-                Charge = energy.Remaining, OpenSeconds = energy.OpenSeconds, Recovering = energy.Recovering,
+                Charge = energy.Remaining, Kept = energy.Kept, OpenSeconds = energy.OpenSeconds, Recovering = energy.Recovering,
                 Cells = _manager.GetComponentData<ShipCargo>(ship).Count,
                 Order = TakeOrder(order, _manager.GetComponentData<CollectRequest>(ship)),
                 LastSale = new SavedSale
@@ -176,7 +177,7 @@ namespace SpaceJunkyard.World.Saves
                     Number = order.LastSale.Number, Cells = order.LastSale.Cells, Paid = order.LastSale.Paid,
                     Buyer = _places.Name(order.LastSale.Buyer)
                 },
-                Before = TakeFit(ship)
+                Refitted = refitted, RefitSale = refitted ? _manager.GetComponentData<LastRefit>(ship).Sale : 0
             };
         }
 
@@ -187,20 +188,6 @@ namespace SpaceJunkyard.World.Saves
                 Phase = order.Phase, Selling = order.Selling, PickupCutoff = order.PickupCutoff, NextAction = order.NextAction,
                 Target = _places.Name(order.Target), ReturnPocket = _places.Name(order.ReturnPocket),
                 Pending = request.Pending, Sell = request.Sell
-            };
-        }
-
-        private SavedFit TakeFit(Entity ship)
-        {
-            if (!_manager.HasComponent<PreviousFit>(ship))
-            {
-                return default;
-            }
-            var before = _manager.GetComponentData<PreviousFit>(ship);
-            return new SavedFit
-            {
-                Refitted = true, Sale = before.Sale, CargoCapacity = before.CargoCapacity,
-                FlightsPerRefuel = before.FlightsPerRefuel
             };
         }
 

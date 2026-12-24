@@ -38,13 +38,14 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
                 var reach = StationBerth.Reach(state.EntityManager, ship);
-                var committed = flight.ValueRO.Remaining > 0 && !flight.ValueRO.Coasting;
+                var committed = flight.ValueRO.Remaining > 0 && !flight.ValueRO.AwaitsIgnition;
                 if (SystemAPI.HasComponent<Grounded>(ship))
                 {
                     var berthed = StationBerth.Waiting(state.EntityManager, ship, reach);
                     GoHome(ref order, ref request.ValueRW, !committed && !berthed);
                 }
-                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime, committed) && energy.ValueRO.Powered)
+                // Short of energy for both burns, a ship keeps its order and leaves once it has charged.
+                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime, committed) && energy.ValueRO.CanDepart)
                 {
                     var craft = new CollectionRoute.Craft
                     {

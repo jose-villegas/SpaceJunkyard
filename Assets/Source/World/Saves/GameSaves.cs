@@ -103,7 +103,8 @@ namespace SpaceJunkyard.World.Saves
 
         private static bool IsSound(SavedShip ship)
         {
-            return ship.Price >= 0 && ship.Cells >= 0 && NotNegative(ship.Fuel, ship.Charge, ship.OpenSeconds) &&
+            return ship.Price >= 0 && ship.Cells >= 0 && NotNegative(ship.Fuel, ship.Charge, ship.Kept, ship.OpenSeconds) &&
+                ship.Kept <= ship.Charge &&
                 ship.Order.Phase <= CollectionPhase.NoBuyer && Finite(ship.Order.PickupCutoff, ship.Order.NextAction);
         }
 

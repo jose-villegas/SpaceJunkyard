@@ -20,3 +20,4 @@ MonoBehaviour:
   _fuelWeight: 13.333333
   _exhaustSpeed: 0.73
   _ratedWeight: 9.6
+  _ignitionEnergy: 10
