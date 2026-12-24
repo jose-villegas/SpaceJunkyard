@@ -1,9 +1,17 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Salvage.uss" />
     <SpaceJunkyard.Presentation.SafeArea>
-        <ui:VisualElement name="resources-panel" class="panel row" picking-mode="Ignore">
-            <ui:VisualElement name="coins" class="icon" picking-mode="Ignore" />
-            <ui:Label name="cash" picking-mode="Ignore" text="$0" />
+        <ui:VisualElement name="resources-panel" class="panel fold left gold" picking-mode="Ignore">
+            <ui:Label name="cash" class="fold-body" picking-mode="Ignore" text="$0" />
+            <ui:Button name="money-toggle" class="fold-icon drum">
+                <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    <ui:Label class="fold-value" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:Button>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </ui:UXML>

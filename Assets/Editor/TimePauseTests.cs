@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Tests
             var sign = _hud.Q<TimeSign>("time-sign");
             yield return TapKey(Key.Digit2);
             yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 20);
-            Assert.AreEqual((2, "20×", DisplayStyle.None), (sign.Triangles, _hud.Q<Label>(className: "fold-value").text, badge.resolvedStyle.display));
+            Assert.AreEqual((2, "20×", DisplayStyle.None), (sign.Triangles, _hud.Q("time-toggle").Q<Label>(className: "fold-value").text, badge.resolvedStyle.display));
 
             // The button that was used last still has the focus.
             collect.Focus();
@@ -62,7 +62,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsTrue(Clock().Paused);
             Assert.AreEqual(1, _sounds, "One key, one sound");
-            Assert.AreEqual((0, "", DisplayStyle.Flex), (sign.Triangles, _hud.Q<Label>(className: "fold-value").text, badge.resolvedStyle.display));
+            Assert.AreEqual((0, "", DisplayStyle.Flex), (sign.Triangles, _hud.Q("time-toggle").Q<Label>(className: "fold-value").text, badge.resolvedStyle.display));
             Assert.IsTrue(_hud.Q("speed-20").ClassListContains("next") && _hud.Q("pause").ClassListContains("chosen"), "What it goes on with");
 
             // While the yard is open the keys belong to it, and the time stays as it was left.

@@ -375,16 +375,17 @@ namespace SpaceJunkyard.Tests
             var panel = commands.Q("selection-panel");
             var simulation = commands.Q("simulation-panel");
             var details = commands.Q("orbit-panel");
-            var toggle = panel.Q<Button>("orbit-toggle");
+            var toggle = details.Q<Button>("orbit-toggle");
             var button = panel.Q<Button>("collect");
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("resources-panel");
             var percent = panel.Q<Label>("fuel-percent");
             Assert.AreEqual(DisplayStyle.Flex, panel.resolvedStyle.display);
             Assert.AreEqual("Mochi", panel.Q<Label>("ship-name").text);
-            var icon = toggle.Q("orbit-icon");
-            Assert.IsNotNull(icon.resolvedStyle.backgroundImage.texture);
-            Assert.Less(Vector2.Distance(toggle.worldBound.center, icon.worldBound.center), 4f);
-            Assert.AreEqual(DisplayStyle.None, details.resolvedStyle.display);
+            var icon = toggle.Q(className: "closed-face");
+            var picture = icon.Q(className: "fold-picture");
+            Assert.IsNotNull(picture.resolvedStyle.backgroundImage.texture);
+            Assert.Less(Vector2.Distance(toggle.worldBound.center, picture.worldBound.center), 4f);
+            Assert.IsFalse(details.ClassListContains("open"));
             Assert.Less(resources.worldBound.yMax, panel.worldBound.yMin);
             Assert.Less(panel.worldBound.xMax, simulation.worldBound.xMin);
             Assert.AreEqual("100%", percent.text);
@@ -420,11 +421,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed);
             Submit(toggle);
             var tracks = details.Q("tracks");
-            yield return AwaitChange(() => details.resolvedStyle.display == DisplayStyle.Flex &&
+            yield return AwaitChange(() => details.ClassListContains("open") &&
                 tracks.contentRect.height > 0 && details.Q<Label>("arrival-time").text == "Orbit");
-            Assert.IsTrue(toggle.ClassListContains("active"));
             yield return AwaitChange(() => icon.style.opacity.value < 0.001f);
-            Assert.AreEqual(1, toggle.Q("orbit-active").style.opacity.value);
+            Assert.AreEqual(1, toggle.Q(className: "open-face").style.opacity.value);
             Assert.Greater(tracks.contentRect.height, 100);
             Assert.Less(simulation.worldBound.yMax, details.worldBound.yMin, "The orbit is below the clock");
             Assert.AreEqual(DisplayStyle.None, details.Q("target-key").resolvedStyle.display);
@@ -433,7 +433,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
             CheckPanels(manager, ship, true);
             Submit(toggle);
-            yield return AwaitChange(() => details.resolvedStyle.display == DisplayStyle.None);
+            yield return AwaitChange(() => !details.ClassListContains("open") && tracks.contentRect.height == 0);
             Submit(button);
             Time.timeScale = 4;
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0);
@@ -452,12 +452,11 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => status.text == "Matching orbit" && MaximumRadius(current) > 30);
             Assert.AreNotEqual("100%", percent.text);
             Assert.Less(MaximumRadius(current), 44);
-            Assert.AreEqual(DisplayStyle.None, details.resolvedStyle.display);
+            Assert.IsFalse(details.ClassListContains("open"));
             Submit(toggle);
-            yield return AwaitChange(() => details.resolvedStyle.display == DisplayStyle.Flex &&
+            yield return AwaitChange(() => details.ClassListContains("open") &&
                 details.Q<Label>("arrival-time").text.StartsWith("Arrival"));
             Assert.AreEqual(DisplayStyle.Flex, details.Q("target-key").resolvedStyle.display);
-            Assert.AreEqual(DisplayStyle.Flex, details.resolvedStyle.display);
             Assert.That(details.Q<Label>("arrival-time").text, Does.Match(@"^Arrival \d+:\d{2}$"));
             text.Use(text.Set.Find("fr"));
             yield return AwaitChange(() => details.Q<Label>("arrival-time").text.StartsWith("Arrivée"));
@@ -507,8 +506,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(fuel.Capacity - spent, fuel.Remaining, 1e-8);
             Assert.AreEqual("76%", percent.text);
             Assert.AreEqual($"${balance.GetSingleton<GameResources>().Cash}", cash.text);
-            Assert.AreEqual(DisplayStyle.None, details.resolvedStyle.display);
-            Assert.IsFalse(toggle.ClassListContains("active"));
+            Assert.AreEqual(DisplayStyle.Flex, details.resolvedStyle.display);
+            Assert.IsTrue(details.ClassListContains("open"), "Without a ship it is gone, and with one it is back as it was left");
             var orbit = manager.GetComponentData<Orbiter>(ship);
             var station = manager.GetComponentData<Orbiter>(order.Target);
             Assert.AreEqual(station.Radius, orbit.Radius, 0.0001);
@@ -726,6 +725,7 @@ namespace SpaceJunkyard.Tests
             var selection = query.GetSingletonEntity();
             manager.SetComponentData(selection, default(ShipSelection));
             yield return AwaitChange(() => panel.resolvedStyle.display == DisplayStyle.None);
+            Assert.AreEqual(DisplayStyle.None, panel.parent.Q("orbit-panel").resolvedStyle.display);
             Assert.AreEqual(DisplayStyle.Flex, simulation.resolvedStyle.display);
             Assert.AreEqual(DisplayStyle.Flex, cash.parent.resolvedStyle.display);
             var previous = manager.GetComponentData<ShipCargo>(ship).Count;
@@ -814,7 +814,7 @@ namespace SpaceJunkyard.Tests
             manager.AddComponentData(second, new ShipEnergy(180, 2, 1));
             var longName = new string('W', 60);
             manager.AddComponentData(second, new ShipName { Value = new FixedString64Bytes(longName) });
-            Submit(panel.Q<Button>("orbit-toggle"));
+            var map = panel.parent.Q("orbit-panel");
             manager.SetComponentData(selection, new ShipSelection { Ship = second });
             yield return AwaitChange(() => tracker.TrackedEntity == second && current.GetPosition(0).magnitude < 27);
             Assert.AreEqual("100%", percent.text);
@@ -825,7 +825,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(longName, name.text);
             Assert.Less(panel.worldBound.xMax, panel.parent.Q("simulation-panel").worldBound.xMin);
             Assert.IsTrue(name.isElided);
-            Assert.IsTrue(panel.Q<Button>("orbit-toggle").ClassListContains("active"), "Open for the next ship too");
+            Assert.IsTrue(map.ClassListContains("open"), "Open for the next ship too");
             Assert.AreEqual(earnings, cash.text);
             Submit(button);
             yield return AwaitChange(() => target.enabled && manager.GetComponentData<Collector>(second).Target != Entity.Null);
@@ -835,8 +835,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(current.enabled || target.enabled || button.enabledSelf);
             Assert.AreEqual(DisplayStyle.None, panel.style.display.value);
-            Assert.IsFalse(panel.Q<Button>("orbit-toggle").ClassListContains("active"), "No ship, no orbit");
-            Assert.AreEqual(1, panel.Q("orbit-icon").style.opacity.value);
+            Assert.AreEqual(DisplayStyle.None, map.style.display.value, "No ship, no orbit");
             Assert.AreEqual(earnings, cash.text);
             Assert.AreEqual(Entity.Null, tracker.TrackedEntity);
             manager.SetEnabled(second, true);

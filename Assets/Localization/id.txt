@@ -116,7 +116,6 @@ tip.refusedYard = Tidak ada tempat kosong di habitat
 tip.collect = Kumpulkan sel untuk mengisi palka
 tip.sell = Jual muatan untuk dibayar
 tip.buyer = Dibayar di habitat
-tip.charge = Baterai lemah, berangkat setelah terisi
 tip.paid = Sel terjual: {n}
 tip.refit = Modifikasi di sini: muatan atau jangkauan
 yard.refitCost = Biaya modifikasi
