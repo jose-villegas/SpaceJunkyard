@@ -16,6 +16,7 @@ menu.back = Назад
 hud.collect = Собрать
 hud.orbit = Орбита
 hud.speed = Скорость
+hud.pause = Остановить время
 hud.current = Текущая
 hud.target = Цель
 hud.none = Нет корабля

@@ -16,6 +16,7 @@ menu.back = 戻る
 hud.collect = 回収
 hud.orbit = 軌道
 hud.speed = 速度
+hud.pause = 時間を止める
 hud.current = 現在
 hud.target = 目標
 hud.none = 機体未選択

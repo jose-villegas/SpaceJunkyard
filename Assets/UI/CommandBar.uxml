@@ -100,8 +100,11 @@
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                 </ui:VisualElement>
             </ui:Button>
-            <!-- A button for each of GameDynamics.Speeds. -->
+            <!-- Pause, and a button for each of GameDynamics.Speeds. -->
             <ui:VisualElement name="speeds" class="row fold-body" />
+            <SpaceJunkyard.Presentation.PanelBadge name="time-stopped">
+                <SpaceJunkyard.Presentation.TimeSign />
+            </SpaceJunkyard.Presentation.PanelBadge>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
 </ui:UXML>

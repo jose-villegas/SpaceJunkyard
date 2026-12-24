@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Tests
                         var open = strip.worldBound;
                         Assert.AreEqual(orbit.worldBound.width, open.width, 0.6f, $"{where}: one width on the right");
                         Assert.AreEqual((at.xMax, at.yMin, at.height), (open.xMax, open.yMin, open.height), where);
-                        Assert.IsTrue(speeds.Count == GameDynamics.Speeds.Length && speeds.All(Shown), $"{where}: every speed");
+                        Assert.IsTrue(speeds.Count == GameDynamics.Speeds.Length + 1 && speeds.All(Shown), $"{where}: every speed and the pause");
                         foreach (var speed in speeds)
                         {
                             Assert.IsTrue(Inside(open, speed.worldBound), $"{where}: {speed.name} at {speed.worldBound} leaves {open}");

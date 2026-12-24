@@ -16,6 +16,7 @@ menu.back = Kembali
 hud.collect = Kumpulkan
 hud.orbit = Orbit
 hud.speed = Kecepatan
+hud.pause = Hentikan waktu
 hud.current = Saat ini
 hud.target = Target
 hud.none = Tanpa kapal

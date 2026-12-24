@@ -997,8 +997,89 @@ namespace SpaceJunkyard.Tests
             Assert.Less(fast[^1].Fuel, 1, "With both burns paid");
         }
 
-        // What the ship does every 7.5 simulation seconds, in frames no longer than a sixteenth of a second.
-        private static List<(double Remaining, double Fuel, float3 Position)> Fly(int speed)
+        [Test]
+        public void Pause_ChangesNothingAboutATrip()
+        {
+            CollectionAssert.AreEqual(Fly(20), Fly(20, true));
+        }
+
+        [Test]
+        public void Pause_TakesAnOrderAndTheShipLeavesWhenTimeGoesOn()
+        {
+            using var world = new Unity.Entities.World("Order in a pause");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var ship = RequestShip(manager, body, new Orbiter(26, 0.88));
+            manager.SetComponentData(ship, new CollectRequest());
+            manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8) { Remaining = 50 });
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            SolarTick(world, 1);
+            var (charge, place) = (manager.GetComponentData<ShipEnergy>(ship).Remaining, manager.GetComponentData<Orbiter>(ship).CurrentAngle);
+            Assert.Less(charge, 50, "In the dark");
+            query.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
+            manager.SetComponentData(ship, new CollectRequest { Pending = true });
+            SolarTick(world, 1);
+            var plan = manager.GetComponentData<OrbitTransfer>(ship);
+            var target = manager.GetComponentData<Collector>(ship).Target;
+            Assert.AreNotEqual(Entity.Null, target, "The way is known at once");
+            Assert.Greater(plan.UntilBurn, 0);
+            for (var i = 0; i < 5; i++)
+            {
+                SolarTick(world, 60);
+            }
+            Assert.AreEqual(1, query.GetSingleton<GameDynamics>().ElapsedTime, 1e-6);
+            Assert.AreEqual((target, plan.Remaining), (manager.GetComponentData<Collector>(ship).Target, manager.GetComponentData<OrbitTransfer>(ship).Remaining));
+            Assert.AreEqual((charge, place), (manager.GetComponentData<ShipEnergy>(ship).Remaining, manager.GetComponentData<Orbiter>(ship).CurrentAngle));
+            query.GetSingletonRW<GameDynamics>().ValueRW.Paused = false;
+            SolarTick(world, 1);
+            Assert.AreEqual(plan.Remaining - 1, manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6, "Off it goes");
+
+            // Without power there is nobody to take an order, paused or not, and none comes back later.
+            query.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
+            var empty = RequestShip(manager, body, new Orbiter(26, 2));
+            manager.SetComponentData(empty, new ShipEnergy(180, 2, 1, 8) { Remaining = 0 });
+            SolarTick(world, 1);
+            Assert.AreEqual((CollectionPhase.Idle, false), (manager.GetComponentData<Collector>(empty).Phase, manager.GetComponentData<CollectRequest>(empty).Pending));
+        }
+
+        [Test]
+        public void Pause_SaleInTheBerthIsPaidOnceWhenTimeGoesOn()
+        {
+            using var world = new Unity.Entities.World("Sale in a pause");
+            var manager = world.EntityManager;
+            var body = CreateRing(world);
+            var anchor = AddBuyer(manager, body);
+            var station = manager.GetComponentData<GarbageSpawnControl>(anchor).Station;
+            var ship = RequestShip(manager, body,
+                manager.GetComponentData<CargoBuyer>(station).Berth(manager.GetComponentData<Orbiter>(anchor)));
+            manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8));
+            manager.SetComponentData(ship, new ShipCargo { Count = 2, Capacity = 6 });
+            manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = true });
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            void Wait(bool paused, params float[] ticks)
+            {
+                query.GetSingletonRW<GameDynamics>().ValueRW.Paused = paused;
+                foreach (var seconds in ticks)
+                {
+                    SolarTick(world, seconds);
+                }
+            }
+            Wait(true, 1, 30, 30);
+            Assert.AreEqual((0L, 2), (Cash(manager), Load(manager, ship)), "The wings cannot fold yet");
+            Wait(false, 5);
+            var wings = manager.GetComponentData<ShipEnergy>(ship).Deployment;
+            Wait(true, 30, 30);
+            Assert.AreEqual((0L, wings), (Cash(manager), manager.GetComponentData<ShipEnergy>(ship).Deployment), "Half folded");
+            Wait(false, 5);
+            Assert.AreEqual((26L, 0), (Cash(manager), Load(manager, ship)));
+            Wait(true, 30);
+            Wait(false, 5);
+            Assert.AreEqual(26, Cash(manager), "Only once");
+        }
+
+        // What the ship does every 7.5 simulation seconds, in frames no longer than a sixteenth of a second. Pauses come
+        // between all of them.
+        private static List<(double Remaining, double Fuel, float3 Position)> Fly(int speed, bool pauses = false)
         {
             const float interval = 7.5f;
             var frames = (int)math.ceil(interval * 16 / speed);
@@ -1020,6 +1101,12 @@ namespace SpaceJunkyard.Tests
             {
                 for (var i = 0; i < frames; i++)
                 {
+                    if (pauses)
+                    {
+                        query.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
+                        StepOrbits(world, 1);
+                        query.GetSingletonRW<GameDynamics>().ValueRW.Paused = false;
+                    }
                     StepOrbits(world, interval / speed / frames);
                 }
                 Assert.AreEqual(speed, query.GetSingleton<GameDynamics>().Speed);

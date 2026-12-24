@@ -485,8 +485,17 @@
     background-color: rgb(137, 235, 222);
     color: rgb(17, 22, 52);
 }
+/* The padding keeps its sign level with the others. */
+#speeds Button.next {
+    padding-bottom: 4px;
+    border-width: 2px;
+    border-color: rgb(137, 235, 222);
+}
 #speeds .time-sign {
     height: 16px;
+}
+#speeds #pause .time-sign {
+    height: 20px;
 }
 #speeds .unity-label {
     margin: -2px 0 0;
@@ -499,6 +508,17 @@
 #time-sign {
     height: 11px;
     margin-right: 1px;
+}
+/* The bars take the place of the sign of the level. */
+#time-stopped > .badge-sign {
+    display: none;
+}
+#time-stopped > .time-sign {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    height: 12px;
+    color: var(--info);
 }
 
 /* Phones, and larger UI sizes: everything takes less room. */

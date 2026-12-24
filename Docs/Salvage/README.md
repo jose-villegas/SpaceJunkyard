@@ -5,7 +5,7 @@
 - **Resources** (top left) shows your cash.
 - **Selection** (bottom left) shows the ship’s name, activity, fuel, energy, cargo and orders. Deselecting a ship leaves its cargo and current order intact.
 - **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
-- **Time** (top right) is a clock with the current speed. Tap it to show or hide the three speeds, which count for every ship and station, even with no selection. The game remembers whether they are open.
+- **Time** (top right) is a clock with the current speed. Tap it to show or hide **pause** and the three speeds, which count for every ship and station, even with no selection. The game remembers whether they are open.
 
 Pinch in open space, turn the mouse wheel, or hold **+** or **−** to move the camera closer to or further from the selected ship. The tilt stays the same and the ship stays centred. Zoom works while paused and at any speed, and it never changes the simulation. Closest, the ship fills the view. Furthest, you see its whole orbit and the stations around it. The zoom you choose stays the same after a refit or when you switch ships. A pinch never presses a button. The wheel over a panel scrolls the panel.
 
@@ -42,7 +42,9 @@ A short tip above the Selection panel points to **Collect** and then **Sell**. A
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 
-Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds.
+Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Keys **1** to **3** choose a speed too.
+
+**Pause** or **Space** stops the whole simulation. You can still look around, switch ships and give orders: a ship plans its trip at once and leaves when time goes on. Space goes back to the speed before, and any speed ends the pause.
 
 ## Solar energy
 

@@ -16,6 +16,7 @@ menu.back = Quay lại
 hud.collect = Thu gom
 hud.orbit = Quỹ đạo
 hud.speed = Tốc độ
+hud.pause = Dừng thời gian
 hud.current = Hiện tại
 hud.target = Mục tiêu
 hud.none = Chưa chọn tàu

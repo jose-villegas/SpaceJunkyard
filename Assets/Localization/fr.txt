@@ -16,6 +16,7 @@ menu.back = Retour
 hud.collect = Collecter
 hud.orbit = Orbite
 hud.speed = Vitesse
+hud.pause = Arrêter le temps
 hud.current = Actuelle
 hud.target = Cible
 hud.none = Aucun vaisseau

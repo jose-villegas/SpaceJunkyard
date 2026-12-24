@@ -9,6 +9,8 @@ namespace SpaceJunkyard
         internal static readonly int[] Speeds = { 1, 20, 120 };
 
         public int RequestedSpeed;
+        // The world stands still and keeps its speed for when it goes on.
+        public bool Paused;
         public int Speed { get; private set; }
         public double DeltaTime { get; private set; }
         public double ElapsedTime { get; private set; }

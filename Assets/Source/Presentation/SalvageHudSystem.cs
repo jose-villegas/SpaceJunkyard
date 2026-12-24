@@ -19,7 +19,8 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action YardClosed;
         internal event System.Action<int> FuelChanged;
         internal event System.Action EnergyChanged;
-        internal event System.Action<int> SpeedChanged;
+        // How fast the time runs, or whether it does.
+        internal event System.Action TimeChanged;
         internal event System.Action<Vector3, Orbiter, OrbitTransfer> OrbitChanged;
         // Every frame of the flight, once everything here is up to date.
         internal event System.Action Updated;
@@ -40,6 +41,7 @@ namespace SpaceJunkyard.Presentation
 
         internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = GameDynamics.Speeds[0];
+        internal bool Paused { get; private set; }
         internal long Cash { get; private set; }
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }
@@ -142,7 +144,14 @@ namespace SpaceJunkyard.Presentation
 
         internal void RequestSpeed(int rate)
         {
-            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = rate;
+            ref var clock = ref SystemAPI.GetSingletonRW<GameDynamics>().ValueRW;
+            clock.RequestedSpeed = rate;
+            clock.Paused = false;
+        }
+
+        internal void RequestPause(bool paused)
+        {
+            SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Paused = paused;
         }
 
         internal bool RequestCollection()
@@ -191,11 +200,12 @@ namespace SpaceJunkyard.Presentation
                 Cash = cash;
                 CashChanged?.Invoke(cash);
             }
-            var speed = SystemAPI.GetSingleton<GameDynamics>().Speed;
-            if (Speed != speed)
+            var clock = SystemAPI.GetSingleton<GameDynamics>();
+            if (Speed != clock.Speed || Paused != clock.Paused)
             {
-                Speed = speed;
-                SpeedChanged?.Invoke(speed);
+                Speed = clock.Speed;
+                Paused = clock.Paused;
+                TimeChanged?.Invoke();
             }
             var open = SystemAPI.HasSingleton<RefitBay>();
             if (_yardOpen && !open)
