@@ -11,6 +11,7 @@ namespace SpaceJunkyard.Presentation
     internal static class PartLibrary
     {
         private static Dictionary<string, ushort> _places = new();
+        private static Dictionary<string, float> _nozzles = new();
 
         // The Editor has done this before, unless parts could not be loaded then.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -46,12 +47,19 @@ namespace SpaceJunkyard.Presentation
             }
             PartTable.Fill(modules.Select(module => baked[module.Id]).ToArray());
             _places = modules.Select((module, place) => (module.Id, Place: (ushort)place)).ToDictionary(entry => entry.Id, entry => entry.Place);
+            _nozzles = modules.Where(module => baked[module.Id].Flame.x != 0).ToDictionary(module => module.Id, module => baked[module.Id].Flame.x);
         }
 
         // False for parts that are not clay, such as wings, which unfold.
         internal static bool TryFind(string id, out ushort place)
         {
             return _places.TryGetValue(id, out place);
+        }
+
+        // How far along x the exhaust leaves a part. False for parts that do not burn.
+        internal static bool TryFindNozzle(string id, out float x)
+        {
+            return _nozzles.TryGetValue(id, out x);
         }
     }
 }

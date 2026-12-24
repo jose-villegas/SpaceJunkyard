@@ -192,7 +192,7 @@ namespace SpaceJunkyard.Tests
                 full.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
             }
             Assert.AreEqual(ShipBlueprint.MaxParts, full.Parts.Count);
-            Shipyard.FreeSpot("tank.standard", full, example, out var tried);
+            Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", full, example, out var tried);
             Assert.AreEqual(0, tried, "A full ship has no room to look for");
 
             // Every good spot taken. The search covers the hull and a little around it, however large the area.
@@ -205,7 +205,7 @@ namespace SpaceJunkyard.Tests
                 crowded.Parts.Add(ShipLaunchTests.Part("tank.standard", spot));
             }
             Assert.Less(crowded.Parts.Count, ShipBlueprint.MaxParts);
-            var found = Shipyard.FreeSpot("tank.standard", crowded, example, out tried);
+            var found = Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", crowded, example, out tried);
             Assert.LessOrEqual(tried, example.Parts.Count + spares.Length + 4000, "Hull box and margin, in steps of 0.25");
             Assert.Less(math.abs(ShipSolid.Hull.Distance(found)), 0.2f, $"{found} is on the hull");
             foreach (var part in crowded.Parts)

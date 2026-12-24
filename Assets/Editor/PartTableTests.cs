@@ -96,6 +96,17 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [Test]
+        public void OnlyTheBoosterBurns()
+        {
+            Assert.IsTrue(PartLibrary.TryFindNozzle("drive.booster", out var x));
+            Assert.AreEqual(1.05f, x);
+            foreach (var id in new[] { "hull.command", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
+            {
+                Assert.IsFalse(PartLibrary.TryFindNozzle(id, out _), id);
+            }
+        }
+
         // What was there before stays when a fill is refused.
         [Test]
         public void ATableWithAPartMissingOrTwiceIsRefused()

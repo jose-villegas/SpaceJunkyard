@@ -24,11 +24,6 @@ namespace SpaceJunkyard.Presentation
         private const long KeepTime = 300;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
-        private static readonly Dictionary<ShipNeeds, string> Essentials = new()
-        {
-            [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
-            [ShipNeeds.Collector] = "collector.scoop", [ShipNeeds.Hold] = "hold.standard"
-        };
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
         // The style of Launch in each state.
@@ -91,6 +86,7 @@ namespace SpaceJunkyard.Presentation
         private readonly Dictionary<int, (Vector2 Start, Vector2 Last, bool Slid)> _strokes = new();
         private readonly YardBudget _budget;
         private readonly IDisposable _language;
+        private readonly ShipCatalog _catalog;
         private ILocalizer _text;
         private ShipSpecs _specs;
         // About the design on the bench, and what Launch and the messages show, which may still be about the one before.
@@ -255,6 +251,7 @@ namespace SpaceJunkyard.Presentation
             _flights = new NumberDrum(root.Q<Label>("flights"));
             _name.RegisterValueChangedCallback(ReadName);
             _thumbnails = PartThumbnails.Load();
+            _catalog = catalog;
             foreach (var module in catalog.Modules)
             {
                 if (!module.Root)
@@ -1122,15 +1119,7 @@ namespace SpaceJunkyard.Presentation
 
         private string Missing(ShipNeeds missing)
         {
-            var names = new List<string>();
-            foreach (var (need, module) in Essentials)
-            {
-                if ((missing & need) != 0)
-                {
-                    names.Add(ModuleName(module));
-                }
-            }
-            return string.Join(", ", names);
+            return string.Join(", ", _catalog.Fillers(missing).ConvertAll(ModuleName));
         }
 
         // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much. A part that

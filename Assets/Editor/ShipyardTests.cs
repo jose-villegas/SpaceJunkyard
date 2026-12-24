@@ -939,6 +939,7 @@ namespace SpaceJunkyard.Tests
             {
                 var pose = manager.GetComponentData<LocalTransform>(plumes[i].Flame);
                 AssertNear(boosters[i].Position, pose.Position);
+                Assert.AreEqual(1.05f, plumes[i].NozzleX);
                 Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
             }
 

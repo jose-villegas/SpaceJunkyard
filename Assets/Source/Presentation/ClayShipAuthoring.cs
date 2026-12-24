@@ -18,7 +18,6 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private GameObject _shell;
         [SerializeField] private GameObject _wings;
         [SerializeField] private GameObject _plume;
-        [SerializeField, Tooltip("Nozzle position along a booster.")] private float _nozzleX = 1.05f;
 
         private sealed class Baker : Baker<ClayShipAuthoring>
         {
@@ -32,8 +31,7 @@ namespace SpaceJunkyard.Presentation
                     Wings = GetEntity(authoring._wings, TransformUsageFlags.Dynamic),
                     Plume = GetEntity(authoring._plume,
                         TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale),
-                    WingRoot = ShipClay.WingRoot(authoring._wings),
-                    NozzleX = authoring._nozzleX
+                    WingRoot = ShipClay.WingRoot(authoring._wings)
                 });
                 var replaced = AddBuffer<ReplacedClay>(ship);
                 foreach (var root in authoring._replaced)
@@ -54,7 +52,6 @@ namespace SpaceJunkyard.Presentation
         public Entity Wings;
         public Entity Plume;
         public float3 WingRoot;
-        public float NozzleX;
     }
 
     // Everything the next design takes off.
@@ -269,11 +266,11 @@ namespace SpaceJunkyard.Presentation
                 {
                     fitted.Add(AddWings(ship, rig, pose));
                 }
-                else if (part.Id == ShipClay.Booster)
+                else if (PartLibrary.TryFindNozzle(part.Id.ToString(), out var nozzle))
                 {
                     var flame = Attach(rig.Plume, rig.Frame, pose);
                     fitted.Add(flame);
-                    plumes.Add(new ExhaustPlume { Flame = flame, NozzleX = rig.NozzleX });
+                    plumes.Add(new ExhaustPlume { Flame = flame, NozzleX = nozzle });
                 }
             }
             SystemAPI.GetBuffer<ReplacedClay>(ship).Reinterpret<Entity>().AddRange(fitted.AsArray());
