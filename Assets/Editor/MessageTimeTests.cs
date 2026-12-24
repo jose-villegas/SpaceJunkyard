@@ -9,13 +9,13 @@ namespace SpaceJunkyard.Tests
         private const string Words = "Ten words.";
 
         [Test]
-        public void ARefusalStaysAsLongAsAWarning()
+        public void AnErrorStaysAsLongAsAWarning()
         {
             var warning = MessageTime.Seconds(MessageLevel.Warning, Words, false);
             Assert.AreEqual(warning, MessageTime.Seconds(MessageLevel.Error, Words, false), 1e-9);
             var time = new MessageTime();
-            time.Start(MessageLevel.Error, Words, false, true);
-            Assert.IsFalse(time.Lasts);
+            time.Start(MessageLevel.Error, Words, false);
+            Assert.IsFalse(time.Lasts, "Nobody asked it to stay");
             Pass(time, warning - 0.1);
             Assert.IsFalse(time.Over);
             Pass(time, 0.2);
@@ -23,10 +23,10 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void AnErrorIsNeverOverByItself()
+        public void OnlyWhatIsAskedToStayIsNeverOverByItself()
         {
             var time = new MessageTime();
-            time.Start(MessageLevel.Error, Words, false);
+            time.Start(MessageLevel.Error, Words, false, true);
             Assert.IsTrue(time.Lasts);
             Pass(time, 600);
             Assert.IsFalse(time.Over);
@@ -35,12 +35,13 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void NothingRunsOutInTheBackground()
         {
+            // Stays 3.6 seconds.
             var time = new MessageTime();
             time.Start(MessageLevel.Info, Words, false);
             time.Pass(3600);
-            Pass(time, MessageTime.Seconds(MessageLevel.Info, Words, false) - MessageTime.LongestStep - 0.1);
-            Assert.IsFalse(time.Over, "An hour away counts as one step");
-            Pass(time, 0.2);
+            Pass(time, 3.3);
+            Assert.IsFalse(time.Over, "An hour away counts as a quarter of a second");
+            Pass(time, 0.1);
             Assert.IsTrue(time.Over);
         }
 
@@ -48,7 +49,7 @@ namespace SpaceJunkyard.Tests
         public void TheNextMessageStartsAfresh()
         {
             var time = new MessageTime();
-            time.Start(MessageLevel.Error, Words, false);
+            time.Start(MessageLevel.Error, Words, false, true);
             time.Held = true;
             time.Start(MessageLevel.Info, Words, false);
             Assert.IsFalse(time.Held || time.Lasts || time.Over);

@@ -35,7 +35,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Lasts { get; private set; }
         internal bool Over => !Lasts && _left <= 0;
 
-        // How long a message stays that leaves by itself, in seconds. The only errors among them are refusals.
+        // How long a message stays that leaves by itself, in seconds.
         internal static double Seconds(MessageLevel level, string words, bool readAloud)
         {
             var letters = 0;
@@ -49,11 +49,11 @@ namespace SpaceJunkyard.Presentation
             return readAloud ? 2 * seconds : seconds;
         }
 
-        // A refusal answers one press. It looks like an error, but its reason ended with the press.
-        internal void Start(MessageLevel level, string words, bool readAloud, bool refusal = false)
+        // Every message leaves by itself unless it is asked to stay until its reason is gone.
+        internal void Start(MessageLevel level, string words, bool readAloud, bool stays = false)
         {
             Held = false;
-            Lasts = level == MessageLevel.Error && !refusal;
+            Lasts = stays;
             _left = Seconds(level, words, readAloud);
         }
 

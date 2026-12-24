@@ -308,7 +308,93 @@ namespace SpaceJunkyard.Tests
             _rules.LeaveScreen();
             AssertLeft(Reset, MessageEnd.Aside);
             Wait(60);
-            Assert.IsFalse(_rules.Happen(Reset), "Still the same start of the game");
+            Come(Reset);
+        }
+
+        [TestCase(Reset)]
+        [TestCase(Saved)]
+        public void ATipThatHadToStepAsideDoesNotCountButTheRestDoes(string id)
+        {
+            for (var i = 0; i < 2 * TipRules.MostShowings; i++)
+            {
+                Come(id);
+                _rules.Covered = true;
+                _rules.Covered = false;
+                Assert.IsFalse(_rules.Happen(id), "A menu opened quickly does not bring it back");
+                Wait(19.9);
+                Assert.IsFalse(_rules.Happen(id), "Still resting");
+                Wait(0.2);
+            }
+            Restart();
+            Come(id);
+        }
+
+        [Test]
+        public void ANewerErrorThatWaitsIsNotReplacedByAnOlderOne()
+        {
+            Come(Choose);
+            Assert.IsTrue(_rules.Happen(Blocked));
+            _rules.Covered = true;
+            AssertLeft(Choose, MessageEnd.Aside);
+            _rules.Covered = false;
+            Assert.AreEqual(Blocked, _rules.Due);
+        }
+
+        [Test]
+        public void TheErrorOnTheScreenDoesNotComeAgain()
+        {
+            Come(Choose);
+            Assert.IsFalse(_rules.Happen(Choose));
+            Assert.IsNull(_rules.Due);
+            Assert.IsEmpty(_left);
+        }
+
+        [Test]
+        public void ReadAloudItStaysTwiceAsLong()
+        {
+            Assert.IsTrue(_rules.Happen(Reset));
+            _rules.Show(Reset, Words, true);
+            Wait(7);
+            Assert.AreEqual(Reset, _rules.Current);
+            Wait(0.5);
+            AssertLeft(Reset, MessageEnd.Over);
+        }
+
+        // Names and values as they stand on the devices of players. Another name would forget what they know.
+        [Test]
+        public void WhatIsRememberedKeepsItsNamesAndValues()
+        {
+            Come(Reset);
+            Assert.AreEqual(1, Preferences.Store.GetInt("SpaceJunkyard.Tip.reset", 99), "Shown once");
+            _rules.MarkDone(Reset);
+            Assert.AreEqual(-1, Preferences.Store.GetInt("SpaceJunkyard.Tip.reset", 99), "Done");
+            _rules.Choose(false);
+            Assert.AreEqual(0, Preferences.Store.GetInt("SpaceJunkyard.Tips", 99), "Switched off");
+            _rules.Choose(true);
+            Assert.AreEqual(1, Preferences.Store.GetInt("SpaceJunkyard.Tips", 99), "Switched on");
+        }
+
+        [Test]
+        public void WhatIsRememberedIsSavedAtOnce()
+        {
+            var store = new SavingStore(Preferences.Store);
+            _rules = new TipRules(Tips, store);
+            void Check(string moment)
+            {
+                Assert.Greater(store.Written, 0, $"{moment}: nothing written");
+                Assert.AreEqual(0, store.Unsaved, $"{moment}: not saved");
+                store.Written = 0;
+            }
+            Come(Reset);
+            Check("Shown");
+            _rules.LeaveScreen();
+            Check("Taken back");
+            _rules.MarkDone(Reset);
+            Check("Done");
+            _rules.Choose(false);
+            Check("Switched off");
+            _rules.Choose(true);
+            Check("Switched on");
         }
 
         [Test]
@@ -402,6 +488,60 @@ namespace SpaceJunkyard.Tests
         {
             Assert.IsNull(_rules.Current);
             Assert.AreEqual((id, why), _left[^1]);
+        }
+
+        private sealed class SavingStore : IPreferences
+        {
+            private readonly IPreferences _store;
+
+            internal int Written;
+            internal int Unsaved;
+
+            internal SavingStore(IPreferences store)
+            {
+                _store = store;
+            }
+
+            public bool Has(string key) => _store.Has(key);
+            public int GetInt(string key, int fallback) => _store.GetInt(key, fallback);
+            public float GetFloat(string key, float fallback) => _store.GetFloat(key, fallback);
+            public string GetString(string key, string fallback) => _store.GetString(key, fallback);
+
+            public void SetInt(string key, int value)
+            {
+                Count();
+                _store.SetInt(key, value);
+            }
+
+            public void SetFloat(string key, float value)
+            {
+                Count();
+                _store.SetFloat(key, value);
+            }
+
+            public void SetString(string key, string value)
+            {
+                Count();
+                _store.SetString(key, value);
+            }
+
+            public void Delete(string key)
+            {
+                Count();
+                _store.Delete(key);
+            }
+
+            public void Save()
+            {
+                Unsaved = 0;
+                _store.Save();
+            }
+
+            private void Count()
+            {
+                Written++;
+                Unsaved++;
+            }
         }
     }
 }

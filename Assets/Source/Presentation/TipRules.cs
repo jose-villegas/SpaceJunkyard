@@ -134,12 +134,11 @@ namespace SpaceJunkyard.Presentation
             }
             if (_current != null)
             {
-                TakeBack(_current);
                 End(MessageEnd.Replaced);
             }
             _waiting = null;
             _current = tip;
-            _time.Start(tip.Entry.Level, words, readAloud);
+            _time.Start(tip.Entry.Level, words, readAloud, tip.IsError);
             if (!tip.IsError)
             {
                 tip.ThisRun = true;
@@ -252,13 +251,18 @@ namespace SpaceJunkyard.Presentation
         private void End(MessageEnd why)
         {
             var id = Current;
+            if (why is MessageEnd.Replaced or MessageEnd.Aside)
+            {
+                TakeBack(_current);
+            }
             _current = null;
+            // Also when it does not count, or a menu opened again and again would bring it back each time.
             _ended = _now;
             Held = false;
             Left?.Invoke(id, why);
         }
 
-        // It was not there long enough to count.
+        // It had to go before its time was up, so it does not count as shown.
         private void TakeBack(State tip)
         {
             if (!tip.IsError)
