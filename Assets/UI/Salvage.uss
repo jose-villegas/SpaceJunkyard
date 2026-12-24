@@ -509,8 +509,8 @@
 }
 #speeds Button {
     flex-grow: 1;
-    /* The outline of a button counts as its least width, so all start from there and share the rest evenly. */
-    flex-basis: 4px;
+    /* More than the outline of a button takes, or the one that has it gets wider than the others. */
+    flex-basis: 8px;
     flex-direction: column;
     align-items: center;
     justify-content: center;

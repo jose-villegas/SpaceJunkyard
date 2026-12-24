@@ -9,8 +9,8 @@ namespace SpaceJunkyard.Presentation
     // makes the panel a line, and a tap on the ship's icon brings it back in place of the tip.
     internal sealed class ShipRoom : IDisposable
     {
-        // The row of the money at the top and the space below it, in points.
-        private const float TopRow = 48 + 6;
+        // The row of the money at the top and the least space below it, in points.
+        private const float TopRow = 48 + 2;
         // The second row is cut, so that one sees there is more.
         private const float LeastRows = 1.75f;
         private const float Slack = 0.5f;
