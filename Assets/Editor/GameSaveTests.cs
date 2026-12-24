@@ -193,7 +193,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((CollectionPhase.Idle, 24), (copy.Work(ship).Phase, copy.Load(ship)));
             var flight = copy.Manager.GetComponentData<OrbitTransfer>(ship);
             Assert.Greater(flight.Remaining, 5);
+            copy.Order(ship, true);
             CollectionTests.SolarTick(copy.World, 1);
+            Assert.IsTrue(copy.Manager.GetComponentData<CollectRequest>(ship).Pending, "An order waits until it arrives");
             Assert.AreEqual(flight.Remaining - 1, copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6, "Not turned round in flight");
             Until(copy, () => copy.Cash > game.Cash);
         }
@@ -292,13 +294,18 @@ namespace SpaceJunkyard.Tests
             var ship = copy.ShipAt(1);
             Assert.IsTrue(copy.Manager.HasComponent<Grounded>(ship));
             var flight = copy.Manager.GetComponentData<OrbitTransfer>(ship);
-            var radius = flight.Arrival.Radius;
-            for (var i = 0; i < flight.Remaining + 1; i++)
+            var original = game.ShipAt(1);
+            for (var left = flight.Remaining; left > 0; left--)
             {
+                Assert.AreEqual(game.Manager.GetComponentData<Orbiter>(original), copy.Manager.GetComponentData<Orbiter>(ship));
+                CollectionTests.SolarTick(game.World, 1);
                 CollectionTests.SolarTick(copy.World, 1);
             }
-            // It may have set off for the habitat since.
-            Assert.AreEqual(radius, copy.Manager.GetComponentData<Orbiter>(ship).Radius, 0.01, "Ended its flight");
+            var end = copy.Manager.GetComponentData<Orbiter>(ship);
+            Assert.AreEqual(game.Manager.GetComponentData<Orbiter>(original), end, "Ended its flight where it would have");
+            Assert.AreEqual(flight.Arrival.Radius, end.Radius);
+            // It sets off for the habitat within the same step, so its orbit changes from the next one on.
+            Assert.Greater(copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 0);
             var ships = new[] { ship, copy.ShipAt(2) };
             var (sales, cash, cells) = (copy.Work(ship).LastSale.Number, copy.Cash, copy.Load(ship) + copy.Load(ships[1]));
             Assert.AreEqual(0, copy.Load(ship), "On its way to its first pocket");

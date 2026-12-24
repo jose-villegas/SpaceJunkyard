@@ -38,13 +38,13 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
                 var reach = StationBerth.Reach(state.EntityManager, ship);
-                var resting = flight.ValueRO.Remaining <= 0;
+                var committed = flight.ValueRO.Remaining > 0 && !flight.ValueRO.Coasting;
                 if (SystemAPI.HasComponent<Grounded>(ship))
                 {
                     var berthed = StationBerth.Waiting(state.EntityManager, ship, reach);
-                    GoHome(ref order, ref request.ValueRW, resting && !berthed);
+                    GoHome(ref order, ref request.ValueRW, !committed && !berthed);
                 }
-                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime, resting) && energy.ValueRO.Powered)
+                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime, committed) && energy.ValueRO.Powered)
                 {
                     var craft = new CollectionRoute.Craft
                     {
@@ -115,11 +115,16 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
-        // A ship can be idle in flight if the place it was bound for is gone since the game was saved.
-        private static bool ShouldPlan(ref Collector order, ref CollectRequest request, ShipCargo cargo, double now, bool resting)
+        // Only a loaded game has an idle ship in flight: the place it was bound for is gone since an update. Once ignited, both
+        // burns are committed, so an order waits until it arrives.
+        private static bool ShouldPlan(ref Collector order, ref CollectRequest request, ShipCargo cargo, double now, bool committed)
         {
+            if (order.Phase == CollectionPhase.Idle && committed)
+            {
+                return false;
+            }
             var accepted = request.Pending && (!request.Sell || cargo.Count > 0);
-            if (order.Phase == CollectionPhase.Idle && resting && (accepted || cargo.Full))
+            if (order.Phase == CollectionPhase.Idle && (accepted || cargo.Full))
             {
                 order.Selling = cargo.Full || request.Sell;
                 order.Phase = CollectionPhase.Searching;
