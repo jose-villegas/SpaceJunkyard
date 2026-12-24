@@ -4,6 +4,7 @@ using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Core;
 using Unity.Entities;
@@ -469,6 +470,7 @@ namespace SpaceJunkyard.Tests
             world.GetOrCreateSystem<SolarEnergySystem>().Update(world.Unmanaged);
             world.GetOrCreateSystem<OrbitingSystem>().Update(world.Unmanaged);
             world.GetOrCreateSystem<CollectionSystem>().Update(world.Unmanaged);
+            world.GetOrCreateSystem<LedgerSystem>().Update(world.Unmanaged);
             playback.Update();
         }
 

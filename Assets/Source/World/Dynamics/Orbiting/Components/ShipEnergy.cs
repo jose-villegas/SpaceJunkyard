@@ -15,6 +15,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         internal bool Recovering;
         internal PowerInterval Interval;
 
+        internal readonly double FoldSeconds => _foldSeconds;
         public readonly bool Powered => Remaining > 0;
         public readonly float Deployment => _foldSeconds > 0 ? (float)(OpenSeconds / _foldSeconds) : 0;
 

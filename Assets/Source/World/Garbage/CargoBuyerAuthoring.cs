@@ -1,4 +1,5 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using UnityEngine;
 
@@ -19,16 +20,17 @@ namespace SpaceJunkyard.World.Garbage
     public sealed class CargoBuyerAuthoring : MonoBehaviour
     {
         [SerializeField, Min(0.1f)] private float _dockDistance = 3.5f;
-        [SerializeField, Min(1)] private int _pricePerCell = 10;
+        [SerializeField] private Economy _economy;
 
         private sealed class Baker : Baker<CargoBuyerAuthoring>
         {
             public override void Bake(CargoBuyerAuthoring authoring)
             {
+                var economy = DependsOn(authoring._economy);
                 AddComponent(GetEntity(TransformUsageFlags.Dynamic), new CargoBuyer
                 {
                     DockDistance = authoring._dockDistance,
-                    Price = authoring._pricePerCell
+                    Price = economy == null ? 0 : economy.PricePerCell
                 });
             }
         }

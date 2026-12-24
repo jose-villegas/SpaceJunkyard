@@ -1,5 +1,6 @@
 using System;
 using SpaceJunkyard.World.Ships;
+using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -111,7 +112,6 @@ namespace SpaceJunkyard.Presentation
 
     [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
     [UpdateAfter(typeof(ShipLaunchSystem))]
-    [UpdateAfter(typeof(ShipRefitSystem))]
     internal partial class ClayShipSystem : SystemBase
     {
         private EntitiesGraphicsSystem _graphics;
@@ -138,6 +138,33 @@ namespace SpaceJunkyard.Presentation
             var request = ShipRefit.Request(manager, refit);
             Pack(manager, request, blueprint, refit.Specs.Price, clay);
             return request;
+        }
+
+        // One more ship like this one, in a copy of its clay.
+        internal static Entity SendTwin(EntityManager manager, Entity model, StationId station)
+        {
+            var request = ShipLaunch.RequestTwin(manager, model, station);
+            foreach (var piece in manager.GetBuffer<ReplacedClay>(model, true))
+            {
+                if (manager.HasComponent<OwnedClay>(piece.Value))
+                {
+                    var clay = UnityEngine.Object.Instantiate(manager.GetComponentData<OwnedClay>(piece.Value).Mesh.Value);
+                    clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                    manager.AddComponentData(request, new YardClay { Mesh = clay });
+                    break;
+                }
+            }
+            return request;
+        }
+
+        // A refused ship leaves nothing behind.
+        internal static void Drop(EntityManager manager, Entity request)
+        {
+            if (manager.HasComponent<YardClay>(request))
+            {
+                CoreUtils.Destroy(manager.GetComponentData<YardClay>(request).Mesh.Value);
+            }
+            manager.DestroyEntity(request);
         }
 
         // Paid clay belongs to its request, then to the ship that wears it.
@@ -181,7 +208,15 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var request = _designs.GetSingletonEntity();
+            using var requests = _designs.ToEntityArray(Allocator.Temp);
+            foreach (var request in requests)
+            {
+                Deliver(request);
+            }
+        }
+
+        private void Deliver(Entity request)
+        {
             var ship = Customer(request);
             if (ship == Entity.Null)
             {

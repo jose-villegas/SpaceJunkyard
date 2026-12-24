@@ -1,4 +1,5 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using Unity.Transforms;
 using UnityEngine;
@@ -25,17 +26,29 @@ namespace SpaceJunkyard.World.Garbage
 
     public sealed class ShipSelectionAuthoring : MonoBehaviour
     {
-        [SerializeField] private CollectorAuthoring _initialShip;
+        [SerializeField, Tooltip("New ships are copies of this one.")] private CollectorAuthoring _ship;
+        [SerializeField, Tooltip("What new ships orbit.")] private GameObject _body;
+        [SerializeField] private Economy _economy;
 
         private sealed class Baker : Baker<ShipSelectionAuthoring>
         {
             public override void Bake(ShipSelectionAuthoring authoring)
             {
                 var selection = GetEntity(TransformUsageFlags.None);
-                var ship = authoring._initialShip == null
-                    ? Entity.Null
-                    : GetEntity(authoring._initialShip.gameObject, TransformUsageFlags.Dynamic);
-                AddComponent(selection, new ShipSelection { Ship = ship });
+                AddComponent<ShipSelection>(selection);
+                var economy = DependsOn(authoring._economy);
+                if (authoring._ship == null || authoring._body == null || economy == null)
+                {
+                    return;
+                }
+                var orbit = GetComponent<OrbiterAuthoring>(authoring._ship);
+                AddComponent(selection, new ShipSlip
+                {
+                    Prefab = GetEntity(authoring._ship, TransformUsageFlags.Dynamic),
+                    Body = GetEntity(authoring._body, TransformUsageFlags.Dynamic),
+                    Start = new Orbiter(orbit.Radius, orbit.InitialAngle),
+                    MostShips = economy.MostShips
+                });
             }
         }
     }

@@ -383,6 +383,7 @@ namespace SpaceJunkyard.Tests
             using var world = new Unity.Entities.World("Launch");
             var manager = world.EntityManager;
             var clock = world.CreateSystem<GameInitializer>();
+            var ledger = world.CreateSystem<LedgerSystem>();
             var launches = world.CreateSystem<ShipLaunchSystem>();
             using var money = manager.CreateEntityQuery(typeof(GameResources));
             using var speed = manager.CreateEntityQuery(typeof(GameDynamics));
@@ -392,28 +393,32 @@ namespace SpaceJunkyard.Tests
 
             var blueprint = Traveller();
             var specs = ShipBlueprintTests.Derive(blueprint);
-            ShipLaunch.Request(manager, new ShipLaunch { Name = ShipName.From("Old"), Specs = specs, Cash = 1 });
+            ShipLaunch.Request(manager, new ShipLaunch { Name = ShipName.From("Old"), Specs = specs, Funds = 5000 });
             var request = ShipLaunch.Request(manager, new ShipLaunch
             {
-                Name = ShipName.From(blueprint.Name), Specs = specs, Cash = 75
+                Name = ShipName.From(blueprint.Name), Specs = specs, Funds = 1000
             });
-            Tick(world, clock, launches);
+            Tick(world, clock, ledger, launches);
             Assert.AreEqual(75, money.GetSingleton<GameResources>().Cash);
             Assert.AreEqual(1, speed.GetSingleton<GameDynamics>().RequestedSpeed);
             Assert.AreEqual(Entity.Null, manager.GetComponentData<ShipLaunch>(request).Ship);
 
             // Money earned before the ship appears must survive.
             money.SetSingleton(new GameResources { Cash = 85 });
-            var ship = manager.CreateEntity(typeof(LocalToWorld), typeof(Orbiter));
-            ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).Outfit(manager, ship, "Mochi");
-            manager.AddComponentData(manager.CreateEntity(), new ShipSelection { Ship = ship });
-            Tick(world, clock, launches);
+            var prefab = manager.CreateEntity(typeof(Prefab), typeof(LocalToWorld));
+            ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).Outfit(manager, prefab, "Mochi");
+            manager.CreateSingleton(new ShipSlip { Prefab = prefab, Start = new Orbiter(26, 0.88), MostShips = 2 });
+            var selection = manager.CreateSingleton<ShipSelection>();
+            Tick(world, clock, ledger, launches);
+            var ship = manager.GetComponentData<ShipSelection>(selection).Resolve(manager);
+            Assert.AreNotEqual(Entity.Null, ship);
             Assert.AreEqual(ship, manager.GetComponentData<ShipLaunch>(request).Ship);
+            Assert.AreEqual((26.0, 0.88), (manager.GetComponentData<Orbiter>(ship).Radius, manager.GetComponentData<Orbiter>(ship).CurrentAngle));
             Assert.AreEqual("Traveller", manager.GetComponentData<ShipName>(ship).Value.ToString());
             ShipBlueprintTests.AssertFliesLike(specs, manager, ship);
 
             manager.SetComponentData(ship, new ShipCargo { Count = 3, Capacity = specs.CargoCapacity });
-            Tick(world, clock, launches);
+            Tick(world, clock, ledger, launches);
             Assert.AreEqual(85, money.GetSingleton<GameResources>().Cash);
             Assert.AreEqual(3, manager.GetComponentData<ShipCargo>(ship).Count, "Fitted out only once");
         }
@@ -557,11 +562,13 @@ namespace SpaceJunkyard.Tests
                 $"stranded {inspection.Stranded}");
         }
 
-        private static void Tick(Unity.Entities.World world, SystemHandle clock, SystemHandle launches)
+        private static void Tick(Unity.Entities.World world, params SystemHandle[] systems)
         {
             world.SetTime(new TimeData(world.Time.ElapsedTime + 0.1, 0.1f));
-            clock.Update(world.Unmanaged);
-            launches.Update(world.Unmanaged);
+            foreach (var system in systems)
+            {
+                system.Update(world.Unmanaged);
+            }
         }
     }
 }
