@@ -169,6 +169,31 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AShipShortOfEnergyKeepsItsOrderAndLeavesOnceCharged()
+        {
+            using var world = new Unity.Entities.World("Low battery");
+            var manager = world.EntityManager;
+            var body = CollectionTests.CreateRing(world);
+            var ship = Equip(manager, body, ShipBlueprintTests.Mochi(), new Orbiter(26, 0.88));
+            var energy = manager.GetComponentData<ShipEnergy>(ship);
+            Assert.AreEqual(10, energy.Ignition);
+            Assert.Greater(energy.Capacity, 5 * energy.Ignition, "A full battery is more than enough");
+            energy.Remaining = 19.9;
+            manager.SetComponentData(ship, energy);
+            for (var i = 0; i < 3; i++)
+            {
+                Plan(world);
+                Assert.AreEqual(CollectionPhase.Searching, manager.GetComponentData<Collector>(ship).Phase);
+                Assert.AreEqual(0, manager.GetComponentData<OrbitTransfer>(ship).Remaining);
+            }
+            energy.Remaining = 20;
+            manager.SetComponentData(ship, energy);
+            Plan(world);
+            Assert.AreNotEqual(Entity.Null, manager.GetComponentData<Collector>(ship).Target);
+            Assert.Greater(manager.GetComponentData<OrbitTransfer>(ship).Remaining, 0);
+        }
+
+        [Test]
         public void FuelThatIsEnoughForAnEmptyShipMayNotBeForALoadedOne()
         {
             var specs = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi("hold.large"));

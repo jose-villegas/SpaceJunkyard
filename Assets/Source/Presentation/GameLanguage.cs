@@ -27,6 +27,12 @@ namespace SpaceJunkyard.Presentation
             return LocalizerHost.Watch(refresh);
         }
 
+        // Flights on full tanks. Too little for the first still gets a ship to its pocket, with a stop to refuel.
+        internal static string Flights(this ILocalizer text, int flights)
+        {
+            return flights > 0 ? $"{flights}" : text.Format("yard.less", "n", 1);
+        }
+
         internal static void ApplyFont(VisualElement element, Language language)
         {
             // UI Toolkit reads a FontDefinition, independently of TMP's fallback list.

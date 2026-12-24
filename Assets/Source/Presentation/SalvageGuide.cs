@@ -16,11 +16,12 @@ namespace SpaceJunkyard.Presentation
         Buyer,
         Paid,
         Refitted,
-        Refused
+        Refused,
+        Charge
     }
 
-    // One short line above the selected ship: what to do next, what a habitat paid, what a refit changed, or that a
-    // purchase came to nothing.
+    // One short line above the selected ship: what to do next, what it waits for, what a habitat paid, what a refit
+    // changed, or that a purchase came to nothing.
     internal sealed class SalvageGuide : IDisposable
     {
         // Real time, so fast-forward cannot skip the receipt of a ship that leaves straight away.
@@ -132,6 +133,10 @@ namespace SpaceJunkyard.Presentation
             {
                 return Tip.Refused;
             }
+            if (_bridge.LowBattery)
+            {
+                return Tip.Charge;
+            }
             if (_bridge.Refitted)
             {
                 return Tip.Refitted;
@@ -174,14 +179,14 @@ namespace SpaceJunkyard.Presentation
         private string Compare()
         {
             var before = _bridge.Before;
-            var cargo = Change("hud.cargo", before.CargoCapacity, _bridge.Cargo.Capacity);
-            var flights = Change("yard.flights", before.FlightsPerRefuel, _bridge.FlightsPerRefuel);
+            var cargo = Change("hud.cargo", $"{before.CargoCapacity}", $"{_bridge.Cargo.Capacity}");
+            var flights = Change("yard.flights", _text.Flights(before.FlightsPerRefuel), _text.Flights(_bridge.FlightsPerRefuel));
             return cargo.Length > 0 && flights.Length > 0 ? $"{cargo}\n{flights}" : cargo + flights;
         }
 
-        private string Change(string label, int before, int after)
+        private string Change(string label, string before, string after)
         {
-            return before == after ? "" : $"{_text.Get(label)}  {before} > {after}";
+            return before == after ? "" : $"{_text.Get(label)}  {before} -> {after}";
         }
     }
 }

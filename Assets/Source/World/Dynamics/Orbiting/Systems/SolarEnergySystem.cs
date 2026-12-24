@@ -78,8 +78,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 {
                     start = flight.UntilBurn;
                     clearance = Integrate(ref energy, path, 0, start, clearance);
-                    // A missed launch window must be replanned. Once ignited, both burns are committed.
-                    if (!energy.Powered)
+                    // A missed launch window must be replanned. Once ignited, both burns are committed and paid for.
+                    // Rounding can bring the ignition up again in the next tick.
+                    if (energy.Kept == 0 && !energy.TryDepart())
                     {
                         flight = default;
                         path.Flight = default;

@@ -191,6 +191,10 @@
     background-image: url("Lucide/eclipse.png");
     -unity-background-image-tint-color: rgb(180, 193, 255);
 }
+/* The rest of the battery is locked away for braking. */
+#energy.kept #eclipse {
+    background-image: url("Lucide/lock.png");
+}
 #energy.sunlit {
     color: rgb(255, 213, 122);
 }

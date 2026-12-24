@@ -10,13 +10,20 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public double Remaining;
         public float ChargeRate;
         public float DrainRate;
+        // What every ignition takes.
+        public double Ignition;
         public bool Sunlit;
+        // Set aside for the second burn of the trip under way. Darkness cannot drain it.
+        internal double Kept;
         internal double OpenSeconds;
         internal bool Recovering;
         internal PowerInterval Interval;
 
         internal readonly double FoldSeconds => _foldSeconds;
         public readonly bool Powered => Remaining > 0;
+        // A trip needs both its burns. Only then may it begin.
+        internal readonly bool CanDepart => Powered && Remaining >= 2 * Ignition;
+        internal readonly bool OnlyKept => Kept > 0 && Remaining <= Kept;
         public readonly float Deployment => _foldSeconds > 0 ? (float)(OpenSeconds / _foldSeconds) : 0;
 
         public ShipEnergy(double capacity, float chargeRate, float drainRate, double foldSeconds = 0)
@@ -33,10 +40,23 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             next.Remaining = math.min(next.Capacity, Remaining);
             next.OpenSeconds = math.min(next.OpenSeconds, OpenSeconds);
+            next.Kept = Kept;
             next.Sunlit = Sunlit;
             next.Recovering = Recovering;
             next.Interval = Interval;
             return next;
+        }
+
+        // Pays for the first burn of a trip and sets the second one aside.
+        internal bool TryDepart()
+        {
+            if (!CanDepart)
+            {
+                return false;
+            }
+            Remaining -= Ignition;
+            Kept = Ignition;
+            return true;
         }
 
         internal void Advance(double start, double end, double4 burns)
@@ -52,6 +72,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 if (!Sunlit)
                 {
                     Drain(until - start);
+                }
+                if (until >= burns.z)
+                {
+                    Remaining -= Kept;
+                    Kept = 0;
                 }
                 start = until;
             }
@@ -137,7 +162,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
         private void Drain(double seconds)
         {
-            Remaining = math.max(0, Remaining - DrainRate * seconds);
+            Remaining = math.max(Kept, Remaining - DrainRate * seconds);
         }
     }
 

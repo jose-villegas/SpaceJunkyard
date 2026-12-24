@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
-        private const string Larger = "Cargo  24 > 40\nFlights, full hold  3 > 2";
+        private const string Larger = "Cargo  24 -> 40\nFlights, full hold  3 -> 2";
         private VisualElement _flight;
 
         private static EntityManager World => Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -203,7 +203,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("All systems fitted", Status());
             Press("launch");
             yield return LeaveBay();
-            Assert.AreEqual("Flights, full hold  3 > 6", Tip());
+            Assert.AreEqual("Flights, full hold  3 -> 6", Tip());
+            var weak = World.GetComponentData<PreviousFit>(ship);
+            weak.FlightsPerRefuel = 0;
+            World.SetComponentData(ship, weak);
+            yield return Within(5, () => Tip() == "Flights, full hold  < 1 -> 6");
+            weak.FlightsPerRefuel = 3;
+            World.SetComponentData(ship, weak);
             Assert.AreEqual(250, Cash(World));
 
             // Same berth, same sale. Only the shape changes, so there is nothing left to compare.

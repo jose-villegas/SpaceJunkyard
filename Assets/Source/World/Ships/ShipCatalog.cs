@@ -46,6 +46,7 @@ namespace SpaceJunkyard.World.Ships
 
         internal ReadOnlySpan<ShipModule> Modules => _modules;
         internal ShipWeight Weight => _economy.Weight;
+        internal float IgnitionEnergy => _economy.IgnitionEnergy;
 
         internal bool TryFind(string id, out ShipModule module)
         {

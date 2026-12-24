@@ -43,6 +43,10 @@ namespace SpaceJunkyard.Presentation
         internal long Cash { get; private set; }
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }
+        // The ship has an order but not the energy for its burns.
+        internal bool LowBattery { get; private set; }
+        // Nothing left but what is set aside for braking.
+        internal bool OnlyKept { get; private set; }
         internal bool Sunlit { get; private set; }
         // The clock moves and the ship has power. Without either its engines are silent.
         internal bool Running { get; private set; }
@@ -263,8 +267,10 @@ namespace SpaceJunkyard.Presentation
         {
             SystemAPI.TryGetComponent<EngineExhaust>(entity, out var exhaust);
             var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
-            Running = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0 && EnergyPercent > 0;
-            Burning = Running && (flight.Burning || exhaust.Remaining > 0);
+            var moving = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0;
+            // Braking may take the last of the battery.
+            Burning = moving && (flight.Burning || exhaust.Remaining > 0);
+            Running = Burning || moving && EnergyPercent > 0;
             Ignition = flight.BurnDeltaV;
         }
 
@@ -317,8 +323,11 @@ namespace SpaceJunkyard.Presentation
             var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
-            if (charge != EnergyPercent || sunlit != Sunlit)
+            var low = !battery.CanDepart && SystemAPI.GetComponent<Collector>(entity).Phase == CollectionPhase.Searching;
+            if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery || battery.OnlyKept != OnlyKept)
             {
+                LowBattery = low;
+                OnlyKept = battery.OnlyKept;
                 EnergyPercent = charge;
                 Sunlit = sunlit;
                 EnergyChanged?.Invoke();

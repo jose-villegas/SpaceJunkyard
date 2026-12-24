@@ -53,6 +53,7 @@ namespace SpaceJunkyard.Presentation
         private NumberDrum _energyPercent;
         private int _charge;
         private bool _powered;
+        private bool _low;
         private OrbitMap _map;
         private FlightZoom _zoom;
         private System.IDisposable _language;
@@ -322,15 +323,17 @@ namespace SpaceJunkyard.Presentation
         private void ShowEnergy()
         {
             _energy.EnableInClassList("sunlit", _bridge.Sunlit);
+            _energy.EnableInClassList("kept", _bridge.OnlyKept);
             _energy.tooltip = _text.Get(_bridge.Sunlit ? "hud.sunlight" : "hud.shadow");
             _exposure.Show(_bridge.Sunlit);
             var charge = _bridge.EnergyPercent;
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
             _energyFill.style.width = Length.Percent(charge);
-            // Orders and tips depend on having power, not on how much.
-            if (_powered != charge > 0)
+            // Orders and tips depend on having power or enough of it to leave, not on how much.
+            if (_powered != charge > 0 || _low != _bridge.LowBattery)
             {
+                _low = _bridge.LowBattery;
                 _powered = charge > 0;
                 ShowActions();
             }
@@ -362,6 +365,10 @@ namespace SpaceJunkyard.Presentation
             if (_bridge.EnergyPercent == 0 && (flight.Remaining <= 0 || flight.Coasting))
             {
                 return "hud.noEnergy";
+            }
+            if (_bridge.LowBattery || _bridge.OnlyKept)
+            {
+                return _bridge.OnlyKept ? "hud.kept" : "hud.lowBattery";
             }
             if (phase == CollectionPhase.FlyingToBuyer)
             {

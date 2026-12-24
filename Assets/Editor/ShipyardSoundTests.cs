@@ -305,10 +305,16 @@ namespace SpaceJunkyard.Tests
             yield return Within(3, () => Source("Burn") == null);
             Time.timeScale = 0.05f;
             yield return Within(3, () => Source("Burn") != null);
+            // Braking may take the last of the battery. It is still a burn.
+            engine = Source("Burn");
             yield return SetCharge(ship, 0);
-            yield return Within(3, () => Source("Burn") == null);
+            var end = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < end)
+            {
+                Assert.AreSame(engine, Source("Burn"), "Heard with an empty battery");
+                yield return null;
+            }
             yield return SetCharge(ship, 0.9);
-            yield return Within(3, () => Source("Burn") != null);
             var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
             hud.enabled = false;
             yield return Within(3, () => Source("Burn") == null);
