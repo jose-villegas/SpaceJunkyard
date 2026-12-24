@@ -161,7 +161,8 @@ namespace SpaceJunkyard.Tests
             var gone = World.CreateEntity();
             World.DestroyEntity(gone);
             var orphan = new Mesh();
-            ClayShipSystem.Send(World, new ShipRefit { Ship = gone, Accepted = true }, ShipBlueprintTests.Mochi(), orphan);
+            var paid = ClayShipSystem.Send(World, new ShipRefit { Ship = gone }, ShipBlueprintTests.Mochi(), orphan);
+            World.SetComponentData(paid, new ShipRefit { Ship = gone, Deal = new Deal { State = DealState.Accepted } });
             Dress();
             yield return null;
             Assert.IsTrue(orphan == null);
@@ -309,7 +310,7 @@ namespace SpaceJunkyard.Tests
         private static void Answer()
         {
             var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
-            world.GetExistingSystem<ShipRefitSystem>().Update(world.Unmanaged);
+            world.GetExistingSystem<LedgerSystem>().Update(world.Unmanaged);
         }
 
         private static void Dress()

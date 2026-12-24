@@ -52,19 +52,45 @@ namespace SpaceJunkyard.World.Ships
     // A changed design waiting for the habitat's answer.
     internal struct ShipRefit : IComponentData
     {
+        public Deal Deal;
         public Entity Ship;
         public ShipName Name;
         public ShipSpecs Specs;
-        public bool Accepted;
-        public bool Refused;
 
-        internal static Entity Request(EntityManager manager, in ShipRefit refit)
+        internal readonly bool Accepted => Deal.Accepted;
+        internal readonly bool Refused => Deal.Refused;
+
+        internal static Entity Request(EntityManager manager, ShipRefit refit)
         {
             using var waiting = manager.CreateEntityQuery(typeof(ShipRefit));
             manager.DestroyEntity(waiting);
+            refit.Deal = Ledger.Ask(manager);
             var request = manager.CreateEntity();
             manager.AddComponentData(request, refit);
             return request;
+        }
+
+        // With the berths of the new design, which may be larger.
+        internal readonly bool CanFly(EntityManager manager, Entity request)
+        {
+            var fuel = manager.GetComponentData<ShipFuel>(Ship).Resize(Specs.FuelCapacity);
+            var reach = StationBerth.Reach(manager, request);
+            return Specs.Flightworthy && FirstTrip.CanFinish(Specs, reach) && FirstTrip.CanReachDepot(Specs, fuel, reach) &&
+                manager.GetComponentData<ShipCargo>(Ship).Count <= Specs.CargoCapacity;
+        }
+
+        internal readonly void Fit(EntityManager manager, Entity request)
+        {
+            manager.AddComponentData(Ship, new PreviousFit
+            {
+                Sale = manager.GetComponentData<Collector>(Ship).LastSale.Number,
+                CargoCapacity = manager.GetComponentData<ShipCargo>(Ship).Capacity,
+                FlightsPerRefuel = ShipSpecs.Flights(manager.GetComponentData<ShipFuel>(Ship).Capacity)
+            });
+            manager.SetComponentData(Ship, Name);
+            Specs.Refit(manager, Ship);
+            ShipDesign.Copy(manager, request, Ship);
+            StationBerth.Moor(manager, Ship);
         }
     }
 
@@ -75,78 +101,5 @@ namespace SpaceJunkyard.World.Ships
         public int Sale;
         public int CargoCapacity;
         public int FlightsPerRefuel;
-    }
-
-    [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
-    [UpdateAfter(typeof(ShipLaunchSystem))]
-    internal partial struct ShipRefitSystem : ISystem
-    {
-        public void OnCreate(ref SystemState state)
-        {
-            state.RequireForUpdate<ShipRefit>();
-            state.RequireForUpdate<GameResources>();
-        }
-
-        public void OnUpdate(ref SystemState state)
-        {
-            var request = SystemAPI.GetSingletonEntity<ShipRefit>();
-            var refit = SystemAPI.GetComponent<ShipRefit>(request);
-            if (refit.Accepted || refit.Refused)
-            {
-                return;
-            }
-            refit.Accepted = TryPay(ref state, refit, request);
-            refit.Refused = !refit.Accepted;
-            SystemAPI.SetComponent(request, refit);
-            if (refit.Accepted)
-            {
-                Fit(state.EntityManager, refit, request);
-            }
-        }
-
-        // The only place that charges for a refit. The yard checks the same things, but this one decides.
-        private bool TryPay(ref SystemState state, in ShipRefit refit, Entity request)
-        {
-            var manager = state.EntityManager;
-            if (!SystemAPI.TryGetSingletonRW<RefitBay>(out var bay) || bay.ValueRO.Paid ||
-                bay.ValueRO.Ship != refit.Ship || !RefitBay.Admits(manager, refit.Ship) || !CanFly(manager, refit, request))
-            {
-                return false;
-            }
-            ref var resources = ref SystemAPI.GetSingletonRW<GameResources>().ValueRW;
-            var budget = new YardBudget(resources.Cash, manager.GetComponentData<ShipDesign>(refit.Ship).Price);
-            if (budget.Over(refit.Specs.Price) > 0)
-            {
-                return false;
-            }
-            resources.Cash = budget.Left(refit.Specs.Price);
-            bay.ValueRW.Paid = true;
-            return true;
-        }
-
-        // With the berths of the new design, which may be larger.
-        private static bool CanFly(EntityManager manager, in ShipRefit refit, Entity request)
-        {
-            var specs = refit.Specs;
-            var fuel = manager.GetComponentData<ShipFuel>(refit.Ship).Resize(specs.FuelCapacity);
-            var reach = StationBerth.Reach(manager, request);
-            return specs.Flightworthy && FirstTrip.CanFinish(specs, reach) && FirstTrip.CanReachDepot(specs, fuel, reach) &&
-                manager.GetComponentData<ShipCargo>(refit.Ship).Count <= specs.CargoCapacity;
-        }
-
-        private static void Fit(EntityManager manager, in ShipRefit refit, Entity request)
-        {
-            var ship = refit.Ship;
-            manager.AddComponentData(ship, new PreviousFit
-            {
-                Sale = manager.GetComponentData<Collector>(ship).LastSale.Number,
-                CargoCapacity = manager.GetComponentData<ShipCargo>(ship).Capacity,
-                FlightsPerRefuel = ShipSpecs.Flights(manager.GetComponentData<ShipFuel>(ship).Capacity)
-            });
-            manager.SetComponentData(ship, refit.Name);
-            refit.Specs.Refit(manager, ship);
-            ShipDesign.Copy(manager, request, ship);
-            StationBerth.Moor(manager, ship);
-        }
     }
 }

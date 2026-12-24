@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Shared.Sound;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
@@ -6,12 +7,15 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Listens to the selected ship. Only changes make a sound, never what was already so when it came into view.
+    // Listens to the selected ship, and to the batteries of the player's others. Only changes make a sound, never what was
+    // already so when a ship came into view.
     internal sealed class FlightSounds : IDisposable
     {
         private const int LowCharge = 20;
         // The battery has to recover this far before it can run low again.
         private const int SafeCharge = 30;
+        // Before the same ship gives the same warning again.
+        private const float WarningSeconds = 30;
         // Fast-forward shortens a burn to a puff. Keep those in the background.
         private const float PuffVolume = 0.7f;
         // For a burn that was over before its flame could show.
@@ -20,6 +24,7 @@ namespace SpaceJunkyard.Presentation
         private const float Patience = 0.1f;
 
         private readonly SalvageHudSystem _bridge;
+        private readonly Dictionary<Entity, Battery> _batteries = new();
         private SoundHandle _burn;
         private SoundHandle _warning;
         private Entity _ship;
@@ -31,10 +36,8 @@ namespace SpaceJunkyard.Presentation
         private int _cells;
         private int _sale;
         private int _fuel;
-        private int _charge;
         private bool _burning;
         private bool _filling;
-        private bool _low;
 
         internal FlightSounds(SalvageHudSystem bridge)
         {
@@ -89,7 +92,14 @@ namespace SpaceJunkyard.Presentation
             {
                 HearHold();
                 HearTank();
-                HearBattery();
+            }
+            if (_bridge.Selected != Entity.Null)
+            {
+                HearBattery(_bridge.Selected, _bridge.EnergyPercent);
+            }
+            foreach (var (ship, charge) in _bridge.Others)
+            {
+                HearBattery(ship, charge);
             }
             Remember();
         }
@@ -106,7 +116,6 @@ namespace SpaceJunkyard.Presentation
         // What the last ship went through says nothing about this one.
         private void Meet()
         {
-            _low = false;
             _filling = Filling(_bridge.Phase);
             _ignition = _bridge.Ignition;
             _puffEnd = 0;
@@ -115,6 +124,7 @@ namespace SpaceJunkyard.Presentation
         // A refit may change anything about the ship, and it had its own sound.
         private void Forget()
         {
+            _batteries.Remove(_ship);
             _ship = Entity.Null;
         }
 
@@ -165,17 +175,28 @@ namespace SpaceJunkyard.Presentation
             _filling &= Filling(_bridge.Phase);
         }
 
-        private void HearBattery()
+        private void HearBattery(Entity ship, int charge)
         {
-            if (_bridge.EnergyPercent == 0 && _charge > 0)
+            if (!_batteries.TryGetValue(ship, out var battery))
+            {
+                battery.Charge = charge;
+                battery.Low = charge <= LowCharge;
+            }
+            var now = Time.unscaledTime;
+            if (charge == 0 && battery.Charge > 0 && now >= battery.NextEmpty)
             {
                 GameSound.Player?.Stop(_warning, 0.1f);
                 _warning = GameSound.Play(GameSound.Book.BatteryEmpty);
+                battery.NextEmpty = now + WarningSeconds;
             }
-            else if (_bridge.EnergyPercent <= LowCharge && !_low)
+            else if (charge > 0 && charge <= LowCharge && !battery.Low && now >= battery.NextLow)
             {
                 _warning = GameSound.Play(GameSound.Book.BatteryLow);
+                battery.NextLow = now + WarningSeconds;
             }
+            battery.Charge = charge;
+            battery.Low = charge <= LowCharge || battery.Low && charge < SafeCharge;
+            _batteries[ship] = battery;
         }
 
         private void Remember()
@@ -185,8 +206,6 @@ namespace SpaceJunkyard.Presentation
             _cells = _bridge.Cargo.Count;
             _sale = _bridge.Sale.Number;
             _fuel = _bridge.FuelPercent;
-            _charge = _bridge.EnergyPercent;
-            _low = _charge <= LowCharge || _low && _charge < SafeCharge;
         }
 
         private static bool Filling(CollectionPhase phase)
@@ -198,6 +217,14 @@ namespace SpaceJunkyard.Presentation
         private static bool Stuck(CollectionPhase phase)
         {
             return phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer;
+        }
+
+        private struct Battery
+        {
+            public int Charge;
+            public bool Low;
+            public float NextLow;
+            public float NextEmpty;
         }
     }
 }

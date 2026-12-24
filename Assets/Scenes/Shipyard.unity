@@ -381,7 +381,7 @@ MonoBehaviour:
   _reference: {fileID: 4900000, guid: b0760e37d8354b2eb8ad294690a8b9a6, type: 3}
   _wingsPrefab: {fileID: 5289155843180661782, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
   _handleClay: {fileID: 2100000, guid: 0ac28998ef8569a4fbe08513f991a0fc, type: 2}
-  _funds: 1000
+  _economy: {fileID: 11400000, guid: 7d93e0c4b2a64f1b8c5de6f0a1937b48, type: 2}
   _ghostClay: {fileID: 2100000, guid: 227dfaff63d049e79f3a1ef5a7d070f4, type: 2}
 --- !u!1 &1701406473
 GameObject:

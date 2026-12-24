@@ -435,7 +435,14 @@ namespace SpaceJunkyard.Tests
                 query.SetSingleton(new ShipSelection { Ship = ship });
                 yield return Hear("a ship with a little more");
                 yield return SetCharge(ship, 0.19);
-                yield return Hear("its battery runs low", "BatteryLow");
+                if (between == other)
+                {
+                    yield return Hear("its battery runs low", "BatteryLow");
+                }
+                else
+                {
+                    yield return Hear("it said so a moment ago");
+                }
                 yield return SetCharge(ship, 0.25);
                 // Forgets that a warning has just been heard.
                 GameSound.Use(GameSound.Book);

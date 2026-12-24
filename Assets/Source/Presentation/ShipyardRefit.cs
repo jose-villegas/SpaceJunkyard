@@ -66,7 +66,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (!Refitting)
             {
-                return new YardBudget(_funds);
+                return new YardBudget(_economy.Funds);
             }
             using var resources = Manager.CreateEntityQuery(typeof(GameResources));
             return new YardBudget(resources.GetSingleton<GameResources>().Cash,

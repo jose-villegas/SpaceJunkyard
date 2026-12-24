@@ -34,9 +34,9 @@ namespace SpaceJunkyard.World.Spacing
             var assetReference = SystemAPI.GetSingleton<GameAssetReference>();
             using var entityCommandBuffer = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
 
-            foreach (var (request, transform, entity) in SystemAPI
-                         .Query<DynamicBuffer<PatchedOrbitAreaConfigurationEntry>, RefRO<LocalTransform>>()
-                         .WithAll<AstronomicalBody>().WithEntityAccess())
+            foreach (var (request, transform, body, entity) in SystemAPI
+                         .Query<DynamicBuffer<PatchedOrbitAreaConfigurationEntry>, RefRO<LocalTransform>, RefRO<AstronomicalBody>>()
+                         .WithEntityAccess())
             {
                 for (int i = 0; i < request.Length; i++)
                 {
@@ -45,7 +45,7 @@ namespace SpaceJunkyard.World.Spacing
                     if (entry.OrbitableAreaType == OrbitableAreaType.Gargabe)
                     {
                         InstanceGarbagePatches(assetReference, entityCommandBuffer, transform.ValueRO.Position, entity,
-                            entry, _garbageSpawnerLookup.GetRefRO(entity));
+                            entry, _garbageSpawnerLookup.GetRefRO(entity), new StationId { Body = body.ValueRO.Name, Ring = i });
                     }
                 }
 
@@ -65,7 +65,8 @@ namespace SpaceJunkyard.World.Spacing
             float3 center,
             Entity bodyEntity,
             PatchedOrbitAreaConfigurationEntry patchConfigurationEntry,
-            RefRO<GarbagePatchesSpawnerConfiguration> spawnerConfiguration
+            RefRO<GarbagePatchesSpawnerConfiguration> spawnerConfiguration,
+            StationId id
         )
         {
             var orbitRadius = patchConfigurationEntry.CenterHeight;
@@ -99,6 +100,8 @@ namespace SpaceJunkyard.World.Spacing
                 entityCommandBuffer.AddComponent(newPatch,
                     new GarbagePatch(bodyEntity, spawnerConfiguration.ValueRO, patchConfigurationEntry,
                         patchSize, i));
+                id.Slot = i;
+                entityCommandBuffer.AddComponent(newPatch, id);
                 entityCommandBuffer.AddBuffer<GarbageInstanceEntry>(newPatch);
                 
                 // save reference to the astronomical body
