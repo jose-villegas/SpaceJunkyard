@@ -62,11 +62,26 @@
     margin: 0;
     padding: 0;
 }
-#again-price {
+#again-cost {
     flex-shrink: 0;
-    margin: 0 0 0 10px;
+    margin-left: 10px;
+}
+#again-price {
+    margin: 0;
     padding: 0;
     color: rgb(255, 198, 93);
+}
+/* The dots take the place of the price, which keeps its width. */
+#again-price.buying {
+    color: rgba(255, 198, 93, 0);
+}
+#again-buying {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
 }
 #selection-panel {
     display: none;
@@ -132,22 +147,6 @@
 .fleet #status {
     white-space: nowrap;
     -unity-text-auto-size: best-fit 11px 15px;
-}
-/* Another ship needs help. */
-#help {
-    display: none;
-    position: absolute;
-    top: -3px;
-    right: -3px;
-    width: 16px;
-    height: 16px;
-    border-radius: 8px;
-    background-color: rgb(14, 20, 44);
-    background-image: url("Lucide/triangle-alert.png");
-    background-size: 12px 12px;
-    background-position: center;
-    background-repeat: no-repeat;
-    -unity-background-image-tint-color: var(--warning);
 }
 .meter {
     margin: 4px 3px 0;
@@ -439,7 +438,7 @@
     padding: 2px 10px;
     font-size: 14px;
 }
-.compact #again-price {
+.compact #again-cost {
     margin-left: 6px;
 }
 /* One arrow goes round all ships. */
@@ -596,7 +595,7 @@
     height: 18px;
     margin-right: 3px;
 }
-.compact.slim #again-price {
+.compact.slim #again-cost {
     margin-left: 0;
 }
 .compact.slim #orbit-panel {

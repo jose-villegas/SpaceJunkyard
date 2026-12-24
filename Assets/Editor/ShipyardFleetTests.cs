@@ -73,6 +73,14 @@ namespace SpaceJunkyard.Tests
             yield return SetCharge(second, 0);
             yield return Hear("the other ship is empty", "BatteryEmpty");
             Assert.IsTrue(Shown(_flight.Q("help")));
+            var badge = _flight.Q("help");
+            var sign = badge.Q(className: "badge-sign");
+            // Edges fall on whole pixels.
+            Assert.AreEqual(16, badge.layout.width, 1);
+            Assert.AreEqual(16, badge.layout.height, 1);
+            Assert.AreEqual(12, sign.layout.width, 1);
+            Assert.IsNotNull(sign.resolvedStyle.backgroundImage.texture, "The warning has a sign");
+            AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
             PressFlight("next-ship");
             yield return Within(5, () => !Shown(_flight.Q("help")));
             foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
@@ -103,7 +111,8 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             PressFlight("again");
             yield return Hear("the question", "Tap");
-            Assert.AreEqual("...", _flight.Q<Label>("again-price").text);
+            Assert.IsTrue(_flight.Q<WaitingDots>("again-buying").Moving, "Moving dots");
+            Assert.AreEqual(0, _flight.Q("again-price").resolvedStyle.color.a, "In place of the price");
             Assert.IsFalse(_flight.Q("again").enabledSelf, "One at a time");
             Assert.AreEqual(900, Cash(World));
 

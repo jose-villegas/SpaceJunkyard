@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Palette.uss" />
+    <Style src="Signs.uss" />
     <Style src="Salvage.uss" />
     <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>
@@ -12,7 +13,7 @@
                     <ui:Label name="status" />
                 </ui:VisualElement>
                 <ui:Button name="next-ship">
-                    <ui:VisualElement name="help" picking-mode="Ignore" />
+                    <SpaceJunkyard.Presentation.PanelBadge name="help" />
                 </ui:Button>
             </ui:VisualElement>
             <ui:VisualElement name="meters">
@@ -63,7 +64,10 @@
             <ui:VisualElement name="again-icon" class="icon" picking-mode="Ignore" />
             <ui:VisualElement name="again-ship" class="icon" picking-mode="Ignore" />
             <ui:Label name="again-words" picking-mode="Ignore" />
-            <ui:Label name="again-price" picking-mode="Ignore" />
+            <ui:VisualElement name="again-cost" picking-mode="Ignore">
+                <ui:Label name="again-price" picking-mode="Ignore" />
+                <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
+            </ui:VisualElement>
         </ui:Button>
         <ui:VisualElement name="orbit-panel" class="panel" picking-mode="Ignore">
             <ui:Label name="arrival-time" />
