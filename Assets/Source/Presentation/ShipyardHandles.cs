@@ -144,7 +144,8 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // One step of a handle. The arrow keys follow the screen, Page Up and Page Down do what is left.
+        // One step of a handle. The arrow keys follow the screen, Page Up and Page Down do what is left: up and down, or
+        // near level, away and closer.
         private bool Nudge(KeyCode key)
         {
             if (!HasHandles())
@@ -156,14 +157,23 @@ namespace SpaceJunkyard.Presentation
             var right = Mathf.Sign(_eye.right[side]);
             var away = Mathf.Sign(_eye.up[ahead]);
             var turning = _tool == Tool.Turn;
+            var (up, lift) = (1, 1f);
+            if (YardView.IsShallow(_eye.forward))
+            {
+                away = Mathf.Sign(_eye.forward[ahead]);
+                if (!turning)
+                {
+                    (ahead, away, up, lift) = (up, lift, ahead, away);
+                }
+            }
             var (axis, step) = key switch
             {
                 KeyCode.RightArrow => turning ? (1, -1) : (side, right),
                 KeyCode.LeftArrow => turning ? (1, 1) : (side, -right),
                 KeyCode.UpArrow => turning ? (side, right) : (ahead, away),
                 KeyCode.DownArrow => turning ? (side, -right) : (ahead, -away),
-                KeyCode.PageUp => turning ? (ahead, away) : (1, 1),
-                KeyCode.PageDown => turning ? (ahead, -away) : (1, -1),
+                KeyCode.PageUp => turning ? (ahead, away) : (up, lift),
+                KeyCode.PageDown => turning ? (ahead, -away) : (up, -lift),
                 _ => (-1, 0f)
             };
             if (axis < 0)

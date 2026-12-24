@@ -19,6 +19,8 @@ namespace SpaceJunkyard.Presentation
     {
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
+        // The height of parts that sit under the middle of the hull.
+        private const float Underneath = -1.15f;
 
         // The ship turns around this point.
         private static readonly Vector3 Middle = Vector3.up * 0.26f;
@@ -27,7 +29,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly Vector3[] SpareSpots =
         {
             new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f),
-            new(0.55f, -1.15f, 0), new(-1.2f, -1.15f, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
+            new(0.55f, Underneath, 0), new(-1.2f, Underneath, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
             new(-0.3f, -0.95f, -0.95f), new(0.95f, -0.95f, 0.95f), new(0.95f, -0.95f, -0.95f)
         };
 
@@ -64,7 +66,11 @@ namespace SpaceJunkyard.Presentation
         private float _yaw;
         private float _pitch;
         private Pose _eye = Pose.identity;
+        // The view that the yard opens with: from how far above and around, and the way the camera always looks.
+        private Vector2 _opening;
         private Quaternion _usual;
+        // On the way back to it.
+        private bool _returning;
         private Transform _ship;
         // What the eye looks at and turns around. The middle of the hull, until the player looks elsewhere.
         private Vector3 _pivot = Middle;
@@ -105,6 +111,7 @@ namespace SpaceJunkyard.Presentation
             _size = _view = _camera.orthographicSize;
             _pitch = transform.eulerAngles.x;
             _yaw = transform.eulerAngles.y;
+            _opening = new Vector2(_pitch, _yaw);
             _usual = Quaternion.Euler(_pitch, _yaw, 0);
             _ship = _shell.transform.parent;
             if (!ShipBlueprintFile.TryParse(_reference.text, _catalog, out _example, out var error))
@@ -159,6 +166,7 @@ namespace SpaceJunkyard.Presentation
         private void Update()
         {
             FinishCheck();
+            TurnBack();
             MakeRoom();
             FrameShip();
             Slide();
@@ -245,8 +253,8 @@ namespace SpaceJunkyard.Presentation
                 Mathf.Max(ship.yMin / free.yMin, ship.yMax / free.yMax));
         }
 
-        // The box around all parts as an eye turned this way sees them, from the middle. The hull fits every view. Soft
-        // parts melt into seams that swell past them.
+        // The box around all parts as an eye turned this way sees them, from the middle. Of the hull only the
+        // antenna can come close to the edge of a view, seen from the side. Soft parts melt into seams that swell past them.
         internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation)
         {
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
@@ -257,8 +265,13 @@ namespace SpaceJunkyard.Presentation
             }
             // The hull melts first.
             var seam = Swell(soft + 1, blueprint.Blend);
-            var low = float2.zero;
-            var high = float2.zero;
+            var antenna = ShipSolid.AntennaBounds;
+            var tip = (Vector3)antenna.Piece.Center - Middle;
+            var thick = (Vector3)antenna.Block.xyz + Vector3.one * antenna.Block.w;
+            var top = new float2(Vector3.Dot(tip, right), Vector3.Dot(tip, up));
+            var around = new float2(Vector3.Dot(thick, Abs(right)), Vector3.Dot(thick, Abs(up)));
+            var low = math.min(float2.zero, top - around);
+            var high = math.max(float2.zero, top + around);
             foreach (var part in blueprint.Parts)
             {
                 if (part.Id != ShipClay.Hull)

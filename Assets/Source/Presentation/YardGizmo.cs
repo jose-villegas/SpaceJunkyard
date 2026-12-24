@@ -211,10 +211,10 @@ namespace SpaceJunkyard.Presentation
                 _last = position;
                 return _turned;
             }
-            var across = Across(Axes[_held]);
-            var length = across.magnitude;
-            return Vector2.Dot(position - _start, across / length) * PerPoint /
-                Mathf.Max(length, Mathf.Sqrt(1 - Deepest * Deepest));
+            // The arrow as drawn also tells the way of an axis that points straight at the viewer.
+            var way = Across(_shown[_held]).normalized * Side(_held);
+            return Vector2.Dot(position - _start, way) * PerPoint /
+                Mathf.Max(Across(Axes[_held]).magnitude, Mathf.Sqrt(1 - Deepest * Deepest));
         }
 
         private void Draw(int axis)
@@ -244,7 +244,7 @@ namespace SpaceJunkyard.Presentation
             return turn * Quaternion.AngleAxis(Mathf.Atan2(-toward.z, toward.x) * Mathf.Rad2Deg, Vector3.up);
         }
 
-        // Level arrows point towards the viewer, so they never lie on top of the one that points up.
+        // Level arrows point down the screen, so they never lie on top of the one that points up.
         private float Side(int axis)
         {
             return axis != 1 && Vector3.Dot(Axes[axis], _eye.up) > 0 ? -1 : 1;
@@ -254,7 +254,9 @@ namespace SpaceJunkyard.Presentation
         private Vector3 Lean(Vector3 axis, float least, float most)
         {
             var depth = Vector3.Dot(axis, _eye.forward);
-            var across = (axis - depth * _eye.forward).normalized;
+            var across = axis - depth * _eye.forward;
+            // Straight at the viewer or away, down the screen is as good as any way.
+            across = across.sqrMagnitude > 1e-6f ? across.normalized : -_eye.up;
             depth = Mathf.Clamp(Mathf.Abs(depth), least, most) * (depth < 0 ? -1 : 1);
             return across * Mathf.Sqrt(1 - depth * depth) + _eye.forward * depth;
         }

@@ -369,7 +369,8 @@ namespace SpaceJunkyard.Tests
                         Scroll(Vector2.zero, zoom, 30);
                         foreach (var spot in spots)
                         {
-                            foreach (var view in new[] { new Vector2(20, 0), new Vector2(20, 45), new Vector2(39, 23), new Vector2(88, 180), new Vector2(50, 270) })
+                            foreach (var view in new[] { new Vector2(20, 0), new Vector2(20, 45), new Vector2(39, 23), new Vector2(88, 180), new Vector2(50, 270),
+                                new Vector2(0, 90), new Vector2(-3, 40), new Vector2(-39, 23), new Vector2(-88, 180) })
                             {
                                 yield return CheckHandles(spot, view, $"{shape}, zoom {zoom}, part {spot}, view {view}");
                             }
@@ -691,6 +692,12 @@ namespace SpaceJunkyard.Tests
                         Assert.Greater(length.magnitude, 35, $"{what}: long enough for a finger");
                         // Towards the middle, where there is room.
                         var inwards = At(spot - ShipAxes[axis] * Mathf.Sign(spot[axis] + 0.01f)) - At(spot);
+                        if (inwards.magnitude < 1)
+                        {
+                            // The axis points straight at the viewer, so only the arrow shows a way.
+                            var points = Vector3.Dot(ShipRoot.InverseTransformDirection(Handle(axis).up), ShipAxes[axis]);
+                            inwards = length * -Mathf.Sign(points * (spot[axis] + 0.01f));
+                        }
                         Drag(from, from + inwards.normalized * 60);
                         var moved = Part(1).Position - spot;
                         Assert.Less(moved[axis] * Mathf.Sign(spot[axis] + 0.01f), -0.05f, what);

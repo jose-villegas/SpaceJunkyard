@@ -27,6 +27,10 @@ namespace SpaceJunkyard.Presentation
         // along, by up to this many view heights a second.
         private const float EdgeBand = 0.15f;
         private const float SlideSpeed = 0.75f;
+        // Degrees a second on the way back to the usual view.
+        private const float ReturnSpeed = 400;
+        // Parts can be dragged from this deep in the hull.
+        private const float Buried = 0.6f;
 
         private readonly Dictionary<int, Vector2> _fingers = new();
         // The mouse pointer that pans with the right or middle button, or -1.
@@ -48,6 +52,8 @@ namespace SpaceJunkyard.Presentation
         private bool _carried;
         private Vector2 _pressed;
         private Vector3 _grabOffset;
+        // What the part in hand moves along.
+        private Plane _bench;
 
         private void ListenForHands()
         {
@@ -93,6 +99,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            _returning = false;
             // Grabbing a part redraws the name, so keep what was typed as a separate step.
             _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
@@ -113,7 +120,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var ray = RayAt(evt.position);
-            var part = Pick(ray);
+            var part = InReach(ray);
             if (part >= 0)
             {
                 _selected = part;
@@ -127,8 +134,15 @@ namespace SpaceJunkyard.Presentation
         {
             LetGo();
             _draft.Begin();
+            _returning = false;
             var spot = FreeSpot(id);
-            if (!_draft.TryAdd(id, PointAt(RayAt(position), spot.y)))
+            if (_eye.forward.y > 0 && !YardView.IsShallow(_eye.forward))
+            {
+                // Seen from below, any higher it would vanish in the hull.
+                spot.y = Underneath;
+            }
+            _bench = YardView.DragPlane(_eye.rotation, spot);
+            if (!_draft.TryAdd(id, YardView.PointAt(RayAt(position), _bench)))
             {
                 _draft.End();
                 _hud.NotifyFull();
@@ -173,8 +187,7 @@ namespace SpaceJunkyard.Presentation
             else if (!_pinched)
             {
                 _yaw += delta.x * DegreesPerPoint;
-                // Stay above the bench, where a drag maps to a sensible distance.
-                _pitch = Mathf.Clamp(_pitch + delta.y * DegreesPerPoint, 20, 88);
+                _pitch = Mathf.Clamp(_pitch + delta.y * DegreesPerPoint, -YardView.Steepest, YardView.Steepest);
                 FrameShip();
             }
         }
@@ -205,7 +218,7 @@ namespace SpaceJunkyard.Presentation
             if (_handle < 0)
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                _draft.Place(_selected, PointAt(RayAt(position), part.Position.y) + _grabOffset, part.Rotation);
+                _draft.Place(_selected, YardView.PointAt(RayAt(position), _bench) + _grabOffset, part.Rotation);
                 Reshape();
             }
             else if (_moved)
@@ -377,10 +390,26 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
         }
 
+        // Everything about the view goes back to how the yard opened. The ship turns there within moments.
         private void LookAtHull()
         {
             _zoom = 1;
+            _returning = true;
             LookAt(Middle);
+        }
+
+        private void TurnBack()
+        {
+            // A part in hand stays under the finger.
+            if (!_returning || _holding)
+            {
+                return;
+            }
+            var step = ReturnSpeed * Time.unscaledDeltaTime;
+            _pitch = Mathf.MoveTowards(_pitch, _opening.x, step);
+            var left = Mathf.DeltaAngle(_yaw, _opening.y);
+            _yaw = Mathf.Abs(left) <= step ? _opening.y : _yaw + Mathf.Sign(left) * step;
+            _returning = _pitch != _opening.x || _yaw != _opening.y;
         }
 
         private void TapEmpty(Vector2 position)
@@ -422,8 +451,7 @@ namespace SpaceJunkyard.Presentation
             var from = _pivot;
             var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
             LookAt(_pivot + (_eye.right * push.x + _eye.up * push.y) * step);
-            var part = _draft.Blueprint.Parts[_selected];
-            var spot = PointAt(RayAt(position), part.Position.y) + _grabOffset;
+            var spot = YardView.PointAt(RayAt(position), _bench) + _grabOffset;
             if (math.any(math.abs((float3)spot) > ShipBlueprint.Reach))
             {
                 LookAt(from);
@@ -446,10 +474,25 @@ namespace SpaceJunkyard.Presentation
                 _holding = true;
             }
             var place = _draft.Blueprint.Parts[_selected].Position;
-            _grabOffset = place - PointAt(ray, place.y);
+            _bench = YardView.DragPlane(_eye.rotation, place);
+            _grabOffset = place - YardView.PointAt(ray, _bench);
         }
 
-        // The hull does not block the ray, so parts pressed deep into the clay stay within reach.
+        // A drag takes what shows, even pressed deep into the clay, or the part chosen before. Elsewhere on the hull it
+        // looks around, whatever is on the far side.
+        private int InReach(Ray ray)
+        {
+            var part = Pick(ray);
+            if (part < 0 || part == _selected)
+            {
+                return part;
+            }
+            var far = _camera.farClipPlane;
+            var hull = ShipClay.March(ray, ShipSolid.Hull.Distance, far);
+            return ShipClay.Hit(ray, _draft.Blueprint.Parts[part], far) < hull + Buried ? part : -1;
+        }
+
+        // The hull does not block the ray, so a tap also chooses parts behind it.
         private int Pick(Ray ray)
         {
             var found = -1;
@@ -464,11 +507,6 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return found;
-        }
-
-        private static Vector3 PointAt(Ray ray, float height)
-        {
-            return ray.GetPoint((height - ray.origin.y) / ray.direction.y);
         }
 
         private Vector2 PanelSize()

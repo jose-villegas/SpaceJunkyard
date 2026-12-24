@@ -551,7 +551,8 @@ namespace SpaceJunkyard.Tests
         // Where the view looks, at the height of the hull's middle.
         private Vector3 LookPoint()
         {
-            return Meet(Eye.position, Eye.forward);
+            // Seen level there is no such point, and any other along the way shows at the same place.
+            return Mathf.Abs(Eye.forward.y) < 0.01f ? Eye.position + Eye.forward * 20 : Meet(Eye.position, Eye.forward);
         }
 
         private static Rect Grown(Rect rect, float by)
