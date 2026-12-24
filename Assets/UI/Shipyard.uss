@@ -450,14 +450,20 @@ Button.glyph:disabled {
     -unity-text-auto-size: best-fit 14px 19px;
     white-space: nowrap;
 }
-#launch-mark {
+#launch-mark, #launch-checking {
     position: absolute;
     left: 14px;
     top: 11px;
     width: 22px;
     height: 22px;
-    background-image: url("Lucide/ellipsis.png");
-    -unity-background-image-tint-color: rgb(179, 187, 216);
+}
+/* The sign fades in over the dots as they go. */
+#launch-mark {
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+#launch.checking #launch-mark {
+    opacity: 0;
 }
 #launch-over {
     display: none;

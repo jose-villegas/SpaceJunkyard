@@ -55,6 +55,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _shelf;
         private readonly VisualElement _stock;
         private readonly Button _launch;
+        private readonly WaitingDots _checking;
         private readonly VisualElement _design;
         // The rows of buttons at the top and bottom of the side columns.
         private readonly VisualElement[] _rows;
@@ -172,6 +173,7 @@ namespace SpaceJunkyard.Presentation
             _stock = root.Q("stock");
             _design = root.Q("design");
             _launch = root.Q<Button>("launch");
+            _checking = _launch.Q<WaitingDots>("launch-checking");
             _rows = new[] { root.Q("build"), root.Q("history"), root.Q("modes"), _launch };
             _ask = root.Q("ask");
             // After the safe area has marked itself compact or not.
@@ -443,6 +445,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _launch.EnableInClassList(look, state == inspection.State);
             }
+            _checking.Waiting = inspection.State == LaunchState.Checking;
             _root.Q<Label>("launch-over").text = Dollars(-inspection.Over);
             ShowDetails();
         }
