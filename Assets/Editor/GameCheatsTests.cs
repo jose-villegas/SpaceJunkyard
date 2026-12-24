@@ -333,9 +333,11 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "An edit takes the question away, so it is asked again");
 
             // Neither a save nor a file that fails makes the ship the player's own.
-            File.WriteAllText(_yard.DraftPath, "broken");
             LogAssert.ignoreFailingMessages = true;
-            OpenSaved();
+            Press("open");
+            // The list only offers what it could read.
+            File.WriteAllText(_yard.DraftPath, "broken");
+            Press("design-saved");
             Assert.AreEqual(65, Count(), "The ship on the bench stays");
             Press("save");
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
