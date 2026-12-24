@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.Assets.Spawning;
 using SpaceJunkyard.World.Astronomical;
@@ -979,6 +980,55 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(30.5, manager.GetComponentData<Orbiter>(station).Time, 0.0001);
         }
 
+        // The launch wait, both burns and the coast, seen each time all speeds have reached the same moment.
+        [Test]
+        public void FastForward_FliesTheSameTripAtEverySpeed([ValueSource(typeof(GameDynamics), nameof(GameDynamics.Speeds))] int speed)
+        {
+            var (usual, fast) = (Fly(1), Fly(speed));
+            Assert.AreEqual(usual.Count, fast.Count);
+            for (var i = 0; i < usual.Count; i++)
+            {
+                var (expected, actual) = (usual[i], fast[i]);
+                Assert.AreEqual(expected.Remaining, actual.Remaining, 1e-4, $"Time left at moment {i}");
+                Assert.AreEqual(expected.Fuel, actual.Fuel, 1e-6, $"Fuel at moment {i}");
+                Assert.Less(math.distance(expected.Position, actual.Position), 0.001f, $"Place at moment {i}");
+            }
+            Assert.AreEqual(0, fast[^1].Remaining, "Arrived");
+            Assert.Less(fast[^1].Fuel, 1, "With both burns paid");
+        }
+
+        // What the ship does every 7.5 simulation seconds, in frames no longer than a sixteenth of a second.
+        private static List<(double Remaining, double Fuel, float3 Position)> Fly(int speed)
+        {
+            const float interval = 7.5f;
+            var frames = (int)math.ceil(interval * 16 / speed);
+            using var world = new Unity.Entities.World($"Flight at {speed}x");
+            var manager = world.EntityManager;
+            var body = CreateBody(manager, 0);
+            var start = new Orbiter(26);
+            var flight = OrbitTransfer.Plan(start, new Orbiter(44, 0.6), 59721, 8);
+            var ship = CreateOrbiter(manager, body, start);
+            manager.AddComponentData(ship, flight);
+            manager.AddComponentData(ship, new ShipFuel(1));
+            manager.AddComponentData(ship, Immense);
+            manager.AddComponent<ShipCargo>(ship);
+            world.GetOrCreateSystem<GameInitializer>();
+            using var query = manager.CreateEntityQuery(typeof(GameDynamics));
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = speed;
+            var seen = new List<(double, double, float3)>();
+            for (var moment = 0; moment * interval < flight.Remaining + 10; moment++)
+            {
+                for (var i = 0; i < frames; i++)
+                {
+                    StepOrbits(world, interval / speed / frames);
+                }
+                Assert.AreEqual(speed, query.GetSingleton<GameDynamics>().Speed);
+                seen.Add((manager.GetComponentData<OrbitTransfer>(ship).Remaining,
+                    manager.GetComponentData<ShipFuel>(ship).Remaining, manager.GetComponentData<LocalTransform>(ship).Position));
+            }
+            return seen;
+        }
+
         [Test]
         public void Debris_DisablingStationCancelsQueuedCellsAndPreservesAirborneCells()
         {
@@ -1161,7 +1211,8 @@ namespace SpaceJunkyard.Tests
             clock.Update(world.Unmanaged);
             spawn.Update(world.Unmanaged);
             using var query = manager.CreateEntityQuery(typeof(GameDynamics));
-            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 30;
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 20;
+            world.SetTime(new TimeData(0.25, 0.15f));
             clock.Update(world.Unmanaged);
             spawn.Update(world.Unmanaged);
             var pieces = manager.GetBuffer<GarbageInstanceEntry>(patch);
@@ -1210,8 +1261,8 @@ namespace SpaceJunkyard.Tests
             collect.Update(world.Unmanaged);
             Assert.AreEqual(1, Load(manager, ship));
             using var query = manager.CreateEntityQuery(typeof(GameDynamics));
-            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 10;
-            world.SetTime(new TimeData(11.1, 0.1f));
+            query.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 20;
+            world.SetTime(new TimeData(11.05, 0.05f));
             clock.Update(world.Unmanaged);
             collect.Update(world.Unmanaged);
             playback.Update();

@@ -301,35 +301,35 @@ namespace SpaceJunkyard.Tests
 
             // A finger resting on a label leaves a tap elsewhere on the controls alone while the two hardly move apart.
             var rest = Middle(_hud.Q("ship-name"));
-            var ten = Middle(_hud.Q("speed-10"));
+            var twenty = Middle(_hud.Q("speed-20"));
             _sounds = 0;
             var still = Distance;
             Touch(9, rest, TouchPhase.Began);
             yield return null;
-            Touch(10, ten, TouchPhase.Began);
+            Touch(10, twenty, TouchPhase.Began);
             yield return null;
-            Touch(10, ten + new Vector2(3, 2), TouchPhase.Moved);
+            Touch(10, twenty + new Vector2(3, 2), TouchPhase.Moved);
             yield return null;
-            Touch(10, ten + new Vector2(3, 2), TouchPhase.Ended);
-            yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 10);
+            Touch(10, twenty + new Vector2(3, 2), TouchPhase.Ended);
+            yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 20);
             Assert.AreEqual(1, _sounds, "One tap, one sound");
             Assert.AreEqual(still, Distance, 0.001f, "A resting finger and a tap are no pinch");
 
             // Moved further apart, they are a pinch, and the button under the second finger never fires.
-            var thirty = Middle(_hud.Q("speed-30"));
+            var fastest = Middle(_hud.Q("speed-120"));
             _sounds = 0;
-            Touch(11, thirty, TouchPhase.Began);
+            Touch(11, fastest, TouchPhase.Began);
             yield return null;
             for (var step = 1; step <= 4; step++)
             {
-                Touch(11, thirty + new Vector2(0, 15 * step), TouchPhase.Moved);
+                Touch(11, fastest + new Vector2(0, 15 * step), TouchPhase.Moved);
                 yield return null;
             }
-            Touch(11, thirty + new Vector2(0, 60), TouchPhase.Ended);
+            Touch(11, fastest + new Vector2(0, 60), TouchPhase.Ended);
             yield return null;
             Touch(9, rest, TouchPhase.Ended);
             yield return Settled();
-            Assert.AreEqual(10, Clock().RequestedSpeed, "The pinch pressed 30x");
+            Assert.AreEqual(20, Clock().RequestedSpeed, "The pinch pressed 120x");
             Assert.AreEqual(0, _sounds, "A pinch makes no sound");
             Assert.AreNotEqual(still, Distance, "Fingers that move apart pinch");
 

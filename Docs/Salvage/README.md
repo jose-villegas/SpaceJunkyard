@@ -42,7 +42,7 @@ A short tip above the Selection panel points to **Collect** and then **Sell**. A
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 
-Use **1×** to watch the burns. **10×**, **30×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
+Use **1×** to watch the burns. **20×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Only the speed buttons change the rate.
 
 ## Solar energy
 

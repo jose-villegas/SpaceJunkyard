@@ -90,8 +90,7 @@
         <ui:VisualElement name="simulation-panel" class="panel row">
             <ui:VisualElement name="timer" class="icon" />
             <ui:Button name="speed-1" text="1×" />
-            <ui:Button name="speed-10" text="10×" />
-            <ui:Button name="speed-30" text="30×" />
+            <ui:Button name="speed-20" text="20×" />
             <ui:Button name="speed-120" text="120×" />
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>

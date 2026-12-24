@@ -474,7 +474,7 @@ namespace SpaceJunkyard.Tests
             CheckOrbitExposure(manager, ship, current);
             yield return CheckCameraLock(manager, ship, camera);
             CheckPanels(manager, ship, true);
-            Submit(simulation.Q<Button>("speed-10"));
+            Submit(simulation.Q<Button>("speed-20"));
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
             CheckPanels(manager, ship, false);
             Assert.AreEqual("Matching orbit", status.text);
@@ -729,8 +729,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.Flex, simulation.resolvedStyle.display);
             Assert.AreEqual(DisplayStyle.Flex, cash.parent.resolvedStyle.display);
             var previous = manager.GetComponentData<ShipCargo>(ship).Count;
-            Submit(simulation.Q<Button>("speed-10"));
-            yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 10 &&
+            Submit(simulation.Q<Button>("speed-20"));
+            yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 20 &&
                 manager.GetComponentData<ShipCargo>(ship).Count > previous);
             Assert.AreEqual("$0", cash.text);
             Assert.AreEqual(DisplayStyle.None, panel.resolvedStyle.display);

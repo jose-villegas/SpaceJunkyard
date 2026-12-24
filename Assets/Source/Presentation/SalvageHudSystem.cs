@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Presentation
         private float _nextPrice;
 
         internal OrbitExposure Exposure { get; } = new();
-        internal int Speed { get; private set; } = 1;
+        internal int Speed { get; private set; } = GameDynamics.Speeds[0];
         internal long Cash { get; private set; }
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }

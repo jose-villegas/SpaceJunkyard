@@ -14,7 +14,7 @@ namespace SpaceJunkyard
     {
         public void OnCreate(ref SystemState state)
         {
-            state.EntityManager.CreateSingleton(new GameDynamics { RequestedSpeed = 1 });
+            state.EntityManager.CreateSingleton(new GameDynamics { RequestedSpeed = GameDynamics.Speeds[0] });
             state.EntityManager.CreateSingleton<GameResources>();
             state.EntityManager.AddBuffer<SettledDeal>(state.EntityManager.CreateSingleton<Ledger>());
         }

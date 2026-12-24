@@ -14,13 +14,12 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(UIDocument))]
     internal sealed class SalvageHud : MonoBehaviour
     {
-        private static readonly int[] Rates = { 1, 10, 30, 120 };
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
         [SerializeField, Tooltip("Hangs behind the ship at every zoom.")] private Transform _backdrop;
-        private readonly Button[] _speeds = new Button[Rates.Length];
-        private readonly System.Action[] _requests = new System.Action[Rates.Length];
+        private readonly Button[] _speeds = new Button[GameDynamics.Speeds.Length];
+        private readonly System.Action[] _requests = new System.Action[GameDynamics.Speeds.Length];
         private SalvageHudSystem _bridge;
         private VisualElement _selection;
         private Entity _shownShip;
@@ -78,9 +77,9 @@ namespace SpaceJunkyard.Presentation
             _cargoFill = _selection.Q("cargo-fill");
             _cargo = new NumberDrum(_selection.Q<Label>("cargo-count"));
             var simulation = commands.Q("simulation-panel");
-            for (var i = 0; i < Rates.Length; i++)
+            for (var i = 0; i < GameDynamics.Speeds.Length; i++)
             {
-                var rate = Rates[i];
+                var rate = GameDynamics.Speeds[i];
                 _speeds[i] = simulation.Q<Button>($"speed-{rate}");
                 _requests[i] = () => _bridge.RequestSpeed(rate);
                 _speeds[i].clicked += _requests[i];
@@ -145,7 +144,7 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Dispose();
             _exposure.Dispose();
             _orbitIcon.Dispose();
-            for (var i = 0; i < Rates.Length; i++)
+            for (var i = 0; i < GameDynamics.Speeds.Length; i++)
             {
                 _speeds[i].clicked -= _requests[i];
             }
@@ -177,9 +176,9 @@ namespace SpaceJunkyard.Presentation
         private void ShowSpeed(int rate)
         {
             var mint = (Color)new Color32(137, 235, 222, 255);
-            for (var i = 0; i < Rates.Length; i++)
+            for (var i = 0; i < GameDynamics.Speeds.Length; i++)
             {
-                var active = Rates[i] == rate;
+                var active = GameDynamics.Speeds[i] == rate;
                 _speeds[i].style.backgroundColor = active ? mint : Color.clear;
                 _speeds[i].style.color = active ? (Color)new Color32(17, 22, 52, 255) : mint;
             }
