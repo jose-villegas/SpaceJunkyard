@@ -390,6 +390,7 @@ namespace SpaceJunkyard.Tests
             // Left over from an earlier game.
             money.SetSingleton(new GameResources { Cash = 5000 });
             speed.GetSingletonRW<GameDynamics>().ValueRW.RequestedSpeed = 120;
+            speed.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
 
             var blueprint = Traveller();
             var specs = ShipBlueprintTests.Derive(blueprint);
@@ -401,6 +402,7 @@ namespace SpaceJunkyard.Tests
             Tick(world, clock, ledger, launches);
             Assert.AreEqual(75, money.GetSingleton<GameResources>().Cash);
             Assert.AreEqual(1, speed.GetSingleton<GameDynamics>().RequestedSpeed);
+            Assert.IsFalse(speed.GetSingleton<GameDynamics>().Paused);
             Assert.AreEqual(Entity.Null, manager.GetComponentData<ShipLaunch>(request).Ship);
 
             // Money earned before the ship appears must survive.

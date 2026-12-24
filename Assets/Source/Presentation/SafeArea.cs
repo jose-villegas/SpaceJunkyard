@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 // The simulated screen and platform, so that the Device Simulator shows what a phone would.
@@ -8,7 +9,7 @@ namespace SpaceJunkyard.Presentation
 {
     // Keeps its panels clear of notches and rounded corners, and marks itself compact when there is less room than the
     // usual layout needs, as on a phone or at a larger UI size. Slim is less room still: a small phone, or a larger size on
-    // one.
+    // one. Narrow is slim without the width for full panels on both sides of the ship.
     [UxmlElement]
     internal partial class SafeArea : VisualElement
     {
@@ -16,9 +17,14 @@ namespace SpaceJunkyard.Presentation
         internal const float RoomyHeight = 560;
         internal const float SlimWidth = 600;
         internal const float SlimHeight = 320;
+        internal const float NarrowWidth = 560;
 
         private readonly IVisualElementScheduledItem _poll;
         private Rect _insets;
+
+        internal event Action CompactChanged;
+
+        internal bool Compact { get; private set; }
 
         public SafeArea()
         {
@@ -42,8 +48,15 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _poll?.Resume();
-            EnableInClassList("compact", evt.newRect.width < RoomyWidth || evt.newRect.height < RoomyHeight);
+            var compact = evt.newRect.width < RoomyWidth || evt.newRect.height < RoomyHeight;
+            EnableInClassList("compact", compact);
             EnableInClassList("slim", evt.newRect.width < SlimWidth || evt.newRect.height < SlimHeight);
+            EnableInClassList("narrow", evt.newRect.width < NarrowWidth);
+            if (compact != Compact)
+            {
+                Compact = compact;
+                CompactChanged?.Invoke();
+            }
         }
 
         private void ApplyInsets()

@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Presentation
         private OrbitExposure _exposure;
         private int _revision = -1;
         private bool _sunlit;
+        private double _remaining;
         private Orbiter _arrival;
         private Orbiter _pocket;
         private float3 _ship;
@@ -67,15 +68,16 @@ namespace SpaceJunkyard.Presentation
                 _radii.Show(_text.Format("map.radii", "p", _shape.Low, "a", _shape.High), direction);
             }
             else if (_revision == exposure.Revision && _sunlit == sunlit &&
-                flight.Remaining <= 0 && _arrival.Radius == 0 && _scale > 0 &&
+                _remaining == flight.Remaining && _arrival.Radius == flight.Arrival.Radius && _scale > 0 &&
                 math.distancesq(position, _ship) * _scale * _scale < 0.0625f)
             {
-                // Skip subpixel motion on a circular orbit.
+                // Skip subpixel motion on a circular orbit, and a trip while the time is stopped.
                 return;
             }
             _exposure = exposure;
             _revision = exposure.Revision;
             _sunlit = sunlit;
+            _remaining = flight.Remaining;
             _ship = position;
             _pocket = pocket;
             _arrival = flight.Arrival;
