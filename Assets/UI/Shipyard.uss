@@ -703,28 +703,9 @@ Button.glyph:disabled {
 #ask-yes:hover {
     background-color: rgb(255, 170, 140);
 }
-/* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
-.fade {
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 28px;
-    color: rgb(17, 22, 52);
-    opacity: 0;
-    transition: opacity 0.15s;
-}
 /* Thinner over the few lines a phone has room for, so that the reasons stay clear of it. */
 .compact #details .fade, .compact #choices .fade {
     height: 8px;
-}
-.fade-top {
-    top: 0;
-}
-.fade-bottom {
-    bottom: 0;
-}
-.fade.shown {
-    opacity: 1;
 }
 .fold {
     display: none;

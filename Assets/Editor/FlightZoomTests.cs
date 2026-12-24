@@ -286,6 +286,48 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(ship, Bridge.Selected, order);
             }
 
+            // The money is in a document of its own. The other finger lands in space or on the ship's panel.
+            var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle");
+            var coins = Middle(money);
+            foreach (var (from, to) in new[]
+                     {
+                         (Free(), Vector2.Lerp(Free(), coins, 0.6f)), (label, new Vector2(Screen.width * 0.55f, Screen.height * 0.35f))
+                     })
+            {
+                var held = Distance;
+                Touch(9, coins, TouchPhase.Began);
+                yield return SpaceJunkyardTests.AwaitChange(() => money.style.scale.keyword != StyleKeyword.Null);
+                Touch(10, from, TouchPhase.Began);
+                yield return null;
+                for (var step = 1; step <= 10; step++)
+                {
+                    Touch(10, Vector2.Lerp(from, to, step / 10f), TouchPhase.Moved);
+                    yield return null;
+                }
+                // It lets go of the money, though that finger still rests on it.
+                yield return SpaceJunkyardTests.AwaitChange(() => money.style.scale.keyword == StyleKeyword.Null);
+                Touch(10, to, TouchPhase.Ended);
+                yield return null;
+                Touch(9, coins, TouchPhase.Ended);
+                yield return Settled();
+                Assert.AreNotEqual(held, Distance, $"A finger on the money and one at {from} make a pinch");
+                Assert.IsTrue(money.parent.ClassListContains("open"), "The pinch folded the money");
+                Assert.AreEqual(0, _sounds, "A pinch makes no sound");
+            }
+
+            // Beside a finger in space, one that lands on the money does not even press it in.
+            Touch(10, Free(), TouchPhase.Began);
+            yield return null;
+            Touch(9, coins, TouchPhase.Began);
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.AreEqual(StyleKeyword.Null, money.style.scale.keyword, "A pinch pressed the money");
+            }
+            Touch(9, coins, TouchPhase.Ended);
+            Touch(10, Free(), TouchPhase.Ended);
+            yield return null;
+
             // The controls still answer a plain tap afterwards, and the view keeps its distance.
             Time.timeScale = 1;
             var zoomed = Distance;

@@ -116,7 +116,6 @@ tip.refusedYard = Habitatta boş yer yok
 tip.collect = Ambarı doldurmak için hücre topla
 tip.sell = Para için yükünü sat
 tip.buyer = Ödeme alıcıda yapılır
-tip.charge = Pil zayıf, şarj olunca kalkacak
 tip.paid = Satılan hücre: {n}
 tip.refit = Gemiyi burada modifiye et: yük veya menzil
 yard.refitCost = Değişim bedeli

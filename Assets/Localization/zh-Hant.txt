@@ -116,7 +116,6 @@ tip.refusedYard = 買家處空間不足
 tip.collect = 回收電池，裝滿貨艙
 tip.sell = 出售貨物換取資金
 tip.buyer = 到達買家處後付款
-tip.charge = 電量不足，充電後出發
 tip.paid = 已售電池：{n}
 tip.refit = 在此改裝：提升貨物或燃料
 yard.refitCost = 改裝花費

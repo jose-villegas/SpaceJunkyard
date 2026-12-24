@@ -17,10 +17,12 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             ClayTouchTests.AssertCorners(_root);
-            foreach (var name in new[] { "orbit-toggle", "time-toggle" })
+            ClayTouchTests.AssertCorners(resources);
+            foreach (var name in FlightIcons)
             {
-                var button = _root.Q(name);
+                var button = Icon(resources, name);
                 var faces = button.Query(className: "face").ToList();
                 Assert.AreEqual(2, faces.Count, name);
                 Touch(0, button.worldBound.center, TouchPhase.Began);
