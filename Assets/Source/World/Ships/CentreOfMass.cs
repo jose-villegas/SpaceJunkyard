@@ -31,19 +31,14 @@ namespace SpaceJunkyard.World.Ships
 
         internal readonly double3 At(int cells, double fuel)
         {
-            var moment = _dry;
-            var weight = _weight.Dry;
-            if (_tanks > 0)
-            {
-                moment += _fuel * (fuel / _tanks);
-                weight += fuel * _weight.PerFuel;
-            }
-            if (_holds > 0)
-            {
-                moment += _cargo * ((double)cells / _holds);
-                weight += cells * _weight.PerCell;
-            }
-            return moment / weight;
+            return Filled(_holds > 0 ? (double)cells / _holds : 0, _tanks > 0 ? fuel / _tanks : 0);
+        }
+
+        // Shares from 0 to 1 of all holds and of all tanks.
+        internal readonly double3 Filled(double holds, double tanks)
+        {
+            var weight = _weight.Dry + holds * _holds * _weight.PerCell + tanks * _tanks * _weight.PerFuel;
+            return (_dry + _cargo * holds + _fuel * tanks) / weight;
         }
 
         // A part's own middle counts as its centre.
