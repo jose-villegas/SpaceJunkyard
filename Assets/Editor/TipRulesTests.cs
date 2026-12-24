@@ -21,7 +21,7 @@ namespace SpaceJunkyard.Tests
             new(Choose, MessageLevel.Error), new(Blocked, MessageLevel.Error)
         };
 
-        private readonly List<(string Id, TipEnd Why)> _left = new();
+        private readonly List<(string Id, MessageEnd Why)> _left = new();
         private TipRules _rules;
         private double _now;
 
@@ -35,12 +35,12 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void TheTimeGrowsWithTheWords()
         {
-            Assert.AreEqual(3.6, TipRules.Seconds(MessageLevel.Info, Words, false), 1e-9);
-            Assert.AreEqual(7.2, TipRules.Seconds(MessageLevel.Warning, Words, false), 1e-9, "A warning stays twice as long");
-            Assert.AreEqual(7.2, TipRules.Seconds(MessageLevel.Info, Words, true), 1e-9, "Reading aloud takes twice as long");
-            Assert.AreEqual(3.24, TipRules.Seconds(MessageLevel.Info, "\u98db\u8239", false), 1e-9, "A Chinese sign says as much as two letters");
-            Assert.AreEqual(3.24, TipRules.Seconds(MessageLevel.Info, "\uc6b0\uc8fc", false), 1e-9, "So does a Korean one");
-            Assert.AreEqual(3.06, TipRules.Seconds(MessageLevel.Info, "\U0001F680", false), 1e-9, "A pair of halves is one letter");
+            Assert.AreEqual(3.6, MessageTime.Seconds(MessageLevel.Info, Words, false), 1e-9);
+            Assert.AreEqual(7.2, MessageTime.Seconds(MessageLevel.Warning, Words, false), 1e-9, "A warning stays twice as long");
+            Assert.AreEqual(7.2, MessageTime.Seconds(MessageLevel.Info, Words, true), 1e-9, "Reading aloud takes twice as long");
+            Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\u98db\u8239", false), 1e-9, "A Chinese sign says as much as two letters");
+            Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\uc6b0\uc8fc", false), 1e-9, "So does a Korean one");
+            Assert.AreEqual(3.06, MessageTime.Seconds(MessageLevel.Info, "\U0001F680", false), 1e-9, "A pair of halves is one letter");
         }
 
         [Test]
@@ -51,13 +51,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Reset, _rules.Current);
             Assert.IsFalse(_rules.Lasts);
             Wait(0.2);
-            AssertLeft(Reset, TipEnd.Over);
+            AssertLeft(Reset, MessageEnd.Over);
             Wait(TipRules.Rest);
             Come(Saved);
             Wait(7);
             Assert.AreEqual(Saved, _rules.Current, "A warning stays longer");
             Wait(0.3);
-            AssertLeft(Saved, TipEnd.Over);
+            AssertLeft(Saved, MessageEnd.Over);
         }
 
         [Test]
@@ -70,7 +70,7 @@ namespace SpaceJunkyard.Tests
             _rules.Solve(Blocked);
             Assert.AreEqual(Choose, _rules.Current, "Another reason went");
             _rules.Solve(Choose);
-            AssertLeft(Choose, TipEnd.Solved);
+            AssertLeft(Choose, MessageEnd.Solved);
             Come(Choose);
         }
 
@@ -86,7 +86,7 @@ namespace SpaceJunkyard.Tests
             Wait(0.5);
             Assert.AreEqual(Reset, _rules.Current, "Only the time that was left");
             Wait(0.2);
-            AssertLeft(Reset, TipEnd.Over);
+            AssertLeft(Reset, MessageEnd.Over);
         }
 
         [Test]
@@ -94,7 +94,7 @@ namespace SpaceJunkyard.Tests
         {
             Come(Reset);
             Assert.IsFalse(_rules.Happen(Zoom), "One at a time");
-            Wait(4);
+            Wait(3.75);
             Assert.IsNull(_rules.Current, "Nothing waits in line");
             Wait(TipRules.Rest - 0.1);
             Assert.IsFalse(_rules.Happen(Zoom));
@@ -153,7 +153,7 @@ namespace SpaceJunkyard.Tests
         {
             Come(id);
             _rules.MarkDone(id);
-            AssertLeft(id, TipEnd.Done);
+            AssertLeft(id, MessageEnd.Done);
             Wait(60);
             Assert.IsFalse(_rules.Happen(id));
             Restart();
@@ -175,7 +175,7 @@ namespace SpaceJunkyard.Tests
         {
             Come(Reset);
             _rules.SendAway();
-            AssertLeft(Reset, TipEnd.SentAway);
+            AssertLeft(Reset, MessageEnd.SentAway);
             Restart();
             Come(Reset);
         }
@@ -198,9 +198,9 @@ namespace SpaceJunkyard.Tests
         {
             Come(Reset);
             Come(Choose);
-            Assert.AreEqual((Reset, TipEnd.Replaced), _left[0]);
+            Assert.AreEqual((Reset, MessageEnd.Replaced), _left[0]);
             Come(Blocked);
-            Assert.AreEqual((Choose, TipEnd.Replaced), _left[1]);
+            Assert.AreEqual((Choose, MessageEnd.Replaced), _left[1]);
             _rules.Solve(Blocked);
             Assert.IsNull(_rules.Due, "The first error does not wait in line");
             Wait(TipRules.Rest);
@@ -251,14 +251,14 @@ namespace SpaceJunkyard.Tests
         {
             Come(Reset);
             _rules.Covered = true;
-            AssertLeft(Reset, TipEnd.Aside);
+            AssertLeft(Reset, MessageEnd.Aside);
             Assert.IsFalse(_rules.Happen(Zoom));
             _rules.Covered = false;
             Assert.IsNull(_rules.Due);
 
             Come(Choose);
             _rules.Covered = true;
-            AssertLeft(Choose, TipEnd.Aside);
+            AssertLeft(Choose, MessageEnd.Aside);
             Assert.IsNull(_rules.Due, "Not while the menu is open");
             _rules.Covered = false;
             Assert.AreEqual(Choose, _rules.Due);
@@ -273,7 +273,7 @@ namespace SpaceJunkyard.Tests
         {
             Come(Choose);
             _rules.StepAside();
-            AssertLeft(Choose, TipEnd.Aside);
+            AssertLeft(Choose, MessageEnd.Aside);
             Assert.AreEqual(Choose, _rules.Due);
         }
 
@@ -291,7 +291,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_rules.Visible);
             Assert.AreEqual(Choose, _rules.Due, "The error comes once the hand is free");
             Wait(0.7);
-            AssertLeft(Reset, TipEnd.Over);
+            AssertLeft(Reset, MessageEnd.Over);
         }
 
         [Test]
@@ -306,7 +306,7 @@ namespace SpaceJunkyard.Tests
             Wait(TipRules.Rest);
             Come(Reset);
             _rules.LeaveScreen();
-            AssertLeft(Reset, TipEnd.Aside);
+            AssertLeft(Reset, MessageEnd.Aside);
             Wait(60);
             Assert.IsFalse(_rules.Happen(Reset), "Still the same start of the game");
         }
@@ -316,7 +316,7 @@ namespace SpaceJunkyard.Tests
         {
             Come(Choose);
             _rules.Choose(false);
-            AssertLeft(Choose, TipEnd.Aside);
+            AssertLeft(Choose, MessageEnd.Aside);
             foreach (var tip in Tips)
             {
                 Assert.IsFalse(_rules.Happen(tip.Id), tip.Id);
@@ -389,16 +389,16 @@ namespace SpaceJunkyard.Tests
 
         private void Wait(double seconds)
         {
-            // In steps, so that a tip leaves about when it would in the game.
+            // In steps that count in full, so that a tip leaves about when it would in the game.
             var until = _now + seconds;
             while (_now < until)
             {
-                _now = Math.Min(_now + 1, until);
+                _now = Math.Min(_now + MessageTime.LongestStep, until);
                 _rules.Tick(_now);
             }
         }
 
-        private void AssertLeft(string id, TipEnd why)
+        private void AssertLeft(string id, MessageEnd why)
         {
             Assert.IsNull(_rules.Current);
             Assert.AreEqual((id, why), _left[^1]);

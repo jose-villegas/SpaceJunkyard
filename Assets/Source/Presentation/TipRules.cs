@@ -19,23 +19,7 @@ namespace SpaceJunkyard.Presentation
         }
     }
 
-    // Why a tip left.
-    internal enum TipEnd
-    {
-        // Its time was up.
-        Over,
-        // The player did what it says.
-        Done,
-        // The reason for the error is gone.
-        Solved,
-        SentAway,
-        // Something else needs its place, or its screen closed.
-        Aside,
-        // A newer error took its place.
-        Replaced
-    }
-
-    // Which tip may come, how long it stays, what takes its place and what is remembered. It draws nothing and reads no
+    // Which tip may come, when it leaves, what takes its place and what is remembered. It draws nothing and reads no
     // clock: whoever shows the tips calls Tick every frame. One for the whole run of the game, across all screens.
     //
     // When something happens that a tip is about: Happen says whether it may come, the caller looks for a place, and only
@@ -47,22 +31,20 @@ namespace SpaceJunkyard.Presentation
         internal const int MostShowings = 3;
         internal const string Switch = "SpaceJunkyard.Tips";
         internal const string Memory = "SpaceJunkyard.Tip.";
-        private const double Glance = 3;
-        private const double PerLetter = 0.06;
         // Stands in the store in place of the number of showings.
         private const int Known = -1;
 
         private readonly IPreferences _store;
         private readonly Dictionary<string, State> _tips = new();
+        private readonly MessageTime _time = new();
         private State _current;
         private State _waiting;
         private double _now;
-        private double _left;
         private double _ended = double.NegativeInfinity;
         private bool _started;
         private bool _covered;
 
-        internal event Action<string, TipEnd> Left;
+        internal event Action<string, MessageEnd> Left;
 
         // The player's switch in the settings.
         internal bool On { get; private set; }
@@ -71,7 +53,7 @@ namespace SpaceJunkyard.Presentation
         internal string Current => _current?.Entry.Id;
         internal bool Visible => _current != null && !PartInHand;
         // Until its reason is gone. Only such a tip shows a handle to push it off with.
-        internal bool Lasts => _current != null && _current.IsError;
+        internal bool Lasts => _current != null && _time.Lasts;
         // An error that still needs a place.
         internal string Due => Free ? _waiting?.Entry.Id : null;
 
@@ -79,7 +61,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Dragging { get; set; }
         internal bool PartInHand { get; set; }
         // The pointer has moved onto the tip, or a finger holds it.
-        internal bool Held { get; set; }
+        internal bool Held { get => _time.Held; set => _time.Held = value; }
 
         // A menu, a question or a list is open.
         internal bool Covered
@@ -108,34 +90,20 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // How long an info or a warning stays, in seconds.
-        internal static double Seconds(MessageLevel level, string words, bool readAloud)
-        {
-            var letters = 0;
-            foreach (var letter in words)
-            {
-                // A sign of these scripts says about as much as two letters. The second half of a pair is no letter.
-                letters += char.IsLowSurrogate(letter) ? 0 : IsDense(letter) ? 2 : 1;
-            }
-            var seconds = Glance + PerLetter * letters;
-            seconds *= level == MessageLevel.Warning ? 2 : 1;
-            return readAloud ? 2 * seconds : seconds;
-        }
-
         // Real time in seconds, also while the game runs faster or stands still.
         internal void Tick(double now)
         {
             var passed = _started ? Math.Max(now - _now, 0) : 0;
             _started = true;
             _now = now;
-            if (_current == null || _current.IsError || Held || PartInHand)
+            if (_current == null || PartInHand)
             {
                 return;
             }
-            _left -= passed;
-            if (_left <= 0)
+            _time.Pass(passed);
+            if (_time.Over)
             {
-                End(TipEnd.Over);
+                End(MessageEnd.Over);
             }
         }
 
@@ -167,14 +135,13 @@ namespace SpaceJunkyard.Presentation
             if (_current != null)
             {
                 TakeBack(_current);
-                End(TipEnd.Replaced);
+                End(MessageEnd.Replaced);
             }
             _waiting = null;
             _current = tip;
-            Held = false;
+            _time.Start(tip.Entry.Level, words, readAloud);
             if (!tip.IsError)
             {
-                _left = Seconds(tip.Entry.Level, words, readAloud);
                 tip.ThisRun = true;
                 tip.Showings++;
                 Remember(tip);
@@ -190,7 +157,7 @@ namespace SpaceJunkyard.Presentation
                 tip.Done = true;
                 Remember(tip);
             }
-            Drop(tip, TipEnd.Done);
+            Drop(tip, MessageEnd.Done);
         }
 
         // The reason for an error is gone. Other tips leave by themselves.
@@ -199,7 +166,7 @@ namespace SpaceJunkyard.Presentation
             var tip = _tips[id];
             if (tip.IsError)
             {
-                Drop(tip, TipEnd.Solved);
+                Drop(tip, MessageEnd.Solved);
             }
         }
 
@@ -209,7 +176,7 @@ namespace SpaceJunkyard.Presentation
             if (_current != null)
             {
                 _current.SentAway = _now;
-                End(TipEnd.SentAway);
+                End(MessageEnd.SentAway);
             }
         }
 
@@ -224,7 +191,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _waiting ??= _current;
             }
-            End(TipEnd.Aside);
+            End(MessageEnd.Aside);
         }
 
         // Another screen opens. What was wrong on this one is over.
@@ -233,7 +200,7 @@ namespace SpaceJunkyard.Presentation
             _waiting = null;
             if (_current != null)
             {
-                End(TipEnd.Aside);
+                End(MessageEnd.Aside);
             }
             Dragging = PartInHand = Held = _covered = false;
         }
@@ -258,15 +225,9 @@ namespace SpaceJunkyard.Presentation
             }
             else if (_current != null)
             {
-                End(TipEnd.Aside);
+                End(MessageEnd.Aside);
             }
             _store.Save();
-        }
-
-        private static bool IsDense(char letter)
-        {
-            // Kana to the Chinese signs, then Hangul.
-            return letter is >= '\u3040' and <= '\u9fff' or >= '\uac00' and <= '\ud7af';
         }
 
         // An info or a warning. An error goes first.
@@ -276,7 +237,7 @@ namespace SpaceJunkyard.Presentation
                 tip.Showings < (tip.Entry.Once ? 1 : MostShowings) && _now - _ended >= Rest;
         }
 
-        private void Drop(State tip, TipEnd why)
+        private void Drop(State tip, MessageEnd why)
         {
             if (tip == _waiting)
             {
@@ -288,7 +249,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void End(TipEnd why)
+        private void End(MessageEnd why)
         {
             var id = Current;
             _current = null;
