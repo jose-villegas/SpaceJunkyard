@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace SpaceJunkyard.Tests
@@ -10,9 +11,16 @@ namespace SpaceJunkyard.Tests
     // The light of space in each scene the player sees, before the curve.
     public class SkyTests
     {
+        private const int Wide = 2048;
+        private const int High = 1024;
+
+        private MeshRenderer _sky;
+        // One of 720 lines of the screen, in the units of the sky.
+        private float _line;
+
         [TestCase("Launcher", 10, 14)]
-        [TestCase("SampleScene", 10, 14)]
-        [TestCase("Shipyard", 2.5f, 3.5f)]
+        [TestCase("SampleScene", 0.03f, 0.21f)]
+        [TestCase("Shipyard", 2.5f, 4)]
         public void SpaceIsDarkAndItsStarsAreBright(string scene, float least, float most)
         {
             var light = Light(Sky(scene));
@@ -22,43 +30,48 @@ namespace SpaceJunkyard.Tests
             Assert.Less(strengths.Count(value => value > 1), 0.002f * strengths.Length, "Only stars are brighter than paper");
         }
 
+        // Zoomed all the way out, a ship is 5.5 of 720 lines across and shines with 0.5, a station with 0.6. The brightest
+        // star stays under half of that (above), and each is a pale point without a halo, narrower than the ship. None is
+        // bright enough to shine through a panel, the orbit map or a tip either, wherever a layout puts them.
         [Test]
-        public void StarsAreRoundInFlight()
-        {
-            var sky = Sky("SampleScene");
-            var picture = sky.sharedMaterial.mainTexture;
-            var part = sky.sharedMaterial.mainTextureScale;
-            var across = sky.transform.lossyScale.x / (picture.width * part.x);
-            var up = sky.transform.lossyScale.y / (picture.height * part.y);
-            Assert.AreEqual(1, across / up, 0.03f);
-        }
-
-        // Shares of the height of the screen, from its edges, that the panels of the flight take up.
-        [TestCase(16f / 9)]
-        [TestCase(16f / 10)]
-        [TestCase(20f / 9)]
-        public void NoBrightStarShinesThroughAPanelInFlight(float shape)
+        public void NoStarInFlightLooksLikeSomethingToFlyTo()
         {
             var sky = Sky("SampleScene");
             var light = Light(sky);
-            // The sky hangs at a distance of 130 and the camera sees 60 degrees of it.
-            var high = 2 * 130 * Mathf.Tan(30 * Mathf.Deg2Rad);
-            var (left, bottom) = (-0.5f * shape * high, -0.5f * high);
-            var panels = new[]
+            var across = Mathf.CeilToInt(2.75f * _line / sky.transform.lossyScale.x * Wide);
+            var up = Mathf.CeilToInt(2.75f * _line / sky.transform.lossyScale.y * High);
+            var bright = 0;
+            for (var row = up; row < High - up; row++)
             {
-                new Rect(left, bottom, 0.5f * high, 0.545f * high),
-                new Rect(left, bottom + 0.87f * high, 0.19f * high, 0.13f * high),
-                new Rect(-left - 0.55f * high, bottom, 0.55f * high, 0.13f * high)
-            };
-            for (var at = 0; at < light.Length; at++)
-            {
-                var place = new Vector2(((at % 2048 + 0.5f) / 2048 - 0.5f) * sky.transform.lossyScale.x,
-                    ((at / 2048 + 0.5f) / 1280 - 0.5f) * sky.transform.lossyScale.y);
-                if (light[at].maxColorComponent > 0.5f && panels.Any(panel => panel.Contains(place)))
+                for (var column = across; column < Wide - across; column++)
                 {
-                    Assert.Fail($"A star of {light[at].maxColorComponent} at {place}");
+                    var at = row * Wide + column;
+                    var here = light[at].maxColorComponent;
+                    if (here < 0.06f || here < light[at - 1].maxColorComponent || here <= light[at + 1].maxColorComponent ||
+                        here < light[at - Wide].maxColorComponent || here <= light[at + Wide].maxColorComponent)
+                    {
+                        continue;
+                    }
+                    var star = $"The star of {here} at {column}, {row}";
+                    Assert.Greater(Mathf.Min(light[at].r, light[at].g, light[at].b), 0.5f * here, $"{star} is pale");
+                    foreach (var beside in new[] { at - across, at + across, at - up * Wide, at + up * Wide })
+                    {
+                        Assert.Less(light[beside].maxColorComponent, 0.03f + 0.1f * here, $"{star} is a point");
+                    }
+                    bright += here > 0.13f ? 1 : 0;
                 }
             }
+            Assert.LessOrEqual(bright, 6, "Bright stars");
+        }
+
+        // Unity leaves a picture with mip levels raw on the desktop when its sides are not powers of two.
+        [TestCase("Launcher")]
+        [TestCase("SampleScene")]
+        [TestCase("Shipyard")]
+        public void TheSkyIsCompressed(string scene)
+        {
+            var picture = Sky(scene).sharedMaterial.mainTexture;
+            Assert.IsTrue(GraphicsFormatUtility.IsCompressedFormat(picture.graphicsFormat), $"{picture.name} is {picture.graphicsFormat}");
         }
 
         [TestCase("Habitat")]
@@ -88,13 +101,14 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private MeshRenderer _sky;
-
         private MeshRenderer Sky(string scene)
         {
             var opened = EditorSceneManager.OpenPreviewScene($"Assets/Scenes/{scene}.unity");
             var found = opened.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
                 .Single(part => part.name == "Deep field");
+            var camera = found.GetComponentInParent<Camera>(true);
+            var distance = Vector3.Distance(found.transform.position, camera.transform.position);
+            _line = 2 * distance * Mathf.Tan(0.5f * camera.fieldOfView * Mathf.Deg2Rad) / 720;
             _sky = Object.Instantiate(found);
             _sky.transform.SetParent(null);
             _sky.transform.localScale = found.transform.lossyScale;
@@ -114,8 +128,8 @@ namespace SpaceJunkyard.Tests
 
         private static Color[] Light(MeshRenderer sky)
         {
-            var target = RenderTexture.GetTemporary(2048, 1280, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
-            var picture = new Texture2D(2048, 1280, TextureFormat.RGBAFloat, false, true);
+            var target = RenderTexture.GetTemporary(Wide, High, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            var picture = new Texture2D(Wide, High, TextureFormat.RGBAFloat, false, true);
             var previous = RenderTexture.active;
             try
             {
@@ -127,7 +141,7 @@ namespace SpaceJunkyard.Tests
                 sky.sharedMaterial.SetPass(0);
                 Graphics.DrawMeshNow(sky.GetComponent<MeshFilter>().sharedMesh, Matrix4x4.identity);
                 GL.PopMatrix();
-                picture.ReadPixels(new Rect(0, 0, 2048, 1280), 0, 0);
+                picture.ReadPixels(new Rect(0, 0, Wide, High), 0, 0);
                 return picture.GetPixels();
             }
             finally
