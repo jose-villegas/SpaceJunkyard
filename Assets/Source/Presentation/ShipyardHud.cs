@@ -1159,9 +1159,10 @@ namespace SpaceJunkyard.Presentation
             return flights < 0.1 ? _text.Format("yard.less", "n", 0.1) : _text.Format("yard.gain", "n", Math.Round(flights, 1));
         }
 
+        // A tank too small for the first flight still gets a ship to its pocket, with a stop to refuel.
         private string Flights(in ShipSpecs specs)
         {
-            return specs.FuelCapacity > 0 ? _text.Flights(specs.FlightsPerRefuel) : "0";
+            return specs.FuelCapacity > 0 && specs.FlightsPerRefuel == 0 ? _text.Format("yard.less", "n", 1) : $"{specs.FlightsPerRefuel}";
         }
 
         // With full tanks and a full hold.

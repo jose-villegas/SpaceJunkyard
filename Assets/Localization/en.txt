@@ -29,7 +29,6 @@ hud.fuel = Fuel
 hud.energy = Energy
 hud.noEnergy = No energy
 hud.lowBattery = Low battery
-hud.kept = Kept for braking
 hud.sunlight = Sunlight
 hud.shadow = Shadow
 hud.cargo = Cargo

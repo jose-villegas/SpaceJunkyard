@@ -29,7 +29,6 @@ hud.fuel = Polttoaine
 hud.energy = Energia
 hud.noEnergy = Energia loppu
 hud.lowBattery = Akku vähissä
-hud.kept = Säästetty jarrutukseen
 hud.sunlight = Auringonvalo
 hud.shadow = Varjo
 hud.cargo = Lasti

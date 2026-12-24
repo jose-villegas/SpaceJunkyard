@@ -29,7 +29,6 @@ hud.fuel = Nhiên liệu
 hud.energy = Năng lượng
 hud.noEnergy = Hết năng lượng
 hud.lowBattery = Pin yếu
-hud.kept = Dành để hãm
 hud.sunlight = Ánh nắng
 hud.shadow = Bóng tối
 hud.cargo = Hàng

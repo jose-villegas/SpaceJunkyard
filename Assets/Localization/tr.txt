@@ -29,7 +29,6 @@ hud.fuel = Yakıt
 hud.energy = Enerji
 hud.noEnergy = Enerji bitti
 hud.lowBattery = Pil zayıf
-hud.kept = Frenlemeye ayrıldı
 hud.sunlight = Güneş ışığı
 hud.shadow = Gölge
 hud.cargo = Yük

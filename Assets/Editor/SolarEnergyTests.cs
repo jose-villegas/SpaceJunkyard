@@ -281,11 +281,11 @@ namespace SpaceJunkyard.Tests
                     Step(step);
                 }
                 Assert.AreEqual(10, Energy(ship).Remaining, "Kept until the ship brakes");
-                Assert.IsTrue(Energy(ship).OnlyKept);
+                Assert.AreEqual(10, Energy(ship).Kept);
                 Assert.IsTrue(Energy(ship).Powered);
                 Until(ship, step);
                 Assert.AreEqual(0, Energy(ship).Remaining);
-                Assert.IsFalse(Energy(ship).OnlyKept);
+                Assert.AreEqual(0, Energy(ship).Kept);
                 Assert.AreEqual(44, _manager.GetComponentData<Orbiter>(ship).Radius);
                 Assert.AreEqual(1 - flight.TotalDeltaV, _manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
                 _manager.DestroyEntity(ship);

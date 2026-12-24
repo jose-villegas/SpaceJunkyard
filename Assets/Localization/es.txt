@@ -29,7 +29,6 @@ hud.fuel = Combustible
 hud.energy = Energía
 hud.noEnergy = Sin energía
 hud.lowBattery = Batería baja
-hud.kept = Reserva para frenar
 hud.sunlight = Luz solar
 hud.shadow = Sombra
 hud.cargo = Carga

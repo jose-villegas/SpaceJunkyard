@@ -15,13 +15,12 @@ namespace SpaceJunkyard.Presentation
         Sell,
         Buyer,
         Paid,
-        Refitted,
         Refused,
         Charge
     }
 
-    // One short line above the selected ship: what to do next, what it waits for, what a habitat paid, what a refit
-    // changed, or that a purchase came to nothing.
+    // One short line above the selected ship: what to do next, what it waits for, what a habitat paid, or that a
+    // purchase came to nothing.
     internal sealed class SalvageGuide : IDisposable
     {
         // Real time, so fast-forward cannot skip the receipt of a ship that leaves straight away.
@@ -134,15 +133,11 @@ namespace SpaceJunkyard.Presentation
                 return Tip.Refused;
             }
             // The receipt first: a ship that returns to its pocket may be short of energy the moment it is paid.
-            if (_bridge.LowBattery && !_fresh)
+            if (_bridge.LowBattery && !(_bridge.Paid && _fresh))
             {
                 return Tip.Charge;
             }
-            if (_bridge.Refitted)
-            {
-                return Tip.Refitted;
-            }
-            if (_bridge.Sale.Number > 0)
+            if (_bridge.Paid)
             {
                 return _fresh || _bridge.Berthed ? Tip.Paid : Tip.None;
             }
@@ -170,24 +165,9 @@ namespace SpaceJunkyard.Presentation
                         Refusal.NoYard => "tip.refusedYard",
                         _ => "tip.refused"
                     });
-                case Tip.Refitted:
-                    return Compare();
                 default:
                     return _text.Get("tip." + Shown.ToString().ToLowerInvariant());
             }
-        }
-
-        private string Compare()
-        {
-            var before = _bridge.Before;
-            var cargo = Change("hud.cargo", $"{before.CargoCapacity}", $"{_bridge.Cargo.Capacity}");
-            var flights = Change("yard.flights", _text.Flights(before.FlightsPerRefuel), _text.Flights(_bridge.FlightsPerRefuel));
-            return cargo.Length > 0 && flights.Length > 0 ? $"{cargo}\n{flights}" : cargo + flights;
-        }
-
-        private string Change(string label, string before, string after)
-        {
-            return before == after ? "" : $"{_text.Get(label)}  {before} -> {after}";
         }
     }
 }

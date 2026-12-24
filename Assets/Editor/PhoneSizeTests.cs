@@ -356,14 +356,13 @@ namespace SpaceJunkyard.Tests
                                 CheckFingers(resources.rootVisualElement, where);
                             }
 
-                            // What the tip says: what to do next, the receipt of a sale with the refit it allows, and what a
-                            // refit changed.
+                            // What the tip says: what to do next, what it waits for, and the receipt of a sale with the refit it
+                            // allows.
                             var says = new (string State, string Message, string Amount)[]
                             {
                                 ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
                                 ("buyer", text.Get("tip.buyer"), null), ("charge", text.Get("tip.charge"), null),
-                                ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240"),
-                                ("refitted", $"{text.Get("hud.cargo")}  24 -> 40\n{text.Get("yard.flights")}  < 1 -> 6", null)
+                                ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240")
                             };
                             foreach (var (state, words, paid) in says)
                             {
@@ -389,7 +388,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightPhones.Length * UiSize.Choices.Length * text.Set.All.Count * 6, tips);
+            Assert.AreEqual(FlightPhones.Length * UiSize.Choices.Length * text.Set.All.Count * 5, tips);
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
@@ -453,7 +452,7 @@ namespace SpaceJunkyard.Tests
                 yield return SetCharge(ship, 0);
                 yield return CheckSlimFlight("hud.noEnergy", resources, camera, tracker, () => checks++);
 
-                // An order given with too little for both burns, then a trip with nothing left but what braking needs.
+                // An order given with too little for both burns.
                 yield return SetCharge(ship, 0.06);
                 SetPhase(ship, CollectionPhase.Searching);
                 yield return Within(5, () => _flight.Q<Label>("status").text == LocalizerHost.Current.Get("hud.lowBattery"));
@@ -462,13 +461,6 @@ namespace SpaceJunkyard.Tests
                 order = World.GetComponentData<Collector>(ship);
                 order.Finish();
                 World.SetComponentData(ship, order);
-                var battery = World.GetComponentData<ShipEnergy>(ship);
-                battery.Remaining = battery.Kept = battery.Ignition;
-                World.SetComponentData(ship, battery);
-                yield return Within(5, () => _flight.Q("energy").ClassListContains("kept"));
-                yield return CheckSlimFlight("hud.kept", resources, camera, tracker, () => checks++);
-                battery.Kept = 0;
-                World.SetComponentData(ship, battery);
                 yield return SetCharge(ship, 0.9);
 
                 // Sold out, the empty ship waits in its berth with Collect and Refit.
@@ -483,7 +475,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(6 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
+            Assert.AreEqual(5 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
         }
 
         private IEnumerator CheckSlimFlight(string why, VisualElement resources, Camera camera,

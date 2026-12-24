@@ -29,7 +29,6 @@ hud.fuel = Treibstoff
 hud.energy = Energie
 hud.noEnergy = Keine Energie
 hud.lowBattery = Akku schwach
-hud.kept = Reserve zum Bremsen
 hud.sunlight = Sonnenlicht
 hud.shadow = Schatten
 hud.cargo = Fracht

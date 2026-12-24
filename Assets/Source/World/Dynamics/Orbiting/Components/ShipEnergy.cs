@@ -23,7 +23,6 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public readonly bool Powered => Remaining > 0;
         // A trip needs both its burns. Only then may it begin.
         internal readonly bool CanDepart => Powered && Remaining >= 2 * Ignition;
-        internal readonly bool OnlyKept => Kept > 0 && Remaining <= Kept;
         public readonly float Deployment => _foldSeconds > 0 ? (float)(OpenSeconds / _foldSeconds) : 0;
 
         public ShipEnergy(double capacity, float chargeRate, float drainRate, double foldSeconds = 0)

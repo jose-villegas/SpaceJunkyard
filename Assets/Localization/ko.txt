@@ -29,7 +29,6 @@ hud.fuel = 연료
 hud.energy = 전력
 hud.noEnergy = 전력 소진
 hud.lowBattery = 전력 부족
-hud.kept = 도착용 예비 전력
 hud.sunlight = 햇빛
 hud.shadow = 그늘
 hud.cargo = 화물

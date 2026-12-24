@@ -227,7 +227,7 @@ namespace SpaceJunkyard.Tests
             var states = new[]
             {
                 "idle", "search", "wait", "collecting", "matching", "depot", "refueling", "buyer", "noFuelRoute", "noBuyer", "noEnergy",
-                "lowBattery", "kept"
+                "lowBattery"
             };
             var misfits = new System.Collections.Generic.List<string>();
             try

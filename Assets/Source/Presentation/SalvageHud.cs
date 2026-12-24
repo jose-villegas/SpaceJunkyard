@@ -298,7 +298,6 @@ namespace SpaceJunkyard.Presentation
         private void ShowEnergy()
         {
             _energy.EnableInClassList("sunlit", _bridge.Sunlit);
-            _energy.EnableInClassList("kept", _bridge.OnlyKept);
             _energy.tooltip = _text.Get(_bridge.Sunlit ? "hud.sunlight" : "hud.shadow");
             _exposure.Show(_bridge.Sunlit);
             var charge = _bridge.EnergyPercent;
@@ -341,9 +340,9 @@ namespace SpaceJunkyard.Presentation
             {
                 return "hud.noEnergy";
             }
-            if (_bridge.LowBattery || _bridge.OnlyKept)
+            if (_bridge.LowBattery)
             {
-                return _bridge.OnlyKept ? "hud.kept" : "hud.lowBattery";
+                return "hud.lowBattery";
             }
             if (phase == CollectionPhase.FlyingToBuyer)
             {

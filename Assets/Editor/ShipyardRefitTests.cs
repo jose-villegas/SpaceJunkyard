@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
@@ -20,7 +21,6 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
-        private const string Larger = "Cargo  24 -> 40\nFlights, full hold  3 -> 2";
         private VisualElement _flight;
 
         private static EntityManager World => Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -88,7 +88,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ship, Ship(World), "It is still the same ship");
             Assert.AreEqual("Comet", _flight.Q<Label>("ship-name").text);
             Assert.AreEqual("0/40", _flight.Q<Label>("cargo-count").text);
-            Assert.AreEqual(Larger, Tip());
+            Assert.AreEqual("Collect cells to fill your hold", Tip(), "Neither the old receipt nor what the yard has shown");
             Assert.AreEqual(before, Snapshot(ship), "The world waited");
             yield return null;
             yield return null;
@@ -106,8 +106,8 @@ namespace SpaceJunkyard.Tests
             while (Sales(ship) == 1 && load <= 24)
             {
                 yield return Within(60, () => _flight.Q("collect").enabledSelf);
-                Assert.AreEqual(Larger, Tip());
                 var aboard = World.GetComponentData<ShipCargo>(ship).Count;
+                Assert.AreEqual(aboard > 0 ? "Sell your cargo to get paid" : "Collect cells to fill your hold", Tip());
                 PressFlight("collect");
                 yield return Within(120, () =>
                 {
@@ -190,7 +190,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator FreeChangeAfterASecondTankDropsTheOldComparison()
+        public IEnumerator EveryRefitIsDoneWithTheSaleBeforeIt()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -203,18 +203,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("All systems fitted", Status());
             Press("launch");
             yield return LeaveBay();
-            Assert.AreEqual("Flights, full hold  3 -> 6", Tip());
-            var weak = World.GetComponentData<PreviousFit>(ship);
-            weak.FlightsPerRefuel = 0;
-            World.SetComponentData(ship, weak);
-            yield return Within(5, () => Tip() == "Flights, full hold  < 1 -> 6");
-            weak.FlightsPerRefuel = 3;
-            World.SetComponentData(ship, weak);
+            Assert.AreEqual("Collect cells to fill your hold", Tip());
             Assert.AreEqual(250, Cash(World));
 
-            // Same berth, same sale. Only the shape changes, so there is nothing left to compare.
+            // Same berth, same sale. Only the shape changes.
             yield return OpenBay();
-            var hold = At(_yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position);
+            var place = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position;
+            var hold = At(place);
             Drag(hold, hold + Vector2.left * 12);
             Assert.IsTrue(_yard.Draft.Changed);
             AssertSpecs("$0", "$250", "24", "6");
@@ -223,11 +218,37 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             yield return Within(30, () => bays.IsEmpty && _flight.enabledSelf);
-            Assert.AreEqual("Cells sold: 20\nRefit here for more cargo or range", _flight.Q<Label>("tip-message").text,
-                "On the first resumed frame");
+            Assert.AreEqual("Collect cells to fill your hold", _flight.Q<Label>("tip-message").text, "On the first resumed frame");
             yield return LeaveBay();
             Assert.AreEqual(250, Cash(World));
-            Assert.AreEqual(6, World.GetComponentData<PreviousFit>(ship).FlightsPerRefuel, "The free change was fitted");
+            Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.Find(part => part.Id == "hold.standard").Position,
+                "The free change was fitted");
+            // Long after the receipt would have gone.
+            yield return Wait(7);
+            Assert.AreEqual("Collect cells to fill your hold", Tip());
+        }
+
+        // The rule for braking works quietly: the ship says what it does, as ever, and the sign is the usual one for shade.
+        [UnityTest]
+        public IEnumerator NothingIsSaidWhileOnlyTheEnergyForBrakingIsLeft()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            PressFlight("collect");
+            yield return FlyBetweenBurns(ship);
+            PressFlight("speed-1");
+            using var suns = World.CreateEntityQuery(typeof(Sunlight));
+            suns.SetSingleton(new Sunlight { Range = 1 });
+            var battery = World.GetComponentData<ShipEnergy>(ship);
+            battery.Remaining = battery.Kept;
+            World.SetComponentData(ship, battery);
+            var energy = _flight.Q("energy");
+            yield return Within(5, () => energy.Q<Label>("energy-percent").text == "5%" && !energy.ClassListContains("sunlit"));
+            Assert.AreEqual("Matching orbit", _flight.Q<Label>("status").text);
+            Assert.AreEqual("", Tip());
         }
 
         // Paid with cells left in its pocket, the ship wants to go back at once but braked on its reserve.
@@ -296,7 +317,7 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             yield return LeaveBay();
             Assert.AreEqual(cash, Cash(World));
-            Assert.IsFalse(World.HasComponent<PreviousFit>(ship));
+            Assert.IsFalse(World.HasComponent<LastRefit>(ship));
 
             // Leaving the game from the bay must not freeze the next one.
             yield return OpenBay();

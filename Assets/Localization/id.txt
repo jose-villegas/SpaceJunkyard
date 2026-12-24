@@ -29,7 +29,6 @@ hud.fuel = Bahan bakar
 hud.energy = Energi
 hud.noEnergy = Energi habis
 hud.lowBattery = Baterai lemah
-hud.kept = Cadangan untuk rem
 hud.sunlight = Sinar matahari
 hud.shadow = Bayangan
 hud.cargo = Muatan

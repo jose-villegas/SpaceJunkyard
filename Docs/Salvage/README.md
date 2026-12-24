@@ -38,7 +38,7 @@ Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to 
 
 At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
 
-A short tip above the Selection panel points to **Collect** and then **Sell**. At the habitat it shows how many cells were sold and what they paid. While the ship waits there with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat). After a refit the tip compares the old and new ship until the next sale.
+A short tip above the Selection panel points to **Collect** and then **Sell**. At the habitat it shows how many cells were sold and what they paid. While the ship waits there with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat). After a refit the tip points to **Collect** again.
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 
@@ -59,7 +59,7 @@ Leave Mochi in its starting orbit at **120×** to watch an eclipse. The gold sun
 
 Watch the shadow move across the station ring. Ships, stations and drifting cells darken as they cross it. Station windows and engine plumes stay visible on the night side.
 
-Each burn takes **10** of the battery’s 180 units. A trip has two, so a ship leaves only with energy for both. The first is paid at ignition. The second is set aside, and darkness cannot drain it, so every ship that leaves can brake. If nothing else is left, the gauge stops there, a lock takes the place of the eclipse and the status says **Kept for braking**. A ship with too little for a trip keeps its order, shows **Low battery** and leaves by itself after charging.
+Each burn takes **10** of the battery’s 180 units. A trip has two, so a ship leaves only with energy for both. The first is paid at ignition. The second is set aside, and darkness cannot drain it, so every ship that leaves can brake. If nothing else is left, the gauge stops there. A ship with too little for a trip keeps its order, shows **Low battery** and leaves by itself after charging.
 
 At **0%**, new commands are rejected. If power runs out during service, Mochi pauses, coasts to recover enough charge for one fold in shadow, then stows the wings and resumes. Missed launch windows are replanned.
 

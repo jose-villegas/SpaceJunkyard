@@ -29,7 +29,6 @@ hud.fuel = 燃料
 hud.energy = 电量
 hud.noEnergy = 电量耗尽
 hud.lowBattery = 电量不足
-hud.kept = 到达所需电量
 hud.sunlight = 日照
 hud.shadow = 阴影
 hud.cargo = 货物
