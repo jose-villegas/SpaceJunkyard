@@ -4,6 +4,7 @@
     "com.sharedkit.introvideo": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
     "com.sharedkit.localization": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.2.0",
     "com.sharedkit.odometer": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",
+    "com.sharedkit.persistence": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.persistence#persistence/v0.1.0",
     "com.sharedkit.sound": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.1.0",
     "com.unity.ai.navigation": "2.0.16",
     "com.unity.collab-proxy": "2.14.0",
@@ -60,6 +61,7 @@
     "com.sharedkit.introvideo",
     "com.sharedkit.localization",
     "com.sharedkit.odometer",
+    "com.sharedkit.persistence",
     "com.sharedkit.sound"
   ]
 }
