@@ -44,6 +44,19 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void APartTurnedOnTheSpotLeavesTheCentreWhereItIs()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var before = Of(ship);
+            foreach (var part in ship.Parts)
+            {
+                part.Rotation = Quaternion.Euler(35, 80, -20) * part.Rotation;
+                Assert.AreEqual(before.At(0, 0), Of(ship).At(0, 0), part.Id);
+                Assert.AreEqual(before.At(24, 0.15), Of(ship).At(24, 0.15), part.Id);
+            }
+        }
+
+        [Test]
         public void ASavedDesignBalancesInExactlyTheSamePlace()
         {
             var ship = ShipBlueprintTests.Mochi("hold.large");

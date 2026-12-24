@@ -37,8 +37,7 @@ namespace SpaceJunkyard.World.Ships
         // Shares from 0 to 1 of all holds and of all tanks.
         internal readonly double3 Filled(double holds, double tanks)
         {
-            var weight = _weight.Dry + holds * _holds * _weight.PerCell + tanks * _tanks * _weight.PerFuel;
-            return (_dry + _cargo * holds + _fuel * tanks) / weight;
+            return (_dry + _cargo * holds + _fuel * tanks) / _weight.Total(holds * _holds, tanks * _tanks);
         }
 
         // A part's own middle counts as its centre.
