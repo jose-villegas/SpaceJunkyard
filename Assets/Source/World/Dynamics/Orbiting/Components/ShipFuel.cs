@@ -3,7 +3,7 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Dynamics.Orbiting
 {
-    // Store the velocity change the engines can still deliver in simulation units.
+    // An amount of fuel. How far it takes a ship depends on the ship's weight.
     public struct ShipFuel : IComponentData
     {
         public double Capacity;
@@ -17,8 +17,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
         internal readonly bool CanSpend(double cost)
         {
-            // Replanning a reserved leg after angle wrap can vary by a few ulps.
-            return cost <= Remaining + 1e-12;
+            // A long burn in thousands of short steps rounds as often. A reserve that only just fits must still do.
+            return cost <= Remaining + 1e-9;
         }
 
         // Keeps the level, not the amount, so trading tanks back and forth never produces fuel.

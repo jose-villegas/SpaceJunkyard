@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly Dictionary<string, string> Figures = new()
         {
             ["left-row"] = "yard.left", ["cargo-row"] = "hud.cargo", ["flights-row"] = "yard.flights",
-            ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn",
+            ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn", ["weight-row"] = "yard.weight",
             ["collect-row"] = "hud.collect"
         };
 
@@ -1091,9 +1091,23 @@ namespace SpaceJunkyard.Presentation
         {
             _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
             _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
-            _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds(_specs.BurnSeconds) : "-";
+            _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds((float)_specs.FullBurnSeconds) : "-";
+            _root.Q<Label>("weight").text = Weight();
+            ShowGains();
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
             ShowMessages();
+        }
+
+        // The heavier the ship, the less a tank adds to it.
+        private void ShowGains()
+        {
+            foreach (var (module, card) in _cards)
+            {
+                if (module.FuelCapacity > 0)
+                {
+                    card.Q<Label>("effect").text = Effect(module).Value;
+                }
+            }
         }
 
         private void ShowMessages()
@@ -1125,12 +1139,27 @@ namespace SpaceJunkyard.Presentation
             return specs switch
             {
                 { CargoCapacity: > 0 } => ("package", "hud.cargo", $"+{specs.CargoCapacity}"),
-                { FuelCapacity: > 0 } => ("tank", "yard.flights", $"+{specs.FlightsPerRefuel}"),
+                { FuelCapacity: > 0 } => ("tank", "yard.flights", $"+{Gain(module):0.#}"),
                 { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
                 { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
                 { SecondsPerPiece: > 0 } => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece)),
                 _ => ("beam", "yard.structure", _text.Get("yard.structure"))
             };
+        }
+
+        // Flights with a full hold that one more of these gives this ship.
+        private double Gain(in ShipModule module)
+        {
+            var next = _specs;
+            next.Add(module);
+            return (next.FullRange - _specs.FullRange) / ShipSpecs.FirstFlight;
+        }
+
+        // With full tanks and a full hold.
+        private string Weight()
+        {
+            var weight = _specs.Weight.Total(_specs.CargoCapacity, _specs.FuelCapacity);
+            return _text.Format("yard.tonnes", "n", Math.Round(weight, weight < 100 ? 1 : 0));
         }
 
         private string Charge(float perSecond)

@@ -43,17 +43,17 @@ namespace SpaceJunkyard.Tests
         {
             var fuel = Draft(true);
             Assert.AreEqual(800, fuel.Specs.Price);
-            Assert.AreEqual(4, fuel.Specs.FlightsPerRefuel);
+            Assert.AreEqual(3, fuel.Specs.FlightsPerRefuel);
             Assert.IsTrue(fuel.TryAdd("tank.standard", Vector3.zero));
             Assert.AreEqual(950, fuel.Specs.Price);
-            Assert.AreEqual(8, fuel.Specs.FlightsPerRefuel);
+            Assert.AreEqual(6, fuel.Specs.FlightsPerRefuel, "Less than twice as many");
             Assert.AreEqual(24, fuel.Specs.CargoCapacity);
             Assert.IsTrue(fuel.Specs.Flightworthy);
 
             var hold = Draft(true);
             SwapHold(hold);
             Assert.AreEqual(950, hold.Specs.Price);
-            Assert.AreEqual(4, hold.Specs.FlightsPerRefuel);
+            Assert.AreEqual(2, hold.Specs.FlightsPerRefuel);
             Assert.AreEqual(40, hold.Specs.CargoCapacity);
             Assert.IsTrue(hold.Specs.Flightworthy);
 

@@ -273,7 +273,10 @@ namespace SpaceJunkyard.Presentation
         {
             SystemAPI.TryGetComponent<PreviousFit>(entity, out var before);
             SystemAPI.TryGetComponent<ShipFuel>(entity, out var fuel);
-            var flights = ShipSpecs.Flights(fuel.Capacity);
+            SystemAPI.TryGetComponent<ShipWeight>(entity, out var weight);
+            // Without a selected ship there is nothing to read.
+            SystemAPI.TryGetComponent<ShipCargo>(entity, out var cargo);
+            var flights = ShipSpecs.Flights(weight, fuel.Capacity, cargo.Capacity);
             var designed = SystemAPI.HasComponent<ShipDesign>(entity);
             var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || designed != _designed ||
                 before.Sale != Before.Sale || before.CargoCapacity != Before.CargoCapacity ||

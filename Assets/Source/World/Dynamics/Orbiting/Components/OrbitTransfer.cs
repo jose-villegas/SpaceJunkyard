@@ -118,7 +118,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return plan;
         }
 
-        internal readonly double FuelCost(double delta)
+        // The change of speed within this step, whichever way it goes.
+        internal readonly double DeltaVWithin(double delta)
         {
             if (_duration == 0 || delta <= 0)
             {
@@ -193,7 +194,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
 
         private static double HalfBurn(double burnSeconds, double duration)
         {
-            // The local cubic is accurate only for a short arc around each apsis.
+            // The local cubic is accurate only for a short arc around each apsis. So a burn takes at most 4% of the trip,
+            // and a very heavy ship with few boosters burns shorter than its weight asks for. It pays the same fuel.
             return math.clamp(burnSeconds * 0.5, 0, duration * 0.02);
         }
 

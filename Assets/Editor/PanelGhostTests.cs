@@ -77,6 +77,7 @@ namespace SpaceJunkyard.Tests
                     var ship = World.CreateEntity();
                     ShipDesign.Store(World, ship, design, 800);
                     World.AddComponentData(ship, new ShipFuel(1));
+                    World.AddComponentData(ship, new ShipCargo());
                     World.AddComponentData(ship, ShipName.From("Mochi"));
                     World.AddComponentData(World.CreateEntity(), new RefitBay { Ship = ship });
                 }

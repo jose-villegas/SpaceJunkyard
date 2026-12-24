@@ -55,8 +55,8 @@ namespace SpaceJunkyard.Tests
             var design = BigShipTests.Full();
             design.Parts[3].Join = ClayJoin.Hard;
             OpenDesign(design);
-            AssertSpecs("$2150", "$850", "64", "20");
-            Assert.AreEqual("2.67 s", _root.Q<Label>("burn").text);
+            AssertSpecs("$2150", "$850", "64", "7");
+            Assert.AreEqual("8.61 s", _root.Q<Label>("burn").text);
             Press("save");
             StartOver();
             OpenSaved();
@@ -116,7 +116,7 @@ namespace SpaceJunkyard.Tests
             Drag(Arrow(1), Arrow(1) + Vector2.up * 1000);
             Assert.AreEqual(-ShipBlueprint.Reach.y, Part(15).Position.y, "As low as it goes");
             Press("undo");
-            AssertSpecs("$0", $"${cash}", "88", "16");
+            AssertSpecs("$0", $"${cash}", "88", "5");
             yield return Settle();
             design = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");

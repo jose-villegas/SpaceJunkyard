@@ -138,7 +138,7 @@ namespace SpaceJunkyard.Tests
                 JsonUtility.ToJson(ShipDesign.Read(_manager, _ship, "Big Mochi")));
             var before = _manager.GetComponentData<PreviousFit>(_ship);
             Assert.AreEqual(24, before.CargoCapacity);
-            Assert.AreEqual(4, before.FlightsPerRefuel);
+            Assert.AreEqual(3, before.FlightsPerRefuel);
 
             _world.GetExistingSystem<LedgerSystem>().Update(_world.Unmanaged);
             Assert.AreEqual(110, Cash, "An answered request is not charged again");
