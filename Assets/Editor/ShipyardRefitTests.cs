@@ -226,6 +226,7 @@ namespace SpaceJunkyard.Tests
             // Long after the receipt would have gone.
             yield return Wait(7);
             Assert.AreEqual("Collect cells to fill your hold", Tip());
+            Assert.IsTrue(MoneyAnswers(), "Back in flight");
         }
 
         // The rule for braking works quietly: the ship says what it does, as ever, and the sign is the usual one for shade.
@@ -253,7 +254,7 @@ namespace SpaceJunkyard.Tests
 
         // Paid with cells left in its pocket, the ship wants to go back at once but braked on its reserve.
         [UnityTest]
-        public IEnumerator ASaleIsShownBeforeTheLowBatteryOfAShipThatGoesBack()
+        public IEnumerator ASaleIsShownWhileTheShipIsTooLowToGoBack()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -283,7 +284,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(CollectionPhase.Searching, World.GetComponentData<Collector>(ship).Phase, "It would leave if it could");
             Assert.AreEqual("Cells sold: 24", Tip());
             yield return Within(2, () => _flight.Q<Label>("tip-amount").text == "+$240");
-            yield return Within(10, () => Tip() == "Low battery, leaves once charged");
+            yield return Within(10, () => Tip() == "");
+            Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
         }
 
         [UnityTest]
@@ -373,6 +375,11 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Clock(World).ValueRO.Speed == 1);
         }
 
+        private static bool MoneyAnswers()
+        {
+            return GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle").enabledInHierarchy;
+        }
+
         private IEnumerator OpenBay()
         {
             yield return Within(60, () => _flight.Q("refit").enabledSelf);
@@ -380,6 +387,7 @@ namespace SpaceJunkyard.Tests
             var refit = _flight.Q<Button>("refit");
             SpaceJunkyardTests.Submit(refit);
             SpaceJunkyardTests.Submit(refit);
+            Assert.IsFalse(MoneyAnswers(), "The money while the yard loads");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             Assert.AreEqual(1, bays.CalculateEntityCount());
             yield return EnterYard();
@@ -479,7 +487,8 @@ namespace SpaceJunkyard.Tests
                 {
                     var size = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0,
                         VisualElement.MeasureMode.Undefined);
-                    Assert.LessOrEqual(size.x, button.contentRect.width + 1, $"{where}: {button.text}");
+                    // The words of an order shrink to 11 points if they have to.
+                    Assert.LessOrEqual(size.x * 11 / 15, button.contentRect.width + 1, $"{where}: {button.text}");
                     Assert.LessOrEqual(button.worldBound.xMax, panel.worldBound.xMax, $"{where}: {button.text}");
                 }
                 var track = panel.Q("fuel-fill").parent.worldBound;

@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("again")), "Two are all there is room for");
             Assert.AreEqual("Mochi 2", _flight.Q<Label>("ship-name").text);
             CheckOwnClay(first, second);
-            Assert.IsTrue(Shown(_flight.Q("orbit-panel")), "The orbit stays open");
+            Assert.IsTrue(Shown(_flight.Q("tracks")), "The orbit stays open");
             Assert.AreEqual("Switch ship", _flight.Q("next-ship").tooltip);
             Assert.AreEqual("Switch ship", _flight.Q("previous-ship").tooltip);
 
@@ -58,7 +58,7 @@ namespace SpaceJunkyard.Tests
                 PressFlight(button);
                 yield return Within(5, () => _flight.Q<Label>("ship-name").text == name);
                 Assert.AreEqual(ship, Ship(World));
-                Assert.IsTrue(Shown(_flight.Q("orbit-panel")), name);
+                Assert.IsTrue(Shown(_flight.Q("tracks")), name);
                 yield return Hear(button, "Tap");
             }
             Assert.AreEqual(target, World.GetComponentData<Collector>(second).Target);
@@ -168,35 +168,31 @@ namespace SpaceJunkyard.Tests
             var tip = _root.Q<Label>("tip-message");
             var panel = _root.Q("selection-panel");
             var checks = 0;
-            SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
-            SetCash(123456);
+            SetCash(1234567);
             yield return Within(5, () => Shown(again));
             try
             {
-                foreach (var phone in FlightPhones)
+                foreach (var screen in FlightScreens())
                 {
-                    foreach (var size in UiSize.Choices)
+                    yield return UseFlightScreen(screen, resources);
+                    yield return Within(10, () => camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
+                    yield return Fold(resources, "orbit-toggle", PanelSize.Open);
+                    yield return OpenTime();
+                    foreach (var language in text.Set.All)
                     {
-                        UiSize.Choose(size);
-                        yield return UsePanelScreen(commands.panelSettings, camera, _root, phone.Width, phone.Height, phone.Dpi);
-                        yield return Within(10, () => camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
-                        yield return OpenTime();
-                        foreach (var language in text.Set.All)
+                        text.Use(language);
+                        foreach (var state in new[] { "again", "refused", "fleet" })
                         {
-                            text.Use(language);
-                            foreach (var state in new[] { "again", "refused", "fleet" })
-                            {
-                                again.style.display = state == "fleet" ? DisplayStyle.None : DisplayStyle.Flex;
-                                tip.text = text.Get(state == "refused" ? "tip.refused" : "tip.collect");
-                                tip.parent.EnableInClassList("error", state == "refused");
-                                panel.EnableInClassList("fleet", state == "fleet");
-                                _root.Q("help").style.display = DisplayStyle.Flex;
-                                yield return null;
-                                yield return null;
-                                var where = $"{phone.Name} at {size}%, {language.Code}, {state}";
-                                CheckFleetControls(resources, camera, tracker.TrackedEntity, state == "fleet", where);
-                                checks++;
-                            }
+                            again.style.display = state == "fleet" ? DisplayStyle.None : DisplayStyle.Flex;
+                            tip.text = text.Get(state == "refused" ? "tip.refused" : "tip.collect");
+                            tip.parent.EnableInClassList("error", state == "refused");
+                            panel.EnableInClassList("fleet", state == "fleet");
+                            _root.Q("help").style.display = DisplayStyle.Flex;
+                            yield return null;
+                            yield return null;
+                            var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
+                            CheckFleetControls(resources, camera, tracker.TrackedEntity, state == "fleet", where);
+                            checks++;
                         }
                     }
                 }
@@ -208,7 +204,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightPhones.Length * UiSize.Choices.Length * text.Set.All.Count * 3, checks);
+            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 3, checks);
         }
 
         // The arrows leave less room for what the ship is doing. On phones there is only one.
@@ -297,7 +293,7 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(at.Overlaps(other.worldBound), $"{where}: {at} covers {other.name} at {other.worldBound}");
                 }
                 Assert.IsTrue(Shown(_root.Q("again-price")), $"{where}: what does it cost?");
-                Assert.IsTrue(Shown(_root.Q("again-words")) || Shown(_root.Q("again-ship")), $"{where}: what is it?");
+                Assert.IsTrue(Shown(_root.Q("again-words")), $"{where}: what is it?");
                 CheckFit(again, where);
             }
             CheckFingers(_root, where);

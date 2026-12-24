@@ -23,7 +23,7 @@ namespace SpaceJunkyard.Presentation
         private readonly Dictionary<int, Vector2> _fingers = new();
         // Fingers on the controls. A finger landing in space takes them over, and their buttons let go unpressed.
         private readonly Dictionary<int, Vector2> _others = new();
-        private readonly VisualElement _root;
+        private readonly VisualElement[] _roots;
         private readonly VisualElement _space;
         private readonly Camera _camera;
         private readonly Transform _backdrop;
@@ -40,9 +40,10 @@ namespace SpaceJunkyard.Presentation
         private float _shown;
         private bool _started;
 
-        internal FlightZoom(VisualElement root, Camera camera, Transform backdrop, SalvageHudSystem bridge)
+        // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
+        internal FlightZoom(VisualElement root, Camera camera, Transform backdrop, SalvageHudSystem bridge, params VisualElement[] others)
         {
-            _root = root;
+            _roots = new List<VisualElement>(others) { root }.ToArray();
             _space = root.Q("space");
             _camera = camera;
             _backdrop = backdrop;
@@ -56,10 +57,13 @@ namespace SpaceJunkyard.Presentation
             var depth = backdrop.localPosition.z;
             _behind = depth - _usual;
             _cover = (Vector2)backdrop.localScale / depth;
-            _root.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
-            _root.RegisterCallback<PointerMoveEvent>(Follow, TrickleDown.TrickleDown);
-            _root.RegisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
-            _root.RegisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
+            foreach (var area in _roots)
+            {
+                area.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+                area.RegisterCallback<PointerMoveEvent>(Follow, TrickleDown.TrickleDown);
+                area.RegisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
+                area.RegisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
+            }
             _space.RegisterCallback<PointerDownEvent>(Press);
             _space.RegisterCallback<PointerMoveEvent>(Drag);
             _space.RegisterCallback<PointerUpEvent>(Release);
@@ -73,10 +77,13 @@ namespace SpaceJunkyard.Presentation
         {
             LetGo();
             _bridge.Updated -= Update;
-            _root.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
-            _root.UnregisterCallback<PointerMoveEvent>(Follow, TrickleDown.TrickleDown);
-            _root.UnregisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
-            _root.UnregisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
+            foreach (var area in _roots)
+            {
+                area.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+                area.UnregisterCallback<PointerMoveEvent>(Follow, TrickleDown.TrickleDown);
+                area.UnregisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
+                area.UnregisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
+            }
             _space.UnregisterCallback<PointerDownEvent>(Press);
             _space.UnregisterCallback<PointerMoveEvent>(Drag);
             _space.UnregisterCallback<PointerUpEvent>(Release);
@@ -196,7 +203,7 @@ namespace SpaceJunkyard.Presentation
             _others[evt.pointerId] = evt.position;
             // Two fingers on the controls that spread, close or carry one out into space make a pinch, before either
             // button can let go.
-            if (_others.Count == 2 && (Mathf.Abs(Spread() - _spread) > Slop || _root.panel.Pick(evt.position) == _space))
+            if (_others.Count == 2 && (Mathf.Abs(Spread() - _spread) > Slop || _space.panel.Pick(evt.position) == _space))
             {
                 foreach (var other in _others)
                 {
