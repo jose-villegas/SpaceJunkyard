@@ -101,7 +101,7 @@ namespace SpaceJunkyard.Presentation
         // The capabilities of the ship as it arrived, if it is here for a refit.
         private ShipSpecs? _aboard;
         // What came of the last press, until the next edit.
-        private (string Key, MessageLevel Level)? _notice;
+        private (Func<string> Words, MessageLevel Level)? _notice;
         private string _tagged;
         // The pointer whose release is activating a card or an icon, or keys.
         private int _activatedBy = Keys;
@@ -464,7 +464,8 @@ namespace SpaceJunkyard.Presentation
 
         internal void Notify(string key, MessageLevel level)
         {
-            _notice = (key, level);
+            // Another language can come while it stands.
+            _notice = (() => _text.Get(key), level);
             ShowMessages();
             if (level == MessageLevel.Error)
             {
@@ -1067,7 +1068,7 @@ namespace SpaceJunkyard.Presentation
                 // The answer to the last press must not hide what is wrong with the ship. Other reasons are only counted, tips are not.
                 left = messages.FindAll(message => message.Level == MessageLevel.Warning).Count;
                 messages.RemoveAll(message => message.Level != MessageLevel.Error);
-                messages.Insert(0, new YardMessage(notice.Level, _text.Get(notice.Key)));
+                messages.Insert(0, new YardMessage(notice.Level, notice.Words()));
             }
             else if (messages.Count == 0 && _shown is { } fine)
             {

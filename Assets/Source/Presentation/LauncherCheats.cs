@@ -12,8 +12,14 @@ namespace SpaceJunkyard.Presentation
         partial void EnterCheats()
         {
             GameCheats.Mount(_cheatSkin);
-            _cheats = new CheatScreen(_menu.parent);
+            _cheats = new CheatScreen(_menu.parent) { Remember = RememberVolumes };
             GameCheats.Enter("Start", _cheats);
+        }
+
+        private System.Action RememberVolumes()
+        {
+            var (effects, ambience) = (_effects.value, _ambience.value);
+            return () => (_effects.value, _ambience.value) = (effects, ambience);
         }
 
         partial void LeaveCheats()

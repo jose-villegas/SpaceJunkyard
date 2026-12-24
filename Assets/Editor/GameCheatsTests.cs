@@ -122,7 +122,7 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(earned, 0, "A full hold sells where it is");
 
             Press("game.money", null);
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Cash == GameCheats.Plenty);
+            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Cash == earned + GameCheats.Plenty);
             Press("game.money", null);
             yield return SpaceJunkyardTests.AwaitChange(() => bridge.Cash == earned);
 
@@ -140,6 +140,34 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Recolectar", Root("Commands").Q<Button>("collect").text);
             Assert.IsFalse(store.Has("SpaceJunkyard.Language"), "The player chose no language");
             Assert.IsNull(GameLanguage.Selection.Choice);
+        }
+
+        [UnityTest]
+        public IEnumerator OpeningTheMenuPutsAVolumeBackThatAFingerMoved()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return null;
+            var root = Root("Launcher");
+            yield return new WaitUntil(() => root.Q("play").enabledInHierarchy, System.TimeSpan.FromSeconds(25), () => Assert.Fail("No launcher"));
+            SpaceJunkyardTests.Submit(root.Q<Button>("settings"));
+            yield return null;
+            yield return null;
+            var slider = root.Q<SliderInt>("effects");
+            var before = slider.value;
+            Land(root, 0, slider.worldBound.center);
+            slider.value = before > 0 ? 0 : slider.highValue;
+            Land(root, 1, root.worldBound.center);
+            yield return ThreeFingers(true);
+            Assert.AreEqual(before, slider.value);
+            Assert.AreEqual((float)before / slider.highValue, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
+        }
+
+        private static void Land(VisualElement root, int finger, Vector2 position)
+        {
+            var touch = new Touch { fingerId = finger, position = position, rawPosition = position, phase = TouchPhase.Began };
+            using var down = PointerDownEvent.GetPooled(touch, EventModifiers.None);
+            root.panel.visualTree.SendEvent(down);
         }
 
         // Fingers of a new screen, all down in one update, then lifted.
@@ -283,30 +311,171 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath));
             Press("save");
+            yield return Settle();
+            yield return null;
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath), "The first press only asks");
-            StringAssert.Contains("Save again", Status());
+            StringAssert.Contains("Save again", Status(), "The check that ends leaves the question standing");
             Press("save");
-            Assert.AreNotEqual(saved, File.ReadAllText(_yard.DraftPath));
+            var agreed = File.ReadAllText(_yard.DraftPath);
+            Assert.AreNotEqual(saved, agreed);
+
+            // Each ship knows for itself where it came from.
+            StartOver();
+            Press("save");
+            var own = File.ReadAllText(_yard.DraftPath);
+            Assert.AreEqual(1, JsonUtility.FromJson<ShipBlueprint>(own).Parts.Count, "A fresh start is no cheat");
+            Press("undo");
+            Assert.AreEqual(64, Count());
+            Press("save");
+            Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "Undo brought the cheated ship back");
+            Tap("tank.standard");
+            Press("save");
+            Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "An edit takes the question away, so it is asked again");
+
+            // Neither a save nor a file that fails makes the ship the player's own.
+            File.WriteAllText(_yard.DraftPath, "broken");
+            LogAssert.ignoreFailingMessages = true;
+            OpenSaved();
+            Assert.AreEqual(65, Count(), "The ship on the bench stays");
+            Press("save");
+            Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
+            var folder = _yard.DraftPath;
+            _yard.DraftPath = Path.Combine(folder, "draft.json");
+            Press("save");
+            _yard.DraftPath = folder;
+            Press("save");
+            Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath), "The save before failed, so nothing was agreed");
+            LogAssert.ignoreFailingMessages = false;
 
             GameCheats.Menu.Open();
             yield return SpaceJunkyardTests.AwaitChange(() => GameCheatsTests.Headings().FirstOrDefault() == "Yard");
-            GameCheatsTests.Press("yard.load", "Bare");
             GameCheatsTests.Press("game.money", null);
-            Assert.AreEqual(1, Count());
             GameCheats.Menu.Close();
             yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
-            Press("reset");
-            Press("ask-reset");
+            StartOver();
             Tap("tank.standard");
             Assert.AreEqual(start, _root.Q<Label>("left").text, "The money is the player's again");
-            saved = File.ReadAllText(_yard.DraftPath);
-            Press("save");
-            Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath), "Undo could still bring the cheated ship back");
-            Press("save");
-            Assert.AreEqual(2, JsonUtility.FromJson<ShipBlueprint>(File.ReadAllText(_yard.DraftPath)).Parts.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator OpeningTheMenuKeepsWhatWasTypedAndUndone()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
             Tap("tank.standard");
-            Press("save");
-            Assert.AreEqual(3, JsonUtility.FromJson<ShipBlueprint>(File.ReadAllText(_yard.DraftPath)).Parts.Count, "It asks no more once agreed");
+            Tap("tank.standard");
+            yield return Settle();
+            var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
+            Touch(0, empty, TouchPhase.Began);
+            _root.Q<TextField>("ship-name").value = "Comet";
+            Touch(1, empty + Vector2.right * 60, TouchPhase.Began);
+            yield return GameCheatsTests.ThreeFingers(true);
+            Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
+            Touch(0, empty, TouchPhase.Ended);
+            Touch(1, empty, TouchPhase.Ended);
+            yield return GameCheatsTests.ThreeFingers(false);
+            yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
+
+            Press("undo");
+            Assert.AreEqual(3, Count());
+            Touch(0, empty, TouchPhase.Began);
+            Press("undo");
+            Touch(1, empty + Vector2.right * 60, TouchPhase.Began);
+            yield return GameCheatsTests.ThreeFingers(true);
+            Assert.AreEqual(2, Count(), "One step back, not two");
+        }
+
+        // Wherever the money becomes unlimited, what is bought and sold meanwhile is the player's in the end.
+        [UnityTest]
+        public IEnumerator UnlimitedMoneyIsOnlyLent([Values("Start", "Yard", "Flight")] string from)
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return SwitchMoney(from == "Start", null);
+            yield return OpenYard();
+            var funds = Money();
+            yield return SwitchMoney(from == "Yard", "Yard");
+            Assert.AreEqual(1000 + (from == "Flight" ? 0 : GameCheats.Plenty), from == "Yard" ? Money() : funds);
+            LoadMochi();
+            var price = _yard.Draft.Specs.Price;
+            yield return Settle();
+            Press("launch");
+            yield return EnterFlight();
+            yield return SwitchMoney(from == "Flight", "Flight");
+            yield return Within(5, () => Cash(World) == 1000 - price + GameCheats.Plenty);
+
+            // A pinned reading keeps clear of the offer of another ship.
+            GameCheats.Menu.RestoreStars(new[] { "flight.phase" });
+            var again = _flight.Q("again");
+            yield return Within(5, () => again.resolvedStyle.display == DisplayStyle.Flex && again.worldBound.width > 0);
+            yield return new WaitForSecondsRealtime(0.6f);
+            var chip = GameCheatsTests.Sheet.Q(className: "cheats-chip");
+            Assert.IsFalse(Share(chip).Overlaps(Share(again)), $"{Share(chip)} on {Share(again)}");
+
+            var first = Ship(World);
+            var offer = int.Parse(_flight.Q<Label>("again-price").text[1..]);
+            PressFlight("again");
+            yield return Within(10, () => Ship(World) != first);
+            var second = Ship(World);
+            yield return CheckBerths(first, second);
+
+            // Both cheats and sales are for the ship in view.
+            var other = World.GetComponentData<ShipCargo>(first).Count;
+            FlightCheats.SetCargo(World, second, true);
+            yield return Within(20, () => Sales(second) > 0);
+            Assert.AreEqual(other, World.GetComponentData<ShipCargo>(first).Count);
+            var paid = World.GetComponentData<Collector>(second).LastSale.Paid;
+            Assert.Greater(paid, 0);
+            yield return SwitchMoney(true, "Flight");
+            yield return Within(5, () => Cash(World) == 1000 - price - offer + paid);
+            Assert.IsFalse(GameCheats.Rich);
+        }
+
+        // Neither ship is put where the other one is.
+        private static IEnumerator CheckBerths(Entity first, Entity second)
+        {
+            var reach = StationBerth.Reach(World, first);
+            var buyers = Anchors(World).Count(anchor => StationBerth.TryBuyer(World, anchor, reach, out _, out _));
+            Assert.Greater(buyers, 0);
+            Assert.IsTrue(FlightCheats.GoToBuyer(World, second), "It may stay where it is");
+            var before = World.GetComponentData<Orbiter>(first);
+            Assert.AreEqual(buyers > 1, FlightCheats.GoToBuyer(World, first));
+            var after = World.GetComponentData<Orbiter>(first);
+            Assert.AreEqual(buyers > 1, before.Radius != after.Radius || before.CurrentAngle != after.CurrentAngle);
+            if (buyers > 1)
+            {
+                Assert.AreNotEqual(World.GetComponentData<Collector>(first).LastSale.Buyer,
+                    World.GetComponentData<Collector>(second).LastSale.Buyer);
+            }
+            Assert.Greater(after.Distance(World.GetComponentData<Orbiter>(second)), 2 * StationBerth.SnugReach);
+            yield return null;
+        }
+
+        private static IEnumerator SwitchMoney(bool pressed, string screen)
+        {
+            if (!pressed)
+            {
+                yield break;
+            }
+            GameCheats.Menu.Open();
+            yield return SpaceJunkyardTests.AwaitChange(() => GameCheatsTests.Headings().Length > 0 &&
+                (screen == null || GameCheatsTests.Headings()[0] == screen));
+            GameCheatsTests.Press("game.money", null);
+            GameCheats.Menu.Close();
+            yield return SpaceJunkyardTests.AwaitChange(() => !GameCheats.Held);
+            yield return null;
+        }
+
+        private long Money()
+        {
+            return long.Parse(_root.Q<Label>("left").text.Replace("$", ""));
+        }
+
+        // Where it is on the screen, whatever the scale of its panel.
+        private static Rect Share(VisualElement item)
+        {
+            var size = item.panel.visualTree.layout.size;
+            return new Rect(item.worldBound.position / size, item.worldBound.size / size);
         }
     }
 

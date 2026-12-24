@@ -65,7 +65,8 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
-        // Straight into the berth of the first open buyer, with nothing left to do there but sell or refit.
+        // Straight into the first open berth that no other ship is in or bound for, with nothing left to do there but sell or
+        // refit. Without one the ship stays where it is.
         internal static bool GoToBuyer(EntityManager manager, Entity ship)
         {
             if (!manager.HasComponent<Collector>(ship) || !manager.HasComponent<OrbiterPoint>(ship))
@@ -78,12 +79,17 @@ namespace SpaceJunkyard.World.Garbage
                 return false;
             }
             using var areas = manager.GetBuffer<OrbitalAreaBufferEntry>(body, true).ToNativeArray(Allocator.Temp);
+            using var others = FindOthers(manager, ship);
+            var reach = StationBerth.Reach(manager, ship);
             foreach (var area in areas)
             {
-                if (StationBerth.TryBuyer(manager, area.Entity, StationBerth.Reach(manager, ship), out var berth, out _))
+                if (StationBerth.TryBuyer(manager, area.Entity, reach, out var berth, out _) &&
+                    OccupiedPlace.IsFree(others, area.Entity, false, berth, reach))
                 {
                     var order = manager.GetComponentData<Collector>(ship);
                     order.Finish();
+                    // A sale that waits for its answer was made elsewhere.
+                    order.Offer = default;
                     order.LastSale.Buyer = area.Entity;
                     manager.SetComponentData(ship, order);
                     manager.SetComponentData(ship, berth);
@@ -93,6 +99,21 @@ namespace SpaceJunkyard.World.Garbage
                 }
             }
             return false;
+        }
+
+        private static NativeList<OccupiedPlace> FindOthers(EntityManager manager, Entity self)
+        {
+            var places = new NativeList<OccupiedPlace>(4, Allocator.Temp);
+            using var query = manager.CreateEntityQuery(typeof(Collector), typeof(Orbiter), typeof(OrbitTransfer));
+            using var ships = query.ToEntityArray(Allocator.Temp);
+            foreach (var ship in ships)
+            {
+                if (ship != self)
+                {
+                    OccupiedPlace.AddNow(ref places, manager, ship);
+                }
+            }
+            return places;
         }
 
         private static Entity Nearest(EntityManager manager, Entity ship, NativeArray<Entity> pockets)

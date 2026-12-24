@@ -15,14 +15,16 @@ namespace SpaceJunkyard.Presentation
         partial void LeaveCheats();
         // Keeps a ship that cheats made from quietly taking the place of the player's own.
         partial void AskBeforeSaving(ref bool ask);
+        // A drag has ended, as a step of its own if it changed anything.
+        partial void NoteDrag(bool changed);
 
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
         private static readonly int[] Sizes = { 16, 64, 128 };
         private CheatScreen _cheats;
-        // Stays through Reset and Open, as Undo can bring the cheated ship back.
-        private bool _cheated;
-        // The revision the player was asked about.
-        private int _asked = -1;
+        // The revision that the last drag left.
+        private int _dragged = -1;
+        // The money of the flight that the budget was made for.
+        private long _balance;
         // How long the clay of the last edit took to show, and since when the next one is awaited.
         private (int Revision, float Since, float Took) _lag = (-1, -1, 0);
 
@@ -32,9 +34,14 @@ namespace SpaceJunkyard.Presentation
             _cheats = new CheatScreen(root)
             {
                 LetGo = LetGo, Remember = RememberHands, ChipArea = ChipArea, MoneyChanged = ChangeMoney,
-                Funds = Refitting ? null : () => GameCheats.Rich ? GameCheats.Plenty : _funds
+                Funds = Refitting ? null : () => _economy.Funds
             };
             root.schedule.Execute(MeasureClay).Every(0);
+            if (Refitting)
+            {
+                _balance = GameCheats.Cash;
+                root.schedule.Execute(FollowMoney).Every(0);
+            }
             GameCheats.Enter("Yard", _cheats,
                 new CheatRow("yard.load", "Ship", "Test ship", "ship", "parts").Buttons(new[] { "Mochi", "Bare" }, LoadForCheats),
                 new CheatRow("yard.fill", "Ship", "Fill up to", "parts")
@@ -52,17 +59,24 @@ namespace SpaceJunkyard.Presentation
 
         partial void AskBeforeSaving(ref bool ask)
         {
-            ask = _cheated && _asked != _draft.Revision;
+            // Pressing Save again only counts while the question still stands.
+            ask = _draft.Trial && !_hud.Cautioned;
             if (ask)
             {
-                _asked = _draft.Revision;
-                _hud.Caution("Cheats were used here. Press Save again to save this ship over your own.");
-                return;
+                _hud.Caution("This ship came from a cheat. Press Save again to save it over your own.");
             }
-            _cheated = false;
         }
 
-        // Parts of every kind in turn, on the hull while it has room.
+        partial void NoteDrag(bool changed)
+        {
+            if (changed)
+            {
+                _dragged = _draft.Revision;
+            }
+        }
+
+        // Takes the last parts off, or adds one of each kind of clay part in turn, until there are this many. Wings are not
+        // clay and are never added. Once every good spot is taken the parts overlap.
         internal static void Fill(ShipBlueprint ship, ShipBlueprint example, ShipCatalog catalog, int size)
         {
             var kinds = new List<string>();
@@ -104,7 +118,7 @@ namespace SpaceJunkyard.Presentation
             {
                 ResetDraft();
             }
-            _cheated = true;
+            _draft.Trial = true;
         }
 
         private void FillForCheats(int index)
@@ -117,7 +131,7 @@ namespace SpaceJunkyard.Presentation
             var ship = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_draft.Blueprint));
             Fill(ship, _example, _catalog, Sizes[index]);
             Replace(ship);
-            _cheated = true;
+            _draft.Trial = true;
         }
 
         private void ChangeMoney()
@@ -126,17 +140,29 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _budget = Refitting ? ReadBudget() : new YardBudget(GameCheats.Rich ? GameCheats.Plenty : _funds);
+            _budget = Refitting ? ReadBudget() : new YardBudget(_economy.Funds + GameCheats.Credit);
             _hud.ChangeBudget(_budget);
             _inspected = -1;
             Refresh();
         }
 
-        // The view, the choice and the ship as they are before fingers land.
+        // The ledger answers a little later, and a refit is paid from the flight's money.
+        private void FollowMoney()
+        {
+            var balance = GameCheats.Cash;
+            if (balance != _balance)
+            {
+                _balance = balance;
+                ChangeMoney();
+            }
+        }
+
+        // The view and the choice as they are before fingers land. Of what happens to the ship only a drag is undone, not
+        // a name typed before or a button pressed.
         private Action RememberHands()
         {
             var (yaw, pitch, zoom, pivot, selected, tap) = (_yaw, _pitch, _zoom, _pivot, _selected, _emptyTap);
-            var ship = JsonUtility.ToJson(_draft.Blueprint);
+            var revision = _draft.Revision;
             return () =>
             {
                 if (Closed)
@@ -144,11 +170,15 @@ namespace SpaceJunkyard.Presentation
                     return;
                 }
                 (_yaw, _pitch, _zoom, _pivot, _emptyTap) = (yaw, pitch, zoom, pivot, tap);
-                if (JsonUtility.ToJson(_draft.Blueprint) != ship)
+                var dragged = _draft.Revision != revision && _draft.Revision == _dragged;
+                if (dragged)
                 {
                     _draft.Undo();
                 }
-                _selected = selected;
+                if (dragged || _draft.Revision == revision)
+                {
+                    _selected = selected;
+                }
                 Refresh();
             };
         }

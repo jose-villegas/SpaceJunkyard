@@ -92,6 +92,7 @@ namespace SpaceJunkyard.World.Ships
             SettleLaunches(ref state);
             SettleRefits(ref state);
             SettleCargo(ref state);
+            SettleCredits(ref state);
         }
 
         private void SettleLaunches(ref SystemState state)

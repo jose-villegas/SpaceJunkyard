@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Shared.Cheats;
 using Shared.Localization;
+using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -14,17 +15,17 @@ namespace SpaceJunkyard.Presentation
     // shown. Nothing here is saved: cheats end with the game that is running.
     internal static class GameCheats
     {
-        internal const long Plenty = 999_999;
+        // Lent while money is unlimited, and taken back after.
+        internal const long Plenty = 900_000;
         private static readonly float[] Paces = { 0, 0.25f, 1, 4 };
         private static readonly List<CheatScreen> Screens = new();
         // What takes no fingers or keys while the menu is open.
         private static readonly List<VisualElement> Stopped = new();
-        // The money there was before it became unlimited.
-        private static long _own;
 
         internal static CheatMenu Menu { get; private set; }
         internal static bool Held { get; private set; }
         internal static bool Rich { get; private set; }
+        internal static long Credit => Rich ? Plenty : 0;
         private static CheatScreen Current => Screens.Count > 0 ? Screens[^1] : null;
         private static EntityManager Manager => Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
 
@@ -34,14 +35,6 @@ namespace SpaceJunkyard.Presentation
             {
                 using var query = Manager.CreateEntityQuery(typeof(GameResources));
                 return query.TryGetSingleton<GameResources>(out var resources) ? resources.Cash : 0;
-            }
-            private set
-            {
-                using var query = Manager.CreateEntityQuery(typeof(GameResources));
-                if (!query.IsEmpty)
-                {
-                    query.SetSingleton(new GameResources { Cash = value });
-                }
             }
         }
 
@@ -76,7 +69,7 @@ namespace SpaceJunkyard.Presentation
                     .Choice("Time speed", new[] { "Stop", "1/4", "1x", "4x" }, ReadPace, pace => Time.timeScale = Paces[pace]),
                 new CheatRow("game.language", "Game", "Language", "text")
                     .Dropdown("Language", Languages(), ReadLanguage, UseLanguage),
-                Diagnostic.Reading("game.cash", "Game", "Money", text => text.Append('$').Append(Current?.Funds?.Invoke() ?? Cash)),
+                Diagnostic.Reading("game.cash", "Game", "Money", text => text.Append('$').Append(Current?.Funds?.Invoke() ?? Cash - Credit)),
                 Diagnostic.Reading("game.speed", "Game", "Time speed", text => text.Append(Time.timeScale).Append('x')),
                 Diagnostic.Reading("game.words", "Game", "Language", () => LocalizerHost.Current?.Language.Code ?? ""));
         }
@@ -95,8 +88,6 @@ namespace SpaceJunkyard.Presentation
             Menu.UiPercent = UiSize.Percent;
             if (Rich)
             {
-                _own = screen.Funds?.Invoke() ?? _own;
-                Cash = Math.Max(Cash, Plenty);
                 screen.MoneyChanged?.Invoke();
             }
             if (Held)
@@ -112,12 +103,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            if (rich)
-            {
-                _own = Current?.Funds?.Invoke() ?? Cash;
-            }
             Rich = rich;
-            Cash = rich ? Plenty : _own;
+            CashCredit.Request(Manager, rich ? Plenty : -Plenty);
             foreach (var screen in Screens)
             {
                 screen.MoneyChanged?.Invoke();
@@ -195,7 +182,6 @@ namespace SpaceJunkyard.Presentation
         {
             Menu = null;
             Held = Rich = false;
-            _own = 0;
             Screens.Clear();
             Stopped.Clear();
         }

@@ -30,7 +30,7 @@ namespace SpaceJunkyard.Presentation
         internal Action LetGo { get; set; }
         // Notes how things are, and returns what puts them back that way.
         internal Func<Action> Remember { get; set; }
-        // What a ship built here may cost, where that is not the money of the flight.
+        // The player's own money for a new ship, where that is not the money of the flight.
         internal Func<long> Funds { get; set; }
         internal Action MoneyChanged { get; set; }
 
