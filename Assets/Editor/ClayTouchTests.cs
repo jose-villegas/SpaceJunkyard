@@ -29,6 +29,7 @@ namespace SpaceJunkyard.Tests
             var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
                 () => Assert.Fail("The menu never opened"));
+            AssertCorners(menu);
             var settings = menu.Q<Button>("settings");
             var play = menu.Q<Button>("play");
             var lip = settings.resolvedStyle.borderBottomColor;
@@ -82,6 +83,20 @@ namespace SpaceJunkyard.Tests
             GameSound.Act(GameSound.Book.Refuse);
             Assert.AreEqual((HapticPrimitive.Thud, 0.35f), _motor.Pulses.Single());
             yield return new ExitPlayMode();
+        }
+
+        // The round lower corners take the colour of the sides, though these have no width.
+        internal static void AssertCorners(VisualElement root)
+        {
+            var buttons = root.Query<Button>().ToList().Where(button =>
+                button.resolvedStyle.borderBottomWidth > 0 && button.resolvedStyle.borderLeftWidth <= 0).ToList();
+            Assert.IsNotEmpty(buttons);
+            foreach (var button in buttons)
+            {
+                var style = button.resolvedStyle;
+                Assert.AreEqual((style.borderBottomColor, style.borderBottomColor), (style.borderLeftColor, style.borderRightColor),
+                    button.name + " has corners of another colour");
+            }
         }
 
         private static bool Shown(VisualElement element)

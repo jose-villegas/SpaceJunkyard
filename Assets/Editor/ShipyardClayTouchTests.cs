@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
+            ClayTouchTests.AssertCorners(_root);
             foreach (var name in new[] { "orbit-toggle", "time-toggle" })
             {
                 var button = _root.Q(name);
