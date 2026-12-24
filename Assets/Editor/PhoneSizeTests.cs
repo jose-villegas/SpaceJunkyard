@@ -357,12 +357,11 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(resources.rootVisualElement, where);
                         }
 
-                        // What the tip says: what to do next, what it waits for, and the receipt of a sale with the
-                        // refit it allows.
+                        // What the tip says: what to do next, and the receipt of a sale with the refit it allows.
                         var says = new (string State, string Message, string Amount)[]
                         {
                             ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
-                            ("buyer", text.Get("tip.buyer"), null), ("charge", text.Get("tip.charge"), null),
+                            ("buyer", text.Get("tip.buyer"), null),
                             ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240")
                         };
                         foreach (var (state, words, paid) in says)
@@ -389,7 +388,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 5, tips);
+            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 4, tips);
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
@@ -457,7 +456,7 @@ namespace SpaceJunkyard.Tests
                 yield return SetCharge(ship, 0.06);
                 SetPhase(ship, CollectionPhase.Searching);
                 yield return Within(5, () => _flight.Q<Label>("status").text == LocalizerHost.Current.Get("hud.lowBattery"));
-                Assert.AreEqual(LocalizerHost.Current.Get("tip.charge"), _flight.Q<Label>("tip-message").text);
+                Assert.IsFalse(Shown(_flight.Q("tip")), "The status says it");
                 yield return CheckSlimFlight("hud.lowBattery", resources, camera, tracker, () => checks++);
                 order = World.GetComponentData<Collector>(ship);
                 order.Finish();

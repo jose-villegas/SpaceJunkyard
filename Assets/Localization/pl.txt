@@ -116,7 +116,6 @@ tip.refusedYard = Brak wolnego miejsca przy habitacie
 tip.collect = Zbieraj ogniwa do ładowni
 tip.sell = Sprzedaj ładunek
 tip.buyer = Zapłata czeka u kupca
-tip.charge = Słaba bateria, odleci po naładowaniu
 tip.paid = Sprzedane ogniwa: {n}
 tip.refit = Przebuduj tu statek: ładunek lub zasięg
 yard.refitCost = Koszt przebudowy

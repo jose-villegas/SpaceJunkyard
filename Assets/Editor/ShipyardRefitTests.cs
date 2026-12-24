@@ -253,7 +253,7 @@ namespace SpaceJunkyard.Tests
 
         // Paid with cells left in its pocket, the ship wants to go back at once but braked on its reserve.
         [UnityTest]
-        public IEnumerator ASaleIsShownBeforeTheLowBatteryOfAShipThatGoesBack()
+        public IEnumerator ASaleIsShownWhileTheShipIsTooLowToGoBack()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -283,7 +283,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(CollectionPhase.Searching, World.GetComponentData<Collector>(ship).Phase, "It would leave if it could");
             Assert.AreEqual("Cells sold: 24", Tip());
             yield return Within(2, () => _flight.Q<Label>("tip-amount").text == "+$240");
-            yield return Within(10, () => Tip() == "Low battery, leaves once charged");
+            yield return Within(10, () => Tip() == "");
+            Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
         }
 
         [UnityTest]

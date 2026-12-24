@@ -232,8 +232,18 @@ namespace SpaceJunkyard.Tests
             var ignition = energy.Ignition;
             energy.Ignition = energy.Capacity;
             World.SetComponentData(ship, energy);
+            yield return Within(5, () => Tip() == "Collect cells to fill your hold");
             SetPhase(ship, CollectionPhase.Searching);
-            yield return Within(5, () => Says(badge, "warning"));
+            yield return Within(5, () => Says(badge, "warning") && Tip() == "");
+            Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
+            Assert.IsFalse(_flight.Q("collect").enabledSelf);
+            _root = _flight;
+            foreach (var size in new[] { PanelSize.Line, PanelSize.Icon, PanelSize.Open })
+            {
+                yield return Fold(null, "ship-toggle", size);
+                Assert.IsTrue(Shown(badge) && Says(badge, "warning"), $"{size}: why does it stay?");
+                Assert.AreEqual("", Tip(), $"{size}: said once");
+            }
             SetPhase(ship, CollectionPhase.Idle);
             energy.Ignition = ignition;
             World.SetComponentData(ship, energy);
