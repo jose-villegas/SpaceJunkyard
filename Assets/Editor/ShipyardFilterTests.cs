@@ -226,11 +226,11 @@ namespace SpaceJunkyard.Tests
             Assert.IsNotNull(tab);
             var options = _root.Q<ScrollView>("filter-options");
             var finger = new Vector2(tab.worldBound.xMax - 2, tab.worldBound.center.y);
-            var rotation = _camera.transform.rotation;
+            var rotation = Eye.rotation;
             Drag(finger, Bench().center);
             yield return null;
             Assert.IsFalse(Shown(options));
-            Assert.AreEqual(rotation, _camera.transform.rotation);
+            Assert.AreEqual(rotation, Eye.rotation);
             Tap(finger);
             yield return null;
             yield return null;
@@ -260,7 +260,7 @@ namespace SpaceJunkyard.Tests
                 Drag(point, point + Vector2.right * 180);
                 yield return null;
                 Assert.IsFalse(Shown(options));
-                Assert.AreEqual(rotation, _camera.transform.rotation);
+                Assert.AreEqual(rotation, Eye.rotation);
                 Assert.AreEqual(1, Count());
             }
             Press("parts-filter");

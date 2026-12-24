@@ -39,7 +39,9 @@ namespace SpaceJunkyard.Presentation
                 _gizmo.Hide();
                 return;
             }
-            _gizmo.Show(_camera, _draft.Blueprint.Parts[_selected].Position, _tool == Tool.Turn, PanelSize(), _hud.Bench, DpPerPoint());
+            var part = _draft.Blueprint.Parts[_selected];
+            var perPoint = 2 * _camera.orthographicSize / PanelSize().y;
+            _gizmo.Show(_eye, part.Position, SpotOf(part), perPoint, _tool == Tool.Turn, _hud.Bench, DpPerPoint());
         }
 
         // How big a point of the panel is on a touch screen, in dp, or 0 on a desktop.
@@ -149,10 +151,10 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            var side = Mathf.Abs(transform.right.x) >= Mathf.Abs(transform.right.z) ? 0 : 2;
+            var side = Mathf.Abs(_eye.right.x) >= Mathf.Abs(_eye.right.z) ? 0 : 2;
             var ahead = 2 - side;
-            var right = Mathf.Sign(transform.right[side]);
-            var away = Mathf.Sign(transform.up[ahead]);
+            var right = Mathf.Sign(_eye.right[side]);
+            var away = Mathf.Sign(_eye.up[ahead]);
             var turning = _tool == Tool.Turn;
             var (axis, step) = key switch
             {

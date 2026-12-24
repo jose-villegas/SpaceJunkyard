@@ -150,11 +150,11 @@ namespace SpaceJunkyard.Tests
             parts = _yard.Draft.Blueprint.Parts;
             AssertNear(goal, parts[1].Position);
 
-            var before = _camera.transform.rotation;
+            var before = Eye.rotation;
             var size = _camera.orthographicSize;
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Drag(empty, empty + Vector2.right * 60);
-            Assert.Greater(Quaternion.Angle(before, _camera.transform.rotation), 10);
+            Assert.Greater(Quaternion.Angle(before, Eye.rotation), 10);
             AssertNear(goal, parts[1].Position);
 
             // A second finger ends the drag and zooms. The lifted finger must not move anything after that.
@@ -1141,7 +1141,20 @@ namespace SpaceJunkyard.Tests
             Touch(finger, center, TouchPhase.Ended);
         }
 
+        // The ship as a whole, which turns while the camera stands still.
+        private Transform ShipRoot => Hidden<MeshFilter>("_shell").transform.parent;
+        // Where the camera is, as seen from the ship.
+        private Pose Eye => new(ShipRoot.InverseTransformPoint(_camera.transform.position),
+            Quaternion.Inverse(ShipRoot.rotation) * _camera.transform.rotation);
+
+        // Where a place on the ship shows.
         private Vector2 At(Vector3 point)
+        {
+            return Drawn(ShipRoot.TransformPoint(point));
+        }
+
+        // Where a place in the room shows.
+        private Vector2 Drawn(Vector3 point)
         {
             var view = _camera.WorldToViewportPoint(point);
             return new Vector2(view.x, 1 - view.y) * _root.panel.visualTree.layout.size;

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -31,29 +32,76 @@ namespace SpaceJunkyard.Presentation
             return ray.GetPoint(-plane.GetDistanceToPoint(ray.origin) / Vector3.Dot(plane.normal, ray.direction));
         }
 
-        // The point to look at and turn around, no farther from the middle than the area reaches as seen from here. It
-        // lies on the bench where the view meets that well. Sliding it along the line of sight does not show.
+        // The point to look at and turn around. The middle of the view stays above the area: on the bench where the view
+        // meets that well, and the closer to level, the more of the area's height counts too. Moving the point along the
+        // line of sight does not show.
         internal static Vector3 Keep(Vector3 point, Quaternion view, Vector3 middle, Vector3 reach)
         {
-            var seen = Quaternion.Inverse(view) * (point - middle);
-            seen.x = Limit(seen.x, view * Vector3.right, reach);
-            seen.y = Limit(seen.y, view * Vector3.up, reach);
             var forward = view * Vector3.forward;
-            if (!IsShallow(forward))
+            reach.y *= Mathf.Clamp01(1 - Mathf.Abs(forward.y) / Mathf.Sin(Shallow * Mathf.Deg2Rad));
+            var seen = Quaternion.Inverse(view) * (point - middle);
+            Vector3 kept = Within(seen, view, reach);
+            if (IsShallow(forward))
             {
-                seen.z = -(view * new Vector3(seen.x, seen.y, 0)).y / forward.y;
+                var most = Vector3.Dot(new Vector3(Mathf.Abs(forward.x), Mathf.Abs(forward.y), Mathf.Abs(forward.z)), reach);
+                kept.z = Mathf.Clamp(seen.z, -most, most);
             }
-            seen.z = Limit(seen.z, forward, reach);
-            return middle + view * seen;
+            else
+            {
+                kept.z = -(view * kept).y / forward.y;
+            }
+            kept = middle + view * kept;
+            // Rounding must not move a view at rest.
+            return (kept - point).sqrMagnitude < 1e-10f ? point : kept;
         }
 
-        private static float Limit(float value, Vector3 along, Vector3 reach)
+        // The closest point to this one on the outline of a box around the middle, or the point itself inside of it.
+        private static Vector2 Within(Vector2 point, Quaternion view, Vector3 reach)
         {
-            var most = Mathf.Abs(along.x) * reach.x + Mathf.Abs(along.y) * reach.y + Mathf.Abs(along.z) * reach.z;
-            return Mathf.Clamp(value, -most, most);
+            var back = Quaternion.Inverse(view);
+            Span<Vector2> sides = stackalloc Vector2[3];
+            for (var i = 0; i < 3; i++)
+            {
+                sides[i] = back * YardGizmo.Axes[i] * reach[i];
+            }
+            var outside = point.magnitude > sides[0].magnitude + sides[1].magnitude + sides[2].magnitude;
+            foreach (var side in sides)
+            {
+                var most = 0f;
+                foreach (var other in sides)
+                {
+                    most += Mathf.Abs(Cross(side, other));
+                }
+                outside |= Mathf.Abs(Cross(side, point)) > most;
+            }
+            if (!outside)
+            {
+                return point;
+            }
+            // The outline is made of edges of the box, and its other edges are all inside.
+            var best = Vector2.zero;
+            var least = float.MaxValue;
+            for (var i = 0; i < 12; i++)
+            {
+                var along = sides[i % 3];
+                var from = sides[(i + 1) % 3] * (i / 3 % 2 * 2 - 1) + sides[(i + 2) % 3] * (i / 6 * 2 - 1);
+                var share = Mathf.Clamp(Vector2.Dot(point - from, along) / Mathf.Max(along.sqrMagnitude, 1e-12f), -1, 1);
+                var near = from + along * share;
+                var apart = (point - near).sqrMagnitude;
+                if (apart < least)
+                {
+                    (best, least) = (near, apart);
+                }
+            }
+            return best;
         }
 
-        private static bool IsShallow(Vector3 forward)
+        private static float Cross(Vector2 a, Vector2 b)
+        {
+            return a.x * b.y - a.y * b.x;
+        }
+
+        internal static bool IsShallow(Vector3 forward)
         {
             return Mathf.Abs(forward.y) < Mathf.Sin(Shallow * Mathf.Deg2Rad) - 1e-4f;
         }

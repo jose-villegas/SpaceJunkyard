@@ -266,9 +266,9 @@ namespace SpaceJunkyard.Tests
 
                 // Next to the handles a drag looks around, over a part as well. Only a tap chooses.
                 var draft = JsonUtility.ToJson(_yard.Draft.Blueprint);
-                var view = _camera.transform.rotation;
+                var view = Eye.rotation;
                 Drag(At(first), At(first) + Vector2.right * 40);
-                Assert.Greater(Quaternion.Angle(view, _camera.transform.rotation), 5, mode);
+                Assert.Greater(Quaternion.Angle(view, Eye.rotation), 5, mode);
                 Assert.AreEqual(draft, JsonUtility.ToJson(_yard.Draft.Blueprint));
                 yield return null;
                 var handles = Handle(1).position;
@@ -552,12 +552,12 @@ namespace SpaceJunkyard.Tests
         // Halfway along the arrow as it is drawn.
         private Vector2 Arrow(int axis)
         {
-            return At(Handle(axis).TransformPoint(0, 71, 0));
+            return Drawn(Handle(axis).TransformPoint(0, 71, 0));
         }
 
         private Vector2 Ring(int axis, float angle)
         {
-            return At(Handle(axis).TransformPoint(Quaternion.AngleAxis(angle, Vector3.up) * Vector3.right * 92));
+            return Drawn(Handle(axis).TransformPoint(Quaternion.AngleAxis(angle, Vector3.up) * Vector3.right * 92));
         }
 
         private IEnumerator DragRing(int axis, float from, float angle, bool mouse = false)
@@ -634,7 +634,8 @@ namespace SpaceJunkyard.Tests
         {
             var size = _root.panel.visualTree.layout.size;
             var ray = _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
-            return ray.GetPoint((height - ray.origin.y) / ray.direction.y);
+            var (from, forward) = (ShipRoot.InverseTransformPoint(ray.origin), ShipRoot.InverseTransformDirection(ray.direction));
+            return from + forward * ((height - from.y) / forward.y);
         }
 
         // Every handle of a part here is on the free part of the screen and moves it.
@@ -665,7 +666,7 @@ namespace SpaceJunkyard.Tests
                     var rings = turning ? Enumerable.Range(0, 3).Select(each => Rings(each, 72)).ToArray() : null;
                     for (var angle = 0; angle < 360; angle += 45)
                     {
-                        Assert.IsTrue(bench.Contains(turning ? rings[axis][angle / 5] : At(Handle(axis).TransformPoint(0, 112, 0))), what);
+                        Assert.IsTrue(bench.Contains(turning ? rings[axis][angle / 5] : Drawn(Handle(axis).TransformPoint(0, 112, 0))), what);
                     }
                     if (turning)
                     {
@@ -686,7 +687,7 @@ namespace SpaceJunkyard.Tests
                     }
                     else
                     {
-                        var length = At(Handle(axis).TransformPoint(0, 112, 0)) - At(Handle(axis).TransformPoint(0, 30, 0));
+                        var length = Drawn(Handle(axis).TransformPoint(0, 112, 0)) - Drawn(Handle(axis).TransformPoint(0, 30, 0));
                         Assert.Greater(length.magnitude, 35, $"{what}: long enough for a finger");
                         // Towards the middle, where there is room.
                         var inwards = At(spot - ShipAxes[axis] * Mathf.Sign(spot[axis] + 0.01f)) - At(spot);
@@ -705,7 +706,7 @@ namespace SpaceJunkyard.Tests
         {
             var handle = Handle(axis);
             return Enumerable.Range(0, count)
-                .Select(i => At(handle.TransformPoint(Quaternion.AngleAxis(i * 360f / count, Vector3.up) * Vector3.right * 92))).ToArray();
+                .Select(i => Drawn(handle.TransformPoint(Quaternion.AngleAxis(i * 360f / count, Vector3.up) * Vector3.right * 92))).ToArray();
         }
 
         // A key goes wherever the focus is, as on a real keyboard.

@@ -86,6 +86,23 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void FromAboveAndBelowTheViewReachesAsFarAsTheBench([Values(-88, -39, -20, 20, 39, 88)] float pitch,
+            [ValueSource(nameof(Yaws))] float yaw)
+        {
+            var view = Quaternion.Euler(pitch, yaw, 0);
+            foreach (var (x, z) in new[] { (-9f, -9f), (-9f, 2f), (1f, 9f), (9f, 9f), (3f, -30f) })
+            {
+                var kept = YardView.Keep(Middle + new Vector3(x, 0, z), view, Middle, Reach) - Middle;
+                Assert.AreEqual(0, kept.y, 1e-3f);
+                Assert.LessOrEqual(Mathf.Abs(kept.x), Reach.x + 1e-3f);
+                Assert.LessOrEqual(Mathf.Abs(kept.z), Reach.z + 1e-3f);
+                Assert.AreEqual(4, Mathf.Max(Mathf.Abs(kept.x), Mathf.Abs(kept.z)), 1e-3f, "As far as it goes");
+            }
+            var corner = Middle + new Vector3(Reach.x, 0, -Reach.z);
+            Assert.Less(Vector3.Distance(corner, YardView.Keep(corner, view, Middle, Reach)), 1e-3f);
+        }
+
+        [Test]
         public void TiltingAllTheWayNeverLeaps([Values(0, 45, 200)] float yaw)
         {
             foreach (var offset in new[] { new Vector3(1.5f, 0, 1), new Vector3(-4, 0, 4) })

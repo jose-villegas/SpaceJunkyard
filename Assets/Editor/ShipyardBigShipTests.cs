@@ -260,9 +260,9 @@ namespace SpaceJunkyard.Tests
 
                 // Looking around and zooming keep working, and a tall part still goes back on the tray.
                 var empty = new Vector2((left + right) / 2, bottom - 4);
-                var turn = _camera.transform.rotation;
+                var turn = Eye.rotation;
                 Drag(empty, empty + Vector2.right * 40);
-                Assert.Greater(Quaternion.Angle(turn, _camera.transform.rotation), 5);
+                Assert.Greater(Quaternion.Angle(turn, Eye.rotation), 5);
                 var size = _camera.orthographicSize;
                 Wheel(empty, -1);
                 yield return null;

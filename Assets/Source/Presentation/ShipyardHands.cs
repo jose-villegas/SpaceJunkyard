@@ -361,14 +361,14 @@ namespace SpaceJunkyard.Presentation
         {
             var size = PanelSize();
             var from = (position - size / 2) / (size.y / 2) - new Vector2(_aim.x, -_aim.y);
-            return transform.right * from.x - transform.up * from.y;
+            return _eye.right * from.x - _eye.up * from.y;
         }
 
         // Carries the view along with a pointer that moved this many points.
         private void Pan(Vector2 by)
         {
             var scale = _camera.orthographicSize / (PanelSize().y / 2);
-            LookAt(_pivot - (transform.right * by.x - transform.up * by.y) * scale);
+            LookAt(_pivot - (_eye.right * by.x - _eye.up * by.y) * scale);
         }
 
         private void LookAt(Vector3 point)
@@ -421,7 +421,7 @@ namespace SpaceJunkyard.Presentation
             }
             var from = _pivot;
             var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
-            LookAt(_pivot + (transform.right * push.x + transform.up * push.y) * step);
+            LookAt(_pivot + (_eye.right * push.x + _eye.up * push.y) * step);
             var part = _draft.Blueprint.Parts[_selected];
             var spot = PointAt(RayAt(position), part.Position.y) + _grabOffset;
             if (math.any(math.abs((float3)spot) > ShipBlueprint.Reach))
@@ -476,10 +476,19 @@ namespace SpaceJunkyard.Presentation
             return _space.panel.visualTree.layout.size;
         }
 
+        // From the eye to the ship, like all places of parts.
         private Ray RayAt(Vector2 position)
         {
             var size = PanelSize();
-            return _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
+            var ray = _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
+            return new Ray(_ship.InverseTransformPoint(ray.origin), _ship.InverseTransformDirection(ray.direction));
+        }
+
+        // Where a part shows on the panel.
+        private Vector2 SpotOf(ShipPart part)
+        {
+            var point = _camera.WorldToViewportPoint(_ship.TransformPoint(part.Position));
+            return new Vector2(point.x, 1 - point.y) * PanelSize();
         }
 
         private void ShowTag()
@@ -488,8 +497,7 @@ namespace SpaceJunkyard.Presentation
             if (_selected >= 0 && !_ghost.MarkVisible)
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                var point = _camera.WorldToViewportPoint(part.Position);
-                _hud.ShowTag(part.Id, new Vector2(point.x, 1 - point.y) * PanelSize());
+                _hud.ShowTag(part.Id, SpotOf(part));
             }
             else
             {
