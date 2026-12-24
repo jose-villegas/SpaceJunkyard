@@ -24,8 +24,9 @@ WIDE, HIGH = 2048, 1024
 DARKNESS, DOUBLINGS = 0.2, 6
 # The sky in flight is 402 by 151 at a distance of 130.
 RIGHT, TOP = 402 / 260, 151 / 260
-# Light of the few bright stars, and the most and least of the others.
-FEW, MOST, LEAST = 0.175, 0.1, 0.014
+# Light of the few stars marked bright, and the most and least of the others. This is star dust, where the few do not stand
+# out. Two livelier skies were tried: 0.175, 0.1, 0.014 and 0.3, 0.17, 0.03. They need a higher limit in SkyTests.
+FEW, MOST, LEAST = 0.055, 0.055, 0.012
 # Standard deviation of a star. 1.7 pixels across at half its light on a phone with 720 lines, so that it does not flicker.
 SIZE = 0.95 * 2 * RIGHT / WIDE
 TINTS = np.array([(0.86, 0.93, 1), (1, 1, 1), (1, 0.97, 0.92), (0.93, 0.94, 1)])
