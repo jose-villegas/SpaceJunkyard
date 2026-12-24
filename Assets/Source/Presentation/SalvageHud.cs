@@ -15,7 +15,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation
 {
     [RequireComponent(typeof(UIDocument))]
-    internal sealed class SalvageHud : MonoBehaviour
+    internal sealed partial class SalvageHud : MonoBehaviour
     {
         private static readonly int[] Rates = { 1, 10, 30, 120 };
         [SerializeField] private UIDocument _resources;
@@ -118,10 +118,12 @@ namespace SpaceJunkyard.Presentation
             _taps = new ButtonTaps(commands, GameSound.Tap);
             _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge);
             GameSound.StartAmbience();
+            EnterCheats();
         }
 
         private void OnDisable()
         {
+            LeaveCheats();
             _language.Dispose();
             _zoom.Dispose();
             _taps.Dispose();

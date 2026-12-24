@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation
 {
     [RequireComponent(typeof(UIDocument))]
-    internal sealed class Launcher : MonoBehaviour
+    internal sealed partial class Launcher : MonoBehaviour
     {
         // A column of the language list where the pop-up is slim, margins included, in points: two fit, and the longest
         // names take two lines.
@@ -109,6 +109,7 @@ namespace SpaceJunkyard.Presentation
             _carousel.SetEntries(entries);
             MarkSelection();
             CloseSettings();
+            EnterCheats();
         }
 
         private void Start()
@@ -122,6 +123,7 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDisable()
         {
+            LeaveCheats();
             if (_intro != null)
             {
                 _intro.Ended -= RevealMenu;

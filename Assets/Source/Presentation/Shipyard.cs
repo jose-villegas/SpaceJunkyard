@@ -146,6 +146,7 @@ namespace SpaceJunkyard.Presentation
             Refresh();
             _taps = new ButtonTaps(GetComponent<UIDocument>().rootVisualElement, GameSound.Tap);
             GameSound.StartAmbience();
+            EnterCheats();
         }
 
         private void Update()
@@ -166,6 +167,7 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDestroy()
         {
+            LeaveCheats();
             var sold = Undock();
             _check.Dispose();
             _hud?.Dispose();
@@ -685,6 +687,12 @@ namespace SpaceJunkyard.Presentation
         private void Save()
         {
             LetGo();
+            var ask = false;
+            AskBeforeSaving(ref ask);
+            if (ask)
+            {
+                return;
+            }
             if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var kept, out var error, _unseen))
             {
                 _unseen = false;

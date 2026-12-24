@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    internal sealed class ShipyardHud : IDisposable
+    internal sealed partial class ShipyardHud : IDisposable
     {
         private const long NameShown = 1600;
         // Holding a part this long only names it.
@@ -89,8 +89,8 @@ namespace SpaceJunkyard.Presentation
         private readonly Dictionary<int, ButtonPress> _presses = new();
         // Each finger or mouse pressed on the tray: where it started and was last, and whether it slid the tray.
         private readonly Dictionary<int, (Vector2 Start, Vector2 Last, bool Slid)> _strokes = new();
-        private readonly YardBudget _budget;
         private readonly IDisposable _language;
+        private YardBudget _budget;
         private ILocalizer _text;
         private ShipSpecs _specs;
         // About the design on the bench, and what Launch and the messages show, which may still be about the one before.
