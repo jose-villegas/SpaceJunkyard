@@ -7,8 +7,6 @@ Shader "SpaceJunkyard/Pressed Clay"
         _Scale ("Tiles per unit", Float) = 0.31
         _Wrap ("Diffuse wrap", Range(0, 0.6)) = 0.24
         _Roughness ("Clay roughness", Range(0.35, 1)) = 0.57
-        _Fill ("Sky fill", Color) = (0.53, 0.62, 0.79, 1)
-        _Rim ("Backlight", Color) = (1, 0.65, 0.39, 1)
         [HideInInspector] _SolarLight ("Solar light", Vector) = (0, 0, 0, -1)
         [HideInInspector] _SolarOccluder ("Solar occluder", Vector) = (0, 0, 0, 0)
         [Toggle] _PlainClay ("Unpainted sphere", Float) = 0
@@ -22,8 +20,6 @@ Shader "SpaceJunkyard/Pressed Clay"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            float4 _Fill;
-            float4 _Rim;
             float4 _SolarLight;
             float4 _SolarOccluder;
             float _PlainClay;

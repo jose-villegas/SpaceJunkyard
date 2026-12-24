@@ -107,9 +107,7 @@ namespace SpaceJunkyard.Presentation
             _shell.sharedMesh = _mesh;
             if (ClayProjection.Mobile)
             {
-                var data = _camera.GetUniversalAdditionalCameraData();
-                data.renderPostProcessing = false;
-                data.antialiasing = AntialiasingMode.None;
+                _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
             }
         }
 

@@ -64,9 +64,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (ClayProjection.Mobile)
             {
-                var data = _camera.GetUniversalAdditionalCameraData();
-                data.renderPostProcessing = false;
-                data.antialiasing = AntialiasingMode.None;
+                _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
                 if (Application.isMobilePlatform || Touchscreen.current != null)
                 {
                     ShowTouchControls();

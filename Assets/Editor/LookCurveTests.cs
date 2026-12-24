@@ -1,0 +1,174 @@
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace SpaceJunkyard.Tests
+{
+    // Reads the table the pipeline looks colours up in, as each quality level's renderer would fill it.
+    public class LookCurveTests
+    {
+        private const int Size = 32;
+
+        [TestCase("PC")]
+        [TestCase("Mobile")]
+        public void PaperKeepsRoomForLightsAboveIt(string quality)
+        {
+            var table = Table(quality);
+            // The curve says 231. Between the steps of the table it is a little less.
+            Assert.AreEqual(229, Shown(Look(table, Color.white)).r, 1, "White paper in full light");
+            var before = -1f;
+            foreach (var light in new[] { 0, 0.02f, 0.05f, 0.14f, 0.3f, 0.6f, 1, 1.6f, 3, 6, 12, 22, 32 })
+            {
+                var seen = Look(table, new Color(light, light, light)).r;
+                Assert.Greater(seen, before, $"Light of {light} is brighter than less light");
+                Assert.Less(seen, 1, $"Light of {light} is not cut off");
+                before = seen;
+            }
+        }
+
+        [Test]
+        public void OnlyRealLightsRunToWhite()
+        {
+            var table = Table("PC");
+            var warning = Look(table, new Color(1.6f, 0.08f, 0.05f));
+            Assert.Less(warning.g, 0.3f * warning.r, "A red warning stays red");
+            var clay = Look(table, new Color(3, 1.2f, 0.4f));
+            Assert.Less(clay.b, 0.6f * clay.r, "Lit orange clay stays orange");
+            var sun = Shown(Look(table, new Color(32, 16, 5)));
+            Assert.Greater(Mathf.Min(sun.g, sun.b), 235, "The sun is nearly white");
+        }
+
+        [TestCase("PC")]
+        [TestCase("Mobile")]
+        public void ThePictureGoesThroughTheTable(string quality)
+        {
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"Assets/Settings/{quality}_RPAsset.asset");
+            Assert.IsTrue(pipeline.supportsHDR);
+            Assert.AreEqual(ColorGradingMode.HighDynamicRange, pipeline.colorGradingMode,
+                "The pipeline would cut the light off and use its own curve");
+        }
+
+        [Test]
+        public void EverySceneOfTheGameLeavesTheLookToTheQualityLevel()
+        {
+            foreach (var path in EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path))
+            {
+                var scene = EditorSceneManager.OpenPreviewScene(path);
+                try
+                {
+                    var roots = scene.GetRootGameObjects();
+                    var cameras = roots.SelectMany(root => root.GetComponentsInChildren<UniversalAdditionalCameraData>(true)).ToArray();
+                    Assert.IsNotEmpty(cameras, path);
+                    Assert.IsTrue(cameras.All(camera => camera.renderPostProcessing), $"{path}: a camera skips the curve");
+                    Assert.IsEmpty(roots.SelectMany(root => root.GetComponentsInChildren<Volume>(true)), path);
+                }
+                finally
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [TestCase("PC")]
+        [TestCase("Mobile")]
+        public void OnlyRealLightsGlow(string quality)
+        {
+            Assert.IsTrue(Profile(quality).TryGet(out Bloom bloom));
+            Assert.IsTrue(bloom.IsActive() && bloom.threshold.overrideState);
+            // The pipeline takes the setting as gamma, not as light.
+            Assert.AreEqual(5, Mathf.GammaToLinearSpace(bloom.threshold.value), 0.05f, "Lit clay reaches 3, big stars 12");
+        }
+
+        [Test]
+        public void PhonesGlowLikeTheDesktop()
+        {
+            var (desktop, phone) = (Profile("PC"), Profile("Mobile"));
+            Assert.IsTrue(desktop.TryGet(out Bloom bloom) & phone.TryGet(out Bloom small));
+            Assert.AreEqual(bloom.threshold.value, small.threshold.value);
+            Assert.AreEqual(bloom.intensity.value, small.intensity.value);
+            Assert.AreEqual(bloom.scatter.value, small.scatter.value);
+            Assert.AreEqual(bloom.tint.value, small.tint.value);
+            Assert.IsTrue(desktop.TryGet(out Vignette corners) & phone.TryGet(out Vignette same));
+            Assert.AreEqual(corners.intensity.value, same.intensity.value);
+            Assert.AreEqual(corners.smoothness.value, same.smoothness.value);
+        }
+
+        [Test]
+        public void HdrScreensStayOffUntilTheTableKnowsThem()
+        {
+            Assert.IsFalse(PlayerSettings.allowHDRDisplaySupport, "The table gives 0 to 1, an HDR screen wants nits");
+        }
+
+        private static VolumeProfile Profile(string quality)
+        {
+            return AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"Assets/Settings/{quality}_RPAsset.asset").volumeProfile;
+        }
+
+        private static Color[] Table(string quality)
+        {
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>($"Assets/Settings/{quality}_Renderer.asset");
+            var shader = renderer.postProcessData.shaders.lutBuilderHdrPS;
+            Assert.AreEqual("Hidden/SpaceJunkyard/Look Table", shader.name, quality);
+            var material = new Material(shader);
+            var target = RenderTexture.GetTemporary(Size * Size, Size, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            var picture = new Texture2D(Size * Size, Size, TextureFormat.RGBAFloat, false, true);
+            var previous = RenderTexture.active;
+            try
+            {
+                material.SetVector("_Lut_Params", new Vector4(Size, 0.5f / (Size * Size), 0.5f / Size, Size / (Size - 1f)));
+                using (var commands = new CommandBuffer())
+                {
+                    commands.SetRenderTarget(target);
+                    Blitter.BlitTexture(commands, Vector2.one, material, 0);
+                    Graphics.ExecuteCommandBuffer(commands);
+                }
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0, 0, Size * Size, Size), 0, 0);
+                return picture.GetPixels();
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(picture);
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        // Between the eight nearest entries, as the last pass of the pipeline reads it.
+        private static Color Look(Color[] table, Color light)
+        {
+            var at = (Size - 1) * new Vector3(Place(light.r), Place(light.g), Place(light.b));
+            var low = Vector3Int.Min(Vector3Int.FloorToInt(at), (Size - 2) * Vector3Int.one);
+            var part = at - low;
+            var seen = Color.clear;
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var step = new Vector3Int(corner & 1, (corner >> 1) & 1, corner >> 2);
+                var weight = 1f;
+                for (var axis = 0; axis < 3; axis++)
+                {
+                    weight *= step[axis] == 1 ? part[axis] : 1 - part[axis];
+                }
+                var entry = low + step;
+                seen += weight * table[entry.y * Size * Size + entry.z * Size + entry.x];
+            }
+            return seen;
+        }
+
+        // Alexa LogC, in which the pipeline spaces the entries.
+        private static float Place(float light)
+        {
+            return Mathf.Clamp01(0.244161f * Mathf.Log10(5.555556f * light + 0.047996f) + 0.386036f);
+        }
+
+        private static Color32 Shown(Color seen)
+        {
+            return new Color(seen.r, seen.g, seen.b).gamma;
+        }
+    }
+}

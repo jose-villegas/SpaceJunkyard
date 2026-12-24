@@ -336,21 +336,21 @@ namespace SpaceJunkyard.Tests
             var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
             var before = PartThumbnailBake.Source(studio, Hold, fill);
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(QualityProfile);
-            var effect = profile.components.Single(item => item.GetType().Name == "Tonemapping");
+            var effect = profile.components.Single(item => item.GetType().Name == "Bloom");
             var fields = new SerializedObject(effect);
-            var mode = fields.FindProperty("mode.m_Value");
-            var original = mode.intValue;
+            var strength = fields.FindProperty("intensity.m_Value");
+            var original = strength.floatValue;
             // So the editor does not save the profile again on its way out.
             var dirty = EditorUtility.IsDirty(effect);
             try
             {
-                mode.intValue = original == 1 ? 2 : 1;
+                strength.floatValue = original + 1;
                 fields.ApplyModifiedPropertiesWithoutUndo();
-                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Another tonemapping");
+                Assert.AreNotEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Another bloom");
             }
             finally
             {
-                mode.intValue = original;
+                strength.floatValue = original;
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 if (!dirty)
                 {
@@ -358,6 +358,15 @@ namespace SpaceJunkyard.Tests
                 }
             }
             Assert.AreEqual(before, PartThumbnailBake.Source(studio, Hold, fill), "Put back");
+        }
+
+        [Test]
+        public void TheCurveIsPartOfEveryPicture()
+        {
+            using var studio = new ThumbnailStudio();
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Hold).Fill;
+            using var subject = studio.Place(Hold);
+            StringAssert.Contains("Assets/Art/Look/LookCurve.hlsl", PartThumbnailBake.Describe(studio, subject, fill));
         }
 
         [Test]
