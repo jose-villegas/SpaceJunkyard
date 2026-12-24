@@ -109,7 +109,8 @@ namespace SpaceJunkyard.Presentation
             }
             _scale = extent / (float)math.max(_arrival.Radius, _shape.High);
             var pen = context.painter2D;
-            Disc(pen, _center, 15, new Color32(65, 125, 195, 255));
+            // Smaller on the smallest map, or it would cover a low orbit.
+            Disc(pen, _center, Mathf.Min(15, 0.45f * extent), new Color32(65, 125, 195, 255));
             if (_arrival.Radius > 0)
             {
                 pen.strokeColor = Target;

@@ -21,23 +21,41 @@
     margin-right: 6px;
     -unity-background-image-tint-color: rgb(137, 235, 222);
 }
+/* Beside the corner, which belongs to the menu, and up to the edge of its column. */
 #resources-panel {
-    left: 18px;
+    left: 72px;
     top: 18px;
-    padding: 6px 15px;
+}
+#resources-panel.open {
+    width: 222px;
+}
+#resources-panel .fold-picture {
+    background-image: url("Lucide/coins.png");
+}
+#resources-panel .closed-face > .fold-picture {
+    -unity-background-image-tint-color: rgb(255, 198, 93);
+}
+#resources-panel .fold-value {
+    color: rgb(255, 198, 93);
+}
+#resources-panel.open > .fold-icon {
+    background-color: rgb(255, 198, 93);
+    border-color: rgb(184, 96, 59);
+}
+#cash {
+    height: 100%;
+    margin: 0;
+    padding: 0 8px 0 56px;
     color: rgb(255, 198, 93);
     font-size: 21px;
-}
-#coins {
-    background-image: url("Lucide/coins.png");
-    -unity-background-image-tint-color: rgb(255, 198, 93);
+    -unity-text-align: middle-left;
 }
 #again {
     display: none;
-    left: 18px;
-    top: 80px;
-    min-height: 44px;
-    max-width: 290px;
+    right: 18px;
+    bottom: 18px;
+    min-height: 48px;
+    max-width: 276px;
     margin: 0;
     padding: 4px 14px;
     border-width: 0;
@@ -50,12 +68,6 @@
 #again-icon {
     flex-shrink: 0;
     background-image: url("Lucide/plus.png");
-}
-/* Instead of the words where there is no room for them. */
-#again-ship {
-    display: none;
-    flex-shrink: 0;
-    background-image: url("Lucide/rocket.png");
 }
 #again-words {
     flex-shrink: 1;
@@ -83,22 +95,40 @@
     height: 22px;
     margin: -11px 0 0 -11px;
 }
-#selection-panel {
+#selection-panel, #orbit-panel {
     display: none;
-    bottom: 18px;
-    left: 18px;
-    min-width: 276px;
-    max-width: 336px;
-    padding: 12px;
 }
-#rocket {
+#selection-panel {
+    left: 18px;
+    bottom: 18px;
+}
+#selection-panel.open, #orbit-panel.open {
+    height: auto;
+}
+#ship-details {
+    padding: 10px 12px 6px;
+}
+.fold.line > .fold-details {
+    display: none;
+}
+/* The orders stand beside the icon, in the same place in both sizes. */
+#orders {
+    height: 48px;
+    padding: 0 2px 0 54px;
+}
+#ship-toggle .fold-picture {
     background-image: url("Lucide/rocket.png");
-    width: 26px;
-    height: 26px;
-    margin: 0 11px 0 7px;
+    width: 24px;
+    height: 24px;
+    /* Clear of the badge, with or without one. */
+    translate: -3px 2px;
+}
+#ship-words {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
 }
 #ship-name {
-    max-width: 260px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -110,6 +140,9 @@
     font-size: 15px;
     color: rgb(137, 235, 222);
     margin: 0;
+    /* The longest words for what the ship is doing have to shrink. */
+    white-space: nowrap;
+    -unity-text-auto-size: best-fit 11px 15px;
 }
 /* Only with more than one ship. */
 #selection-panel #previous-ship, #selection-panel #next-ship {
@@ -134,26 +167,28 @@
 #selection-panel.fleet #previous-ship, #selection-panel.fleet #next-ship {
     display: flex;
 }
-/* The arrows take the room of the rocket, and the longest words for what the ship is doing still have to shrink. */
-.fleet #rocket {
-    display: none;
-}
 .fleet #ship-words {
-    flex-grow: 1;
-    flex-shrink: 1;
-    flex-basis: 0;
     margin: 0 6px;
 }
-.fleet #status {
-    white-space: nowrap;
-    -unity-text-auto-size: best-fit 11px 15px;
+#ship-values {
+    flex-shrink: 0;
+}
+#meters {
+    flex-shrink: 0;
 }
 .meter {
     margin: 4px 3px 0;
     color: rgb(255, 242, 204);
     font-size: 15px;
 }
+.meter .unity-label {
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
+}
 .meter .icon {
+    flex-shrink: 0;
     width: 17px;
     height: 17px;
     margin-right: 2px;
@@ -166,7 +201,6 @@
     color: rgb(180, 193, 255);
 }
 #cargo {
-    margin-bottom: 9px;
     color: rgb(255, 193, 169);
 }
 #package {
@@ -201,7 +235,7 @@
     flex-grow: 1;
 }
 .gauge {
-    width: 88px;
+    width: 56px;
     flex-shrink: 0;
     height: 9px;
     margin: 0 7px;
@@ -219,34 +253,40 @@
     background-color: rgb(255, 207, 100);
 }
 .percent {
-    width: 52px;
+    width: 50px;
     flex-shrink: 0;
     -unity-text-align: middle-right;
 }
 #selection-panel Button {
-    height: 52px;
+    height: 44px;
     margin: 0;
     border-radius: 16px;
     border-width: 0;
     border-bottom-width: 4px;
 }
+#selection-panel .fold-icon {
+    height: 48px;
+}
 #selection-panel #collect, #selection-panel #sell, #selection-panel #refit {
     flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    padding: 0 6px;
     background-color: rgb(255, 190, 84);
     color: rgb(36, 27, 55);
     border-bottom-color: rgb(184, 96, 59);
     font-size: 17px;
-    min-width: 84px;
-    padding: 0 9px;
+    -unity-text-auto-size: best-fit 11px 17px;
+    white-space: nowrap;
 }
 #selection-panel #sell {
-    margin-left: 8px;
+    margin-left: 6px;
     background-color: rgb(137, 235, 222);
     border-bottom-color: rgb(51, 151, 151);
 }
 #selection-panel #refit {
     display: none;
-    margin-left: 8px;
+    margin-left: 6px;
     background-color: rgb(255, 148, 112);
     border-bottom-color: rgb(176, 78, 66);
 }
@@ -256,45 +296,23 @@
     color: rgb(179, 187, 216);
     opacity: 1;
 }
-#selection-panel #orbit-toggle {
-    width: 52px;
-    margin-right: 9px;
-    padding: 0;
-    justify-content: center;
-    align-items: center;
-    background-color: rgb(50, 64, 101);
-    border-color: rgb(29, 38, 72);
-}
-#orbit-icon, #orbit-active {
-    background-image: url("Lucide/orbit.png");
-    background-size: 28px 28px;
-    background-position: center;
-    background-repeat: no-repeat;
-}
-#orbit-icon {
-    background-color: rgb(50, 64, 101);
-    -unity-background-image-tint-color: rgb(137, 235, 222);
-}
-#selection-panel #orbit-toggle.active {
-    background-color: rgb(137, 235, 222);
-    border-color: rgb(51, 151, 151);
-}
-#orbit-active {
-    background-color: rgb(137, 235, 222);
-    -unity-background-image-tint-color: rgb(17, 22, 52);
-}
+/* As wide as its column, also above the closed icon. */
 #tip {
     position: absolute;
     display: none;
     left: 0;
-    right: 0;
+    width: 276px;
     bottom: 100%;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
     padding: 8px 14px;
     border-radius: 16px;
     background-color: rgba(17, 22, 52, 0.94);
     color: rgb(255, 242, 204);
     font-size: 15px;
+}
+/* It gave its room to the ship. */
+#tip.waits {
+    visibility: hidden;
 }
 #tip.paid {
     border-left-width: 4px;
@@ -330,25 +348,32 @@
     color: rgb(255, 198, 93);
 }
 #orbit-panel {
-    display: none;
     top: 72px;
     right: 18px;
-    width: 276px;
-    max-height: 76%;
-    padding: 10px 12px;
     color: rgb(137, 235, 222);
     font-size: 14px;
     -unity-text-align: middle-center;
 }
+#orbit-panel > .fold-body {
+    padding-bottom: 10px;
+}
+#orbit-panel .fold-picture {
+    background-image: url("Lucide/orbit.png");
+}
 #arrival-time {
+    height: 48px;
+    margin: 0;
+    padding: 0 56px 0 8px;
     color: rgb(255, 193, 91);
     font-size: 16px;
+    -unity-text-align: middle-right;
 }
 #tracks {
     height: 202px;
+    margin-top: -6px;
 }
 #orbit-key {
-    margin-top: 6px;
+    margin: 6px 12px 0;
     padding-top: 6px;
     border-top-width: 1px;
     border-top-color: rgb(62, 70, 105);
@@ -398,6 +423,21 @@
     width: 276px;
     background-color: rgba(17, 22, 52, 0.94);
 }
+/* At the left and at the bottom the icon stands in that corner of its panel, with its badge. */
+.fold.left > .fold-icon {
+    left: 0;
+    right: auto;
+}
+.fold.low > .fold-icon {
+    top: auto;
+    bottom: 0;
+}
+.fold.left.low > .badge {
+    left: 35px;
+    right: auto;
+    top: auto;
+    bottom: 35px;
+}
 .fold-icon {
     position: absolute;
     right: 0;
@@ -425,6 +465,9 @@
 }
 .open-face {
     background-color: rgb(137, 235, 222);
+}
+.gold .open-face {
+    background-color: rgb(255, 198, 93);
 }
 .closed-face > .fold-picture {
     width: 22px;
@@ -466,7 +509,8 @@
 }
 #speeds Button {
     flex-grow: 1;
-    flex-basis: 0;
+    /* The outline of a button counts as its least width, so all start from there and share the rest evenly. */
+    flex-basis: 4px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -530,25 +574,27 @@
     padding: 0;
 }
 .compact #resources-panel {
-    left: 8px;
+    left: 62px;
     top: 8px;
-    padding: 4px 12px;
-    font-size: 18px;
+}
+.compact #resources-panel.open {
+    width: 182px;
+}
+.compact #cash {
+    font-size: 20px;
 }
 .compact #selection-panel {
     left: 8px;
     bottom: 8px;
-    min-width: 0;
-    width: 236px;
-    max-width: none;
-    padding: 8px;
 }
-/* Beside the open speeds, so that it never moves, as the ship's panel and its tip need the height below the money. */
+.compact #ship-details {
+    padding: 6px 8px 4px;
+}
 .compact #again {
-    left: auto;
-    right: 250px;
-    top: 8px;
-    max-width: 206px;
+    right: 8px;
+    bottom: 8px;
+    min-height: 44px;
+    max-width: 236px;
     padding: 2px 8px;
     font-size: 13px;
 }
@@ -559,15 +605,11 @@
 .compact #selection-panel.fleet #previous-ship {
     display: none;
 }
-.compact .fleet #status {
-    -unity-text-auto-size: best-fit 11px 13px;
-}
-.compact #selection-panel #previous-ship, .compact #selection-panel #next-ship {
-    width: 44px;
-}
 .compact #ship-name {
-    max-width: 180px;
     font-size: 17px;
+}
+.compact #status {
+    -unity-text-auto-size: best-fit 11px 13px;
 }
 .compact #status, .compact .meter {
     font-size: 13px;
@@ -579,29 +621,12 @@
 .compact .percent {
     width: 42px;
 }
-.compact #cargo {
-    margin-bottom: 6px;
-}
-/* 44 points are still 48 dp on a phone. */
-.compact #selection-panel Button {
-    height: 44px;
-}
-.compact #selection-panel #orbit-toggle {
-    width: 48px;
-    margin-right: 6px;
-}
 .compact #selection-panel #collect, .compact #selection-panel #sell, .compact #selection-panel #refit {
-    min-width: 0;
-    flex-basis: 0;
-    padding: 0 6px;
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
-    white-space: nowrap;
-}
-.compact #selection-panel #sell, .compact #selection-panel #refit {
-    margin-left: 6px;
 }
 .compact #tip {
+    width: 236px;
     padding: 6px 10px;
     font-size: 13px;
 }
@@ -621,19 +646,19 @@
 .compact #orbit-panel {
     top: 62px;
     right: 8px;
-    width: 236px;
-    max-height: none;
-    padding: 6px 8px;
     font-size: 12px;
 }
+.compact #orbit-panel > .fold-body {
+    padding-bottom: 8px;
+}
 .compact #arrival-time {
-    font-size: 13px;
+    font-size: 14px;
 }
 .compact #tracks {
     height: 92px;
 }
 .compact #orbit-key {
-    margin-top: 4px;
+    margin: 4px 8px 0;
     padding-top: 4px;
 }
 .compact #target-line {
@@ -643,16 +668,20 @@
 .compact #shadow-icon {
     margin-left: 8px;
 }
-/* A small phone, or a larger size on one: the ship's panel keeps to the left of the followed ship and leaves room above it
-   for the tip, and the orbit to its right. The panel folds the name and rocket, which the selection already shows on the
-   ship, but keeps what the ship is doing, and folds the words and bars of its meters, which keep their icons and figures
-   on a single line. Sell and Refit, the longer words in most languages, take more of their row than Collect. */
-.compact.slim #selection-panel {
+/* A small phone, or a larger size on one: the left column keeps clear of the followed ship. The ship's panel folds its
+   name, unless there are more ships, and the words and bars of its meters, which keep their icons and figures on a single
+   line. The orbit folds its key. Sell and Refit, the longer words in most languages, take more of their row than Collect. */
+.compact.slim .panel.fold.left.open, .compact.slim #tip {
     width: 206px;
-    padding: 6px;
 }
-.compact.slim #rocket, .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
-.compact.slim .gauge {
+.compact.slim #resources-panel.open {
+    width: 152px;
+}
+.compact.slim #ship-details {
+    padding: 6px 6px 4px;
+}
+.compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
+.compact.slim .gauge, .compact.slim #orbit-key, .compact.slim #light-key {
     display: none;
 }
 /* With a second ship the name says which one this is. */
@@ -664,61 +693,50 @@
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: space-between;
-    margin-bottom: 6px;
 }
-.compact.slim .meter, .compact.slim #cargo {
+.compact.slim .meter {
     margin: 0;
 }
 .compact.slim .percent {
     width: auto;
     margin-left: 3px;
 }
-.compact.slim #selection-panel #orbit-toggle {
-    width: 44px;
-    margin-right: 2px;
-}
 .compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     padding: 0 3px;
 }
 .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     flex-grow: 1.2;
-}
-.compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     margin-left: 2px;
 }
-/* A plus, a ship and the price fit between the money and the speeds. */
-.compact.narrow #again {
-    right: 220px;
-}
-.compact.slim #again-words {
-    display: none;
-}
-.compact.slim #again-ship {
-    display: flex;
-}
-.compact.slim #again .icon {
-    width: 18px;
-    height: 18px;
-    margin-right: 3px;
-}
-.compact.slim #again-cost {
-    margin-left: 0;
+.compact.slim #tracks {
+    height: 80px;
 }
 /* A larger size makes the speeds wide enough for a finger here. At the usual size they need the full width. */
-.compact.narrow #orbit-panel, .compact.narrow .panel.fold.open {
+.compact.narrow .panel.fold.open {
     width: 206px;
 }
 .compact.narrow #speeds {
     margin: 0 49px 0 2px;
 }
-/* The receipt of a sale, the longest tip, stays below the money in every language. */
+.compact.narrow #arrival-time {
+    font-size: 12px;
+}
+/* The open orbit and one more ship below it fill the height of the smallest screen. */
+.compact.narrow #tracks {
+    height: 64px;
+}
+.compact.narrow #orbit-panel > .fold-body {
+    padding-bottom: 6px;
+}
+.compact.narrow #again {
+    min-height: 39px;
+    max-width: 206px;
+    font-size: 12px;
+}
 .compact.narrow #tip {
     padding: 4px 10px;
     font-size: 12px;
 }
 .compact.narrow #tip-amount {
     font-size: 16px;
-}
-.compact.narrow #tracks {
-    height: 80px;
 }

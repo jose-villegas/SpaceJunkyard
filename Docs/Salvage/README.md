@@ -2,14 +2,16 @@
 
 ![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
 
-- **Resources** (top left) shows your cash.
-- **Selection** (bottom left) shows the ship’s name, activity, fuel, energy, cargo and orders. Deselecting a ship leaves its cargo and current order intact.
-- **Orbit** (top right) opens when you tap the orbit icon beside **Collect**. Tap again to hide the graph, arrival time and legend. Changing or clearing the selection closes it.
-- **Time** (top right) is a clock with the current speed. Tap it to show or hide **pause** and the three speeds, which count for every ship and station, even with no selection. The game remembers whether they are open.
+Tap a panel's icon to change its size. The game remembers it, separately for phones and desktops.
+
+- **Money** (top left) shows your cash, also on its icon.
+- **Ship** (bottom left) shows the name, activity, fuel, energy, cargo and orders. It shrinks to its orders, then to its icon, whose sign tells what the ship is doing or what is wrong. Deselecting a ship leaves its cargo and current order intact.
+- **Time** (top right) is a clock with the current speed. It opens **pause** and the three speeds, which count for every ship and station, even with no selection.
+- **Orbit** (below the clock) opens the graph, the arrival time and, where there is room, a legend. Closed, it counts down to the arrival.
 
 Pinch in open space, turn the mouse wheel, or hold **+** or **−** to move the camera closer to or further from the selected ship. The tilt stays the same and the ship stays centred. Zoom works while paused and at any speed, and it never changes the simulation. Closest, the ship fills the view. Furthest, you see its whole orbit and the stations around it. The zoom you choose stays the same after a refit or when you switch ships. A pinch never presses a button. The wheel over a panel scrolls the panel.
 
-The Orbit button and the sun and eclipse icons roll as their state changes. Cash, cargo, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
+The icons of the panels and the sun and eclipse icons roll as their state changes. Cash, cargo, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
 
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
@@ -38,7 +40,7 @@ Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to 
 
 At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
 
-A short tip above the Selection panel points to **Collect** and then **Sell**. At the habitat it shows how many cells were sold and what they paid. While the ship waits there with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat). After a refit the tip points to **Collect** again.
+A short tip above the ship's panel points to **Collect** and then **Sell**. At the habitat it shows how many cells were sold and what they paid. While the ship waits there with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat). After a refit the tip points to **Collect** again.
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 

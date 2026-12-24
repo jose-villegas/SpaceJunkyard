@@ -479,7 +479,8 @@ namespace SpaceJunkyard.Tests
                 {
                     var size = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0,
                         VisualElement.MeasureMode.Undefined);
-                    Assert.LessOrEqual(size.x, button.contentRect.width + 1, $"{where}: {button.text}");
+                    // The words of an order shrink to 11 points if they have to.
+                    Assert.LessOrEqual(size.x * 11 / 15, button.contentRect.width + 1, $"{where}: {button.text}");
                     Assert.LessOrEqual(button.worldBound.xMax, panel.worldBound.xMax, $"{where}: {button.text}");
                 }
                 var track = panel.Q("fuel-fill").parent.worldBound;

@@ -30,11 +30,21 @@ namespace SpaceJunkyard.Tests
             ("iPhone SE", 1334, 750, 326), ("iPhone 15", 2202, 1179, 460), ("Pixel 9 Pro", 2074, 960, 360)
         };
 
-        // Small phones too, whose flight is slim at the usual size already. The iPhone is without its home bar.
-        private static readonly (string Name, int Width, int Height, float Dpi)[] FlightPhones = Phones.Concat(new[]
+        // Small phones too, whose flight is slim at the usual size already. The iPhone is without its home bar. The small
+        // Android comes with a camera hole at either end too, in dp, as the flight goes on beside it: left is positive.
+        private static readonly (string Name, int Width, int Height, float Dpi, float Cutout)[] FlightPhones = Phones
+            .Select(phone => (phone.Name, phone.Width, phone.Height, phone.Dpi, 0f)).Concat(new[]
+            {
+                ("Small Android", 1280, 720, 320f, 0f), ("iPhone 13 mini", 2040, 1017, 476f, 0f),
+                ("Small Android, hole left", 1280, 720, 320f, 29f), ("Small Android, hole right", 1280, 720, 320f, -29f)
+            }).ToArray();
+
+        // Beside a camera hole the largest size leaves no two columns and a ship on the smallest screen.
+        private static IEnumerable<(string Name, int Width, int Height, float Dpi, float Cutout, int Size)> FlightScreens()
         {
-            ("Small Android", 1280, 720, 320f), ("iPhone 13 mini", 2040, 1017, 476f)
-        }).ToArray();
+            return FlightPhones.SelectMany(phone => UiSize.Choices.Where(size => phone.Cutout == 0 || size < 130)
+                .Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, phone.Cutout, size)));
+        }
 
         private RenderTexture _screen;
         private float _dpi;
@@ -319,7 +329,6 @@ namespace SpaceJunkyard.Tests
             var camera = Camera.main;
             yield return Within(10, () => tracker.TrackedEntity != Entity.Null &&
                 camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
-            SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var settings = commands.panelSettings;
@@ -329,54 +338,46 @@ namespace SpaceJunkyard.Tests
             var tips = 0;
             try
             {
-                foreach (var phone in FlightPhones)
+                foreach (var screen in FlightScreens())
                 {
-                    foreach (var size in UiSize.Choices)
+                    yield return UseFlightScreen(screen, resources.rootVisualElement);
+                    yield return Within(10, () => camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
+                    yield return Fold(resources.rootVisualElement, "orbit-toggle", PanelSize.Open);
+                    yield return OpenTime();
+                    foreach (var language in text.Set.All)
                     {
-                        UiSize.Choose(size);
-                        _dpi = phone.Dpi;
-                        UiSize.Dpi = phone.Dpi;
-                        DropScreen();
-                        _screen = new RenderTexture(phone.Width, phone.Height, 24);
-                        settings.targetTexture = _screen;
-                        camera.targetTexture = _screen;
-                        yield return Within(10, () => Mathf.Abs(_root.panel.visualTree.layout.width / _root.panel.visualTree.layout.height -
-                            (float)phone.Width / phone.Height) < 0.01f);
-                        yield return OpenTime();
-                        foreach (var language in text.Set.All)
+                        text.Use(language);
+                        yield return null;
+                        yield return null;
+                        var where = $"{screen.Name} at {screen.Size}%, {language.Code}";
+                        var (ship, panels) = CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, where);
+                        if (language == text.Source)
                         {
-                            text.Use(language);
-                            yield return null;
-                            yield return null;
-                            var where = $"{phone.Name} at {size}%, {language.Code}";
-                            var (ship, panels) = CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, where);
-                            if (language == text.Source)
-                            {
-                                CheckFingers(_root, where);
-                                CheckFingers(resources.rootVisualElement, where);
-                            }
+                            CheckFingers(_root, where);
+                            CheckFingers(resources.rootVisualElement, where);
+                        }
 
-                            // What the tip says: what to do next, what it waits for, and the receipt of a sale with the refit it
-                            // allows.
-                            var says = new (string State, string Message, string Amount)[]
-                            {
-                                ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
-                                ("buyer", text.Get("tip.buyer"), null), ("charge", text.Get("tip.charge"), null),
-                                ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240")
-                            };
-                            foreach (var (state, words, paid) in says)
-                            {
-                                tip.style.display = DisplayStyle.Flex;
-                                tip.EnableInClassList("paid", paid != null);
-                                amount.style.display = paid != null ? DisplayStyle.Flex : DisplayStyle.None;
-                                amount.text = paid ?? "";
-                                message.text = words;
-                                yield return null;
-                                yield return null;
-                                Assert.AreEqual(words, message.text, $"{where}, {state}: the ship changed what the tip says");
-                                CheckTip(tip, ship, panels, $"{where}, {state}");
-                                tips++;
-                            }
+                        // What the tip says: what to do next, what it waits for, and the receipt of a sale with the
+                        // refit it allows.
+                        var says = new (string State, string Message, string Amount)[]
+                        {
+                            ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
+                            ("buyer", text.Get("tip.buyer"), null), ("charge", text.Get("tip.charge"), null),
+                            ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240")
+                        };
+                        foreach (var (state, words, paid) in says)
+                        {
+                            tip.style.display = DisplayStyle.Flex;
+                            tip.EnableInClassList("paid", paid != null);
+                            amount.style.display = paid != null ? DisplayStyle.Flex : DisplayStyle.None;
+                            amount.text = paid ?? "";
+                            message.text = words;
+                            yield return null;
+                            yield return null;
+                            Assert.AreEqual(words, message.text, $"{where}, {state}: the ship changed what the tip says");
+                            CheckTip(tip, ship, panels, $"{where}, {state}");
+                            Assert.IsTrue(Shown(_root.Q("fuel-percent")), $"{where}, {state}: the ship had to give way");
+                            tips++;
                         }
                     }
                 }
@@ -388,7 +389,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightPhones.Length * UiSize.Choices.Length * text.Set.All.Count * 5, tips);
+            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 5, tips);
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
@@ -420,7 +421,7 @@ namespace SpaceJunkyard.Tests
                 yield return Within(10, () => tracker.TrackedEntity != Entity.Null);
                 Assert.IsNotNull(_root.Q(className: "slim"), "The smallest phone at 130 % is slim");
                 // With the orbit and the speeds open, the most the screen has to hold.
-                SpaceJunkyardTests.Submit(_root.Q<Button>("orbit-toggle"));
+                yield return Fold(resources, "orbit-toggle", PanelSize.Open);
                 yield return OpenTime();
                 HoldBattery(ship);
 
@@ -529,13 +530,21 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(panel.worldBound.Overlaps(other.worldBound), $"{where}: {panel.name} at {panel.worldBound} covers {other.name} at {other.worldBound}");
                 }
             }
-            foreach (var name in new[] { "status", "fuel-percent", "energy-percent", "cargo-count", "orbit-toggle", "collect" })
+            foreach (var name in new[] { "status", "fuel-percent", "energy-percent", "cargo-count", "ship-toggle", "collect" })
             {
                 var item = _root.Q(name);
                 Assert.IsTrue(Shown(item), $"{where}: {name} is hidden");
                 Assert.IsTrue(Inside(selection.worldBound, item.worldBound), $"{where}: {name} at {item.worldBound} leaves {selection.worldBound}");
             }
             Assert.IsFalse(string.IsNullOrEmpty(_root.Q<Label>("status").text), $"{where}: the ship says nothing");
+            // One width on each side, whatever is open there. The menu keeps the corner beside the money.
+            var (money, map, strip) = (panels[3].worldBound, panels[1].worldBound, panels[2].worldBound);
+            Assert.AreEqual(selection.worldBound.xMax, money.xMax, 0.6f, $"{where}: the left column");
+            Assert.GreaterOrEqual(money.xMin, selection.worldBound.xMin + 48, $"{where}: room for the menu");
+            if (SizeOf(panels[1]) == PanelSize.Open && SizeOf(panels[2]) == PanelSize.Open)
+            {
+                Assert.AreEqual((map.xMin, map.xMax), (strip.xMin, strip.xMax), $"{where}: the right column");
+            }
             Assert.AreNotEqual(Shown(_root.Q("sell")), Shown(_root.Q("refit")), $"{where}: Sell or Refit");
             CheckFit(selection, where);
             CheckFit(_root.Q("simulation-panel"), where);
@@ -548,6 +557,8 @@ namespace SpaceJunkyard.Tests
         {
             var screen = tip.panel.visualTree.worldBound;
             var at = tip.worldBound;
+            Assert.IsTrue(Shown(tip), $"{where}: the tip waits");
+            Assert.AreEqual(panels[0].worldBound.width, at.width, 0.6f, $"{where}: the tip is as wide as its column");
             Assert.IsTrue(Inside(screen, at), $"{where}: the tip at {at} leaves {screen}");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: the tip at {at} covers the ship at {ship}");
             foreach (var panel in panels.Where(panel => panel.name != "selection-panel"))
@@ -1048,6 +1059,21 @@ namespace SpaceJunkyard.Tests
             });
             yield return null;
             yield return null;
+        }
+
+        // Lays the flight out as on this phone, clear of its camera hole.
+        private IEnumerator UseFlightScreen((string Name, int Width, int Height, float Dpi, float Cutout, int Size) phone, VisualElement resources)
+        {
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            UiSize.Choose(phone.Size);
+            yield return UsePanelScreen(settings, Camera.main, _root, phone.Width, phone.Height, phone.Dpi);
+            foreach (var root in new[] { _root, resources })
+            {
+                var area = root.Q<SafeArea>();
+                area.style.left = Mathf.Max(0, phone.Cutout) / DpPerPoint;
+                area.style.right = Mathf.Max(0, -phone.Cutout) / DpPerPoint;
+            }
+            yield return LayoutSettles();
         }
 
         // The fade at the top shows only while something is above, the one at the bottom only while something is below, as
