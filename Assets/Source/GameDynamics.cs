@@ -29,10 +29,11 @@ namespace SpaceJunkyard
             ElapsedTime += DeltaTime;
         }
 
-        // Goes on from a saved game. The speed is never saved: whoever comes back sees the game at its normal one.
+        // Goes on from a saved game. Speed and pause are never saved: whoever comes back sees the game run at its normal speed.
         internal void Resume(double elapsed)
         {
-            RequestedSpeed = Speed = 1;
+            RequestedSpeed = Speed = Speeds[0];
+            Paused = false;
             DeltaTime = 0;
             ElapsedTime = elapsed;
         }

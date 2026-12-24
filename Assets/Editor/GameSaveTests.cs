@@ -348,6 +348,20 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ALoadedGameRunsAtNormalSpeedWhateverTheClockDidBefore()
+        {
+            var save = Stored(Working());
+            var copy = Fleet();
+            var clock = GameWorld.Get<GameDynamics>(copy.Manager);
+            clock.RequestedSpeed = GameDynamics.Speeds[^1];
+            clock.Paused = true;
+            GameWorld.Set(copy.Manager, clock);
+            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog());
+            clock = GameWorld.Get<GameDynamics>(copy.Manager);
+            Assert.AreEqual((GameDynamics.Speeds[0], false, save.Elapsed), (clock.RequestedSpeed, clock.Paused, clock.ElapsedTime));
+        }
+
+        [Test]
         public void OnlyAWorldThatHasLoadedTakesAGame()
         {
             var game = Working();
