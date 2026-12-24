@@ -1,0 +1,19 @@
+/* Colours that mean something, by name. A style sheet can use them wherever this one is loaded before it. */
+:root {
+    --ready: rgb(126, 214, 98);
+    --ready-light: rgb(150, 228, 124);
+    --ready-lip: rgb(46, 124, 62);
+    /* Dark, for words and icons on the light ones. */
+    --ready-ink: rgb(36, 27, 55);
+    --error: rgb(196, 38, 44);
+    --error-light: rgb(208, 46, 52);
+    --error-lip: rgb(108, 18, 38);
+    /* Light enough to read on a dark panel. */
+    --error-text: rgb(255, 128, 128);
+    --warning: rgb(255, 213, 122);
+    --info: rgb(137, 235, 222);
+    /* More than the player can pay. */
+    --over: rgb(255, 148, 112);
+    --over-light: rgb(255, 184, 158);
+    --over-lip: rgb(140, 62, 58);
+}

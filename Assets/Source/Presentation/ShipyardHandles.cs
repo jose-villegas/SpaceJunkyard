@@ -65,6 +65,7 @@ namespace SpaceJunkyard.Presentation
             _gizmo.Hold(_handle, position);
             _draft.Begin();
             _holding = true;
+            _hud.Show(_draft, _inspection, _selected, _holding);
             return true;
         }
 

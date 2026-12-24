@@ -109,7 +109,7 @@ namespace SpaceJunkyard.Presentation
                 _request = Entity.Null;
                 _mesh.hideFlags = HideFlags.None;
                 _hud.Lock(false);
-                _hud.Notify("yard.refused", true);
+                _hud.Notify("yard.refused", MessageLevel.Error);
             }
         }
 

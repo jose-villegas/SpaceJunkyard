@@ -11,7 +11,6 @@ namespace SpaceJunkyard.Presentation
 {
     internal sealed class ShipyardHud : IDisposable
     {
-        private const int MaxProblems = 2;
         private const long NameShown = 1600;
         // Holding a part this long only names it.
         private const long LongPress = 450;
@@ -20,6 +19,9 @@ namespace SpaceJunkyard.Presentation
         private const float RoomForBoth = 640;
         // How long the verdict is kept in view after a launch, while the panel opens and the verdict comes in.
         private const long RevealTime = 600;
+        // How long after an edit Launch and the messages keep the last verdict while the next is worked out. Most checks end
+        // within it, and nothing flickers.
+        private const long KeepTime = 300;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
         private static readonly Dictionary<ShipNeeds, string> Essentials = new()
@@ -29,6 +31,12 @@ namespace SpaceJunkyard.Presentation
         };
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
+        // The style of Launch in each state.
+        private static readonly Dictionary<LaunchState, string> Looks = new()
+        {
+            [LaunchState.Checking] = "checking", [LaunchState.Wrong] = "wrong", [LaunchState.Over] = "over",
+            [LaunchState.Unfinished] = "unfinished", [LaunchState.Ready] = "ready"
+        };
         // Icons with no words of their own, named on hover, focus and a long press.
         private static readonly Dictionary<string, string> Glyphs = new()
         {
@@ -58,8 +66,12 @@ namespace SpaceJunkyard.Presentation
         private readonly ScrollView _details;
         // The designs Open lists.
         private readonly ScrollView _choices;
-        private readonly Label _status;
+        private readonly VisualElement _status;
+        private readonly MessageBox _messages;
+        // The soft edge over the lower end of the figures.
+        private readonly VisualElement _edge;
         private readonly IVisualElementScheduledItem _revealEnd;
+        private readonly IVisualElementScheduledItem _keepEnd;
         private readonly EdgeFades _trayFades;
         private readonly PartsFilter _filter;
         private readonly Label _tag;
@@ -73,7 +85,6 @@ namespace SpaceJunkyard.Presentation
         private readonly NumberDrum _cargo;
         private readonly NumberDrum _flights;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
-        private readonly List<string> _looseParts = new();
         // The latest press of each finger or mouse on a card or an icon, kept until that pointer presses again.
         private readonly Dictionary<int, ButtonPress> _presses = new();
         // Each finger or mouse pressed on the tray: where it started and was last, and whether it slid the tray.
@@ -82,12 +93,15 @@ namespace SpaceJunkyard.Presentation
         private readonly IDisposable _language;
         private ILocalizer _text;
         private ShipSpecs _specs;
-        private ShipInspection _inspection;
-        private bool _bare = true;
+        // About the design on the bench, and what Launch and the messages show, which may still be about the one before.
+        private Verdict _latest;
+        private Verdict? _shown;
+        // The last verdict is only kept for a moment.
+        private bool _keeping;
         // The capabilities of the ship as it arrived, if it is here for a refit.
         private ShipSpecs? _aboard;
-        private bool _changed;
-        private string _notice;
+        // What came of the last press, until the next edit.
+        private (string Key, MessageLevel Level)? _notice;
         private string _tagged;
         // The pointer whose release is activating a card or an icon, or keys.
         private int _activatedBy = Keys;
@@ -174,9 +188,13 @@ namespace SpaceJunkyard.Presentation
             _name = root.Q<TextField>("ship-name");
             _details = root.Q<ScrollView>("details");
             EdgeFades.Watch(_details);
-            _status = root.Q<Label>("status");
+            _edge = _details.Q(className: "fade-bottom");
+            _status = root.Q("status");
+            _messages = new MessageBox(_status);
             _revealEnd = _status.schedule.Execute(() => _revealing = false);
             _revealEnd.Pause();
+            _keepEnd = _launch.schedule.Execute(ShowLatest);
+            _keepEnd.Pause();
             _status.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
@@ -303,6 +321,14 @@ namespace SpaceJunkyard.Presentation
             RevealVerdict();
         }
 
+        // Why the ship stays. What was said since the press, such as that the design is saved, makes way.
+        internal void ShowReasons()
+        {
+            _notice = null;
+            ShowMessages();
+            RevealVerdict();
+        }
+
         // Scrolls the verdict into view once the panel is laid out, and again if it changes for a moment after.
         internal void RevealVerdict()
         {
@@ -340,13 +366,14 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected)
+        // A held part gets its check only once it is dropped, so the last verdict stays for as long.
+        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool held)
         {
             _notice = null;
             var last = _specs;
             _specs = draft.Specs;
-            _bare = draft.Blueprint.Parts.Count == 1;
-            _changed = _aboard != null && draft.Changed;
+            _latest.Bare = draft.Blueprint.Parts.Count == 1;
+            _latest.Changed = _aboard != null && draft.Changed;
             _cost.Show(Dollars(_budget.Cost(_specs.Price)), _specs.Price.CompareTo(last.Price));
             _left.Show(Dollars(_budget.Left(_specs.Price)), last.Price.CompareTo(_specs.Price));
             _cargo.Show($"{_specs.CargoCapacity}", _specs.CargoCapacity.CompareTo(last.CargoCapacity));
@@ -367,24 +394,66 @@ namespace SpaceJunkyard.Presentation
             var soft = draft.IsSoft(selected);
             Allow("blend", soft != null);
             _root.Q("blend").EnableInClassList("active", soft == true);
-            Judge(draft.Blueprint, inspection);
+            if (!inspection.Checking || _shown is not { Inspection: { Checking: false } })
+            {
+                Judge(draft.Blueprint, inspection);
+                return;
+            }
+            Note(draft.Blueprint, inspection);
+            if (held)
+            {
+                _keeping = false;
+                _keepEnd.Pause();
+            }
+            else if (!_keeping)
+            {
+                // Further edits do not put it off.
+                _keeping = true;
+                _keepEnd.ExecuteLater(KeepTime);
+            }
+            ShowDetails();
         }
 
         // Updates the verdict on the design. A notice stays until the next edit.
         internal void Judge(ShipBlueprint blueprint, in ShipInspection inspection)
         {
-            _inspection = inspection;
-            _looseParts.Clear();
+            Note(blueprint, inspection);
+            ShowLatest();
+        }
+
+        // Another design is on the bench. The last verdict says nothing about it.
+        internal void ForgetVerdict()
+        {
+            _shown = null;
+        }
+
+        // What is known so far, without waiting for more.
+        internal void ShowLatest()
+        {
+            _keeping = false;
+            _keepEnd.Pause();
+            _shown = _latest;
+            var inspection = _latest.Inspection;
+            foreach (var (state, look) in Looks)
+            {
+                _launch.EnableInClassList(look, state == inspection.State);
+            }
+            _root.Q<Label>("launch-over").text = Dollars(-inspection.Over);
+            ShowDetails();
+        }
+
+        private void Note(ShipBlueprint blueprint, in ShipInspection inspection)
+        {
+            _latest.Inspection = inspection;
+            _latest.Loose = new List<string>();
             for (var i = 0; i < blueprint.Parts.Count; i++)
             {
                 var id = blueprint.Parts[i].Id;
-                if (inspection.Loose.Contains(i) && !_looseParts.Contains(id))
+                if (inspection.Loose.Contains(i) && !_latest.Loose.Contains(id))
                 {
-                    _looseParts.Add(id);
+                    _latest.Loose.Add(id);
                 }
             }
-            _root.Q("launch").EnableInClassList("ready", inspection.Ready);
-            ShowDetails();
         }
 
         // Nothing may change once the ship is paid for, or while the habitat decides.
@@ -393,19 +462,21 @@ namespace SpaceJunkyard.Presentation
             _root.SetEnabled(!locked);
         }
 
-        internal void Notify(string key, bool problem)
+        internal void Notify(string key, MessageLevel level)
         {
-            _notice = key;
-            ShowStatus(_text.Get(key), problem ? "warning" : "done");
-            if (problem)
+            _notice = (key, level);
+            ShowMessages();
+            if (level == MessageLevel.Error)
             {
                 GameSound.Act(GameSound.Book.Refuse);
             }
         }
 
+        // The ship is fine, but what was asked for did not happen.
         internal void NotifyFull()
         {
-            Notify("yard.full", true);
+            Notify("yard.full", MessageLevel.Warning);
+            GameSound.Act(GameSound.Book.Refuse);
         }
 
         internal void ShowTag(string id, Vector2 position)
@@ -862,9 +933,13 @@ namespace SpaceJunkyard.Presentation
             if (_revealing && _details.contentViewport.layout.height > 0)
             {
                 var top = _details.contentContainer.WorldToLocal(_status.worldBound.min).y;
-                var over = _status.layout.height - _details.contentViewport.layout.height;
-                // As little as brings all of it into sight. Reasons taller than the window show from their first line.
-                _details.scrollOffset = new Vector2(0, over > 0 ? top : Mathf.Clamp(_details.scrollOffset.y, top + over, top));
+                var spare = _details.contentViewport.layout.height - _status.layout.height;
+                // As little as brings all of it into sight, clear of the soft edges. Where they leave too little room it
+                // sits in the middle. Reasons taller than the window show from their first line.
+                var most = top - _edge.layout.height;
+                var least = top + _edge.layout.height - spare;
+                var offset = spare < 0 ? most : least > most ? top - spare / 2 : Mathf.Clamp(_details.scrollOffset.y, least, most);
+                _details.scrollOffset = new Vector2(0, Mathf.Max(0, offset));
             }
         }
 
@@ -980,73 +1055,77 @@ namespace SpaceJunkyard.Presentation
             _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
             _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds(_specs.BurnSeconds) : "-";
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
-            if (_notice != null)
+            ShowMessages();
+        }
+
+        private void ShowMessages()
+        {
+            var messages = _shown is { } verdict ? Problems(verdict) : new List<YardMessage>();
+            var left = 0;
+            if (_notice is { } notice)
             {
-                _status.text = _text.Get(_notice);
-                return;
+                // The answer to the last press must not hide what is wrong with the ship. Other reasons are only counted, tips are not.
+                left = messages.FindAll(message => message.Level == MessageLevel.Warning).Count;
+                messages.RemoveAll(message => message.Level != MessageLevel.Error);
+                messages.Insert(0, new YardMessage(notice.Level, _text.Get(notice.Key)));
             }
-            var lines = new List<string>();
-            if (_inspection.Over > 0)
+            else if (messages.Count == 0 && _shown is { } fine)
             {
-                lines.Add(_text.Format("yard.over", "amount", Dollars(_inspection.Over)));
+                // A ship as it came for a refit has nothing to check.
+                var key = _aboard != null && !fine.Changed ? "yard.refitHint" : fine.Inspection.Checking ? "yard.checking" : "yard.complete";
+                messages.Add(new YardMessage(MessageLevel.Info, _text.Get(key)));
             }
-            if (_bare)
+            _messages.Show(messages, left);
+        }
+
+        // Everything between this design and a launch, errors first.
+        private List<YardMessage> Problems(in Verdict verdict)
+        {
+            var inspection = verdict.Inspection;
+            var messages = new List<YardMessage>();
+            if (verdict.Loose.Count > 0)
+            {
+                Add(MessageLevel.Error, _text.Format("yard.loose", "parts", string.Join(", ", verdict.Loose.ConvertAll(ModuleName))));
+            }
+            if (inspection.WingsBlocked)
+            {
+                Add(MessageLevel.Error, _text.Get("yard.blocked"));
+            }
+            if (inspection.Over > 0)
+            {
+                Add(MessageLevel.Warning, _text.Format("yard.over", "amount", Dollars(inspection.Over)));
+            }
+            if (verdict.Bare)
             {
                 // A ship here for a refit is changed where it is: Open, and Mochi with it, is hidden.
-                lines.Add(_text.Get(_aboard == null ? "yard.hint" : "yard.hintBare"));
+                Add(MessageLevel.Info, _text.Get(_aboard == null ? "yard.hint" : "yard.hintBare"));
             }
-            if (!_specs.Flightworthy)
+            if (inspection.Missing != ShipNeeds.None)
             {
-                lines.Add(_text.Format("yard.missing", "parts", Missing()));
+                Add(MessageLevel.Warning, _text.Format("yard.missing", "parts", Missing(inspection.Missing)));
             }
-            if (_looseParts.Count > 0)
+            if (inspection.Stranded)
             {
-                lines.Add(_text.Format("yard.loose", "parts", string.Join(", ", _looseParts.ConvertAll(ModuleName))));
+                Add(MessageLevel.Warning, _text.Get("yard.stranded"));
             }
-            if (_inspection.WingsBlocked)
+            if (inspection.Dry)
             {
-                lines.Add(_text.Get("yard.blocked"));
+                Add(MessageLevel.Warning, _text.Get("yard.reserve"));
             }
-            if (_inspection.Stranded)
+            return messages;
+
+            void Add(MessageLevel level, string text)
             {
-                lines.Add(_text.Get("yard.stranded"));
+                messages.Add(new YardMessage(level, text));
             }
-            if (_inspection.Dry)
-            {
-                lines.Add(_text.Get("yard.reserve"));
-            }
-            if (lines.Count == 0 && _aboard != null && !_changed)
-            {
-                ShowStatus(_text.Get("yard.refitHint"), "");
-                return;
-            }
-            if (lines.Count == 0 && _inspection.Checking)
-            {
-                ShowStatus(_text.Get("yard.checking"), "");
-                return;
-            }
-            var ready = lines.Count == 0;
-            if (lines.Count > MaxProblems)
-            {
-                // The rest show up as these are fixed.
-                lines.RemoveRange(MaxProblems, lines.Count - MaxProblems);
-            }
-            ShowStatus(ready ? _text.Get("yard.complete") : string.Join("\n", lines), ready ? "done" : "warning");
         }
 
-        private void ShowStatus(string message, string mood)
-        {
-            _status.text = message;
-            _status.EnableInClassList("done", mood == "done");
-            _status.EnableInClassList("warning", mood == "warning");
-        }
-
-        private string Missing()
+        private string Missing(ShipNeeds missing)
         {
             var names = new List<string>();
             foreach (var (need, module) in Essentials)
             {
-                if ((_specs.Missing & need) != 0)
+                if ((missing & need) != 0)
                 {
                     names.Add(ModuleName(module));
                 }
@@ -1089,6 +1168,18 @@ namespace SpaceJunkyard.Presentation
         private static string Dollars(long amount)
         {
             return amount < 0 ? $"-${-amount}" : $"${amount}";
+        }
+
+        // What is known about a design, as Launch and the messages show it.
+        private struct Verdict
+        {
+            internal ShipInspection Inspection;
+            // The names of its loose parts, each once.
+            internal List<string> Loose;
+            // Only the hull.
+            internal bool Bare;
+            // Not the ship that came for a refit any more.
+            internal bool Changed;
         }
 
         // A finger or the mouse on a card or an icon. Resting there long enough names it instead of pressing it.

@@ -119,7 +119,7 @@ namespace SpaceJunkyard.Presentation
                 _selected = part;
                 Grab(ray);
                 GameSound.Act(GameSound.Book.Pick);
-                _hud.Show(_draft, _inspection, _selected);
+                _hud.Show(_draft, _inspection, _selected, _holding);
             }
         }
 

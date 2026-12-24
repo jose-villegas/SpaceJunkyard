@@ -360,7 +360,7 @@ namespace SpaceJunkyard.Presentation
                 _launching = _departing = false;
                 StartCheck();
             }
-            _hud.Show(_draft, _inspection, _selected);
+            _hud.Show(_draft, _inspection, _selected, _holding);
         }
 
         // A check cannot be stopped halfway, so never let more than one run.
@@ -557,7 +557,10 @@ namespace SpaceJunkyard.Presentation
         private void Undo()
         {
             LetGo();
-            _draft.Undo();
+            if (_draft.Undo())
+            {
+                _hud.ForgetVerdict();
+            }
             _selected = -1;
             Refresh();
         }
@@ -572,6 +575,7 @@ namespace SpaceJunkyard.Presentation
         {
             LetGo();
             _draft.Reset();
+            _hud.ForgetVerdict();
             _selected = -1;
             Refresh();
         }
@@ -592,6 +596,7 @@ namespace SpaceJunkyard.Presentation
         {
             LetGo();
             _draft.Load(blueprint);
+            _hud.ForgetVerdict();
             _selected = -1;
             Refresh();
         }
@@ -608,6 +613,8 @@ namespace SpaceJunkyard.Presentation
             Refresh();
             if (_check.Running)
             {
+                // The last verdict is no answer to this press.
+                _hud.ShowLatest();
                 // The verdict speaks for the press that waits for it. Pressing again is only a tap.
                 if (!_launching)
                 {
@@ -628,7 +635,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (!_inspection.Ready)
             {
-                _hud.RevealVerdict();
+                _hud.ShowReasons();
                 if (_inspection.WingsBlocked)
                 {
                     ShowBlockedPanels();
@@ -681,16 +688,20 @@ namespace SpaceJunkyard.Presentation
             if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var kept, out var error, _unseen))
             {
                 _unseen = false;
-                _hud.Notify(kept == null ? "yard.saved" : "yard.savedKept", false);
-                if (kept != null)
+                if (kept == null)
+                {
+                    _hud.Notify("yard.saved", MessageLevel.Info);
+                }
+                else
                 {
                     Debug.LogWarning($"The last save could not be read and was kept as {kept}", this);
+                    _hud.Notify("yard.savedKept", MessageLevel.Warning);
                     _hud.RevealVerdict();
                 }
                 return;
             }
             Debug.LogWarning($"Could not save the draft: {error}", this);
-            _hud.Notify("yard.saveFailed", true);
+            _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
 
         // Mochi first, built in from the game and never written over, then the design saved last, under its own name. Save
@@ -722,7 +733,7 @@ namespace SpaceJunkyard.Presentation
             // The design on the bench stays as it was.
             _unseen = true;
             Debug.LogWarning($"Could not open the draft: {error}", this);
-            _hud.Notify("yard.openFailed", true);
+            _hud.Notify("yard.openFailed", MessageLevel.Error);
         }
 
         // The player finds the last ship even if the game stopped while saving it.
