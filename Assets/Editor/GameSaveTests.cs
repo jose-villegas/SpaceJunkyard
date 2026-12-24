@@ -46,7 +46,9 @@ namespace SpaceJunkyard.Tests
             var game = Working();
             // Low enough to need a depot soon.
             var first = game.ShipAt(1);
-            game.Manager.SetComponentData(first, new ShipFuel(0.15) { Remaining = 0.07 });
+            var fuel = game.Manager.GetComponentData<ShipFuel>(first);
+            fuel.Remaining = 0.07;
+            game.Manager.SetComponentData(first, fuel);
             var seen = new HashSet<string>();
             var copies = new List<(FleetTests Fleet, string Moment, int Until)>();
             for (var step = 0; step < 7200; step++)
@@ -400,7 +402,7 @@ namespace SpaceJunkyard.Tests
             GameWorld.Set(copy.Manager, clock);
             GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog());
             clock = GameWorld.Get<GameDynamics>(copy.Manager);
-            Assert.AreEqual((GameDynamics.Speeds[0], false, save.Elapsed), (clock.RequestedSpeed, clock.Paused, clock.ElapsedTime));
+            Assert.AreEqual((GameDynamics.Speeds[0], false, (double)save.Elapsed), (clock.RequestedSpeed, clock.Paused, clock.ElapsedTime));
         }
 
         [Test]

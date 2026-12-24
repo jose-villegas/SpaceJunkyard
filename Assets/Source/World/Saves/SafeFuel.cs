@@ -16,7 +16,6 @@ namespace SpaceJunkyard.World.Saves
         internal static double Find(EntityManager manager, Entity ship, bool grounded)
         {
             var flight = manager.GetComponentData<OrbitTransfer>(ship);
-            var order = manager.GetComponentData<Collector>(ship);
             var cargo = manager.GetComponentData<ShipCargo>(ship);
             var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
             var underWay = flight.Remaining > 0;
@@ -24,23 +23,27 @@ namespace SpaceJunkyard.World.Saves
             {
                 Weight = manager.GetComponentData<ShipWeight>(ship),
                 Mass = manager.GetComponentData<AstronomicalBody>(body).Mass,
-                // The pocket it is bound for may fill the hold.
-                Cells = order.Target != Entity.Null && !order.Selling && !order.VisitingDepot
-                    ? math.max(cargo.Count, cargo.Capacity)
-                    : cargo.Count
+                Cells = cargo.Count
             };
             using var depots = new NativeList<Orbiter>(Allocator.Temp);
             using var habitats = new NativeList<Orbiter>(Allocator.Temp);
-            FindBerths(manager, ship, body, underWay ? flight.UntilArrival : 0, trip.Mass, depots, habitats);
             var from = underWay ? flight.Arrival : manager.GetComponentData<Orbiter>(ship);
+            var atPocket = FindBerths(manager, ship, from, underWay ? flight.UntilArrival : 0, trip.Mass, depots, habitats);
+            // The planner allows for a hold that is filled there, even by a ship that has yet to be told to.
+            if (atPocket && !grounded)
+            {
+                trip.Cells = math.max(cargo.Count, cargo.Capacity);
+            }
             var left = grounded ? trip.Cheapest(from, habitats, depots) : trip.Cheapest(from, depots);
             return trip.Weight.Needed(flight.DeltaVWithin(flight.Remaining), cargo.Count, left);
         }
 
-        // Where they are once the ship arrives.
-        private static void FindBerths(EntityManager manager, Entity ship, Entity body, double later, double mass,
+        // Where they are once the ship arrives. True if it is at a pocket then.
+        private static bool FindBerths(EntityManager manager, Entity ship, Orbiter from, double later, double mass,
             NativeList<Orbiter> depots, NativeList<Orbiter> habitats)
         {
+            var atPocket = false;
+            var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
             var reach = StationBerth.Reach(manager, ship);
             using var query = manager.CreateEntityQuery(typeof(GarbageSpawnControl), typeof(OrbiterPoint));
             using var anchors = query.ToEntityArray(Allocator.Temp);
@@ -50,6 +53,9 @@ namespace SpaceJunkyard.World.Saves
                 {
                     continue;
                 }
+                var pocket = manager.GetComponentData<GarbagePatch>(anchor).PocketOrbit(manager.GetComponentData<Orbiter>(anchor));
+                pocket.UpdateAngle(default, mass, later);
+                atPocket |= StationBerth.InFormation(from, pocket);
                 if (StationBerth.TryDepot(manager, anchor, reach, out var depot, out _))
                 {
                     depot.UpdateAngle(default, mass, later);
@@ -61,6 +67,7 @@ namespace SpaceJunkyard.World.Saves
                     habitats.Add(habitat);
                 }
             }
+            return atPocket;
         }
 
         private struct Trip
