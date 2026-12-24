@@ -345,8 +345,11 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             PressFlight("collect");
             yield return FlyBetweenBurns(ship);
-            // The burn takes 8 s. A step at 20x is at most 7 s long, so it cannot skip these 15 s.
-            yield return Within(60, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn is > 10 and < 25);
+            // The burn takes 8 s. A step is at most 40 s long at 120x and 7 s at 20x, so neither can skip its goal.
+            PressFlight("speed-120");
+            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn < 120);
+            PressFlight("speed-20");
+            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn is > 10 and < 25);
             PressFlight("speed-1");
             yield return Within(5, () => Source("Burn") == null && Clock(World).ValueRO.Speed == 1);
             Assert.Greater(World.GetComponentData<OrbitTransfer>(ship).UntilBurn, 0, "It has not braked yet");
@@ -371,7 +374,8 @@ namespace SpaceJunkyard.Tests
                 Time.captureDeltaTime = 0;
             }
             Assert.AreEqual(0, World.GetComponentData<ShipEnergy>(ship).Remaining, "Braking took the last");
-            yield return Within(3, () => Count("Burn") > 0);
+            yield return null;
+            Assert.AreEqual(1, Count("Burn"), "Heard");
         }
 
         [UnityTest]
