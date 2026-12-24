@@ -1,6 +1,5 @@
 using Shared.Localization;
 using Shared.Odometer;
-using Shared.Sound;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
@@ -33,7 +32,7 @@ namespace SpaceJunkyard.Presentation
         private SalvageGuide _guide;
         private FleetControls _fleet;
         private FlightSounds _sounds;
-        private ButtonTaps _taps;
+        private ClayTouch _touch;
         private VisualElement _cargoFill;
         private NumberDrum _cargo;
         private ShipCargo _shownCargo;
@@ -104,8 +103,9 @@ namespace SpaceJunkyard.Presentation
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
-            _taps = new ButtonTaps(commands, GameSound.Tap);
             _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge);
+            // After the zoom, which keeps a pinch from pressing buttons.
+            _touch = new ClayTouch(commands);
             GameSound.StartAmbience();
         }
 
@@ -113,7 +113,7 @@ namespace SpaceJunkyard.Presentation
         {
             _language.Dispose();
             _zoom.Dispose();
-            _taps.Dispose();
+            _touch.Dispose();
             _sounds.Dispose();
             _orbitToggle.clicked -= ToggleOrbit;
             _collect.clicked -= Collect;

@@ -270,12 +270,6 @@
     border-bottom-color: rgb(194, 87, 52);
     color: rgb(22, 32, 63);
 }
-#menu Button:hover, #language-popup Button:hover {
-    scale: 1.03 1.03;
-}
-#menu Button:active, #language-popup Button:active {
-    scale: 0.96 0.96;
-}
 
 /* Phones, and larger UI sizes. */
 #menu.compact {

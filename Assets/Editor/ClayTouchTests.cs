@@ -1,0 +1,129 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Shared.Haptics;
+using Shared.Press;
+using SpaceJunkyard.Presentation;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // The press that every screen shares: seen, felt and never in the way of the work.
+    public class ClayTouchTests
+    {
+        private readonly Motor _motor = new();
+
+        [UnityTest]
+        public IEnumerator Launcher_ButtonsGiveWayAndAreFelt()
+        {
+            yield return new EnterPlayMode();
+            _motor.Pulses.Clear();
+            GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return null;
+            var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+            yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
+                () => Assert.Fail("The menu never opened"));
+            var settings = menu.Q<Button>("settings");
+            var play = menu.Q<Button>("play");
+            var lip = settings.resolvedStyle.borderBottomColor;
+            var neighbour = play.worldBound;
+            Send(settings, EventType.MouseDown);
+            Assert.AreEqual(1, _motor.Pulses.Count);
+            Assert.AreEqual((HapticPrimitive.LowTick, 0.6f), _motor.Pulses[0]);
+            yield return Wait(0.3f);
+            Assert.Less(settings.resolvedStyle.scale.value.y, 0.95f, "It gives way");
+            foreach (var edge in new[] { settings.resolvedStyle.borderBottomColor, settings.resolvedStyle.borderLeftColor, settings.resolvedStyle.borderRightColor })
+            {
+                Assert.AreEqual((Color32)settings.resolvedStyle.backgroundColor, (Color32)edge, "Its lower edge and corners go into the face");
+            }
+            Assert.AreEqual(neighbour, play.worldBound, "Nothing around it moves");
+            Send(settings, EventType.MouseUp);
+            Assert.AreEqual(DisplayStyle.Flex, menu.Q("sheet").style.display.value, "The work is done at once");
+            Assert.AreEqual(1, _motor.Pulses.Count, "Nothing on release");
+            yield return Wait(0.6f);
+            Assert.AreEqual(StyleKeyword.Null, settings.style.scale.keyword);
+            Assert.AreEqual(StyleKeyword.Null, settings.style.borderBottomColor.keyword);
+            Assert.AreEqual(StyleKeyword.Null, settings.style.borderLeftColor.keyword);
+            Assert.AreNotEqual(settings.resolvedStyle.backgroundColor, lip);
+            yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator Yard_EveryButtonGivesWay_AndARefusalIsFeltOnce()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return null;
+            yield return null;
+            GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
+            var root = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+            var pressed = 0;
+            foreach (var button in root.Query<Button>().ToList().Where(Shown))
+            {
+                pressed++;
+                Send(button, EventType.MouseDown);
+                yield return Wait(0.05f);
+                var face = button.Q(className: Presses.FaceClass) ?? button;
+                Assert.AreNotEqual(StyleKeyword.Null, face.style.scale.keyword, button.name);
+                // Off the button, so that nothing is done.
+                Send(button, EventType.MouseUp, new Vector2(-500, -500));
+                yield return Wait(0.6f);
+                Assert.AreEqual(StyleKeyword.Null, face.style.scale.keyword, button.name + " comes back");
+                Assert.AreEqual(StyleKeyword.Null, button.style.borderBottomColor.keyword, button.name + " has its colours back");
+            }
+            Assert.Greater(pressed, 10);
+            _motor.Pulses.Clear();
+            GameSound.Act(GameSound.Book.Refuse);
+            Assert.AreEqual((HapticPrimitive.Thud, 0.35f), _motor.Pulses.Single());
+            yield return new ExitPlayMode();
+        }
+
+        private static bool Shown(VisualElement element)
+        {
+            for (var each = element; each != null; each = each.parent)
+            {
+                if (each.resolvedStyle.display == DisplayStyle.None || each.resolvedStyle.visibility == Visibility.Hidden)
+                {
+                    return false;
+                }
+            }
+            var center = element.worldBound.center;
+            var top = element.panel.Pick(center);
+            return top != null && (top == element || element.Contains(top));
+        }
+
+        private static IEnumerator Wait(float seconds)
+        {
+            var until = Time.unscaledTime + seconds;
+            while (Time.unscaledTime < until)
+            {
+                yield return null;
+            }
+        }
+
+        private static void Send(VisualElement element, EventType type, Vector2 aside = default)
+        {
+            var mouse = new Event { type = type, mousePosition = element.worldBound.center + aside, button = 0, clickCount = 1 };
+            using var evt = type == EventType.MouseDown ? (EventBase)PointerDownEvent.GetPooled(mouse) : PointerUpEvent.GetPooled(mouse);
+            element.panel.visualTree.SendEvent(evt);
+        }
+
+        private sealed class Motor : IHapticsOutput
+        {
+            internal readonly List<(HapticPrimitive, float)> Pulses = new();
+
+            public bool Supported => true;
+
+            public void Play(HapticPrimitive primitive, float scale, int milliseconds)
+            {
+                Pulses.Add((primitive, Mathf.Round(scale * 1000) / 1000));
+            }
+        }
+    }
+}

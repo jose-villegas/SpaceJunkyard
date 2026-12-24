@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
+using Shared.Press;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -448,10 +449,11 @@ namespace SpaceJunkyard.Tests
             CheckFilterRoom(tab, where);
             Press("parts-filter");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             CheckFilterRoom(tab, where);
             CheckFilterRoom(options, where);
-            Assert.LessOrEqual(tab.worldBound.xMax, options.worldBound.xMin + 0.01f, where);
+            // Each is rounded to screen pixels by itself.
+            Assert.LessOrEqual(tab.worldBound.xMax, options.worldBound.xMin + 1f / tab.panel.scaledPixelsPerPoint + 0.01f, where);
             if (Shown(_root.Q("design")))
             {
                 // Two more points of surface after the options, then the usual six between panels.
@@ -483,7 +485,15 @@ namespace SpaceJunkyard.Tests
                 CheckFingers(options, where);
             }
             Press("filter-all");
-            yield return null;
+            yield return PressesRest();
+        }
+
+        // Pressed clay is flatter and wider than it lies.
+        private IEnumerator PressesRest()
+        {
+            yield return Within(5, () => _root.Query<Button>().ToList().All(button =>
+                button.style.scale.keyword == StyleKeyword.Null && button.Query(className: Presses.FaceClass).ToList()
+                    .All(face => face.style.scale.keyword == StyleKeyword.Null)));
         }
 
         private void CheckFilterRoom(VisualElement control, string where)

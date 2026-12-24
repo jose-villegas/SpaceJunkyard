@@ -150,7 +150,8 @@ namespace SpaceJunkyard.Tests
                 SpaceJunkyardTests.Submit(_root.Q<Button>("time-toggle"));
             }
             yield return null;
-            yield return null;
+            // The clock is a little larger until its press is over.
+            yield return Within(2, () => _root.Q("time-toggle").style.scale.keyword == StyleKeyword.Null);
             Assert.AreEqual(open, Shown(_root.Q("speeds")), "The speeds");
         }
     }
