@@ -30,7 +30,8 @@ namespace SpaceJunkyard.World.Garbage
             if (manager.HasComponent<ShipEnergy>(ship))
             {
                 var energy = manager.GetComponentData<ShipEnergy>(ship);
-                energy.Remaining = energy.Capacity * math.saturate(share);
+                // What is set aside for the second burn stays, as it does in the dark.
+                energy.Remaining = math.max(energy.Kept, energy.Capacity * math.saturate(share));
                 manager.SetComponentData(ship, energy);
             }
         }
@@ -94,11 +95,23 @@ namespace SpaceJunkyard.World.Garbage
                     manager.SetComponentData(ship, order);
                     manager.SetComponentData(ship, berth);
                     manager.SetComponentData(ship, default(OrbitTransfer));
+                    CancelBurn(manager, ship);
                     manager.SetComponentData(ship, default(CollectRequest));
                     return true;
                 }
             }
             return false;
+        }
+
+        // The trip ends here, so its second burn never comes and the next trip pays for both of its own.
+        private static void CancelBurn(EntityManager manager, Entity ship)
+        {
+            if (manager.HasComponent<ShipEnergy>(ship))
+            {
+                var energy = manager.GetComponentData<ShipEnergy>(ship);
+                energy.Kept = 0;
+                manager.SetComponentData(ship, energy);
+            }
         }
 
         private static NativeList<OccupiedPlace> FindOthers(EntityManager manager, Entity self)

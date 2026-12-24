@@ -113,7 +113,16 @@ namespace SpaceJunkyard.Tests
             Press("flight.pocket", "All");
             yield return SpaceJunkyardTests.AwaitChange(() => active.All(Full));
 
+            // As in the middle of a trip, with its second burn still to come.
+            var energy = manager.GetComponentData<ShipEnergy>(ship);
+            Assert.Greater(energy.Ignition, 0);
+            energy.Kept = energy.Ignition;
+            manager.SetComponentData(ship, energy);
+            FlightCheats.SetEnergy(manager, ship, 0);
+            Assert.AreEqual(energy.Ignition, manager.GetComponentData<ShipEnergy>(ship).Remaining, "Never less than that burn takes");
+            FlightCheats.SetEnergy(manager, ship, 1);
             Press("flight.buyer", "Go to the buyer's berth");
+            Assert.AreEqual(0, manager.GetComponentData<ShipEnergy>(ship).Kept, "The next trip pays for both burns");
             yield return SpaceJunkyardTests.AwaitChange(() => bridge.Berthed);
             Assert.IsTrue(StationBerth.Waiting(manager, ship));
             Press("flight.cargo", "Full");
