@@ -116,7 +116,6 @@ tip.refusedYard = Asemalla ei ole vapaata paikkaa
 tip.collect = Kerää kennoja ruumaan
 tip.sell = Myy lasti, niin saat rahaa
 tip.buyer = Maksu tulee asemalla
-tip.charge = Akku vähissä, lähtee ladattuaan
 tip.paid = Myytyjä kennoja: {n}
 tip.refit = Muokkaa alusta: lisää lastia tai matkaa
 yard.refitCost = Muutoksen hinta

@@ -116,7 +116,6 @@ tip.refusedYard = Trạm không còn chỗ trống
 tip.collect = Thu gom pin để đầy khoang hàng
 tip.sell = Bán hàng để nhận tiền
 tip.buyer = Nhận tiền ở chỗ người mua
-tip.charge = Pin yếu, sạc xong sẽ bay
 tip.paid = Số pin đã bán: {n}
 tip.refit = Cải tạo tại đây: thêm hàng hoặc tầm bay
 yard.refitCost = Phí cải tạo

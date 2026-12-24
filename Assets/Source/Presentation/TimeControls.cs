@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Shared.Localization;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -11,7 +12,7 @@ namespace SpaceJunkyard.Presentation
     internal sealed class TimeControls : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
-        private readonly VisualElement _root;
+        private readonly VisualElement[] _roots;
         private readonly VisualElement _space;
         private readonly VisualElement _strip;
         private readonly PanelBadge _stopped;
@@ -20,10 +21,11 @@ namespace SpaceJunkyard.Presentation
         private readonly Button _pause;
         private readonly Button[] _speeds = new Button[GameDynamics.Speeds.Length];
 
-        internal TimeControls(VisualElement root, SalvageHudSystem bridge)
+        // Beside its own document, the others of the flight, whose buttons Space must not press either.
+        internal TimeControls(VisualElement root, SalvageHudSystem bridge, params VisualElement[] others)
         {
             _bridge = bridge;
-            _root = root;
+            _roots = new List<VisualElement>(others) { root }.ToArray();
             _space = root.Q("space");
             _strip = root.Q("speeds");
             _stopped = root.Q<PanelBadge>("time-stopped");
@@ -35,8 +37,11 @@ namespace SpaceJunkyard.Presentation
                 var rate = GameDynamics.Speeds[i];
                 _speeds[i] = Add($"speed-{rate}", i + 1, $"{rate}×", () => _bridge.RequestSpeed(rate));
             }
-            _root.RegisterCallback<NavigationSubmitEvent>(KeepSpace, TrickleDown.TrickleDown);
-            _root.RegisterCallback<KeyDownEvent>(KeepSpace, TrickleDown.TrickleDown);
+            foreach (var area in _roots)
+            {
+                area.RegisterCallback<NavigationSubmitEvent>(KeepSpace, TrickleDown.TrickleDown);
+                area.RegisterCallback<KeyDownEvent>(KeepSpace, TrickleDown.TrickleDown);
+            }
             _bridge.TimeChanged += Show;
             _bridge.Updated += ReadKeys;
             Show();
@@ -44,8 +49,11 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            _root.UnregisterCallback<NavigationSubmitEvent>(KeepSpace, TrickleDown.TrickleDown);
-            _root.UnregisterCallback<KeyDownEvent>(KeepSpace, TrickleDown.TrickleDown);
+            foreach (var area in _roots)
+            {
+                area.UnregisterCallback<NavigationSubmitEvent>(KeepSpace, TrickleDown.TrickleDown);
+                area.UnregisterCallback<KeyDownEvent>(KeepSpace, TrickleDown.TrickleDown);
+            }
             _bridge.TimeChanged -= Show;
             _bridge.Updated -= ReadKeys;
             _toggle.Dispose();

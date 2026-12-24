@@ -15,12 +15,11 @@ namespace SpaceJunkyard.Presentation
         Sell,
         Buyer,
         Paid,
-        Refused,
-        Charge
+        Refused
     }
 
-    // One short line above the selected ship: what to do next, what it waits for, what a habitat paid, or that a
-    // purchase came to nothing.
+    // One short line above the selected ship: what to do next, what a habitat paid, or that a purchase came to
+    // nothing.
     internal sealed class SalvageGuide : IDisposable
     {
         // Real time, so fast-forward cannot skip the receipt of a ship that leaves straight away.
@@ -131,11 +130,6 @@ namespace SpaceJunkyard.Presentation
             if (_refusal != Refusal.None)
             {
                 return Tip.Refused;
-            }
-            // The receipt first: a ship that returns to its pocket may be short of energy the moment it is paid.
-            if (_bridge.LowBattery && !(_bridge.Paid && _fresh))
-            {
-                return Tip.Charge;
             }
             if (_bridge.Paid)
             {

@@ -17,7 +17,7 @@ namespace SpaceJunkyard.Presentation
         internal const float RoomyHeight = 560;
         internal const float SlimWidth = 600;
         internal const float SlimHeight = 320;
-        internal const float NarrowWidth = 560;
+        internal const float NarrowWidth = 530;
 
         private readonly IVisualElementScheduledItem _poll;
         private Rect _insets;

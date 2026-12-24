@@ -11,7 +11,7 @@ namespace SpaceJunkyard.Presentation
     // already so when a ship came into view.
     internal sealed class FlightSounds : IDisposable
     {
-        private const int LowCharge = 20;
+        internal const int LowCharge = 20;
         // The battery has to recover this far before it can run low again.
         private const int SafeCharge = 30;
         // Before the same ship gives the same warning again.
