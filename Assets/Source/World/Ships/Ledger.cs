@@ -6,6 +6,7 @@ using Unity.Transforms;
 
 namespace SpaceJunkyard.World.Ships
 {
+    // The numbers of both are in player saves: add new ones at the end.
     internal enum DealState : byte
     {
         None,
@@ -279,9 +280,11 @@ namespace SpaceJunkyard.World.Ships
             }
             var paid = (long)cargo.Count * buyer.Price;
             SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash += paid;
+            // A ship that only comes for a refit may have an empty hold. That is no sale, but it waits in this berth.
+            var sales = cargo.Count > 0 ? 1 : 0;
             order.LastSale = new CargoSale
             {
-                Number = order.LastSale.Number + 1, Cells = cargo.Count, Paid = paid, Buyer = order.Target
+                Number = order.LastSale.Number + sales, Cells = cargo.Count, Paid = paid, Buyer = order.Target
             };
             cargo.Count = 0;
             manager.SetComponentData(ship, cargo);

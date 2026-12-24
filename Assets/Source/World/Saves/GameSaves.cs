@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using Shared.Persistence;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
+
+namespace SpaceJunkyard.World.Saves
+{
+    // What makes a saved game one that can be loaded.
+    internal static class GameSaves
+    {
+        internal const int Version = 1;
+
+        internal static SaveType<GameSave> Named(string name)
+        {
+            return new SaveType<GameSave>(name, Version).Check(FindProblem);
+        }
+
+        // Whether this version of the game has all that the ships are made of. Brings older designs up to date.
+        internal static ShipFault FindFault(GameSave save, ShipCatalog catalog)
+        {
+            foreach (var design in save.Designs)
+            {
+                var blueprint = design.Blueprint;
+                if (blueprint.Version > ShipBlueprint.CurrentVersion)
+                {
+                    return ShipFault.Newer;
+                }
+                if (blueprint.Parts.Exists(part => !catalog.TryFind(part.Id, out _)))
+                {
+                    return ShipFault.UnknownPart;
+                }
+                blueprint.Upgrade(catalog);
+                if (!blueprint.TryDerive(catalog, out _, out _))
+                {
+                    return ShipFault.Damaged;
+                }
+            }
+            return ShipFault.None;
+        }
+
+        // Null, or what no game can have stored. Runs on a worker, so it looks at nothing but the document.
+        internal static string FindProblem(GameSave save)
+        {
+            return CheckLedger(save) ?? CheckDesigns(save) ?? CheckShips(save) ?? CheckPlaces(save);
+        }
+
+        private static string CheckLedger(GameSave save)
+        {
+            if (!NotNegative(save.Elapsed) || save.Cash < 0)
+            {
+                return "Impossible time or money.";
+            }
+            if (save.Deals.Length > LedgerSystem.Remembered)
+            {
+                return "Too many answers.";
+            }
+            var last = 0L;
+            foreach (var deal in save.Deals)
+            {
+                if (deal.Id <= last || deal.Id > save.LastDeal || deal.State is not (DealState.Accepted or DealState.Refused))
+                {
+                    return $"Impossible answer {deal.Id}.";
+                }
+                last = deal.Id;
+            }
+            return null;
+        }
+
+        private static string CheckDesigns(GameSave save)
+        {
+            var numbers = new HashSet<int>();
+            foreach (var design in save.Designs)
+            {
+                if (design.Number < 1 || design.Number > save.LastDesign || !numbers.Add(design.Number) ||
+                    !(design.Reach >= 0 && math.isfinite(design.Reach)) || design.Blueprint?.Parts == null ||
+                    design.Blueprint.Parts.Contains(null))
+                {
+                    return $"Impossible design {design.Number}.";
+                }
+            }
+            return null;
+        }
+
+        private static string CheckShips(GameSave save)
+        {
+            var numbers = new HashSet<int>();
+            foreach (var ship in save.Ships)
+            {
+                if (ship.Number < 1 || ship.Number > save.LastShip || !numbers.Add(ship.Number) ||
+                    string.IsNullOrWhiteSpace(ship.Name) || !Array.Exists(save.Designs, design => design.Number == ship.Design))
+                {
+                    return $"Impossible ship {ship.Number}.";
+                }
+                if (!IsSound(ship) || !IsSound(ship.Orbit) || !IsSound(ship.Flight))
+                {
+                    return $"Impossible state of ship {ship.Number}.";
+                }
+            }
+            return save.Ships.Length == 0 ? "No ships." : null;
+        }
+
+        private static bool IsSound(SavedShip ship)
+        {
+            return ship.Price >= 0 && ship.Cells >= 0 && NotNegative(ship.Fuel, ship.Charge, ship.OpenSeconds) &&
+                ship.Order.Phase <= CollectionPhase.NoBuyer && Finite(ship.Order.PickupCutoff, ship.Order.NextAction);
+        }
+
+        private static bool IsSound(in SavedOrbit orbit)
+        {
+            return orbit.Radius > 0 && Finite(orbit.Radius, orbit.Start, orbit.Angle, orbit.Time);
+        }
+
+        private static bool IsSound(in SavedFlight flight)
+        {
+            if (!Finite(flight.Speed, flight.Heading, flight.Shape.Axis, flight.Shape.Eccentricity, flight.Shape.Angle))
+            {
+                return false;
+            }
+            return flight.Duration == 0 || (IsSound(flight.Arrival) && flight.Axis > 0 && math.abs(flight.Eccentricity) < 1 &&
+                NotNegative(flight.Duration, flight.HalfBurn) && Finite(flight.Elapsed, flight.Departure, flight.Axis,
+                    flight.Sweep, flight.FirstImpulse, flight.SecondImpulse));
+        }
+
+        private static string CheckPlaces(GameSave save)
+        {
+            foreach (var age in save.Ages)
+            {
+                if (string.IsNullOrEmpty(age.Body) || !NotNegative(age.Time))
+                {
+                    return $"Impossible orbit around {age.Body}.";
+                }
+            }
+            foreach (var pocket in save.Pockets)
+            {
+                // A random generator never has the state zero.
+                if (pocket.Station.Nowhere || pocket.Random == 0 || !NotNegative(pocket.Interval, pocket.NextSpawnTime,
+                        pocket.NextReleaseTime, pocket.LastActiveTime) || !Array.TrueForAll(pocket.Cells, IsSound))
+                {
+                    return $"Impossible pocket {pocket.Station}.";
+                }
+            }
+            return null;
+        }
+
+        private static bool IsSound(SavedCell cell)
+        {
+            // Negated comparisons also reject NaN.
+            return Finite(cell.Release) && math.all(math.isfinite((float3)cell.Destination)) && cell.Scale > 0 &&
+                !(math.abs(math.lengthsq(((quaternion)cell.Rotation).value) - 1) >= 0.001f);
+        }
+
+        private static bool Finite(params Exact[] values)
+        {
+            return Array.TrueForAll(values, value => math.isfinite(value));
+        }
+
+        private static bool NotNegative(params Exact[] values)
+        {
+            return Array.TrueForAll(values, value => value >= 0 && math.isfinite(value));
+        }
+    }
+}

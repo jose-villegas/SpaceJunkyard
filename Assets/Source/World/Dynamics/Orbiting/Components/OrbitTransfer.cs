@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Saves;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -18,6 +19,15 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             _axis = axis;
             _eccentricity = eccentricity;
             _angle = angle;
+        }
+
+        internal OrbitShape(in SavedShape saved) : this(saved.Axis, saved.Eccentricity, saved.Angle)
+        {
+        }
+
+        internal SavedShape Store()
+        {
+            return new SavedShape { Axis = _axis, Eccentricity = _eccentricity, Angle = _angle };
         }
 
         internal bool SamePath(OrbitShape other)
@@ -61,6 +71,38 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public double TotalDeltaV => math.csum(math.abs(_impulses));
         public double Heading { get; private set; }
         public Orbiter Arrival => _arrival;
+        // When the ship would be at the point where Arrival is, had its second burn taken no time.
+        internal double UntilArrival => _duration - _elapsed;
+
+        // Speed, heading and shape are only worked out while time passes, so a paused game needs them from the save.
+        internal OrbitTransfer(in SavedFlight saved)
+        {
+            this = default;
+            _halfBurn = saved.HalfBurn;
+            _duration = saved.Duration;
+            _elapsed = saved.Elapsed;
+            _departure = saved.Departure;
+            _arrival = new Orbiter(saved.Arrival);
+            _axis = saved.Axis;
+            _eccentricity = saved.Eccentricity;
+            _sweep = saved.Sweep;
+            _impulses = new double2(saved.FirstImpulse, saved.SecondImpulse);
+            _ignited = saved.Ignited;
+            Shape = new OrbitShape(saved.Shape);
+            Speed = saved.Speed;
+            Heading = saved.Heading;
+        }
+
+        internal readonly SavedFlight Store()
+        {
+            return new SavedFlight
+            {
+                HalfBurn = _halfBurn, Duration = _duration, Elapsed = _elapsed, Departure = _departure,
+                Arrival = _arrival.Store(), Axis = _axis, Eccentricity = _eccentricity, Sweep = _sweep,
+                FirstImpulse = _impulses.x, SecondImpulse = _impulses.y, Ignited = _ignited,
+                Shape = Shape.Store(), Speed = Speed, Heading = Heading
+            };
+        }
 
         public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8,
             double preparation = 0)

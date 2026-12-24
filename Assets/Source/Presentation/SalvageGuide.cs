@@ -138,7 +138,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (_bridge.Sale.Number > 0)
             {
-                return _fresh || _bridge.Berthed ? Tip.Paid : Tip.None;
+                return _bridge.Sale.Cells > 0 && (_fresh || _bridge.Berthed) ? Tip.Paid : Tip.None;
             }
             if (_bridge.Phase == CollectionPhase.FlyingToBuyer)
             {

@@ -808,6 +808,7 @@ namespace SpaceJunkyard.Tests
                 var angle = manager.GetComponentData<Orbiter>(anchor).CurrentAngle +
                     manager.GetComponentData<GarbagePatch>(anchor).PocketAngle;
                 manager.SetComponentData(ship, new Orbiter(44, angle));
+                manager.SetComponentData(ship, default(OrbitTransfer));
                 manager.SetComponentData(ship, new Collector { BurnSeconds = 8 });
                 manager.SetComponentData(ship, new CollectRequest { Pending = true });
                 collect.Update(world.Unmanaged);
