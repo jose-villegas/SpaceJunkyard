@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 1621987017975163427}
   - component: {fileID: 4158733063536129845}
   - component: {fileID: 5218130110446071997}
+  - component: {fileID: 7340912586617045128}
   m_Layer: 0
   m_Name: Habitat
   m_TagString: Untagged
@@ -104,4 +105,17 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.CargoBuyerAuthoring
   _dockDistance: 3.5
-  _pricePerCell: 10
+  _economy: {fileID: 11400000, guid: 7d93e0c4b2a64f1b8c5de6f0a1937b48, type: 2}
+--- !u!114 &7340912586617045128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6078493698893924402}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e6fb7d3a94c4c28b05fd8e2790a6c1d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Ships.ShipBuilderAuthoring
+  _economy: {fileID: 11400000, guid: 7d93e0c4b2a64f1b8c5de6f0a1937b48, type: 2}

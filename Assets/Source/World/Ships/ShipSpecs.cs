@@ -54,6 +54,25 @@ namespace SpaceJunkyard.World.Ships
             return (int)(fuelCapacity / FirstFlightFuel);
         }
 
+        // What a ship in service was built to do.
+        internal static ShipSpecs Of(EntityManager manager, Entity ship)
+        {
+            var energy = manager.GetComponentData<ShipEnergy>(ship);
+            var collector = manager.GetComponentData<Collector>(ship);
+            return new ShipSpecs
+            {
+                Price = manager.GetComponentData<ShipDesign>(ship).Price,
+                CargoCapacity = manager.GetComponentData<ShipCargo>(ship).Capacity,
+                SecondsPerPiece = collector.SecondsPerPiece,
+                BurnSeconds = collector.BurnSeconds,
+                FuelCapacity = (float)manager.GetComponentData<ShipFuel>(ship).Capacity,
+                EnergyCapacity = (float)energy.Capacity,
+                SolarChargePerSecond = energy.ChargeRate,
+                ShadowDrainPerSecond = energy.DrainRate,
+                PanelFoldSeconds = (float)energy.FoldSeconds
+            };
+        }
+
         internal void Add(in ShipModule module)
         {
             Price += module.Price;
