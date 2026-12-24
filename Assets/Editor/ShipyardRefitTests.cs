@@ -243,10 +243,9 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
+            // Full, so it leaves for the buyer by itself.
             yield return SetCells(ship, 24);
-            PressFlight("sell");
-            PressFlight("speed-120");
-            yield return Within(120, () => World.GetComponentData<OrbitTransfer>(ship).Coasting);
+            yield return FlyBetweenBurns(ship);
             var order = World.GetComponentData<Collector>(ship);
             Assert.AreEqual(CollectionPhase.FlyingToBuyer, order.Phase);
             order.ReturnPocket = Anchors(World)[0];
@@ -256,6 +255,7 @@ namespace SpaceJunkyard.Tests
             battery.Remaining = battery.Kept + 8;
             World.SetComponentData(ship, battery);
 
+            PressFlight("speed-120");
             yield return Within(120, () => Sales(ship) == 1);
             PressFlight("speed-1");
             yield return Within(2, () => _flight.Q<Label>("status").text == "Low battery");

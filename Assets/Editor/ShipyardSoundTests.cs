@@ -344,14 +344,15 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(World);
             HoldBattery(ship);
             PressFlight("collect");
-            PressFlight("speed-120");
-            yield return Within(120, () => World.GetComponentData<OrbitTransfer>(ship).Coasting);
+            yield return FlyBetweenBurns(ship);
+            PressFlight("speed-1");
             yield return Within(5, () => Source("Burn") == null);
             var battery = World.GetComponentData<ShipEnergy>(ship);
             Assert.AreEqual(battery.Ignition, battery.Kept);
             battery.Remaining = battery.Kept;
             World.SetComponentData(ship, battery);
             _heard.Clear();
+            PressFlight("speed-120");
             Time.timeScale = 20;
             yield return Within(60, () => World.GetComponentData<OrbitTransfer>(ship).Remaining == 0);
             Time.timeScale = 1;
@@ -638,6 +639,16 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(ship, cargo);
             yield return null;
             yield return null;
+        }
+
+        // Past the first burn of the trip that it plans next, with the second one set aside.
+        private IEnumerator FlyBetweenBurns(Entity ship)
+        {
+            PressFlight("speed-120");
+            yield return Within(120, () => Burning(ship, 120));
+            PressFlight("speed-20");
+            yield return Within(60, () => World.GetComponentData<ShipEnergy>(ship).Kept > 0 &&
+                !World.GetComponentData<OrbitTransfer>(ship).Burning);
         }
 
         private static IEnumerator SetCharge(Entity ship, double level)
