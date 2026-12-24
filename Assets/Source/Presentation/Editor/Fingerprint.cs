@@ -103,13 +103,13 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // An asset and everything it uses, with the files its shaders include and how its textures are imported.
-        // Scripts only add behaviour.
+        // Scripts only add behaviour. Package files change with the package version, written down with the pipeline.
         internal static void Files(StringBuilder text, string asset)
         {
             var files = new SortedSet<string>(StringComparer.Ordinal);
             foreach (var path in AssetDatabase.GetDependencies(asset, true))
             {
-                if (!path.EndsWith(".cs", StringComparison.Ordinal))
+                if (!path.EndsWith(".cs", StringComparison.Ordinal) && !path.StartsWith("Packages/", StringComparison.Ordinal))
                 {
                     AddWithIncludes(files, path);
                 }
@@ -139,6 +139,11 @@ namespace SpaceJunkyard.Presentation.Editor
                 if (renderer != null)
                 {
                     using var data = new SerializedObject(renderer);
+                    // The shader files behind it too, such as the curve.
+                    if (data.FindProperty("postProcessData")?.objectReferenceValue is { } effects)
+                    {
+                        Files(text, AssetDatabase.GetAssetPath(effects));
+                    }
                     var features = data.FindProperty("m_RendererFeatures");
                     for (var j = 0; features != null && j < features.arraySize; j++)
                     {

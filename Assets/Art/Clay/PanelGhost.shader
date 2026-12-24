@@ -86,7 +86,7 @@ Shader "SpaceJunkyard/Panel Ghost"
                 half facing = abs(dot(normalize(input.normalWS), (half3)UNITY_MATRIX_V[2].xyz));
                 half near = 1 - smoothstep(.8h, 3.2h, input.beyond);
                 half touch = 1 - smoothstep(0, .8h, input.beyond);
-                half rim = .62h * pow(1 - facing, 2.6h);
+                half rim = .62h * pow(saturate(1 - facing), 2.6h);
                 // Soft at the edges, and an even mix where the bands are too fine to see.
                 half band = saturate((.25 - abs(frac(input.along) - .5)) / max(fwidth(input.along), .06) + .5);
                 half alpha = max((.05h + rim) * near, band * ((.24h + rim) * near + .14h * touch));
