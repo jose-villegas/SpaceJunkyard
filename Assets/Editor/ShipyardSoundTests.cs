@@ -305,10 +305,16 @@ namespace SpaceJunkyard.Tests
             yield return Within(3, () => Source("Burn") == null);
             Time.timeScale = 0.05f;
             yield return Within(3, () => Source("Burn") != null);
+            // Braking may take the last of the battery. It is still a burn.
+            engine = Source("Burn");
             yield return SetCharge(ship, 0);
-            yield return Within(3, () => Source("Burn") == null);
+            var end = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < end)
+            {
+                Assert.AreSame(engine, Source("Burn"), "Heard with an empty battery");
+                yield return null;
+            }
             yield return SetCharge(ship, 0.9);
-            yield return Within(3, () => Source("Burn") != null);
             var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
             hud.enabled = false;
             yield return Within(3, () => Source("Burn") == null);
@@ -325,6 +331,51 @@ namespace SpaceJunkyard.Tests
             yield return Within(3, () => Source("Burn") == null);
             _heard.Clear();
             yield return Hear("the launcher");
+        }
+
+        // One step is so long that the ship brakes and arrives within it. After it the battery is empty and no flame is left.
+        [UnityTest]
+        public IEnumerator BrakingOnTheLastOfTheBatteryIsHeard()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            PressFlight("collect");
+            yield return FlyBetweenBurns(ship);
+            // The burn takes 8 s. A step is at most 40 s long at 120x and 7 s at 20x, so neither can skip its goal.
+            PressFlight("speed-120");
+            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn < 120);
+            PressFlight("speed-20");
+            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn is > 10 and < 25);
+            PressFlight("speed-1");
+            yield return Within(5, () => Source("Burn") == null && Clock(World).ValueRO.Speed == 1);
+            Assert.Greater(World.GetComponentData<OrbitTransfer>(ship).UntilBurn, 0, "It has not braked yet");
+            var battery = World.GetComponentData<ShipEnergy>(ship);
+            Assert.AreEqual(battery.Ignition, battery.Kept);
+            battery.Remaining = battery.Kept;
+            World.SetComponentData(ship, battery);
+            _heard.Clear();
+            Time.captureDeltaTime = 0.3f;
+            try
+            {
+                PressFlight("speed-120");
+                yield return Within(10, () =>
+                {
+                    var flight = World.GetComponentData<OrbitTransfer>(ship);
+                    Assert.IsFalse(flight.Burning, "Within one step");
+                    return flight.Remaining == 0;
+                });
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0;
+            }
+            Assert.AreEqual(0, World.GetComponentData<ShipEnergy>(ship).Remaining, "Braking took the last");
+            yield return null;
+            Assert.AreEqual(1, Count("Burn"), "Heard");
         }
 
         [UnityTest]
@@ -606,6 +657,16 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(ship, cargo);
             yield return null;
             yield return null;
+        }
+
+        // Past the first burn of the trip that it plans next, with the second one set aside.
+        private IEnumerator FlyBetweenBurns(Entity ship)
+        {
+            PressFlight("speed-120");
+            yield return Within(120, () => Burning(ship, 120));
+            PressFlight("speed-20");
+            yield return Within(60, () => World.GetComponentData<ShipEnergy>(ship).Kept > 0 &&
+                !World.GetComponentData<OrbitTransfer>(ship).Burning);
         }
 
         private static IEnumerator SetCharge(Entity ship, double level)

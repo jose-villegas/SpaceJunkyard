@@ -214,6 +214,126 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Energy(flying).Remaining);
         }
 
+        // At 60 frames a second, at 120 times the speed and in one go.
+        [Test]
+        public void ATripTakesEnergyForBothBurnsHoweverLongTheSteps()
+        {
+            _manager.DestroyEntity(_sun);
+            var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), Mass);
+            foreach (var step in new[] { 1f / 60, 2, 5000 })
+            {
+                var ship = Fueled(flight, 5000);
+                Until(ship, step);
+                var left = 5000 - 20 - flight.Remaining;
+                // The last step goes on in the dark after the arrival.
+                Assert.That(Energy(ship).Remaining, Is.InRange(left - step - 0.001, left + 0.001), $"{step} s");
+                Assert.AreEqual(0, Energy(ship).Kept);
+                Assert.AreEqual(44, _manager.GetComponentData<Orbiter>(ship).Radius);
+                _manager.DestroyEntity(ship);
+            }
+        }
+
+        // On the ring it is on, a ship without preparation ignites at once, also if the clock stands still just then.
+        [Test]
+        public void ATripPlannedWhileTheClockStandsStillPaysForBothBurns()
+        {
+            _manager.DestroyEntity(_sun);
+            var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), Mass);
+            Assert.IsFalse(flight.Coasting);
+            foreach (var pauses in new[] { 0, 1, 3 })
+            {
+                var ship = Fueled(flight, 5000);
+                for (var i = 0; i < pauses; i++)
+                {
+                    Step(0);
+                }
+                Until(ship, 1f / 60);
+                var left = 5000 - 20 - flight.Remaining;
+                Assert.That(Energy(ship).Remaining, Is.InRange(left - 0.02, left + 0.001), $"{pauses} ticks of 0 s");
+                Assert.AreEqual(0, Energy(ship).Kept);
+                _manager.DestroyEntity(ship);
+
+                // With too little for both it does not leave at all.
+                ship = Fueled(flight, 19.9);
+                for (var i = 0; i < pauses; i++)
+                {
+                    Step(0);
+                }
+                Step(1f / 60);
+                Assert.AreEqual(0, _manager.GetComponentData<OrbitTransfer>(ship).Remaining, $"{pauses} ticks of 0 s");
+                Assert.AreEqual(1, _manager.GetComponentData<ShipFuel>(ship).Remaining);
+                _manager.DestroyEntity(ship);
+            }
+        }
+
+        [Test]
+        public void DarknessCannotDrainWhatIsKeptForBraking()
+        {
+            _manager.DestroyEntity(_sun);
+            var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), Mass);
+            foreach (var step in new[] { 1f / 60, 2 })
+            {
+                // Just enough to leave, then nothing but shadow.
+                var ship = Fueled(flight, flight.UntilBurn + 21);
+                while (_manager.GetComponentData<OrbitTransfer>(ship).UntilBurn > 2 * step ||
+                    _manager.GetComponentData<OrbitTransfer>(ship).Coasting)
+                {
+                    Step(step);
+                }
+                Assert.AreEqual(10, Energy(ship).Remaining, "Kept until the ship brakes");
+                Assert.AreEqual(10, Energy(ship).Kept);
+                Assert.IsTrue(Energy(ship).Powered);
+                Until(ship, step);
+                Assert.AreEqual(0, Energy(ship).Remaining);
+                Assert.AreEqual(0, Energy(ship).Kept);
+                Assert.AreEqual(44, _manager.GetComponentData<Orbiter>(ship).Radius);
+                Assert.AreEqual(1 - flight.TotalDeltaV, _manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
+                _manager.DestroyEntity(ship);
+            }
+        }
+
+        [Test]
+        public void ManyShipsEachLeaveOnlyWithEnergyForBothBurns()
+        {
+            _manager.DestroyEntity(_sun);
+            var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), Mass);
+            var ships = new Entity[40];
+            for (var i = 0; i < ships.Length; i++)
+            {
+                // From ten too little to ten too much at ignition.
+                ships[i] = Fueled(flight, flight.UntilBurn + 20 + (i - 19.5) / 2);
+            }
+            Step((float)flight.Remaining + 5);
+            for (var i = 0; i < ships.Length; i++)
+            {
+                var left = i >= 20;
+                Assert.AreEqual(left ? 44 : 26, _manager.GetComponentData<Orbiter>(ships[i]).Radius, $"Ship {i}");
+                Assert.AreEqual(left, _manager.GetComponentData<ShipFuel>(ships[i]).Remaining < 1, $"Ship {i}");
+                Assert.AreEqual(!left, Energy(ships[i]).Interval.MissedLaunch, $"Ship {i}");
+            }
+        }
+
+        private Entity Fueled(OrbitTransfer flight, double charge)
+        {
+            var ship = Ship(0, 5000, charge);
+            var energy = Energy(ship);
+            energy.Ignition = 10;
+            _manager.SetComponentData(ship, energy);
+            _manager.SetComponentData(ship, flight);
+            _manager.AddComponentData(ship, new ShipFuel(1));
+            _manager.AddComponentData(ship, CollectionTests.Immense);
+            _manager.AddComponent<ShipCargo>(ship);
+            return ship;
+        }
+
+        private void Until(Entity ship, float step)
+        {
+            while (_manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0)
+            {
+                Step(step);
+            }
+        }
+
         private Entity Body(float z)
         {
             var entity = _manager.CreateEntity(typeof(Orbitable));

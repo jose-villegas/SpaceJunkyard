@@ -53,6 +53,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
         public double Remaining => _duration + _halfBurn - _elapsed;
         public bool Coasting => _elapsed < -_halfBurn;
+        // Not the same as Coasting: a trip planned without preparation is at its first burn from the start.
+        internal bool AwaitsIgnition => _duration > 0 && !_ignited;
         public bool Burning => !Coasting && (_elapsed < _halfBurn || Circularizing);
         public double UntilBurn => Coasting ? -_halfBurn - _elapsed : math.max(0, Remaining - 2 * _halfBurn);
         public OrbitShape Shape { get; private set; }
