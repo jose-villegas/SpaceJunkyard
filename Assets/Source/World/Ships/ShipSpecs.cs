@@ -33,18 +33,20 @@ namespace SpaceJunkyard.World.Ships
         public float SolarChargePerSecond;
         public float ShadowDrainPerSecond;
         public float PanelFoldSeconds;
+        public float IgnitionEnergy;
 
         internal readonly ShipCargo Cargo => new() { Capacity = CargoCapacity };
         internal readonly ShipFuel Fuel => new(FuelCapacity);
         internal readonly ShipEnergy Energy =>
-            new(EnergyCapacity, SolarChargePerSecond, ShadowDrainPerSecond, PanelFoldSeconds);
+            new(EnergyCapacity, SolarChargePerSecond, ShadowDrainPerSecond, PanelFoldSeconds) { Ignition = IgnitionEnergy };
         internal readonly Collector Collector => new() { SecondsPerPiece = SecondsPerPiece, BurnSeconds = BurnSeconds };
 
         // A draft may still lack a capability that the simulation divides by or waits for.
         internal readonly ShipNeeds Missing =>
             (BurnSeconds > 0 ? 0 : ShipNeeds.Drive) |
             (FuelCapacity > 0 ? 0 : ShipNeeds.Fuel) |
-            (EnergyCapacity > 0 && SolarChargePerSecond > 0 && ShadowDrainPerSecond > 0 ? 0 : ShipNeeds.Power) |
+            // A battery too small for the two burns of a trip would never let the ship leave.
+            (EnergyCapacity > 0 && EnergyCapacity >= 2 * IgnitionEnergy && SolarChargePerSecond > 0 && ShadowDrainPerSecond > 0 ? 0 : ShipNeeds.Power) |
             (SecondsPerPiece > 0 ? 0 : ShipNeeds.Collector) |
             (CargoCapacity > 0 ? 0 : ShipNeeds.Hold);
         internal readonly bool Flightworthy => Missing == ShipNeeds.None;
@@ -75,7 +77,8 @@ namespace SpaceJunkyard.World.Ships
                 EnergyCapacity = (float)energy.Capacity,
                 SolarChargePerSecond = energy.ChargeRate,
                 ShadowDrainPerSecond = energy.DrainRate,
-                PanelFoldSeconds = (float)energy.FoldSeconds
+                PanelFoldSeconds = (float)energy.FoldSeconds,
+                IgnitionEnergy = (float)energy.Ignition
             };
         }
 
