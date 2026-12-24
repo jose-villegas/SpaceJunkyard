@@ -41,6 +41,7 @@ namespace SpaceJunkyard.World.Ships
     [Serializable]
     internal sealed class ShipBlueprint
     {
+        // Raise it with every new join or higher limit too, or older builds call such a ship damaged instead of newer.
         // Version 1 had one join for the whole ship. Builds from then refuse this version rather than flatten it.
         internal const int CurrentVersion = 2;
         // The command hull and 127 more, the most that the clay lists and the ship check hold: 127 pieces of 32 bytes fill

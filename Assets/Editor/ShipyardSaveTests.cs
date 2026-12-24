@@ -38,6 +38,7 @@ namespace SpaceJunkyard.Tests
             WriteDesign("Comet");
             var old = File.ReadAllBytes(_yard.DraftPath);
             FailToOpen();
+            LoadMochi();
             Press("save");
             Assert.AreEqual(KeptNotice, Status());
             var kept = Path.Combine(_folder, "draft.unreadable-1.json");

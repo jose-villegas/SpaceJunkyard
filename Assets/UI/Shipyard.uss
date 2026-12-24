@@ -530,13 +530,10 @@ Button.glyph:disabled {
 .choosing #ship-name, .choosing #details {
     visibility: hidden;
 }
-/* Slides where the panel is shorter than the list; otherwise Cancel stays at the bottom. */
+/* Slides where the panel is shorter than the list. Cancel stays below it. */
 #choices {
     flex-grow: 1;
     flex-shrink: 1;
-}
-#choices .unity-scroll-view__content-container {
-    min-height: 100%;
 }
 #designs-title {
     margin: 0 4px 8px;
@@ -559,6 +556,70 @@ Button.glyph:disabled {
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+/* One of the player's files: what opens it, and beside it a bin for one that can go. */
+.design-line {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    margin: 0 0 8px;
+}
+.design-line .design-row {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    justify-content: flex-start;
+    height: auto;
+    min-height: 56px;
+    margin: 0;
+    padding: 4px 14px;
+}
+.design-line .mark {
+    width: 22px;
+    height: 22px;
+    margin: 0 10px 0 0;
+    background-image: url("Lucide/triangle-alert.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+.design-words {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    -unity-text-align: middle-left;
+}
+.design-time {
+    font-size: 13px;
+    -unity-text-auto-size: best-fit 11px 13px;
+    white-space: nowrap;
+    color: rgb(179, 187, 216);
+}
+.design-note {
+    font-size: 13px;
+    white-space: normal;
+    color: rgb(179, 187, 216);
+}
+.bin {
+    margin-left: 6px;
+    background-image: url("Lucide/trash-2.png");
+}
+/* It does not open: grey words on a flat dark card, with only the bin raised. */
+.design-line.faulty {
+    border-radius: 16px;
+    background-color: rgb(29, 36, 72);
+}
+.design-line.faulty .design-row {
+    padding-right: 4px;
+    border-color: rgba(0, 0, 0, 0);
+    background-color: rgba(0, 0, 0, 0);
+}
+.faulty .design-row:disabled {
+    opacity: 1;
+}
+.faulty .design-name {
+    color: rgb(179, 187, 216);
+}
+.faulty .bin {
+    margin: 0 6px 0 0;
+}
 #design-built-in {
     flex-shrink: 0;
     margin-left: 8px;
@@ -571,12 +632,24 @@ Button.glyph:disabled {
 #designs-cancel {
     flex-shrink: 0;
     height: 52px;
-    margin-top: auto;
+    margin-top: 8px;
     font-size: 16px;
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-/* Reset asks first, over a dimmed yard. */
+/* Hangs on the side of the list like the filter on the tray, in its colour. */
+#designs-close {
+    display: none;
+    position: absolute;
+    left: -47px;
+    top: 16px;
+    border-width: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    background-color: rgb(17, 22, 52);
+    background-image: url("Lucide/x.png");
+}
+/* Reset and Delete ask first, over a dimmed yard. */
 #ask {
     display: none;
     position: absolute;
@@ -595,6 +668,8 @@ Button.glyph:disabled {
     position: relative;
     width: 320px;
     padding: 18px;
+    /* Nothing of the yard shows through the question. */
+    background-color: rgb(17, 22, 52);
 }
 #ask-question {
     font-size: 19px;
@@ -606,7 +681,7 @@ Button.glyph:disabled {
     white-space: normal;
     color: rgb(179, 187, 216);
 }
-#ask-cancel, #ask-reset {
+#ask-cancel, #ask-yes {
     flex-grow: 1;
     flex-basis: 0;
     height: 52px;
@@ -614,13 +689,13 @@ Button.glyph:disabled {
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-#ask-reset {
+#ask-yes {
     margin-left: 8px;
     background-color: rgb(255, 148, 112);
     border-color: rgb(140, 62, 58);
     color: rgb(36, 27, 55);
 }
-#ask-reset:hover {
+#ask-yes:hover {
     background-color: rgb(255, 170, 140);
 }
 /* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
@@ -633,8 +708,8 @@ Button.glyph:disabled {
     opacity: 0;
     transition: opacity 0.15s;
 }
-/* Thinner over the few lines of figures a phone has room for, so that the reasons stay clear of it. */
-.compact #details .fade {
+/* Thinner over the few lines a phone has room for, so that the reasons stay clear of it. */
+.compact #details .fade, .compact #choices .fade {
     height: 8px;
 }
 .fade-top {
@@ -742,7 +817,7 @@ Button.glyph:disabled {
     padding: 6px 8px;
     font-size: 13px;
 }
-.compact #save, .compact #open, .compact #cancel, .compact #designs-cancel {
+.compact #save, .compact #open, .compact #cancel {
     height: 48px;
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
@@ -757,8 +832,11 @@ Button.glyph:disabled {
     border-radius: 16px;
 }
 /* A small panel has no room for a title; Open, pressed a moment ago, says what this is. */
-.compact #designs-title {
+.compact #designs-title, .compact #designs-cancel {
     display: none;
+}
+.compact #designs-close {
+    display: flex;
 }
 .compact .design-row {
     height: 48px;
@@ -767,7 +845,26 @@ Button.glyph:disabled {
 .compact .design-name {
     font-size: 17px;
 }
-.compact #ask-cancel, .compact #ask-reset {
+.compact .design-line {
+    margin-bottom: 6px;
+}
+.compact .design-line .design-row {
+    height: auto;
+    min-height: 48px;
+    margin: 0;
+    padding: 3px 10px;
+}
+.compact .design-line.faulty .design-row {
+    padding-right: 4px;
+    padding-left: 8px;
+}
+.compact .design-line .mark {
+    margin-right: 6px;
+}
+.compact .faulty .bin {
+    margin-right: 4px;
+}
+.compact #ask-cancel, .compact #ask-yes {
     height: 48px;
 }
 .compact.tray-shut #tray, .compact.design-shut #design {

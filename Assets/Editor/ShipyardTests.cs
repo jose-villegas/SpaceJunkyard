@@ -193,7 +193,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             // Nothing saved yet: Open lists only Mochi.
             Press("open");
-            Assert.AreEqual(DisplayStyle.None, _root.Q("design-saved").style.display.value);
+            Assert.IsNull(_root.Q("design-saved"));
             Press("designs-cancel");
             LoadMochi();
             Tap("hold.large");
@@ -220,11 +220,9 @@ namespace SpaceJunkyard.Tests
 
             StartOver();
             File.WriteAllText(_yard.DraftPath, "{\"Version\":1");
-            LogAssert.Expect(LogType.Warning, new Regex("Could not open the draft"));
             Press("open");
-            Press("design-saved");
-            Assert.AreEqual("Could not open the design", Status());
-            Assert.AreEqual(1, _yard.Draft.Blueprint.Parts.Count);
+            Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
+            Press("designs-cancel");
             LogAssert.Expect(LogType.Warning, new Regex("could not be read and was kept"));
             Press("save");
             Assert.AreEqual("Design saved. The old file was kept", Status());
