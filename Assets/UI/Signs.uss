@@ -150,6 +150,22 @@
     background-image: url("Icons/badge-error.png");
     -unity-background-image-tint-color: var(--error-text);
 }
+/* What a ship is doing while all is well with it. */
+.badge.info.idle .badge-sign {
+    background-image: url("Icons/badge-idle.png");
+}
+.badge.info.flying .badge-sign {
+    background-image: url("Icons/badge-flying.png");
+}
+.badge.info.collecting .badge-sign {
+    background-image: url("Icons/badge-collecting.png");
+}
+.badge.info.selling .badge-sign {
+    background-image: url("Icons/badge-selling.png");
+}
+.badge.info.refueling .badge-sign {
+    background-image: url("Icons/badge-refueling.png");
+}
 
 /* The game is working on it. */
 .waiting-dots {
@@ -167,4 +183,24 @@
     height: 16.7%;
     border-radius: 50%;
     background-color: rgb(179, 187, 216);
+}
+
+/* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
+.fade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 28px;
+    color: rgb(17, 22, 52);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.fade-top {
+    top: 0;
+}
+.fade-bottom {
+    bottom: 0;
+}
+.fade.shown {
+    opacity: 1;
 }

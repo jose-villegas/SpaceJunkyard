@@ -116,7 +116,6 @@ tip.refusedYard = Aucune place libre à un habitat
 tip.collect = Collectez des cellules pour la soute
 tip.sell = Vendez la cargaison
 tip.buyer = Vous serez payé à l’habitat
-tip.charge = Batterie faible, départ une fois chargée
 tip.paid = Cellules vendues : {n}
 tip.refit = Modifiez le vaisseau : soute ou autonomie
 yard.refitCost = Coût

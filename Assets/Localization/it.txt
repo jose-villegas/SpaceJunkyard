@@ -116,7 +116,6 @@ tip.refusedYard = Nessun posto libero in un habitat
 tip.collect = Raccogli celle per riempire la stiva
 tip.sell = Vendi il carico per incassare
 tip.buyer = Il pagamento avviene all’habitat
-tip.charge = Batteria quasi scarica, parte una volta carica
 tip.paid = Celle vendute: {n}
 tip.refit = Modifica la nave: più carico o autonomia
 yard.refitCost = Costo modifica

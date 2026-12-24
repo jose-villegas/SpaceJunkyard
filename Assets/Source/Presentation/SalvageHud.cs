@@ -23,10 +23,15 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _selection;
         private Entity _shownShip;
         private Label _name;
-        private Button _orbitToggle;
+        private IconToggle _ship;
+        private ShipRoom _room;
+        private PanelBadge _state;
+        private IconToggle _money;
+        private IconToggle _orbit;
         private VisualElement _orbitPanel;
         private VisualElement _targetKey;
-        private bool _orbitVisible;
+        private bool _mapped;
+        private int _arrival;
         private Button _collect;
         private Button _sell;
         private Button _refit;
@@ -34,10 +39,10 @@ namespace SpaceJunkyard.Presentation
         private FleetControls _fleet;
         private FlightSounds _sounds;
         private ButtonTaps _taps;
+        private ButtonTaps _moneyTaps;
         private VisualElement _cargoFill;
         private NumberDrum _cargo;
         private ShipCargo _shownCargo;
-        private IconDrum _orbitIcon;
         private IconDrum _exposure;
         private NumberDrum _cash;
         private long _balance;
@@ -51,7 +56,6 @@ namespace SpaceJunkyard.Presentation
         private NumberDrum _energyPercent;
         private int _charge;
         private bool _powered;
-        private bool _low;
         private OrbitMap _map;
         private FlightZoom _zoom;
         private System.IDisposable _language;
@@ -62,22 +66,26 @@ namespace SpaceJunkyard.Presentation
         {
             _bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             var commands = GetComponent<UIDocument>().rootVisualElement;
+            var resources = _resources.rootVisualElement;
             _selection = commands.Q("selection-panel");
             _shownShip = Entity.Null;
             _name = _selection.Q<Label>("ship-name");
-            _orbitToggle = _selection.Q<Button>("orbit-toggle");
-            _orbitIcon = new IconDrum(_orbitToggle, _orbitToggle.Q("orbit-icon"), _orbitToggle.Q("orbit-active"));
+            _state = _selection.Q<PanelBadge>("ship-state");
+            _ship = new IconToggle(_selection, "Ship", PanelSize.Open, true);
+            _room = new ShipRoom(_selection, _ship);
+            _money = new IconToggle(resources.Q("resources-panel"), "Money", PanelSize.Open);
             _orbitPanel = commands.Q("orbit-panel");
+            _orbit = new IconToggle(_orbitPanel, "Map");
+            _mapped = false;
+            _arrival = -1;
             _targetKey = _orbitPanel.Q("target-key");
-            _orbitToggle.clicked += ToggleOrbit;
-            SetOrbitVisible(false);
             _collect = _selection.Q<Button>("collect");
             _sell = _selection.Q<Button>("sell");
             _refit = _selection.Q<Button>("refit");
             _cargoFill = _selection.Q("cargo-fill");
             _cargo = new NumberDrum(_selection.Q<Label>("cargo-count"));
-            _time = new TimeControls(commands, _bridge);
-            _cash = new NumberDrum(_resources.rootVisualElement.Q<Label>("cash"));
+            _time = new TimeControls(commands, _bridge, resources);
+            _cash = new NumberDrum(resources.Q<Label>("cash"));
             _status = _selection.Q<Label>("status");
             _fuel = _selection.Q("fuel");
             _fill = _fuel.Q("fuel-fill");
@@ -105,7 +113,8 @@ namespace SpaceJunkyard.Presentation
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
             _taps = new ButtonTaps(commands, GameSound.Tap);
-            _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge);
+            _moneyTaps = new ButtonTaps(resources, GameSound.Tap);
+            _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge, resources);
             GameSound.StartAmbience();
         }
 
@@ -114,8 +123,8 @@ namespace SpaceJunkyard.Presentation
             _language.Dispose();
             _zoom.Dispose();
             _taps.Dispose();
+            _moneyTaps.Dispose();
             _sounds.Dispose();
-            _orbitToggle.clicked -= ToggleOrbit;
             _collect.clicked -= Collect;
             _sell.clicked -= Sell;
             _refit.clicked -= OpenYard;
@@ -133,7 +142,10 @@ namespace SpaceJunkyard.Presentation
             _percent.Dispose();
             _energyPercent.Dispose();
             _exposure.Dispose();
-            _orbitIcon.Dispose();
+            _room.Dispose();
+            _ship.Dispose();
+            _money.Dispose();
+            _orbit.Dispose();
             _time.Dispose();
         }
 
@@ -151,7 +163,7 @@ namespace SpaceJunkyard.Presentation
             _fuel.Q<Label>("fuel-label").text = text.Get("hud.fuel");
             _energy.Q<Label>("energy-label").text = text.Get("hud.energy");
             ShowEnergy();
-            _orbitToggle.tooltip = text.Get("hud.orbit");
+            _orbit.Tooltip = text.Get("hud.orbit");
             _time.Translate(text);
             _orbitPanel.Q<Label>("current").text = "- - -  " + text.Get("hud.current");
             _orbitPanel.Q<Label>("sun-key").text = text.Get("hud.sunlight");
@@ -165,16 +177,31 @@ namespace SpaceJunkyard.Presentation
         {
             _cash.Show($"${cash}", cash.CompareTo(_balance));
             _balance = cash;
+            _money.Value = Short(cash);
+        }
+
+        // For the closed icon, which has room for five letters. Always rounded down, so it never promises too much.
+        internal static string Short(long cash)
+        {
+            return cash switch
+            {
+                < 1000 => $"${cash}",
+                < 10_000 => Tenths(cash / 100, "k"),
+                < 1_000_000 => $"${cash / 1000}k",
+                < 10_000_000 => Tenths(cash / 100_000, "M"),
+                _ => $"${cash / 1_000_000}M"
+            };
+        }
+
+        private static string Tenths(long tenths, string unit)
+        {
+            return tenths % 10 == 0 ? $"${tenths / 10}{unit}" : $"${tenths / 10}.{tenths % 10}{unit}";
         }
 
         private void ShowSelection()
         {
             var selected = _bridge.Selected != Entity.Null;
             var changed = _shownShip != _bridge.Selected;
-            if (!selected)
-            {
-                SetOrbitVisible(false, false);
-            }
             if (changed)
             {
                 _shownShip = _bridge.Selected;
@@ -183,7 +210,8 @@ namespace SpaceJunkyard.Presentation
                 _exposure.Show(_bridge.Sunlit, false);
             }
             _name.text = _bridge.SelectedName;
-            _selection.style.display = selected ? DisplayStyle.Flex : DisplayStyle.None;
+            // Both are about the ship. They come back as they were left.
+            _selection.style.display = _orbitPanel.style.display = selected ? DisplayStyle.Flex : DisplayStyle.None;
             var cargo = _bridge.Cargo;
             if (selected && (changed || cargo.Count != _shownCargo.Count || cargo.Capacity != _shownCargo.Capacity))
             {
@@ -255,6 +283,7 @@ namespace SpaceJunkyard.Presentation
         private void SetFlightEnabled(bool enabled)
         {
             GetComponent<UIDocument>().rootVisualElement.SetEnabled(enabled);
+            _resources.rootVisualElement.SetEnabled(enabled);
         }
 
         private void SetFlightVisible(bool visible)
@@ -266,23 +295,6 @@ namespace SpaceJunkyard.Presentation
             {
                 item.SetActive(visible);
             }
-        }
-
-        private void ToggleOrbit()
-        {
-            SetOrbitVisible(!_orbitVisible && _shownShip != Entity.Null);
-        }
-
-        private void SetOrbitVisible(bool visible, bool animate = true)
-        {
-            _orbitVisible = visible;
-            _orbitIcon.Show(visible, animate);
-            if (visible)
-            {
-                _map.Translate(_text);
-            }
-            _orbitToggle.EnableInClassList("active", visible);
-            _orbitPanel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void ShowFuel(int percent)
@@ -304,10 +316,9 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
             _energyFill.style.width = Length.Percent(charge);
-            // Orders and tips depend on having power or enough of it to leave, not on how much.
-            if (_powered != charge > 0 || _low != _bridge.LowBattery)
+            // Orders and tips depend on having power, not on how much.
+            if (_powered != charge > 0)
             {
-                _low = _bridge.LowBattery;
                 _powered = charge > 0;
                 ShowActions();
             }
@@ -322,11 +333,58 @@ namespace SpaceJunkyard.Presentation
                 _message = message;
                 _status.text = _text.Get(message);
             }
-            if (_orbitVisible)
+            ShowState(phase, message);
+            var open = _orbit.Size == PanelSize.Open;
+            if (open)
             {
+                if (!_mapped)
+                {
+                    _map.Translate(_text);
+                }
                 _targetKey.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 _map.Show(orbit, flight, _bridge.Destination, phase == CollectionPhase.Collecting,
                     _bridge.Exposure, _bridge.Sunlit);
+            }
+            else
+            {
+                ShowArrival(flight.Remaining);
+            }
+            _mapped = open;
+        }
+
+        // The sign on the ship's icon, which stays when the panel is closed. Being stuck comes before an empty battery, which
+        // charges by itself.
+        private void ShowState(CollectionPhase phase, string message)
+        {
+            if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
+            {
+                _state.Show(MessageLevel.Error);
+            }
+            else if (_bridge.LowBattery || _bridge.EnergyPercent <= FlightSounds.LowCharge)
+            {
+                _state.Show(MessageLevel.Warning);
+            }
+            else
+            {
+                _state.Show(MessageLevel.Info, message switch
+                {
+                    "hud.matching" or "hud.depot" => "flying",
+                    "hud.buyer" => "selling",
+                    "hud.collecting" => "collecting",
+                    "hud.refueling" => "refueling",
+                    _ => "idle"
+                });
+            }
+        }
+
+        // Minutes and seconds on the closed map, only while the ship is on its way.
+        private void ShowArrival(double remaining)
+        {
+            var seconds = (int)System.Math.Ceiling(remaining);
+            if (seconds != _arrival)
+            {
+                _arrival = seconds;
+                _orbit.Value = seconds > 0 ? $"{seconds / 60}:{seconds % 60:00}" : "";
             }
         }
 
