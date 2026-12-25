@@ -11,8 +11,9 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(Camera), typeof(UIDocument))]
     internal sealed partial class ClayWorkshop : MonoBehaviour
     {
+        private const int MostPieces = 15;
+
         [SerializeField] private MeshFilter _shell;
-        [SerializeField] private ClayProjection _projection;
         [SerializeField] private Transform _sky;
         [SerializeField] private Vector3 _booster = new(0.55f, -0.13f, 1.84f);
         [SerializeField, Range(0.05f, ClaySurface.MaxBlend)] private float _blend = 0.48f;
@@ -20,14 +21,12 @@ namespace SpaceJunkyard.Presentation
         private Camera _camera;
         private VisualElement _hud;
         private Label _status;
-        private Label _lod;
         private Mesh _mesh;
         private ClaySurface _surface;
         private ClayField _field;
         private Quaternion _oblique;
         private float _size;
         private float _zoom;
-        private float _yaw;
         private bool _overhead;
         private bool _dirty;
         private int _held;
@@ -42,10 +41,6 @@ namespace SpaceJunkyard.Presentation
             _camera = GetComponent<Camera>();
             _size = _camera.orthographicSize;
             _oblique = transform.rotation;
-            if (_projection != null)
-            {
-                return;
-            }
             _surface = new ClaySurface(_shell.GetComponent<MeshRenderer>());
             _mesh = new Mesh { name = "Clay surface", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
@@ -56,13 +51,7 @@ namespace SpaceJunkyard.Presentation
         {
             _hud = GetComponent<UIDocument>().rootVisualElement;
             _status = _hud.Q<Label>("status");
-            if (_projection != null)
-            {
-                _lod = _hud.Q<Label>("projection");
-                _lod.style.display = DisplayStyle.Flex;
-                _hud.Q<Label>("navigation").style.display = DisplayStyle.Flex;
-            }
-            if (ClayProjection.Mobile)
+            if (Shipyard.Mobile)
             {
                 _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
                 if (Application.isMobilePlatform || Touchscreen.current != null)
@@ -93,17 +82,9 @@ namespace SpaceJunkyard.Presentation
                 _displayCount = _field.Pieces.Length;
                 _displayBlend = _field.Blend;
                 var mode = _field.Blend > 0 ? "Soft blend" : "Hard union";
-                _status.text = $"{mode}    /    {_field.Pieces.Length} of {ClayProjection.MostPieces} pieces";
+                _status.text = $"{mode}    /    {_field.Pieces.Length} of {MostPieces} pieces";
             }
-            if (_projection != null)
-            {
-                _projection.Render(_camera, _field, _dirty, _held >= 0, _lod);
-                _dirty = false;
-            }
-            else
-            {
-                _dirty = _surface.Update(_mesh, _field, _dirty, _held >= 0 ? float.PositiveInfinity : ClaySurface.Rest);
-            }
+            _dirty = _surface.Update(_mesh, _field, _dirty, _held >= 0 ? float.PositiveInfinity : ClaySurface.Rest);
         }
 
         private void OnDestroy()
@@ -121,37 +102,14 @@ namespace SpaceJunkyard.Presentation
             _held = -1;
             _overhead = false;
             _zoom = 1;
-            _yaw = 0;
-            if (_projection != null)
-            {
-                _projection.ResetPanels();
-            }
             if (_toolbar != null)
             {
                 ArmTool(TouchTool.Move);
-                if (_projection != null)
-                {
-                    // Start close enough to select parts with a thumb.
-                    FrameOverhead(26);
-                }
             }
         }
 
         private void ReadKeys(Keyboard keys)
         {
-            if (_projection != null)
-            {
-                _yaw += (keys.rightArrowKey.ReadValue() - keys.leftArrowKey.ReadValue()) * 75 * Time.unscaledDeltaTime;
-                if (keys.pKey.wasPressedThisFrame)
-                {
-                    _projection.TogglePanels();
-                }
-                if (keys.gKey.wasPressedThisFrame)
-                {
-                    // Convert SampleScene's 60° field of view to unscaled ship coordinates.
-                    FrameOverhead(34 * Mathf.Tan(30 * Mathf.Deg2Rad) / 0.245f);
-                }
-            }
             if (keys.rKey.wasPressedThisFrame)
             {
                 ResetLayout();
@@ -170,14 +128,6 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void FrameOverhead(float halfHeight)
-        {
-            _zoom = halfHeight / (_size * AspectCorrection());
-            _yaw = 0;
-            _overhead = true;
-            _held = -1;
-        }
-
         private void ToggleBlend()
         {
             _field.Blend = _field.Blend > 0 ? 0 : Blend;
@@ -192,7 +142,7 @@ namespace SpaceJunkyard.Presentation
 
         private void FrameShip()
         {
-            var rotation = Quaternion.Euler(0, _yaw, 0) * (_overhead ? Quaternion.Euler(90, 0, 0) : _oblique);
+            var rotation = _overhead ? Quaternion.Euler(90, 0, 0) : _oblique;
             var center = _overhead ? Vector3.zero : Vector3.up * 0.26f;
             transform.SetPositionAndRotation(center - rotation * Vector3.forward * 20, rotation);
             var size = _size * _zoom * AspectCorrection();
@@ -223,9 +173,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
 
-            _zoom = _projection != null
-                ? Mathf.Clamp(_zoom * Mathf.Pow(0.8f, wheel), 0.52f, 24)
-                : Mathf.Clamp(_zoom - wheel * 0.08f, 0.52f, 1.35f);
+            _zoom = Mathf.Clamp(_zoom - wheel * 0.08f, 0.52f, 1.35f);
             if (keys != null && keys.digit1Key.wasPressedThisFrame)
             {
                 Add(ShipClay.Booster, Project(ray));
@@ -243,7 +191,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Add(string id, float3 position)
         {
-            if (_field.Pieces.Length < ClayProjection.MostPieces && PartLibrary.TryFind(id, out var part))
+            if (_field.Pieces.Length < MostPieces && PartLibrary.TryFind(id, out var part))
             {
                 _field.Pieces.Add(new ClayPiece
                 {
