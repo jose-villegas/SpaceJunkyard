@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Presentation
         private readonly LowBeat _beat = new();
         private readonly List<Part> _parts = new();
         private readonly IVisualElementScheduledItem _step;
+        private bool _seen;
 
         internal bool Moving => _step.isActive;
 
@@ -26,8 +27,17 @@ namespace SpaceJunkyard.Presentation
             // Every frame, as in WaitingDots.
             _step = host.schedule.Execute(Step).Every(0);
             _step.Pause();
-            // Without a size it is hidden.
-            host.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
+            // Without a size it is hidden. What was low all along is no news once it is seen again.
+            host.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                var seen = evt.newRect.height > 0;
+                if (seen && !_seen)
+                {
+                    Meet();
+                }
+                _seen = seen;
+                Refresh();
+            });
         }
 
         // What grows, by how much at the top of a beat and of the first one, and where the layer lies, if it has one. A bar

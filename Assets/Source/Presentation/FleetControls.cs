@@ -122,7 +122,6 @@ namespace SpaceJunkyard.Presentation
             _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             _again.SetEnabled(_bridge.CanBuyAgain && !_bridge.Buying);
             _price.text = $"${_bridge.AgainPrice}";
-            _again.EnableInClassList("over", _bridge.AgainTooDear);
             _again.EnableInClassList("buying", _bridge.Buying);
             ButtonRole.Give(_again, _bridge.AgainTooDear && !_bridge.Buying ? ButtonRole.Refused : ButtonRole.Trade);
             _buying.Waiting = _bridge.Buying;

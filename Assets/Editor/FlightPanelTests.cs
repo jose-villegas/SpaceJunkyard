@@ -124,7 +124,7 @@ namespace SpaceJunkyard.Tests
                             yield return Fold(resources, name, size);
                             yield return CheckIcon(Icon(resources, name), size, $"{screen.Item1} at {screen.Item6}%, {name} {size}");
                         }
-                        _root.Q("again").EnableInClassList("over", true);
+                        ButtonRole.Give(_root.Q<Button>("again"), ButtonRole.Refused);
                         _root.Q<PanelBadge>("again-state").Show(MessageLevel.Error, BadgeSign.Money);
                         yield return LayoutSettles();
                         CheckBadges(size, $"{screen.Item1} at {screen.Item6}%, {size}");

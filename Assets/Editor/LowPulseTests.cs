@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
@@ -150,12 +151,15 @@ namespace SpaceJunkyard.Tests
             yield return Fold(null, "ship-toggle", PanelSize.Open);
             var (tank, exposure, badge) = (_flight.Q("tank"), _flight.Q("exposure"), _flight.Q("ship-state"));
             var (fuel, energy) = (_flight.Q("fuel-fill"), _flight.Q("energy-fill"));
+            var (lowFuel, lowEnergy) = (PulseOf("_lowFuel"), PulseOf("_lowEnergy"));
+            var closed = (PanelBadge)badge;
             try
             {
                 yield return SetCharge(ship, 0.05);
                 var highest = 0f;
                 yield return Watch(1.6f, () => highest = Mathf.Max(highest, Size(exposure), Size(tank)));
                 Assert.AreEqual(1, highest, "A ship at rest misses nothing");
+                Assert.IsFalse(lowFuel.Moving || lowEnergy.Moving || closed.Moving, "No frame is spent on it");
 
                 Work(ship);
                 SetFuel(ship, 0.1);
@@ -191,13 +195,18 @@ namespace SpaceJunkyard.Tests
                 // Closed, the badge does it.
                 yield return Fold(null, "ship-toggle", PanelSize.Icon);
                 Assert.IsTrue(Says(badge, "warning", "energy"));
+                Assert.IsTrue(!lowFuel.Moving && !lowEnergy.Moving && closed.Moving, "Only what can be seen");
                 yield return Within(5, () => Size(badge) > 1.05f);
                 yield return SetCharge(ship, 0.9);
                 yield return Within(5, () => Says(badge, "warning", "fuel"));
                 yield return Within(5, () => Size(badge) > 1.05f);
                 Assert.AreEqual(1, Size(tank), "Nobody sees it");
 
+                // Low all along, so it joins in as if it had never been closed.
                 yield return Fold(null, "ship-toggle", PanelSize.Open);
+                highest = 0;
+                yield return Watch(3, () => highest = Mathf.Max(highest, Size(tank)));
+                Assert.That(highest, NUnit.Framework.Is.InRange(1.1f, 1.181f), "No stronger beat");
                 yield return Within(5, () => Size(tank) > 1.05f);
                 SetFuel(ship, 1);
                 yield return Watch(1.6f, () => { });
@@ -206,6 +215,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(1, Size(part), $"{part.name} rests");
                     Assert.AreEqual(1, part.resolvedStyle.scale.value.y, $"{part.name} rests");
                 }
+                Assert.IsFalse(lowFuel.Moving || lowEnergy.Moving || closed.Moving, "All is well");
                 Assert.AreEqual(0, Beat(tank).resolvedStyle.opacity + Beat(fuel).resolvedStyle.opacity + Beat(energy).resolvedStyle.opacity);
 
                 // With less motion a sign stands in the groove, which is nearly empty then.
@@ -220,6 +230,7 @@ namespace SpaceJunkyard.Tests
                 Assert.GreaterOrEqual(mark.worldBound.xMin, fuel.worldBound.xMax, "The value can be seen");
                 Assert.IsFalse(Shown(_flight.Q("energy").Q(className: "low-mark")), "There is enough of this");
                 yield return Watch(1.6f, () => Assert.AreEqual((1f, 1f), (Size(tank), Size(badge)), "Nothing moves"));
+                Assert.IsFalse(lowFuel.Moving || closed.Moving, "With less motion");
                 SetFuel(ship, 1);
                 yield return Within(5, () => !Shown(mark));
             }
@@ -227,6 +238,38 @@ namespace SpaceJunkyard.Tests
             {
                 UiMotion.Reduced = false;
             }
+        }
+
+        // A battery between low and safe is short only if it was low before, and that goes with its ship.
+        [UnityTest]
+        public IEnumerator Flight_NobodyRemembersWhatWasShortOnceNoShipIsChosen()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            Work(ship);
+            var flight = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return SetCharge(ship, 0.25);
+            Assert.IsFalse(flight.ShortOfEnergy);
+            yield return SetCharge(ship, 0.1);
+            yield return SetCharge(ship, 0.25);
+            Assert.IsTrue(flight.ShortOfEnergy, "Not safe yet");
+            using var query = World.CreateEntityQuery(typeof(ShipSelection));
+            query.SetSingleton(default(ShipSelection));
+            yield return null;
+            yield return null;
+            query.SetSingleton(new ShipSelection { Ship = ship });
+            yield return null;
+            yield return null;
+            Assert.IsFalse(flight.ShortOfEnergy);
+        }
+
+        private static Pulse PulseOf(string name)
+        {
+            var field = typeof(SalvageHud).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, name);
+            return (Pulse)field.GetValue(GameObject.Find("Commands").GetComponent<SalvageHud>());
         }
 
         private static float Size(VisualElement element)

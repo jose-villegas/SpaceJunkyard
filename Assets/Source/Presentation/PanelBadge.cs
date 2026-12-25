@@ -37,6 +37,8 @@ namespace SpaceJunkyard.Presentation
         private readonly Pulse _pulse;
         private (MessageLevel? Level, BadgeSign Sign) _shown;
 
+        internal bool Moving => _pulse.Moving;
+
         public PanelBadge()
         {
             pickingMode = PickingMode.Ignore;

@@ -390,7 +390,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var icon = _root.Q<Button>(name);
                     Assert.IsFalse(icon.enabledInHierarchy, $"{name}: nothing to act on");
-                    Assert.LessOrEqual(icon.resolvedStyle.opacity, 0.4f, name);
+                    Assert.Less(icon.resolvedStyle.opacity, 0.5f, name);
                     AssertColour(name == "remove" ? takes : ink, icon.resolvedStyle.unityBackgroundImageTintColor, $"{name} only fades");
                 }
                 LoadMochi();

@@ -126,6 +126,11 @@ namespace SpaceJunkyard.Presentation
             }
             SystemAPI.TryGetSingleton<ShipSelection>(out var selection);
             var entity = selection.Resolve(EntityManager);
+            if (entity != Selected && (entity == Entity.Null || !EntityManager.Exists(Selected)))
+            {
+                // No ship any more, or those of another game.
+                _short.Clear();
+            }
             if (entity == Entity.Null)
             {
                 if (Selected != Entity.Null)

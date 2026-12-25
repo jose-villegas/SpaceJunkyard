@@ -183,10 +183,6 @@ Button.glyph {
 #history .glyph {
     margin-left: 6px;
 }
-/* Nothing to act on: fainter than words, as a picture stays clear for longer. */
-Button.glyph:disabled {
-    opacity: 0.35;
-}
 #blend {
     background-image: url("Icons/joins-hard.png");
 }

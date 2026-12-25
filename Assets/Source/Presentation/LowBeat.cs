@@ -27,7 +27,8 @@ namespace SpaceJunkyard.Presentation
             Low = low;
         }
 
-        // Another ship is in view. What it lacks is no news, so it joins in without the stronger beat.
+        // Another ship is in view, or a panel that was closed. What is low there is no news, so it joins in with the next beat,
+        // without the stronger one.
         internal void Meet(double now)
         {
             Beating = false;

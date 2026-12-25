@@ -207,7 +207,7 @@ namespace SpaceJunkyard.Tests
                     AssertColour(before[i][part], after[part], $"{where}: {button.name}, colour {part}");
                 }
                 // Refused on its tile, or a file that does not open: both say why.
-                if (!button.ClassListContains("tile") && !button.parent.ClassListContains("faulty"))
+                if (button.name != "again" && !button.parent.ClassListContains("faulty"))
                 {
                     Assert.Less(button.resolvedStyle.opacity, 0.5f, $"{where}: {button.name} fades");
                 }

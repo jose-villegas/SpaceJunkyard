@@ -248,7 +248,6 @@ namespace SpaceJunkyard.Tests
                             price.text = "$12345";
                             again.EnableInClassList("buying", state == "buying");
                             dots.Waiting = state == "buying";
-                            again.EnableInClassList("over", dear);
                             ButtonRole.Give(again, dear ? ButtonRole.Refused : ButtonRole.Trade);
                             again.EnableInClassList("unknown", state.StartsWith("no photo"));
                             picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
@@ -428,7 +427,7 @@ namespace SpaceJunkyard.Tests
         {
             var tile = _flight.Q("again");
             var badge = _flight.Q("again-state");
-            Assert.AreEqual(!enough, tile.ClassListContains("over"), "The price");
+            Assert.AreEqual(!enough, tile.ClassListContains(ButtonRole.Refused), "The price");
             Assert.AreEqual(enough && !possible ? DisplayStyle.None : DisplayStyle.Flex, badge.style.display.value, "The badge");
             Assert.IsTrue(enough ? !possible || Says(badge, "info", "more") : Says(badge, "error", "money"));
         }
@@ -686,10 +685,10 @@ namespace SpaceJunkyard.Tests
             SetSale(Ship(World));
             using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
             World.RemoveComponent<ShipBuilder>(builders);
-            yield return Within(5, () => _flight.Q("again").ClassListContains("over"));
+            yield return Within(5, () => _flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(false);
             SetCash(2000);
-            yield return Within(5, () => !_flight.Q("again").ClassListContains("over"));
+            yield return Within(5, () => !_flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(true, false);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
             Assert.IsFalse(Shown(_flight.Q("fleet-state")), "No second ship to be had now");
