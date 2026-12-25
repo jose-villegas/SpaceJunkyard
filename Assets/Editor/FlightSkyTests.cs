@@ -142,6 +142,42 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(found, 200, "Stars");
         }
 
+        // As many as skies.py writes, each a square of two triangles.
+        [Test]
+        public void EveryStarIsInTheMesh()
+        {
+            const int stars = 2235;
+            var mesh = _stars.GetComponent<MeshFilter>().sharedMesh;
+            Assert.AreEqual(4 * stars, mesh.vertexCount);
+            Assert.AreEqual(6 * stars, mesh.GetIndexCount(0));
+            var corners = mesh.triangles;
+            for (var i = 0; i < corners.Length; i++)
+            {
+                Assert.AreEqual(i / 6, corners[i] / 4, $"Corner {i} belongs to another star");
+            }
+        }
+
+        // Without its picture the sky would be one even grey, which has no seams either.
+        [Test]
+        public void TheSkyHasItsColours()
+        {
+            _stars.enabled = false;
+            var (low, high) = (new Vector3(1, 1, 1), Vector3.zero);
+            foreach (var side in Sides)
+            {
+                var light = Look(side);
+                for (var at = 0; at < light.Length; at += 97)
+                {
+                    var colour = new Vector3(light[at].r, light[at].g, light[at].b);
+                    (low, high) = (Vector3.Min(low, colour), Vector3.Max(high, colour));
+                    Assert.Greater(colour.z, colour.x, $"The sky is blue, but at {side} it is {light[at]}");
+                }
+            }
+            Assert.Greater(high.x, 2 * low.x, "Red");
+            Assert.Greater(high.y, 1.5f * low.y, "Green");
+            Assert.Greater(high.z, 1.5f * low.z, "Blue");
+        }
+
         // Across the edges and corners of the cube the colours go on.
         [Test]
         public void TheSkyHasNoSeams([Values(-1, 1)] int x, [Values(-1, 1)] int y, [Values(-1, 1)] int z)
