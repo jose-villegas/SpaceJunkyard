@@ -52,6 +52,8 @@ namespace SpaceJunkyard.Presentation
         // A held part is carried once the finger moves farther than a tap, or at once when it came from the tray. Only a
         // carried part slides the view.
         private bool _carried;
+        // It has been clear of the edges. A part from the tray comes in over one, and must not push the ship away.
+        private bool _inland;
         private Vector2 _pressed;
         private Vector3 _grabOffset;
         // What the part in hand moves along.
@@ -117,6 +119,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _moved = _carried = _landing = false;
+            _inland = true;
             _pressed = evt.position;
             // Only Place takes hold of the part itself. Elsewhere a drag that misses the handles looks around.
             if (TakeHandle(evt.position, evt.pointerType) || _tool != Tool.Place)
@@ -162,6 +165,7 @@ namespace SpaceJunkyard.Presentation
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
             _holding = _moved = _carried = true;
+            _inland = Push(position) == Vector2.zero;
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
@@ -196,6 +200,8 @@ namespace SpaceJunkyard.Presentation
             }
             else if (_holding)
             {
+                // With each move, as a quick finger crosses the middle between two frames.
+                _inland = _inland || Push(position) == Vector2.zero;
                 Work(position);
             }
             else if (!_pinched)
@@ -473,6 +479,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // A part carried to the edge of the free space slides the view that way, as long as the part can follow.
+        // One from the tray does so once it has been in the middle.
         private void Slide()
         {
             if (!_holding || !_carried || _handle >= 0 || _fingers.Count != 1)
@@ -488,10 +495,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var size = PanelSize();
-            var at = new Vector2(position.x - size.x / 2, size.y / 2 - position.y) / (size.y / 2);
-            var free = _hud.FreeSpace();
-            var push = new Vector2(Edge(at.x, free.xMin, free.xMax), Edge(at.y, free.yMin, free.yMax));
+            var push = _inland ? Push(position) : Vector2.zero;
             if (push == Vector2.zero)
             {
                 return;
@@ -506,6 +510,15 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             Work(position);
+        }
+
+        // Which way a part carried here slides the view, and how fast. Zero when it is clear of the edges.
+        private Vector2 Push(Vector2 position)
+        {
+            var size = PanelSize();
+            var at = new Vector2(position.x - size.x / 2, size.y / 2 - position.y) / (size.y / 2);
+            var free = _hud.FreeSpace();
+            return new Vector2(Edge(at.x, free.xMin, free.xMax), Edge(at.y, free.yMin, free.yMax));
         }
 
         // How far into the band along one edge or the other, from -1 to 1.
