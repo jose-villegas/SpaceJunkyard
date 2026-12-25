@@ -315,6 +315,10 @@ namespace SpaceJunkyard.Tests
             {
                 yield return null;
             }
+            // A button just pressed is a little larger until it has come back.
+            var buttons = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
+                .SelectMany(document => document.rootVisualElement.Query<Button>().ToList()).ToList();
+            yield return Within(2, () => buttons.All(button => button.style.scale.keyword == StyleKeyword.Null));
         }
     }
 }

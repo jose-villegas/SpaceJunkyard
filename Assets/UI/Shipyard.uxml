@@ -16,7 +16,7 @@
             </ui:VisualElement>
             <ui:VisualElement name="tray" class="panel">
                 <!-- On a small screen the cards slide up and down behind this window. -->
-                <ui:VisualElement name="shelf">
+                <ui:VisualElement name="shelf" class="press-slides">
                     <ui:VisualElement name="stock">
                         <ui:VisualElement name="modules" />
                         <ui:Label name="included" />

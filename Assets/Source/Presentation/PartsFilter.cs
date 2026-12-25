@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Shared.Localization;
+using Shared.Press;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -45,6 +46,8 @@ namespace SpaceJunkyard.Presentation
             _tray.Insert(1, _handle);
             _tray.Insert(2, _options);
             var face = new VisualElement { name = "filter-face", pickingMode = PickingMode.Ignore };
+            // The tab around it is drawn with the tray, so only what lies on it gives way.
+            face.AddToClassList(Presses.FaceClass);
             face.Add(_icon);
             _dot.Add(_center);
             face.Add(_dot);
