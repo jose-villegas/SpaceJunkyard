@@ -1,0 +1,213 @@
+#if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+using System;
+using System.Collections.Generic;
+using Shared.Cheats;
+using SpaceJunkyard.World.Ships;
+using UnityEngine;
+using UnityEngine.UIElements;
+#endif
+
+namespace SpaceJunkyard.Presentation
+{
+    internal sealed partial class Shipyard
+    {
+        partial void EnterCheats();
+        partial void LeaveCheats();
+        // Keeps a ship that cheats made from quietly taking the place of the player's own.
+        partial void AskBeforeSaving(ref bool ask);
+        // A drag has ended, as a step of its own if it changed anything.
+        partial void NoteDrag(bool changed);
+
+#if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+        private static readonly int[] Sizes = { 16, 64, 128 };
+        private CheatScreen _cheats;
+        // The revision that the last drag left.
+        private int _dragged = -1;
+        // The ledger may not have settled the last loan yet.
+        private bool _awaiting;
+        // How long the clay of the last edit took to show, and since when the next one is awaited.
+        private (int Revision, float Since, float Took) _lag = (-1, -1, 0);
+
+        partial void EnterCheats()
+        {
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            _cheats = new CheatScreen(root)
+            {
+                LetGo = LetGo, Remember = RememberHands, ChipArea = ChipArea, MoneyChanged = Refitting ? AwaitMoney : ChangeMoney,
+                Funds = Refitting ? null : () => _economy.Funds
+            };
+            root.schedule.Execute(MeasureClay).Every(0);
+            if (Refitting)
+            {
+                root.schedule.Execute(FollowMoney).Every(0);
+            }
+            GameCheats.Enter("Yard", _cheats,
+                new CheatRow("yard.load", "Ship", "Test ship", "ship", "parts").Buttons(new[] { "Mochi", "Bare" }, LoadForCheats),
+                new CheatRow("yard.fill", "Ship", "Fill up to", "parts")
+                    .Buttons(Array.ConvertAll(Sizes, size => size.ToString()), FillForCheats),
+                Diagnostic.Reading("yard.parts", "Clay", "Parts", text => text.Append(_draft.Blueprint.Parts.Count)),
+                Diagnostic.Reading("yard.lag", "Clay", "Clay delay", text => text.Append(Mathf.RoundToInt(1000 * _lag.Took)).Append(" ms")),
+                Diagnostic.Reading("yard.bricks", "Clay", "Bricks", text => text.Append(_surface.Drawn ? _surface.ActiveBricks : 0)),
+                Diagnostic.Reading("yard.vertices", "Clay", "Vertices", text => text.Append(_mesh.vertexCount)));
+        }
+
+        partial void LeaveCheats()
+        {
+            _cheats?.Dispose();
+        }
+
+        partial void AskBeforeSaving(ref bool ask)
+        {
+            // Pressing Save again only counts while the question still stands.
+            ask = _draft.Trial && !_hud.Cautioned;
+            if (ask)
+            {
+                _hud.Caution("This ship came from a cheat. Press Save again to save it over your own.");
+            }
+        }
+
+        partial void NoteDrag(bool changed)
+        {
+            if (changed)
+            {
+                _dragged = _draft.Revision;
+            }
+        }
+
+        // Takes the last parts off, or adds one of each kind of clay part in turn, until there are this many. Wings are not
+        // clay and are never added. Once every good spot is taken the parts overlap.
+        internal static void Fill(ShipBlueprint ship, ShipBlueprint example, ShipCatalog catalog, int size)
+        {
+            var kinds = new List<string>();
+            foreach (var module in catalog.Modules)
+            {
+                if (module.HasJoin)
+                {
+                    kinds.Add(module.Id);
+                }
+            }
+            for (var i = ship.Parts.Count - 1; ship.Parts.Count > size; i--)
+            {
+                if (ship.Parts[i].Id != ShipClay.Hull)
+                {
+                    ship.Parts.RemoveAt(i);
+                }
+            }
+            while (ship.Parts.Count < size)
+            {
+                var id = kinds[ship.Parts.Count % kinds.Count];
+                ship.Parts.Add(new ShipPart
+                {
+                    Id = id, Position = FreeSpot(id, ship, example, out _), Rotation = Quaternion.identity, Join = ship.Join
+                });
+            }
+        }
+
+        private void LoadForCheats(int index)
+        {
+            if (Closed)
+            {
+                return;
+            }
+            if (index == 0)
+            {
+                LoadExample();
+            }
+            else
+            {
+                ResetDraft();
+            }
+            _draft.Trial = true;
+        }
+
+        private void FillForCheats(int index)
+        {
+            if (Closed)
+            {
+                return;
+            }
+            LetGo();
+            var ship = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_draft.Blueprint));
+            Fill(ship, _example, _catalog, Sizes[index]);
+            Replace(ship);
+            _draft.Trial = true;
+        }
+
+        private void ChangeMoney()
+        {
+            if (Closed)
+            {
+                return;
+            }
+            _budget = Refitting ? ReadBudget() : new YardBudget(_economy.Funds + GameCheats.Credit);
+            _hud.ChangeBudget(_budget);
+            _inspected = -1;
+            Refresh();
+        }
+
+        // A refit is paid from the flight's money, where the ledger puts the loan a little later. Any other change of that
+        // money is not for the yard, which keeps the budget it opened with.
+        private void AwaitMoney()
+        {
+            _awaiting = true;
+        }
+
+        private void FollowMoney()
+        {
+            if (_awaiting && !CashCredit.Pending(Manager))
+            {
+                _awaiting = false;
+                ChangeMoney();
+            }
+        }
+
+        // The view and the choice as they are before fingers land. Of what happens to the ship only a drag is undone, not
+        // a name typed before or a button pressed.
+        private Action RememberHands()
+        {
+            var (yaw, pitch, zoom, pivot, returning, selected, tap) = (_yaw, _pitch, _zoom, _pivot, _returning, _selected, _emptyTap);
+            var revision = _draft.Revision;
+            return () =>
+            {
+                if (Closed)
+                {
+                    return;
+                }
+                (_yaw, _pitch, _zoom, _pivot, _returning, _emptyTap) = (yaw, pitch, zoom, pivot, returning, tap);
+                var dragged = _draft.Revision != revision && _draft.Revision == _dragged;
+                if (dragged)
+                {
+                    _draft.Undo();
+                }
+                if (dragged || _draft.Revision == revision)
+                {
+                    _selected = selected;
+                }
+                Refresh();
+            };
+        }
+
+        private Rect ChipArea()
+        {
+            var area = _hud.Bench;
+            var size = _space.worldBound.size;
+            return new Rect(area.position / size, area.size / size);
+        }
+
+        private void MeasureClay()
+        {
+            var now = Time.unscaledTime;
+            if (_lag.Revision != _draft.Revision)
+            {
+                _lag.Revision = _draft.Revision;
+                _lag.Since = now;
+            }
+            else if (_lag.Since >= 0 && !_dirty && _surface.Drawn)
+            {
+                _lag.Took = now - _lag.Since;
+                _lag.Since = -1;
+            }
+        }
+#endif
+    }
+}
