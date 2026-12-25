@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
@@ -8,7 +9,9 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Random = Unity.Mathematics.Random;
 
 namespace SpaceJunkyard.Tests
@@ -117,6 +120,28 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(job.IsCompleted);
         }
 
+        // Jobs of the game may be reading the table.
+        [UnityTest]
+        public IEnumerator APartChangedWhilePlayingWaitsForTheEnd()
+        {
+            yield return new EnterPlayMode();
+            var parts = Resources.LoadAll<BakedPart>("Parts");
+            var marked = UnityEngine.Object.Instantiate(parts.Single(part => part.name == "tank.standard"));
+            (marked.name, marked.Bound) = ("tank.standard", 9);
+            PartLibrary.Use(Resources.Load<ShipCatalog>("Modules"), parts.Where(part => part.name != marked.name).Append(marked));
+            AssetDatabase.ImportAsset("Assets/Ships/Resources/Parts/tank.standard.part", ImportAssetOptions.ForceUpdate);
+            var playing = TankBound();
+            yield return new ExitPlayMode();
+            Assert.AreEqual(9, playing, "Filled while playing");
+            Assert.Less(TankBound(), 2, "Not filled afterwards");
+        }
+
+        private static float TankBound()
+        {
+            Assert.IsTrue(PartLibrary.TryFind("tank.standard", out var tank));
+            return PartTable.Row(tank).Bound;
+        }
+
         [Test]
         public void OnlyTheBoosterBurns()
         {
@@ -135,6 +160,7 @@ namespace SpaceJunkyard.Tests
             var (catalog, parts) = (Resources.Load<ShipCatalog>("Modules"), Resources.LoadAll<BakedPart>("Parts"));
             StringAssert.Contains("tank.standard",
                 Assert.Throws<InvalidOperationException>(() => PartLibrary.Use(catalog, parts.Where(part => part.name != "tank.standard"))).Message);
+            StringAssert.Contains("Modules.asset", Assert.Throws<InvalidOperationException>(() => PartLibrary.Use(null, parts)).Message);
             StringAssert.Contains("Two parts",
                 Assert.Throws<InvalidOperationException>(() => PartLibrary.Use(catalog, parts.Append(parts[0]))).Message);
             Assert.Throws<ArgumentException>(() => PartTable.Fill(parts.Where(part => !part.Hull).ToArray()));

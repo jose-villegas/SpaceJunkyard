@@ -34,6 +34,10 @@ namespace SpaceJunkyard.Presentation
         // In the order of the catalogue, whatever order the parts were loaded in.
         internal static void Use(ShipCatalog catalog, IEnumerable<BakedPart> parts)
         {
+            if (catalog == null)
+            {
+                throw new InvalidOperationException("No catalogue of parts: Resources/Modules.asset is missing or not imported yet.");
+            }
             var baked = new Dictionary<string, BakedPart>();
             foreach (var part in parts)
             {
