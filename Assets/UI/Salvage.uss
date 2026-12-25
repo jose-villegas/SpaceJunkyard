@@ -134,26 +134,26 @@
 }
 #again {
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     padding: 0 4px;
 }
 #again:disabled {
     background-color: rgb(53, 62, 96);
     opacity: 1;
 }
-/* The ship it builds, smaller than the ones there are. The line of the price has room above its figures. */
+/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 23 units show. */
 #again > #again-picture {
     position: relative;
     left: 0;
     bottom: 0;
-    width: 27px;
-    height: 27px;
-    margin-bottom: -2px;
+    width: 24px;
+    height: 24px;
+    margin: 2.5px 0 -1px;
 }
 #again.unknown > #again-picture {
-    width: 20px;
-    height: 20px;
-    margin: 6px 0 -1px;
+    width: 18px;
+    height: 18px;
+    margin: 5.5px 0 2px;
 }
 #again-price {
     margin: 0;

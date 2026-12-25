@@ -16,7 +16,7 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         // What is not clear in each picture, from its top left corner, as a share of its size.
-        private static readonly Dictionary<string, Vector2[]> Ink = new();
+        private static readonly Dictionary<Texture, Vector2[]> Ink = new();
         private static readonly string[] FlightIcons = { "ship-toggle", "money-toggle", "orbit-toggle", "time-toggle", "fleet-toggle" };
 
         // On every screen: no icon moves in any size of its panel, closed there is nothing but the icon, and the corner at
@@ -243,26 +243,44 @@ namespace SpaceJunkyard.Tests
             return Vector2.Max(beyond, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(beyond.x, beyond.y), 0) - round - plate.width / 2;
         }
 
-        // From the round badge to the nearest that is drawn of a picture. A ship's photo is no asset, and lies under its badge.
+        // From the round badge to the nearest that is drawn of a picture. A ship's photo lies under its badge.
         private static float Gap(VisualElement badge, VisualElement picture)
         {
-            var path = AssetDatabase.GetAssetPath(picture.resolvedStyle.backgroundImage.texture);
-            if (path == "")
+            if (picture.name != "again-picture" && AssetDatabase.GetAssetPath(picture.resolvedStyle.backgroundImage.texture) == "")
             {
                 return float.PositiveInfinity;
             }
-            if (!Ink.TryGetValue(path, out var points))
+            var plate = badge.worldBound;
+            return Drawn(picture).Min(point => Vector2.Distance(plate.center, point)) - plate.width / 2;
+        }
+
+        // Where a picture is not clear, on the screen.
+        private static IEnumerable<Vector2> Drawn(VisualElement picture)
+        {
+            var texture = (Texture2D)picture.resolvedStyle.backgroundImage.texture;
+            if (!Ink.TryGetValue(texture, out var points))
             {
-                var copy = new Texture2D(2, 2);
-                copy.LoadImage(System.IO.File.ReadAllBytes(path));
-                var (width, height) = (copy.width, copy.height);
-                points = copy.GetPixels32().Select((colour, i) => (colour.a, new Vector2((i % width + 0.5f) / width, 1 - (i / width + 0.5f) / height)))
+                var path = AssetDatabase.GetAssetPath(texture);
+                var (width, height) = (texture.width, texture.height);
+                Color32[] pixels;
+                if (path == "")
+                {
+                    pixels = Pixels(texture);
+                }
+                else
+                {
+                    var copy = new Texture2D(2, 2);
+                    copy.LoadImage(System.IO.File.ReadAllBytes(path));
+                    (width, height) = (copy.width, copy.height);
+                    pixels = copy.GetPixels32();
+                    Object.DestroyImmediate(copy);
+                }
+                points = pixels.Select((colour, i) => (colour.a, new Vector2((i % width + 0.5f) / width, 1 - (i / width + 0.5f) / height)))
                     .Where(pixel => pixel.a > 127).Select(pixel => pixel.Item2).ToArray();
-                Object.DestroyImmediate(copy);
-                Ink.Add(path, points);
+                Ink.Add(texture, points);
             }
-            var (plate, at) = (badge.worldBound, picture.worldBound);
-            return points.Min(point => Vector2.Distance(plate.center, at.position + point * at.size)) - plate.width / 2;
+            var at = picture.worldBound;
+            return points.Select(point => at.position + point * at.size);
         }
 
         // Whatever unfolds in flight: a panel that is added later and forgets its size fails here.

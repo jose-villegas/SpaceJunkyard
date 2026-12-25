@@ -261,6 +261,76 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * states.Length, checks);
         }
 
+        // However a ship is built, its picture on the tile for one more keeps clear of the edges, the price and the badge.
+        [UnityTest]
+        public IEnumerator AnyShipFitsTheTileForOneMore()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            var photos = new System.Collections.Generic.List<(string Name, Texture2D Photo)>();
+            foreach (var (name, design) in new[] { ("wide", LargerClayDesigns.LongShip()), ("tall", TallShip()), ("small", Bare()) })
+            {
+                OpenDesign(design);
+                yield return Settle();
+                photos.Add((name, TakePhoto()));
+                CheckPhoto(photos[^1].Photo);
+            }
+            LoadMochi();
+            Press("launch");
+            yield return EnterFlight();
+            HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            SetCash(2480);
+            yield return Within(5, () => _flight.Q("again").enabledSelf);
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var picture = _root.Q("again-picture");
+            photos.Add(("Mochi", Photo(Ship(World))));
+            try
+            {
+                foreach (var screen in FlightScreens().Concat(UiSize.Choices.Select(size => ("Desktop", 1600, 900, 96f, 0f, size))))
+                {
+                    yield return UseFlightScreen(screen, resources);
+                    foreach (var (name, photo) in photos)
+                    {
+                        picture.style.backgroundImage = Background.FromTexture2D(photo);
+                        yield return LayoutSettles();
+                        CheckOffer(true, false, $"{screen.Item1} at {screen.Item6}%, {name}");
+                        var drawn = Drawn(picture).ToList();
+                        var shape = (drawn.Max(at => at.x) - drawn.Min(at => at.x)) / (drawn.Max(at => at.y) - drawn.Min(at => at.y));
+                        Assert.IsTrue(name != "wide" || shape > 1.5f, $"Not wide: {shape}");
+                        Assert.IsTrue(name != "tall" || shape < 0.8f, $"Not tall: {shape}");
+                    }
+                }
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+            foreach (var (_, photo) in photos.SkipLast(1))
+            {
+                Object.DestroyImmediate(photo);
+            }
+        }
+
+        // From below in front to above behind, which is upright as the yard sees it.
+        private static ShipBlueprint TallShip()
+        {
+            var ship = Bare();
+            foreach (var side in new[] { -1, 1 })
+            {
+                ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(0, -0.15f, 2.3f * side), Quaternion.Euler(0, 90, 0)));
+                ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(0, -0.15f, 4.6f * side), Quaternion.Euler(0, 90, 0)));
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, 1.4f * side, 5 * side)));
+            }
+            return ship;
+        }
+
         // What the ship is doing stays on one line.
         [UnityTest]
         public IEnumerator EveryStateFitsItsLine()
@@ -340,11 +410,16 @@ namespace SpaceJunkyard.Tests
             var tile = _root.Q("again").worldBound;
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
             Assert.AreEqual(possible ? 1 : 0.5f, shape.resolvedStyle.opacity, 0.01f, $"{where}: faded while it cannot be had");
-            Assert.IsTrue(Inside(tile, picture), $"{where}: the picture at {picture} leaves {tile}");
+            // Of the ship itself, as its photo leaves a rim. Edges fall on whole pixels.
+            var drawn = Drawn(shape).ToList();
+            var ship = Rect.MinMaxRect(drawn.Min(at => at.x), drawn.Min(at => at.y), drawn.Max(at => at.x), drawn.Max(at => at.y));
+            Assert.LessOrEqual(Mathf.Max(ship.width, ship.height), 23.5f, $"{where}: too large");
+            Assert.GreaterOrEqual(Mathf.Min(Mathf.Min(ship.xMin - tile.xMin, tile.xMax - ship.xMax), ship.yMin - tile.yMin), 2.6f, $"{where}: {ship} is close to the edge of {tile}");
+            Assert.AreEqual(tile.yMin + 14.5f, picture.center.y, 0.6f, $"{where}: its height");
             Assert.AreEqual(tile.center.x, picture.center.x, 0.51f, $"{where}: the picture is off the middle");
             Assert.Less(picture.width, ShipTiles().Single().Q(className: "tile-picture").worldBound.width - 5, $"{where}: as large as a ship there is");
-            // The figures begin a quarter of their size below the top of their line.
-            Assert.LessOrEqual(picture.yMax, _root.Q("again-price").worldBound.yMin + 13 / 4f, $"{where}: the picture covers the price");
+            // The figures begin a fifth of their size below the top of their line.
+            Assert.LessOrEqual(ship.yMax + 1, _root.Q("again-price").worldBound.yMin + 13 / 5f, $"{where}: {ship} is close to the price");
             if (!Shown(offer))
             {
                 return;
@@ -354,7 +429,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(tile.yMin - 3, badge.yMin, 1, $"{where}: its corner");
             Assert.Greater(Between(offer, _root.Q("fleet-toggle")), 0, $"{where}: the badge at {badge} is on the icon beside it");
             Assert.IsFalse(badge.Overlaps(_root.Q("again-price").worldBound), $"{where}: the badge covers the price");
-            Assert.Greater(Gap(offer, shape), 0, $"{where}: the badge at {badge} touches the picture at {picture}");
+            Assert.GreaterOrEqual(Gap(offer, shape), 0.7f, $"{where}: the badge at {badge} is close to the ship at {ship}");
         }
 
         private void CheckFleetControls(VisualElement resources, Camera camera, Entity tracked, bool refused, string where)
