@@ -165,7 +165,7 @@ namespace SpaceJunkyard.Presentation
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
             _holding = _moved = _carried = true;
-            _inland = false;
+            _inland = Push(position) == Vector2.zero;
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
@@ -200,6 +200,8 @@ namespace SpaceJunkyard.Presentation
             }
             else if (_holding)
             {
+                // With each move, as a quick finger crosses the middle between two frames.
+                _inland = _inland || Push(position) == Vector2.zero;
                 Work(position);
             }
             else if (!_pinched)
@@ -492,12 +494,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var size = PanelSize();
-            var at = new Vector2(position.x - size.x / 2, size.y / 2 - position.y) / (size.y / 2);
-            var free = _hud.FreeSpace();
-            var push = new Vector2(Edge(at.x, free.xMin, free.xMax), Edge(at.y, free.yMin, free.yMax));
-            _inland |= push == Vector2.zero;
-            if (!_inland || push == Vector2.zero)
+            var push = _inland ? Push(position) : Vector2.zero;
+            if (push == Vector2.zero)
             {
                 return;
             }
@@ -511,6 +509,15 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             Work(position);
+        }
+
+        // Which way a part carried here slides the view, and how fast. Zero when it is clear of the edges.
+        private Vector2 Push(Vector2 position)
+        {
+            var size = PanelSize();
+            var at = new Vector2(position.x - size.x / 2, size.y / 2 - position.y) / (size.y / 2);
+            var free = _hud.FreeSpace();
+            return new Vector2(Edge(at.x, free.xMin, free.xMax), Edge(at.y, free.yMin, free.yMax));
         }
 
         // How far into the band along one edge or the other, from -1 to 1.
