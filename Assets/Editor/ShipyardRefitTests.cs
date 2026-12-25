@@ -37,21 +37,20 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             yield return EnterFlight();
             var ship = Ship(World);
-            Assert.AreEqual("Collect cells to fill your hold", Tip());
+            Assert.AreEqual("", Tip());
             Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
 
             yield return CollectPocket();
             var cells = World.GetComponentData<ShipCargo>(ship).Count;
             Assert.AreEqual(200, Cash(World), "Cells are worth nothing until they are sold");
-            Assert.AreEqual("Sell your cargo to get paid", Tip());
+            Assert.AreEqual("", Tip());
             yield return CheckLanguages("a partial load");
             PressFlight("sell");
-            yield return Within(10, () => Tip() == "You get paid at the habitat");
             yield return AwaitBerth();
             var earned = 200 + cells * 10;
             Assert.AreEqual(earned, Cash(World));
             yield return Within(5, () => _flight.Q<Label>("tip-amount").text == $"+${cells * 10}");
-            Assert.AreEqual($"Cells sold: {cells}\nRefit here for more cargo or range", Tip());
+            Assert.AreEqual($"Cells sold: {cells}", Tip());
             Assert.AreEqual(DisplayStyle.None, _flight.Q("sell").resolvedStyle.display);
             yield return CheckLanguages("a sale");
 
@@ -88,7 +87,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ship, Ship(World), "It is still the same ship");
             Assert.AreEqual("Comet", _flight.Q<Label>("ship-name").text);
             Assert.AreEqual("0/40", _flight.Q<Label>("cargo-count").text);
-            Assert.AreEqual("Collect cells to fill your hold", Tip(), "Neither the old receipt nor what the yard has shown");
+            Assert.AreEqual("", Tip(), "Neither the old receipt nor what the yard has shown");
             Assert.AreEqual(before, Snapshot(ship), "The world waited");
             yield return null;
             yield return null;
@@ -107,7 +106,6 @@ namespace SpaceJunkyard.Tests
             {
                 yield return Within(60, () => _flight.Q("collect").enabledSelf);
                 var aboard = World.GetComponentData<ShipCargo>(ship).Count;
-                Assert.AreEqual(aboard > 0 ? "Sell your cargo to get paid" : "Collect cells to fill your hold", Tip());
                 PressFlight("collect");
                 yield return Within(120, () =>
                 {
@@ -203,7 +201,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("All systems fitted", Status());
             Press("launch");
             yield return LeaveBay();
-            Assert.AreEqual("Collect cells to fill your hold", Tip());
+            Assert.AreEqual("", Tip());
             Assert.AreEqual(250, Cash(World));
 
             // Same berth, same sale. Only the shape changes.
@@ -218,14 +216,14 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             yield return Within(30, () => bays.IsEmpty && _flight.enabledSelf);
-            Assert.AreEqual("Collect cells to fill your hold", _flight.Q<Label>("tip-message").text, "On the first resumed frame");
+            Assert.AreEqual("", _flight.Q<Label>("tip-message").text, "On the first resumed frame");
             yield return LeaveBay();
             Assert.AreEqual(250, Cash(World));
             Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.Find(part => part.Id == "hold.standard").Position,
                 "The free change was fitted");
             // Long after the receipt would have gone.
             yield return Wait(7);
-            Assert.AreEqual("Collect cells to fill your hold", Tip());
+            Assert.AreEqual("", Tip());
             Assert.IsTrue(MoneyAnswers(), "Back in flight");
         }
 
@@ -480,7 +478,6 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return null;
                 var where = $"{language.Code}, {moment}";
-                Assert.AreEqual(DisplayStyle.Flex, tip.resolvedStyle.display, where);
                 CheckFit(tip, where);
                 foreach (var button in panel.Query<Button>().Where(item => item.resolvedStyle.display == DisplayStyle.Flex &&
                     item.text.Length > 0).ToList())
@@ -493,8 +490,12 @@ namespace SpaceJunkyard.Tests
                 }
                 var track = panel.Q("fuel-fill").parent.worldBound;
                 Assert.AreEqual(track.xMin, panel.Q("cargo-fill").parent.worldBound.xMin, 0.01f, where);
-                Assert.LessOrEqual(tip.worldBound.yMax, panel.worldBound.yMin, where);
-                Assert.Less(panel.worldBound.yMax - tip.worldBound.yMin, 440, $"{where}: too tall for a 20:9 phone");
+                // The receipt leaves by itself, perhaps in the middle of this.
+                if (Shown(tip))
+                {
+                    Assert.LessOrEqual(tip.worldBound.yMax, panel.worldBound.yMin, where);
+                    Assert.Less(panel.worldBound.yMax - tip.worldBound.yMin, 440, $"{where}: too tall for a 20:9 phone");
+                }
             }
             text.Use(text.Source);
             yield return null;
