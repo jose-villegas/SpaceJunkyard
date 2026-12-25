@@ -320,7 +320,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(enough || Says(coins, "error", "money"));
         }
 
-        // On a ship's tile the badge has the same size and place.
+        // The badge hangs over the corner of the tile, as on an icon.
         private void CheckCoins(bool shown, string where)
         {
             var coins = _root.Q("again-state");
@@ -333,9 +333,9 @@ namespace SpaceJunkyard.Tests
                 return;
             }
             var badge = coins.worldBound;
-            Assert.IsTrue(Inside(tile, badge), $"{where}: {badge} leaves {tile}");
-            Assert.AreEqual(tile.xMax - 1, badge.xMax, 1, $"{where}: its corner");
-            Assert.AreEqual(tile.yMin + 1, badge.yMin, 1, $"{where}: its corner");
+            Assert.AreEqual(tile.xMax + 3, badge.xMax, 1, $"{where}: its corner");
+            Assert.AreEqual(tile.yMin - 3, badge.yMin, 1, $"{where}: its corner");
+            Assert.Greater(Between(coins, _root.Q("fleet-toggle")), 0, $"{where}: the coins at {badge} are on the icon beside them");
             Assert.IsFalse(badge.Overlaps(_root.Q("again-price").worldBound), $"{where}: the coins cover the price");
             Assert.Greater(Gap(coins, _root.Q("again-icon")), 0, $"{where}: the coins at {badge} touch the plus at {plus}");
         }
@@ -486,6 +486,32 @@ namespace SpaceJunkyard.Tests
             Object.DestroyImmediate(usual);
             Object.DestroyImmediate(turned);
             Assert.LessOrEqual(most, 3);
+        }
+
+        // The hull alone, and one part close to it: nothing reaches past the edge of the picture.
+        [UnityTest]
+        public IEnumerator ThePictureOfASmallShipIsWhole()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            for (var parts = 1; parts <= 2; parts++)
+            {
+                if (parts == 2)
+                {
+                    Tap("tank.standard");
+                }
+                yield return Settle();
+                Assert.AreEqual(parts, Count());
+                var picture = TakePhoto();
+                var pixels = Pixels(picture);
+                var last = picture.width - 1;
+                var edge = Enumerable.Range(0, pixels.Length).Where(i => i % (last + 1) == 0 || i % (last + 1) == last || i <= last || i / (last + 1) == last);
+                Assert.AreEqual(0, edge.Max(i => pixels[i].a), $"{parts} parts: cut off");
+                CheckPhoto(picture);
+                Object.DestroyImmediate(picture);
+            }
         }
 
         // No station has a berth for a new ship. The money is there, so the price does not blame it.

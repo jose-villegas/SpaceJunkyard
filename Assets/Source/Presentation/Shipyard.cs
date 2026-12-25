@@ -278,7 +278,7 @@ namespace SpaceJunkyard.Presentation
             {
                 if (hull || part.Id != ShipClay.Hull)
                 {
-                    var swell = Melts(part) ? seam : 0;
+                    var swell = Melts(part) || part.Id == ShipClay.Hull ? seam : 0;
                     var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
                     var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
                     low = math.min(low, new float2(across.x, along.x) - swell);

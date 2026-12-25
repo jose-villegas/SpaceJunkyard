@@ -211,6 +211,13 @@ namespace SpaceJunkyard.Tests
                 // A panel has its badge on its icon, of which one face shows.
                 var icon = holder.ClassListContains("fold") ? holder.Q<Button>(className: "fold-icon") : holder;
                 var face = holder == icon ? holder : icon.Q(className: size == PanelSize.Icon ? "closed-face" : "open-face");
+                Assert.AreEqual(icon.worldBound.xMax + 3, badge.worldBound.xMax, 1, $"{at}: the one place of a badge");
+                Assert.AreEqual(icon.worldBound.yMin - 3, badge.worldBound.yMin, 1, $"{at}: the one place of a badge");
+                // It hangs over the corner, and over nothing else there is to press.
+                foreach (var other in icon.panel.visualTree.Query<Button>().Where(button => Shown(button) && button != icon).ToList())
+                {
+                    Assert.Greater(Between(badge, other), 0, $"{at}: the badge at {badge.worldBound} is on {other.name} at {other.worldBound}");
+                }
                 var pictures = face.Query().Where(part => part.resolvedStyle.backgroundImage.texture != null && part.parent != badge && Shown(part)).ToList();
                 Assert.IsNotEmpty(pictures, $"{at}: no picture");
                 foreach (var picture in pictures)
@@ -219,6 +226,16 @@ namespace SpaceJunkyard.Tests
                     Assert.Greater(Gap(badge, picture), 0, $"{at}: {picture} touches its badge at {badge.worldBound}");
                 }
             }
+        }
+
+        // From the round badge to a button with round corners.
+        private static float Between(VisualElement badge, VisualElement button)
+        {
+            var (plate, box) = (badge.worldBound, button.worldBound);
+            var round = Mathf.Min(button.resolvedStyle.borderTopLeftRadius, Mathf.Min(box.width, box.height) / 2);
+            var beyond = plate.center - box.center;
+            beyond = new Vector2(Mathf.Abs(beyond.x), Mathf.Abs(beyond.y)) - box.size / 2 + round * Vector2.one;
+            return Vector2.Max(beyond, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(beyond.x, beyond.y), 0) - round - plate.width / 2;
         }
 
         // From the round badge to the nearest that is drawn of a picture. A ship's photo is no asset, and lies under its badge.
