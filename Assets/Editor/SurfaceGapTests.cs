@@ -177,7 +177,7 @@ namespace SpaceJunkyard.Tests
         private static string Describe(in ShipSolid solid)
         {
             var (at, turn) = (solid.Piece.Center, solid.Piece.Rotation.value);
-            var shape = solid.Block.w == 0 ? $"{solid.Piece.Shape}" : $"block {solid.Block} disc {solid.Disc}";
+            var shape = solid.Block.w == 0 ? $"{ShapeReference.Of(solid.Piece)}" : $"block {solid.Block} disc {solid.Disc}";
             return $"{shape} at ({at.x:R}, {at.y:R}, {at.z:R}) " +
                 $"turned ({turn.x:R}, {turn.y:R}, {turn.z:R}, {turn.w:R})";
         }

@@ -7,12 +7,6 @@ namespace SpaceJunkyard.Presentation
     // What is known about a design, as Launch and the messages show it.
     internal struct YardVerdict
     {
-        private static readonly Dictionary<ShipNeeds, string> Essentials = new()
-        {
-            [ShipNeeds.Drive] = "drive.booster", [ShipNeeds.Fuel] = "tank.standard", [ShipNeeds.Power] = ShipClay.Wings,
-            [ShipNeeds.Collector] = "collector.scoop", [ShipNeeds.Hold] = "hold.standard"
-        };
-
         internal ShipInspection Inspection;
         // The names of its loose parts, each once.
         internal List<string> Loose;
@@ -36,7 +30,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Everything between this design and a launch, errors first.
-        internal readonly List<YardMessage> Problems(ILocalizer text, bool refit)
+        internal readonly List<YardMessage> Problems(ILocalizer text, ShipCatalog catalog, bool refit)
         {
             var messages = new List<YardMessage>();
             if (Loose.Count > 0)
@@ -58,7 +52,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (Inspection.Missing != ShipNeeds.None)
             {
-                Add(MessageLevel.Warning, text.Format("yard.missing", "parts", Missing(text)));
+                Add(MessageLevel.Warning, text.Format("yard.missing", "parts",
+                    string.Join(", ", catalog.Fillers(Inspection.Missing).ConvertAll(id => ModuleName(text, id)))));
             }
             if (Inspection.Stranded)
             {
@@ -76,22 +71,10 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private readonly string Missing(ILocalizer text)
+        // A part that only came as data has no translation. Its ID is better than an error.
+        internal static string ModuleName(ILocalizer text, string id)
         {
-            var names = new List<string>();
-            foreach (var (need, module) in Essentials)
-            {
-                if ((Inspection.Missing & need) != 0)
-                {
-                    names.Add(ModuleName(text, module));
-                }
-            }
-            return string.Join(", ", names);
-        }
-
-        private static string ModuleName(ILocalizer text, string id)
-        {
-            return text.Get("module." + id);
+            return text.TryGet("module." + id, out var name) ? name : id;
         }
     }
 }

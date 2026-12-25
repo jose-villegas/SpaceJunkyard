@@ -480,11 +480,11 @@ namespace SpaceJunkyard.Presentation
 
         private Vector3 FreeSpot(string id)
         {
-            return FreeSpot(id, _draft.Blueprint, _example, out _);
+            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _);
         }
 
         // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at.
-        internal static Vector3 FreeSpot(string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
+        internal static Vector3 FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
         {
             tried = 0;
             if (ship.Parts.Count >= ShipBlueprint.MaxParts)
@@ -492,13 +492,12 @@ namespace SpaceJunkyard.Presentation
                 // Nothing more fits, so it does not matter where.
                 return Vector3.zero;
             }
-            var kind = id[..(id.IndexOf('.') + 1)];
-            if (example != null)
+            if (example != null && catalog.TryFind(id, out var module))
             {
                 foreach (var part in example.Parts)
                 {
                     tried++;
-                    if (part.Id.StartsWith(kind) && IsFree(ship, part.Position))
+                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && IsFree(ship, part.Position))
                     {
                         return part.Position;
                     }
