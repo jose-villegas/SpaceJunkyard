@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using UnityEngine;
@@ -230,9 +231,14 @@ namespace SpaceJunkyard.Tests
 
             var focused = _root.panel.focusController.focusedElement;
             MouseButton(EventType.MouseDown, close.worldBound.center, 0);
+            yield return Seconds(0.15f);
+            Assert.AreNotEqual(StyleKeyword.Null, close.style.scale.keyword, "It gives way like every other button");
+            Assert.That(close.resolvedStyle.transitionDuration.Select(time => time.value), NUnit.Framework.Is.All.Zero, "And moves in no other way");
             MouseButton(EventType.MouseUp, close.worldBound.center, 0);
             CollectionAssert.AreEqual(new[] { MessageEnd.SentAway }, _popUpLeft);
             Assert.AreEqual(focused, _root.panel.focusController.focusedElement, "The keys stay where they were");
+            yield return Seconds(0.6f);
+            Assert.AreEqual(StyleKeyword.Null, close.style.scale.keyword, "Back in its shape for the next message");
         }
 
         [UnityTest]
