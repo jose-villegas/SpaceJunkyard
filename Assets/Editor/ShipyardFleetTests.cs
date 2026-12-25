@@ -270,7 +270,7 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             var photos = new System.Collections.Generic.List<(string Name, Texture2D Photo)>();
-            foreach (var (name, design) in new[] { ("wide", LargerClayDesigns.LongShip()), ("tall", TallShip()), ("small", Bare()) })
+            foreach (var (name, design) in new[] { ("wide", LargerClayDesigns.LongShip()), ("tall", TallShip()), ("small", SmallShip()), ("front", FrontShip()) })
             {
                 OpenDesign(design);
                 yield return Settle();
@@ -316,6 +316,23 @@ namespace SpaceJunkyard.Tests
             {
                 Object.DestroyImmediate(photo);
             }
+        }
+
+        // The least that can fly has wings, or it would never charge.
+        private static ShipBlueprint SmallShip()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != "hull.command" && part.Id != "solar.wings");
+            return ship;
+        }
+
+        // All of it before the hull, so that the hull is at the edge of the picture.
+        private static ShipBlueprint FrontShip()
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(-2.4f, -0.15f, 0)));
+            ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(-4.7f, -0.15f, 0)));
+            return ship;
         }
 
         // From below in front to above behind, which is upright as the yard sees it.
@@ -605,19 +622,23 @@ namespace SpaceJunkyard.Tests
             Assert.LessOrEqual(most, 3);
         }
 
-        // The hull alone, and one part close to it: nothing reaches past the edge of the picture.
+        // The hull alone, one part close to it, and all parts on one side of it: nothing reaches past the edge of the picture.
         [UnityTest]
-        public IEnumerator ThePictureOfASmallShipIsWhole()
+        public IEnumerator ThePictureShowsTheWholeHull()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            for (var parts = 1; parts <= 2; parts++)
+            for (var parts = 1; parts <= 3; parts++)
             {
                 if (parts == 2)
                 {
                     Tap("tank.standard");
+                }
+                if (parts == 3)
+                {
+                    OpenDesign(FrontShip());
                 }
                 yield return Settle();
                 Assert.AreEqual(parts, Count());
