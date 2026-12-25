@@ -785,6 +785,7 @@ namespace SpaceJunkyard.Presentation
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
             _hud.Ask(new YardQuestion
             {
+                ForGood = true,
                 Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
                 Agreed = () => Delete(file), Name = name, Time = time, InList = true
             });

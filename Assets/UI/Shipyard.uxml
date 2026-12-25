@@ -10,9 +10,9 @@
         <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">
             <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
                 <!-- Only in the compact layout, where the side panels fold away. -->
-                <ui:Button name="tray-toggle" class="fold glyph" />
-                <ui:Button name="blend" class="glyph" />
-                <ui:Button name="remove" class="glyph takes" />
+                <ui:Button name="tray-toggle" class="choice fold glyph" />
+                <ui:Button name="blend" class="choice glyph" />
+                <ui:Button name="remove" class="sign-take glyph" />
             </ui:VisualElement>
             <ui:VisualElement name="tray" class="panel">
                 <!-- On a small screen the cards slide up and down behind this window. -->
@@ -24,18 +24,18 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="modes">
-                <ui:Button name="place" usage-hints="DynamicColor" />
-                <ui:Button name="offset" usage-hints="DynamicColor" />
-                <ui:Button name="turn" usage-hints="DynamicColor" />
+                <ui:Button name="place" class="choice" usage-hints="DynamicColor" />
+                <ui:Button name="offset" class="choice" usage-hints="DynamicColor" />
+                <ui:Button name="turn" class="choice" usage-hints="DynamicColor" />
             </ui:VisualElement>
             <ui:Label name="tool-tip" picking-mode="Ignore" />
         </ui:VisualElement>
         <!-- The whole design: going back, starting over, its figures and Launch. -->
         <ui:VisualElement name="side-right" class="side" picking-mode="Ignore">
             <ui:VisualElement name="history" class="icons" picking-mode="Ignore">
-                <ui:Button name="undo" class="glyph" />
-                <ui:Button name="reset" class="glyph takes" />
-                <ui:Button name="design-toggle" class="fold glyph" />
+                <ui:Button name="undo" class="plain glyph" />
+                <ui:Button name="reset" class="sign-take glyph" />
+                <ui:Button name="design-toggle" class="choice fold glyph" />
             </ui:VisualElement>
             <ui:VisualElement name="design" class="panel">
                 <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
@@ -120,16 +120,16 @@
                     <!-- What the design still needs, or what came of the last press. -->
                     <ui:VisualElement name="status" />
                     <ui:VisualElement class="row">
-                        <ui:Button name="open" />
-                        <ui:Button name="save" />
-                        <ui:Button name="cancel" />
+                        <ui:Button name="open" class="plain" />
+                        <ui:Button name="save" class="sign-go" />
+                        <ui:Button name="cancel" class="plain" />
                     </ui:VisualElement>
                 </ui:ScrollView>
                 <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
                 <ui:VisualElement name="designs">
                     <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
                         <ui:Label name="designs-title" />
-                        <ui:Button name="design-mochi" class="design-row">
+                        <ui:Button name="design-mochi" class="plain design-row">
                             <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
                             <ui:Label name="design-built-in" picking-mode="Ignore" />
                         </ui:Button>
@@ -137,11 +137,11 @@
                         <ui:VisualElement name="design-files" />
                     </ui:ScrollView>
                     <!-- One way out, always in sight: Cancel under the list, or in the compact layout a tab on its side. -->
-                    <ui:Button name="designs-cancel" />
-                    <ui:Button name="designs-close" class="glyph" />
+                    <ui:Button name="designs-cancel" class="plain" />
+                    <ui:Button name="designs-close" class="plain glyph" />
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Button name="launch">
+            <ui:Button name="launch" class="plain">
                 <SpaceJunkyard.Presentation.WaitingDots name="launch-checking" />
                 <ui:VisualElement name="launch-mark" picking-mode="Ignore" />
                 <!-- The money that is missing. -->
@@ -157,8 +157,8 @@
             <ui:Label name="ask-question" enable-rich-text="false" />
             <ui:Label name="ask-note" />
             <ui:VisualElement class="row">
-                <ui:Button name="ask-cancel" />
-                <ui:Button name="ask-yes" />
+                <ui:Button name="ask-cancel" class="plain" />
+                <ui:Button name="ask-yes" class="sign-take" />
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

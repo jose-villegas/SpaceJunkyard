@@ -7,13 +7,13 @@
                 <ui:Label text="SPACE" name="space" />
                 <ui:Label text="JUNKYARD" name="junkyard" />
             </ui:VisualElement>
-            <ui:Button name="play" class="action" />
-            <ui:Button name="settings" class="action" />
+            <ui:Button name="play" class="does-go" />
+            <ui:Button name="settings" class="plain" />
         </ui:VisualElement>
         <ui:VisualElement name="sheet">
             <ui:VisualElement name="header">
                 <ui:Label name="heading" />
-                <ui:Button name="back" class="action" />
+                <ui:Button name="back" class="plain" />
             </ui:VisualElement>
             <ui:VisualElement name="volumes">
                 <ui:VisualElement class="volume">
@@ -31,7 +31,7 @@
             </ui:VisualElement>
             <ui:VisualElement name="languages">
                 <ui:Label name="language" />
-                <ui:Button name="language-choice" />
+                <ui:Button name="language-choice" class="plain" />
             </ui:VisualElement>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
@@ -40,7 +40,7 @@
             <ui:VisualElement name="language-card">
                 <ui:VisualElement name="language-header">
                     <ui:Label name="language-title" />
-                    <ui:Button name="language-close" class="action" />
+                    <ui:Button name="language-close" class="plain" />
                 </ui:VisualElement>
                 <ui:ScrollView name="choices" />
             </ui:VisualElement>

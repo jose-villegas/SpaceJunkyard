@@ -457,6 +457,12 @@ namespace SpaceJunkyard.Presentation
             {
                 _launch.EnableInClassList(look, state == inspection.State);
             }
+            ButtonRole.Give(_launch, inspection.State switch
+            {
+                LaunchState.Ready => ButtonRole.Go,
+                LaunchState.Checking => ButtonRole.Plain,
+                _ => ButtonRole.Refused
+            });
             _checking.Waiting = inspection.State == LaunchState.Checking;
             _root.Q<Label>("launch-over").text = Dollars(-inspection.Over);
             ShowDetails();
@@ -575,6 +581,7 @@ namespace SpaceJunkyard.Presentation
             // Before the button's tap, which a placed part answers with its own sound.
             card.clicked += () => Take(card, module.Id);
             card.AddToClassList("card");
+            card.AddToClassList(ButtonRole.Plain);
             var thumb = new VisualElement { name = "thumb", pickingMode = PickingMode.Ignore };
             thumb.AddToClassList("thumb");
             if (_thumbnails != null && _thumbnails.Find(module.Id) is { } picture)
@@ -925,7 +932,9 @@ namespace SpaceJunkyard.Presentation
             label.text = _question.Name == null ? _text.Get(_question.Ask) : AskAbout(label, _question.Name);
             var note = _text.Get(_question.Note);
             _root.Q<Label>("ask-note").text = _question.Time == null ? note : $"{_question.Time}\n{note}";
-            _root.Q<Button>("ask-yes").text = _text.Get(_question.Yes);
+            var yes = _root.Q<Button>("ask-yes");
+            yes.text = _text.Get(_question.Yes);
+            ButtonRole.Give(yes, _question.ForGood ? ButtonRole.Take : ButtonRole.TakeLight);
         }
 
         // On two lines at most, so that the answers stay on a small phone. A longer name loses its end.

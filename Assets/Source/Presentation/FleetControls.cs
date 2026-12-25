@@ -170,6 +170,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Button = new Button(() => choose(_ship));
                 Button.AddToClassList("tile");
+                Button.AddToClassList(ButtonRole.Choice);
                 _picture.AddToClassList("tile-picture");
                 _number.AddToClassList("tile-number");
                 Button.Add(_picture);

@@ -4,7 +4,7 @@
     <SpaceJunkyard.Presentation.SafeArea>
         <ui:VisualElement name="resources-panel" class="panel fold left gold" picking-mode="Ignore">
             <ui:Label name="cash" class="fold-body" picking-mode="Ignore" text="$0" />
-            <ui:Button name="money-toggle" class="fold-icon drum">
+            <ui:Button name="money-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                     <ui:Label class="fold-value" picking-mode="Ignore" />

@@ -196,7 +196,7 @@ Button.glyph {
     margin-left: 6px;
 }
 /* What takes something away says so in a warning colour, on its icon and lip only, so it never outshouts Launch. */
-Button.takes {
+Button.sign-take.glyph {
     -unity-background-image-tint-color: var(--take-sign);
     border-color: var(--take-sign-lip);
 }

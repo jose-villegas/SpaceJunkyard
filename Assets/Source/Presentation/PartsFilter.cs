@@ -54,6 +54,7 @@ namespace SpaceJunkyard.Presentation
             face.Add(_dot);
             face.RegisterCallback<GeometryChangedEvent>(_ => ArrangeDot());
             _handle.Add(face);
+            _handle.AddToClassList(ButtonRole.Choice);
             _handle.clicked += () => GameSound.Press(Toggle);
             _options.contentContainer.AddToClassList("filter-grid");
             _options.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
@@ -152,6 +153,7 @@ namespace SpaceJunkyard.Presentation
             var all = kind == PartKind.None;
             icon.Show(kind);
             button.AddToClassList("filter-choice");
+            button.AddToClassList(ButtonRole.Choice);
             button.EnableInClassList("active", all);
             button.Add(icon);
             button.Add(new Label { pickingMode = PickingMode.Ignore });

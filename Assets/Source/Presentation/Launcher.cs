@@ -200,7 +200,9 @@ namespace SpaceJunkyard.Presentation
 
         private Button AddChoice(Language language)
         {
-            return new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
+            var button = new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
+            button.AddToClassList(ButtonRole.Choice);
+            return button;
         }
 
         // A tap on a language picks it and closes the pop-up.
@@ -311,6 +313,7 @@ namespace SpaceJunkyard.Presentation
             {
                 name = $"size-{percent}", userData = percent, usageHints = UsageHints.DynamicColor
             };
+            button.AddToClassList(ButtonRole.Choice);
             _sheet.Q("sizes").Add(button);
             return button;
         }
