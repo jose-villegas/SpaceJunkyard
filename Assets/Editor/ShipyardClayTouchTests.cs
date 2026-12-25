@@ -20,6 +20,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
+            SetSale(Ship(World));
+            yield return Within(5, () => Shown(_root.Q("fleet-toggle")));
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             ClayTouchTests.AssertCorners(_root);
             ClayTouchTests.AssertCorners(resources);

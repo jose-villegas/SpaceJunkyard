@@ -98,14 +98,26 @@ namespace SpaceJunkyard.Presentation
             _bridge.ViewScale = 1;
         }
 
+        // Whatever covers the flight takes the fingers too. It never hears of them again.
+        internal void LetGo()
+        {
+            _others.Clear();
+            while (_fingers.Count > 0)
+            {
+                var pointer = 0;
+                foreach (var finger in _fingers.Keys)
+                {
+                    pointer = finger;
+                    break;
+                }
+                _fingers.Remove(pointer);
+                _space.ReleasePointer(pointer);
+            }
+        }
+
         private void Update()
         {
             var seconds = Time.unscaledDeltaTime;
-            if (!_space.enabledInHierarchy && _fingers.Count + _others.Count > 0)
-            {
-                // The yard is opening over the flight.
-                LetGo();
-            }
             if (_bridge.Selected == Entity.Null)
             {
                 // Nothing to frame, or the ship is switched off. The chosen distance waits for the next one.
@@ -300,22 +312,6 @@ namespace SpaceJunkyard.Presentation
         private void Lose(PointerCaptureOutEvent evt)
         {
             _fingers.Remove(evt.pointerId);
-        }
-
-        private void LetGo()
-        {
-            _others.Clear();
-            while (_fingers.Count > 0)
-            {
-                var pointer = 0;
-                foreach (var finger in _fingers.Keys)
-                {
-                    pointer = finger;
-                    break;
-                }
-                _fingers.Remove(pointer);
-                _space.ReleasePointer(pointer);
-            }
         }
     }
 }

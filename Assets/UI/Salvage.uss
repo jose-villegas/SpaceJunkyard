@@ -50,50 +50,138 @@
     font-size: 21px;
     -unity-text-align: middle-left;
 }
-#again {
+/* As narrow as its ships. */
+#fleet-panel {
     display: none;
     right: 18px;
     bottom: 18px;
-    min-height: 48px;
-    max-width: 276px;
-    margin: 0;
-    padding: 4px 14px;
-    border-width: 0;
-    color: rgb(255, 242, 204);
-    font-size: 17px;
 }
-#again:disabled {
-    opacity: 1;
+#fleet-panel.open {
+    width: auto;
 }
-#again-icon {
+#fleet-row {
+    height: 48px;
+    padding: 0 50px 0 2px;
+}
+#fleet-toggle .fold-picture {
+    background-image: url("Lucide/layout-grid.png");
+    /* In the middle in both faces, and small enough to stay clear of the badge. */
+    width: 20px;
+    height: 20px;
+}
+.open-face > .fold-value {
+    color: rgb(17, 22, 52);
+}
+.tile {
     flex-shrink: 0;
-    background-image: url("Lucide/plus.png");
+    min-width: 44px;
+    height: 44px;
+    margin: 0 2px 0 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 14px;
+    background-color: rgb(26, 35, 70);
 }
-#again-words {
-    flex-shrink: 1;
+/* The ship in view. */
+.tile.chosen {
+    border-width: 2px;
+    border-color: rgb(137, 235, 222);
+    background-color: rgb(36, 64, 106);
+}
+.tile-picture {
+    position: absolute;
+    left: 4px;
+    bottom: 4px;
+    width: 36px;
+    height: 36px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+/* The outline must not move what is inside. */
+.tile.chosen > .tile-picture {
+    left: 2px;
+    bottom: 2px;
+}
+.tile.unknown > .tile-picture {
+    left: 12px;
+    bottom: 16px;
+    width: 20px;
+    height: 20px;
+    background-image: url("Lucide/rocket.png");
+    -unity-background-image-tint-color: rgb(137, 235, 222);
+}
+.tile.unknown.chosen > .tile-picture {
+    left: 10px;
+    bottom: 14px;
+}
+.tile-number {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 1px;
     margin: 0;
     padding: 0;
+    color: rgb(255, 242, 204);
+    font-size: 12px;
+    -unity-text-align: lower-center;
 }
-#again-cost {
-    flex-shrink: 0;
-    margin-left: 10px;
+.tile.chosen > .tile-number {
+    bottom: -1px;
+}
+/* In the same place as on every icon, whatever the outline. */
+.tile.chosen > .badge {
+    top: -5px;
+    right: -5px;
+}
+#again {
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 4px;
+}
+#again:disabled {
+    background-color: rgb(53, 62, 96);
+    opacity: 1;
+}
+/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 21 units show. */
+#again > #again-picture {
+    position: relative;
+    left: 0;
+    bottom: 0;
+    width: 22px;
+    height: 22px;
+    margin: 3.5px 0 0;
+}
+#again.unknown > #again-picture {
+    width: 17px;
+    height: 17px;
+    margin: 6px 0 2.5px;
 }
 #again-price {
     margin: 0;
     padding: 0;
     color: rgb(255, 198, 93);
+    font-size: 13px;
+}
+#again:disabled > #again-picture {
+    opacity: 0.5;
+}
+#again:disabled > #again-price {
+    color: rgb(179, 187, 216);
+}
+/* It is the money that is missing, not a free berth. */
+#again.over:disabled > #again-price {
+    color: var(--over);
 }
 /* The dots take the place of the price, which keeps its width. */
-#again-price.buying {
-    color: rgba(255, 198, 93, 0);
+#again:disabled > #again-price.buying {
+    color: rgba(179, 187, 216, 0);
 }
 #again-buying {
     position: absolute;
     left: 50%;
-    top: 50%;
-    width: 22px;
-    height: 22px;
-    margin: -11px 0 0 -11px;
+    bottom: 1px;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
 }
 #selection-panel, #orbit-panel {
     display: none;
@@ -118,10 +206,9 @@
 }
 #ship-toggle .fold-picture {
     background-image: url("Lucide/rocket.png");
-    width: 24px;
-    height: 24px;
-    /* Clear of the badge, with or without one. */
-    translate: -3px 2px;
+    /* In the middle in both faces, and small enough to stay clear of the badge. */
+    width: 22px;
+    height: 22px;
 }
 #ship-words {
     flex-grow: 1;
@@ -143,32 +230,6 @@
     /* The longest words for what the ship is doing have to shrink. */
     white-space: nowrap;
     -unity-text-auto-size: best-fit 11px 15px;
-}
-/* Only with more than one ship. */
-#selection-panel #previous-ship, #selection-panel #next-ship {
-    display: none;
-    flex-shrink: 0;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border-width: 0;
-    background-color: rgb(50, 64, 101);
-    background-size: 24px 24px;
-    background-position: center;
-    background-repeat: no-repeat;
-    -unity-background-image-tint-color: rgb(137, 235, 222);
-}
-#previous-ship {
-    background-image: url("Lucide/chevron-left.png");
-}
-#next-ship {
-    background-image: url("Lucide/chevron-right.png");
-}
-#selection-panel.fleet #previous-ship, #selection-panel.fleet #next-ship {
-    display: flex;
-}
-.fleet #ship-words {
-    margin: 0 6px;
 }
 #ship-values {
     flex-shrink: 0;
@@ -432,11 +493,13 @@
     top: auto;
     bottom: 0;
 }
-.fold.left.low > .badge {
-    left: 35px;
-    right: auto;
+.fold.low > .badge {
     top: auto;
     bottom: 35px;
+}
+.fold.left > .badge {
+    left: 35px;
+    right: auto;
 }
 .fold-icon {
     position: absolute;
@@ -594,20 +657,9 @@
 .compact #ship-details {
     padding: 6px 8px 4px;
 }
-.compact #again {
+.compact #fleet-panel {
     right: 8px;
     bottom: 8px;
-    min-height: 44px;
-    max-width: 236px;
-    padding: 2px 8px;
-    font-size: 13px;
-}
-.compact #again-cost {
-    margin-left: 6px;
-}
-/* One arrow goes round all ships. */
-.compact #selection-panel.fleet #previous-ship {
-    display: none;
 }
 .compact #ship-name {
     font-size: 17px;
@@ -673,7 +725,7 @@
     margin-left: 8px;
 }
 /* A small phone, or a larger size on one: the left column keeps clear of the followed ship. The ship's panel folds its
-   name, unless there are more ships, and the words and bars of its meters, which keep their icons and figures on a single
+   name, as the fleet outlines which one it is, and the words and bars of its meters, which keep their icons and figures on a single
    line. The orbit folds its key. Sell and Refit, the longer words in most languages, take more of their row than Collect. */
 .compact.slim .panel.fold.left.open, .compact.slim #tip {
     width: 206px;
@@ -691,11 +743,6 @@
 .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge, .compact.slim #orbit-key, .compact.slim #light-key {
     display: none;
-}
-/* With a second ship the name says which one this is. */
-.compact.slim .fleet #ship-name {
-    display: flex;
-    font-size: 14px;
 }
 .compact.slim #meters {
     flex-direction: row;
@@ -729,17 +776,12 @@
 .compact.narrow #arrival-time {
     font-size: 12px;
 }
-/* The open orbit and one more ship below it fill the height of the smallest screen. */
+/* The open orbit and the fleet below it fill the height of the smallest screen. */
 .compact.narrow #tracks {
-    height: 64px;
+    height: 56px;
 }
 .compact.narrow #orbit-panel > .fold-body {
     padding-bottom: 6px;
-}
-.compact.narrow #again {
-    min-height: 39px;
-    max-width: 206px;
-    font-size: 12px;
 }
 .compact.narrow #tip {
     padding: 4px 10px;

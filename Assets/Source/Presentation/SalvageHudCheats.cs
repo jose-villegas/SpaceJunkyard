@@ -23,7 +23,7 @@ namespace SpaceJunkyard.Presentation
             var root = GetComponent<UIDocument>().rootVisualElement;
             _cheats = new CheatScreen(root, _resources.rootVisualElement)
             {
-                Remember = _zoom.Remember, ChipArea = () => ChipArea(root)
+                LetGo = _zoom.LetGo, Remember = _zoom.Remember, ChipArea = () => ChipArea(root)
             };
             GameCheats.Enter("Flight", _cheats,
                 new CheatRow("flight.fuel", "Ship", "Fuel", "ship")
@@ -46,8 +46,7 @@ namespace SpaceJunkyard.Presentation
             _cheats?.Dispose();
         }
 
-        // Right of the money and the ship, clear of the orbit map, below the time controls and above the offer of another
-        // ship.
+        // Right of the money and the ship, clear of the orbit map, below the time controls and above the fleet.
         private Rect ChipArea(VisualElement root)
         {
             var size = root.worldBound.size;
@@ -55,8 +54,8 @@ namespace SpaceJunkyard.Presentation
             var left = Mathf.Max(_resources.rootVisualElement.Q("resources-panel").worldBound.xMax,
                 _shownShip == Entity.Null ? 0 : _selection.worldBound.xMax);
             var top = root.Q("simulation-panel").worldBound.yMax;
-            var again = root.Q("again");
-            var bottom = again.resolvedStyle.display == DisplayStyle.None ? size.y : again.worldBound.yMin;
+            var fleet = root.Q("fleet-panel");
+            var bottom = fleet.resolvedStyle.display == DisplayStyle.None ? size.y : fleet.worldBound.yMin;
             return Rect.MinMaxRect(left / size.x, top / size.y, map / size.x, bottom / size.y);
         }
 #endif
