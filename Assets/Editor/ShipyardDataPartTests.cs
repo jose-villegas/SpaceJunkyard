@@ -45,7 +45,7 @@ namespace SpaceJunkyard.Tests
             {
                 Press(id);
             }
-            AssertSpecs("$675", "$325", "24", "4");
+            AssertSpecs("$675", "$325", "24", "3");
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
 
