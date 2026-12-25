@@ -83,6 +83,11 @@ namespace SpaceJunkyard.Presentation
             if (refused)
             {
                 GameSound.Play(GameSound.Book.Refuse);
+                // Not when a ship gets stuck by itself.
+                if (_ordered == _bridge.Selected)
+                {
+                    ClayTouch.Refuse();
+                }
             }
             if (refused || _ordered != _bridge.Selected || Time.unscaledTime >= _answerBy || !_bridge.HasOrder(_ordered))
             {
