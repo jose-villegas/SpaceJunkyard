@@ -33,7 +33,7 @@ Button {
 Button:hover {
     background-color: rgb(62, 78, 120);
 }
-Button:disabled {
+Button:disabled, .choice-lump:disabled {
     opacity: 0.45;
 }
 Button.active {
@@ -217,6 +217,16 @@ Button.glyph:disabled {
     padding: 2px;
     border-radius: 21px;
     background-color: rgba(17, 22, 52, 0.94);
+    /* Of a bare sign. That of a covered one is the lump's. */
+    color: rgb(255, 242, 204);
+}
+/* The lump under the chosen mode, which slides from one to the next. */
+#modes .choice-lump {
+    border-bottom-width: 4px;
+    border-radius: 16px;
+    background-color: rgb(137, 235, 222);
+    border-color: rgb(51, 151, 151);
+    color: rgb(17, 22, 52);
 }
 #modes Button {
     flex-grow: 1;
@@ -231,19 +241,21 @@ Button.glyph:disabled {
 #modes Button:hover {
     background-color: rgb(50, 64, 101);
 }
+/* Nothing lies over the lump, neither where it is nor where it passes. */
+#modes Button.active, #modes.sliding Button:hover {
+    background-color: rgba(0, 0, 0, 0);
+}
 #modes Button.active {
-    background-color: rgb(137, 235, 222);
-    border-color: rgb(51, 151, 151);
     -unity-background-image-tint-color: rgb(17, 22, 52);
 }
 #place {
-    background-image: url("Lucide/hand.png");
+    background-image: url("Icons/tool-place.png");
 }
 #offset {
-    background-image: url("Lucide/move-3d.png");
+    background-image: url("Icons/tool-move.png");
 }
 #turn {
-    background-image: url("Lucide/rotate-3d.png");
+    background-image: url("Icons/tool-turn.png");
 }
 /* Beside the modes, level with them, on the bench and clear of the tray above them. */
 #tool-tip {

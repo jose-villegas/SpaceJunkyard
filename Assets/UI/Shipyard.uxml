@@ -24,9 +24,9 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="modes">
-                <ui:Button name="place" />
-                <ui:Button name="offset" />
-                <ui:Button name="turn" />
+                <ui:Button name="place" usage-hints="DynamicColor" />
+                <ui:Button name="offset" usage-hints="DynamicColor" />
+                <ui:Button name="turn" usage-hints="DynamicColor" />
             </ui:VisualElement>
             <ui:Label name="tool-tip" picking-mode="Ignore" />
         </ui:VisualElement>

@@ -24,7 +24,10 @@ namespace SpaceJunkyard.Presentation
         // A button that is switched off is dry clay.
         internal static readonly PressFeel Dry = new() { Depth = 1, Wide = 0, In = 0.04f, Out = 0.1f, Sink = 0, Dent = 0 };
 
+        // How far in a control is, for what lies under it and gives way with it: 0 once it rests.
+        internal static event Action<VisualElement, float> Gave;
         private static event Action Refused;
+        private static event Action<VisualElement> Closed;
 
         private readonly VisualElement _root;
         private readonly Presses _presses;
@@ -43,12 +46,15 @@ namespace SpaceJunkyard.Presentation
             _presses = new Presses(root, Soft, Dry);
             _presses.Pressed += Feel;
             _presses.Moved += ShadeLip;
+            _presses.Moved += Tell;
             Refused += _presses.Refuse;
+            Closed += _presses.Refuse;
         }
 
         public void Dispose()
         {
             Refused -= _presses.Refuse;
+            Closed -= _presses.Refuse;
             _presses.Dispose();
             _taps.Dispose();
             _root.UnregisterCallback<PointerDownEvent>(Notice, TrickleDown.TrickleDown);
@@ -66,6 +72,27 @@ namespace SpaceJunkyard.Presentation
             Refused?.Invoke();
         }
 
+        // Something else comes to lie where this one was pressed, so its hollow closes as fast as after a refusal.
+        internal static void CloseQuickly(VisualElement control)
+        {
+            Closed?.Invoke(control);
+        }
+
+        // The lower edge goes into the face as the clay is pressed flat. Its own colour is that of the upper edge, which has no
+        // width and is left alone here, so it stays right when the button changes its colours during the press.
+        internal static void ShadeLip(VisualElement clay, float level, bool enabled)
+        {
+            var style = clay.resolvedStyle;
+            var face = style.backgroundColor;
+            if (level <= 0 || style.borderBottomWidth <= 0 || face.a <= 0)
+            {
+                PaintLip(clay, StyleKeyword.Null);
+                return;
+            }
+            var share = Mathf.Clamp01(level) * (enabled ? LipIn : DryLipIn);
+            PaintLip(clay, Color.Lerp(style.borderTopColor, face, share));
+        }
+
         private static void Notice(EventBase evt)
         {
             _byFinger = evt is PointerDownEvent down && down.pointerType == UnityEngine.UIElements.PointerType.touch;
@@ -79,20 +106,14 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The lower edge goes into the face as the clay is pressed flat. Its own colour is that of the upper edge, which has no
-        // width and is left alone here, so it stays right when the button changes its colours during the press.
+        private static void Tell(VisualElement control, float level)
+        {
+            Gave?.Invoke(control, level);
+        }
+
         private static void ShadeLip(VisualElement control, float level)
         {
-            var clay = control.Q(className: Presses.FaceClass) ?? control;
-            var style = clay.resolvedStyle;
-            var face = style.backgroundColor;
-            if (level <= 0 || style.borderBottomWidth <= 0 || face.a <= 0)
-            {
-                PaintLip(clay, StyleKeyword.Null);
-                return;
-            }
-            var share = Mathf.Clamp01(level) * (control.enabledInHierarchy ? LipIn : DryLipIn);
-            PaintLip(clay, Color.Lerp(style.borderTopColor, face, share));
+            ShadeLip(control.Q(className: Presses.FaceClass) ?? control, level, control.enabledInHierarchy);
         }
 
         // Its round corners take the colours of the sides, even of sides without a width. A focus frame keeps its own.
