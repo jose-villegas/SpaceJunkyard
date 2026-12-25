@@ -416,8 +416,12 @@
 #orbit-panel .fold-picture {
     background-image: url("Lucide/orbit.png");
 }
+/* Closed, it tells the time of arrival, which has no colour of its own. */
 #orbit-panel .fold-value {
     color: var(--text);
+}
+#orbit-panel .closed-face > .fold-picture {
+    -unity-background-image-tint-color: var(--text);
 }
 #arrival-time {
     height: 48px;

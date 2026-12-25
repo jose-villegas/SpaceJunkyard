@@ -751,9 +751,9 @@ Button.glyph:disabled {
 }
 /* Tight, for "0.3 s" in Vietnamese. */
 .compact .card #effect.hollow {
-    padding: 0 3px 0 18px;
+    padding: 0 2px 0 17px;
     background-size: 13px 13px;
-    background-position-x: left 3px;
+    background-position-x: left 2px;
 }
 /* A part that adds to no figure says so in a word, which may need the least size words shrink to. */
 .compact .card #effect.beam {

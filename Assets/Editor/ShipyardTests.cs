@@ -200,7 +200,7 @@ namespace SpaceJunkyard.Tests
             Tap("hold.large");
             AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("$50 over budget", Status());
-            Assert.IsTrue(_root.Q("left").ClassListContains("over"));
+            Assert.IsTrue(_root.Q("left-row").ClassListContains("over"));
             var name = _root.Q<TextField>("ship-name");
             name.value = "  Heavy Mochi ";
             Assert.AreEqual("Heavy Mochi", name.value);

@@ -31,11 +31,18 @@ namespace SpaceJunkyard.Tests
                 AssertColour(PaletteTests.Named("text-quiet"), _root.Q(name).Q(className: "caption").resolvedStyle.color, $"{name}: its words");
             }
 
-            // What is wrong comes before the kind.
-            _root.Q("left-row").AddToClassList("over");
+            // What is wrong comes before the kind, for as long as it is wrong.
+            LoadMochi();
+            Tap("hold.large");
             yield return null;
             yield return null;
+            Assert.AreEqual("-$50", _root.Q<Label>("left").text);
             AssertKind(_root.Q("left-row"), "over", "over");
+            AssertKind(_root.Q("cost-row"), "money", "money");
+            Press("undo");
+            yield return null;
+            yield return null;
+            AssertKind(_root.Q("left-row"), "money", "money");
         }
 
         [UnityTest]
@@ -91,7 +98,7 @@ namespace SpaceJunkyard.Tests
                             var (picture, value, price) = (card.Q("thumb"), card.Q<Label>("effect"), card.Q<Label>("price"));
                             var words = value.MeasureTextSize(value.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
                             Assert.LessOrEqual(words.x, value.contentRect.width + 1, $"{where}: '{value.text}'");
-                            Assert.LessOrEqual(value.layout.width, card.contentRect.width + 1, $"{where}: '{value.text}'");
+                            Assert.LessOrEqual(value.layout.width, card.contentRect.width + 0.1f, $"{where}: '{value.text}'");
                             Assert.LessOrEqual(picture.layout.yMax, value.layout.yMin + 1, $"{where}: the picture");
                             Assert.LessOrEqual(value.layout.yMax, price.layout.yMin + 1, $"{where}: the price");
                             Assert.LessOrEqual(price.layout.yMax, card.contentRect.yMax + 1, $"{where}: the edge of the card");
@@ -132,6 +139,10 @@ namespace SpaceJunkyard.Tests
             {
                 AssertColour(PaletteTests.Named(colour), _flight.Q(word).resolvedStyle.color, word);
             }
+
+            // Closed, the orbit tells the time of arrival. Time has no colour.
+            AssertColour(PaletteTests.Named("text"), _flight.Q("orbit-toggle").Q(className: "closed-face").Q(className: "fold-picture")
+                .resolvedStyle.unityBackgroundImageTintColor, "the sign of the arrival");
 
             // In the sun and out of it, only the sign changes.
             foreach (var sunlit in new[] { true, false })
