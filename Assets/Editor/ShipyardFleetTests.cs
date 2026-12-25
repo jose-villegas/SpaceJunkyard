@@ -33,11 +33,17 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(_flight.Q("again")));
             var state = _flight.Q("fleet-state");
             Assert.AreEqual(("$800", false), (_flight.Q<Label>("again-price").text, _flight.Q("again").enabledSelf), "Too dear, but there");
-            Assert.IsTrue(_flight.Q("again-price").ClassListContains("over"), "Why not");
+            CheckMoney(false);
+            yield return null;
+            var coins = _flight.Q("again-state");
+            var struck = coins.Q(className: "badge-sign").resolvedStyle;
+            Assert.IsNotNull(struck.backgroundImage.texture, "Coins struck through");
+            AssertReadable(struck.unityBackgroundImageTintColor, coins.resolvedStyle.backgroundColor, "The coins");
             CollectionAssert.AreEqual(new[] { "Mochi" }, ShipTiles().Select(tile => tile.tooltip));
             Assert.IsFalse(Shown(state), "One ship, and no way to a second");
             SetCash(850);
             yield return Within(5, () => _flight.Q("again").enabledSelf);
+            CheckMoney(true);
             Assert.IsTrue(Shown(state) && Says(state, "info", "more"), "A second ship is in reach");
             _heard.Clear();
             PressFlight("orbit-toggle");
@@ -141,6 +147,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_flight.Q<WaitingDots>("again-buying").Moving, "Moving dots");
             Assert.AreEqual(0, _flight.Q("again-price").resolvedStyle.color.a, "In place of the price");
             Assert.IsFalse(_flight.Q("again").enabledSelf, "One at a time");
+            CheckMoney(true);
             Assert.AreEqual(900, Cash(World));
 
             // The money went elsewhere in the meantime.
@@ -151,6 +158,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Shown(_flight.Q("tip-mark")) && _flight.Q("tip").ClassListContains("error"));
             yield return Within(5, () => !_flight.Q<WaitingDots>("again-buying").Moving);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf, "Out of reach, but there");
+            CheckMoney(false);
             Assert.AreEqual(100, Cash(World));
             Assert.AreEqual(0, Launches());
 
@@ -195,6 +203,7 @@ namespace SpaceJunkyard.Tests
             var again = _root.Q("again");
             var tip = _root.Q<Label>("tip-message");
             var price = _root.Q<Label>("again-price");
+            var coins = _root.Q<PanelBadge>("again-state");
             var checks = 0;
             HoldBattery(Ship(World));
             SetSale(Ship(World));
@@ -216,7 +225,8 @@ namespace SpaceJunkyard.Tests
                         foreach (var state in new[] { "again", "dear", "refused" })
                         {
                             price.text = "$12345";
-                            price.EnableInClassList("over", state == "dear");
+                            again.EnableInClassList("over", state == "dear");
+                            coins.Show(state == "dear" ? MessageLevel.Error : null, BadgeSign.Money);
                             again.SetEnabled(state != "dear");
                             tip.text = text.Get("tip.refused");
                             tip.parent.style.display = state == "refused" ? DisplayStyle.Flex : DisplayStyle.None;
@@ -225,6 +235,7 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
                             CheckFleetControls(resources, camera, tracker.TrackedEntity, state == "refused", where);
+                            CheckCoins(state == "dear", where);
                             checks++;
                         }
                     }
@@ -297,6 +308,36 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             Assert.AreEqual(0, misfits.Count, string.Join("\n", misfits.Take(60)));
+        }
+
+        // The badge comes and goes with the colour of the price, and only for want of money.
+        private void CheckMoney(bool enough)
+        {
+            var tile = _flight.Q("again");
+            var coins = _flight.Q("again-state");
+            Assert.AreEqual(!enough, tile.ClassListContains("over"), "The price");
+            Assert.AreEqual(enough ? DisplayStyle.None : DisplayStyle.Flex, coins.style.display.value, "The coins");
+            Assert.IsTrue(enough || Says(coins, "error", "money"));
+        }
+
+        // On a ship's tile the badge has the same size and place.
+        private void CheckCoins(bool shown, string where)
+        {
+            var coins = _root.Q("again-state");
+            Assert.AreEqual(shown, Shown(coins), $"{where}: the coins");
+            var plus = _root.Q("again-icon").worldBound;
+            var tile = _root.Q("again").worldBound;
+            Assert.AreEqual(tile.center.x, plus.center.x, 0.51f, $"{where}: the plus is off the middle");
+            if (!shown)
+            {
+                return;
+            }
+            var badge = coins.worldBound;
+            Assert.IsTrue(Inside(tile, badge), $"{where}: {badge} leaves {tile}");
+            Assert.AreEqual(tile.xMax - 1, badge.xMax, 1, $"{where}: its corner");
+            Assert.AreEqual(tile.yMin + 1, badge.yMin, 1, $"{where}: its corner");
+            Assert.IsFalse(badge.Overlaps(_root.Q("again-price").worldBound), $"{where}: the coins cover the price");
+            Assert.Greater(Gap(coins, _root.Q("again-icon")), 0, $"{where}: the coins at {badge} touch the plus at {plus}");
         }
 
         private void CheckFleetControls(VisualElement resources, Camera camera, Entity tracked, bool refused, string where)
@@ -462,9 +503,11 @@ namespace SpaceJunkyard.Tests
             SetSale(Ship(World));
             using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
             World.RemoveComponent<ShipBuilder>(builders);
-            yield return Within(5, () => _flight.Q("again-price").ClassListContains("over"));
+            yield return Within(5, () => _flight.Q("again").ClassListContains("over"));
+            CheckMoney(false);
             SetCash(2000);
-            yield return Within(5, () => !_flight.Q("again-price").ClassListContains("over"));
+            yield return Within(5, () => !_flight.Q("again").ClassListContains("over"));
+            CheckMoney(true);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
             Assert.IsFalse(Shown(_flight.Q("fleet-state")), "No second ship to be had now");
         }
@@ -541,20 +584,20 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("again")), "There is no design to build again");
         }
 
-        [TestCase(CollectionPhase.NoFuelRoute, true, 0, false, MessageLevel.Error, null)]
-        [TestCase(CollectionPhase.NoBuyer, false, 90, false, MessageLevel.Error, null)]
-        [TestCase(CollectionPhase.Searching, true, 90, false, MessageLevel.Warning, null)]
-        [TestCase(CollectionPhase.Collecting, false, 20, false, MessageLevel.Warning, null)]
-        [TestCase(CollectionPhase.Collecting, false, 21, false, MessageLevel.Info, "collecting")]
-        [TestCase(CollectionPhase.FlyingToBuyer, false, 90, true, MessageLevel.Info, "selling")]
-        [TestCase(CollectionPhase.FlyingToDepot, false, 90, true, MessageLevel.Info, "flying")]
-        [TestCase(CollectionPhase.FlyingToDepot, false, 90, false, MessageLevel.Info, "flying")]
-        [TestCase(CollectionPhase.Refueling, false, 90, false, MessageLevel.Info, "refueling")]
-        [TestCase(CollectionPhase.Searching, false, 90, true, MessageLevel.Info, "flying")]
-        [TestCase(CollectionPhase.Idle, false, 90, false, MessageLevel.Info, "idle")]
-        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool low, int charge, bool flying, object level, string doing)
+        [TestCase(CollectionPhase.NoFuelRoute, true, 0, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.NoBuyer, false, 90, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Searching, true, 90, false, MessageLevel.Warning, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Collecting, false, 20, false, MessageLevel.Warning, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Collecting, false, 21, false, MessageLevel.Info, BadgeSign.Collecting)]
+        [TestCase(CollectionPhase.FlyingToBuyer, false, 90, true, MessageLevel.Info, BadgeSign.Selling)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, 90, true, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, 90, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Refueling, false, 90, false, MessageLevel.Info, BadgeSign.Refueling)]
+        [TestCase(CollectionPhase.Searching, false, 90, true, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Idle, false, 90, false, MessageLevel.Info, BadgeSign.Idle)]
+        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool low, int charge, bool flying, object level, object doing)
         {
-            Assert.AreEqual(((MessageLevel)level, doing), FleetShip.State((CollectionPhase)phase, low, charge, flying));
+            Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing), FleetShip.State((CollectionPhase)phase, low, charge, flying));
         }
 
         private System.Collections.Generic.List<Button> ShipTiles()

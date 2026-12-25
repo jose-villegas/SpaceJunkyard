@@ -71,6 +71,7 @@
                     <ui:VisualElement name="again-icon" picking-mode="Ignore" />
                     <ui:Label name="again-price" picking-mode="Ignore" />
                     <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
+                    <SpaceJunkyard.Presentation.PanelBadge name="again-state" />
                 </ui:Button>
             </ui:VisualElement>
             <ui:Button name="fleet-toggle" class="fold-icon drum">

@@ -90,27 +90,27 @@
 }
 .tile-picture {
     position: absolute;
-    left: 2px;
-    bottom: 2px;
+    left: 4px;
+    bottom: 4px;
     width: 36px;
     height: 36px;
     -unity-background-scale-mode: scale-to-fit;
 }
 /* The outline must not move what is inside. */
 .tile.chosen > .tile-picture {
-    left: 0;
-    bottom: 0;
+    left: 2px;
+    bottom: 2px;
 }
 .tile.unknown > .tile-picture {
-    left: 4px;
+    left: 15px;
     bottom: 16px;
-    width: 22px;
-    height: 22px;
+    width: 14px;
+    height: 14px;
     background-image: url("Lucide/rocket.png");
     -unity-background-image-tint-color: rgb(137, 235, 222);
 }
 .tile.unknown.chosen > .tile-picture {
-    left: 2px;
+    left: 13px;
     bottom: 14px;
 }
 .tile-number {
@@ -162,9 +162,14 @@
 #again:disabled > #again-price {
     color: rgb(179, 187, 216);
 }
-/* It is the money that is missing, not a free berth. */
-#again:disabled > #again-price.over {
+/* It is the money that is missing, not a free berth. The plus makes room for the badge and keeps its place. */
+#again.over:disabled > #again-price {
     color: var(--over);
+}
+#again.over > #again-icon {
+    width: 16px;
+    height: 16px;
+    margin: 2px;
 }
 /* The dots take the place of the price, which keeps its width. */
 #again:disabled > #again-price.buying {

@@ -439,11 +439,13 @@ namespace SpaceJunkyard.Tests
             // Without a sale there is no fleet to buy for.
             SetSale(first);
             yield return Within(5, () => Shown(_flight.Q("again")) &&
-                _flight.Q("again-price").ClassListContains("over") == (from == "Flight"));
+                _flight.Q("again").ClassListContains("over") == (from == "Flight"));
+            CheckMoney(from != "Flight");
             yield return SwitchMoney(from == "Flight", "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price + GameCheats.Plenty);
 
             yield return Within(5, () => _flight.Q("again").enabledSelf);
+            CheckMoney(true);
             var offer = int.Parse(_flight.Q<Label>("again-price").text[1..]);
             PressFlight("again");
             yield return Within(10, () => Ship(World) != first);

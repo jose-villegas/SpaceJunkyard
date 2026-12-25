@@ -20,6 +20,7 @@ namespace SpaceJunkyard.Presentation
         private readonly List<Tile> _tiles = new();
         private readonly Button _again;
         private readonly Label _price;
+        private readonly PanelBadge _short;
         private readonly WaitingDots _buying;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, SalvageGuide guide)
@@ -32,6 +33,7 @@ namespace SpaceJunkyard.Presentation
             _row = _panel.Q("fleet-row");
             _again = _row.Q<Button>("again");
             _price = _again.Q<Label>("again-price");
+            _short = _again.Q<PanelBadge>("again-state");
             _buying = _again.Q<WaitingDots>("again-buying");
             _again.clicked += Buy;
             _bridge.FleetChanged += Refresh;
@@ -85,7 +87,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (ships.Count < 2)
             {
-                _state.Show(_bridge.CanBuyAgain ? MessageLevel.Info : null, "more");
+                _state.Show(_bridge.CanBuyAgain ? MessageLevel.Info : null, BadgeSign.More);
                 return;
             }
             var worst = MessageLevel.Info;
@@ -96,7 +98,7 @@ namespace SpaceJunkyard.Presentation
                     worst = ship.Level;
                 }
             }
-            _state.Show(worst, worst == MessageLevel.Info ? "well" : null);
+            _state.Show(worst, worst == MessageLevel.Info ? BadgeSign.Well : BadgeSign.Level);
         }
 
         private void ShowOffer()
@@ -104,7 +106,8 @@ namespace SpaceJunkyard.Presentation
             _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             _again.SetEnabled(_bridge.CanBuyAgain && !_bridge.Buying);
             _price.text = $"${_bridge.AgainPrice}";
-            _price.EnableInClassList("over", _bridge.AgainTooDear);
+            _again.EnableInClassList("over", _bridge.AgainTooDear);
+            _short.Show(_bridge.AgainTooDear ? MessageLevel.Error : null, BadgeSign.Money);
             _price.EnableInClassList("buying", _bridge.Buying);
             _buying.Waiting = _bridge.Buying;
         }
