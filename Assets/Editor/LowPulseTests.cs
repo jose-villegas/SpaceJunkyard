@@ -1,11 +1,14 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
+using Unity.Entities;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -240,7 +243,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A battery between low and safe is short only if it was low before, and that goes with its ship.
+        // A battery between low and safe is short only if it was low before, and that goes with its ship and its game.
         [UnityTest]
         public IEnumerator Flight_NobodyRemembersWhatWasShortOnceNoShipIsChosen()
         {
@@ -263,6 +266,14 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.IsFalse(flight.ShortOfEnergy);
+
+            // As when a game is loaded: the flight starts anew, and its ships are others.
+            yield return SetCharge(ship, 0.1);
+            var remembered = (HashSet<Entity>)typeof(SalvageHudSystem).GetField("_short", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(flight);
+            Assert.AreEqual(1, remembered.Count);
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return Within(30, () => !World.Exists(ship));
+            yield return Within(5, () => remembered.Count == 0);
         }
 
         private static Pulse PulseOf(string name)

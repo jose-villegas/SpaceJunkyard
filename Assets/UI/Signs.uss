@@ -245,7 +245,7 @@
 }
 
 /* Running low, in the colour of what is short. */
-.badge.energy .badge-sign {
+.badge.energy .badge-sign, .badge.empty .badge-sign {
     background-image: url("Icons/badge-energy.png");
     -unity-background-image-tint-color: var(--energy);
 }

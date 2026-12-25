@@ -107,6 +107,15 @@ namespace SpaceJunkyard.Tests
             Assert.IsNotNull(sign.resolvedStyle.backgroundImage.texture, "The warning has a sign");
             AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
 
+            // At rest it still takes no orders, and says so without a beat.
+            SetPhase(second, CollectionPhase.Idle);
+            yield return Within(5, () => Says(Sign(1), "warning", "empty") && Says(state, "warning", "empty"));
+            AssertColour(PaletteTests.Named("energy"), sign.resolvedStyle.unityBackgroundImageTintColor, "Empty");
+            // The beat under way is finished first.
+            yield return Within(5, () => !((PanelBadge)badge).Moving && !((PanelBadge)state).Moving);
+            Work(second);
+            yield return Within(5, () => Says(state, "warning", "energy"));
+
             // The icon tells only of the ships out of view, the worst first.
             SetPhase(first, CollectionPhase.Idle);
             yield return SetCharge(first, 0.9);
@@ -766,22 +775,28 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("again")), "There is no design to build again");
         }
 
-        [TestCase(CollectionPhase.NoFuelRoute, true, true, false, MessageLevel.Error, BadgeSign.Level)]
-        [TestCase(CollectionPhase.NoBuyer, false, false, false, MessageLevel.Error, BadgeSign.Level)]
-        [TestCase(CollectionPhase.Searching, true, false, false, MessageLevel.Warning, BadgeSign.Energy)]
-        [TestCase(CollectionPhase.Collecting, true, true, false, MessageLevel.Warning, BadgeSign.Energy)]
-        [TestCase(CollectionPhase.Collecting, false, true, false, MessageLevel.Warning, BadgeSign.Fuel)]
-        [TestCase(CollectionPhase.Idle, false, true, false, MessageLevel.Warning, BadgeSign.Fuel)]
-        [TestCase(CollectionPhase.Collecting, false, false, false, MessageLevel.Info, BadgeSign.Collecting)]
-        [TestCase(CollectionPhase.FlyingToBuyer, false, false, true, MessageLevel.Info, BadgeSign.Selling)]
-        [TestCase(CollectionPhase.FlyingToDepot, false, false, true, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.FlyingToDepot, false, false, false, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.Refueling, false, false, false, MessageLevel.Info, BadgeSign.Refueling)]
-        [TestCase(CollectionPhase.Searching, false, false, true, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.Idle, false, false, false, MessageLevel.Info, BadgeSign.Idle)]
-        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool energy, bool fuel, bool flying, object level, object doing)
+        [TestCase(CollectionPhase.NoFuelRoute, true, true, false, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.NoBuyer, false, false, false, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Searching, true, false, false, false, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Collecting, true, true, false, false, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Collecting, false, true, false, false, MessageLevel.Warning, BadgeSign.Fuel)]
+        [TestCase(CollectionPhase.Idle, false, true, false, false, MessageLevel.Warning, BadgeSign.Fuel)]
+        [TestCase(CollectionPhase.NoBuyer, false, false, false, true, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Collecting, true, false, false, true, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Idle, false, false, false, true, MessageLevel.Warning, BadgeSign.Empty)]
+        [TestCase(CollectionPhase.Idle, false, true, false, true, MessageLevel.Warning, BadgeSign.Empty)]
+        [TestCase(CollectionPhase.Searching, false, false, true, true, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Collecting, false, false, false, false, MessageLevel.Info, BadgeSign.Collecting)]
+        [TestCase(CollectionPhase.FlyingToBuyer, false, false, true, false, MessageLevel.Info, BadgeSign.Selling)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, false, true, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, false, false, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Refueling, false, false, false, false, MessageLevel.Info, BadgeSign.Refueling)]
+        [TestCase(CollectionPhase.Searching, false, false, true, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Idle, false, false, false, false, MessageLevel.Info, BadgeSign.Idle)]
+        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool energy, bool fuel, bool flying, bool empty, object level, object doing)
         {
-            Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing), FleetShip.State((CollectionPhase)phase, energy, fuel, flying));
+            Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing),
+                FleetShip.State((CollectionPhase)phase, energy, fuel, flying, empty));
         }
 
         private System.Collections.Generic.List<Button> ShipTiles()

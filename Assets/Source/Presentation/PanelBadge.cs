@@ -18,7 +18,9 @@ namespace SpaceJunkyard.Presentation
         Money,
         // Running low. These two beat, in the colour of what is short.
         Energy,
-        Fuel
+        Fuel,
+        // The battery is empty and no order can be given. It keeps still, as no work waits.
+        Empty
     }
 
     // The one badge, on the top right corner of an icon: a sign in the colour of its level on a dark plate. Numbers go below
@@ -31,7 +33,8 @@ namespace SpaceJunkyard.Presentation
         {
             [BadgeSign.Idle] = "idle", [BadgeSign.Flying] = "flying", [BadgeSign.Collecting] = "collecting",
             [BadgeSign.Selling] = "selling", [BadgeSign.Refueling] = "refueling", [BadgeSign.Well] = "well",
-            [BadgeSign.More] = "more", [BadgeSign.Money] = "money", [BadgeSign.Energy] = "energy", [BadgeSign.Fuel] = "fuel"
+            [BadgeSign.More] = "more", [BadgeSign.Money] = "money", [BadgeSign.Energy] = "energy", [BadgeSign.Fuel] = "fuel",
+            [BadgeSign.Empty] = "empty"
         };
 
         private readonly Pulse _pulse;

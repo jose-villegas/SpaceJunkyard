@@ -420,8 +420,15 @@ namespace SpaceJunkyard.Tests
                 yield return SetCharge(ship, charge);
                 Assert.IsTrue(Says(badge, "error"), $"At {charge:P0}");
             }
+            // It takes no order until it has charged a little. Nothing waits for that, so the sign keeps still.
             SetPhase(ship, CollectionPhase.Idle);
+            yield return Within(5, () => Says(badge, "warning", "empty"));
+            AssertColour(PaletteTests.Named("energy"), badge.Q(className: "badge-sign").resolvedStyle.unityBackgroundImageTintColor, "Empty");
+            Assert.IsFalse(((PanelBadge)badge).Moving, "No work waits");
+            Assert.IsFalse(_flight.Q("collect").enabledSelf);
+            yield return SetCharge(ship, 0.005);
             yield return Within(5, () => Says(badge, "info", "idle"));
+            Assert.IsTrue(_flight.Q("collect").enabledSelf, "Gone as soon as it takes orders");
             // Energy first, which stops the work at once.
             SetFuel(ship, 0.1);
             Work(ship);

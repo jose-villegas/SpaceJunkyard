@@ -108,8 +108,9 @@ namespace SpaceJunkyard.Presentation
             var (worst, sign) = (MessageLevel.Info, BadgeSign.Well);
             foreach (var ship in ships)
             {
-                // Of what runs low, energy comes first.
-                if (ship.Ship != _bridge.Selected && (ship.Level > worst || ship.Level == worst && ship.Doing == BadgeSign.Energy))
+                // Of what runs low, energy comes first, and work that waits for it before a ship at rest.
+                if (ship.Ship != _bridge.Selected && (ship.Level > worst || ship.Level == worst &&
+                    (ship.Doing == BadgeSign.Energy || ship.Doing == BadgeSign.Empty && sign == BadgeSign.Fuel)))
                 {
                     (worst, sign) = (ship.Level, ship.Doing);
                 }

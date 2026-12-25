@@ -365,7 +365,8 @@ namespace SpaceJunkyard.Presentation
                 _status.text = _text.Get(message);
             }
             // It stays when the panel is closed.
-            var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0);
+            var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0,
+                _bridge.EnergyPercent == 0);
             _state.Show(level, doing);
             var open = _orbit.Size == PanelSize.Open;
             if (open)

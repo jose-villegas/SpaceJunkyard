@@ -29,16 +29,26 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The sign on a ship's icon and on its picture. Being stuck comes before what runs low, and energy, which stops the
-        // work at once, before fuel. While all is well it tells what the ship is doing.
-        internal static (MessageLevel Level, BadgeSign Doing) State(CollectionPhase phase, bool lowEnergy, bool lowFuel, bool flying)
+        // work at once, before fuel. An empty ship takes no orders, even if none waits. While all is well it tells what the
+        // ship is doing.
+        internal static (MessageLevel Level, BadgeSign Doing) State(CollectionPhase phase, bool lowEnergy, bool lowFuel, bool flying,
+            bool empty)
         {
             if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
             {
                 return (MessageLevel.Error, BadgeSign.Level);
             }
-            if (lowEnergy || lowFuel)
+            if (lowEnergy)
             {
-                return (MessageLevel.Warning, lowEnergy ? BadgeSign.Energy : BadgeSign.Fuel);
+                return (MessageLevel.Warning, BadgeSign.Energy);
+            }
+            if (empty && !flying)
+            {
+                return (MessageLevel.Warning, BadgeSign.Empty);
+            }
+            if (lowFuel)
+            {
+                return (MessageLevel.Warning, BadgeSign.Fuel);
             }
             return (MessageLevel.Info, phase switch
             {
