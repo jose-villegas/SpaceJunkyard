@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -8,47 +7,43 @@ using PointerType = UnityEngine.UIElements.PointerType;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Pinch, wheel and the plus and minus keys move the flight camera along its line of sight to the followed ship.
-    // The tilt and the follow stay as they are, and the simulation never hears of it.
-    internal sealed partial class FlightZoom : IDisposable
+    // One finger or the left button in open space turns the flight view, two fingers move and zoom it, and two taps bring the
+    // usual one back. The other buttons move, and the wheel and the plus and minus keys zoom.
+    internal sealed class FlightHands : IDisposable
     {
         // Each wheel notch, and each second a key is held down.
         private const float Notch = 1.15f;
         private const float PerSecond = 2.5f;
-        // How quickly the view catches up, in real time so that it moves the same when paused and at 120x.
-        private const float Catch = 16;
-        // How far two fingers on the controls may drift apart or together, in panel points, before they pinch.
+        // How far two fingers on the controls may drift apart or together, in panel points, before they pinch. And how far
+        // two fingers in space may drift to one side before they move the view: a pinch alone keeps the ship in its place.
         private const float Slop = 12;
-        // Fingers in space, which only ever zoom.
+        // Fingers in space, and the mouse with its left button down.
         private readonly Dictionary<int, Vector2> _fingers = new();
         // Fingers on the controls. A finger landing in space takes them over, and their buttons let go unpressed.
         private readonly Dictionary<int, Vector2> _others = new();
         private readonly VisualElement[] _roots;
         private readonly VisualElement _space;
         private readonly Camera _camera;
-        private readonly SalvageHudSystem _bridge;
-        private readonly Vector3 _sight;
-        private readonly float _usual;
-        private readonly float _tilt;
-        private float _goal;
+        private readonly FlightLook _look;
         // How far apart two fingers on the controls were when the second landed.
         private float _spread;
-        private float _shown;
-        private bool _started;
+        private Vector2 _pressed;
+        private bool _turning;
+        // There were two fingers since the first one landed. What is left of them does nothing.
+        private bool _pinched;
+        private Vector2 _drift;
+        private bool _moving;
+        // The mouse pointer that moves the view with the right or middle button, or -1.
+        private int _mover = -1;
+        private Vector2 _moved;
+        private DoubleTap _tap;
 
-        // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
-        internal FlightZoom(VisualElement root, Camera camera, SalvageHudSystem bridge, params VisualElement[] others)
+        internal FlightHands(VisualElement root, Camera camera, FlightLook look, VisualElement[] others)
         {
             _roots = new List<VisualElement>(others) { root }.ToArray();
             _space = root.Q("space");
             _camera = camera;
-            _bridge = bridge;
-            var offset = camera.transform.localPosition;
-            _usual = offset.magnitude;
-            _sight = offset / _usual;
-            // The rig looks straight ahead and down, so the height of the line of sight gives the tilt.
-            _tilt = Mathf.Asin(_sight.y) * Mathf.Rad2Deg;
-            _goal = _shown = _usual;
+            _look = look;
             foreach (var area in _roots)
             {
                 area.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
@@ -62,13 +57,11 @@ namespace SpaceJunkyard.Presentation
             _space.RegisterCallback<PointerCancelEvent>(Release);
             _space.RegisterCallback<PointerCaptureOutEvent>(Lose);
             _space.RegisterCallback<WheelEvent>(Scroll);
-            _bridge.Updated += Update;
         }
 
         public void Dispose()
         {
             LetGo();
-            _bridge.Updated -= Update;
             foreach (var area in _roots)
             {
                 area.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
@@ -82,18 +75,14 @@ namespace SpaceJunkyard.Presentation
             _space.UnregisterCallback<PointerCancelEvent>(Release);
             _space.UnregisterCallback<PointerCaptureOutEvent>(Lose);
             _space.UnregisterCallback<WheelEvent>(Scroll);
-            // A flight shown again later starts from the usual view, and so does the orbit guide.
-            if (_camera != null)
-            {
-                Show(_usual);
-            }
-            _bridge.ViewScale = 1;
         }
 
         // Whatever covers the flight takes the fingers too. It never hears of them again.
         internal void LetGo()
         {
             _others.Clear();
+            _moving = false;
+            _drift = Vector2.zero;
             while (_fingers.Count > 0)
             {
                 var pointer = 0;
@@ -102,78 +91,44 @@ namespace SpaceJunkyard.Presentation
                     pointer = finger;
                     break;
                 }
-                _fingers.Remove(pointer);
+                Forget(pointer);
                 _space.ReleasePointer(pointer);
             }
+            if (_mover >= 0)
+            {
+                _space.ReleasePointer(_mover);
+                _mover = -1;
+            }
         }
 
-        private void Update()
+        internal void Update(float seconds)
         {
-            var seconds = Time.unscaledDeltaTime;
-            if (_bridge.Selected == Entity.Null)
-            {
-                // Nothing to frame, or the ship is switched off. The chosen distance waits for the next one.
-                return;
-            }
-            if (_space.enabledInHierarchy)
-            {
-                ReadKeys(seconds);
-            }
-            var near = FlightView.Near(_bridge.ShipRadius, _camera.fieldOfView, _camera.aspect);
-            if (!_started && _bridge.ShipRadius > 0)
-            {
-                _started = true;
-                _goal = _shown = FlightView.Start(near, _usual);
-            }
-            var far = FlightView.Farthest(near, _usual,
-                FlightView.Far(_bridge.Reach, _camera.fieldOfView, _camera.aspect, _tilt));
-            // Kept clamped, so that the chosen distance carries over to a refitted or another ship.
-            _goal = Mathf.Clamp(_goal, near, far);
-            _shown = Mathf.Lerp(_goal, _shown, Mathf.Exp(-Catch * seconds));
-            if (Mathf.Abs(_shown - _goal) < 0.0005f * _goal)
-            {
-                _shown = _goal;
-            }
-            // Opening wings, a refit or another ship can move the limits faster than the view eases.
-            _shown = Mathf.Clamp(_shown, near, far);
-            Show(_shown);
-        }
-
-        private void Show(float distance)
-        {
-            var camera = _camera.transform;
-            var place = _sight * distance;
-            if (camera.localPosition == place)
-            {
-                return;
-            }
-            camera.localPosition = place;
-            _bridge.ViewScale = distance / _usual;
-        }
-
-        private void Zoom(float factor)
-        {
-            _goal *= factor;
+            Carry();
+            ReadKeys(seconds);
         }
 
         private void ReadKeys(float seconds)
         {
             var keys = Keyboard.current;
-            if (keys == null)
+            if (keys == null || !_space.enabledInHierarchy)
             {
                 return;
+            }
+            if (keys.homeKey.wasPressedThisFrame)
+            {
+                _look.Restore();
             }
             var closer = keys.equalsKey.isPressed || keys.numpadPlusKey.isPressed;
             var further = keys.minusKey.isPressed || keys.numpadMinusKey.isPressed;
             if (closer != further)
             {
-                Zoom(Mathf.Pow(PerSecond, closer ? -seconds : seconds));
+                _look.Zoom(Mathf.Pow(PerSecond, closer ? -seconds : seconds));
             }
         }
 
         private void Scroll(WheelEvent evt)
         {
-            Zoom(Mathf.Pow(Notch, Mathf.Clamp(evt.delta.y, -1, 1)));
+            _look.Zoom(Mathf.Pow(Notch, Mathf.Clamp(evt.delta.y, -1, 1)));
             evt.StopPropagation();
         }
 
@@ -243,7 +198,13 @@ namespace SpaceJunkyard.Presentation
 
         private void Press(PointerDownEvent evt)
         {
-            if (evt.pointerType != PointerType.touch)
+            if (evt.button is 1 or 2 && _fingers.Count == 0)
+            {
+                _mover = evt.pointerId;
+                _moved = evt.position;
+                _space.CapturePointer(evt.pointerId);
+            }
+            if (evt.button != 0)
             {
                 return;
             }
@@ -258,24 +219,63 @@ namespace SpaceJunkyard.Presentation
         private void Hold(int pointer, Vector2 position)
         {
             _fingers[pointer] = position;
+            _pinched = _fingers.Count > 1;
+            _pressed = position;
+            Rest();
             _space.CapturePointer(pointer);
+        }
+
+        // A finger came or went. Whatever they do next begins anew.
+        private void Rest()
+        {
+            Carry();
+            _turning = _moving = false;
+            _drift = Vector2.zero;
+            _look.LetGo();
         }
 
         private void Drag(PointerMoveEvent evt)
         {
+            Vector2 now = evt.position;
+            if (evt.pointerId == _mover)
+            {
+                Move(now - _moved);
+                _moved = now;
+                return;
+            }
             if (!_fingers.TryGetValue(evt.pointerId, out var was))
             {
                 return;
             }
-            Vector2 now = evt.position;
             _fingers[evt.pointerId] = now;
-            if (_fingers.Count != 2)
+            if (_fingers.Count == 2)
             {
-                return;
+                Pinch(evt.pointerId, was, now);
             }
+            else if (!_pinched)
+            {
+                Turn(was, now);
+            }
+        }
+
+        private void Turn(Vector2 was, Vector2 now)
+        {
+            if (!_turning && Vector2.Distance(now, _pressed) > ViewHands.TapSlop)
+            {
+                _turning = true;
+                _look.Hold();
+            }
+            if (_turning)
+            {
+                _look.Turn(now - was);
+            }
+        }
+
+        private void Pinch(int pointer, Vector2 was, Vector2 now)
+        {
             foreach (var finger in _fingers)
             {
-                if (finger.Key == evt.pointerId)
+                if (finger.Key == pointer)
                 {
                     continue;
                 }
@@ -283,24 +283,75 @@ namespace SpaceJunkyard.Presentation
                 var previous = (was - finger.Value).magnitude;
                 if (Mathf.Min(spread, previous) > 1)
                 {
-                    Zoom(previous / spread);
+                    _look.Zoom(previous / spread);
                 }
             }
+            // The point between the two goes half as far as one of them.
+            _drift += (now - was) / 2;
+        }
+
+        // Once a frame, when both fingers have been heard: they tell of their moves one after the other.
+        private void Carry()
+        {
+            if (_moving)
+            {
+                Move(_drift);
+                _drift = Vector2.zero;
+            }
+            else if (_drift.magnitude > Slop)
+            {
+                _moving = true;
+                _drift = Vector2.zero;
+            }
+        }
+
+        // Carries the view along with a pointer that moved this many points.
+        private void Move(Vector2 by)
+        {
+            var high = _space.panel.visualTree.layout.height;
+            var scale = 2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad) / high;
+            _look.Move(new Vector2(-by.x, by.y) * scale);
         }
 
         private void Release(EventBase evt)
         {
-            var pointer = ((IPointerEvent)evt).pointerId;
-            if (_fingers.Remove(pointer))
+            var pointer = (IPointerEvent)evt;
+            if (pointer.pointerId == _mover)
             {
-                _space.ReleasePointer(pointer);
+                _mover = -1;
+                _space.ReleasePointer(pointer.pointerId);
+                return;
+            }
+            var tapped = evt is PointerUpEvent && !_turning && !_pinched;
+            if (!Forget(pointer.pointerId))
+            {
+                return;
+            }
+            _space.ReleasePointer(pointer.pointerId);
+            if (tapped && _tap.Tap(pointer.position))
+            {
+                _look.Restore();
             }
         }
 
         // The system took the finger, for example for a notification shade.
         private void Lose(PointerCaptureOutEvent evt)
         {
-            _fingers.Remove(evt.pointerId);
+            if (evt.pointerId == _mover)
+            {
+                _mover = -1;
+            }
+            Forget(evt.pointerId);
+        }
+
+        private bool Forget(int pointer)
+        {
+            if (!_fingers.Remove(pointer))
+            {
+                return false;
+            }
+            Rest();
+            return true;
         }
     }
 }

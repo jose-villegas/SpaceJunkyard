@@ -1,0 +1,234 @@
+using System.Collections;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using Unity.Entities;
+using Unity.Transforms;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using MouseButton = UnityEngine.InputSystem.LowLevel.MouseButton;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+
+namespace SpaceJunkyard.Tests
+{
+    public partial class FlightZoomTests
+    {
+        private Vector3 Angles => _camera.transform.localEulerAngles;
+
+        // Panel points for a drag on the screen.
+        private float Points => _hud.panel.visualTree.layout.height / Screen.height;
+
+        [UnityTest]
+        public IEnumerator HandsTurnMoveAndRestoreTheView()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            GameSound.Played += Count;
+            // Paused, so that nothing but the view can move.
+            Time.timeScale = 0;
+            yield return null;
+            var (clock, place) = (Clock().ElapsedTime, Manager.GetComponentData<Orbiter>(ship).CurrentAngle);
+            var opening = _camera.transform.localRotation;
+
+            // One finger turns, and a drag that begins on a panel does not.
+            yield return Stroke(1, Middle(_hud.Q("ship-name")), new Vector2(200, 100));
+            Assert.Less(Turned(opening), 0.1f, "From a panel");
+            yield return Stroke(1, Free(), new Vector2(100, -20));
+            Assert.AreEqual(50 * Points, Angles.y, 1, "Half a degree a point");
+            Assert.AreEqual(60 + 10 * Points, Angles.x, 1, "Down shows more from above");
+            Assert.Less(OffCentre(ship), 0.002f, "The ship stays in the middle");
+            Assert.AreEqual(34, Distance, 0.01f);
+
+            // Two fingers side by side move it, and one of them left over does nothing.
+            var turn = _camera.transform.localRotation;
+            Touch(2, Free(), TouchPhase.Began);
+            Touch(3, Free() + Vector2.right * 100, TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 10; step++)
+            {
+                Touch(2, Free() + new Vector2(10, 5) * step, TouchPhase.Moved);
+                Touch(3, Free() + Vector2.right * 100 + new Vector2(10, 5) * step, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(3, Free() + new Vector2(200, 50), TouchPhase.Ended);
+            yield return null;
+            var seen = Seen(ship);
+            Assert.That(seen.x * Screen.width, Is.InRange(65f, 101f), "To the right with the fingers");
+            Assert.That(seen.y * Screen.height, Is.InRange(30f, 51f), "Up with the fingers");
+            Touch(2, Free() + new Vector2(-200, 50), TouchPhase.Moved);
+            yield return null;
+            Touch(2, Free() + new Vector2(-200, 50), TouchPhase.Ended);
+            yield return null;
+            Assert.Less(Vector2.Distance(seen, Seen(ship)), 0.002f, "A finger left over moved the view");
+            Assert.Less(Turned(turn), 0.1f, "A finger left over turned the view");
+
+            // Two taps bring back the angle and the middle, and leave the zoom.
+            yield return Wheel(Free(), -1);
+            yield return Resting(Bridge);
+            Assert.Less(Vector2.Distance(seen, Seen(ship)), 0.002f, "The wheel moved the ship on the screen");
+            var scale = Bridge.ViewScale;
+            yield return Tap(4, Free());
+            yield return Wait(0.6f);
+            Assert.Greater(Turned(opening), 5, "One tap");
+            yield return Tap(4, Free());
+            yield return Tap(4, Free());
+            yield return Wait(0.5f);
+            Assert.Less(Turned(opening), 0.1f, "Two taps");
+            Assert.Less(OffCentre(ship), 0.002f);
+            Assert.AreEqual(scale, Bridge.ViewScale, 1e-4f, "The zoom stays");
+
+            // The mouse: left turns, right moves, Home brings all back.
+            yield return MouseDrag(MouseButton.Left, new Vector2(-80, 0));
+            Assert.AreEqual(360 - 40 * Points, Angles.y, 1);
+            yield return MouseDrag(MouseButton.Right, new Vector2(-80, 0));
+            Assert.AreEqual(-80, Seen(ship).x * Screen.width, 2);
+            yield return TapKey(Key.Home);
+            yield return Wait(0.5f);
+            Assert.Less(Turned(opening), 0.1f, "Home");
+            Assert.Less(OffCentre(ship), 0.002f);
+
+            Assert.AreEqual((clock, place), (Clock().ElapsedTime, Manager.GetComponentData<Orbiter>(ship).CurrentAngle), "The world moved");
+            Assert.AreEqual(0, _sounds);
+            Assert.IsFalse(Manager.GetComponentData<CollectRequest>(ship).Pending);
+        }
+
+        [UnityTest]
+        public IEnumerator TheAngleStaysForAnotherShipAndForNone()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            yield return Stroke(1, Free(), new Vector2(100, 0));
+            yield return MouseDrag(MouseButton.Right, new Vector2(100, 0));
+            var turn = _camera.transform.localRotation;
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+
+            // Nobody to follow: the hands go on working.
+            selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
+            yield return null;
+            yield return null;
+            Assert.Less(Turned(turn), 0.1f, "A jump without a ship");
+            yield return Stroke(1, Free(), new Vector2(60, 0));
+            Assert.AreEqual(30 * Points, Turned(turn), 15 * Points, "Turns without a ship");
+            turn = _camera.transform.localRotation;
+
+            var other = Copy(ship, Entity.Null);
+            Manager.SetComponentData(other, new Orbiter(26, 1));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return new WaitUntil(() => Bridge.Selected == other);
+            yield return null;
+            yield return Landed();
+            yield return Wait(0.3f);
+            Assert.Less(Turned(turn), 0.1f, "Another ship keeps the angle");
+            Assert.Less(OffCentre(other), 0.01f, "Another ship is in the middle");
+        }
+
+        // At 120x around the planet, seen from the side.
+        [UnityTest]
+        public IEnumerator ThePlanetNeverHidesTheShipInFlight()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            yield return Stroke(1, Free(), new Vector2(0, 100 / Points));
+            Assert.Less(Angles.x, 50, "Lower");
+            Bridge.RequestSpeed(120);
+            var end = Time.realtimeSinceStartup + 10;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+                Assert.Greater(Bridge.PlanetRadius, 0);
+                var from = (Vector3)Manager.GetComponentData<LocalToWorld>(ship).Position;
+                var eye = _camera.transform.position - from;
+                var planet = Bridge.PlanetFromShip;
+                var gap = Vector3.Distance(planet, eye * Mathf.Clamp01(Vector3.Dot(planet, eye) / eye.sqrMagnitude));
+                Assert.Greater(gap, 1.03f * Bridge.PlanetRadius, "The planet is in the way");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TurningLeavesNothingForTheGarbageCollector()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var flight = (FlightCamera)typeof(SalvageHud).GetField("_flight", hidden)
+                .GetValue(Object.FindAnyObjectByType<SalvageHud>());
+            var update = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), flight,
+                typeof(FlightCamera).GetMethod("Update", hidden));
+            var look = flight.Look;
+            void Turn()
+            {
+                look.Hold();
+                look.Turn(new Vector2(3, -1));
+                look.Move(new Vector2(0.01f, 0));
+                look.LetGo();
+                update();
+            }
+            Turn();
+            var before = System.GC.GetAllocatedBytesForCurrentThread();
+            for (var frame = 0; frame < 200; frame++)
+            {
+                Turn();
+            }
+            Assert.AreEqual(before, System.GC.GetAllocatedBytesForCurrentThread());
+        }
+
+        private float Turned(Quaternion from)
+        {
+            return Quaternion.Angle(from, _camera.transform.localRotation);
+        }
+
+        // From the middle of the screen, as shares of it.
+        private Vector2 Seen(Entity ship)
+        {
+            return (Vector2)_camera.WorldToViewportPoint(Manager.GetComponentData<LocalToWorld>(ship).Position) - new Vector2(0.5f, 0.5f);
+        }
+
+        private float OffCentre(Entity ship)
+        {
+            return Seen(ship).magnitude;
+        }
+
+        private static IEnumerator Wait(float seconds)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+        }
+
+        private IEnumerator Stroke(int finger, Vector2 from, Vector2 by)
+        {
+            Touch(finger, from, TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 10; step++)
+            {
+                Touch(finger, from + by * step / 10, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(finger, from + by, TouchPhase.Ended);
+            yield return null;
+            yield return Wait(0.2f);
+        }
+
+        private IEnumerator MouseDrag(MouseButton button, Vector2 by)
+        {
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() });
+            yield return null;
+            for (var step = 0; step <= 10; step++)
+            {
+                InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() + by * step / 10 }.WithButton(button));
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() + by });
+            yield return null;
+            yield return Wait(0.2f);
+        }
+    }
+}

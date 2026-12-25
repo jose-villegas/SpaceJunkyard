@@ -379,7 +379,7 @@ namespace SpaceJunkyard.Tests
 
             // A held key moves the view every frame, without leaving anything for the garbage collector.
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-            var zoom = typeof(SalvageHud).GetField("_zoom", hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());
+            var zoom = typeof(SalvageHud).GetField("_flight", hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());
             var update = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), zoom,
                 zoom.GetType().GetMethod("Update", hidden));
             InputSystem.QueueStateEvent(_keys, new KeyboardState(Key.Minus));
