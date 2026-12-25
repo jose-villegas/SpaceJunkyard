@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SpaceJunkyard.World.Ships
 {
-    // Why a saved ship does not open.
+    // Why a saved ship, or a game with its ships, does not open.
     internal enum ShipFault
     {
         None,
