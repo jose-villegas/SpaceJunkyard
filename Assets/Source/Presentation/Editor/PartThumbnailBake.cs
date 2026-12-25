@@ -8,8 +8,6 @@ using SpaceJunkyard.World.Ships;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
-using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -255,8 +253,6 @@ namespace SpaceJunkyard.Presentation.Editor
         private const float Room = 0.96f;
         // The shadow fades out over this share of the square at each edge, rather than end there.
         private const float Fade = 0.04f;
-        // Less coverage than this is nothing at all in an 8-bit picture.
-        private const float Visible = 1f / 255;
         // Set for each photograph, so they say nothing about how it looks.
         private static readonly HashSet<string> Framing = new(StringComparer.Ordinal)
         {
@@ -424,14 +420,14 @@ namespace SpaceJunkyard.Presentation.Editor
                 var side = Extent(across, along) / fill;
                 Frame(Towards(across, Around(across, printAcross, Reach * blur), side),
                     Towards(along, Around(along, printAlong, Reach * blur), side), side);
-                print = Coverage(Shoot(Color.black, size), Shoot(Color.grey, size), size, supersampling);
+                print = CutOut.Take(Camera, pixels, supersampling);
             }
             finally
             {
                 root.localScale = Vector3.one;
                 root.position = Vector3.zero;
             }
-            var part = Coverage(Shoot(Color.black, size), Shoot(Color.grey, size), size, supersampling);
+            var part = CutOut.Take(Camera, pixels, supersampling);
             return Compose(part, print, pixels, blur * pixels / (2 * Camera.orthographicSize));
         }
 
@@ -471,14 +467,14 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 // Where none of the part shows, any colour is only the glow of post-processing, and a shadow under it
                 // would show it.
-                var color = part[i].a < Visible ? Color.clear : part[i];
+                var color = part[i].a < CutOut.Visible ? Color.clear : part[i];
                 // What a picture shows as solid stays exactly as it is.
-                if (color.a > 1 - Visible / 2)
+                if (color.a > 1 - CutOut.Visible / 2)
                 {
                     color /= color.a;
                 }
                 color.a += ShadowStrength * shadow[i] * Edge(i % pixels, pixels) * Edge(i / pixels, pixels) * (1 - color.a);
-                picture.SetPixel(i % pixels, i / pixels, Straight(color));
+                picture.SetPixel(i % pixels, i / pixels, CutOut.Straight(color));
             }
             picture.Apply();
             return picture;
@@ -599,74 +595,6 @@ namespace SpaceJunkyard.Presentation.Editor
             var part = PartThumbnailBake.Part(id);
             var rotation = Camera.transform.rotation;
             return (ShipClay.Span(part, rotation * Vector3.right), ShipClay.Span(part, rotation * Vector3.up));
-        }
-
-        private Color[] Shoot(Color background, int size)
-        {
-            Camera.clearFlags = CameraClearFlags.SolidColor;
-            Camera.backgroundColor = background;
-            var target = RenderTexture.GetTemporary(new RenderTextureDescriptor(size, size,
-                GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormat.D32_SFloat_S8_UInt));
-            var active = RenderTexture.active;
-            var image = new Texture2D(size, size, TextureFormat.RGBAFloat, false, true);
-            try
-            {
-                RenderPipeline.SubmitRenderRequest(Camera, new RenderPipeline.StandardRequest { destination = target });
-                RenderTexture.active = target;
-                image.ReadPixels(new Rect(0, 0, size, size), 0, 0);
-                image.Apply();
-                return image.GetPixels();
-            }
-            finally
-            {
-                RenderTexture.active = active;
-                RenderTexture.ReleaseTemporary(target);
-                Object.DestroyImmediate(image);
-            }
-        }
-
-        // The same part in front of two backgrounds. How much of the background shows through is its transparency, and
-        // whatever post-processing the yard applies stays in the colour. Premultiplied, one per picture pixel.
-        private static Color[] Coverage(Color[] dark, Color[] grey, int size, int supersampling)
-        {
-            var pixels = size / supersampling;
-            var result = new Color[pixels * pixels];
-            var behind = dark[0];
-            var step = grey[0] - dark[0];
-            for (var y = 0; y < pixels; y++)
-            {
-                for (var x = 0; x < pixels; x++)
-                {
-                    var color = Color.clear;
-                    for (var i = 0; i < supersampling * supersampling; i++)
-                    {
-                        var at = (y * supersampling + i / supersampling) * size + x * supersampling + i % supersampling;
-                        color += Cover(dark[at], grey[at], behind, step);
-                    }
-                    result[y * pixels + x] = color / (supersampling * supersampling);
-                }
-            }
-            return result;
-        }
-
-        // Premultiplied linear colour and coverage of one sample.
-        private static Color Cover(Color dark, Color grey, Color behind, Color step)
-        {
-            var through = ((grey.r - dark.r) / step.r + (grey.g - dark.g) / step.g + (grey.b - dark.b) / step.b) / 3;
-            var alpha = Mathf.Clamp01(1 - through);
-            var color = dark - behind * (1 - alpha);
-            return new Color(Mathf.Max(0, color.r), Mathf.Max(0, color.g), Mathf.Max(0, color.b), alpha);
-        }
-
-        private static Color Straight(Color premultiplied)
-        {
-            if (premultiplied.a < Visible)
-            {
-                return Color.clear;
-            }
-            var linear = premultiplied / premultiplied.a;
-            return new Color(Mathf.LinearToGammaSpace(Mathf.Clamp01(linear.r)), Mathf.LinearToGammaSpace(Mathf.Clamp01(linear.g)),
-                Mathf.LinearToGammaSpace(Mathf.Clamp01(linear.b)), premultiplied.a);
         }
     }
 }
