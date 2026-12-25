@@ -1,5 +1,57 @@
 /* The signs both screens share. Palette.uss comes before it. */
 
+/* A value has the colour of its kind, sign and number alike. The class stands on what holds both. */
+.effect {
+    color: var(--text);
+    -unity-background-image-tint-color: var(--text);
+}
+.kind-money {
+    color: var(--money);
+}
+.kind-money .icon {
+    -unity-background-image-tint-color: var(--money);
+}
+.kind-energy, .kind-sunlight {
+    color: var(--energy);
+}
+.kind-energy .icon {
+    -unity-background-image-tint-color: var(--energy);
+}
+/* The sun brings energy: its sign, and a number in the colour of what it brings. */
+.kind-sunlight .icon, .effect.kind-sunlight {
+    -unity-background-image-tint-color: var(--sunlight);
+}
+.kind-fuel {
+    color: var(--fuel);
+}
+.kind-fuel .icon, .effect.kind-fuel {
+    -unity-background-image-tint-color: var(--fuel);
+}
+.kind-cargo {
+    color: var(--cargo);
+}
+.kind-cargo .icon, .effect.kind-cargo {
+    -unity-background-image-tint-color: var(--cargo);
+}
+.kind-weight {
+    color: var(--weight);
+}
+.kind-weight .icon {
+    -unity-background-image-tint-color: var(--weight);
+}
+.kind-collect {
+    color: var(--collect);
+}
+.kind-collect .icon, .effect.kind-collect {
+    -unity-background-image-tint-color: var(--collect);
+}
+.kind-time {
+    color: var(--text);
+}
+.kind-time .icon, .effect.kind-time {
+    -unity-background-image-tint-color: var(--text);
+}
+
 /* A message: the icon of its level, then its words. */
 .message {
     flex-direction: row;

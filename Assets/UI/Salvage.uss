@@ -253,20 +253,12 @@
     width: 17px;
     height: 17px;
     margin-right: 2px;
-    -unity-background-image-tint-color: var(--text);
 }
 #tank {
     background-image: url("Lucide/fuel.png");
 }
-#energy {
-    color: var(--energy);
-}
-#cargo {
-    color: var(--cargo);
-}
 #package {
     background-image: url("Lucide/package.png");
-    -unity-background-image-tint-color: var(--cargo);
 }
 #fuel-fill {
     background-color: var(--fuel-bar);
@@ -275,7 +267,7 @@
     background-color: var(--fuel-low);
 }
 #cargo-fill {
-    background-color: var(--cargo-bar);
+    background-color: var(--cargo);
 }
 .drum {
     overflow: hidden;
@@ -289,10 +281,7 @@
 }
 #eclipse {
     background-image: url("Lucide/eclipse.png");
-    -unity-background-image-tint-color: var(--energy);
-}
-#energy.sunlit {
-    color: var(--sunlight);
+    -unity-background-image-tint-color: var(--shadow);
 }
 #sun {
     background-image: url("Lucide/sun.png");
@@ -300,6 +289,7 @@
 }
 #fuel-label, #energy-label, #cargo-label {
     flex-grow: 1;
+    color: var(--text-quiet);
 }
 .gauge {
     width: 56px;
@@ -314,10 +304,7 @@
     border-radius: var(--round-bar);
 }
 #energy-fill {
-    background-color: var(--energy-bar);
-}
-#energy.sunlit #energy-fill {
-    background-color: var(--sunlight-bar);
+    background-color: var(--energy);
 }
 .percent {
     width: 50px;
@@ -419,7 +406,7 @@
 #orbit-panel {
     top: 72px;
     right: 18px;
-    color: var(--sign);
+    color: var(--text);
     font-size: 14px;
     -unity-text-align: middle-center;
 }
@@ -429,11 +416,13 @@
 #orbit-panel .fold-picture {
     background-image: url("Lucide/orbit.png");
 }
+#orbit-panel .fold-value {
+    color: var(--text);
+}
 #arrival-time {
     height: 48px;
     margin: 0;
     padding: 0 56px 0 8px;
-    color: var(--target);
     font-size: 16px;
     -unity-text-align: middle-right;
 }
@@ -459,7 +448,7 @@
 }
 #sun-icon {
     background-image: url("Lucide/sun.png");
-    -unity-background-image-tint-color: var(--orbit);
+    -unity-background-image-tint-color: var(--sunlight);
 }
 #shadow-icon {
     margin-left: 14px;
@@ -469,17 +458,14 @@
 #shadow-key {
     color: var(--shadow);
 }
-#current, #sun-key {
-    color: var(--orbit);
+#sun-key {
+    color: var(--sunlight);
 }
 #target-line {
     margin: 0 5px 0 14px;
     width: 22px;
     height: 2px;
     background-color: var(--target);
-}
-#target {
-    color: var(--target);
 }
 /* A panel that shrinks to its icon. The icon keeps its corner; open, the panel is as wide as the others on its side. */
 .panel.fold {

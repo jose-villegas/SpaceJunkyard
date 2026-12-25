@@ -25,6 +25,8 @@
     /* Behind the sizes in Settings. */
     --groove-sizes: rgb(49, 62, 103);
     --groove-rim: rgb(44, 52, 88);
+    /* Under what a part adds, on its card. */
+    --hollow: rgb(18, 24, 50);
     --field-focus: rgb(84, 240, 216);
     --cursor: rgb(255, 184, 44);
     --bar: rgb(44, 52, 88);
@@ -97,18 +99,21 @@
     /* A small plate with words. */
     --label: rgb(84, 240, 216);
     --label-ink: rgb(20, 16, 34);
+    /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
+       has the colour of its sign, but for fuel, which is darker over a larger face. */
     --money: rgb(255, 184, 44);
-    --cargo: rgb(255, 186, 158);
-    --cargo-bar: rgb(255, 128, 92);
-    --sunlight: rgb(255, 184, 44);
-    --sunlight-bar: rgb(255, 184, 44);
-    --energy: rgb(152, 170, 255);
-    --energy-bar: rgb(152, 170, 255);
-    --shadow: rgb(152, 170, 255);
-    --fuel-bar: rgb(84, 240, 216);
+    --energy: rgb(132, 177, 255);
+    --fuel: rgb(217, 138, 71);
+    --fuel-bar: rgb(201, 118, 47);
     --fuel-low: rgb(255, 169, 80);
-    --orbit: rgb(110, 239, 239);
-    --target: rgb(255, 184, 44);
+    --cargo: rgb(216, 191, 152);
+    --weight: rgb(197, 140, 255);
+    --collect: rgb(255, 244, 214);
+    /* The sun itself, never a number, and its lit part of the orbit. */
+    --sunlight: rgb(255, 234, 112);
+    --shadow: rgb(142, 155, 216);
+    --orbit: rgb(255, 234, 112);
+    --target: rgb(255, 244, 214);
     --map-planet: rgb(65, 125, 195);
     --map-rim: rgb(12, 17, 43);
     --map-ship: rgb(255, 255, 255);
@@ -165,6 +170,7 @@
     --round-field: 14px;
     --round-tag: 12px;
     --round-label: 10px;
+    --round-hollow: 10px;
     --round-plate: 8px;
     --round-bar: 5px;
     --round-bar-menu: 6px;

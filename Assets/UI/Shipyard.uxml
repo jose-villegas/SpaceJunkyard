@@ -42,14 +42,14 @@
                 <ui:ScrollView name="details" mode="Vertical" horizontal-scroller-visibility="Hidden">
                     <!-- Money, then what the ship hauls, how far it goes and its power: a number first, its words under it. -->
                     <ui:VisualElement class="row pair money">
-                        <ui:VisualElement name="cost-row" class="spec">
+                        <ui:VisualElement name="cost-row" class="spec kind-money">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon coins" picking-mode="Ignore" />
                                 <ui:Label name="cost" class="value" />
                             </ui:VisualElement>
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="left-row" class="spec">
+                        <ui:VisualElement name="left-row" class="spec kind-money">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
                                 <ui:Label name="left" class="value" />
@@ -58,7 +58,7 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="row pair rule">
-                        <ui:VisualElement name="cargo-row" class="spec">
+                        <ui:VisualElement name="cargo-row" class="spec kind-cargo">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon package" picking-mode="Ignore" />
                                 <ui:Label name="cargo-was" class="was" />
@@ -66,7 +66,7 @@
                             </ui:VisualElement>
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="collect-row" class="spec">
+                        <ui:VisualElement name="collect-row" class="spec kind-collect">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon magnet" picking-mode="Ignore" />
                                 <ui:Label name="collect" class="value" />
@@ -76,7 +76,7 @@
                     </ui:VisualElement>
                     <!-- Alone on its line, for its long caption. -->
                     <ui:VisualElement class="row pair">
-                        <ui:VisualElement name="flights-row" class="spec">
+                        <ui:VisualElement name="flights-row" class="spec kind-fuel">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon tank" picking-mode="Ignore" />
                                 <ui:Label name="flights-was" class="was" />
@@ -86,14 +86,14 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="row pair">
-                        <ui:VisualElement name="weight-row" class="spec">
+                        <ui:VisualElement name="weight-row" class="spec kind-weight">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon weight" picking-mode="Ignore" />
                                 <ui:Label name="weight" class="value" />
                             </ui:VisualElement>
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="burn-row" class="spec">
+                        <ui:VisualElement name="burn-row" class="spec kind-time">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon timer" picking-mode="Ignore" />
                                 <ui:Label name="burn" class="value" />
@@ -102,14 +102,14 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="row pair">
-                        <ui:VisualElement name="energy-row" class="spec">
+                        <ui:VisualElement name="energy-row" class="spec kind-energy">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon battery" picking-mode="Ignore" />
                                 <ui:Label name="energy" class="value" />
                             </ui:VisualElement>
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="charge-row" class="spec">
+                        <ui:VisualElement name="charge-row" class="spec kind-sunlight">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon sun" picking-mode="Ignore" />
                                 <ui:Label name="charge" class="value" />

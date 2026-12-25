@@ -402,7 +402,7 @@ namespace SpaceJunkyard.Presentation
                 Compare("cargo-was", $"{aboard.CargoCapacity}", $"{_specs.CargoCapacity}");
                 Compare("flights-was", Flights(aboard), Flights(_specs));
             }
-            _root.Q("left").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
+            _root.Q("left-row").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
             foreach (var (module, card) in _cards)
             {
                 card.Q("price").EnableInClassList("over", _budget.Over(_specs.Price + module.Price) > 0);
@@ -1101,11 +1101,16 @@ namespace SpaceJunkyard.Presentation
             }
             foreach (var (module, card) in _cards)
             {
-                var (icon, name, value) = Effect(module);
+                var (icon, kind, name, value) = Effect(module);
                 card.tooltip = ModuleName(module.Id);
                 var effect = card.Q<Label>("effect");
                 effect.tooltip = text.Get(name);
                 effect.AddToClassList(icon);
+                if (kind != null)
+                {
+                    effect.AddToClassList("hollow");
+                    effect.AddToClassList("kind-" + kind);
+                }
                 effect.text = value;
             }
             _tagged = null;
@@ -1163,20 +1168,20 @@ namespace SpaceJunkyard.Presentation
             _messages.Show(messages, left);
         }
 
-        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much. A part that
-        // adds to no figure only holds the others in place, and says so.
-        private (string Icon, string Name, string Value) Effect(in ShipModule module)
+        // The one thing a part adds: the icon of the figure it changes, what it counts for its colour, the name of that figure
+        // and how much. A part that adds to no figure only holds the others in place, and says so.
+        private (string Icon, string Kind, string Name, string Value) Effect(in ShipModule module)
         {
             var specs = new ShipSpecs();
             specs.Add(module);
             return specs switch
             {
-                { CargoCapacity: > 0 } => ("package", "hud.cargo", $"+{specs.CargoCapacity}"),
-                { FuelCapacity: > 0 } => ("tank", "yard.flights", Gain(module)),
-                { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
-                { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
-                { SecondsPerPiece: > 0 } => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece)),
-                _ => ("beam", "yard.structure", _text.Get("yard.structure"))
+                { CargoCapacity: > 0 } => ("package", "cargo", "hud.cargo", $"+{specs.CargoCapacity}"),
+                { FuelCapacity: > 0 } => ("tank", "fuel", "yard.flights", Gain(module)),
+                { SolarChargePerSecond: > 0 } => ("sun", "sunlight", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
+                { BurnSeconds: > 0 } => ("timer", "time", "yard.burn", Seconds(specs.BurnSeconds)),
+                { SecondsPerPiece: > 0 } => ("magnet", "collect", "hud.collect", Seconds(specs.SecondsPerPiece)),
+                _ => ("beam", null, "yard.structure", _text.Get("yard.structure"))
             };
         }
 

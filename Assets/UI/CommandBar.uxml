@@ -14,7 +14,7 @@
                 </ui:VisualElement>
                 <ui:ScrollView name="ship-values" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
                     <ui:VisualElement name="meters">
-                        <ui:VisualElement name="fuel" class="row meter">
+                        <ui:VisualElement name="fuel" class="row meter kind-fuel">
                             <ui:VisualElement name="tank" class="icon" />
                             <ui:Label name="fuel-label" />
                             <ui:VisualElement class="gauge">
@@ -22,7 +22,7 @@
                             </ui:VisualElement>
                             <ui:Label name="fuel-percent" class="percent" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="energy" class="row meter">
+                        <ui:VisualElement name="energy" class="row meter kind-energy">
                             <ui:VisualElement name="exposure" class="icon drum">
                                 <ui:VisualElement name="eclipse" class="face" picking-mode="Ignore" />
                                 <ui:VisualElement name="sun" class="face" picking-mode="Ignore" />
@@ -33,7 +33,7 @@
                             </ui:VisualElement>
                             <ui:Label name="energy-percent" class="percent" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="cargo" class="row meter">
+                        <ui:VisualElement name="cargo" class="row meter kind-cargo">
                             <ui:VisualElement name="package" class="icon" />
                             <ui:Label name="cargo-label" />
                             <ui:VisualElement class="gauge">

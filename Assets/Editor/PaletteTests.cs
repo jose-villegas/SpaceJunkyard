@@ -76,14 +76,15 @@ namespace SpaceJunkyard.Tests
             StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
         }
 
-        [TestCase("panel-fade", "text text-quiet sign money cargo sunlight energy shadow orbit target warning info error-text over")]
+        [TestCase("panel-fade", "text text-quiet sign money energy fuel cargo weight collect sunlight shadow orbit target warning info error-text over")]
         [TestCase("groove", "text text-quiet sign warning info error-text")]
         [TestCase("message", "text sign warning info error-text done")]
         [TestCase("pop-up", "text text-quiet sign warning error-text")]
         [TestCase("tile", "text sign money over")]
-        [TestCase("button", "button-ink button-ink-quiet sign money cargo sunlight over")]
+        [TestCase("hollow", "text energy fuel cargo collect sunlight")]
+        [TestCase("button", "button-ink button-ink-quiet text sign money over")]
         // Under the mouse. Known: "over" has only 3.8 there, and more would need another colour.
-        [TestCase("button-light", "button-ink button-ink-quiet sign money cargo sunlight")]
+        [TestCase("button-light", "button-ink button-ink-quiet text sign money")]
         [TestCase("disabled", "disabled-ink over")]
         [TestCase("label", "label-ink")]
         [TestCase("groove-sizes", "button-ink-menu")]
@@ -99,7 +100,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.
-        [TestCase("panel", "text text-quiet sign money cargo sunlight energy shadow orbit target warning info error-text over")]
+        [TestCase("panel", "text text-quiet sign money energy fuel cargo weight collect sunlight shadow orbit target warning info error-text over")]
         [TestCase("tag", "tag-ink")]
         public void WordsAreEasyToReadOverBrightClay(string ground, string words)
         {

@@ -99,7 +99,7 @@ Button.active {
     height: 106px;
     border-radius: var(--round-card);
     margin-bottom: 6px;
-    padding: 2px 4px 6px;
+    padding: 2px 4px 4px;
     justify-content: space-between;
     align-items: center;
 }
@@ -109,18 +109,29 @@ Button.active {
     flex-shrink: 0;
     -unity-background-scale-mode: scale-to-fit;
 }
-.effect {
-    -unity-background-image-tint-color: var(--sign);
-}
+/* Picture, this line and the price fill the card to the point. */
 .card #effect {
+    flex-shrink: 0;
+    height: 20px;
     padding-left: 20px;
     font-size: 15px;
+    -unity-text-align: middle-center;
     white-space: nowrap;
     background-size: 16px 16px;
     background-position-x: left 0;
     background-repeat: no-repeat;
 }
+/* What the part adds, sunk into the card: on the face itself some of the colours are hard to read. */
+.card #effect.hollow {
+    padding: 0 4px 0 23px;
+    border-radius: var(--round-hollow);
+    background-color: var(--hollow);
+    background-position-x: left 4px;
+}
 .card #price {
+    flex-shrink: 0;
+    height: 16px;
+    -unity-text-align: middle-center;
     font-size: 15px;
     color: var(--money);
 }
@@ -325,19 +336,15 @@ Button.glyph:disabled {
     height: 19px;
     margin-right: 6px;
     flex-shrink: 0;
-    -unity-background-image-tint-color: var(--sign);
 }
 .coins {
     background-image: url("Lucide/coins.png");
-    -unity-background-image-tint-color: var(--money);
 }
 .wallet {
     background-image: url("Lucide/wallet.png");
-    -unity-background-image-tint-color: var(--money);
 }
 .package {
     background-image: url("Lucide/package.png");
-    -unity-background-image-tint-color: var(--cargo);
 }
 .tank {
     background-image: url("Lucide/fuel.png");
@@ -347,7 +354,6 @@ Button.glyph:disabled {
 }
 .sun {
     background-image: url("Lucide/sun.png");
-    -unity-background-image-tint-color: var(--sunlight);
 }
 .weight {
     background-image: url("Lucide/weight.png");
@@ -379,11 +385,12 @@ Button.glyph:disabled {
     background-repeat: no-repeat;
     -unity-background-image-tint-color: var(--text-quiet);
 }
-#cost, #left {
-    color: var(--money);
-}
-#left.over {
+/* What is wrong comes before the kind. */
+#left-row.over {
     color: var(--over);
+}
+#left-row.over .icon {
+    -unity-background-image-tint-color: var(--over);
 }
 #status {
     min-height: 84px;
@@ -730,22 +737,30 @@ Button.glyph:disabled {
     width: 72px;
     height: 86px;
     margin-bottom: 6px;
-    padding: 2px 2px 4px;
+    padding: 2px 2px 3px;
 }
 .compact .thumb {
     width: 46px;
     height: 46px;
 }
 .compact .card #effect {
+    height: 17px;
     padding-left: 17px;
     font-size: 13px;
     background-size: 14px 14px;
+}
+/* Tight, for "0.3 s" in Vietnamese. */
+.compact .card #effect.hollow {
+    padding: 0 3px 0 18px;
+    background-size: 13px 13px;
+    background-position-x: left 3px;
 }
 /* A part that adds to no figure says so in a word, which may need the least size words shrink to. */
 .compact .card #effect.beam {
     font-size: 11px;
 }
 .compact .card #price {
+    height: 14px;
     font-size: 13px;
 }
 .compact #included {
