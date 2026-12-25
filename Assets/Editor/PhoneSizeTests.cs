@@ -483,7 +483,7 @@ namespace SpaceJunkyard.Tests
                 var status = _root.Q<Label>("status");
                 if (why != null)
                 {
-                    Assert.AreEqual(text.Get(why), status.text, where);
+                    Assert.AreEqual(RoleText.Bare(text.Get(why)), status.text, where);
                 }
                 var (ship, panels) = CheckFlightPanels(resources, camera, tracker.TrackedEntity, where);
                 Assert.GreaterOrEqual(status.resolvedStyle.fontSize * DpPerPoint, 10.95f, $"{where}: the status is {status.resolvedStyle.fontSize} points");

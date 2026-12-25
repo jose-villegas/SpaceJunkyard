@@ -13,6 +13,9 @@ namespace SpaceJunkyard.Tests
         // so the glyphs alone do not tell. A question at the end of a sentence is fine, also after a name filled in.
         private static readonly Regex Damage = new(@"\?\s*\?|\?\w|\{[a-z](:[^}]*)?\}\s*\?|\uFFFD");
 
+        // The texts that only messages show, and the state of the ship, which leaves the roles out.
+        private static readonly Regex Marked = new(@"^(tip\..+|hud\.no(Buyer|FuelRoute|Energy))$");
+
         [Test]
         public void ShippedLanguages_HaveCompleteTablesAndGlyphs()
         {
@@ -34,6 +37,7 @@ namespace SpaceJunkyard.Tests
                     // A word that lost only its last letter looks like a question, but English does not ask one there.
                     Assert.IsTrue(languages.Source.Table.TryGet(key, out var english));
                     Assert.AreEqual(Roles(english), Roles(written), $"{language.Code}: {key} colours other things than English does");
+                    Assert.IsTrue(written == value || Marked.IsMatch(key), $"{language.Code}: {key} has a role, but no RoleText shows it");
                     Assert.IsFalse(value.Contains('<') || value.Contains('>'), $"{language.Code}: {key} has a tag that is no role: {value}");
                     Assert.LessOrEqual(value.Count(c => c == '?'), english.Count(c => c == '?'), $"{language.Code}: {key} has lost letters: {value}");
                     text += value;

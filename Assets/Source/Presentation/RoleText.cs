@@ -15,8 +15,8 @@ namespace SpaceJunkyard.Presentation
         // Stands for a < that begins no role, whatever follows. No font and no keyboard has it.
         private const char Bracket = '\uE000';
 
-        // Money, and what is wrong.
-        internal static readonly string[] Roles = { "money", "fault" };
+        // Money, money that is missing, and what else is wrong.
+        internal static readonly string[] Roles = { "money", "over", "fault" };
 
         private static readonly CustomStyleProperty<Color>[] Colours =
             Array.ConvertAll(Roles, role => new CustomStyleProperty<Color>($"--word-{role}"));

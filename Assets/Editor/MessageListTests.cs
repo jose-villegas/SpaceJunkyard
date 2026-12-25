@@ -310,7 +310,10 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(line.Q("fade-right").ClassListContains("shown"));
             string Hex(Color colour) => ColorUtility.ToHtmlStringRGB(colour);
             var gold = Hex(line.Q(className: "value").resolvedStyle.color);
-            var yellow = Hex(words.resolvedStyle.color);
+            string Level() => Hex(line.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor);
+            var yellow = Level();
+            var others = words.resolvedStyle.color;
+            Assert.AreEqual(line.resolvedStyle.color, others, "Only the word that matters is coloured");
             Assert.AreEqual($"<color=#{yellow}>Not enough</color> <color=#{gold}>money</color> for 2 <noparse><</noparse> 3 of them", words.text);
 
             // A fault has the colour of its level, also when only the level changes.
@@ -318,9 +321,10 @@ namespace SpaceJunkyard.Tests
             row.RemoveFromClassList("warning");
             row.AddToClassList("error");
             yield return LayoutSettles();
-            var red = Hex(words.resolvedStyle.color);
+            var red = Level();
             Assert.AreNotEqual(yellow, red);
             StringAssert.StartsWith($"<color=#{red}>Not enough</color>", words.text);
+            Assert.AreEqual(others, words.resolvedStyle.color);
 
             // What a player wrote is only ever text.
             const string name = "<money>Tug</money> <b>";

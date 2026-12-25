@@ -400,7 +400,7 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             foreach (var state in states)
                             {
-                                status.text = text.Get("hud." + state);
+                                status.text = RoleText.Bare(text.Get("hud." + state));
                                 yield return null;
                                 var room = status.contentRect.width;
                                 var wide = status.MeasureTextSize(status.text, 0, VisualElement.MeasureMode.Undefined, 0,

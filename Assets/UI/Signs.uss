@@ -3,6 +3,7 @@
 /* The colours of the words that carry a meaning, by role. RoleText.cs lists the roles. */
 .role-text {
     --word-money: rgb(255, 198, 93);
+    --word-over: var(--over);
     --word-fault: var(--error-text);
 }
 .warning .role-text {
@@ -88,7 +89,9 @@
     align-items: center;
     margin: 0;
 }
+/* The icon and the marked word say the level, so the others stay easy to read. */
 .pop-up .words {
+    color: rgb(255, 242, 204);
     margin: 0;
     padding: 0;
 }
