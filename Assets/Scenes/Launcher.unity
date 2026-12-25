@@ -952,6 +952,7 @@ MonoBehaviour:
   _ship: {fileID: 8819698026865426746}
   _sky: {fileID: 249781255}
   _intro: {fileID: 1553205096}
+  _cheatSkin: {fileID: 11400000, guid: f2887313a16f5da41bcc5352aef05cb7, type: 2}
 --- !u!114 &1719247878
 MonoBehaviour:
   m_ObjectHideFlags: 0

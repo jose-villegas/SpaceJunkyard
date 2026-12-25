@@ -64,6 +64,7 @@ namespace SpaceJunkyard.Tests
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return MoveWingsWhileLeaving(false, Vector3.zero, () => Assert.AreEqual(0, Launches(), "Launched as held"));
             yield return Within(10, () => Launches() == 1 || SceneManager.GetActiveScene().name == "SampleScene");
+            yield return EnterOrbit();
         }
 
         // The lighter clay of the design before may take long. The design on the bench leaves without it, whole, and the

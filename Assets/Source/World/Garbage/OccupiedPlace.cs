@@ -32,6 +32,15 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
+        // For one that appears at once: where this ship is bound for, and where it is now.
+        internal static void AddNow(ref NativeList<OccupiedPlace> places, EntityManager manager, Entity ship)
+        {
+            var orbit = manager.GetComponentData<Orbiter>(ship);
+            var reach = StationBerth.Reach(manager, ship);
+            Add(ref places, manager.GetComponentData<Collector>(ship), orbit, manager.GetComponentData<OrbitTransfer>(ship), reach);
+            places.Add(At(orbit, reach));
+        }
+
         // The spot where a ship is now, wherever it is bound for.
         internal static OccupiedPlace At(Orbiter orbit, float reach)
         {

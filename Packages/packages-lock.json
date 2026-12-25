@@ -10,6 +10,16 @@
       },
       "hash": "0b5574ee76286e45ff7ef76d71416e9d7da4356c"
     },
+    "com.sharedkit.cheats": {
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.cheats#cheats/v0.2.0",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.modules.imgui": "1.0.0",
+        "com.unity.modules.uielements": "1.0.0"
+      },
+      "hash": "1581df9e3930cf5d3bad9921d21a5cbcd9a97adb"
+    },
     "com.sharedkit.haptics": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.haptics#haptics/v0.2.0",
       "depth": 0,

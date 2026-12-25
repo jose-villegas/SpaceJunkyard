@@ -11,7 +11,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation
 {
     [RequireComponent(typeof(UIDocument))]
-    internal sealed class SalvageHud : MonoBehaviour
+    internal sealed partial class SalvageHud : MonoBehaviour
     {
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
@@ -116,10 +116,12 @@ namespace SpaceJunkyard.Presentation
             _touch = new ClayTouch(commands);
             _moneyTouch = new ClayTouch(resources);
             GameSound.StartAmbience();
+            EnterCheats();
         }
 
         private void OnDisable()
         {
+            LeaveCheats();
             _language.Dispose();
             _zoom.Dispose();
             _touch.Dispose();

@@ -93,11 +93,7 @@ namespace SpaceJunkyard.World.Ships
             using var ships = _ships.ToEntityArray(Allocator.Temp);
             foreach (var ship in ships)
             {
-                var orbit = manager.GetComponentData<Orbiter>(ship);
-                var reach = StationBerth.Reach(manager, ship);
-                OccupiedPlace.Add(ref places, manager.GetComponentData<Collector>(ship), orbit,
-                    manager.GetComponentData<OrbitTransfer>(ship), reach);
-                places.Add(OccupiedPlace.At(orbit, reach));
+                OccupiedPlace.AddNow(ref places, manager, ship);
             }
             using var requests = _launches.ToEntityArray(Allocator.Temp);
             foreach (var request in requests)

@@ -350,6 +350,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _holding = false;
                 var changed = _draft.End();
+                NoteDrag(changed);
                 // Back on the tray there is nothing selected. A part that never moved was only looked at.
                 if (heard && (_selected < 0 || (_handle < 0 ? _moved : changed)))
                 {

@@ -14,8 +14,8 @@ namespace SpaceJunkyard.World.Ships
         private const string Hull = "hull.command";
 
         private readonly ShipCatalog _catalog;
-        // Each step as the ship was before it, and whether another design took its place.
-        private readonly List<(string Ship, bool Replaced)> _history = new();
+        // Each step as the ship was before it, whether another design took its place, and whether it was on trial.
+        private readonly List<(string Ship, bool Replaced, bool Trial)> _history = new();
         // Where Reset goes back to: a bare hull, or the ship as it arrived.
         private readonly string _start;
         // A new build was named on the bench, so Reset leaves that alone.
@@ -31,6 +31,9 @@ namespace SpaceJunkyard.World.Ships
         // Goes up with every edit, so work done for an older design can be told apart.
         internal int Revision { get; private set; }
         internal bool CanUndo => _history.Count > 0;
+        // Only here to try something out, so it must not quietly take the place of the player's own. Edits keep it on trial,
+        // another design does not, and Undo brings this back along with the ship.
+        internal bool Trial { get; set; }
         internal bool Changed
         {
             get
@@ -180,8 +183,9 @@ namespace SpaceJunkyard.World.Ships
         {
             Begin();
             Record();
-            _history[^1] = (_history[^1].Ship, true);
+            _history[^1] = (_history[^1].Ship, true, Trial);
             Blueprint = blueprint;
+            Trial = false;
             Derive();
             End();
         }
@@ -194,7 +198,8 @@ namespace SpaceJunkyard.World.Ships
             {
                 return false;
             }
-            var (ship, replaced) = _history[^1];
+            var (ship, replaced, trial) = _history[^1];
+            Trial = trial;
             Blueprint = JsonUtility.FromJson<ShipBlueprint>(ship);
             _history.RemoveAt(_history.Count - 1);
             Revision++;
@@ -221,7 +226,7 @@ namespace SpaceJunkyard.World.Ships
             {
                 _history.RemoveAt(0);
             }
-            _history.Add((JsonUtility.ToJson(Blueprint), false));
+            _history.Add((JsonUtility.ToJson(Blueprint), false, Trial));
             _recorded = _editing;
         }
 
