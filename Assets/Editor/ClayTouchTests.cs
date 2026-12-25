@@ -16,6 +16,9 @@ namespace SpaceJunkyard.Tests
     // The press that every screen shares: seen, felt and never in the way of the work.
     public class ClayTouchTests
     {
+        // What the motor gets for one press.
+        internal static readonly (HapticPrimitive, float)[] Pressed = { (HapticPrimitive.LowTick, 1), (HapticPrimitive.Click, 0.35f) };
+
         private readonly Motor _motor = new();
 
         [UnityTest]
@@ -47,7 +50,7 @@ namespace SpaceJunkyard.Tests
             var neighbour = play.worldBound;
             var rest = settings.resolvedStyle.backgroundColor;
             Send(settings, TouchPhase.Began);
-            CollectionAssert.AreEqual(new[] { (HapticPrimitive.LowTick, 1f), (HapticPrimitive.Click, 0.35f) }, _motor.Pulses);
+            CollectionAssert.AreEqual(Pressed, _motor.Pulses);
             yield return Wait(0.3f);
             Assert.Less(settings.resolvedStyle.scale.value.y, 0.95f, "It gives way");
             foreach (var edge in new[] { settings.resolvedStyle.borderBottomColor, settings.resolvedStyle.borderLeftColor, settings.resolvedStyle.borderRightColor })
@@ -169,6 +172,14 @@ namespace SpaceJunkyard.Tests
             public void Play(HapticPrimitive primitive, float scale, int milliseconds)
             {
                 Pulses.Add((primitive, Mathf.Round(scale * 1000) / 1000));
+            }
+
+            public void Play(HapticPattern pattern, float scale)
+            {
+                foreach (var pulse in pattern.Pulses)
+                {
+                    Play(pulse.Primitive, pulse.Strength * scale, pulse.Milliseconds);
+                }
             }
         }
     }

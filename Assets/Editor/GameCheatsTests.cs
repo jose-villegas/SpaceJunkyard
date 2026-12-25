@@ -651,7 +651,7 @@ namespace SpaceJunkyard.Tests
                 var at = Middle(button);
                 Touch(1, at, FingerPhase.Began);
                 yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword != StyleKeyword.Null);
-                Assert.AreEqual(1, motor.Pulses.Count, $"{button.name} is felt");
+                CollectionAssert.AreEqual(ClayTouchTests.Pressed, motor.Pulses, $"{button.name} is felt once");
                 motor.Pulses.Clear();
                 menu.Open(MenuTab.Cheats);
                 // The finger still rests on it.
