@@ -98,7 +98,12 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             SetFuel(ship, 0);
             yield return Within(5, () => _root.Q("collect").enabledInHierarchy);
-            Tap("collect");
+            // As long as a finger rests at least. A thud during the stronger tick is dropped.
+            var collect = _root.Q("collect").worldBound.center;
+            Touch(0, collect, TouchPhase.Began);
+            yield return Pass(0.05f);
+            Assert.AreEqual(HapticPrimitive.LowTick, motor.Pulses.Single().Item1, "The press");
+            Touch(0, collect, TouchPhase.Ended);
             yield return Within(5, () => Count("Refuse") == 1);
             yield return null;
             Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud), "Collect without fuel");
