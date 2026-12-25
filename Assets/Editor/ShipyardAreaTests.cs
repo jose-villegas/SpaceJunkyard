@@ -305,6 +305,61 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The tray is at an edge too. The slide waits until the part has been clear of all of them.
+        [UnityTest]
+        public IEnumerator APartFromTheTrayLeavesTheShipWhereItIs()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                foreach (var phone in new[] { false, true })
+                {
+                    UiSize.Choose(phone ? 130 : 100);
+                    yield return phone ? UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi) : UseScreen(1600, 900, 96);
+                    if (phone)
+                    {
+                        yield return Open("tray");
+                    }
+                    OpenDesign(Bare());
+                    _root.Q("space").Focus();
+                    Key(KeyCode.Home);
+                    yield return RoomMade();
+                    var button = _root.Q("tank.standard");
+                    var card = button.worldBound.center;
+                    var free = FreeSpace();
+                    var look = LookPoint();
+                    Touch(0, card, TouchPhase.Began);
+                    yield return Within(3, () => button.style.scale.keyword != StyleKeyword.Null);
+                    foreach (var x in new[] { free.xMin + 2, free.xMin + 12, free.center.x })
+                    {
+                        Touch(0, new Vector2(x, card.y), TouchPhase.Moved);
+                        for (var i = 0; i < 10; i++)
+                        {
+                            yield return null;
+                        }
+                        Assert.AreEqual(2, Count(), $"phone {phone}, at {x}: in hand");
+                        Assert.AreEqual(look, LookPoint(), $"phone {phone}, at {x}");
+                    }
+                    // The card lets go of the finger that carries the part, and springs back.
+                    yield return Within(3, () => button.style.scale.keyword == StyleKeyword.Null);
+                    if (!phone)
+                    {
+                        // From the middle on, the edges slide the view as ever, the one at the tray too.
+                        Touch(0, new Vector2(free.xMin + 6, card.y), TouchPhase.Moved);
+                        yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.3f);
+                    }
+                    Touch(0, free.center, TouchPhase.Moved);
+                    Touch(0, free.center, TouchPhase.Ended);
+                }
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
         // Pressing a part at the edge only takes hold of it, until the finger moves. Another finger zooms.
         [UnityTest]
         public IEnumerator APartPressedAtTheEdgeStaysWhereItIs()
