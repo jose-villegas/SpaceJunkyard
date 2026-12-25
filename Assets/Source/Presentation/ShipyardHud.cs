@@ -523,7 +523,7 @@ namespace SpaceJunkyard.Presentation
 
         private void MeasureTag(GeometryChangedEvent evt)
         {
-            if (evt.newRect.width > 0 && evt.newRect.size != _tagSize)
+            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize))
             {
                 _tagSize = evt.newRect.size;
                 TagMeasured?.Invoke();

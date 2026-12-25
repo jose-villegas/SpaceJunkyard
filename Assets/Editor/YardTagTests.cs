@@ -71,6 +71,38 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void RoundingGivesANameNoNewSize()
+        {
+            var tag = new YardTag();
+            var limit = 0f;
+            var part = new Vector2(66, 42);
+            for (var at = 1f; limit == 0; at++)
+            {
+                var (one, two) = (Around("place", part, Spot(true, 0, at - 1)), Around("place", part, Spot(true, 0, at)));
+                limit = YardTag.Choose(Size, one, -1, out _) == YardTag.Choose(Size, two, -1, out _) ? 0 : at;
+            }
+            var (before, after) = (Around("place", part, Spot(true, 0, limit - 1)), Around("place", part, Spot(true, 0, limit)));
+            var last = tag.Follow(1, 0, Size, before, Frame);
+            var leaps = 0;
+            try
+            {
+                // Without the glide, which would hide a leap that is taken back at once.
+                UiMotion.Reduced = true;
+                for (var i = 0; i < 20; i++)
+                {
+                    var next = tag.Follow(1, 0, Size + Vector2.one * (i % 3 * 0.2f), i % 2 == 0 ? after : before, Frame);
+                    leaps += Vector2.Distance(last, next) > 3 ? 1 : 0;
+                    last = next;
+                }
+            }
+            finally
+            {
+                UiMotion.Reduced = false;
+            }
+            Assert.LessOrEqual(leaps, 1);
+        }
+
+        [Test]
         public void ANameGlidesToItsNewSpotFromWhereItIsSeen()
         {
             var tag = new YardTag();

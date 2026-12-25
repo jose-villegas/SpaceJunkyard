@@ -28,7 +28,8 @@ namespace SpaceJunkyard.Presentation
         private const float Pressable = 4;
 
         // What the spot was chosen for. Anything else here asks for a new choice.
-        private (int Part, bool Arrows, bool Rings, int Layout, Vector2 Size) _chosenFor;
+        private (int Part, bool Arrows, bool Rings, int Layout) _chosenFor;
+        private Vector2 _size;
         private int _spot = -1;
         // It showed for the first time in this frame.
         private bool _new;
@@ -43,13 +44,20 @@ namespace SpaceJunkyard.Presentation
             _spot = -1;
         }
 
+        // Rounding to pixels makes a name a little bigger or smaller from place to place.
+        internal static bool SameSize(Vector2 a, Vector2 b)
+        {
+            return Mathf.Abs(a.x - b.x) < 0.5f && Mathf.Abs(a.y - b.y) < 0.5f;
+        }
+
         // The middle of the name, this many seconds after the last time. None at all is a correction in the same frame.
         internal Vector2 Follow(int part, int layout, Vector2 size, in Surroundings around, float seconds)
         {
-            var key = (part, around.Arrow > 0, around.Ring > 0, layout, size);
+            var key = (part, around.Arrow > 0, around.Ring > 0, layout);
             _new = _spot < 0 || part != _chosenFor.Part || (_new && seconds <= 0);
-            var anew = _new || key != _chosenFor;
+            var anew = _new || key != _chosenFor || !SameSize(size, _size);
             _chosenFor = key;
+            _size = anew ? size : _size;
             var spot = Choose(size, around, anew ? -1 : _spot, out var place);
             _left = Mathf.Max(_left - seconds / GlideSeconds, 0);
             if (_new || UiMotion.Reduced)

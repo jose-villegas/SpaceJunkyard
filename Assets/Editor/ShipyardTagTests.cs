@@ -139,6 +139,86 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Every limit where a new choice would change sides, in the real yard with the sizes it measures.
+        [UnityTest]
+        public IEnumerator TheNameChangesSidesOnceAtMostWhileTheShipTurnsToAndFro([Values("place", "offset", "turn")] string tool)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                LoadMochi();
+                Press(tool);
+                var tag = Hidden<YardTag>("_tag");
+                var sizes = 0;
+                Hidden<ShipyardHud>("_hud").TagMeasured += () => sizes++;
+                var limits = 0;
+                for (var part = 1; part < Count() && limits < 4; part++)
+                {
+                    Look(new Vector2(39, 0));
+                    Select(part);
+                    yield return RoomMade();
+                    yield return TagAtRest();
+                    sizes = 0;
+                    var last = SideOf(tag);
+                    for (var yaw = 0.5f; yaw < 360 && limits < 4; yaw += 0.5f)
+                    {
+                        Look(new Vector2(39, yaw));
+                        tag.Leave();
+                        yield return null;
+                        yield return null;
+                        var side = SideOf(tag);
+                        if (side == last)
+                        {
+                            continue;
+                        }
+                        last = side;
+                        // Still a limit once the view has come to rest?
+                        var found = new int[2];
+                        for (var i = 1; i >= 0; i--)
+                        {
+                            Look(new Vector2(39, yaw - 0.5f * (1 - i)));
+                            yield return RoomMade();
+                            tag.Leave();
+                            yield return null;
+                            yield return null;
+                            found[i] = SideOf(tag);
+                        }
+                        if (found[0] == found[1])
+                        {
+                            continue;
+                        }
+                        limits++;
+                        var changes = 0;
+                        var now = found[0];
+                        for (var i = 0; i < 16; i++)
+                        {
+                            Look(new Vector2(39, yaw - 0.5f * (i % 2)));
+                            yield return null;
+                            yield return null;
+                            changes += SideOf(tag) == now ? 0 : 1;
+                            now = SideOf(tag);
+                        }
+                        Assert.LessOrEqual(changes, 1, $"{Part(part).Id} at {yaw}");
+                    }
+                    Assert.AreEqual(0, sizes, $"{Part(part).Id}: the same text has the same size");
+                }
+                Assert.Greater(limits, 0, "There are limits to cross");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        private static int SideOf(YardTag tag)
+        {
+            return (int)typeof(YardTag).GetField("_spot", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(tag);
+        }
+
         private IEnumerator TagAtRest()
         {
             var until = Time.realtimeSinceStartup + 0.3f;
