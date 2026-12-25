@@ -357,17 +357,15 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(resources.rootVisualElement, where);
                         }
 
-                        // What the tip says: what to do next, and the receipt of a sale with the refit it allows.
-                        var says = new (string State, string Message, string Amount)[]
-                        {
-                            ("collect", text.Get("tip.collect"), null), ("sell", text.Get("tip.sell"), null),
-                            ("buyer", text.Get("tip.buyer"), null),
-                            ("paid", $"{text.Format("tip.paid", "n", 24)}\n{text.Get("tip.refit")}", "+$240")
-                        };
+                        // What the tip says: the receipt of a sale, and why there is no new ship.
+                        var says = new[] { "tip.refused", "tip.refusedMoney", "tip.refusedFull", "tip.refusedYard" }
+                            .Select(key => (State: key, Message: text.Get(key), Amount: (string)null))
+                            .Append(("paid", text.Format("tip.paid", "n", 24), "+$240"));
                         foreach (var (state, words, paid) in says)
                         {
                             tip.style.display = DisplayStyle.Flex;
                             tip.EnableInClassList("paid", paid != null);
+                            tip.EnableInClassList("error", paid == null);
                             amount.style.display = paid != null ? DisplayStyle.Flex : DisplayStyle.None;
                             amount.text = paid ?? "";
                             message.text = words;
@@ -388,7 +386,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 4, tips);
+            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 5, tips);
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,

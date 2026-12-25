@@ -64,21 +64,32 @@
     background-image: url("Icons/badge-error.png");
     -unity-background-image-tint-color: var(--error-text);
 }
-/* What a ship is doing while all is well with it. */
-.badge.info.idle .badge-sign {
+/* Any other sign, in the colour of the level. PanelBadge lists them. What a ship is doing: */
+.badge.idle .badge-sign {
     background-image: url("Icons/badge-idle.png");
 }
-.badge.info.flying .badge-sign {
+.badge.flying .badge-sign {
     background-image: url("Icons/badge-flying.png");
 }
-.badge.info.collecting .badge-sign {
+.badge.collecting .badge-sign {
     background-image: url("Icons/badge-collecting.png");
 }
-.badge.info.selling .badge-sign {
+.badge.selling .badge-sign {
     background-image: url("Icons/badge-selling.png");
 }
-.badge.info.refueling .badge-sign {
+.badge.refueling .badge-sign {
     background-image: url("Icons/badge-refueling.png");
+}
+/* A fleet without trouble, and one that can grow. */
+.badge.well .badge-sign {
+    background-image: url("Icons/badge-check.png");
+}
+.badge.more .badge-sign {
+    background-image: url("Icons/badge-plus.png");
+}
+/* Not enough money. */
+.badge.money .badge-sign {
+    background-image: url("Icons/badge-money.png");
 }
 
 /* The game is working on it. */
