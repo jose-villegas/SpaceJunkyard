@@ -96,6 +96,13 @@ namespace SpaceJunkyard.Presentation
         {
             foreach (var document in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Include))
             {
+#if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+                // The cheat menu follows the size itself.
+                if (Shared.Cheats.CheatMenu.Owns(document))
+                {
+                    continue;
+                }
+#endif
                 var settings = document.panelSettings;
                 if (settings != null && Own.TryAdd(settings, settings.scale))
                 {

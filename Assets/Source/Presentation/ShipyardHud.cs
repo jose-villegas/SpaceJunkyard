@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    internal sealed class ShipyardHud : IDisposable
+    internal sealed partial class ShipyardHud : IDisposable
     {
         private const long NameShown = 1600;
         // Of the words in #ask-box, which has no layout yet when the question is written.
@@ -86,9 +86,9 @@ namespace SpaceJunkyard.Presentation
         private readonly Dictionary<int, ButtonPress> _presses = new();
         // Each finger or mouse pressed on the tray: where it started and was last, and whether it slid the tray.
         private readonly Dictionary<int, (Vector2 Start, Vector2 Last, bool Slid)> _strokes = new();
-        private readonly YardBudget _budget;
         private readonly IDisposable _language;
         private readonly ShipCatalog _catalog;
+        private YardBudget _budget;
         private ILocalizer _text;
         private ShipSpecs _specs;
         // About the design on the bench, and what Launch and the messages show, which may still be about the one before.
@@ -99,7 +99,7 @@ namespace SpaceJunkyard.Presentation
         // The capabilities of the ship as it arrived, if it is here for a refit.
         private ShipSpecs? _aboard;
         // What came of the last press, until the next edit.
-        private (string Key, MessageLevel Level)? _notice;
+        private (Func<string> Words, MessageLevel Level)? _notice;
         private string _tagged;
         // The question over the yard, or the last one.
         private YardQuestion _question;
@@ -460,7 +460,8 @@ namespace SpaceJunkyard.Presentation
 
         internal void Notify(string key, MessageLevel level)
         {
-            _notice = (key, level);
+            // Another language can come while it stands.
+            _notice = (() => _text.Get(key), level);
             ShowMessages();
             if (level == MessageLevel.Error)
             {
@@ -1124,7 +1125,7 @@ namespace SpaceJunkyard.Presentation
                 // The answer to the last press must not hide what is wrong with the ship. Other reasons are only counted, tips are not.
                 left = messages.FindAll(message => message.Level == MessageLevel.Warning).Count;
                 messages.RemoveAll(message => message.Level != MessageLevel.Error);
-                messages.Insert(0, new YardMessage(notice.Level, _text.Get(notice.Key)));
+                messages.Insert(0, new YardMessage(notice.Level, notice.Words()));
             }
             else if (messages.Count == 0 && _shown is { } fine)
             {
