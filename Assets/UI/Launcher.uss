@@ -270,6 +270,16 @@
     border-color: rgb(194, 87, 52);
     color: rgb(22, 32, 63);
 }
+/* Lighter under the pointer, as in the yard. */
+#menu Button:hover, #language-popup Button:hover {
+    background-color: rgb(158, 242, 228);
+}
+#choices Button:hover, #sizes Button:hover, #menu #language-choice:hover {
+    background-color: rgb(62, 78, 120);
+}
+#menu #play:hover, #choices Button.selected:hover, #sizes Button.selected:hover {
+    background-color: rgb(255, 208, 112);
+}
 
 /* Phones, and larger UI sizes. */
 #menu.compact {

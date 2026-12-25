@@ -204,10 +204,12 @@ namespace SpaceJunkyard.Tests
             AssertFilterTab(face, true);
             Assert.AreEqual(face.resolvedStyle.backgroundColor, holds.resolvedStyle.backgroundColor);
             Assert.AreEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
+            ClayTouchTests.AssertCorners(_root);
             Press("filter-holds");
             yield return null;
             yield return PressesRest();
             Assert.AreEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
+            ClayTouchTests.AssertCorners(_root);
             Point(EventType.MouseDown, tab.worldBound.center);
             Point(EventType.MouseUp, tab.worldBound.center);
             yield return null;

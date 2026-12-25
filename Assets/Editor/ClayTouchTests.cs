@@ -30,11 +30,22 @@ namespace SpaceJunkyard.Tests
             yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
                 () => Assert.Fail("The menu never opened"));
             AssertCorners(menu);
+            foreach (var name in new[] { "play", "settings" })
+            {
+                var button = menu.Q<Button>(name);
+                var face = button.resolvedStyle.backgroundColor;
+                Hover(button, button.worldBound.center);
+                yield return Wait(0.1f);
+                Assert.Greater(button.resolvedStyle.backgroundColor.grayscale, face.grayscale, $"{name} answers the pointer");
+                Hover(button, new Vector2(-100, -100));
+                yield return Wait(0.1f);
+                Assert.AreEqual(face, button.resolvedStyle.backgroundColor, name);
+            }
             var settings = menu.Q<Button>("settings");
             var play = menu.Q<Button>("play");
             var lip = settings.resolvedStyle.borderBottomColor;
             var neighbour = play.worldBound;
-            Send(settings, EventType.MouseDown);
+            Send(settings, TouchPhase.Began);
             Assert.AreEqual(1, _motor.Pulses.Count);
             Assert.AreEqual((HapticPrimitive.LowTick, 0.6f), _motor.Pulses[0]);
             yield return Wait(0.3f);
@@ -44,7 +55,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual((Color32)settings.resolvedStyle.backgroundColor, (Color32)edge, "Its lower edge and corners go into the face");
             }
             Assert.AreEqual(neighbour, play.worldBound, "Nothing around it moves");
-            Send(settings, EventType.MouseUp);
+            Send(settings, TouchPhase.Ended);
             Assert.AreEqual(DisplayStyle.Flex, menu.Q("sheet").style.display.value, "The work is done at once");
             Assert.AreEqual(1, _motor.Pulses.Count, "Nothing on release");
             yield return Wait(0.6f);
@@ -64,32 +75,44 @@ namespace SpaceJunkyard.Tests
             yield return null;
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
             var root = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+            AssertCorners(root);
             var pressed = 0;
             foreach (var button in root.Query<Button>().ToList().Where(Shown))
             {
                 pressed++;
-                Send(button, EventType.MouseDown);
+                Send(button, TouchPhase.Began);
                 yield return Wait(0.05f);
                 var face = button.Q(className: Presses.FaceClass) ?? button;
                 Assert.AreNotEqual(StyleKeyword.Null, face.style.scale.keyword, button.name);
                 // Off the button, so that nothing is done.
-                Send(button, EventType.MouseUp, new Vector2(-500, -500));
+                Send(button, TouchPhase.Ended, new Vector2(-500, -500));
                 yield return Wait(0.6f);
                 Assert.AreEqual(StyleKeyword.Null, face.style.scale.keyword, button.name + " comes back");
-                Assert.AreEqual(StyleKeyword.Null, button.style.borderBottomColor.keyword, button.name + " has its colours back");
+                Assert.AreEqual(StyleKeyword.Null, face.style.borderBottomColor.keyword, button.name + " has its colours back");
             }
             Assert.Greater(pressed, 10);
             _motor.Pulses.Clear();
             GameSound.Act(GameSound.Book.Refuse);
             Assert.AreEqual((HapticPrimitive.Thud, 0.35f), _motor.Pulses.Single());
+            _motor.Pulses.Clear();
+            GameSound.Play(GameSound.Book.Refuse);
+            Assert.IsEmpty(_motor.Pulses, "Nobody asked for this one");
+            var launch = root.Q("launch");
+            using (var key = KeyDownEvent.GetPooled('\0', KeyCode.F12, EventModifiers.None))
+            {
+                key.target = launch;
+                launch.SendEvent(key);
+            }
+            GameSound.Act(GameSound.Book.Refuse);
+            Assert.IsEmpty(_motor.Pulses, "Keys are not felt");
             yield return new ExitPlayMode();
         }
 
         // The round lower corners take the colour of the sides, though these have no width.
         internal static void AssertCorners(VisualElement root)
         {
-            var buttons = root.Query<Button>().ToList().Where(button =>
-                button.resolvedStyle.borderBottomWidth > 0 && button.resolvedStyle.borderLeftWidth <= 0).ToList();
+            var buttons = root.Query<Button>().ToList().Select(button => button.Q(className: Presses.FaceClass) ?? button).Where(face =>
+                face.resolvedStyle.borderBottomWidth > 0 && face.resolvedStyle.borderLeftWidth <= 0).ToList();
             Assert.IsNotEmpty(buttons);
             foreach (var button in buttons)
             {
@@ -122,14 +145,21 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static void Send(VisualElement element, EventType type, Vector2 aside = default)
+        private static void Send(VisualElement element, TouchPhase phase, Vector2 aside = default)
         {
-            var mouse = new Event { type = type, mousePosition = element.worldBound.center + aside, button = 0, clickCount = 1 };
-            using var evt = type == EventType.MouseDown ? (EventBase)PointerDownEvent.GetPooled(mouse) : PointerUpEvent.GetPooled(mouse);
+            var touch = new Touch { position = element.worldBound.center + aside, phase = phase };
+            using var evt = phase == TouchPhase.Began
+                ? (EventBase)PointerDownEvent.GetPooled(touch, EventModifiers.None) : PointerUpEvent.GetPooled(touch, EventModifiers.None);
             element.panel.visualTree.SendEvent(evt);
         }
 
-        private sealed class Motor : IHapticsOutput
+        private static void Hover(VisualElement element, Vector2 position)
+        {
+            using var evt = PointerMoveEvent.GetPooled(new Event { type = EventType.MouseMove, mousePosition = position });
+            element.panel.visualTree.SendEvent(evt);
+        }
+
+        internal sealed class Motor : IHapticsOutput
         {
             internal readonly List<(HapticPrimitive, float)> Pulses = new();
 

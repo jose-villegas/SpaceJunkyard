@@ -26,11 +26,6 @@ namespace SpaceJunkyard.Presentation
 
         internal static SoundHandle Play(Sound sound, float volume = 1, float pitch = 1)
         {
-            // Every refusal is heard, so this is where the hand learns of it too, even with the sound off.
-            if (Book != null && sound == Book.Refuse)
-            {
-                ClayTouch.Refuse();
-            }
             if (Player == null)
             {
                 return SoundHandle.None;
@@ -66,6 +61,11 @@ namespace SpaceJunkyard.Presentation
         internal static void Act(Sound sound)
         {
             Await();
+            // Felt too, even with the sound off.
+            if (Book != null && sound == Book.Refuse)
+            {
+                ClayTouch.Refuse();
+            }
             Play(sound);
         }
 

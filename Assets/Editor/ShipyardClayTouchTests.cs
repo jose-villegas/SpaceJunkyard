@@ -2,8 +2,11 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Shared.Haptics;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -52,6 +55,62 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(StyleKeyword.Null, button.style.scale.keyword, $"{button.name} comes back while the time is stopped");
                 Assert.AreEqual(StyleKeyword.Null, button.style.borderBottomColor.keyword, button.name);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Launch_KeepsItsEdgeInTheFace_WhenItsColourChangesDuringThePress()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var launch = _root.Q("launch");
+            var own = (Vector4)launch.resolvedStyle.borderBottomColor;
+            Touch(0, launch.worldBound.center, TouchPhase.Began);
+            yield return Pass(0.2f);
+            launch.style.backgroundColor = Color.grey;
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                var style = launch.resolvedStyle;
+                Assert.Greater(((Vector4)style.borderBottomColor - own).magnitude, 0.3f * ((Vector4)style.backgroundColor - own).magnitude,
+                    $"Frame {frame}: the dark edge is back");
+            }
+            launch.style.backgroundColor = StyleKeyword.Null;
+            Touch(0, launch.worldBound.center, TouchPhase.Ended);
+            for (var frame = 0; launch.style.scale.keyword != StyleKeyword.Null; frame++)
+            {
+                Assert.AreNotEqual(StyleKeyword.Null, launch.style.borderBottomColor.keyword, $"Frame {frame} after the finger");
+                yield return null;
+            }
+            Assert.AreEqual(StyleKeyword.Null, launch.style.borderBottomColor.keyword);
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_ARefusalIsFelt_OnlyWhenItAnswersAFinger()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            _root = _flight;
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetFuel(ship, 0);
+            yield return Within(5, () => _root.Q("collect").enabledInHierarchy);
+            Tap("collect");
+            yield return Within(5, () => Count("Refuse") == 1);
+            yield return null;
+            Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud), "Collect without fuel");
+
+            motor.Pulses.Clear();
+            SetPhase(ship, CollectionPhase.Idle);
+            yield return Pass(0.3f);
+            _heard.Clear();
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Count("Refuse") == 1);
+            yield return null;
+            Assert.IsEmpty(motor.Pulses, "The ship got stuck by itself");
         }
 
         [UnityTest]

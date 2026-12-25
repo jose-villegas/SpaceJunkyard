@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Shared.Press;
 using Shared.Sound;
 using UnityEngine;
@@ -27,12 +26,19 @@ namespace SpaceJunkyard.Presentation
 
         private static event Action Refused;
 
-        private readonly Dictionary<VisualElement, (Color Lip, Color Face)> _lips = new();
+        private readonly VisualElement _root;
         private readonly Presses _presses;
         private readonly ButtonTaps _taps;
+        // Whether the last thing the player did was with a finger, not with a mouse or keys.
+        private static bool _byFinger;
 
         internal ClayTouch(VisualElement root)
         {
+            _root = root;
+            _byFinger = false;
+            _root.RegisterCallback<PointerDownEvent>(Notice, TrickleDown.TrickleDown);
+            _root.RegisterCallback<KeyDownEvent>(Notice, TrickleDown.TrickleDown);
+            _root.RegisterCallback<NavigationSubmitEvent>(Notice, TrickleDown.TrickleDown);
             _taps = new ButtonTaps(root, GameSound.Tap);
             _presses = new Presses(root, Soft, Dry);
             _presses.Pressed += Feel;
@@ -45,58 +51,48 @@ namespace SpaceJunkyard.Presentation
             Refused -= _presses.Refuse;
             _presses.Dispose();
             _taps.Dispose();
+            _root.UnregisterCallback<PointerDownEvent>(Notice, TrickleDown.TrickleDown);
+            _root.UnregisterCallback<KeyDownEvent>(Notice, TrickleDown.TrickleDown);
+            _root.UnregisterCallback<NavigationSubmitEvent>(Notice, TrickleDown.TrickleDown);
         }
 
-        // What was asked for did not happen.
+        // What the player asked for did not happen. Only a finger feels it.
         internal static void Refuse()
         {
-            GameHaptics.Refuse();
+            if (_byFinger)
+            {
+                GameHaptics.Refuse();
+            }
             Refused?.Invoke();
+        }
+
+        private static void Notice(EventBase evt)
+        {
+            _byFinger = evt is PointerDownEvent down && down.pointerType == UnityEngine.UIElements.PointerType.touch;
         }
 
         private static void Feel(VisualElement control, PressSource source)
         {
-            // The hand is on the screen, not on keys.
-            if (source != PressSource.Keys)
+            if (source == PressSource.Touch)
             {
                 GameHaptics.Press();
             }
         }
 
-        // The lower edge goes into the face as the clay is pressed flat. Its own colour comes from the style sheet, which only
-        // tells it while nothing else is set: at first, and a frame after a press has changed the button's colours.
-        private void ShadeLip(VisualElement control, float level)
+        // The lower edge goes into the face as the clay is pressed flat. Its own colour is that of the upper edge, which has no
+        // width and is left alone here, so it stays right when the button changes its colours during the press.
+        private static void ShadeLip(VisualElement control, float level)
         {
-            if (level <= 0)
-            {
-                PaintLip(control, StyleKeyword.Null);
-                _lips.Remove(control);
-                return;
-            }
-            var style = control.resolvedStyle;
+            var clay = control.Q(className: Presses.FaceClass) ?? control;
+            var style = clay.resolvedStyle;
             var face = style.backgroundColor;
-            if (style.borderBottomWidth <= 0 || face.a <= 0)
+            if (level <= 0 || style.borderBottomWidth <= 0 || face.a <= 0)
             {
-                // Its face may have gone during the press, as when another choice takes its place.
-                if (_lips.Remove(control))
-                {
-                    PaintLip(control, StyleKeyword.Null);
-                }
-                return;
-            }
-            if (!_lips.TryGetValue(control, out var known))
-            {
-                known = (style.borderBottomColor, face);
-                _lips.Add(control, known);
-            }
-            else if (known.Face != face)
-            {
-                PaintLip(control, StyleKeyword.Null);
-                _lips.Remove(control);
+                PaintLip(clay, StyleKeyword.Null);
                 return;
             }
             var share = Mathf.Clamp01(level) * (control.enabledInHierarchy ? LipIn : DryLipIn);
-            PaintLip(control, Color.Lerp(known.Lip, face, share));
+            PaintLip(clay, Color.Lerp(style.borderTopColor, face, share));
         }
 
         // Its round corners take the colours of the sides, even of sides without a width. A focus frame keeps its own.
