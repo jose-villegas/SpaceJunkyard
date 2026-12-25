@@ -58,11 +58,11 @@ Watch at **1×**. Mochi unfolds its wings while coasting, turns the blue faces t
 <img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
 <img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">
 
-Leave Mochi in its starting orbit at **120×** to watch an eclipse. The gold sun means sunlight reaches the ship, even with its panels folded. The blue eclipse means the ship is behind a planet or moon, or outside the Sun’s range. A full battery lasts **180 simulation seconds** in darkness and recharges in **90 seconds** of sunlight with open wings.
+Leave Mochi in its starting orbit at **120×** to watch an eclipse. The yellow sun means sunlight reaches the ship, even with its panels folded. The blue eclipse means the ship is behind a planet or moon, or outside the Sun’s range. A full battery lasts **180 simulation seconds** in darkness and recharges in **90 seconds** of sunlight with open wings.
 
 Watch the shadow move across the station ring. Ships, stations and drifting cells darken as they cross it. Station windows and engine plumes stay visible on the night side.
 
-Each burn takes **10** of the battery’s 180 units. A trip has two, so a ship leaves only with energy for both. The first is paid at ignition. The second is set aside, and darkness cannot drain it, so every ship that leaves can brake. If nothing else is left, the gauge stops there. A ship with too little for a trip keeps its order, shows **Low battery** and leaves by itself after charging.
+Each burn takes **10** of the battery’s 180 units. A trip has two, so a ship leaves only with energy for both. The first is paid at ignition. The second is set aside, and darkness cannot drain it, so every ship that leaves can brake. If nothing else is left, the gauge stops there. Fuel, or energy that work waits for, **beats** in its sign and bar from 20% down. A ship with too little for a trip keeps its order, shows **Low battery** and leaves by itself after charging.
 
 At **0%**, new commands are rejected. If power runs out during service, Mochi pauses, coasts to recover enough charge for one fold in shadow, then stows the wings and resumes. Missed launch windows are replanned.
 

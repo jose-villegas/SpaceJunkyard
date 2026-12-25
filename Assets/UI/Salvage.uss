@@ -250,8 +250,32 @@
 #fuel-fill {
     background-color: var(--fuel-bar);
 }
-#fuel-fill.low {
-    background-color: var(--fuel-low);
+#fuel-fill > .beat {
+    background-color: var(--fuel-beat);
+}
+#tank > .beat {
+    background-image: url("Lucide/fuel.png");
+    -unity-background-image-tint-color: var(--fuel-beat);
+}
+#energy-fill > .beat {
+    background-color: var(--energy-beat);
+}
+#eclipse > .beat {
+    background-image: url("Lucide/eclipse.png");
+    -unity-background-image-tint-color: var(--shadow-beat);
+}
+.fill > .beat {
+    border-radius: var(--round-bar);
+}
+/* At the right end of the bar, which is nearly empty then. */
+.meter > .low-mark {
+    display: none;
+    top: 50%;
+    right: 58px;
+    margin-top: -8px;
+}
+.low-still > .low-mark {
+    display: flex;
 }
 #cargo-fill {
     background-color: var(--cargo);
@@ -664,6 +688,9 @@ Button {
 .compact .percent {
     width: 42px;
 }
+.compact .meter > .low-mark {
+    right: 48px;
+}
 .compact #selection-panel #collect, .compact #selection-panel #sell, .compact #selection-panel #refit {
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
@@ -742,6 +769,13 @@ Button {
 .compact.slim .percent {
     width: auto;
     margin-left: 3px;
+}
+/* Without a bar, at the corner of the sign. */
+.compact.slim .meter > .low-mark {
+    top: -6px;
+    left: 9px;
+    right: auto;
+    margin-top: 0;
 }
 .compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     padding: 0 3px;

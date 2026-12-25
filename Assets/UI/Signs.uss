@@ -244,6 +244,36 @@
     background-image: url("Icons/badge-money.png");
 }
 
+/* Running low, in the colour of what is short. */
+.badge.energy .badge-sign {
+    background-image: url("Icons/badge-energy.png");
+    -unity-background-image-tint-color: var(--energy);
+}
+.badge.energy .beat {
+    background-image: url("Icons/badge-energy.png");
+    -unity-background-image-tint-color: var(--energy-beat);
+}
+.badge.fuel .badge-sign {
+    background-image: url("Icons/badge-refueling.png");
+    -unity-background-image-tint-color: var(--fuel);
+}
+.badge.fuel .beat {
+    background-image: url("Icons/badge-refueling.png");
+    -unity-background-image-tint-color: var(--fuel-beat);
+}
+.badge.low-still .badge-sign {
+    background-image: url("Icons/badge-warning.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+/* Over what beats, in its brighter colour. Pulse.cs shows it. */
+.beat {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
 /* The game is working on it. */
 .waiting-dots {
     opacity: 0;

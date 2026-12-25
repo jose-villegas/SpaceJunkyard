@@ -11,9 +11,6 @@ namespace SpaceJunkyard.Presentation
     // already so when a ship came into view.
     internal sealed class FlightSounds : IDisposable
     {
-        internal const int LowCharge = 20;
-        // The battery has to recover this far before it can run low again.
-        private const int SafeCharge = 30;
         // Before the same ship gives the same warning again.
         private const float WarningSeconds = 30;
         // Fast-forward shortens a burn to a puff. Keep those in the background.
@@ -100,11 +97,11 @@ namespace SpaceJunkyard.Presentation
             }
             if (_bridge.Selected != Entity.Null)
             {
-                HearBattery(_bridge.Selected, _bridge.EnergyPercent);
+                HearBattery(_bridge.Selected, _bridge.EnergyPercent, _bridge.ShortOfEnergy);
             }
-            foreach (var (ship, charge) in _bridge.Others)
+            foreach (var (ship, charge, wanting) in _bridge.Others)
             {
-                HearBattery(ship, charge);
+                HearBattery(ship, charge, wanting);
             }
             Remember();
         }
@@ -180,27 +177,29 @@ namespace SpaceJunkyard.Presentation
             _filling &= Filling(_bridge.Phase);
         }
 
-        private void HearBattery(Entity ship, int charge)
+        // Only of a ship whose work waits for energy. At rest or on its way, a dark orbit does it no harm.
+        private void HearBattery(Entity ship, int charge, bool low)
         {
+            var empty = low && charge == 0;
             if (!_batteries.TryGetValue(ship, out var battery))
             {
-                battery.Charge = charge;
-                battery.Low = charge <= LowCharge;
+                battery.Empty = empty;
+                battery.Low = low;
             }
             var now = Time.unscaledTime;
-            if (charge == 0 && battery.Charge > 0 && now >= battery.NextEmpty)
+            if (empty && !battery.Empty && now >= battery.NextEmpty)
             {
                 GameSound.Player?.Stop(_warning, 0.1f);
                 _warning = GameSound.Play(GameSound.Book.BatteryEmpty);
                 battery.NextEmpty = now + WarningSeconds;
             }
-            else if (charge > 0 && charge <= LowCharge && !battery.Low && now >= battery.NextLow)
+            else if (low && !empty && !battery.Low && now >= battery.NextLow)
             {
                 _warning = GameSound.Play(GameSound.Book.BatteryLow);
                 battery.NextLow = now + WarningSeconds;
             }
-            battery.Charge = charge;
-            battery.Low = charge <= LowCharge || battery.Low && charge < SafeCharge;
+            battery.Empty = empty;
+            battery.Low = low;
             _batteries[ship] = battery;
         }
 
@@ -226,7 +225,7 @@ namespace SpaceJunkyard.Presentation
 
         private struct Battery
         {
-            public int Charge;
+            public bool Empty;
             public bool Low;
             public float NextLow;
             public float NextEmpty;

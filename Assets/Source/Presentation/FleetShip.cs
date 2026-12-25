@@ -28,17 +28,17 @@ namespace SpaceJunkyard.Presentation
                 Level == other.Level && Doing == other.Doing;
         }
 
-        // The sign on a ship's icon and on its picture. Being stuck comes before an empty battery, which charges by itself.
-        // While all is well it tells what the ship is doing.
-        internal static (MessageLevel Level, BadgeSign Doing) State(CollectionPhase phase, bool lowBattery, int charge, bool flying)
+        // The sign on a ship's icon and on its picture. Being stuck comes before what runs low, and energy, which stops the
+        // work at once, before fuel. While all is well it tells what the ship is doing.
+        internal static (MessageLevel Level, BadgeSign Doing) State(CollectionPhase phase, bool lowEnergy, bool lowFuel, bool flying)
         {
             if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
             {
                 return (MessageLevel.Error, BadgeSign.Level);
             }
-            if (lowBattery || charge <= FlightSounds.LowCharge)
+            if (lowEnergy || lowFuel)
             {
-                return (MessageLevel.Warning, BadgeSign.Level);
+                return (MessageLevel.Warning, lowEnergy ? BadgeSign.Energy : BadgeSign.Fuel);
             }
             return (MessageLevel.Info, phase switch
             {

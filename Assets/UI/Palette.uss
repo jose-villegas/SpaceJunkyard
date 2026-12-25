@@ -99,7 +99,6 @@
     --energy: rgb(132, 177, 255);
     --fuel: rgb(217, 138, 71);
     --fuel-bar: rgb(201, 118, 47);
-    --fuel-low: rgb(255, 169, 80);
     --cargo: rgb(216, 191, 152);
     --weight: rgb(197, 140, 255);
     --collect: rgb(255, 244, 214);
@@ -108,6 +107,10 @@
     --shadow: rgb(142, 155, 216);
     --orbit: rgb(255, 234, 112);
     --target: rgb(255, 244, 214);
+    /* At the top of a beat, when it runs low. Brighter, never paler, or one kind would look like another. */
+    --fuel-beat: rgb(238, 140, 58);
+    --energy-beat: rgb(138, 196, 255);
+    --shadow-beat: rgb(157, 174, 255);
     --map-planet: rgb(65, 125, 195);
     --map-rim: rgb(12, 17, 43);
     --map-ship: rgb(255, 255, 255);

@@ -24,6 +24,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _picture;
         private readonly PanelBadge _offer;
         private readonly WaitingDots _buying;
+        private Entity _inView;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, SalvageGuide guide)
         {
@@ -64,6 +65,12 @@ namespace SpaceJunkyard.Presentation
         private void Refresh()
         {
             var ships = _bridge.Fleet;
+            if (_inView != _bridge.Selected)
+            {
+                // The icon tells of other ships from now on.
+                _inView = _bridge.Selected;
+                _state.Meet();
+            }
             _panel.style.display = _bridge.FleetKnown ? DisplayStyle.Flex : DisplayStyle.None;
             _toggle.Value = $"{ships.Count}";
             while (_tiles.Count < ships.Count)
@@ -98,15 +105,16 @@ namespace SpaceJunkyard.Presentation
                 _state.Show(_bridge.CanBuyAgain ? MessageLevel.Info : null, BadgeSign.More);
                 return;
             }
-            var worst = MessageLevel.Info;
+            var (worst, sign) = (MessageLevel.Info, BadgeSign.Well);
             foreach (var ship in ships)
             {
-                if (ship.Ship != _bridge.Selected && ship.Level > worst)
+                // Of what runs low, energy comes first.
+                if (ship.Ship != _bridge.Selected && (ship.Level > worst || ship.Level == worst && ship.Doing == BadgeSign.Energy))
                 {
-                    worst = ship.Level;
+                    (worst, sign) = (ship.Level, ship.Doing);
                 }
             }
-            _state.Show(worst, worst == MessageLevel.Info ? BadgeSign.Well : BadgeSign.Level);
+            _state.Show(worst, sign);
         }
 
         private void ShowOffer()

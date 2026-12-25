@@ -30,6 +30,8 @@ namespace SpaceJunkyard.Presentation
         internal event Action<Refusal> Bought;
         // Unless something changes, how often to look for an empty berth.
         private const float PriceSeconds = 0.25f;
+        // Every ship that was short of energy when last looked at.
+        private readonly HashSet<Entity> _short = new();
         private ShipName _name;
         private bool _designed;
         private bool _yardOpen;
@@ -54,6 +56,8 @@ namespace SpaceJunkyard.Presentation
         internal int EnergyPercent { get; private set; }
         // The ship has an order but not the energy for its burns.
         internal bool LowBattery { get; private set; }
+        // Its work waits for energy, for this reason or because the battery runs out.
+        internal bool ShortOfEnergy { get; private set; }
         internal bool Sunlit { get; private set; }
         // The clock moves. Otherwise the engines are silent. The battery does not matter: braking may take the last of it.
         internal bool Running { get; private set; }
@@ -98,8 +102,8 @@ namespace SpaceJunkyard.Presentation
         internal IReadOnlyList<FleetShip> Fleet => _fleet;
         // From the first sale on, which pays for more ships.
         internal bool FleetKnown { get; private set; }
-        // The charge of the player's other ships in percent.
-        internal List<(Entity Ship, int Charge)> Others { get; } = new();
+        // The charge of the player's other ships in percent, and whether their work waits for more.
+        internal List<(Entity Ship, int Charge, bool Short)> Others { get; } = new();
         // For one more ship like the one in view, or 0 if there is no such thing, or no room in the fleet.
         internal int AgainPrice { get; private set; }
         // There is the money and a free berth for it.
@@ -220,6 +224,8 @@ namespace SpaceJunkyard.Presentation
             var open = SystemAPI.HasSingleton<RefitBay>();
             if (_yardOpen && !open)
             {
+                // A refit may change anything about the ship.
+                _short.Remove(Selected);
                 YardClosed?.Invoke();
             }
             _yardOpen = open;
@@ -319,8 +325,7 @@ namespace SpaceJunkyard.Presentation
 
         private void UpdateMeters(Entity entity, bool hasSun)
         {
-            var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
-            var percent = fuel.Capacity > 0 ? (int)(100 * fuel.Remaining / fuel.Capacity + 1e-8) : 0;
+            var percent = Percent(SystemAPI.GetComponent<ShipFuel>(entity));
             if (percent != FuelPercent)
             {
                 FuelPercent = percent;
@@ -330,10 +335,14 @@ namespace SpaceJunkyard.Presentation
             var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
-            var low = LowFor(SystemAPI.GetComponent<Collector>(entity).Phase, battery);
-            if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery)
+            var phase = SystemAPI.GetComponent<Collector>(entity).Phase;
+            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
+            var low = LowFor(phase, battery);
+            var wanting = IsShort(entity, phase, battery, flight);
+            if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery || wanting != ShortOfEnergy)
             {
                 LowBattery = low;
+                ShortOfEnergy = wanting;
                 EnergyPercent = charge;
                 Sunlit = sunlit;
                 EnergyChanged?.Invoke();
@@ -428,13 +437,14 @@ namespace SpaceJunkyard.Presentation
             foreach (var (order, energy, number, ship) in
                      SystemAPI.Query<RefRO<Collector>, RefRO<ShipEnergy>, RefRO<ShipNumber>>().WithEntityAccess())
             {
-                var charge = Percent(energy.ValueRO);
+                SystemAPI.TryGetComponent<OrbitTransfer>(ship, out var flight);
+                var wanting = IsShort(ship, order.ValueRO.Phase, energy.ValueRO, flight);
                 if (ship != selected)
                 {
-                    Others.Add((ship, charge));
+                    Others.Add((ship, Percent(energy.ValueRO), wanting));
                 }
                 sold |= order.ValueRO.LastSale.Number > 0;
-                SystemAPI.TryGetComponent<OrbitTransfer>(ship, out var flight);
+                var thirsty = SystemAPI.TryGetComponent<ShipFuel>(ship, out var fuel) && RunningLow.Fuel(Percent(fuel));
                 var picture = SystemAPI.TryGetComponent<ShipDesign>(ship, out var design) ? _clay?.Picture(design.Number) : null;
                 var phase = order.ValueRO.Phase;
                 var place = _counted.Count;
@@ -443,7 +453,7 @@ namespace SpaceJunkyard.Presentation
                     place--;
                 }
                 _counted.Insert(place, new FleetShip(ship, number.ValueRO.Value, picture,
-                    FleetShip.State(phase, LowFor(phase, energy.ValueRO), charge, flight.Remaining > 0)));
+                    FleetShip.State(phase, wanting, thirsty, flight.Remaining > 0)));
             }
             return sold || _counted.Count > 1;
         }
@@ -507,6 +517,26 @@ namespace SpaceJunkyard.Presentation
         private static bool LowFor(CollectionPhase phase, in ShipEnergy battery)
         {
             return !battery.CanDepart && phase == CollectionPhase.Searching;
+        }
+
+        // Remembers the answer, as a battery has to recover a little before it is no longer short.
+        private bool IsShort(Entity ship, CollectionPhase phase, in ShipEnergy battery, in OrbitTransfer flight)
+        {
+            var wanting = RunningLow.Energy(phase, flight.Remaining > 0, Percent(battery), LowFor(phase, battery), _short.Contains(ship));
+            if (wanting)
+            {
+                _short.Add(ship);
+            }
+            else
+            {
+                _short.Remove(ship);
+            }
+            return wanting;
+        }
+
+        private static int Percent(in ShipFuel fuel)
+        {
+            return fuel.Capacity > 0 ? (int)(100 * fuel.Remaining / fuel.Capacity + 1e-8) : 0;
         }
 
         // Reserve 0% for the exact point where the command receiver shuts down.

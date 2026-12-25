@@ -55,6 +55,8 @@ namespace SpaceJunkyard.Presentation
         private NumberDrum _energyPercent;
         private int _charge;
         private bool _powered;
+        private Pulse _lowFuel;
+        private Pulse _lowEnergy;
         private OrbitMap _map;
         private FlightZoom _zoom;
         private System.IDisposable _language;
@@ -93,6 +95,10 @@ namespace SpaceJunkyard.Presentation
             _energyFill = _energy.Q("energy-fill");
             _energyPercent = new NumberDrum(_energy.Q<Label>("energy-percent"));
             _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
+            _lowFuel = new Pulse(_fuel).Add(_fuel.Q("tank"), 0.18f, 0.28f, _fuel.Q("tank")).Add(_fill, 0.16f, 0.26f, _fill, true);
+            // The sun only grows: a lighter yellow would come close to white.
+            _lowEnergy = new Pulse(_energy).Add(_energy.Q("exposure"), 0.18f, 0.28f, _energy.Q("eclipse"))
+                .Add(_energyFill, 0.16f, 0.26f, _energyFill, true);
             _message = null;
             _map = new OrbitMap(_orbitPanel);
             commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
@@ -213,6 +219,9 @@ namespace SpaceJunkyard.Presentation
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
                 _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
                 _exposure.Show(_bridge.Sunlit, false);
+                _lowFuel.Meet();
+                _lowEnergy.Meet();
+                _state.Meet();
             }
             _name.text = _bridge.SelectedName;
             // Both are about the ship. They come back as they were left.
@@ -325,7 +334,7 @@ namespace SpaceJunkyard.Presentation
             _percent.Show($"{percent}%", percent.CompareTo(_fuelLevel));
             _fuelLevel = percent;
             _fill.style.width = Length.Percent(percent);
-            _fill.EnableInClassList("low", percent <= 20);
+            _lowFuel.Show(RunningLow.Fuel(percent));
         }
 
         private void ShowEnergy()
@@ -337,6 +346,7 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
             _energyFill.style.width = Length.Percent(charge);
+            _lowEnergy.Show(_bridge.ShortOfEnergy);
             // Orders and tips depend on having power, not on how much.
             if (_powered != charge > 0)
             {
@@ -355,7 +365,7 @@ namespace SpaceJunkyard.Presentation
                 _status.text = _text.Get(message);
             }
             // It stays when the panel is closed.
-            var (level, doing) = FleetShip.State(phase, _bridge.LowBattery, _bridge.EnergyPercent, flight.Remaining > 0);
+            var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0);
             _state.Show(level, doing);
             var open = _orbit.Size == PanelSize.Open;
             if (open)

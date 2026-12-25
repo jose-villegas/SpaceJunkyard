@@ -85,13 +85,19 @@ namespace SpaceJunkyard.Tests
             // The ship out of view still warns, and so does the other one right after.
             Assert.IsTrue(Says(state, "info", "well"));
             yield return SetCharge(second, 0.1);
+            yield return SetCharge(first, 0.1);
+            yield return Hear("one is on its way and one at rest, so the dark does no harm");
+            Assert.IsTrue(Says(Sign(0), "info", "idle") && Says(state, "info", "well"));
+            yield return SetCharge(first, 0.9);
+            Work(second);
             yield return Hear("the other ship runs low", "BatteryLow");
+            Work(first);
             yield return SetCharge(first, 0.1);
             yield return Hear("and this one too", "BatteryLow");
             yield return SetCharge(second, 0);
             yield return Hear("the other ship is empty", "BatteryEmpty");
-            Assert.IsTrue(Says(Sign(0), "warning") && Says(Sign(1), "warning"), "Each on its picture");
-            Assert.IsTrue(Says(state, "warning"));
+            Assert.IsTrue(Says(Sign(0), "warning", "energy") && Says(Sign(1), "warning", "energy"), "Each on its picture");
+            Assert.IsTrue(Says(state, "warning", "energy"));
             var badge = Sign(1);
             var sign = badge.Q(className: "badge-sign");
             // Edges fall on whole pixels.
@@ -102,9 +108,10 @@ namespace SpaceJunkyard.Tests
             AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
 
             // The icon tells only of the ships out of view, the worst first.
+            SetPhase(first, CollectionPhase.Idle);
             yield return SetCharge(first, 0.9);
             yield return Within(5, () => Says(Sign(0), "info", "idle"));
-            Assert.IsTrue(Says(state, "warning"), "The other one is still empty");
+            Assert.IsTrue(Says(state, "warning", "energy"), "The other one is still empty");
             PressTile("Mochi 2");
             yield return Within(5, () => Says(state, "info", "well"));
             foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
@@ -760,20 +767,22 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("again")), "There is no design to build again");
         }
 
-        [TestCase(CollectionPhase.NoFuelRoute, true, 0, false, MessageLevel.Error, BadgeSign.Level)]
-        [TestCase(CollectionPhase.NoBuyer, false, 90, false, MessageLevel.Error, BadgeSign.Level)]
-        [TestCase(CollectionPhase.Searching, true, 90, false, MessageLevel.Warning, BadgeSign.Level)]
-        [TestCase(CollectionPhase.Collecting, false, 20, false, MessageLevel.Warning, BadgeSign.Level)]
-        [TestCase(CollectionPhase.Collecting, false, 21, false, MessageLevel.Info, BadgeSign.Collecting)]
-        [TestCase(CollectionPhase.FlyingToBuyer, false, 90, true, MessageLevel.Info, BadgeSign.Selling)]
-        [TestCase(CollectionPhase.FlyingToDepot, false, 90, true, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.FlyingToDepot, false, 90, false, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.Refueling, false, 90, false, MessageLevel.Info, BadgeSign.Refueling)]
-        [TestCase(CollectionPhase.Searching, false, 90, true, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.Idle, false, 90, false, MessageLevel.Info, BadgeSign.Idle)]
-        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool low, int charge, bool flying, object level, object doing)
+        [TestCase(CollectionPhase.NoFuelRoute, true, true, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.NoBuyer, false, false, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Searching, true, false, false, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Collecting, true, true, false, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Collecting, false, true, false, MessageLevel.Warning, BadgeSign.Fuel)]
+        [TestCase(CollectionPhase.Idle, false, true, false, MessageLevel.Warning, BadgeSign.Fuel)]
+        [TestCase(CollectionPhase.Collecting, false, false, false, MessageLevel.Info, BadgeSign.Collecting)]
+        [TestCase(CollectionPhase.FlyingToBuyer, false, false, true, MessageLevel.Info, BadgeSign.Selling)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, false, true, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, false, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Refueling, false, false, false, MessageLevel.Info, BadgeSign.Refueling)]
+        [TestCase(CollectionPhase.Searching, false, false, true, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Idle, false, false, false, MessageLevel.Info, BadgeSign.Idle)]
+        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool energy, bool fuel, bool flying, object level, object doing)
         {
-            Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing), FleetShip.State((CollectionPhase)phase, low, charge, flying));
+            Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing), FleetShip.State((CollectionPhase)phase, energy, fuel, flying));
         }
 
         private System.Collections.Generic.List<Button> ShipTiles()

@@ -421,8 +421,15 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(Says(badge, "error"), $"At {charge:P0}");
             }
             SetPhase(ship, CollectionPhase.Idle);
-            yield return Within(5, () => Says(badge, "warning"));
+            yield return Within(5, () => Says(badge, "info", "idle"));
+            // Energy first, which stops the work at once.
+            SetFuel(ship, 0.1);
+            Work(ship);
+            yield return Within(5, () => Says(badge, "warning", "energy"));
             yield return SetCharge(ship, 0.9);
+            yield return Within(5, () => Says(badge, "warning", "fuel"));
+            SetFuel(ship, 1);
+            SetPhase(ship, CollectionPhase.Idle);
             yield return Within(5, () => Says(badge, "info", "idle"));
             // Too little for the burns of an order, however full the battery looks.
             var energy = World.GetComponentData<ShipEnergy>(ship);
@@ -435,14 +442,14 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual("", Tip(), "Nobody is told what to do next");
             SetPhase(ship, CollectionPhase.Searching);
-            yield return Within(5, () => Says(badge, "warning") && Tip() == "");
+            yield return Within(5, () => Says(badge, "warning", "energy") && Tip() == "");
             Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
             _root = _flight;
             foreach (var size in new[] { PanelSize.Line, PanelSize.Icon, PanelSize.Open })
             {
                 yield return Fold(null, "ship-toggle", size);
-                Assert.IsTrue(Shown(badge) && Says(badge, "warning"), $"{size}: why does it stay?");
+                Assert.IsTrue(Shown(badge) && Says(badge, "warning", "energy"), $"{size}: why does it stay?");
                 Assert.AreEqual("", Tip(), $"{size}: said once");
             }
             SetPhase(ship, CollectionPhase.Idle);
