@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
@@ -13,17 +14,26 @@ namespace SpaceJunkyard.World.Saves
     {
         private readonly EntityManager _manager;
         private readonly GameSave _save;
-        private readonly ShipCatalog _catalog;
-        private readonly Func<ShipBlueprint, float> _measure;
         private readonly SavedPlaces _places;
+        private readonly Dictionary<int, Fitting> _fittings = new();
 
         private GameRestore(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure)
         {
             _manager = manager;
             _save = save;
-            _catalog = catalog;
-            _measure = measure;
             _places = new SavedPlaces(manager);
+            var prefab = GameWorld.Get<ShipSlip>(manager).Prefab;
+            foreach (var design in save.Designs)
+            {
+                design.Blueprint.TryDerive(catalog, out var specs, out _);
+                var reach = measure(design.Blueprint);
+                var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, reach);
+                _fittings.Add(design.Number, new Fitting
+                {
+                    Blueprint = design.Blueprint, Reach = reach, Grounded = grounded,
+                    Specs = grounded ? specs.Borrow(ShipSpecs.Of(manager, prefab)) : specs
+                });
+            }
         }
 
         // Launches and refits that are still open belong to the game before, and have to be gone.
@@ -53,6 +63,7 @@ namespace SpaceJunkyard.World.Saves
             {
                 throw new ArgumentException($"This game cannot be loaded: {fault}.", nameof(save));
             }
+            // What a design turns out to be is worked out here. If that fails, the running game is still whole.
             var restore = new GameRestore(manager, save, catalog, measure);
             restore.RestoreLedger();
             restore._places.Restore(save);
@@ -100,17 +111,11 @@ namespace SpaceJunkyard.World.Saves
 
         private Entity RestoreShip(SavedShip saved, in ShipSlip slip)
         {
-            var design = Array.Find(_save.Designs, candidate => candidate.Number == saved.Design);
-            design.Blueprint.TryDerive(_catalog, out var specs, out _);
-            var reach = _measure(design.Blueprint);
-            var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, reach);
-            if (grounded)
-            {
-                specs = specs.Borrow(ShipSpecs.Of(_manager, slip.Prefab));
-            }
+            var fitting = _fittings[saved.Design];
+            var (specs, grounded) = (fitting.Specs, fitting.Grounded);
             var ship = slip.Build(_manager, new Orbiter(saved.Orbit), saved.Number);
             specs.Outfit(_manager, ship, saved.Name);
-            ShipDesign.Store(_manager, ship, design.Blueprint, saved.Price, reach, design.Number);
+            ShipDesign.Store(_manager, ship, fitting.Blueprint, saved.Price, fitting.Reach, saved.Design);
             if (grounded)
             {
                 _manager.AddComponent<Grounded>(ship);
@@ -147,8 +152,15 @@ namespace SpaceJunkyard.World.Saves
                 // Once ignited, both burns are committed.
                 flight = flight.AwaitsIgnition ? default : flight;
             }
+            // Also what a save before the next step would find.
+            order.Berthed = saved.Berthed && order.Phase == CollectionPhase.Idle && flight.Remaining <= 0;
             _manager.SetComponentData(ship, order);
             _manager.SetComponentData(ship, flight);
+            if (order.Berthed)
+            {
+                // Its parts may reach farther than before, or less far.
+                StationBerth.Moor(_manager, ship);
+            }
         }
 
         // Cargo beyond a smaller hold stays. Fuel and charge do not, except for the fuel that keeps the ship from stranding.
@@ -174,6 +186,16 @@ namespace SpaceJunkyard.World.Saves
         private static bool IsLost(in SavedStation saved, Entity found)
         {
             return !saved.Nowhere && found == Entity.Null;
+        }
+
+        // A design with the parts of today.
+        private struct Fitting
+        {
+            public ShipBlueprint Blueprint;
+            public ShipSpecs Specs;
+            public float Reach;
+            // It cannot fly any more, so some of the specs are borrowed.
+            public bool Grounded;
         }
     }
 }

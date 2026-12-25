@@ -58,14 +58,15 @@ namespace SpaceJunkyard.World.Saves
             {
                 return "Too many answers.";
             }
-            var last = 0L;
+            // Not always ascending: what is asked for within one step is answered by kind.
+            var answered = new HashSet<long>();
             foreach (var deal in save.Deals)
             {
-                if (deal.Id <= last || deal.Id > save.LastDeal || deal.State is not (DealState.Accepted or DealState.Refused))
+                if (deal.Id < 1 || deal.Id > save.LastDeal || !answered.Add(deal.Id) ||
+                    deal.State is not (DealState.Accepted or DealState.Refused))
                 {
                     return $"Impossible answer {deal.Id}.";
                 }
-                last = deal.Id;
             }
             return null;
         }
@@ -134,10 +135,12 @@ namespace SpaceJunkyard.World.Saves
                     return $"Impossible orbit around {age.Body}.";
                 }
             }
+            var stations = new HashSet<string>();
             foreach (var pocket in save.Pockets)
             {
                 // A random generator never has the state zero. Overdue batches can date from before the game began.
-                if (pocket.Station.Nowhere || pocket.Random == 0 || !NotNegative(pocket.Interval, pocket.LastActiveTime) ||
+                if (pocket.Station.Nowhere || !stations.Add(pocket.Station.ToString()) || pocket.Random == 0 ||
+                    !NotNegative(pocket.Interval, pocket.LastActiveTime) ||
                     !Finite(pocket.NextSpawnTime, pocket.NextReleaseTime) || !Array.TrueForAll(pocket.Cells, IsSound))
                 {
                     return $"Impossible pocket {pocket.Station}.";
