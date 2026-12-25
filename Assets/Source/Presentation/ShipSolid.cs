@@ -160,18 +160,23 @@ namespace SpaceJunkyard.Presentation
         {
             var open = new FixedList4096Bytes<float3x4>();
             open.Add(new float3x4(part.Center, part.Inner, next.Center, next.Inner));
+            // Where the box begins that the last split left whole. In the next pair it is the same, and still filled.
+            var whole = -1;
             while (open.Length > 0)
             {
                 var boxes = open[^1];
                 open.Length--;
-                (part.Center, part.Inner, next.Center, next.Inner) = (boxes.c0, boxes.c1, boxes.c2, boxes.c3);
-                if (part.Hollow && !Piece.Fills(ref part) ||
-                    next.Hollow && !other.Piece.Fills(ref next) ||
+                var same = whole;
+                whole = -1;
+                if (same != 0 && !Takes(Piece, ref part, boxes.c0, boxes.c1) ||
+                    same != 2 && !Takes(other.Piece, ref next, boxes.c2, boxes.c3) ||
                     !SolidPart.Meet(part, Piece, next, other.Piece, reach - Tolerance / 2, ref work, out var here, out var there))
                 {
                     continue;
                 }
-                if (Lands(part, ref here) && other.Lands(next, ref there) && math.distance(here, there) <= reach)
+                (here, there) = (Out(part, here), other.Out(next, there));
+                // Most points are too far apart, which is quicker to tell than whether they are in the solids.
+                if (math.distance(here, there) <= reach && Holds(part, here) && other.Holds(next, there))
                 {
                     return true;
                 }
@@ -183,6 +188,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 boxes = new float3x4(part.Center, part.Inner, next.Center, next.Inner);
                 var first = size >= nextSize ? 0 : 2;
+                whole = 2 - first;
                 var step = Halve(ref boxes[first + 1], float3x3.Scale(boxes[first + 1]));
                 var middle = boxes[first];
                 boxes[first] = middle - step;
@@ -193,15 +199,23 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        // Moves a point in the bowl out to the solid. False if it is not in the solid there either.
-        private readonly bool Lands(in SolidPart part, ref float3 point)
+        // False if the piece has nothing in this box.
+        private static bool Takes(in ClayPiece piece, ref SolidPart part, float3 center, float3 inner)
         {
-            if (!part.Hollow)
-            {
-                return true;
-            }
-            point = Piece.OutOfBowl(point);
-            return Distance(point) <= 0;
+            (part.Center, part.Inner) = (center, inner);
+            return !part.Hollow || piece.Fills(ref part);
+        }
+
+        // Moves a point in the bowl out to the solid.
+        private readonly float3 Out(in SolidPart part, float3 point)
+        {
+            return part.Hollow ? Piece.OutOfBowl(point) : point;
+        }
+
+        // A point moved out of the bowl may have missed the solid.
+        private readonly bool Holds(in SolidPart part, float3 point)
+        {
+            return !part.Hollow || Distance(point) <= 0;
         }
 
         // True if some of the clay is within reach. Melted clay swells past its pieces and can be hollow, so bouncing could
