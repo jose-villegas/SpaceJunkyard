@@ -1,0 +1,10 @@
+{
+  "Version": 1,
+  "Id": "drive.booster",
+  "Color": "lagoon",
+  "Shapes": [
+    {"Shape": "cylinder", "Size": [2.68, 1.22], "Round": 0.39},
+    {"Shape": "ring", "Place": [0.89, 0, 0], "Size": [1.31, 0.23]}
+  ],
+  "Flame": [1.05, 0, 0]
+}

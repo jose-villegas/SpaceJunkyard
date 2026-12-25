@@ -192,7 +192,7 @@ namespace SpaceJunkyard.Tests
                     {
                         gap = math.min(gap, piece.Distance(vertex));
                     }
-                    var hull = new ShipSolid(ClayField.HullCenter, ClayField.HullBlock);
+                    var hull = new ShipSolid(ShapeReference.HullCenter, ShapeReference.HullBlock);
                     if (SurfaceGapTests.Reaches(new ShipSolid { Piece = piece }, hull, 0.05f))
                     {
                         continue;

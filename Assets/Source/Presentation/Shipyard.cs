@@ -255,8 +255,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The box around all parts as an eye turned this way sees them, from the middle. Of the hull only the
-        // antenna can come close to the edge of a view, seen from the side. Soft parts melt into seams that swell past them.
-        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation)
+        // antenna can come close to the edge of a view, seen from the side, so the rest counts only if asked for. Soft parts melt
+        // into seams that swell past them.
+        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation, bool hull = false)
         {
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
             var soft = 0;
@@ -275,9 +276,9 @@ namespace SpaceJunkyard.Presentation
             var high = math.max(float2.zero, top + around);
             foreach (var part in blueprint.Parts)
             {
-                if (part.Id != ShipClay.Hull)
+                if (hull || part.Id != ShipClay.Hull)
                 {
-                    var swell = Melts(part) ? seam : 0;
+                    var swell = Melts(part) || part.Id == ShipClay.Hull ? seam : 0;
                     var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
                     var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
                     low = math.min(low, new float2(across.x, along.x) - swell);
@@ -478,11 +479,11 @@ namespace SpaceJunkyard.Presentation
 
         private Vector3 FreeSpot(string id)
         {
-            return FreeSpot(id, _draft.Blueprint, _example, out _);
+            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _);
         }
 
         // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at.
-        internal static Vector3 FreeSpot(string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
+        internal static Vector3 FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
         {
             tried = 0;
             if (ship.Parts.Count >= ShipBlueprint.MaxParts)
@@ -490,13 +491,12 @@ namespace SpaceJunkyard.Presentation
                 // Nothing more fits, so it does not matter where.
                 return Vector3.zero;
             }
-            var kind = id[..(id.IndexOf('.') + 1)];
-            if (example != null)
+            if (example != null && catalog.TryFind(id, out var module))
             {
                 foreach (var part in example.Parts)
                 {
                     tried++;
-                    if (part.Id.StartsWith(kind) && IsFree(ship, part.Position))
+                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && IsFree(ship, part.Position))
                     {
                         return part.Position;
                     }
@@ -712,8 +712,15 @@ namespace SpaceJunkyard.Presentation
             {
                 Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
-            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh);
+            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph());
             SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        // Whatever the player last looked at, every design is seen the same way.
+        private Texture2D Photograph()
+        {
+            return ShipPicture.Take(_camera, _ship, new[] { _ghost.Root.transform, _gizmo.Root.transform }, _usual, Middle,
+                PartsInView(_draft.Blueprint, _usual, true));
         }
 
         private void Save()

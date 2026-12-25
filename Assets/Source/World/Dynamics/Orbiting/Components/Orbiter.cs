@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Saves;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -28,6 +29,26 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             _radius = radius;
             _currentTime = 0;
             AlignToOrbit = alignToOrbit;
+        }
+
+        internal Orbiter(in SavedOrbit saved) : this(saved.Radius, saved.Start)
+        {
+            _currentAngle = saved.Angle;
+            _currentTime = saved.Time;
+        }
+
+        internal readonly SavedOrbit Store()
+        {
+            return new SavedOrbit { Radius = _radius, Start = _initialAngle, Angle = _currentAngle, Time = _currentTime };
+        }
+
+        // The same orbit after this many seconds of its own time.
+        internal readonly Orbiter At(double time, double mass)
+        {
+            var orbit = this;
+            orbit._currentTime = time;
+            orbit.UpdateAngle(default, mass, 0);
+            return orbit;
         }
 
         public readonly float3 CalculateCurrentEllipticalPosition(float3 center)

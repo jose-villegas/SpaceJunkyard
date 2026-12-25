@@ -78,6 +78,16 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheFirstPartThatMeetsANeedStandsForIt()
+        {
+            var catalog = ShipBlueprintTests.Catalog();
+            CollectionAssert.AreEqual(new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard" },
+                catalog.Fillers(Everything));
+            CollectionAssert.AreEqual(new[] { "solar.wings", "hold.standard" }, catalog.Fillers(ShipNeeds.Power | ShipNeeds.Hold));
+            CollectionAssert.IsEmpty(catalog.Fillers(ShipNeeds.None));
+        }
+
+        [Test]
         public void AWholeDragIsOneUndoStep()
         {
             var draft = Draft(true);

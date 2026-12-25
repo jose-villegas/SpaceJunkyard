@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Shared.Odometer;
 using UnityEngine.UIElements;
 
@@ -25,21 +26,24 @@ namespace SpaceJunkyard.Presentation
         private readonly PanelSize _first;
         private readonly bool _line;
         private readonly Button _icon;
-        private readonly Label _value;
+        private readonly List<Label> _values;
         private readonly IconDrum _faces;
         private bool _givesWay;
 
         // The player tapped the icon.
         internal event Action Tapped;
 
-        // The one number that matters while the panel is closed. The open panel shows it itself.
+        // The one number that matters while the panel is closed. The open panel shows it itself, or on its face of the icon.
         internal string Value
         {
             set
             {
-                _value.text = value;
-                // Without it the picture has the middle of the icon.
-                _value.style.display = value.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                foreach (var label in _values)
+                {
+                    label.text = value;
+                    // Without it the picture has the middle of the icon.
+                    label.style.display = value.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                }
             }
         }
 
@@ -55,8 +59,8 @@ namespace SpaceJunkyard.Presentation
         private PanelSize Smaller => _line ? PanelSize.Line : PanelSize.Icon;
         private string Key => _key + (_area.Compact ? ".compact" : ".usual");
 
-        // The panel has the class "fold" and holds a button "fold-icon" with a face for each state, the closed one with a
-        // label "fold-value" if it has a number to show, and what unfolds as "fold-body". With a line in between, what that
+        // The panel has the class "fold" and holds a button "fold-icon" with a face for each state, with a label
+        // "fold-value" if there is a number to show, and what unfolds as "fold-body". With a line in between, what that
         // leaves out is "fold-details". The first size is that of a new game.
         internal IconToggle(VisualElement panel, string key, PanelSize first = PanelSize.Icon, bool line = false)
         {
@@ -66,7 +70,7 @@ namespace SpaceJunkyard.Presentation
             _line = line;
             _area = panel.GetFirstAncestorOfType<SafeArea>();
             _icon = panel.Q<Button>(className: "fold-icon");
-            _value = _icon.Q<Label>(className: "fold-value");
+            _values = _icon.Query<Label>(className: "fold-value").ToList();
             _faces = new IconDrum(_icon, _icon.Q(className: "closed-face"), _icon.Q(className: "open-face"));
             _icon.clicked += Tap;
             _area.CompactChanged += Restore;

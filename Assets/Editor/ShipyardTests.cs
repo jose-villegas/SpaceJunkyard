@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
@@ -45,6 +46,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return new ExitPlayMode();
             }
+            DataParts.TakeOut();
             // Only now, as leaving Play Mode may save once more.
             while (_own.Count > 0)
             {
@@ -892,12 +894,13 @@ namespace SpaceJunkyard.Tests
             yield return null;
         }
 
-        private static IEnumerator Within(float seconds, Func<bool> done)
+        private static IEnumerator Within(float seconds, Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
             var deadline = Time.realtimeSinceStartup + seconds;
             while (!done())
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The game did not reach the expected state");
+                Assert.Less(Time.realtimeSinceStartup, deadline,
+                    $"The game did not reach the state expected at {Path.GetFileName(file)}:{line}");
                 yield return null;
             }
         }
@@ -940,6 +943,7 @@ namespace SpaceJunkyard.Tests
             {
                 var pose = manager.GetComponentData<LocalTransform>(plumes[i].Flame);
                 AssertNear(boosters[i].Position, pose.Position);
+                Assert.AreEqual(1.05f, plumes[i].NozzleX);
                 Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
             }
 
