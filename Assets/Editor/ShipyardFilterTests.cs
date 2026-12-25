@@ -170,7 +170,7 @@ namespace SpaceJunkyard.Tests
             var gold = new Color32(255, 198, 93, 255);
             Tap("parts-filter");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             AssertFocusOnFilter("filter-all");
             Assert.AreNotEqual(gold, (Color32)all.resolvedStyle.borderBottomColor);
             foreach (var escape in new[] { true, false })
@@ -185,7 +185,7 @@ namespace SpaceJunkyard.Tests
                     cancel.target = all;
                     all.SendEvent(cancel);
                 }
-                yield return null;
+                yield return PressesRest();
                 AssertFocusOnFilter("parts-filter");
                 Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor, escape ? "Escape" : "Cancel");
                 Tap("parts-filter");
@@ -194,23 +194,24 @@ namespace SpaceJunkyard.Tests
             }
             Tap("filter-holds");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
             AssertFilterTab(face, true);
             Press("parts-filter");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             AssertFocusOnFilter("filter-holds");
             AssertFilterTab(face, true);
             Assert.AreEqual(face.resolvedStyle.backgroundColor, holds.resolvedStyle.backgroundColor);
             Assert.AreEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
             Press("filter-holds");
             yield return null;
+            yield return PressesRest();
             Assert.AreEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
             Point(EventType.MouseDown, tab.worldBound.center);
             Point(EventType.MouseUp, tab.worldBound.center);
             yield return null;
-            yield return null;
+            yield return PressesRest();
             AssertFocusOnFilter("filter-holds");
             Assert.AreNotEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
             MoveFilterFocus(NavigationMoveEvent.Direction.Right);
