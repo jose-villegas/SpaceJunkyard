@@ -120,19 +120,43 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(job.IsCompleted);
         }
 
+        // Stands in for a part of the game until the test is over, however it ends.
+        private BakedPart _marked;
+
+        [UnityTearDown]
+        public IEnumerator PutBack()
+        {
+            if (_marked is null)
+            {
+                yield break;
+            }
+            if (Application.isPlaying)
+            {
+                yield return new ExitPlayMode();
+            }
+            PartLibrary.Load();
+            UnityEngine.Object.DestroyImmediate(_marked);
+            _marked = null;
+        }
+
         // Jobs of the game may be reading the table.
         [UnityTest]
         public IEnumerator APartChangedWhilePlayingWaitsForTheEnd()
         {
             yield return new EnterPlayMode();
             var parts = Resources.LoadAll<BakedPart>("Parts");
-            var marked = UnityEngine.Object.Instantiate(parts.Single(part => part.name == "tank.standard"));
-            (marked.name, marked.Bound) = ("tank.standard", 9);
-            PartLibrary.Use(Resources.Load<ShipCatalog>("Modules"), parts.Where(part => part.name != marked.name).Append(marked));
+            _marked = UnityEngine.Object.Instantiate(parts.Single(part => part.name == "tank.standard"));
+            (_marked.name, _marked.hideFlags, _marked.Bound) = ("tank.standard", HideFlags.DontSave, 9);
+            PartLibrary.Use(Resources.Load<ShipCatalog>("Modules"), parts.Where(part => part.name != "tank.standard").Append(_marked));
             AssetDatabase.ImportAsset("Assets/Ships/Resources/Parts/tank.standard.part", ImportAssetOptions.ForceUpdate);
             var playing = TankBound();
             yield return new ExitPlayMode();
             Assert.AreEqual(9, playing, "Filled while playing");
+            // The Editor may say that it has stopped a few frames later.
+            for (var i = 0; i < 10 && TankBound() == 9; i++)
+            {
+                yield return null;
+            }
             Assert.Less(TankBound(), 2, "Not filled afterwards");
         }
 
