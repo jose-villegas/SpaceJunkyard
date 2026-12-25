@@ -90,6 +90,18 @@ namespace SpaceJunkyard.Tests
             AssertGoesOn(game);
         }
 
+        // As the cheat that fills the pockets leaves them early in a game.
+        [Test]
+        public void BatchesOverdueSinceBeforeTheGameBeganGoOnBitForBit()
+        {
+            var game = Working();
+            var control = game.Manager.GetComponentData<GarbageSpawnControl>(game.Buyer);
+            control.NextSpawnTime = -100 * control.Interval;
+            game.Manager.SetComponentData(game.Buyer, control);
+            Assert.Less(control.NextSpawnTime, 0);
+            AssertGoesOn(game);
+        }
+
         [TestCase("first")]
         [TestCase("coast")]
         [TestCase("second")]

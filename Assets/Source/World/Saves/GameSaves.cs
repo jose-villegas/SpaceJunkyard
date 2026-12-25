@@ -136,9 +136,9 @@ namespace SpaceJunkyard.World.Saves
             }
             foreach (var pocket in save.Pockets)
             {
-                // A random generator never has the state zero.
-                if (pocket.Station.Nowhere || pocket.Random == 0 || !NotNegative(pocket.Interval, pocket.NextSpawnTime,
-                        pocket.NextReleaseTime, pocket.LastActiveTime) || !Array.TrueForAll(pocket.Cells, IsSound))
+                // A random generator never has the state zero. Overdue batches can date from before the game began.
+                if (pocket.Station.Nowhere || pocket.Random == 0 || !NotNegative(pocket.Interval, pocket.LastActiveTime) ||
+                    !Finite(pocket.NextSpawnTime, pocket.NextReleaseTime) || !Array.TrueForAll(pocket.Cells, IsSound))
                 {
                     return $"Impossible pocket {pocket.Station}.";
                 }
