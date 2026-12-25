@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
@@ -64,10 +65,17 @@ namespace SpaceJunkyard.Presentation
         public Entity Value;
     }
 
-    // Travels with a launch or a refit: the clay exactly as the yard last showed it.
+    // Travels with a launch or a refit: the clay exactly as the yard last showed it, and the picture of a new design.
     internal struct YardClay : IComponentData
     {
         public UnityObjectRef<Mesh> Mesh;
+        public UnityObjectRef<Texture2D> Picture;
+
+        internal readonly void Destroy()
+        {
+            CoreUtils.Destroy(Mesh.Value);
+            CoreUtils.Destroy(Picture.Value);
+        }
     }
 
     // The clay of a ship that is there already, as after loading.
@@ -123,11 +131,15 @@ namespace SpaceJunkyard.Presentation
     [UpdateAfter(typeof(ShipLaunchSystem))]
     internal partial class ClayShipSystem : SystemBase
     {
+        // By the number of the design, for as long as a ship is built to it.
+        private readonly Dictionary<int, Texture2D> _pictures = new();
         private EntitiesGraphicsSystem _graphics;
         private EntityQuery _abandoned;
         private EntityQuery _designs;
+        private EntityQuery _ships;
 
-        internal static void Send(EntityManager manager, in ShipLaunch launch, ShipBlueprint blueprint, Mesh clay)
+        internal static void Send(EntityManager manager, in ShipLaunch launch, ShipBlueprint blueprint, Mesh clay,
+            Texture2D picture = null)
         {
             manager.World.GetExistingSystemManaged<GameLoadSystem>()?.Cancel();
             // A launch that never reached its ship still owns a mesh.
@@ -136,17 +148,18 @@ namespace SpaceJunkyard.Presentation
                 using var meshes = waiting.ToComponentDataArray<YardClay>(Allocator.Temp);
                 foreach (var unused in meshes)
                 {
-                    CoreUtils.Destroy(unused.Mesh.Value);
+                    unused.Destroy();
                 }
             }
-            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs.Price, clay);
+            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs.Price, clay, picture);
         }
 
         // The habitat may refuse, so the yard owns the mesh until the request is accepted.
-        internal static Entity Send(EntityManager manager, in ShipRefit refit, ShipBlueprint blueprint, Mesh clay)
+        internal static Entity Send(EntityManager manager, in ShipRefit refit, ShipBlueprint blueprint, Mesh clay,
+            Texture2D picture = null)
         {
             var request = ShipRefit.Request(manager, refit);
-            Pack(manager, request, blueprint, refit.Specs.Price, clay);
+            Pack(manager, request, blueprint, refit.Specs.Price, clay, picture);
             return request;
         }
 
@@ -181,7 +194,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (manager.HasComponent<YardClay>(request))
             {
-                CoreUtils.Destroy(manager.GetComponentData<YardClay>(request).Mesh.Value);
+                manager.GetComponentData<YardClay>(request).Destroy();
             }
             manager.DestroyEntity(request);
         }
@@ -212,11 +225,18 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
+        // Null for a design that was never photographed.
+        internal Texture2D Picture(int design)
+        {
+            return _pictures.TryGetValue(design, out var picture) ? picture : null;
+        }
+
         protected override void OnCreate()
         {
             _graphics = World.GetOrCreateSystemManaged<EntitiesGraphicsSystem>();
             _abandoned = SystemAPI.QueryBuilder().WithAll<OwnedClay>().WithNone<RenderBounds>().Build();
             _designs = SystemAPI.QueryBuilder().WithAll<YardClay, DesignPart>().Build();
+            _ships = SystemAPI.QueryBuilder().WithAll<ShipNumber, ShipDesign>().Build();
             RequireAnyForUpdate(_abandoned, _designs);
         }
 
@@ -241,14 +261,20 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            if (SystemAPI.TryGetComponent<ShipLaunch>(request, out var launch) && launch.NewGame)
+            {
+                // It counts its designs from the start again.
+                ForgetPictures();
+            }
             if (SystemAPI.HasComponent<ClayShip>(ship))
             {
                 Dress(ship, request);
+                KeepPicture(SystemAPI.GetComponent<ShipDesign>(request).Number, SystemAPI.GetComponent<YardClay>(request).Picture.Value);
             }
             else
             {
                 // The flight ended before its ship could wear the new clay.
-                CoreUtils.Destroy(SystemAPI.GetComponent<YardClay>(request).Mesh.Value);
+                SystemAPI.GetComponent<YardClay>(request).Destroy();
             }
             EntityManager.DestroyEntity(request);
         }
@@ -261,16 +287,59 @@ namespace SpaceJunkyard.Presentation
             }
             foreach (var clay in SystemAPI.Query<RefRO<YardClay>>())
             {
-                CoreUtils.Destroy(clay.ValueRO.Mesh.Value);
+                clay.ValueRO.Destroy();
             }
+            ForgetPictures();
         }
 
-        private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, int price, Mesh clay)
+        private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, int price, Mesh clay,
+            Texture2D picture)
         {
             // The yard closes before the ship wears the mesh. Nothing else keeps it loaded in between.
             clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            manager.AddComponentData(request, new YardClay { Mesh = clay });
+            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
             ShipDesign.Store(manager, request, blueprint, price, ShipClay.FlightReach(ShipClay.Build(blueprint)));
+        }
+
+        private void ForgetPictures()
+        {
+            foreach (var picture in _pictures.Values)
+            {
+                CoreUtils.Destroy(picture);
+            }
+            _pictures.Clear();
+        }
+
+        // A new design brings its picture, one more ship of a design finds it here. Pictures of designs that no ship has any
+        // more go.
+        private void KeepPicture(int design, Texture2D picture)
+        {
+            if (picture == null)
+            {
+                return;
+            }
+            using var used = _ships.ToComponentDataArray<ShipDesign>(Allocator.Temp);
+            foreach (var old in new List<int>(_pictures.Keys))
+            {
+                if (old == design || !Uses(used, old))
+                {
+                    CoreUtils.Destroy(_pictures[old]);
+                    _pictures.Remove(old);
+                }
+            }
+            _pictures.Add(design, picture);
+        }
+
+        private static bool Uses(NativeArray<ShipDesign> ships, int design)
+        {
+            foreach (var ship in ships)
+            {
+                if (ship.Number == design)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // The ship to dress, once its design has been paid for.
