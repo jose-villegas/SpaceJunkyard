@@ -17,12 +17,13 @@ namespace SpaceJunkyard.Presentation
         internal static readonly PressFeel Soft = new()
         {
             Depth = 4, Wide = 2.5f, In = 0.08f, Out = 0.38f, RefusedOut = 0.14f, Sink = 0.15f, SinkSeconds = 0.4f, Rest = 0.08f,
-            Dent = 0.9f, DentRadius = 21,
-            // Stronger dark and weaker light than on paper, as the game blends in linear light.
-            DentDark = new Color(0.055f, 0.047f, 0.157f, 0.62f), DentLight = new Color(1, 0.973f, 0.886f, 0.17f)
+            Dent = 0.9f, DentRadius = 21
         };
         // A button that is switched off is dry clay.
         internal static readonly PressFeel Dry = new() { Depth = 1, Wide = 0, In = 0.04f, Out = 0.1f, Sink = 0, Dent = 0 };
+
+        private static readonly CustomStyleProperty<Color> DentDark = new("--dent-dark");
+        private static readonly CustomStyleProperty<Color> DentLight = new("--dent-light");
 
         // How far in a control is, for what lies under it and gives way with it: 0 once it rests.
         internal static event Action<VisualElement, float> Gave;
@@ -42,6 +43,8 @@ namespace SpaceJunkyard.Presentation
             _root.RegisterCallback<PointerDownEvent>(Notice, TrickleDown.TrickleDown);
             _root.RegisterCallback<KeyDownEvent>(Notice, TrickleDown.TrickleDown);
             _root.RegisterCallback<NavigationSubmitEvent>(Notice, TrickleDown.TrickleDown);
+            _root.RegisterCallback<CustomStyleResolvedEvent>(Paint);
+            Paint(_root.customStyle);
             _taps = new ButtonTaps(root, GameSound.Tap);
             _presses = new Presses(root, Soft, Dry);
             _presses.Pressed += Feel;
@@ -57,6 +60,7 @@ namespace SpaceJunkyard.Presentation
             Closed -= _presses.Refuse;
             _presses.Dispose();
             _taps.Dispose();
+            _root.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
             _root.UnregisterCallback<PointerDownEvent>(Notice, TrickleDown.TrickleDown);
             _root.UnregisterCallback<KeyDownEvent>(Notice, TrickleDown.TrickleDown);
             _root.UnregisterCallback<NavigationSubmitEvent>(Notice, TrickleDown.TrickleDown);
@@ -91,6 +95,20 @@ namespace SpaceJunkyard.Presentation
             }
             var share = Mathf.Clamp01(level) * (enabled ? LipIn : DryLipIn);
             PaintLip(clay, Color.Lerp(style.borderTopColor, face, share));
+        }
+
+        private static void Paint(CustomStyleResolvedEvent evt)
+        {
+            Paint(evt.customStyle);
+        }
+
+        // The hollow has the colours of the palette, as everything on the screen.
+        private static void Paint(ICustomStyle style)
+        {
+            if (style.TryGetValue(DentDark, out var dark) && style.TryGetValue(DentLight, out var light))
+            {
+                (Soft.DentDark, Soft.DentLight) = (dark, light);
+            }
         }
 
         private static void Notice(EventBase evt)

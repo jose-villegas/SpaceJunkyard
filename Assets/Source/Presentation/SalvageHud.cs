@@ -95,6 +95,8 @@ namespace SpaceJunkyard.Presentation
             _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
             _message = null;
             _map = new OrbitMap(_orbitPanel);
+            commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
+            Paint(commands.customStyle);
             _guide = new SalvageGuide(_selection.Q("tip"), _bridge);
             _fleet = new FleetControls(commands, _bridge, _guide);
             _language = GameLanguage.Watch(Translate);
@@ -139,6 +141,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.EnergyChanged -= ShowEnergy;
             _bridge.OrbitChanged -= ShowFlight;
             _map.Dispose();
+            GetComponent<UIDocument>().rootVisualElement?.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
             _cash.Dispose();
             _cargo.Dispose();
             _percent.Dispose();
@@ -303,14 +306,26 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        private void Paint(CustomStyleResolvedEvent evt)
+        {
+            Paint(evt.customStyle);
+        }
+
+        private void Paint(ICustomStyle style)
+        {
+            if (OrbitColors.Read(style) is { } colors)
+            {
+                _bridge.Colors = colors;
+                _map.Paint(colors);
+            }
+        }
+
         private void ShowFuel(int percent)
         {
             _percent.Show($"{percent}%", percent.CompareTo(_fuelLevel));
             _fuelLevel = percent;
             _fill.style.width = Length.Percent(percent);
-            _fill.style.backgroundColor = percent <= 20
-                ? (Color)new Color32(255, 169, 80, 255)
-                : (Color)new Color32(137, 235, 222, 255);
+            _fill.EnableInClassList("low", percent <= 20);
         }
 
         private void ShowEnergy()

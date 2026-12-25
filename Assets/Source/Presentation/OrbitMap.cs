@@ -10,8 +10,6 @@ namespace SpaceJunkyard.Presentation
     // Keep the opposite apsis in view while the camera stays close to the engines.
     internal sealed class OrbitMap : System.IDisposable
     {
-        private static readonly Color Current = new Color32(110, 239, 239, 255);
-        private static readonly Color Target = new Color32(255, 193, 91, 255);
         private readonly VisualElement _tracks;
         private readonly NumberDrum _radii;
         private readonly NumberDrum _arrivalTime;
@@ -28,6 +26,7 @@ namespace SpaceJunkyard.Presentation
         private bool _burning;
         private Vector2 _center;
         private float _scale;
+        private OrbitColors _colors;
 
         internal OrbitMap(VisualElement panel)
         {
@@ -42,6 +41,12 @@ namespace SpaceJunkyard.Presentation
             _tracks.generateVisualContent -= Draw;
             _radii.Dispose();
             _arrivalTime.Dispose();
+        }
+
+        internal void Paint(OrbitColors colors)
+        {
+            _colors = colors;
+            _tracks.MarkDirtyRepaint();
         }
 
         internal void Translate(ILocalizer text)
@@ -103,17 +108,17 @@ namespace SpaceJunkyard.Presentation
         {
             _center = _tracks.contentRect.center;
             var extent = Mathf.Min(_center.x, _center.y) - 13;
-            if (extent <= 0 || _shape.High <= 0)
+            if (extent <= 0 || _shape.High <= 0 || _colors == null)
             {
                 return;
             }
             _scale = extent / (float)math.max(_arrival.Radius, _shape.High);
             var pen = context.painter2D;
             // Smaller on the smallest map, or it would cover a low orbit.
-            Disc(pen, _center, Mathf.Min(15, 0.45f * extent), new Color32(65, 125, 195, 255));
+            Disc(pen, _center, Mathf.Min(15, 0.45f * extent), _colors.Planet);
             if (_arrival.Radius > 0)
             {
-                pen.strokeColor = Target;
+                pen.strokeColor = _colors.Target;
                 pen.lineWidth = 2;
                 pen.BeginPath();
                 pen.Arc(_center, (float)_arrival.Radius * _scale, 0, 360);
@@ -125,7 +130,7 @@ namespace SpaceJunkyard.Presentation
                 pen.LineTo(point + Vector2.down * 6);
                 pen.LineTo(point + Vector2.left * 6);
                 pen.ClosePath();
-                pen.fillColor = Target;
+                pen.fillColor = _colors.Target;
                 pen.Fill();
             }
             DrawDashes(pen, true);
@@ -133,18 +138,18 @@ namespace SpaceJunkyard.Presentation
             if (_arrival.Radius > 0 && _pocket.Radius > 0)
             {
                 var position = Project(_pocket.CalculateCurrentEllipticalPosition(default));
-                Disc(pen, position, 7, new Color32(12, 17, 43, 255));
-                Disc(pen, position, 5, Target);
+                Disc(pen, position, 7, _colors.Rim);
+                Disc(pen, position, 5, _colors.Target);
             }
-            Disc(pen, Project(_ship), 7, _burning ? Target : _sunlit ? Current : OrbitExposure.Shadow);
-            Disc(pen, Project(_ship), 4, Color.white);
+            Disc(pen, Project(_ship), 7, _burning ? _colors.Target : _sunlit ? _colors.Orbit : _colors.Shadow);
+            Disc(pen, Project(_ship), 4, _colors.Ship);
         }
 
         private void DrawDashes(Painter2D pen, bool sunlit)
         {
             const int dashes = 44;
             var halfWidth = sunlit ? 0.31 : 0.20;
-            pen.strokeColor = sunlit ? Current : OrbitExposure.Shadow;
+            pen.strokeColor = sunlit ? _colors.Orbit : _colors.Shadow;
             pen.lineWidth = 3;
             pen.BeginPath();
             for (var i = 0; i < dashes; i++)

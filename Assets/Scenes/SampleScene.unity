@@ -741,8 +741,6 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.OrbitGuide
   _material: {fileID: 2100000, guid: 0994164d24bc37749930b13caca20a66, type: 2}
-  _currentColor: {r: 0.43, g: 0.94, b: 0.94, a: 0.86}
-  _targetColor: {r: 1, g: 0.76, b: 0.36, a: 0.95}
 --- !u!4 &1562840278
 Transform:
   m_ObjectHideFlags: 0

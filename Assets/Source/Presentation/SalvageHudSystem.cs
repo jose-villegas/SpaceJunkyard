@@ -45,6 +45,8 @@ namespace SpaceJunkyard.Presentation
         private Entity _inView;
 
         internal OrbitExposure Exposure { get; } = new();
+        // From the screen, for what is drawn in space.
+        internal OrbitColors Colors { get; set; }
         internal int Speed { get; private set; } = GameDynamics.Speeds[0];
         internal bool Paused { get; private set; }
         internal long Cash { get; private set; }

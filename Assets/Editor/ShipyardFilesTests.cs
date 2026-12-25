@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(row.enabledInHierarchy, $"{name} does not open");
                 Assert.AreEqual(1, row.resolvedStyle.opacity, 0.01f, $"{name}: grey by its colours, still easy to read");
                 Assert.AreEqual(TextAnchor.MiddleLeft, _root.Q($"{name}-note").resolvedStyle.unityTextAlign, $"{name}: in line with Mochi");
-                AssertColour(new Color32(179, 187, 216, 255), _root.Q($"{name}-name").resolvedStyle.color, name);
+                AssertColour(PaletteTests.Named("text-quiet"), _root.Q($"{name}-name").resolvedStyle.color, name);
                 Assert.AreEqual("triangle-alert", row.Q(className: "mark").resolvedStyle.backgroundImage.texture?.name, name);
                 Tap(name);
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), $"{name}: the list stays");
