@@ -1,0 +1,21 @@
+<!-- Original drawing. Lucide paths: none. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(12.55 11.2) rotate(40)">
+    <path d="M-1 -4.48Q0 -5 1 -4.48L3.5 -3.17Q4.5 -2.65 4.5 -1.65V1.65Q4.5 2.65 3.5 3.17L1 4.48Q0 5-1 4.48L-3.5 3.17Q-4.5 2.65 -4.5 1.65V-1.65Q-4.5 -2.65 -3.5 -3.17ZM-4.5 -2.65 0 -0.3 4.5 -2.65M0 -0.3V4.8"/>
+    <g transform="translate(0 0)">
+      <g transform="translate(0 -12.35)">
+        <path d="M-2.15 2.15 0 0 2.15 2.15M0 0V3.95"/>
+      </g>
+    </g>
+    <g transform="translate(0 0) rotate(127)">
+      <g transform="translate(0 -11.45)">
+        <path d="M-2.15 2.15 0 0 2.15 2.15M0 0V3.25"/>
+      </g>
+    </g>
+    <g transform="translate(0 0) rotate(-127)">
+      <g transform="translate(0 -11.3)">
+        <path d="M-2.15 2.15 0 0 2.15 2.15M0 0V3.1"/>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -251,9 +251,22 @@
     white-space: normal;
     color: rgb(255, 242, 204);
 }
+/* A groove as round as its buttons and the rim they leave free. */
 #sizes {
     flex-grow: 1;
     flex-direction: row;
+    border-radius: 28px;
+    background-color: rgb(49, 62, 103);
+    /* Of bare words. That of covered ones is the lump's. */
+    color: rgb(244, 241, 229);
+}
+/* The lump under the chosen size, which slides from one to the next. */
+#sizes .choice-lump {
+    border-bottom-width: 5px;
+    border-radius: 22px;
+    background-color: rgb(255, 194, 80);
+    border-color: rgb(194, 87, 52);
+    color: rgb(22, 32, 63);
 }
 #sizes Button {
     flex-grow: 1;
@@ -261,13 +274,11 @@
     min-width: 0;
     height: 50px;
     font-size: 18px;
-    background-color: rgb(49, 62, 103);
+    background-color: rgba(0, 0, 0, 0);
     color: rgb(244, 241, 229);
-    border-color: rgb(31, 40, 78);
+    border-color: rgba(0, 0, 0, 0);
 }
 #sizes Button.selected {
-    background-color: rgb(255, 194, 80);
-    border-color: rgb(194, 87, 52);
     color: rgb(22, 32, 63);
 }
 /* Lighter under the pointer, as in the yard. */
@@ -277,8 +288,12 @@
 #choices Button:hover, #sizes Button:hover, #menu #language-choice:hover {
     background-color: rgb(62, 78, 120);
 }
-#menu #play:hover, #choices Button.selected:hover, #sizes Button.selected:hover {
+#menu #play:hover, #choices Button.selected:hover {
     background-color: rgb(255, 208, 112);
+}
+/* Nothing lies over the lump, neither where it is nor where it passes. */
+#sizes Button.selected:hover, #sizes.sliding Button:hover {
+    background-color: rgba(0, 0, 0, 0);
 }
 
 /* Phones, and larger UI sizes. */
@@ -355,6 +370,9 @@
 }
 #menu.compact.slim #sheet {
     padding: 6px 10px;
+}
+#menu.compact #sizes {
+    border-radius: 26px;
 }
 #menu.compact #sizes Button, #menu.compact #language-choice {
     min-width: 0;
