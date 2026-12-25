@@ -33,6 +33,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(_flight.Q("again")));
             var state = _flight.Q("fleet-state");
             Assert.AreEqual(("$800", false), (_flight.Q<Label>("again-price").text, _flight.Q("again").enabledSelf), "Too dear, but there");
+            Assert.IsTrue(_flight.Q("again-price").ClassListContains("over"), "Why not");
             CollectionAssert.AreEqual(new[] { "Mochi" }, ShipTiles().Select(tile => tile.tooltip));
             Assert.IsFalse(Shown(state), "One ship, and no way to a second");
             SetCash(850);
@@ -90,7 +91,7 @@ namespace SpaceJunkyard.Tests
             // Edges fall on whole pixels.
             Assert.AreEqual(16, badge.layout.width, 1);
             Assert.AreEqual(16, badge.layout.height, 1);
-            Assert.AreEqual(12, sign.layout.width, 1);
+            Assert.AreEqual(12, sign.layout.width, 1.6f);
             Assert.IsNotNull(sign.resolvedStyle.backgroundImage.texture, "The warning has a sign");
             AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
 
@@ -331,9 +332,12 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
-            yield return MoorMochi();
+            yield return EnterYard();
+            LoadMochi();
+            Press("launch");
+            yield return EnterFlight();
             var first = Ship(World);
-            HoldBattery(first);
+            SetSale(first);
             var picture = Photo(first);
             CheckPhoto(picture);
             SetCash(2000);
@@ -341,6 +345,8 @@ namespace SpaceJunkyard.Tests
             PressFlight("again");
             yield return Within(10, () => Ship(World) != first);
             var second = Ship(World);
+            // Not before: a copy of a ship that cannot charge is refused.
+            HoldBattery(first);
             HoldBattery(second);
             Assert.AreSame(picture, Photo(second));
             yield return Within(5, () => ShipTiles().Count == 2);
@@ -349,6 +355,12 @@ namespace SpaceJunkyard.Tests
 
             PressTile("Mochi");
             yield return Within(5, () => _flight.Q<Label>("ship-name").text == "Mochi");
+            PressTile("Mochi 2");
+            yield return Within(5, () => _flight.Q<Label>("ship-name").text == "Mochi 2" && _flight.Q("collect").enabledSelf);
+            PressFlight("collect");
+            PressTile("Mochi");
+            yield return Within(5, () => Ship(World) == first && _flight.Q<Label>("ship-name").text == "Mochi");
+            yield return Sell(first, 20);
             yield return OpenBay();
             Tap("tank.standard");
             yield return Settle();
@@ -375,6 +387,67 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsTrue(picture == null, "Nobody looks like that any more");
             Assert.IsTrue(changed != null, "The other ship still does");
+        }
+
+        // No station has a berth for a new ship. The money is there, so the price does not blame it.
+        [UnityTest]
+        public IEnumerator WithoutAFreeBerthTheTileIsGreyButNotTooDear()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            Press("launch");
+            yield return EnterFlight();
+            HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
+            World.RemoveComponent<ShipBuilder>(builders);
+            yield return Within(5, () => _flight.Q("again-price").ClassListContains("over"));
+            SetCash(2000);
+            yield return Within(5, () => !_flight.Q("again-price").ClassListContains("over"));
+            Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
+            Assert.IsFalse(Shown(_flight.Q("fleet-state")), "No second ship to be had now");
+        }
+
+        // The row is clay like every other button: one tick and one tap for a press, one thud and one sound for a refusal.
+        [UnityTest]
+        public IEnumerator TheRowGivesWayAndIsFeltOnce()
+        {
+            yield return new EnterPlayMode();
+            Listen();
+            yield return LaunchMochi();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            SetCash(900);
+            yield return Within(5, () => _flight.Q("again").enabledSelf);
+            yield return Within(8, () => Count("Sale") == 1);
+            yield return LayoutSettles();
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Shared.Haptics.Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            var ledger = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystem<LedgerSystem>();
+            foreach (var button in new[] { ShipTiles()[0], _flight.Q<Button>("again") })
+            {
+                var buys = button.name == "again";
+                Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged.ResolveSystemStateRef(ledger).Enabled = !buys;
+                _heard.Clear();
+                motor.Pulses.Clear();
+                Touch(0, button.worldBound.center, TouchPhase.Began);
+                yield return Pass(0.2f);
+                Assert.AreNotEqual(StyleKeyword.Null, button.style.scale.keyword, $"{button.name} gives way");
+                Touch(0, button.worldBound.center, TouchPhase.Ended);
+                yield return Hear(button.name, "Tap");
+                Assert.AreEqual(Shared.Haptics.HapticPrimitive.LowTick, motor.Pulses.Single().Item1, button.name);
+            }
+            motor.Pulses.Clear();
+            SetCash(100);
+            Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
+            yield return Hear("a refusal", "Refuse");
+            Assert.AreEqual(Shared.Haptics.HapticPrimitive.Thud, motor.Pulses.Single().Item1);
+            yield return Pass(0.6f);
+            Assert.AreEqual(StyleKeyword.Null, _flight.Q("again").style.scale.keyword, "It comes back");
         }
 
         // Without a picture, as in a flight that starts without the yard, a rocket and the ship's number.

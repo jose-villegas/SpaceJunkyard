@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
@@ -890,12 +891,13 @@ namespace SpaceJunkyard.Tests
             yield return null;
         }
 
-        private static IEnumerator Within(float seconds, Func<bool> done)
+        private static IEnumerator Within(float seconds, Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
             var deadline = Time.realtimeSinceStartup + seconds;
             while (!done())
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The game did not reach the expected state");
+                Assert.Less(Time.realtimeSinceStartup, deadline,
+                    $"The game did not reach the state expected at {Path.GetFileName(file)}:{line}");
                 yield return null;
             }
         }

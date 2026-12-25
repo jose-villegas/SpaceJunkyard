@@ -102,6 +102,7 @@ namespace SpaceJunkyard.Presentation
         internal int AgainPrice { get; private set; }
         // There is the money and a free berth for it.
         internal bool CanBuyAgain { get; private set; }
+        internal bool AgainTooDear { get; private set; }
         internal bool Buying => _purchase != Entity.Null;
 
         protected override void OnCreate()
@@ -398,18 +399,18 @@ namespace SpaceJunkyard.Presentation
             FollowPurchase();
             var known = CountFleet(selected);
             var ships = _counted.Count;
-            var offer = (Price: AgainPrice, Possible: CanBuyAgain);
+            var offer = (Price: AgainPrice, Possible: CanBuyAgain, TooDear: AgainTooDear);
             if (!Buying && (_priced != (selected, Cash, ships) || UnityEngine.Time.unscaledTime >= _nextPrice))
             {
                 _priced = (selected, Cash, ships);
                 _nextPrice = UnityEngine.Time.unscaledTime + PriceSeconds;
                 offer = PriceAgain(selected, ships);
             }
-            if (known != FleetKnown || selected != _inView || offer != (AgainPrice, CanBuyAgain) || !SameFleet())
+            if (known != FleetKnown || selected != _inView || offer != (AgainPrice, CanBuyAgain, AgainTooDear) || !SameFleet())
             {
                 FleetKnown = known;
                 _inView = selected;
-                (AgainPrice, CanBuyAgain) = offer;
+                (AgainPrice, CanBuyAgain, AgainTooDear) = offer;
                 (_fleet, _counted) = (_counted, _fleet);
                 FleetChanged?.Invoke();
             }
@@ -461,7 +462,7 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        private (int Price, bool Possible) PriceAgain(Entity selected, int ships)
+        private (int Price, bool Possible, bool TooDear) PriceAgain(Entity selected, int ships)
         {
             if (!SystemAPI.HasComponent<ShipDesign>(selected) || !SystemAPI.TryGetSingleton<ShipSlip>(out var slip) ||
                 ships >= slip.MostShips)
@@ -471,7 +472,7 @@ namespace SpaceJunkyard.Presentation
             var price = SystemAPI.GetComponent<ShipDesign>(selected).Price;
             var free = _berths.TryNearest(EntityManager, selected, out var berth);
             price += free ? berth.Fee : 0;
-            return (price, free && Cash >= price);
+            return (price, free && Cash >= price, Cash < price);
         }
 
         // The answer may take a while. A ship that arrived has used up its request.

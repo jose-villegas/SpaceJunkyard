@@ -163,8 +163,12 @@
 #again:disabled > #again-price {
     color: rgb(179, 187, 216);
 }
+/* It is the money that is missing, not a free berth. */
+#again:disabled > #again-price.over {
+    color: var(--over);
+}
 /* The dots take the place of the price, which keeps its width. */
-#again > #again-price.buying {
+#again:disabled > #again-price.buying {
     color: rgba(179, 187, 216, 0);
 }
 #again-buying {
@@ -771,7 +775,7 @@
 }
 /* The open orbit and the fleet below it fill the height of the smallest screen. */
 .compact.narrow #tracks {
-    height: 64px;
+    height: 56px;
 }
 .compact.narrow #orbit-panel > .fold-body {
     padding-bottom: 6px;

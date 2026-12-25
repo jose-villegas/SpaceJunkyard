@@ -14,7 +14,7 @@ namespace SpaceJunkyard.Tests
     // The ship, the map and the money shrink to their icons, and make room for each other.
     public partial class ShipyardTests
     {
-        private static readonly string[] FlightIcons = { "ship-toggle", "money-toggle", "orbit-toggle", "time-toggle" };
+        private static readonly string[] FlightIcons = { "ship-toggle", "money-toggle", "orbit-toggle", "time-toggle", "fleet-toggle" };
 
         // On every screen: no icon moves in any size of its panel, closed there is nothing but the icon, and the corner at
         // the top left stays empty. The orders stand in the same place in the open ship panel and in its line.
@@ -24,6 +24,8 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            yield return Within(5, () => Shown(_flight.Q("fleet-toggle")));
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;

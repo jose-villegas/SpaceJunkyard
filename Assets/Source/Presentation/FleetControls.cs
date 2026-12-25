@@ -104,6 +104,7 @@ namespace SpaceJunkyard.Presentation
             _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             _again.SetEnabled(_bridge.CanBuyAgain && !_bridge.Buying);
             _price.text = $"${_bridge.AgainPrice}";
+            _price.EnableInClassList("over", _bridge.AgainTooDear);
             _price.EnableInClassList("buying", _bridge.Buying);
             _buying.Waiting = _bridge.Buying;
         }
