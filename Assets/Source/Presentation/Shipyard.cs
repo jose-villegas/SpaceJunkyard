@@ -255,8 +255,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The box around all parts as an eye turned this way sees them, from the middle. Of the hull only the
-        // antenna can come close to the edge of a view, seen from the side. Soft parts melt into seams that swell past them.
-        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation)
+        // antenna can come close to the edge of a view, seen from the side, so the rest counts only if asked for. Soft parts melt
+        // into seams that swell past them.
+        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation, bool hull = false)
         {
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
             var soft = 0;
@@ -275,9 +276,9 @@ namespace SpaceJunkyard.Presentation
             var high = math.max(float2.zero, top + around);
             foreach (var part in blueprint.Parts)
             {
-                if (part.Id != ShipClay.Hull)
+                if (hull || part.Id != ShipClay.Hull)
                 {
-                    var swell = Melts(part) ? seam : 0;
+                    var swell = Melts(part) || part.Id == ShipClay.Hull ? seam : 0;
                     var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
                     var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
                     low = math.min(low, new float2(across.x, along.x) - swell);
@@ -712,8 +713,15 @@ namespace SpaceJunkyard.Presentation
             {
                 Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
-            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh);
+            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph());
             SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        // Whatever the player last looked at, every design is seen the same way.
+        private Texture2D Photograph()
+        {
+            return ShipPicture.Take(_camera, _ship, new[] { _ghost.Root.transform, _gizmo.Root.transform }, _usual, Middle,
+                PartsInView(_draft.Blueprint, _usual, true));
         }
 
         private void Save()

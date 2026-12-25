@@ -11,15 +11,11 @@ namespace SpaceJunkyard.Presentation
     internal enum Tip
     {
         None,
-        Collect,
-        Sell,
-        Buyer,
         Paid,
         Refused
     }
 
-    // One short line above the selected ship: what to do next, what a habitat paid, or that a purchase came to
-    // nothing.
+    // One short line above the selected ship: what a habitat paid, or that a purchase came to nothing.
     internal sealed class SalvageGuide : IDisposable
     {
         // Real time, so fast-forward cannot skip the receipt of a ship that leaves straight away.
@@ -131,26 +127,15 @@ namespace SpaceJunkyard.Presentation
             {
                 return Tip.Refused;
             }
-            if (_bridge.Paid)
-            {
-                return _fresh || _bridge.Berthed ? Tip.Paid : Tip.None;
-            }
-            if (_bridge.Phase == CollectionPhase.FlyingToBuyer)
-            {
-                return Tip.Buyer;
-            }
-            return _bridge.CanSell ? Tip.Sell : _bridge.CanCollect ? Tip.Collect : Tip.None;
+            return _fresh && _bridge.Paid ? Tip.Paid : Tip.None;
         }
 
         private string Write(in CargoSale sale)
         {
             switch (Shown)
             {
-                case Tip.None:
-                    return "";
                 case Tip.Paid:
-                    var sold = _text.Format("tip.paid", "n", sale.Cells);
-                    return _bridge.CanRefit ? $"{sold}\n{_text.Get("tip.refit")}" : sold;
+                    return _text.Format("tip.paid", "n", sale.Cells);
                 case Tip.Refused:
                     return _text.Get(_refusal switch
                     {
@@ -160,7 +145,7 @@ namespace SpaceJunkyard.Presentation
                         _ => "tip.refused"
                     });
                 default:
-                    return _text.Get("tip." + Shown.ToString().ToLowerInvariant());
+                    return "";
             }
         }
     }

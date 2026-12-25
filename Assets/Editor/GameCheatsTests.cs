@@ -435,11 +435,17 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             Press("launch");
             yield return EnterFlight();
+            var first = Ship(World);
+            // Without a sale there is no fleet to buy for.
+            SetSale(first);
+            yield return Within(5, () => Shown(_flight.Q("again")) &&
+                _flight.Q("again").ClassListContains("over") == (from == "Flight"));
+            CheckMoney(from != "Flight");
             yield return SwitchMoney(from == "Flight", "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price + GameCheats.Plenty);
 
-            yield return Within(5, () => Shown(_flight.Q("again")));
-            var first = Ship(World);
+            yield return Within(5, () => _flight.Q("again").enabledSelf);
+            CheckMoney(true);
             var offer = int.Parse(_flight.Q<Label>("again-price").text[1..]);
             PressFlight("again");
             yield return Within(10, () => Ship(World) != first);
@@ -456,15 +462,20 @@ namespace SpaceJunkyard.Tests
             yield return SwitchMoney(true, "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price - offer + paid);
             Assert.IsFalse(GameCheats.Rich);
+
+            // The fleet tells of a cheat like of anything else.
+            FlightCheats.SetEnergy(World, first, 0);
+            yield return Within(5, () => ShipTiles().Count == 2 && Says(Sign(0), "warning") && Says(_flight.Q("fleet-state"), "warning"));
         }
 
-        // A pinned reading shows whole between the ship, the map and the offer of another ship, on every screen.
+        // A pinned reading shows whole between the ship, the map and the fleet, on every screen.
         [UnityTest]
-        public IEnumerator APinnedReadingHasRoomBesideTheOfferOfAnotherShip()
+        public IEnumerator APinnedReadingHasRoomBesideTheFleet()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             HoldBattery(Ship(World));
+            SetSale(Ship(World));
             _root = _flight;
             var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
@@ -472,7 +483,7 @@ namespace SpaceJunkyard.Tests
             var menu = GameCheats.Menu;
             menu.RestoreStars(new[] { "flight.phase" });
             var again = _root.Q("again");
-            var controls = new[] { again, _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
+            var controls = new[] { _root.Q("fleet-panel"), _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
                 resources.Q("resources-panel") };
             RenderTexture points = null;
             try
@@ -491,17 +502,25 @@ namespace SpaceJunkyard.Tests
                     points = new RenderTexture((int)(screen.Item2 / density), (int)(screen.Item3 / density), 24);
                     menu.Panel.targetTexture = points;
                     menu.UiPercent = UiSize.Percent;
-                    // It looks for room four times a second.
-                    yield return new WaitForSecondsRealtime(0.6f);
-                    Assert.IsTrue(Shown(again), $"{where}: no offer");
-                    var area = GameCheatsTests.Sheet.Q(className: "cheats-chips").worldBound;
-                    var chip = GameCheatsTests.Sheet.Q(className: "cheats-chip");
-                    Assert.Greater(area.width, 100, $"{where}: room for readings");
-                    Assert.Greater(chip.worldBound.width, 0, where);
-                    Assert.IsTrue(Inside(area, chip.worldBound), $"{where}: {chip.worldBound} is cut off by {area}");
-                    foreach (var control in controls)
+                    foreach (var row in new[] { PanelSize.Icon, PanelSize.Open })
                     {
-                        Assert.IsFalse(Share(chip).Overlaps(Share(control)), $"{where}: {Share(chip)} on {control.name} {Share(control)}");
+                        yield return Fold(resources, "fleet-toggle", row);
+                        // It looks for room four times a second.
+                        yield return new WaitForSecondsRealtime(0.6f);
+                        Assert.AreEqual(row == PanelSize.Open, Shown(again), $"{where}: the offer");
+                        var room = GameCheatsTests.Sheet.Q(className: "cheats-chips");
+                        var area = room.worldBound;
+                        var chip = GameCheatsTests.Sheet.Q(className: "cheats-chip");
+                        Assert.Greater(area.width, 100, $"{where}: room for readings");
+                        // One reading fills little of its room, and more must not reach the fleet. Each panel rounds on its own.
+                        Assert.LessOrEqual(Share(room).yMax, Share(controls[0]).yMin + 0.005f, $"{where}, fleet {row}: room for more");
+                        Assert.Greater(chip.worldBound.width, 0, where);
+                        Assert.IsTrue(Inside(area, chip.worldBound), $"{where}: {chip.worldBound} is cut off by {area}");
+                        foreach (var control in controls)
+                        {
+                            Assert.IsFalse(Share(chip).Overlaps(Share(control)),
+                                $"{where}, fleet {row}: {Share(chip)} on {control.name} {Share(control)}");
+                        }
                     }
                 }
             }
@@ -629,6 +648,50 @@ namespace SpaceJunkyard.Tests
             yield return Pinch(Free(), 0.08f, 0.2f, 6);
             yield return Settled();
             Assert.Less(Distance, before, "Two fingers zoom as before");
+        }
+
+        // Fingers rest on the panels as the menu opens and lift under it, which the flight never hears of. The next finger gets
+        // the number of the first, so it takes two for one that is left over to make a pinch with it.
+        [UnityTest]
+        public IEnumerator FingersFromBeforeTheCheatsAreForgotten([Values(1, 2)] int resting)
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Settled();
+            var menu = GameCheats.Menu;
+            var rests = new[] { Middle(_hud.Q("ship-name")), Middle(_hud.Q("status")) };
+            for (var finger = 0; finger < resting; finger++)
+            {
+                Touch(5 + finger, rests[finger], FingerPhase.Began);
+                yield return null;
+            }
+            menu.Open();
+            yield return null;
+            for (var finger = 0; finger < resting; finger++)
+            {
+                Touch(5 + finger, rests[finger], FingerPhase.Ended);
+                yield return null;
+            }
+            menu.Close();
+            yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("space").enabledInHierarchy);
+            yield return Settled();
+
+            var held = Distance;
+            Touch(8, Free(), FingerPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 8; step++)
+            {
+                Touch(8, Free() + new Vector2(0, -20 * step), FingerPhase.Moved);
+                yield return null;
+            }
+            Touch(8, Free() + new Vector2(0, -160), FingerPhase.Ended);
+            yield return Settled();
+            Assert.AreEqual(held, Distance, 0.001f, "One finger zoomed");
+
+            yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("collect").enabledInHierarchy);
+            yield return Tap(9, Middle(_hud.Q("collect")));
+            var ship = _tracker.TrackedEntity;
+            yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
         }
 
         // The game's buttons give way like clay. One that is held comes back when the menu covers it, and the menu's own

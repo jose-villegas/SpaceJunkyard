@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Sales(ship));
             Assert.AreEqual(24, World.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.IsFalse(World.HasComponent<LastRefit>(ship));
-            Assert.AreEqual("Collect cells to fill your hold", Tip());
+            Assert.AreEqual("", Tip());
             Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             using var requests = World.CreateEntityQuery(typeof(ShipRefit));
@@ -122,6 +122,9 @@ namespace SpaceJunkyard.Tests
                 var unused = Hidden<Mesh>("_mesh");
                 SetCash(149);
                 Press("launch");
+                using var sent = World.CreateEntityQuery(typeof(YardClay));
+                var picture = sent.GetSingleton<YardClay>().Picture.Value;
+                Assert.IsTrue(picture != null);
                 if (answered)
                 {
                     Answer();
@@ -129,6 +132,7 @@ namespace SpaceJunkyard.Tests
                 yield return TearDownYard();
                 var where = answered ? "refused" : "pending";
                 Assert.IsTrue(unused == null, $"{where}: the yard's own clay is released");
+                Assert.IsTrue(picture == null, $"{where}: and so is the picture");
                 Assert.IsTrue(old != null, where);
                 Assert.AreSame(old, Clay(), where);
                 Assert.AreEqual(149, Cash(World), where);
@@ -228,9 +232,8 @@ namespace SpaceJunkyard.Tests
             var percent = _flight.Q<Label>("energy-percent");
             SetBattery(ship, 90, 0);
             yield return Within(5, () => percent.text == "50%");
-            tip.text = "untouched";
-            yield return Within(8, () => tip.text != "untouched");
-            StringAssert.Contains("Refit here", tip.text, "The receipt expired, but the ship still waits in its berth");
+            yield return Within(8, () => Tip() == "");
+            Assert.IsTrue(_flight.Q("refit").enabledSelf, "The receipt is gone, though the ship still waits in its berth");
 
             tip.text = "untouched";
             SetBattery(ship, 81, 0);
@@ -240,17 +243,17 @@ namespace SpaceJunkyard.Tests
 
             var text = (Localizer)LocalizerHost.Current;
             text.Use(text.Set.Find("de"));
-            StringAssert.Contains("Hier umbauen", tip.text);
+            Assert.AreEqual("", Tip(), "Another language is no news");
             text.Use(text.Source);
 
             SetBattery(ship, 0, 0);
             yield return Within(5, () => !_flight.Q("refit").enabledSelf);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
-            StringAssert.DoesNotContain("Refit here", tip.text);
+            Assert.AreEqual("", Tip());
             SetBattery(ship, 180, 2);
             yield return Within(5, () => _flight.Q("refit").enabledSelf);
             Assert.IsTrue(_flight.Q("collect").enabledSelf);
-            StringAssert.Contains("Refit here", tip.text);
+            Assert.AreEqual("", Tip());
         }
 
         [UnityTest]

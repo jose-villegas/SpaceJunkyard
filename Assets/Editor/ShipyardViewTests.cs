@@ -1,8 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -158,6 +160,36 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(AnyRayHits(part, view, span.x + 0.03f), $"After {span.x} of {JsonUtility.ToJson(part)}");
                 Assert.IsTrue(AnyRayHits(part, view, span.y - 0.03f), $"Before {span.y} of {JsonUtility.ToJson(part)}");
                 Assert.IsFalse(AnyRayHits(part, view, span.y + 0.02f), $"After {span.y} of {JsonUtility.ToJson(part)}");
+            }
+        }
+
+        // The hull's block, by the points inside it.
+        [Test]
+        public void TheHullReachesAsFarAsItsClay()
+        {
+            var hull = new ClayField();
+            var inside = new System.Collections.Generic.List<Vector3>();
+            for (var x = -2.6f; x <= 2.6f; x += 0.04f)
+            {
+                for (var y = -1.4f; y <= 1.4f; y += 0.04f)
+                {
+                    for (var z = -1.6f; z <= 1.6f; z += 0.04f)
+                    {
+                        if (hull.Distance(new float3(x, y, z)) <= 0)
+                        {
+                            inside.Add(new Vector3(x, y, z));
+                        }
+                    }
+                }
+            }
+            var random = new Unity.Mathematics.Random(7);
+            var part = ShipLaunchTests.Part(ShipClay.Hull, Vector3.zero);
+            for (var i = 0; i < 12; i++)
+            {
+                var direction = i < 3 ? new Vector3 { [i] = 1 } : (Vector3)random.NextFloat3Direction();
+                var span = ShipClay.Span(part, direction);
+                Assert.AreEqual(inside.Min(point => Vector3.Dot(point, direction)), span.x, 0.08f, $"Along {direction}");
+                Assert.AreEqual(inside.Max(point => Vector3.Dot(point, direction)), span.y, 0.08f, $"Along {direction}");
             }
         }
 

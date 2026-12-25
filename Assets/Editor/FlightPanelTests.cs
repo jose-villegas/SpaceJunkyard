@@ -5,6 +5,7 @@ using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -14,7 +15,9 @@ namespace SpaceJunkyard.Tests
     // The ship, the map and the money shrink to their icons, and make room for each other.
     public partial class ShipyardTests
     {
-        private static readonly string[] FlightIcons = { "ship-toggle", "money-toggle", "orbit-toggle", "time-toggle" };
+        // What is not clear in each picture, from its top left corner, as a share of its size.
+        private static readonly Dictionary<Texture, Vector2[]> Ink = new();
+        private static readonly string[] FlightIcons = { "ship-toggle", "money-toggle", "orbit-toggle", "time-toggle", "fleet-toggle" };
 
         // On every screen: no icon moves in any size of its panel, closed there is nothing but the icon, and the corner at
         // the top left stays empty. The orders stand in the same place in the open ship panel and in its line.
@@ -24,6 +27,8 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            yield return Within(5, () => Shown(_flight.Q("fleet-toggle")));
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
@@ -91,6 +96,193 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(icon.yMin - 3, badge.yMin, 1, where);
         }
 
+        // Open and closed, on every screen: what an icon shows stands in its middle. So does the picture under every badge
+        // there is, clear of it. A badge added later fails here until it shows.
+        [UnityTest]
+        public IEnumerator EveryPictureIsInTheMiddleAndClearOfItsBadge()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            SetCash(2480);
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            yield return OpenTime();
+            SpaceJunkyardTests.Submit(_root.Q<Button>("pause"));
+            yield return Within(5, () => new[] { "ship-state", "fleet-state", "time-stopped" }.All(badge => Shown(_root.Q(badge))));
+            try
+            {
+                foreach (var screen in FlightScreens().Concat(UiSize.Choices.Select(size => ("Desktop", 1600, 900, 96f, 0f, size))))
+                {
+                    yield return UseFlightScreen(screen, resources);
+                    foreach (var size in new[] { PanelSize.Icon, PanelSize.Open })
+                    {
+                        foreach (var name in FlightIcons)
+                        {
+                            yield return Fold(resources, name, size);
+                            yield return CheckIcon(Icon(resources, name), size, $"{screen.Item1} at {screen.Item6}%, {name} {size}");
+                        }
+                        _root.Q("again").EnableInClassList("over", true);
+                        _root.Q<PanelBadge>("again-state").Show(MessageLevel.Error, BadgeSign.Money);
+                        yield return LayoutSettles();
+                        CheckBadges(size, $"{screen.Item1} at {screen.Item6}%, {size}");
+                    }
+                    // A ship without a photo, and one more like it.
+                    var tiles = new[] { ShipTiles().Single(), _root.Q("again") };
+                    var photo = tiles[0].Q(className: "tile-picture").style.backgroundImage;
+                    foreach (var tile in tiles)
+                    {
+                        tile.Q(className: "tile-picture").style.backgroundImage = StyleKeyword.Null;
+                        tile.AddToClassList("unknown");
+                    }
+                    yield return LayoutSettles();
+                    CheckBadges(PanelSize.Open, $"{screen.Item1} at {screen.Item6}%, no photo");
+                    foreach (var tile in tiles)
+                    {
+                        tile.RemoveFromClassList("unknown");
+                        tile.Q(className: "tile-picture").style.backgroundImage = photo;
+                    }
+                }
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+        }
+
+        private static IEnumerator CheckIcon(Button icon, PanelSize size, string where)
+        {
+            var face = icon.Q(className: size == PanelSize.Icon ? "closed-face" : "open-face");
+            // It rolls to the front first.
+            yield return Within(2, () => face.worldBound.height > face.layout.height * 0.99f);
+            var middle = icon.worldBound.center.x;
+            foreach (var part in face.Children().Where(Shown))
+            {
+                Assert.AreEqual(middle, part.worldBound.center.x, 0.51f, $"{where}: {part} is off the middle");
+            }
+            var picture = face.Q(className: "fold-picture").worldBound;
+            foreach (var value in face.Children().Skip(1).Where(Shown))
+            {
+                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 0.51f, $"{where}: the picture covers its number");
+            }
+        }
+
+        // The sign gives the picture and the level the colour, whichever two come together.
+        [UnityTest]
+        public IEnumerator EverySignHasItsPictureAtEveryLevel()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var badge = new PanelBadge();
+            _root.Q<SafeArea>().Add(badge);
+            var look = badge.Q(className: "badge-sign").resolvedStyle;
+            var colours = new HashSet<Color>();
+            foreach (MessageLevel level in System.Enum.GetValues(typeof(MessageLevel)))
+            {
+                badge.Show(level);
+                yield return LayoutSettles();
+                var colour = look.unityBackgroundImageTintColor;
+                Assert.IsTrue(colours.Add(colour), $"{level}: the colour of another level");
+                var pictures = new HashSet<Texture>();
+                foreach (BadgeSign sign in System.Enum.GetValues(typeof(BadgeSign)))
+                {
+                    badge.Show(level, sign);
+                    yield return LayoutSettles();
+                    Assert.IsTrue(look.backgroundImage.texture != null && pictures.Add(look.backgroundImage.texture), $"{sign} at {level}: no picture of its own");
+                    Assert.AreEqual(colour, look.unityBackgroundImageTintColor, $"{sign} at {level}");
+                }
+            }
+            badge.RemoveFromHierarchy();
+        }
+
+        private static void CheckBadges(PanelSize size, string where)
+        {
+            var badges = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
+                .SelectMany(document => document.rootVisualElement.Query<PanelBadge>().ToList()).ToList();
+            Assert.IsNotEmpty(badges);
+            foreach (var badge in badges)
+            {
+                var holder = badge.parent;
+                var at = $"{where}, {holder.name}";
+                if (!Shown(badge))
+                {
+                    Assert.AreEqual(PanelSize.Icon, size, $"{at}: a badge that this test never sees");
+                    continue;
+                }
+                // A panel has its badge on its icon, of which one face shows.
+                var icon = holder.ClassListContains("fold") ? holder.Q<Button>(className: "fold-icon") : holder;
+                var face = holder == icon ? holder : icon.Q(className: size == PanelSize.Icon ? "closed-face" : "open-face");
+                Assert.AreEqual(icon.worldBound.xMax + 3, badge.worldBound.xMax, 1, $"{at}: the one place of a badge");
+                Assert.AreEqual(icon.worldBound.yMin - 3, badge.worldBound.yMin, 1, $"{at}: the one place of a badge");
+                // It hangs over the corner, and over nothing else there is to press.
+                foreach (var other in icon.panel.visualTree.Query<Button>().Where(button => Shown(button) && button != icon).ToList())
+                {
+                    Assert.Greater(Between(badge, other), 0, $"{at}: the badge at {badge.worldBound} is on {other.name} at {other.worldBound}");
+                }
+                var pictures = face.Query().Where(part => part.resolvedStyle.backgroundImage.texture != null && part.parent != badge && Shown(part)).ToList();
+                Assert.IsNotEmpty(pictures, $"{at}: no picture");
+                foreach (var picture in pictures)
+                {
+                    Assert.AreEqual(icon.worldBound.center.x, picture.worldBound.center.x, 0.51f, $"{at}: {picture} is off the middle");
+                    Assert.Greater(Gap(badge, picture), 0, $"{at}: {picture} touches its badge at {badge.worldBound}");
+                }
+            }
+        }
+
+        // From the round badge to a button with round corners.
+        private static float Between(VisualElement badge, VisualElement button)
+        {
+            var (plate, box) = (badge.worldBound, button.worldBound);
+            var round = Mathf.Min(button.resolvedStyle.borderTopLeftRadius, Mathf.Min(box.width, box.height) / 2);
+            var beyond = plate.center - box.center;
+            beyond = new Vector2(Mathf.Abs(beyond.x), Mathf.Abs(beyond.y)) - box.size / 2 + round * Vector2.one;
+            return Vector2.Max(beyond, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(beyond.x, beyond.y), 0) - round - plate.width / 2;
+        }
+
+        // From the round badge to the nearest that is drawn of a picture. A ship's photo lies under its badge.
+        private static float Gap(VisualElement badge, VisualElement picture)
+        {
+            if (picture.name != "again-picture" && AssetDatabase.GetAssetPath(picture.resolvedStyle.backgroundImage.texture) == "")
+            {
+                return float.PositiveInfinity;
+            }
+            var plate = badge.worldBound;
+            return Drawn(picture).Min(point => Vector2.Distance(plate.center, point)) - plate.width / 2;
+        }
+
+        // Where a picture is not clear, on the screen.
+        private static IEnumerable<Vector2> Drawn(VisualElement picture)
+        {
+            var texture = (Texture2D)picture.resolvedStyle.backgroundImage.texture;
+            if (!Ink.TryGetValue(texture, out var points))
+            {
+                var path = AssetDatabase.GetAssetPath(texture);
+                var (width, height) = (texture.width, texture.height);
+                Color32[] pixels;
+                if (path == "")
+                {
+                    pixels = Pixels(texture);
+                }
+                else
+                {
+                    var copy = new Texture2D(2, 2);
+                    copy.LoadImage(System.IO.File.ReadAllBytes(path));
+                    (width, height) = (copy.width, copy.height);
+                    pixels = copy.GetPixels32();
+                    Object.DestroyImmediate(copy);
+                }
+                points = pixels.Select((colour, i) => (colour.a, new Vector2((i % width + 0.5f) / width, 1 - (i / width + 0.5f) / height)))
+                    .Where(pixel => pixel.a > 127).Select(pixel => pixel.Item2).ToArray();
+                Ink.Add(texture, points);
+            }
+            var at = picture.worldBound;
+            return points.Select(point => at.position + point * at.size);
+        }
+
         // Whatever unfolds in flight: a panel that is added later and forgets its size fails here.
         [UnityTest]
         public IEnumerator EveryFlightPanelComesBackAsItWasLeft()
@@ -98,7 +290,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var before = Folds();
-            CollectionAssert.AreEquivalent(new[] { "selection-panel:Open", "resources-panel:Open", "orbit-panel:Open", "simulation-panel:Icon" }, before,
+            CollectionAssert.AreEquivalent(new[] { "selection-panel:Open", "resources-panel:Open", "orbit-panel:Open", "simulation-panel:Icon", "fleet-panel:Open" }, before,
                 "A new game, with the orbit opened");
             // The ship becomes a line, and the others change to what they were not.
             foreach (var panel in FoldPanels())
@@ -143,7 +335,9 @@ namespace SpaceJunkyard.Tests
             {
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                Assert.IsTrue(Shown(tip), "What to do first");
+                tip.style.display = DisplayStyle.Flex;
+                message.text = "Tip";
+                yield return LayoutSettles();
                 Assert.AreEqual(meters.layout.height, values.layout.height, 0.6f, "Room for everything");
                 var scrolled = 0;
                 var lines = 1;
@@ -235,7 +429,11 @@ namespace SpaceJunkyard.Tests
             var ignition = energy.Ignition;
             energy.Ignition = energy.Capacity;
             World.SetComponentData(ship, energy);
-            yield return Within(5, () => Tip() == "Collect cells to fill your hold");
+            for (var i = 0; i < 5; i++)
+            {
+                yield return null;
+            }
+            Assert.AreEqual("", Tip(), "Nobody is told what to do next");
             SetPhase(ship, CollectionPhase.Searching);
             yield return Within(5, () => Says(badge, "warning") && Tip() == "");
             Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
