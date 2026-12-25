@@ -402,6 +402,7 @@ namespace SpaceJunkyard.Tests
             var usual = TakePhoto();
             CheckPhoto(usual);
             Look(new Vector2(-50, 200));
+            Press("turn");
             Select(1);
             yield return null;
             yield return null;
