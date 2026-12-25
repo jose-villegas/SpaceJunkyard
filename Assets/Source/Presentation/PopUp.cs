@@ -103,6 +103,8 @@ namespace SpaceJunkyard.Presentation
             _frames = schedule.Execute(Frame).Every(0);
             Hide();
 
+            // The keys stay with what had them.
+            RegisterCallback<PointerDownEvent>(evt => focusController.IgnoreEvent(evt), TrickleDown.TrickleDown);
             RegisterCallback<PointerDownEvent>(Land);
             RegisterCallback<PointerMoveEvent>(Follow);
             RegisterCallback<PointerUpEvent>(Lift);

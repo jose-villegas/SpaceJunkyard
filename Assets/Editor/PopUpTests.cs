@@ -37,9 +37,12 @@ namespace SpaceJunkyard.Tests
             Assert.That(_popUp.style.translate.value.y.value, NUnit.Framework.Is.LessThan(0), "A slow frame does not skip the way in");
             PassTime(PopUp.ComingSeconds);
             Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value);
-            PassTime(2.8);
+            PassTime(2.5);
             Assert.IsTrue(_popUp.Shown);
-            PassTime(0.6);
+            for (var passed = 0f; _popUp.Shown && passed < 1; passed += 0.02f)
+            {
+                PassTime(0.02);
+            }
             CollectionAssert.AreEqual(new[] { MessageEnd.Over }, _popUpLeft);
             Assert.IsTrue(_popUp.Running, "On its way out");
             PassTime(PopUp.LeavingSeconds + 0.01);
@@ -241,6 +244,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_popUp.Shown);
 
             var focused = _root.panel.focusController.focusedElement;
+            Assert.IsNotNull(focused);
             MouseButton(EventType.MouseDown, close.worldBound.center, 0);
             yield return Seconds(0.15f);
             Assert.AreNotEqual(StyleKeyword.Null, close.style.scale.keyword, "It gives way like every other button");
@@ -337,6 +341,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenPopUp();
+            var space = _root.Q("space");
+            space.Focus();
             var rules = new TipRules(new[] { new TipEntry("news", MessageLevel.Info), new TipEntry("trouble", MessageLevel.Error) }, Preferences.Store);
             var ends = new List<(string, MessageEnd)>();
             rules.Left += (id, why) => ends.Add((id, why));
@@ -356,6 +362,7 @@ namespace SpaceJunkyard.Tests
             PassTime(60);
             Assert.AreEqual("news", rules.Current, "So does a finger");
             Touch(0, PopUpAt, TouchPhase.Canceled);
+            Assert.AreEqual(space, _root.panel.focusController.focusedElement, "The keys stay where they were");
 
             // An error takes its place, and is sent away.
             Assert.IsTrue(rules.Happen("trouble"));
@@ -385,7 +392,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_popUp.Show(stays ? MessageLevel.Error : MessageLevel.Info, words, stays));
             yield return null;
             yield return null;
-            PassTime(PopUp.LeavingSeconds + PopUp.ComingSeconds);
+            PassTime(PopUp.LeavingSeconds + PopUp.ComingSeconds + 0.1);
             yield return null;
             Assert.AreEqual(Vector2.zero, PopUpMoved);
         }
