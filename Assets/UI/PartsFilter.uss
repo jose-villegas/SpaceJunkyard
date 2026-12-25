@@ -94,7 +94,7 @@
     justify-content: center;
 }
 .filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus #filter-face {
-    border-bottom-color: rgb(255, 198, 93);
+    border-color: rgb(255, 198, 93);
 }
 .filter-choice Label {
     width: 100%;
