@@ -85,6 +85,7 @@ yard.design = Projeto
 yard.hint = Arraste peças para o casco ou abra Mochi
 yard.hintBare = Arraste peças para o casco
 yard.missing = Falta: {parts}
+yard.unbalanced = Impulso desequilibrado
 yard.over = {amount} acima do orçamento
 yard.complete = Todos os sistemas instalados
 yard.checking = A verificar

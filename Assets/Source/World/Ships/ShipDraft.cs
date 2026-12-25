@@ -25,8 +25,13 @@ namespace SpaceJunkyard.World.Ships
         private bool _changed;
         // Revision that the last comparison with the start was about.
         private int _compared;
+        private ShipSpecs _plain;
+        // The burn time of the last balance, which stays until the next is worked out. Zero if there was no
+        // push, null for a design that never had a balance.
+        private float? _balanced;
 
         internal ShipBlueprint Blueprint { get; private set; }
+        // With the last balance. A design that never had one counts every engine at full.
         internal ShipSpecs Specs { get; private set; }
         // Goes up with every edit, so work done for an older design can be told apart.
         internal int Revision { get; private set; }
@@ -59,6 +64,12 @@ namespace SpaceJunkyard.World.Ships
             _start = JsonUtility.ToJson(start);
             Blueprint = start;
             Derive();
+        }
+
+        internal void Balance(in ShipBalance balance)
+        {
+            _balanced = balance.BurnSeconds;
+            Fit();
         }
 
         // Everything between Begin and End is undone in one step.
@@ -186,6 +197,7 @@ namespace SpaceJunkyard.World.Ships
             _history[^1] = (_history[^1].Ship, true, Trial);
             Blueprint = blueprint;
             Trial = false;
+            _balanced = null;
             Derive();
             End();
         }
@@ -203,6 +215,7 @@ namespace SpaceJunkyard.World.Ships
             Blueprint = JsonUtility.FromJson<ShipBlueprint>(ship);
             _history.RemoveAt(_history.Count - 1);
             Revision++;
+            _balanced = replaced ? null : _balanced;
             Derive();
             return replaced;
         }
@@ -235,6 +248,21 @@ namespace SpaceJunkyard.World.Ships
             if (!Blueprint.TryDerive(_catalog, out var specs, out var error))
             {
                 throw new InvalidOperationException(error);
+            }
+            _plain = specs;
+            Fit();
+        }
+
+        private void Fit()
+        {
+            var specs = _plain;
+            if (_balanced > 0)
+            {
+                specs.Balance(_balanced.Value);
+            }
+            else if (_balanced != null)
+            {
+                specs.Unbalance();
             }
             Specs = specs;
         }

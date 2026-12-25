@@ -85,6 +85,7 @@ yard.design = Проект
 yard.hint = Перетащите детали на корпус или откройте Mochi
 yard.hintBare = Перетащите детали на корпус
 yard.missing = Не хватает: {parts}
+yard.unbalanced = Тяга не уравновешена
 yard.over = Сверх бюджета: {amount}
 yard.complete = Все системы установлены
 yard.checking = Проверка

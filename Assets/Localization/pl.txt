@@ -85,6 +85,7 @@ yard.design = Projekt
 yard.hint = Przeciągnij części na kadłub lub otwórz Mochi
 yard.hintBare = Przeciągnij części na kadłub
 yard.missing = Brakuje: {parts}
+yard.unbalanced = Ciąg nie jest zrównoważony
 yard.over = {amount} ponad budżet
 yard.complete = Wszystkie systemy gotowe
 yard.checking = Sprawdzanie

@@ -492,6 +492,24 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator OneTappedBoosterIsRefusedAndASecondLaunches()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            yield return AssertTapped("$675", "24", 1, 1, "hold.standard");
+            yield return AssertRejected("No balanced push");
+            Assert.AreEqual(0, Launches());
+            Tap("drive.booster");
+            yield return Settle();
+            AssertShown("ready", "info", "All systems fitted");
+            Press("launch");
+            yield return SpaceJunkyardTests.AwaitChange(() => Launches() == 1);
+            yield return EnterOrbit();
+        }
+
+        [UnityTest]
         public IEnumerator RejectedLaunchExplainsWhyAndKeepsTheDesignAndFunds()
         {
             yield return new EnterPlayMode();
@@ -680,6 +698,7 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             Assert.AreEqual(0, Launches(), "Nothing is paid before the check is done");
             yield return Settle();
+            _specs = _yard.Draft.Specs;
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
             var vertices = 0;
             ClayMeshTests.WithLight(ShipClay.Build(design), light => vertices = light.vertexCount);
@@ -844,8 +863,9 @@ namespace SpaceJunkyard.Tests
             }
             yield return Settle();
             var design = $"{boosters} boosters, {tanks} tanks, {string.Join(" + ", holds)}";
-            Assert.AreEqual("All systems fitted", Status(), design);
-            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"), design);
+            // A single booster lands beside the hull, where it only turns the ship.
+            Assert.AreEqual(boosters > 1 ? "All systems fitted" : "No balanced push", Status(), design);
+            Assert.AreEqual(boosters > 1 ? "ready" : "wrong", Look(), design);
             Assert.AreEqual(cost, _root.Q<Label>("cost").text, design);
             Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);
         }

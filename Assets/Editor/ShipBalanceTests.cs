@@ -109,13 +109,19 @@ namespace SpaceJunkyard.Tests
             }
             var catalog = ShipBlueprintTests.Catalog();
             var throttles = new double[ShipBlueprint.MaxParts];
-            Assert.AreEqual(127, ShipBalance.Of(ship, catalog, throttles, out var first));
+            var job = new ShipBalanceJob(ship, catalog);
+            Assert.AreEqual(127, job.Engines);
+            var first = job.Find(throttles);
             Assert.Greater(first.Push, 60);
             var again = new double[ShipBlueprint.MaxParts];
             var second = default(ShipBalance);
-            Assert.That(() => { ShipBalance.Of(ship, catalog, again, out second); }, Is.Not.AllocatingGCMemory());
+            Assert.That(() => { second = job.Find(again); }, Is.Not.AllocatingGCMemory());
             Assert.AreEqual((first.Forward, first.Push, first.BurnSeconds), (second.Forward, second.Push, second.BurnSeconds));
             CollectionAssert.AreEqual(throttles, again);
+
+            job.Stop();
+            Assert.IsFalse(job.Find(again).Flies, "Stopped");
+            job.Dispose(default);
         }
 
         // Two of the three engines nearly face each other, so only a narrow range of directions has a balanced push.
@@ -148,9 +154,30 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(math.max(math.cmax(new double3(alone[0], alone[1], alone[2])), alone[3]), 1.3);
         }
 
+        [Test]
+        public void OnlyABurnTimeThatCanBeIsTakenAndNeverWithoutAnEngine()
+        {
+            var specs = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
+            foreach (var wrong in new[] { 0, -1, float.NaN, float.PositiveInfinity })
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => specs.Balance(wrong), $"{wrong}");
+                Assert.AreEqual(8, specs.BurnSeconds);
+            }
+            specs.Balance(10);
+            Assert.AreEqual(10, specs.BurnSeconds);
+            Assert.IsTrue(specs.Flightworthy);
+
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id == "drive.booster");
+            specs = ShipBlueprintTests.Derive(ship);
+            specs.Balance(10);
+            Assert.AreEqual(0, specs.BurnSeconds);
+            Assert.AreEqual(ShipNeeds.Drive, specs.Missing);
+        }
+
         // Against a look in every direction. A hull axis may win with up to a quarter less push, the nose with a little less
-        // still. The first seeds are ships that fewer starts have missed, and one
-        // where the solver runs away in the direction it would like best.
+        // still. The first seeds are ships that fewer starts have missed, and one where the solver runs away in the
+        // direction it would like best.
         [Test]
         public void NoShipIsRefusedWhileAnyDirectionHasAPush()
         {
@@ -257,9 +284,10 @@ namespace SpaceJunkyard.Tests
 
         private static ShipBalance Of(ShipBlueprint ship, out double[] throttles)
         {
-            var room = new double[ShipBlueprint.MaxParts];
-            var count = ShipBalance.Of(ship, ShipBlueprintTests.Catalog(), room, out var balance);
-            throttles = room[..count];
+            var job = new ShipBalanceJob(ship, ShipBlueprintTests.Catalog());
+            throttles = new double[job.Engines];
+            var balance = job.Find(throttles);
+            job.Dispose(default);
             return balance;
         }
 

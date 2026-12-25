@@ -47,6 +47,10 @@ namespace SpaceJunkyard.Presentation
             {
                 Add(MessageLevel.Error, text.Get("yard.blocked"));
             }
+            if (Inspection.Unbalanced)
+            {
+                Add(MessageLevel.Error, text.Get("yard.unbalanced"));
+            }
             if (Inspection.Over > 0)
             {
                 Add(MessageLevel.Warning, text.Format("yard.over", "amount", ShipyardHud.Dollars(Inspection.Over)));
@@ -56,7 +60,7 @@ namespace SpaceJunkyard.Presentation
                 // A ship here for a refit is changed where it is: Open, and Mochi with it, is hidden.
                 Add(MessageLevel.Info, text.Get(refit ? "yard.hintBare" : "yard.hint"));
             }
-            if (Inspection.Missing != ShipNeeds.None)
+            if ((Inspection.Missing & ~ShipNeeds.Balance) != ShipNeeds.None)
             {
                 Add(MessageLevel.Warning, text.Format("yard.missing", "parts", Missing(text)));
             }

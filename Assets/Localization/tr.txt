@@ -85,6 +85,7 @@ yard.design = Tasarım
 yard.hint = Parçaları gövdeye sürükle ya da Mochi'yi aç
 yard.hintBare = Parçaları gövdeye sürükle
 yard.missing = Eksik: {parts}
+yard.unbalanced = İtki dengeli değil
 yard.over = Bütçe {amount} aşıldı
 yard.complete = Tüm sistemler takıldı
 yard.checking = Kontrol ediliyor

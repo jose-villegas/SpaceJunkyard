@@ -82,9 +82,10 @@ namespace SpaceJunkyard.Tests
             {
                 Tap(id);
             }
+            // Tanks land under the hull, so a few boosters down there keep the push in balance.
             for (var count = Count(); count < 16; count++)
             {
-                Tap("tank.standard");
+                Tap(count < 12 ? "tank.standard" : "drive.booster");
             }
             Assert.AreEqual(16, Count());
             Assert.AreEqual(0, CrowdedParts(), "Tapped parts must not land on top of each other");
@@ -112,6 +113,9 @@ namespace SpaceJunkyard.Tests
             StartOver();
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
+            yield return Settle();
+            _specs = _yard.Draft.Specs;
+            Assert.AreEqual(16 / 5.75f, _specs.BurnSeconds, 0.02f, "The upper boosters throttle down a little");
             Press("launch");
             yield return EnterFlight();
             var ship = Ship(World);
@@ -224,6 +228,9 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenRichYard(3000);
             var design = BigShipTests.ManyWings();
+            // Its boosters sit low. Two above bring the push into balance.
+            design.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.75f, 1.3f, 0.85f)));
+            design.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.75f, 1.3f, -0.85f)));
             OpenDesign(design);
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
@@ -522,7 +529,7 @@ namespace SpaceJunkyard.Tests
             {
                 Version = ShipBlueprint.CurrentVersion, Name = "Loose",
                 Parts = { ShipLaunchTests.Part("tank.standard", new Vector3(-2.6f, 2, 2.7f)) }
-            });
+            }, ShipBlueprintTests.Catalog());
             var job = typeof(ShipCheck).GetField("_job", hidden);
             job.SetValue(boxed, new GateJob().Schedule((JobHandle)job.GetValue(boxed)));
             JobHandle.ScheduleBatchedJobs();

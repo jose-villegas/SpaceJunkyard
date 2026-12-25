@@ -403,7 +403,7 @@ namespace SpaceJunkyard.Presentation
             _root.Q("blend").EnableInClassList("active", soft == true);
             if (!inspection.Checking || _shown is not { Inspection: { Checking: false } })
             {
-                Judge(draft.Blueprint, inspection);
+                Judge(draft, inspection);
                 return;
             }
             _latest.Note(draft.Blueprint, inspection);
@@ -422,9 +422,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Updates the verdict on the design. A notice stays until the next edit.
-        internal void Judge(ShipBlueprint blueprint, in ShipInspection inspection)
+        internal void Judge(ShipDraft draft, in ShipInspection inspection)
         {
-            _latest.Note(blueprint, inspection);
+            // Only the balance is new.
+            _specs = draft.Specs;
+            _latest.Note(draft.Blueprint, inspection);
             ShowLatest();
         }
 

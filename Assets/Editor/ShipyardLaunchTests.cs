@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -40,6 +41,17 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(ship.Ready, $"{i} with {j}");
                 }
             }
+
+            // Engines that cannot push in balance are wrong on a complete ship, whatever else is the matter with it.
+            foreach (var (_, with) in problems)
+            {
+                var ship = with(new ShipInspection());
+                var complete = ship.Missing == ShipNeeds.None;
+                var state = complete ? LaunchState.Wrong : ship.State;
+                ship.Missing |= ShipNeeds.Balance;
+                Assert.AreEqual(state, ship.State);
+                Assert.AreEqual(complete, ship.Unbalanced);
+            }
         }
 
         [UnityTest]
@@ -59,6 +71,14 @@ namespace SpaceJunkyard.Tests
 
             Judge(new ShipInspection { Missing = ShipNeeds.Drive });
             AssertShown("unfinished", "warning", "Missing: Booster");
+            Judge(new ShipInspection { Missing = ShipNeeds.Balance });
+            AssertShown("wrong", "error", "No balanced push");
+            Judge(new ShipInspection { Missing = ShipNeeds.Balance, Over = 150 });
+            AssertShown("wrong", "error warning", "No balanced push\n$150 over budget");
+            Judge(new ShipInspection { Missing = ShipNeeds.Balance, WingsBlocked = true, Over = 150 });
+            AssertShown("wrong", "error error", "The solar wings need room to unfold\nNo balanced push", "+1");
+            Judge(new ShipInspection { Missing = ShipNeeds.Balance | ShipNeeds.Hold });
+            AssertShown("unfinished", "warning", "Missing: Hold");
             Judge(new ShipInspection { Stranded = true });
             AssertShown("unfinished", "warning", "Not enough fuel for a first trip");
             Judge(new ShipInspection { Dry = true });
@@ -81,6 +101,8 @@ namespace SpaceJunkyard.Tests
             // The answer to a press comes first and keeps what is wrong in sight, but not what is only unfinished.
             hud.Notify("yard.saved", MessageLevel.Info);
             AssertShown("wrong", "info error", "Design saved\nThe solar wings need room to unfold", "+2");
+            Judge(new ShipInspection { Missing = ShipNeeds.Balance, Over = 150 });
+            AssertShown("wrong", "info error", "Design saved\nNo balanced push", "+1");
             Judge(new ShipInspection { Over = 150 });
             AssertShown("over", "info", "Design saved", "+1");
             Assert.AreEqual("Design saved", _root.Q("more").parent.Q<Label>(className: "words").text, "The number is in sight");
@@ -94,6 +116,138 @@ namespace SpaceJunkyard.Tests
             }
             hud.NotifyFull();
             AssertShown("ready", "warning", "No room for more parts");
+        }
+
+        // On a small phone the panel with the reasons starts folded, so Launch alone has to say it.
+        [UnityTest]
+        public IEnumerator LaunchShowsThatAShipHasNoBalancedPushWhileItsPanelIsFolded()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000);
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAt(1);
+            ship.Parts.RemoveAll(part => part.Id == "tank.standard");
+            OpenDesign(ship);
+            yield return Settle();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                if (_root.Q("design-toggle").ClassListContains("active"))
+                {
+                    Press("design-toggle");
+                }
+                AssertShown("unfinished", "warning", "Missing: Fuel tank");
+                Tap("tank.standard");
+                yield return Settle();
+                yield return null;
+                Assert.IsFalse(_root.Q("design-toggle").ClassListContains("active"), "Folded");
+                Assert.AreEqual("wrong", Look());
+                Assert.AreEqual("octagon-x", _root.Q("launch-mark").resolvedStyle.backgroundImage.texture.name);
+                Press("launch");
+                yield return Settle();
+                Assert.AreEqual(0, Launches());
+                Assert.IsTrue(_root.Q("design-toggle").ClassListContains("active"), "Shows the reason");
+                AssertShown("wrong", "error", "No balanced push");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        // One number for the yard, the launch and the ship: worked out once a part is let go of, and the old one until then.
+        [UnityTest]
+        public IEnumerator TheBalanceSetsTheBurnTimeOfTheYardAndTheShip()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(2000);
+            OpenDesign(ShipBlueprintTests.Mochi());
+            yield return Settle();
+            Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
+            var usual = _root.Q<Label>("burn").text;
+
+            SelectPart("drive.booster");
+            Press("remove");
+            Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds, "The old one until the next is known");
+            yield return Settle();
+            AssertShown("wrong", "error", "No balanced push");
+            Assert.AreEqual("-", _root.Q<Label>("burn").text);
+            Press("launch");
+            Assert.AreEqual(0, Launches());
+            Press("undo");
+            yield return Settle();
+            AssertShown("ready", "info", "All systems fitted");
+            Assert.AreEqual(usual, _root.Q<Label>("burn").text);
+
+            // In the hand a part changes nothing yet.
+            var booster = _yard.Draft.Blueprint.Parts.FindLast(part => part.Id == "drive.booster");
+            var outward = new Vector3(booster.Position.x, booster.Position.y, -3.4f);
+            HoldAndMove(booster.Position, outward);
+            AssertNear(outward, booster.Position);
+            yield return Wait(0.5f);
+            Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
+            Touch(0, At(outward), TouchPhase.Ended);
+            yield return Settle();
+            Assert.AreEqual(Balanced(_yard.Draft.Blueprint), _yard.Draft.Specs.BurnSeconds);
+            Assert.Greater(_yard.Draft.Specs.BurnSeconds, 8.3f, "So far out it has to throttle down");
+
+            // Both boosters push a little aside, so the ship burns longer. Launch waits for the number.
+            var ship = ShipBlueprintTests.Mochi();
+            var boosters = ship.Parts.FindAll(part => part.Id == "drive.booster");
+            boosters[0].Rotation = Quaternion.Euler(0, 30, 0);
+            boosters[1].Rotation = Quaternion.Euler(0, -30, 0);
+            OpenDesign(ship);
+            Press("launch");
+            yield return EnterFlight();
+            Assert.AreEqual(8 / Mathf.Cos(Mathf.PI / 6), World.GetComponentData<Collector>(Ship(World)).BurnSeconds, 0.02f);
+        }
+
+        // A hard design keeps the search busy. The design after it does not wait for that, nor ever shows its number.
+        [UnityTest]
+        public IEnumerator AChangeStopsTheCheckOfTheDesignBefore()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(1000000);
+            OpenDesign(ShipBlueprintTests.Mochi());
+            yield return Settle();
+            var hard = ShipBlueprintTests.Mochi();
+            var random = new Unity.Mathematics.Random(5);
+            while (hard.Parts.Count < ShipBlueprint.MaxParts)
+            {
+                hard.Parts.Add(ShipLaunchTests.Part("drive.booster", random.NextFloat3(-ShipBlueprint.Reach, ShipBlueprint.Reach),
+                    random.NextQuaternionRotation()));
+            }
+            OpenDesign(hard);
+            Assert.IsTrue(_yard.Checking);
+            Press("undo");
+            Press("launch");
+            Assert.IsTrue(_yard.Checking);
+            while (_yard.Checking)
+            {
+                Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
+                Assert.AreEqual(0, Launches());
+                yield return null;
+            }
+            yield return Within(10, () => Launches() == 1);
+            Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
+            yield return EnterOrbit();
+
+            var check = new ShipCheck(hard, ShipBlueprintTests.Catalog());
+            var inspection = new ShipInspection();
+            check.Stop();
+            Assert.Throws<InvalidOperationException>(() => check.Finish(hard, ref inspection));
+            check.Dispose();
+        }
+
+        private static float Balanced(ShipBlueprint ship)
+        {
+            var job = new ShipBalanceJob(ship, ShipBlueprintTests.Catalog());
+            job.Execute();
+            var seconds = job.Result.BurnSeconds;
+            job.Dispose(default);
+            return seconds;
         }
 
         // The last verdict stays for a moment while the next is worked out. It never lets a ship go.
@@ -419,7 +573,7 @@ namespace SpaceJunkyard.Tests
 
         private void Judge(ShipInspection ship)
         {
-            Hidden<ShipyardHud>("_hud").Judge(_yard.Draft.Blueprint, ship);
+            Hidden<ShipyardHud>("_hud").Judge(_yard.Draft, ship);
         }
 
         private void AssertShown(string look, string levels, string words, string more = "")

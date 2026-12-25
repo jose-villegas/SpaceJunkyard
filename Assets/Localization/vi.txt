@@ -85,6 +85,7 @@ yard.design = Thiết kế
 yard.hint = Kéo bộ phận vào thân tàu hoặc mở Mochi
 yard.hintBare = Kéo bộ phận vào thân tàu
 yard.missing = Còn thiếu: {parts}
+yard.unbalanced = Lực đẩy không cân bằng
 yard.over = Vượt ngân sách {amount}
 yard.complete = Đã lắp đủ hệ thống
 yard.checking = Đang kiểm tra

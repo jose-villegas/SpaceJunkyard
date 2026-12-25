@@ -78,6 +78,35 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheLastBalanceStaysUntilTheNextAndAnotherDesignStartsAfresh()
+        {
+            var draft = new ShipDraft(ShipBlueprintTests.Catalog(), ShipBlueprintTests.Mochi());
+            Assert.AreEqual(8, draft.Specs.BurnSeconds, "Every engine at full until the first balance");
+            draft.Balance(new ShipBalance { BurnSeconds = 10 });
+            Assert.AreEqual(10, draft.Specs.BurnSeconds);
+            Assert.IsTrue(draft.TryAdd("drive.booster", Vector3.up));
+            Assert.AreEqual(10, draft.Specs.BurnSeconds);
+            draft.Balance(default);
+            Assert.AreEqual(ShipNeeds.Balance, draft.Specs.Missing);
+            Assert.IsFalse(draft.Specs.Flightworthy);
+            draft.Undo();
+            Assert.AreEqual(ShipNeeds.Balance, draft.Specs.Missing);
+            draft.Load(ShipBlueprintTests.Mochi("hold.large"));
+            Assert.AreEqual(8, draft.Specs.BurnSeconds);
+            draft.Balance(default);
+            draft.Undo();
+            Assert.AreEqual(8, draft.Specs.BurnSeconds, "Another design came back");
+
+            // Without an engine it is the engine that is missing.
+            for (var i = draft.Blueprint.Parts.Count - 1; i > 0; i--)
+            {
+                draft.Remove(i);
+            }
+            draft.Balance(default);
+            Assert.AreEqual(ShipNeeds.Drive, draft.Specs.Missing & (ShipNeeds.Drive | ShipNeeds.Balance));
+        }
+
+        [Test]
         public void AWholeDragIsOneUndoStep()
         {
             var draft = Draft(true);

@@ -1,14 +1,14 @@
 using System;
+using System.Threading;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Ships
 {
-    // Which way a design flies and how hard each engine pushes. Forward is the direction with the largest balanced push.
-    // Both are set once for the design and are in balance at every load: the centre of mass always lies between those of
-    // four loads, tanks full or empty and holds full or empty.
+    // Which way a design flies and how hard each engine pushes. Forward is the direction with the largest balanced push,
+    // though the hull's own axes are preferred. Both are set once for the design and are in balance at every load: the
+    // centre of mass always lies between those of four loads, tanks full or empty and holds full or empty.
     internal struct ShipBalance
     {
-        private const int Loads = 4;
         // Directions to begin from: all around, and in the level plane, where most engines lie.
         private const int Around = 60;
         private const int Level = 36;
@@ -41,46 +41,37 @@ namespace SpaceJunkyard.World.Ships
             };
         }
 
-        // Expects a design that TryDerive accepts. The throttles need room for every part; the engines come first, in the
-        // order of the design, and their number is returned.
-        internal static int Of(ShipBlueprint blueprint, ShipCatalog catalog, Span<double> throttles, out ShipBalance balance)
-        {
-            Span<Engine> room = stackalloc Engine[ShipBlueprint.MaxParts];
-            var count = Collect(blueprint, catalog, room, out var fastest);
-            var mass = CentreOfMass.Of(blueprint, catalog);
-            Span<double3> centres = stackalloc double3[Loads];
-            for (var i = 0; i < Loads; i++)
-            {
-                centres[i] = mass.Filled(i / 2, i % 2);
-            }
-            balance = Find(room[..count], centres, fastest, throttles[..count]);
-            return count;
-        }
-
-        // Fastest is the burn of the strongest engine alone.
-        internal static ShipBalance Find(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double fastest, Span<double> throttles)
+        // Fastest is the burn of the strongest engine alone. The search gives up between two directions once stop holds
+        // anything but zero, and its answer is then worth nothing.
+        internal static ShipBalance Find(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double fastest,
+            Span<double> throttles, Span<int> stop = default)
         {
             var search = new Search(engines, centres, throttles, stackalloc double3[64]);
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < 6 && !Stopped(stop); i++)
             {
                 var axis = Axis(i, out var favour);
                 search.Look(axis, favour);
             }
             // Different starts lead to different directions, and a ship that only just balances is found from few of them.
             var sum = search.Sum(false);
-            if (math.length(sum) > 0.05)
+            if (math.length(sum) > 0.05 && !Stopped(stop))
             {
                 search.Climb(math.normalize(sum));
             }
-            foreach (ref readonly var engine in engines)
+            for (var i = 0; i < engines.Length && !Stopped(stop); i++)
             {
-                search.Climb(math.normalize(engine.Push));
+                search.Climb(math.normalize(engines[i].Push));
             }
-            for (var i = 0; i < Around + Level; i++)
+            for (var i = 0; i < Around + Level && !Stopped(stop); i++)
             {
                 search.Climb(Start(i));
             }
-            return search.Finish(fastest);
+            return Stopped(stop) ? default : search.Finish(fastest);
+        }
+
+        private static bool Stopped(Span<int> stop)
+        {
+            return !stop.IsEmpty && Volatile.Read(ref stop[0]) != 0;
         }
 
         // Evenly spread: a spiral from top to bottom by the golden angle, then a ring.
@@ -91,27 +82,6 @@ namespace SpaceJunkyard.World.Ships
             math.sincos(level < 0 ? index * 2.399963229728653 : level * 2 * math.PI_DBL / Level, out var z, out var x);
             var flat = math.sqrt(1 - y * y);
             return new double3(flat * x, y, flat * z);
-        }
-
-        private static int Collect(ShipBlueprint blueprint, ShipCatalog catalog, Span<Engine> engines, out double fastest)
-        {
-            var count = 0;
-            fastest = double.MaxValue;
-            foreach (var part in blueprint.Parts)
-            {
-                if (catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
-                {
-                    fastest = math.min(fastest, module.BurnSeconds);
-                    // The flame leaves along the part's own x, so the push goes the other way.
-                    var way = -math.mul((quaternion)part.Rotation, math.right());
-                    engines[count++] = new Engine { Place = (float3)part.Position, Push = math.normalize((double3)way) / module.BurnSeconds };
-                }
-            }
-            for (var i = 0; i < count; i++)
-            {
-                engines[i].Push *= fastest;
-            }
-            return count;
         }
 
         private ref struct Search

@@ -85,6 +85,7 @@ yard.design = Suunnitelma
 yard.hint = Vedä osia runkoon tai avaa Mochi
 yard.hintBare = Vedä osia runkoon
 yard.missing = Puuttuu: {parts}
+yard.unbalanced = Ei tasapainoista työntöä
 yard.over = {amount} yli budjetin
 yard.complete = Kaikki järjestelmät asennettu
 yard.checking = Tarkistetaan

@@ -85,6 +85,7 @@ yard.design = 设计
 yard.hint = 将部件拖到船体上，或打开 Mochi
 yard.hintBare = 将部件拖到船体上
 yard.missing = 缺少：{parts}
+yard.unbalanced = 推力不平衡
 yard.over = 超出预算 {amount}
 yard.complete = 所有系统已安装
 yard.checking = 正在检查

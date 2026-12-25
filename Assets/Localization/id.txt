@@ -85,6 +85,7 @@ yard.design = Desain
 yard.hint = Seret komponen ke lambung atau buka Mochi
 yard.hintBare = Seret komponen ke lambung
 yard.missing = Kurang: {parts}
+yard.unbalanced = Dorongan tidak seimbang
 yard.over = {amount} melebihi anggaran
 yard.complete = Semua sistem terpasang
 yard.checking = Memeriksa
