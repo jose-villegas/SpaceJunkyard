@@ -147,7 +147,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_flight.Q<WaitingDots>("again-buying").Moving, "Moving dots");
             Assert.AreEqual(0, _flight.Q("again-price").resolvedStyle.color.a, "In place of the price");
             Assert.IsFalse(_flight.Q("again").enabledSelf, "One at a time");
-            CheckMoney(true);
+            CheckMoney(true, false);
             Assert.AreEqual(900, Cash(World));
 
             // The money went elsewhere in the meantime.
@@ -187,7 +187,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(900, Cash(World));
         }
 
-        // The row with one ship and one more, in reach and too dear, and a refusal, on every phone, at every size and in every language.
+        // The row with one ship and one more in all its states, and a refusal, on every phone, at every size and in every language.
         [UnityTest]
         public IEnumerator FleetControlsFitPhonesAtEverySize()
         {
@@ -203,7 +203,10 @@ namespace SpaceJunkyard.Tests
             var again = _root.Q("again");
             var tip = _root.Q<Label>("tip-message");
             var price = _root.Q<Label>("again-price");
-            var coins = _root.Q<PanelBadge>("again-state");
+            var badge = _root.Q<PanelBadge>("again-state");
+            var picture = _root.Q("again-picture");
+            var dots = _root.Q<WaitingDots>("again-buying");
+            var states = new[] { "again", "dear", "refused", "no berth", "buying", "no photo", "no photo, dear" };
             var checks = 0;
             HoldBattery(Ship(World));
             SetSale(Ship(World));
@@ -211,6 +214,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(again) && again.enabledSelf);
             // The receipt of that sale.
             yield return Within(8, () => Tip() == "");
+            var photo = picture.style.backgroundImage;
             try
             {
                 foreach (var screen in FlightScreens())
@@ -222,12 +226,18 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
-                        foreach (var state in new[] { "again", "dear", "refused" })
+                        foreach (var state in states)
                         {
+                            var dear = state.EndsWith("dear");
+                            var possible = !dear && state != "no berth" && state != "buying";
                             price.text = "$12345";
-                            again.EnableInClassList("over", state == "dear");
-                            coins.Show(state == "dear" ? MessageLevel.Error : null, BadgeSign.Money);
-                            again.SetEnabled(state != "dear");
+                            price.EnableInClassList("buying", state == "buying");
+                            dots.Waiting = state == "buying";
+                            again.EnableInClassList("over", dear);
+                            again.EnableInClassList("unknown", state.StartsWith("no photo"));
+                            picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
+                            badge.Show(dear ? MessageLevel.Error : possible ? MessageLevel.Info : null, dear ? BadgeSign.Money : BadgeSign.More);
+                            again.SetEnabled(possible);
                             tip.text = text.Get("tip.refused");
                             tip.parent.style.display = state == "refused" ? DisplayStyle.Flex : DisplayStyle.None;
                             tip.parent.EnableInClassList("error", state == "refused");
@@ -235,7 +245,7 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
                             CheckFleetControls(resources, camera, tracker.TrackedEntity, state == "refused", where);
-                            CheckCoins(state == "dear", where);
+                            CheckOffer(possible, dear, where);
                             checks++;
                         }
                     }
@@ -248,7 +258,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 3, checks);
+            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * states.Length, checks);
         }
 
         // What the ship is doing stays on one line.
@@ -310,34 +320,41 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, misfits.Count, string.Join("\n", misfits.Take(60)));
         }
 
-        // The badge comes and goes with the colour of the price, and only for want of money.
-        private void CheckMoney(bool enough)
+        // Struck coins for want of money, together with the colour of the price. A plus only if one more can be had.
+        private void CheckMoney(bool enough, bool possible = true)
         {
             var tile = _flight.Q("again");
-            var coins = _flight.Q("again-state");
+            var badge = _flight.Q("again-state");
             Assert.AreEqual(!enough, tile.ClassListContains("over"), "The price");
-            Assert.AreEqual(enough ? DisplayStyle.None : DisplayStyle.Flex, coins.style.display.value, "The coins");
-            Assert.IsTrue(enough || Says(coins, "error", "money"));
+            Assert.AreEqual(enough && !possible ? DisplayStyle.None : DisplayStyle.Flex, badge.style.display.value, "The badge");
+            Assert.IsTrue(enough ? !possible || Says(badge, "info", "more") : Says(badge, "error", "money"));
         }
 
         // The badge hangs over the corner of the tile, as on an icon.
-        private void CheckCoins(bool shown, string where)
+        private void CheckOffer(bool possible, bool dear, string where)
         {
-            var coins = _root.Q("again-state");
-            Assert.AreEqual(shown, Shown(coins), $"{where}: the coins");
-            var plus = _root.Q("again-icon").worldBound;
+            var offer = _root.Q("again-state");
+            Assert.AreEqual(possible || dear, Shown(offer), $"{where}: the badge");
+            var shape = _root.Q("again-picture");
+            var picture = shape.worldBound;
             var tile = _root.Q("again").worldBound;
-            Assert.AreEqual(tile.center.x, plus.center.x, 0.51f, $"{where}: the plus is off the middle");
-            if (!shown)
+            Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
+            Assert.AreEqual(possible ? 1 : 0.5f, shape.resolvedStyle.opacity, 0.01f, $"{where}: faded while it cannot be had");
+            Assert.IsTrue(Inside(tile, picture), $"{where}: the picture at {picture} leaves {tile}");
+            Assert.AreEqual(tile.center.x, picture.center.x, 0.51f, $"{where}: the picture is off the middle");
+            Assert.Less(picture.width, ShipTiles().Single().Q(className: "tile-picture").worldBound.width - 5, $"{where}: as large as a ship there is");
+            // The figures begin a quarter of their size below the top of their line.
+            Assert.LessOrEqual(picture.yMax, _root.Q("again-price").worldBound.yMin + 13 / 4f, $"{where}: the picture covers the price");
+            if (!Shown(offer))
             {
                 return;
             }
-            var badge = coins.worldBound;
+            var badge = offer.worldBound;
             Assert.AreEqual(tile.xMax + 3, badge.xMax, 1, $"{where}: its corner");
             Assert.AreEqual(tile.yMin - 3, badge.yMin, 1, $"{where}: its corner");
-            Assert.Greater(Between(coins, _root.Q("fleet-toggle")), 0, $"{where}: the coins at {badge} are on the icon beside them");
-            Assert.IsFalse(badge.Overlaps(_root.Q("again-price").worldBound), $"{where}: the coins cover the price");
-            Assert.Greater(Gap(coins, _root.Q("again-icon")), 0, $"{where}: the coins at {badge} touch the plus at {plus}");
+            Assert.Greater(Between(offer, _root.Q("fleet-toggle")), 0, $"{where}: the badge at {badge} is on the icon beside it");
+            Assert.IsFalse(badge.Overlaps(_root.Q("again-price").worldBound), $"{where}: the badge covers the price");
+            Assert.Greater(Gap(offer, shape), 0, $"{where}: the badge at {badge} touches the picture at {picture}");
         }
 
         private void CheckFleetControls(VisualElement resources, Camera camera, Entity tracked, bool refused, string where)
@@ -385,6 +402,12 @@ namespace SpaceJunkyard.Tests
             CheckPhoto(picture);
             SetCash(2000);
             yield return Within(5, () => _flight.Q("again").enabledSelf);
+            Assert.AreSame(picture, Offered());
+            // With room for a third, the offer stays beside two ships.
+            using var slips = World.CreateEntityQuery(typeof(ShipSlip));
+            var slip = slips.GetSingleton<ShipSlip>();
+            slip.MostShips = 3;
+            slips.SetSingleton(slip);
             PressFlight("again");
             yield return Within(10, () => Ship(World) != first);
             var second = Ship(World);
@@ -395,6 +418,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => ShipTiles().Count == 2);
             Assert.AreSame(picture, Shot(0));
             Assert.AreSame(picture, Shot(1));
+            yield return Within(5, () => Shown(_flight.Q("again")));
 
             PressTile("Mochi");
             yield return Within(5, () => _flight.Q<Label>("ship-name").text == "Mochi");
@@ -418,6 +442,20 @@ namespace SpaceJunkyard.Tests
             Assert.AreSame(picture, Shot(1));
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip), "The order never changes");
 
+            // One more is always like the ship in view, from the very frame that this one is outlined.
+            Assert.AreSame(changed, Offered());
+            foreach (var (name, photo) in new[] { ("Mochi 2", picture), ("Mochi", changed) })
+            {
+                PressTile(name);
+                yield return Within(5, () =>
+                {
+                    var chosen = ShipTiles().FindIndex(tile => tile.ClassListContains("chosen"));
+                    Assert.AreSame(Shot(chosen), Offered(), name);
+                    return ShipTiles()[chosen].tooltip == name;
+                });
+                Assert.AreSame(photo, Offered(), name);
+            }
+
             // With the last ship of its design refitted, the old picture goes.
             PressTile("Mochi 2");
             World.SetComponentData(second, World.GetComponentData<ShipDesign>(first));
@@ -430,6 +468,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsTrue(picture == null, "Nobody looks like that any more");
             Assert.IsTrue(changed != null, "The other ship still does");
+            Assert.AreSame(Photo(first), Offered());
         }
 
         // Designs count from one again, so the ship of the last game must not lend its picture to one without.
@@ -456,6 +495,9 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(old == null, "Nobody needs it any more");
             SetSale(Ship(World));
             yield return Within(5, () => ShipTiles().Count == 1 && ShipTiles()[0].ClassListContains("unknown"));
+            yield return Within(5, () => Shown(_flight.Q("again")));
+            Assert.AreSame(Shot(0), Offered(), "The rocket for one more, too");
+            Assert.IsNotNull(Offered());
         }
 
         // However the player turned the ship, and with the handles around a part.
@@ -533,7 +575,7 @@ namespace SpaceJunkyard.Tests
             CheckMoney(false);
             SetCash(2000);
             yield return Within(5, () => !_flight.Q("again").ClassListContains("over"));
-            CheckMoney(true);
+            CheckMoney(true, false);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
             Assert.IsFalse(Shown(_flight.Q("fleet-state")), "No second ship to be had now");
         }
@@ -644,6 +686,11 @@ namespace SpaceJunkyard.Tests
         private Texture2D Shot(int tile)
         {
             return ShipTiles()[tile].Q(className: "tile-picture").resolvedStyle.backgroundImage.texture;
+        }
+
+        private Texture2D Offered()
+        {
+            return _flight.Q("again-picture").resolvedStyle.backgroundImage.texture;
         }
 
         private void CheckChosen(string name)

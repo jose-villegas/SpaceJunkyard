@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using Shared.Localization;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
     // The player's ships in a row, always in the order they were bought. A tap on one shows it. After the last stands one
-    // more like the ship in view, for its price.
+    // more like the ship in view, with its picture and price. Its badge tells whether it can be had.
     internal sealed class FleetControls : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
@@ -20,7 +21,8 @@ namespace SpaceJunkyard.Presentation
         private readonly List<Tile> _tiles = new();
         private readonly Button _again;
         private readonly Label _price;
-        private readonly PanelBadge _short;
+        private readonly VisualElement _picture;
+        private readonly PanelBadge _offer;
         private readonly WaitingDots _buying;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, SalvageGuide guide)
@@ -33,7 +35,8 @@ namespace SpaceJunkyard.Presentation
             _row = _panel.Q("fleet-row");
             _again = _row.Q<Button>("again");
             _price = _again.Q<Label>("again-price");
-            _short = _again.Q<PanelBadge>("again-state");
+            _picture = _again.Q("again-picture");
+            _offer = _again.Q<PanelBadge>("again-state");
             _buying = _again.Q<WaitingDots>("again-buying");
             _again.clicked += Buy;
             _bridge.FleetChanged += Refresh;
@@ -74,7 +77,12 @@ namespace SpaceJunkyard.Presentation
                 _tiles[i].Button.style.display = i < ships.Count ? DisplayStyle.Flex : DisplayStyle.None;
                 if (i < ships.Count)
                 {
-                    _tiles[i].Show(ships[i], _bridge.NameOf(ships[i].Ship), ships[i].Ship == _bridge.Selected);
+                    var chosen = ships[i].Ship == _bridge.Selected;
+                    _tiles[i].Show(ships[i], _bridge.NameOf(ships[i].Ship), chosen);
+                    if (chosen)
+                    {
+                        ShowPicture(_again, _picture, ships[i].Picture);
+                    }
                 }
             }
             ShowState(ships);
@@ -107,9 +115,25 @@ namespace SpaceJunkyard.Presentation
             _again.SetEnabled(_bridge.CanBuyAgain && !_bridge.Buying);
             _price.text = $"${_bridge.AgainPrice}";
             _again.EnableInClassList("over", _bridge.AgainTooDear);
-            _short.Show(_bridge.AgainTooDear ? MessageLevel.Error : null, BadgeSign.Money);
             _price.EnableInClassList("buying", _bridge.Buying);
             _buying.Waiting = _bridge.Buying;
+            if (_bridge.AgainTooDear && !_bridge.Buying)
+            {
+                _offer.Show(MessageLevel.Error, BadgeSign.Money);
+            }
+            else
+            {
+                // Without a free berth there is none to be had either.
+                _offer.Show(_again.enabledSelf ? MessageLevel.Info : null, BadgeSign.More);
+            }
+        }
+
+        // The photo of a design, or a rocket if it has none.
+        private static void ShowPicture(Button tile, VisualElement picture, Texture2D photo)
+        {
+            var known = photo != null;
+            tile.EnableInClassList("unknown", !known);
+            picture.style.backgroundImage = known ? Background.FromTexture2D(photo) : StyleKeyword.Null;
         }
 
         private void Buy()
@@ -158,10 +182,8 @@ namespace SpaceJunkyard.Presentation
                 _ship = ship.Ship;
                 Button.tooltip = name;
                 Button.EnableInClassList("chosen", chosen);
-                var known = ship.Picture != null;
-                Button.EnableInClassList("unknown", !known);
-                _picture.style.backgroundImage = known ? Background.FromTexture2D(ship.Picture) : StyleKeyword.Null;
-                _number.text = known ? "" : $"{ship.Number}";
+                ShowPicture(Button, _picture, ship.Picture);
+                _number.text = ship.Picture != null ? "" : $"{ship.Number}";
                 _state.Show(ship.Level, ship.Doing);
             }
         }

@@ -141,11 +141,19 @@
     background-color: rgb(53, 62, 96);
     opacity: 1;
 }
-#again-icon {
+/* The ship it builds, smaller than the ones there are. The line of the price has room above its figures. */
+#again > #again-picture {
+    position: relative;
+    left: 0;
+    bottom: 0;
+    width: 27px;
+    height: 27px;
+    margin-bottom: -2px;
+}
+#again.unknown > #again-picture {
     width: 20px;
     height: 20px;
-    background-image: url("Lucide/plus.png");
-    -unity-background-image-tint-color: rgb(137, 235, 222);
+    margin: 6px 0 -1px;
 }
 #again-price {
     margin: 0;
@@ -153,8 +161,8 @@
     color: rgb(255, 198, 93);
     font-size: 13px;
 }
-#again:disabled > #again-icon {
-    -unity-background-image-tint-color: rgb(179, 187, 216);
+#again:disabled > #again-picture {
+    opacity: 0.5;
 }
 #again:disabled > #again-price {
     color: rgb(179, 187, 216);

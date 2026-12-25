@@ -129,16 +129,21 @@ namespace SpaceJunkyard.Tests
                         yield return LayoutSettles();
                         CheckBadges(size, $"{screen.Item1} at {screen.Item6}%, {size}");
                     }
-                    // A ship without a photo.
-                    var tile = ShipTiles().Single();
-                    var picture = tile.Q(className: "tile-picture");
-                    var photo = picture.style.backgroundImage;
-                    picture.style.backgroundImage = StyleKeyword.Null;
-                    tile.AddToClassList("unknown");
+                    // A ship without a photo, and one more like it.
+                    var tiles = new[] { ShipTiles().Single(), _root.Q("again") };
+                    var photo = tiles[0].Q(className: "tile-picture").style.backgroundImage;
+                    foreach (var tile in tiles)
+                    {
+                        tile.Q(className: "tile-picture").style.backgroundImage = StyleKeyword.Null;
+                        tile.AddToClassList("unknown");
+                    }
                     yield return LayoutSettles();
                     CheckBadges(PanelSize.Open, $"{screen.Item1} at {screen.Item6}%, no photo");
-                    tile.RemoveFromClassList("unknown");
-                    picture.style.backgroundImage = photo;
+                    foreach (var tile in tiles)
+                    {
+                        tile.RemoveFromClassList("unknown");
+                        tile.Q(className: "tile-picture").style.backgroundImage = photo;
+                    }
                 }
             }
             finally
