@@ -516,6 +516,7 @@ namespace SpaceJunkyard.Tests
                 save => save.Elapsed = double.NaN,
                 save => save.Deals[0].State = DealState.Asked,
                 save => save.Deals[1].Id = save.Deals[0].Id,
+                save => save.Deals[0].Id = 0,
                 save => save.LastDeal = 0,
                 save => save.Designs[0].Number = 0,
                 save => save.Designs = Array.Empty<SavedDesign>(),
@@ -536,6 +537,7 @@ namespace SpaceJunkyard.Tests
                 save => save.Pockets[0].Random = 0,
                 save => save.Pockets[0].NextSpawnTime = double.NaN,
                 save => save.Pockets[0].Station.Body = null,
+                save => save.Pockets[1].Station = save.Pockets[0].Station,
                 save => save.Pockets.First(pocket => pocket.Cells.Length > 0).Cells[0].Rotation = default,
                 save => save.Pockets.First(pocket => pocket.Cells.Length > 0).Cells[0].Rotation.x = float.NaN,
                 save => save.Pockets.First(pocket => pocket.Cells.Length > 0).Cells[0].Scale = float.PositiveInfinity,
@@ -598,8 +600,50 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // An update changed the shape of its parts, and with it the place where it waits.
+        [TestCase(0, 3)]
+        [TestCase(3, 0)]
+        [TestCase(3, 2)]
+        [TestCase(3, 3)]
+        public void ADockedShipKeepsItsBerthWhateverItsNewSize(float before, float after)
+        {
+            var game = Docked(before);
+            var ship = game.ShipAt(1);
+            Assert.IsTrue(game.Work(ship).Berthed);
+            var old = game.Manager.GetComponentData<Orbiter>(ship);
+            var copy = Load(Stored(game), null, design => after);
+            ship = copy.ShipAt(1);
+            var orbit = copy.Manager.GetComponentData<Orbiter>(ship);
+            var moved = StationBerth.Dock(3.5, after) - StationBerth.Dock(3.5, before);
+            Assert.AreEqual(old.Radius, orbit.Radius);
+            Assert.AreEqual(moved, old.Radius * (orbit.CurrentAngle - old.CurrentAngle), 1e-6);
+            if (before == after)
+            {
+                Assert.AreEqual(old, orbit, "Nothing to move");
+            }
+            Assert.IsTrue(Stored(copy).Ships.Single(saved => saved.Number == 1).Berthed, "Saved again before the next step");
+            Work(copy, 0, false);
+            Assert.IsTrue(copy.Work(ship).Berthed);
+            Work(copy, 1, false);
+            Assert.IsTrue(copy.Work(ship).Berthed);
+            Assert.IsTrue(RefitBay.TryOpen(copy.Manager, ship), "It can be refitted without another sale");
+        }
+
         [Test]
-        public void AStoredGameIsReadAgainAndADamagedOneRefused()
+        public void OnlyADockedShipIsMovedByItsNewSize()
+        {
+            var game = Docked(0);
+            var ship = game.ShipAt(1);
+            var orbit = game.Manager.GetComponentData<Orbiter>(ship).Offset(0.2);
+            game.Manager.SetComponentData(ship, orbit);
+            Work(game, 0, false);
+            Assert.AreEqual((CollectionPhase.Idle, false), (game.Work(ship).Phase, game.Work(ship).Berthed));
+            var copy = Load(Stored(game), null, design => 3);
+            Assert.AreEqual(orbit, copy.Manager.GetComponentData<Orbiter>(copy.ShipAt(1)));
+        }
+
+        [Test]
+        public void AStoredGameIsReadAgain()
         {
             var game = Working();
             Assert.AreEqual(SaveMoment.Ready, new GameSnapshot(game.Manager).TryTake(out var save));
@@ -613,6 +657,84 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(loading.Result.TryGetCurrent(out var stored));
             Assert.AreEqual(Text(save), Text(stored.Value));
             GameSaves.Named("auto").RequireStepsFrom(1);
+        }
+
+        [Test]
+        public void ADamagedGameIsRefusedAndStaysStored()
+        {
+            var backend = new MemoryBackend();
+            var good = Stored(Working());
+            var damaged = Stored(Working());
+            damaged.Ships[0].Fuel = -1;
+            // Written by a game that does not look.
+            var careless = new SaveType<GameSave>("auto", GameSaves.Version);
+            Assert.AreEqual(SaveStatus.Done, Ask(new Saves(backend), careless, slot => slot.SaveAsync(damaged)).Status);
+            var bytes = backend.ReadAsync("auto", false).Result.Bytes;
+
+            var saves = new Saves(backend);
+            var loaded = Ask(saves, GameSaves.Named("auto"), slot => slot.LoadAsync());
+            Assert.AreEqual(SaveStatus.Unreadable, loaded.Status);
+            StringAssert.Contains("Impossible state of ship", loaded.Detail);
+            Assert.IsFalse(loaded.TryGetCurrent(out _));
+            Assert.AreEqual(SaveStatus.Unreadable, Ask(saves, GameSaves.Named("auto"), slot => slot.SaveAsync(good)).Status);
+            CollectionAssert.AreEqual(bytes, backend.ReadAsync("auto", false).Result.Bytes);
+
+            Assert.AreEqual(SaveStatus.Failed, Ask(saves, GameSaves.Named("save-1"), slot => slot.SaveAsync(damaged)).Status);
+            Assert.AreEqual(SaveStatus.Missing, backend.ReadAsync("save-1", false).Result.Status);
+        }
+
+        // What players of version 1 have on their devices. Once a version is out its text stays as it is, and the next one gets
+        // a text of its own. A field that is not in it was renamed, or came without a new version.
+        [Test]
+        public void AGameStoredByVersionOneCanStillBeLoaded()
+        {
+            var backend = new MemoryBackend();
+            var text = "save 1 json 1 0123456789abcdef0123456789abcdef 1766620800000\n" + File.ReadAllText("Assets/Editor/GameSaveVersion1.json");
+            Assert.AreEqual(SaveStatus.Done, backend.WriteAsync("auto", Encoding.UTF8.GetBytes(text), null).Result.Status);
+            var loaded = Ask(new Saves(backend), GameSaves.Named("auto"), slot => slot.LoadAsync());
+            Assert.AreEqual(SaveStatus.Done, loaded.Status, loaded.Detail);
+            Assert.IsTrue(loaded.TryGetCurrent(out var stored));
+            var save = stored.Value;
+            var (lost, found) = (new HashSet<string>(), new HashSet<string>());
+            FindValues(save, lost, found);
+            lost.ExceptWith(found);
+            CollectionAssert.IsEmpty(lost, "Never read from the text");
+
+            Assert.AreEqual(ShipFault.None, GameSaves.FindFault(save, ShipBlueprintTests.Catalog()));
+            var copy = Load(save);
+            Assert.AreEqual((1234L, 2, 5000.5), (copy.Cash, copy.Ships(), GameWorld.Get<GameDynamics>(copy.Manager).ElapsedTime));
+            Assert.AreEqual(9, copy.Load(copy.ShipAt(2)));
+            Assert.AreEqual("Mochi 2", copy.Manager.GetComponentData<ShipName>(copy.ShipAt(2)).Value.ToString());
+            Assert.AreEqual(copy.ShipAt(2), GameWorld.Get<ShipSelection>(copy.Manager).Ship);
+        }
+
+        // Asked for in one step, a ship is answered before a cell is paid, whatever came first.
+        [Test]
+        public void AnswersOutOfOrderAreNoDamage()
+        {
+            var game = Working();
+            var save = Stored(game);
+            Assert.Greater(save.Deals.Length, 1);
+            (save.Deals[0], save.Deals[1]) = (save.Deals[1], save.Deals[0]);
+            Assert.Greater(save.Deals[0].Id, save.Deals[1].Id);
+            var copy = Load(save);
+            Assert.AreEqual(save.Deals.Select(deal => deal.Id), Stored(copy).Deals.Select(deal => deal.Id));
+        }
+
+        [Test]
+        public void ALoadThatFailsLeavesTheRunningGameWhole()
+        {
+            var game = Working();
+            var save = Stored(game);
+            for (var i = 0; i < 60; i++)
+            {
+                Work(game, 1);
+            }
+            game.Cash = 777;
+            var before = Describe(game);
+            Assert.Throws<InvalidOperationException>(() => GameRestore.Apply(game.Manager, save, ShipBlueprintTests.Catalog(),
+                design => throw new InvalidOperationException("No clay")));
+            Assert.AreEqual(before, Describe(game));
         }
 
         [Test]
@@ -727,6 +849,18 @@ namespace SpaceJunkyard.Tests
             return fleet;
         }
 
+        // The first of two ships waits in the berth for its size.
+        private FleetTests Docked(float size)
+        {
+            var fleet = Working();
+            Resize(fleet, size);
+            var ship = fleet.ShipAt(1);
+            fleet.Moor(ship, fleet.Buyer);
+            StationBerth.Moor(fleet.Manager, ship);
+            Work(fleet, 1, false);
+            return fleet;
+        }
+
         private static void Resize(FleetTests fleet, float size)
         {
             foreach (var number in new[] { 1, 2 })
@@ -806,6 +940,40 @@ namespace SpaceJunkyard.Tests
         private static string Text(GameSave save)
         {
             return Encoding.UTF8.GetString(new JsonSaveFormat().Write(save));
+        }
+
+        private static SaveAnswer<GameSave> Ask(Saves saves, SaveType<GameSave> type,
+            Func<ISaveDocument<GameSave>, System.Threading.Tasks.Task<SaveAnswer<GameSave>>> request)
+        {
+            var answer = request(saves.Open(type));
+            _ = saves.FlushAsync();
+            Assert.IsTrue(answer.IsCompleted, "A store in memory answers at once");
+            return answer.Result;
+        }
+
+        // Sorts every field below by whether it has another value than in a new object.
+        private static void FindValues(object item, HashSet<string> same, HashSet<string> changed)
+        {
+            var type = item.GetType();
+            var fresh = Activator.CreateInstance(type);
+            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
+            {
+                var value = field.GetValue(item);
+                var list = value as System.Collections.IList;
+                // The field itself too: what it holds has the names of its own type, which others share.
+                (list?.Count == 0 || Equals(value, field.GetValue(fresh)) ? same : changed).Add($"{type.Name}.{field.Name}");
+                if (list != null)
+                {
+                    foreach (var entry in list)
+                    {
+                        FindValues(entry, same, changed);
+                    }
+                }
+                else if (field.FieldType.Assembly == typeof(GameSave).Assembly && !field.FieldType.IsEnum)
+                {
+                    FindValues(value, same, changed);
+                }
+            }
         }
 
         private void AssertGoesOn(FleetTests game, Func<ShipBlueprint, float> measure = null)

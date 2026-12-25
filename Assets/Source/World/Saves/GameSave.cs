@@ -7,7 +7,9 @@ using UnityEngine;
 namespace SpaceJunkyard.World.Saves
 {
     // One whole game as it is stored: money, clocks, ships and cells always belong together. Settings and ship drafts are the
-    // player's and stay out of it. Raise GameSaves.Version for a new field that must not be read as zero from an older save.
+    // player's and stay out of it. Raise GameSaves.Version for a new field that must not be read as zero from an older save,
+    // and for whatever an older build would drop or call damaged: a field whose loss matters, a new number of an enum, a
+    // higher limit. Only then does that build say that the game is newer, and leave it alone.
     [Serializable]
     internal sealed class GameSave
     {
@@ -160,6 +162,8 @@ namespace SpaceJunkyard.World.Saves
         public int Cells;
         public SavedOrder Order;
         public SavedSale LastSale;
+        // Waiting in the berth of its last buyer. Where that berth is depends on the size of the ship.
+        public bool Berthed;
         public bool Refitted;
         // The latest sale when it was refitted.
         public int RefitSale;

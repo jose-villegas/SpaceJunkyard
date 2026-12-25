@@ -196,7 +196,7 @@ namespace SpaceJunkyard.World.Saves
                     Number = order.LastSale.Number, Cells = order.LastSale.Cells, Paid = order.LastSale.Paid,
                     Buyer = _places.Name(order.LastSale.Buyer)
                 },
-                Refitted = refitted, RefitSale = refitted ? _manager.GetComponentData<LastRefit>(ship).Sale : 0
+                Berthed = order.Berthed, Refitted = refitted, RefitSale = refitted ? _manager.GetComponentData<LastRefit>(ship).Sale : 0
             };
         }
 
