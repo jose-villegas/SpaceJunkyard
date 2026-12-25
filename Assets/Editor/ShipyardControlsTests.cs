@@ -672,15 +672,16 @@ namespace SpaceJunkyard.Tests
                     if (turning)
                     {
                         // Wherever rings cross, one of them may win. Start where this one is alone, on its half towards the
-                        // viewer, which is the half that can be taken.
-                        var handle = Handle(axis);
-                        float Depth(float angle) => Vector3.Dot(handle.TransformPoint(Quaternion.AngleAxis(angle, Vector3.up) *
-                            Vector3.right * 92) - handle.position, _camera.transform.forward);
-                        var deepest = Enumerable.Range(0, 24).Max(i => Mathf.Abs(Depth(i * 15f)));
-                        var lone = Enumerable.Range(0, 24).Select(i => i * 15f).Where(angle => Depth(angle) <= -0.25f * deepest)
-                            .OrderByDescending(angle => Enumerable.Range(0, 3)
-                            .Where(other => other != axis).Min(other => rings[other]
-                                .Min(point => Vector2.Distance(rings[axis][(int)angle / 5], point)))).First();
+                        // viewer. Only those halves can be taken: seen level, one ring hides the far half of another.
+                        var handles = Enumerable.Range(0, 3).Select(Handle).ToArray();
+                        float Depth(int ring, float angle) => Vector3.Dot(handles[ring].TransformPoint(Quaternion.AngleAxis(angle,
+                            Vector3.up) * Vector3.right * 92) - handles[ring].position, _camera.transform.forward);
+                        var deepest = Enumerable.Range(0, 24).Max(i => Mathf.Abs(Depth(axis, i * 15f)));
+                        var others = Enumerable.Range(0, 3).Where(other => other != axis).SelectMany(other =>
+                            rings[other].Where((_, i) => Depth(other, i * 5f) < 1e-4f)).ToArray();
+                        var lone = Enumerable.Range(0, 24).Select(i => i * 15f).Where(angle => Depth(axis, angle) <= -0.25f * deepest)
+                            .OrderByDescending(angle => others.Min(point => Vector2.Distance(rings[axis][(int)angle / 5], point)))
+                            .First();
                         var last = JsonUtility.ToJson(Part(1));
                         yield return DragRing(axis, lone, 40);
                         Assert.Less(Quaternion.Angle(Quaternion.AngleAxis(40, ShipAxes[axis]), Part(1).Rotation), 4, what);
