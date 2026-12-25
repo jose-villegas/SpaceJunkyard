@@ -7,6 +7,12 @@
 menu.play = Chơi
 menu.continue = Tiếp tục
 menu.newGame = Trò chơi mới
+menu.saveFirst = Lưu trước nhé?
+menu.saveLoses = Bản lưu tự động sẽ bị thay thế.
+menu.saveAndGoOn = Lưu và tiếp tục
+menu.goOnAnyway = Vẫn tiếp tục
+menu.notSaved = Chưa lưu được
+menu.savesFull = Cả {n} chỗ lưu đều đã đầy.
 menu.settings = Cài đặt
 menu.effects = Hiệu ứng
 menu.ambience = Âm nền

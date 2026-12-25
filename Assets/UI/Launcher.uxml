@@ -47,4 +47,18 @@
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>
     </ui:VisualElement>
+    <!-- Asked before a new game takes the place of one that is not saved. -->
+    <ui:VisualElement name="question">
+        <SpaceJunkyard.Presentation.SafeArea name="question-safe">
+            <ui:VisualElement name="question-card">
+                <ui:Label name="question-ask" />
+                <ui:Label name="question-note" />
+                <ui:VisualElement name="question-answers">
+                    <ui:Button name="question-back" class="action" />
+                    <ui:Button name="question-anyway" class="action" />
+                    <ui:Button name="question-save" class="action" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </SpaceJunkyard.Presentation.SafeArea>
+    </ui:VisualElement>
 </ui:UXML>

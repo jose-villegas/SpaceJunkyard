@@ -1,0 +1,111 @@
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using Shared.Localization;
+using Shared.Persistence;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // The question before a new game, on real screens. What its answers do is in GameAutoSaveTests.
+    public partial class ShipyardTests
+    {
+        private static readonly (string Name, int Width, int Height, float Dpi, int Size)[] QuestionScreens =
+        {
+            ("desktop", 1600, 900, 96, 100), ("phone", 2402, 1082, 420, 100), ("phone", 2402, 1082, 420, 130),
+            ("Small Android", 1280, 720, 320, 100), ("Small Android", 1280, 720, 320, 130)
+        };
+
+        [UnityTest]
+        public IEnumerator TheLauncherQuestionFitsInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            var disk = new MemoryBackend();
+            GameStore.Use(disk);
+            PutGame(disk, AutoSlot.Name);
+            for (var number = 1; number <= OwnSaves.Most; number++)
+            {
+                PutGame(disk, OwnSaves.Prefix + number);
+            }
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                SpaceJunkyardTests.Submit(menu.Q<Button>("back"));
+                yield return Within(10, () => menu.Q("home").ClassListContains("offered"));
+                var text = (Localizer)LocalizerHost.Current;
+                foreach (var full in new[] { false, true })
+                {
+                    if (full)
+                    {
+                        text.Use(text.Set.All.Single(language => language.Code == "en"));
+                    }
+                    SpaceJunkyardTests.Submit(menu.Q<Button>("play"));
+                    yield return Within(10, () => Shown(menu.Q("question")));
+                    if (full)
+                    {
+                        SpaceJunkyardTests.Submit(menu.Q<Button>("question-save"));
+                        yield return Within(10, () => !Shown(menu.Q("question-save")));
+                    }
+                    foreach (var screen in QuestionScreens)
+                    {
+                        UiSize.Choose(screen.Size);
+                        yield return UsePanelScreen(settings, null, menu, screen.Width, screen.Height, screen.Dpi);
+                        foreach (var language in text.Set.All)
+                        {
+                            text.Use(language);
+                            yield return null;
+                            yield return null;
+                            CheckQuestion(menu, $"{screen.Name} at {screen.Size}%, {language.Code}, {(full ? "no place" : "usual")}");
+                        }
+                    }
+                    SpaceJunkyardTests.Submit(menu.Q<Button>("question-back"));
+                    yield return null;
+                }
+            }
+        }
+
+        private void CheckQuestion(VisualElement menu, string where)
+        {
+            var card = menu.Q("question-card");
+            Assert.IsTrue(Inside(menu.Q("question-safe").worldBound, card.worldBound), $"{where}: {card.worldBound} leaves the safe area");
+            CheckFingers(card, where);
+            foreach (var words in card.Query<TextElement>().Where(Shown).ToList())
+            {
+                Assert.IsTrue(Inside(card.worldBound, words.worldBound), $"{where}: {words.name} at {words.worldBound} leaves {card.worldBound}");
+                var room = words.contentRect;
+                var size = words.MeasureTextSize(words.text, room.width, VisualElement.MeasureMode.AtMost, 0, VisualElement.MeasureMode.Undefined);
+                Assert.LessOrEqual(size.y, room.height + 1, $"{where}: '{words.text}' is cut");
+                foreach (var word in words.text.Split(' ', '\n'))
+                {
+                    var width = words.MeasureTextSize(word, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                    var breaks = word.Any(letter => letter >= 0x2E80);
+                    Assert.IsTrue(breaks || width <= room.width + 1, $"{where}: '{word}' is {width} wide in {room.width}");
+                }
+            }
+        }
+
+        private static void PutGame(ISaveBackend disk, string name)
+        {
+            var fleet = new FleetTests();
+            fleet.SetUp();
+            try
+            {
+                fleet.Launch();
+                Assert.AreEqual(SaveMoment.Ready, new GameSnapshot(fleet.Manager).TryTake(out var save));
+                var saving = new Saves(disk).Open(GameSaves.Named(name)).SaveAsync(save);
+                Assert.IsTrue(saving.IsCompleted);
+                Assert.AreEqual(SaveStatus.Done, saving.Result.Status);
+            }
+            finally
+            {
+                fleet.TearDown();
+            }
+        }
+    }
+}

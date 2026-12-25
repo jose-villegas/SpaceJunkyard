@@ -7,6 +7,12 @@
 menu.play = Pelaa
 menu.continue = Jatka
 menu.newGame = Uusi peli
+menu.saveFirst = Tallennetaanko ensin?
+menu.saveLoses = Automaattinen tallennus korvataan.
+menu.saveAndGoOn = Tallenna ja jatka
+menu.goOnAnyway = Jatka silti
+menu.notSaved = Ei tallennettu
+menu.savesFull = Kaikki {n} tallennuspaikkaa ovat käytössä.
 menu.settings = Asetukset
 menu.effects = Tehosteet
 menu.ambience = Tunnelma

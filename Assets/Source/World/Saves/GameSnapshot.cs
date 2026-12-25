@@ -120,7 +120,7 @@ namespace SpaceJunkyard.World.Saves
             var ledger = GameWorld.Get<Ledger>(_manager);
             var save = new GameSave
             {
-                Game = ledger.Game, Cheated = ledger.Cheated,
+                Game = ledger.Game, Cheated = ledger.Cheated, OwnSave = ledger.OwnSave,
                 Elapsed = GameWorld.Get<GameDynamics>(_manager).ElapsedTime,
                 Cash = GameWorld.Get<GameResources>(_manager).Cash - ledger.Lent,
                 LastDeal = ledger.LastDeal, LastShip = ledger.LastShip, LastDesign = ledger.LastDesign,

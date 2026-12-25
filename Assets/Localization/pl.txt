@@ -7,6 +7,12 @@
 menu.play = Graj
 menu.continue = Kontynuuj
 menu.newGame = Nowa gra
+menu.saveFirst = Najpierw zapisać?
+menu.saveLoses = Zapis automatyczny zostanie zastąpiony.
+menu.saveAndGoOn = Zapisz i kontynuuj
+menu.goOnAnyway = Kontynuuj mimo to
+menu.notSaved = Nie zapisano
+menu.savesFull = Wszystkie miejsca na zapisy ({n}) są zajęte.
 menu.settings = Ustawienia
 menu.effects = Efekty
 menu.ambience = Otoczenie

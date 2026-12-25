@@ -1,6 +1,7 @@
 {
  "Game": 1234567890123,
  "Cheated": true,
+ "OwnSave": 3,
  "Elapsed": {
   "Bits": 4662220122595786752
  },

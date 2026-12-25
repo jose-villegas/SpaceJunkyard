@@ -7,6 +7,12 @@
 menu.play = Oyna
 menu.continue = Devam et
 menu.newGame = Yeni oyun
+menu.saveFirst = Önce kaydedilsin mi?
+menu.saveLoses = Otomatik kaydın yerini yeni oyun alacak.
+menu.saveAndGoOn = Kaydet ve devam et
+menu.goOnAnyway = Yine de devam et
+menu.notSaved = Kaydedilmedi
+menu.savesFull = {n} kayıt yerinin hepsi dolu.
 menu.settings = Ayarlar
 menu.effects = Efektler
 menu.ambience = Ortam

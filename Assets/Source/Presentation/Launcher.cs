@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Shared.Baiyuandian;
 using Shared.Localization;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
@@ -82,6 +81,7 @@ namespace SpaceJunkyard.Presentation
             // The pop-up lies over the menu, not in it.
             _touch = new ClayTouch(root);
             _play.clicked += Play;
+            EnterQuestion(root);
             EnterGame();
             _settings.clicked += OpenSettings;
             _back.clicked += CloseSettings;
@@ -144,6 +144,7 @@ namespace SpaceJunkyard.Presentation
             _sheet.Q("sizes").Clear();
             _play.clicked -= Play;
             LeaveGame();
+            LeaveQuestion();
             _settings.clicked -= OpenSettings;
             _back.clicked -= CloseSettings;
             GameSound.SaveVolumes();
@@ -349,6 +350,8 @@ namespace SpaceJunkyard.Presentation
         {
             GameLanguage.ApplyFont(_menu, text.Language);
             GameLanguage.ApplyFont(_popup, text.Language);
+            GameLanguage.ApplyFont(_card, text.Language);
+            ShowQuestion();
             ShowGame();
             _settings.text = text.Get("menu.settings");
             _sheet.Q<Label>("heading").text = text.Get("menu.settings");
@@ -381,12 +384,6 @@ namespace SpaceJunkyard.Presentation
             _sheet.style.display = DisplayStyle.None;
             _home.style.display = DisplayStyle.Flex;
             GameSound.SaveVolumes();
-        }
-
-        private void Play()
-        {
-            _menu.SetEnabled(false);
-            SceneManager.LoadSceneAsync("Shipyard");
         }
     }
 }

@@ -1,0 +1,128 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Shared.Persistence;
+using SpaceJunkyard.World.Ships;
+
+namespace SpaceJunkyard.World.Saves
+{
+    internal enum OwnSaveResult
+    {
+        Done,
+        // Every place is taken, and none of them is this game's.
+        Full,
+        Failed
+    }
+
+    // The saves that the player makes. A game goes back to the one it was last saved to or loaded from, and nothing else is
+    // ever written over.
+    internal sealed class OwnSaves
+    {
+        internal const int Most = 10;
+        internal const string Prefix = "save-";
+
+        private readonly ISaves _saves;
+
+        // Why the last save failed, for a log.
+        internal string Problem { get; private set; }
+
+        internal OwnSaves(ISaveBackend backend)
+        {
+            _saves = new Shared.Persistence.Saves(backend);
+        }
+
+        // Whether the player would lose nothing without this state. Time alone does not count.
+        internal async Task<bool> HoldsAsync(GameSave save, ShipCatalog catalog)
+        {
+            var numbers = await ListAsync();
+            var (_, stored) = numbers == null ? default : await FindAsync(save, numbers, catalog);
+            return stored != null && IsSameState(stored, save);
+        }
+
+        // The state is told which save it went to.
+        internal async Task<OwnSaveResult> SaveAsync(GameSave save, ShipCatalog catalog)
+        {
+            var numbers = await ListAsync();
+            if (numbers == null)
+            {
+                return OwnSaveResult.Failed;
+            }
+            var (number, stored) = await FindAsync(save, numbers, catalog);
+            if (stored == null)
+            {
+                if (numbers.Count >= Most)
+                {
+                    return OwnSaveResult.Full;
+                }
+                number = numbers.Append(save.OwnSave).Max() + 1;
+            }
+            var before = save.OwnSave;
+            save.OwnSave = number;
+            var answer = await Open(number).SaveAsync(save);
+            if (answer.Status == SaveStatus.Done)
+            {
+                return OwnSaveResult.Done;
+            }
+            save.OwnSave = before;
+            Problem = $"{answer.Status}: {answer.Detail}";
+            return OwnSaveResult.Failed;
+        }
+
+        // The save this game belongs to, if it is still there and can be read. An automatic state from before the first one
+        // was made does not know its number, so that one is looked for.
+        private async Task<(int Number, GameSave Stored)> FindAsync(GameSave save, List<int> numbers, ShipCatalog catalog)
+        {
+            var candidates = save.OwnSave > 0 ? numbers.Where(number => number == save.OwnSave) : numbers.OrderByDescending(number => number);
+            foreach (var number in candidates.ToArray())
+            {
+                var stored = StoredGame.Read(await Open(number).LoadAsync(), catalog);
+                if (stored.State == StoredState.Ready && stored.Save.Game == save.Game)
+                {
+                    return (number, stored.Save);
+                }
+            }
+            return default;
+        }
+
+        // Null if that is not known. A save that cannot be read takes a place too.
+        private async Task<List<int>> ListAsync()
+        {
+            var list = await _saves.ListAsync(Prefix);
+            if (list.Status != SaveStatus.Done)
+            {
+                Problem = $"{list.Status}: {list.Detail}";
+                return null;
+            }
+            var numbers = new List<int>();
+            foreach (var name in list.Names)
+            {
+                if (int.TryParse(name[Prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+                {
+                    numbers.Add(number);
+                }
+            }
+            return numbers;
+        }
+
+        private ISaveDocument<GameSave> Open(int number)
+        {
+            return _saves.Open(GameSaves.Named(Prefix + number.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        // The same deals, orders, cargo and fuel.
+        private static bool IsSameState(GameSave one, GameSave other)
+        {
+            return one.LastDeal == other.LastDeal && one.Cash == other.Cash && one.Ships.Length == other.Ships.Length &&
+                one.Ships.Zip(other.Ships, IsSameState).All(same => same);
+        }
+
+        private static bool IsSameState(SavedShip one, SavedShip other)
+        {
+            return (one.Number, one.Design, one.Cells, one.Fuel.Bits, one.LastSale.Number) ==
+                (other.Number, other.Design, other.Cells, other.Fuel.Bits, other.LastSale.Number) &&
+                (one.Order.Phase == other.Order.Phase, one.Order.Selling, one.Order.Pending, one.Order.Sell) ==
+                (true, other.Order.Selling, other.Order.Pending, other.Order.Sell);
+        }
+    }
+}

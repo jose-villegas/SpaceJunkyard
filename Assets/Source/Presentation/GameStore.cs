@@ -12,18 +12,21 @@ namespace SpaceJunkyard.Presentation
     {
         private static ISaveBackend _backend;
         private static AutoSlot _auto;
+        private static OwnSaves _own;
 
         // The parts that this version can build. Every screen that a game can start from brings them.
         internal static ShipCatalog Catalog { get; set; }
 
-        internal static AutoSlot Auto => _auto ??=
-            new AutoSlot(_backend ??= new FileBackend(Path.Combine(Application.persistentDataPath, "Games")));
+        internal static AutoSlot Auto => _auto ??= new AutoSlot(Backend);
+        internal static OwnSaves Own => _own ??= new OwnSaves(Backend);
+
+        private static ISaveBackend Backend => _backend ??= new FileBackend(Path.Combine(Application.persistentDataPath, "Games"));
 
         // Null for the real one.
         internal static void Use(ISaveBackend backend)
         {
             _backend = backend;
-            _auto = null;
+            Forget();
         }
 
         internal static void Flush()
@@ -36,6 +39,7 @@ namespace SpaceJunkyard.Presentation
         private static void Forget()
         {
             _auto = null;
+            _own = null;
         }
     }
 }

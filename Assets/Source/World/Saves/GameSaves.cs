@@ -54,6 +54,10 @@ namespace SpaceJunkyard.World.Saves
             {
                 return "No game.";
             }
+            if (save.OwnSave < 0)
+            {
+                return "Impossible number of a save.";
+            }
             if (!NotNegative(save.Elapsed))
             {
                 return "Impossible time.";

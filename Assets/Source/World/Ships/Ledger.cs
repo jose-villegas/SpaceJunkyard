@@ -49,6 +49,8 @@ namespace SpaceJunkyard.World.Ships
         public long Game;
         // A cheat changed this game, for good.
         public bool Cheated;
+        // The player's save that this game was last saved to or loaded from. Zero without one.
+        public int OwnSave;
         public long LastDeal;
         public int LastShip;
         public int LastDesign;
@@ -160,7 +162,7 @@ namespace SpaceJunkyard.World.Ships
             if (launch.NewGame)
             {
                 ref var ledger = ref SystemAPI.GetSingletonRW<Ledger>().ValueRW;
-                ledger.LastShip = ledger.LastDesign = 0;
+                ledger.LastShip = ledger.LastDesign = ledger.OwnSave = 0;
                 ledger.Game = Ledger.DrawGame();
                 ledger.Cheated = ledger.Lent != 0;
                 ref var clock = ref SystemAPI.GetSingletonRW<GameDynamics>().ValueRW;

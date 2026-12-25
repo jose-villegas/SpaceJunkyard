@@ -7,6 +7,12 @@
 menu.play = Gioca
 menu.continue = Continua
 menu.newGame = Nuova partita
+menu.saveFirst = Salvare prima?
+menu.saveLoses = Il salvataggio automatico verrà sostituito.
+menu.saveAndGoOn = Salva e continua
+menu.goOnAnyway = Continua comunque
+menu.notSaved = Non salvato
+menu.savesFull = Tutti i {n} posti per i salvataggi sono occupati.
 menu.settings = Impostazioni
 menu.effects = Effetti
 menu.ambience = Ambiente

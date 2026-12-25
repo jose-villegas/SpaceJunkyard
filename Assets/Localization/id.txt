@@ -7,6 +7,12 @@
 menu.play = Main
 menu.continue = Lanjutkan
 menu.newGame = Game baru
+menu.saveFirst = Simpan dulu?
+menu.saveLoses = Simpanan otomatis akan diganti.
+menu.saveAndGoOn = Simpan dan lanjut
+menu.goOnAnyway = Lanjut saja
+menu.notSaved = Tidak tersimpan
+menu.savesFull = Semua {n} tempat simpanan sudah terisi.
 menu.settings = Pengaturan
 menu.effects = Efek
 menu.ambience = Suasana

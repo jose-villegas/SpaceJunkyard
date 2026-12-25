@@ -7,6 +7,12 @@
 menu.play = Spielen
 menu.continue = Fortsetzen
 menu.newGame = Neues Spiel
+menu.saveFirst = Erst speichern?
+menu.saveLoses = Der automatische Spielstand wird ersetzt.
+menu.saveAndGoOn = Speichern und weiter
+menu.goOnAnyway = Trotzdem weiter
+menu.notSaved = Nicht gespeichert
+menu.savesFull = Alle {n} Plätze für deine Spielstände sind belegt.
 menu.settings = Einstellungen
 menu.effects = Effekte
 menu.ambience = Ambiente

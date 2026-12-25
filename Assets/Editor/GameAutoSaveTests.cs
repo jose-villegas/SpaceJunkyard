@@ -20,7 +20,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Tests
 {
     // The game saves itself into one slot, which never takes the place of a game that somebody may still want.
-    public class GameAutoSaveTests
+    public partial class GameAutoSaveTests
     {
         private readonly List<FleetTests> _fleets = new();
         private StubbornBackend _disk;

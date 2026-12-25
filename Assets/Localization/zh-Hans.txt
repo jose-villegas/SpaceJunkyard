@@ -7,6 +7,12 @@
 menu.play = 开始游戏
 menu.continue = 继续游戏
 menu.newGame = 新游戏
+menu.saveFirst = 先保存吗？
+menu.saveLoses = 自动存档将被替换。
+menu.saveAndGoOn = 保存并继续
+menu.goOnAnyway = 直接继续
+menu.notSaved = 未能保存
+menu.savesFull = {n} 个存档位都已占用。
 menu.settings = 设置
 menu.effects = 音效
 menu.ambience = 环境音

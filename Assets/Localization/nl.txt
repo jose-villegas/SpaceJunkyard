@@ -7,6 +7,12 @@
 menu.play = Spelen
 menu.continue = Doorgaan
 menu.newGame = Nieuw spel
+menu.saveFirst = Eerst opslaan?
+menu.saveLoses = De automatische opslag wordt vervangen.
+menu.saveAndGoOn = Opslaan en doorgaan
+menu.goOnAnyway = Toch doorgaan
+menu.notSaved = Niet opgeslagen
+menu.savesFull = Alle {n} opslagplaatsen zijn bezet.
 menu.settings = Instellingen
 menu.effects = Effecten
 menu.ambience = Omgeving

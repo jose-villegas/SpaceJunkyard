@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Shared.Localization;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
@@ -39,8 +40,9 @@ namespace SpaceJunkyard.Presentation
             _reason = _home.Q<Label>("continue-reason");
             _continue.clicked += Continue;
             _stored = null;
+            _unsaved = false;
             ShowGame();
-            FindGame();
+            _finding = FindGame();
         }
 
         private void LeaveGame()
@@ -51,7 +53,7 @@ namespace SpaceJunkyard.Presentation
             _fleet = null;
         }
 
-        private async void FindGame()
+        private async Task FindGame()
         {
             try
             {
@@ -68,6 +70,7 @@ namespace SpaceJunkyard.Presentation
                 _fleet?.Dispose();
                 _fleet = stored.Loadable ? new FleetClay(stored.Save) : null;
                 ShowGame();
+                await CheckSaved();
             }
             catch (Exception problem)
             {
