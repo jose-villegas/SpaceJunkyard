@@ -11,8 +11,8 @@ namespace SpaceJunkyard.Presentation
 
         // The middle of the name. It stands above the part, or else to its side, or else below, or in a corner of the bench.
         // The arrows leave it only the sides of the one that points up. Rings have the part inside, so there it stands
-        // outside of them. Where all of that is taken, it covers as little as it can.
-        internal static Vector2 Place(Vector2 size, Rect part, Rect bench, Vector2 handles, float arrow, float ring)
+        // outside of them. The button is on the bench too. Where all of that is taken, the name covers as little as it can.
+        internal static Vector2 Place(Vector2 size, Rect part, Rect bench, Rect button, Vector2 handles, float arrow, float ring)
         {
             var half = size / 2 + Vector2.one * Gap;
             var low = bench.min + half;
@@ -23,10 +23,14 @@ namespace SpaceJunkyard.Presentation
             {
                 var right = handles.x + arrow + half.x;
                 var left = handles.x - arrow - half.x;
-                spots[count++] = new Vector2(right, part.yMin - half.y);
-                spots[count++] = new Vector2(left, part.yMin - half.y);
-                spots[count++] = new Vector2(Mathf.Max(right, part.xMax + half.x), part.yMin);
-                spots[count++] = new Vector2(Mathf.Min(left, part.xMin - half.x), part.yMin);
+                // Seen level, another arrow points straight to the side.
+                var clear = handles.y - arrow - half.y;
+                var above = Mathf.Min(part.yMin - half.y, clear);
+                var beside = Mathf.Min(part.yMin, clear);
+                spots[count++] = new Vector2(right, above);
+                spots[count++] = new Vector2(left, above);
+                spots[count++] = new Vector2(Mathf.Max(right, part.xMax + half.x), beside);
+                spots[count++] = new Vector2(Mathf.Min(left, part.xMin - half.x), beside);
             }
             else
             {
@@ -47,7 +51,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var spot = Vector2.Max(low, Vector2.Min(high, spots[i]));
                 var name = new Rect(spot - size / 2, size);
-                var covered = Shared(name, part);
+                var covered = Shared(name, part) + Shared(name, button);
                 if (arrow > 0)
                 {
                     covered += Shared(name, Rect.MinMaxRect(handles.x - arrow, bench.yMin, handles.x + arrow, handles.y));

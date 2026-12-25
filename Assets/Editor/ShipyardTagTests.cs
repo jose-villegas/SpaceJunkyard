@@ -104,10 +104,15 @@ namespace SpaceJunkyard.Tests
             {
                 return $"{tag} outside {bench}";
             }
+            var filter = _root.Q("parts-filter").worldBound;
+            if (Shown(_root.Q("tray")) && tag.Overlaps(filter))
+            {
+                return $"{tag} on the filter button {filter}";
+            }
             var outline = Outline(Part(part));
-            // Solar wings can leave no room on a small phone. Even then most of the name is off them.
+            // Solar wings can leave no room on a small phone. Even then most of the name is off them. Arrows point down below.
             var tight = Mathf.Max(bench.xMax - outline.xMax, outline.xMin - bench.xMin) < tag.width + 12 &&
-                Mathf.Max(bench.yMax - outline.yMax, outline.yMin - bench.yMin) < tag.height + 12;
+                Mathf.Max(tool == "offset" ? 0 : bench.yMax - outline.yMax, outline.yMin - bench.yMin) < tag.height + 12;
             var shared = Mathf.Max(Mathf.Min(tag.xMax, outline.xMax) - Mathf.Max(tag.xMin, outline.xMin), 0) *
                 Mathf.Max(Mathf.Min(tag.yMax, outline.yMax) - Mathf.Max(tag.yMin, outline.yMin), 0) / (tag.width * tag.height);
             if (shared > (tight ? 0.2f : 0.02f))
@@ -118,7 +123,16 @@ namespace SpaceJunkyard.Tests
                 : tool == "offset" ? Enumerable.Range(0, 3).SelectMany(axis => Enumerable.Range(3, 9)
                     .Select(i => Drawn(Handle(axis).TransformPoint(0, 10 * i, 0))))
                 : Enumerable.Range(0, 3).SelectMany(axis => Enumerable.Range(0, 72).Select(i => Ring(axis, 5 * i)));
-            return handles.Any(Grown(tag, 5).Contains) ? $"{tag} covers a handle" : null;
+            var covered = handles.Count(Grown(tag, 5).Contains);
+            // Nor may the rings leave a long name a corner of the bench. Then it touches them as little as this.
+            var room = true;
+            if (tool == "turn")
+            {
+                var middle = Drawn(Handle(0).position);
+                var apart = Vector2.Max(bench.max - middle, middle - bench.min) - tag.size - Vector2.one * 6;
+                room = Vector2.Max(apart, Vector2.zero).magnitude > handles.Max(point => Vector2.Distance(point, middle)) + 10;
+            }
+            return covered > (room ? 0 : 8) ? $"{tag} covers {covered} points of the handles, room {room}" : null;
         }
 
         private void Hands(string method, params object[] arguments)

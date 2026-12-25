@@ -606,7 +606,8 @@ namespace SpaceJunkyard.Presentation
             {
                 var part = _draft.Blueprint.Parts[_selected];
                 var size = _hud.ShowTag(part.Id);
-                _hud.PlaceTag(YardTag.Place(size, OutlineOf(part), _hud.Bench, _gizmo.Center, _gizmo.ArrowRoom, _gizmo.RingRoom));
+                _hud.PlaceTag(YardTag.Place(size, OutlineOf(part), _hud.Bench, _hud.FilterButton, _gizmo.Center,
+                    _gizmo.ArrowRoom, _gizmo.RingRoom));
             }
             else
             {

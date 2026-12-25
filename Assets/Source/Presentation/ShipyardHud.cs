@@ -146,6 +146,8 @@ namespace SpaceJunkyard.Presentation
                 return Rect.MinMaxRect(xMin, top, xMax, bottom);
             }
         }
+        // It sticks out of the tray, over the bench.
+        internal Rect FilterButton => Shown(_tray) ? _filter.Handle : Rect.zero;
         internal bool Asking => _ask.ClassListContains("shown");
 
         internal event Action<string> Tapped;
