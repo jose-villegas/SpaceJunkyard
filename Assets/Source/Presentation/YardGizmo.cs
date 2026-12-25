@@ -13,6 +13,8 @@ namespace SpaceJunkyard.Presentation
         private const float Tip = 112;
         private const float Radius = 92;
         private const float Edge = 14;
+        // Half an arrow's tip and a little room.
+        private const float Beside = 20;
         // However small the bench, a ring stays this big, in dp: about 18 mm across, wider than two fingertips.
         private const float LeastRadiusDp = 56;
         // How far an arrow may point into the screen, and how far a ring has to face the viewer.
@@ -60,6 +62,11 @@ namespace SpaceJunkyard.Presentation
         internal bool Visible => Root.activeSelf;
         // World units for each point of the panel.
         internal float PerPoint { get; private set; }
+        // Where the handles meet on the panel, how much room the arrow that points up takes to each side, and how far the
+        // rings reach. Only the one that shows has a size.
+        internal Vector2 Center => _center;
+        internal float ArrowRoom => Visible && !_turning ? Beside * _size : 0;
+        internal float RingRoom => Visible && _turning ? (Radius + Edge) * _size : 0;
 
         internal YardGizmo(Material clay, Transform ship)
         {
