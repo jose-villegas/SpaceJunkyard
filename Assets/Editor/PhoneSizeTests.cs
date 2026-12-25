@@ -221,13 +221,13 @@ namespace SpaceJunkyard.Tests
                         continue;
                     }
                     taken++;
-                    var view0 = _camera.transform.rotation;
+                    var view0 = Eye.rotation;
                     Touch(0, rings[axis][far], TouchPhase.Began);
                     Touch(0, rings[axis][(far + 20) % 360], TouchPhase.Moved);
                     Touch(0, rings[axis][(far + 40) % 360], TouchPhase.Moved);
                     Touch(0, rings[axis][(far + 40) % 360], TouchPhase.Ended);
                     Assert.AreEqual(Quaternion.identity, Part(1).Rotation, $"View {view}, ring {axis}: its far half stays put");
-                    Assert.Greater(Quaternion.Angle(view0, _camera.transform.rotation), 1, "A drag there looks around");
+                    Assert.Greater(Quaternion.Angle(view0, Eye.rotation), 1, "A drag there looks around");
                     Look(view);
                     Select(1);
                     yield return null;
@@ -490,6 +490,8 @@ namespace SpaceJunkyard.Tests
                 text.Use(language);
                 yield return null;
                 yield return null;
+                yield return Rolled(_root.Q("selection-panel"));
+                yield return Rolled(resources);
                 var where = $"iPhone SE at 130%, {language.Code}, {why ?? "berth"}";
                 var status = _root.Q<Label>("status");
                 if (why != null)
@@ -1179,7 +1181,7 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < 8; i++)
             {
                 var corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1) * 2 - Vector3.one);
-                var point = At(corner);
+                var point = Drawn(corner);
                 low = Vector2.Min(low, point);
                 high = Vector2.Max(high, point);
             }
@@ -1319,7 +1321,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             var bench = Bench();
-            var center = At(Handle(1).position);
+            var center = Drawn(Handle(1).position);
             for (var axis = 0; axis < 3; axis++)
             {
                 var ring = Rings(axis, 72);

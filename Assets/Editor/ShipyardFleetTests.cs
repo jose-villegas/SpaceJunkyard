@@ -389,6 +389,35 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(changed != null, "The other ship still does");
         }
 
+        // However the player turned the ship, and with the handles around a part.
+        [UnityTest]
+        public IEnumerator ThePictureOfADesignIsTheSameFromEveryView()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            yield return Settle();
+            var usual = TakePhoto();
+            CheckPhoto(usual);
+            Look(new Vector2(-50, 200));
+            Select(1);
+            yield return null;
+            yield return null;
+            var turn = ShipRoot.rotation;
+            Assert.Greater(Quaternion.Angle(Quaternion.identity, turn), 30, "The ship is turned");
+            Assert.IsTrue(Hidden<YardGizmo>("_gizmo").Visible);
+            var turned = TakePhoto();
+            Assert.AreEqual(turn, ShipRoot.rotation, "It is back as the player left it");
+            var other = Pixels(turned);
+            var most = Pixels(usual).Select((pixel, i) => Mathf.Max(Mathf.Abs(pixel.a - other[i].a),
+                pixel.a < 128 ? 0 : Mathf.Max(Mathf.Abs(pixel.r - other[i].r), Mathf.Abs(pixel.g - other[i].g), Mathf.Abs(pixel.b - other[i].b)))).Max();
+            Object.DestroyImmediate(usual);
+            Object.DestroyImmediate(turned);
+            Assert.LessOrEqual(most, 3);
+        }
+
         // No station has a berth for a new ship. The money is there, so the price does not blame it.
         [UnityTest]
         public IEnumerator WithoutAFreeBerthTheTileIsGreyButNotTooDear()
@@ -519,6 +548,12 @@ namespace SpaceJunkyard.Tests
         {
             return Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<ClayShipSystem>()
                 .Picture(World.GetComponentData<ShipDesign>(ship).Number);
+        }
+
+        private Texture2D TakePhoto()
+        {
+            return (Texture2D)typeof(Shipyard).GetMethod("Photograph", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).Invoke(_yard, null);
         }
 
         // The whole ship, filling the square, on nothing.

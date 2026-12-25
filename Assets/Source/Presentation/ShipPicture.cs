@@ -17,9 +17,10 @@ namespace SpaceJunkyard.Presentation
         // Nothing else is ever on it, so nothing else is in the picture.
         private const int Layer = 30;
 
-        // Everything below the root as the yard shows it, except what belongs to the yard's own guides. The frame is where
-        // the ship lies as seen this way, from the point it is measured from. Null where a camera cannot be read back.
-        internal static Texture2D Take(Camera yard, Transform ship, Transform guides, Quaternion facing, Vector3 middle, Rect frame)
+        // Everything below the root as the yard shows it, except what belongs to the yard's own guides. The ship stands
+        // straight for it, however the player turned it. The frame is where it lies as seen this way, from the point it is
+        // measured from. Null where a camera cannot be read back.
+        internal static Texture2D Take(Camera yard, Transform ship, Transform[] guides, Quaternion facing, Vector3 middle, Rect frame)
         {
             if (!SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf))
             {
@@ -27,11 +28,13 @@ namespace SpaceJunkyard.Presentation
             }
             var layers = new List<(GameObject Item, int Layer)>();
             var eye = new GameObject("Ship picture") { hideFlags = HideFlags.HideAndDontSave };
+            ship.GetPositionAndRotation(out var place, out var turn);
             try
             {
+                ship.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 foreach (var renderer in ship.GetComponentsInChildren<Renderer>())
                 {
-                    if (!renderer.transform.IsChildOf(guides))
+                    if (!Array.Exists(guides, renderer.transform.IsChildOf))
                     {
                         layers.Add((renderer.gameObject, renderer.gameObject.layer));
                         renderer.gameObject.layer = Layer;
@@ -47,6 +50,7 @@ namespace SpaceJunkyard.Presentation
             }
             finally
             {
+                ship.SetPositionAndRotation(place, turn);
                 foreach (var (item, layer) in layers)
                 {
                     item.layer = layer;

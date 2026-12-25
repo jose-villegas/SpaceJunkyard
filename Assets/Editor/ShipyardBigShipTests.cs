@@ -263,6 +263,8 @@ namespace SpaceJunkyard.Tests
                 // The wheel lifts whatever the mouse holds.
                 yield return RoomMade();
                 Press("place");
+                // It is hidden under the hull, where a drag takes only the part chosen before.
+                Choose(home);
                 Mouse(EventType.MouseDown, At(home));
                 for (var i = 0; i < 40; i++)
                 {
@@ -311,9 +313,9 @@ namespace SpaceJunkyard.Tests
 
                 // Looking around and zooming keep working, and a tall part still goes back on the tray.
                 var empty = new Vector2((left + right) / 2, bottom - 4);
-                var turn = _camera.transform.rotation;
+                var turn = Eye.rotation;
                 Drag(empty, empty + Vector2.right * 40);
-                Assert.Greater(Quaternion.Angle(turn, _camera.transform.rotation), 5);
+                Assert.Greater(Quaternion.Angle(turn, Eye.rotation), 5);
                 var size = _camera.orthographicSize;
                 Wheel(empty, -1);
                 yield return null;
