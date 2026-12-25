@@ -501,7 +501,8 @@ namespace SpaceJunkyard.Presentation
             _designs.Show(mochi, files);
         }
 
-        internal void ShowTag(string id, Vector2 position)
+        // Says how big the name is, for the yard to find it a place.
+        internal Vector2 ShowTag(string id)
         {
             if (_tagged != id)
             {
@@ -509,6 +510,13 @@ namespace SpaceJunkyard.Presentation
                 _tag.text = ModuleName(id);
                 _tag.style.display = DisplayStyle.Flex;
             }
+            var style = _tag.resolvedStyle;
+            return _tag.MeasureTextSize(_tag.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined) +
+                new Vector2(style.paddingLeft + style.paddingRight, style.paddingTop + style.paddingBottom);
+        }
+
+        internal void PlaceTag(Vector2 position)
+        {
             _tag.style.left = position.x;
             _tag.style.top = position.y;
         }

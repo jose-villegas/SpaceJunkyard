@@ -1,0 +1,124 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // The name of the selected part stands next to it, and never covers it.
+    public partial class ShipyardTests
+    {
+        [UnityTest]
+        public IEnumerator TheNameOfAPartLeavesThePartInSight([Values(false, true)] bool phone, [Values("place", "offset", "turn")] string tool)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(phone ? 130 : 100);
+                yield return phone ? UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi) : UseScreen(1600, 900, 96);
+                LoadMochi();
+                Press(tool);
+                var faults = new List<string>();
+                foreach (var view in new[] { new Vector2(39, 23), new Vector2(0, 0), new Vector2(-39, 200) })
+                {
+                    Look(view);
+                    for (var part = 1; part < Count(); part++)
+                    {
+                        Select(part);
+                        yield return RoomMade();
+                        var home = Hidden<Vector3>("_pivot");
+                        // Where it is, then close under the top of the bench, and at its left.
+                        foreach (var corner in new[] { "", "top", "left" })
+                        {
+                            var bench = Bench();
+                            var spot = At(Part(part).Position);
+                            Hands("Pan", corner == "top" ? new Vector2(0, bench.yMin + 30 - spot.y)
+                                : corner == "left" ? new Vector2(bench.xMin + 30 - spot.x, 0) : Vector2.zero);
+                            yield return null;
+                            yield return null;
+                            yield return null;
+                            var fault = TagFault(part, tool);
+                            if (fault != null)
+                            {
+                                faults.Add($"{Part(part).Id} {part} from {view} {corner}: {fault}");
+                            }
+                            Hands("LookAt", home);
+                            yield return null;
+                        }
+                    }
+                }
+                Assert.IsEmpty(faults, string.Join("\n", faults));
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator APartInHandHasNoName()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            OpenDesign(Bare());
+            yield return RoomMade();
+            var spot = At(new Vector3(0, 0, -2));
+            Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
+            Touch(0, spot, TouchPhase.Moved);
+            yield return null;
+            Assert.AreEqual(2, Count());
+            Assert.IsFalse(Named(), "From the tray");
+            Touch(0, spot, TouchPhase.Ended);
+            yield return null;
+            Assert.IsTrue(Named(), "Dropped");
+            spot = At(Part(1).Position);
+            Touch(0, spot, TouchPhase.Began);
+            Touch(0, spot + Vector2.right * 2, TouchPhase.Moved);
+            yield return null;
+            Assert.IsTrue(Named(), "Only tapped");
+            Touch(0, spot + Vector2.right * 30, TouchPhase.Moved);
+            yield return null;
+            Assert.IsFalse(Named(), "Carried");
+            Touch(0, spot + Vector2.right * 30, TouchPhase.Ended);
+            yield return null;
+            Assert.IsTrue(Named(), "Let go");
+        }
+
+        // What is wrong with where the name stands, or null.
+        private string TagFault(int part, string tool)
+        {
+            var tag = _root.Q("tag").worldBound;
+            var bench = Bench();
+            if (!Named())
+            {
+                return "no name";
+            }
+            if (!Grown(bench, 0.5f).Contains(tag.min) || !Grown(bench, 0.5f).Contains(tag.max))
+            {
+                return $"{tag} outside {bench}";
+            }
+            var outline = Outline(Part(part));
+            if (Grown(tag, -1).Overlaps(outline))
+            {
+                return $"{tag} covers the part at {outline}";
+            }
+            var handles = tool == "place" ? Enumerable.Empty<Vector2>()
+                : tool == "offset" ? Enumerable.Range(0, 3).SelectMany(axis => Enumerable.Range(3, 9)
+                    .Select(i => Drawn(Handle(axis).TransformPoint(0, 10 * i, 0))))
+                : Enumerable.Range(0, 3).SelectMany(axis => Enumerable.Range(0, 72).Select(i => Ring(axis, 5 * i)));
+            return handles.Any(Grown(tag, 5).Contains) ? $"{tag} covers a handle" : null;
+        }
+
+        private void Hands(string method, object argument)
+        {
+            typeof(Presentation.Shipyard).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_yard, new[] { argument });
+        }
+    }
+}

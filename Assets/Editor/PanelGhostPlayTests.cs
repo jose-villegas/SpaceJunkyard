@@ -73,7 +73,7 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(frame >= 9 || !ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                     play.Advance(frame % 5 == 0);
                     Assert.IsFalse(Shows("Blocked clay"), $"Frame {frame}");
-                    Assert.IsTrue(Named(), $"The label in frame {frame}");
+                    Assert.IsFalse(Named(), $"No label on a part in hand, frame {frame}");
                 }
             });
         }
@@ -241,7 +241,7 @@ namespace SpaceJunkyard.Tests
                     case 4:
                         // In hand, maybe without having moved.
                         PickUp();
-                        Set(_yard, "_moved", true);
+                        Move();
                         Wait(_random.NextInt(1, 70));
                         break;
                     case 5:
@@ -313,8 +313,14 @@ namespace SpaceJunkyard.Tests
             {
                 PickUp();
                 _yard.Draft.Place(Part, place, Quaternion.identity);
-                Set(_yard, "_moved", true);
+                Move();
                 Call("Reshape");
+            }
+
+            private void Move()
+            {
+                Set(_yard, "_moved", true);
+                Set(_yard, "_carried", true);
             }
 
             private void PickUp()
@@ -325,6 +331,7 @@ namespace SpaceJunkyard.Tests
                     Set(_yard, "_selected", Part);
                     Set(_yard, "_holding", true);
                     Set(_yard, "_moved", false);
+                    Set(_yard, "_carried", false);
                 }
             }
 
@@ -541,9 +548,10 @@ namespace SpaceJunkyard.Tests
                     Gripped += _gapless ? 0 : 1;
                     _gapless = true;
                 }
-                if (Get<int>(_yard, "_selected") >= 0 && _tag.style.display.value == DisplayStyle.None != after > 0)
+                var carried = Get<bool>(_yard, "_holding") && Get<bool>(_yard, "_carried");
+                if (Get<int>(_yard, "_selected") >= 0 && _tag.style.display.value == DisplayStyle.None != (after > 0 || carried))
                 {
-                    Fault("label does not go with the stripes");
+                    Fault("label does not go with the stripes and the hand");
                 }
             }
 

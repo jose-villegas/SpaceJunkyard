@@ -40,8 +40,13 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var part = _draft.Blueprint.Parts[_selected];
-            var perPoint = 2 * _camera.orthographicSize / PanelSize().y;
-            _gizmo.Show(_eye, part.Position, SpotOf(part), perPoint, _tool == Tool.Turn, _hud.Bench, DpPerPoint());
+            _gizmo.Show(_eye, part.Position, SpotOf(part), PerPoint(), _tool == Tool.Turn, _hud.Bench, DpPerPoint());
+        }
+
+        // World units for each point of the panel.
+        private float PerPoint()
+        {
+            return 2 * _camera.orthographicSize / PanelSize().y;
         }
 
         // How big a point of the panel is on a touch screen, in dp, or 0 on a desktop.

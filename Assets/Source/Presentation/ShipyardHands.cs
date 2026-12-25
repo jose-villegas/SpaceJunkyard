@@ -590,13 +590,23 @@ namespace SpaceJunkyard.Presentation
             return new Vector2(point.x, 1 - point.y) * PanelSize();
         }
 
+        // What a part takes of the panel, from side to side and from top to bottom.
+        private Rect OutlineOf(ShipPart part)
+        {
+            var spot = SpotOf(part);
+            var across = (ShipClay.Span(part, _eye.right) - Vector3.Dot(part.Position, _eye.right)) / PerPoint();
+            var along = (ShipClay.Span(part, _eye.up) - Vector3.Dot(part.Position, _eye.up)) / PerPoint();
+            return Rect.MinMaxRect(spot.x + across.x, spot.y - along.y, spot.x + across.y, spot.y - along.x);
+        }
+
         private void ShowTag()
         {
-            // The name would cover the mark on blocked clay.
-            if (_selected >= 0 && !_ghost.MarkVisible)
+            // The name would cover the mark on blocked clay, and where a part in hand goes.
+            if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                _hud.ShowTag(part.Id, SpotOf(part));
+                var size = _hud.ShowTag(part.Id);
+                _hud.PlaceTag(YardTag.Place(size, OutlineOf(part), _hud.Bench, _gizmo.Center, _gizmo.ArrowRoom, _gizmo.RingRoom));
             }
             else
             {
