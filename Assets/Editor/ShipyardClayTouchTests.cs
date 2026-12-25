@@ -41,10 +41,12 @@ namespace SpaceJunkyard.Tests
 
             yield return OpenTime();
             var speed = _root.Q("speed-1");
+            // The face of the chosen speed.
+            var lump = _root.Q("speeds").Q(className: "choice-lump");
             Tap("speed-1");
             yield return null;
             yield return null;
-            Assert.AreNotEqual(StyleKeyword.Null, speed.style.borderBottomColor.keyword, "Still coming back");
+            Assert.AreNotEqual(StyleKeyword.Null, lump.style.borderBottomColor.keyword, "Still coming back");
             Tap("pause");
             yield return Within(5, () => speed.ClassListContains("next"));
             yield return null;
@@ -52,7 +54,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(StyleKeyword.Null, speed.style.borderBottomColor.keyword, "Only an outline now, in its own colour");
             Assert.AreEqual(StyleKeyword.Null, speed.style.borderLeftColor.keyword);
             yield return Pass(0.6f);
-            foreach (var button in new[] { speed, _root.Q("pause") })
+            foreach (var button in new[] { speed, _root.Q("pause"), lump })
             {
                 Assert.AreEqual(StyleKeyword.Null, button.style.scale.keyword, $"{button.name} comes back while the time is stopped");
                 Assert.AreEqual(StyleKeyword.Null, button.style.borderBottomColor.keyword, button.name);

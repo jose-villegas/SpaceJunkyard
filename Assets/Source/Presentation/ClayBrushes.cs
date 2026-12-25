@@ -20,17 +20,28 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
-        // The first row holds the centre and whether the piece wears booster paint, the second its rotation and the third its
-        // shape, which chooses the rest of its paint.
+        // The number that WorkshopPaint.hlsl knows the look of a part by, until paint comes from the definition too. A part it
+        // does not know wears the tank's.
+        internal static int Paint(string id)
+        {
+            return id switch
+            {
+                ShipClay.Booster => 0, "collector.scoop" => 2, "hold.standard" => 3, "hold.large" => 4, "frame.beam" => 5, _ => 1
+            };
+        }
+
+        // The first row holds the centre and whether the piece wears booster paint, the second its rotation and the third the
+        // number of its paint.
         internal static void Write(Texture2D brushes, in ClayField field)
         {
             var texels = new NativeArray<float4>(Rows * ClayField.MaxPieces, Allocator.Temp);
             for (var i = 0; i < field.Pieces.Length; i++)
             {
                 var piece = field.Pieces[i];
-                texels[i] = new float4(piece.Center, piece.Shape == ClayShape.Booster ? 1 : -1);
+                var paint = PartTable.Row(piece.Part).Paint;
+                texels[i] = new float4(piece.Center, paint == 0 ? 1 : -1);
                 texels[ClayField.MaxPieces + i] = piece.Rotation.value;
-                texels[2 * ClayField.MaxPieces + i] = new float4((float)piece.Shape, 0, 0, 0);
+                texels[2 * ClayField.MaxPieces + i] = new float4(paint, 0, 0, 0);
             }
             brushes.SetPixelData(texels, 0);
             brushes.Apply(false, false);

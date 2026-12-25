@@ -71,6 +71,7 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _keepEnd;
         private readonly EdgeFades _trayFades;
         private readonly PartsFilter _filter;
+        private readonly ChoiceRow _tools;
         private readonly Label _tag;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
@@ -87,6 +88,7 @@ namespace SpaceJunkyard.Presentation
         // Each finger or mouse pressed on the tray: where it started and was last, and whether it slid the tray.
         private readonly Dictionary<int, (Vector2 Start, Vector2 Last, bool Slid)> _strokes = new();
         private readonly IDisposable _language;
+        private readonly ShipCatalog _catalog;
         private YardBudget _budget;
         private ILocalizer _text;
         private ShipSpecs _specs;
@@ -223,6 +225,7 @@ namespace SpaceJunkyard.Presentation
                 tool.RegisterCallback<PointerEnterEvent>(_ => ShowTip(tool));
                 tool.RegisterCallback<FocusEvent>(_ => ShowTip(tool));
             }
+            _tools = new ChoiceRow(root.Q("modes"), Tools.Select(name => root.Q<Button>(name)));
             _nameTip = root.Q<Label>("name-tip");
             _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
             _nameEnd.Pause();
@@ -275,6 +278,7 @@ namespace SpaceJunkyard.Presentation
             _flights = new NumberDrum(root.Q<Label>("flights"));
             _name.RegisterValueChangedCallback(ReadName);
             _thumbnails = PartThumbnails.Load();
+            _catalog = catalog;
             foreach (var module in catalog.Modules)
             {
                 if (!module.Root)
@@ -297,6 +301,7 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _language.Dispose();
+            _tools.Dispose();
             _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
             _keys.UnregisterCallback<KeyDownEvent>(CloseOnEscape);
             _name.UnregisterValueChangedCallback(ReadName);
@@ -368,6 +373,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q(name).EnableInClassList("active", name == tool);
             }
+            _tools.Choose(Array.IndexOf(Tools, tool));
         }
 
         // The field reports a name only once it loses focus.
@@ -1139,7 +1145,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowMessages()
         {
-            var messages = _shown is { } verdict ? verdict.Problems(_text, _aboard != null) : new List<YardMessage>();
+            var messages = _shown is { } verdict ? verdict.Problems(_text, _catalog, _aboard != null) : new List<YardMessage>();
             var left = 0;
             if (_notice is { } notice)
             {
@@ -1203,7 +1209,7 @@ namespace SpaceJunkyard.Presentation
 
         private string ModuleName(string id)
         {
-            return _text.Get("module." + id);
+            return YardVerdict.ModuleName(_text, id);
         }
 
         private string Seconds(float seconds)
