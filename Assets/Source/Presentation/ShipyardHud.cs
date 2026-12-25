@@ -71,6 +71,7 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _keepEnd;
         private readonly EdgeFades _trayFades;
         private readonly PartsFilter _filter;
+        private readonly ChoiceRow _tools;
         private readonly Label _tag;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
@@ -217,6 +218,7 @@ namespace SpaceJunkyard.Presentation
                 tool.RegisterCallback<PointerEnterEvent>(_ => ShowTip(tool));
                 tool.RegisterCallback<FocusEvent>(_ => ShowTip(tool));
             }
+            _tools = new ChoiceRow(root.Q("modes"), Tools.Select(name => root.Q<Button>(name)));
             _nameTip = root.Q<Label>("name-tip");
             _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
             _nameEnd.Pause();
@@ -291,6 +293,7 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _language.Dispose();
+            _tools.Dispose();
             _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
             _keys.UnregisterCallback<KeyDownEvent>(CloseOnEscape);
             _name.UnregisterValueChangedCallback(ReadName);
@@ -362,6 +365,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q(name).EnableInClassList("active", name == tool);
             }
+            _tools.Choose(Array.IndexOf(Tools, tool));
         }
 
         // The field reports a name only once it loses focus.

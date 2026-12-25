@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Shared.Localization;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -20,6 +21,7 @@ namespace SpaceJunkyard.Presentation
         private readonly TimeSign _sign;
         private readonly Button _pause;
         private readonly Button[] _speeds = new Button[GameDynamics.Speeds.Length];
+        private readonly ChoiceRow _choice;
 
         // Beside its own document, the others of the flight, whose buttons Space must not press either.
         internal TimeControls(VisualElement root, SalvageHudSystem bridge, params VisualElement[] others)
@@ -37,6 +39,7 @@ namespace SpaceJunkyard.Presentation
                 var rate = GameDynamics.Speeds[i];
                 _speeds[i] = Add($"speed-{rate}", i + 1, $"{rate}×", () => _bridge.RequestSpeed(rate));
             }
+            _choice = new ChoiceRow(_strip, _speeds.Prepend(_pause));
             foreach (var area in _roots)
             {
                 area.RegisterCallback<NavigationSubmitEvent>(KeepSpace, TrickleDown.TrickleDown);
@@ -57,6 +60,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.TimeChanged -= Show;
             _bridge.Updated -= ReadKeys;
             _toggle.Dispose();
+            _choice.Dispose();
             _strip.Clear();
         }
 
@@ -68,11 +72,11 @@ namespace SpaceJunkyard.Presentation
 
         private Button Add(string name, int triangles, string words, Action work)
         {
-            var button = new Button(work) { name = name };
+            var button = new Button(work) { name = name, usageHints = UsageHints.DynamicColor };
             button.Add(new TimeSign { Triangles = triangles });
             if (words != null)
             {
-                button.Add(new Label(words) { pickingMode = PickingMode.Ignore });
+                button.Add(new Label(words) { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicColor });
             }
             _strip.Add(button);
             return button;
@@ -87,6 +91,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Mark(_speeds[i], i == step && !_bridge.Paused, i == step && _bridge.Paused);
             }
+            _choice.Choose(_bridge.Paused ? 0 : step < 0 ? ChoiceRow.None : step + 1);
             _sign.Triangles = _bridge.Paused ? 0 : step + 1;
             _toggle.Value = _bridge.Paused ? "" : $"{_bridge.Speed}×";
             _stopped.Show(_bridge.Paused ? MessageLevel.Info : null);

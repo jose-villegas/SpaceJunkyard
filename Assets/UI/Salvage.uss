@@ -573,6 +573,16 @@
 #speeds {
     height: 100%;
     margin: 0 51px 0 3px;
+    /* Of a bare sign. That of a covered one is the lump's. */
+    color: rgb(137, 235, 222);
+}
+/* The lump under the chosen speed, which slides from one to the next. */
+#speeds .choice-lump {
+    border-bottom-width: 4px;
+    border-radius: 14px;
+    border-color: rgb(51, 151, 151);
+    background-color: rgb(137, 235, 222);
+    color: rgb(17, 22, 52);
 }
 #speeds Button {
     flex-grow: 1;
@@ -592,8 +602,6 @@
     color: rgb(137, 235, 222);
 }
 #speeds Button.chosen {
-    border-color: rgb(51, 151, 151);
-    background-color: rgb(137, 235, 222);
     color: rgb(17, 22, 52);
 }
 /* The padding keeps its sign level with the others. */
