@@ -10,7 +10,7 @@ namespace SpaceJunkyard.Presentation
 {
     // Pinch, wheel and the plus and minus keys move the flight camera along its line of sight to the followed ship.
     // The tilt and the follow stay as they are, and the simulation never hears of it.
-    internal sealed class FlightZoom : IDisposable
+    internal sealed partial class FlightZoom : IDisposable
     {
         // Each wheel notch, and each second a key is held down.
         private const float Notch = 1.15f;
