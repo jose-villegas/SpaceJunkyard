@@ -212,7 +212,7 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(new Vector3(-1.6f, height, -2.6f)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space"));
             Assert.IsFalse(Shows("Blocked clay"), "It does not touch yet");
-            Assert.IsTrue(Named(), "The part's name shows as always");
+            Assert.IsFalse(Named(), "No name on a part in hand");
             Touch(0, At(new Vector3(-1.2f, height, -3.2f)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
             Assert.IsFalse(Named(), "The name does not cover the mark");
@@ -267,7 +267,8 @@ namespace SpaceJunkyard.Tests
 
         private bool Named()
         {
-            return _root.Q("tag").style.display.value == DisplayStyle.Flex;
+            // Before the first name nothing is set, which also reads as flex.
+            return _root.Q("tag").style.display == DisplayStyle.Flex;
         }
 
         // Finds only what is switched on.
