@@ -296,7 +296,7 @@ namespace SpaceJunkyard.Tests
             {
                 var held = Distance;
                 Touch(9, coins, TouchPhase.Began);
-                yield return null;
+                yield return SpaceJunkyardTests.AwaitChange(() => money.style.scale.keyword != StyleKeyword.Null);
                 Touch(10, from, TouchPhase.Began);
                 yield return null;
                 for (var step = 1; step <= 10; step++)
@@ -304,6 +304,8 @@ namespace SpaceJunkyard.Tests
                     Touch(10, Vector2.Lerp(from, to, step / 10f), TouchPhase.Moved);
                     yield return null;
                 }
+                // It lets go of the money, though that finger still rests on it.
+                yield return SpaceJunkyardTests.AwaitChange(() => money.style.scale.keyword == StyleKeyword.Null);
                 Touch(10, to, TouchPhase.Ended);
                 yield return null;
                 Touch(9, coins, TouchPhase.Ended);
@@ -312,6 +314,19 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(money.parent.ClassListContains("open"), "The pinch folded the money");
                 Assert.AreEqual(0, _sounds, "A pinch makes no sound");
             }
+
+            // Beside a finger in space, one that lands on the money does not even press it in.
+            Touch(10, Free(), TouchPhase.Began);
+            yield return null;
+            Touch(9, coins, TouchPhase.Began);
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.AreEqual(StyleKeyword.Null, money.style.scale.keyword, "A pinch pressed the money");
+            }
+            Touch(9, coins, TouchPhase.Ended);
+            Touch(10, Free(), TouchPhase.Ended);
+            yield return null;
 
             // The controls still answer a plain tap afterwards, and the view keeps its distance.
             Time.timeScale = 1;

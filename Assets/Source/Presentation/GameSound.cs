@@ -61,6 +61,11 @@ namespace SpaceJunkyard.Presentation
         internal static void Act(Sound sound)
         {
             Await();
+            // Felt too, even with the sound off.
+            if (Book != null && sound == Book.Refuse)
+            {
+                ClayTouch.Refuse();
+            }
             Play(sound);
         }
 

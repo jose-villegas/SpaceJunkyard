@@ -119,6 +119,7 @@ namespace SpaceJunkyard.Presentation
             GameSound.Play(accepted ? GameSound.Book.Launch : GameSound.Book.Refuse);
             if (!accepted)
             {
+                ClayTouch.Refuse();
                 _guide.Refuse(reason);
             }
             Refresh();
