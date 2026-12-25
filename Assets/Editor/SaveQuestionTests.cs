@@ -52,20 +52,51 @@ namespace SpaceJunkyard.Tests
                         SpaceJunkyardTests.Submit(menu.Q<Button>("question-save"));
                         yield return Within(10, () => !Shown(menu.Q("question-save")));
                     }
-                    foreach (var screen in QuestionScreens)
-                    {
-                        UiSize.Choose(screen.Size);
-                        yield return UsePanelScreen(settings, null, menu, screen.Width, screen.Height, screen.Dpi);
-                        foreach (var language in text.Set.All)
-                        {
-                            text.Use(language);
-                            yield return null;
-                            yield return null;
-                            CheckQuestion(menu, $"{screen.Name} at {screen.Size}%, {language.Code}, {(full ? "no place" : "usual")}");
-                        }
-                    }
+                    yield return OnEveryScreen(menu, settings, full ? "full" : "usual");
                     SpaceJunkyardTests.Submit(menu.Q<Button>("question-cancel"));
                     yield return null;
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheLauncherQuestionFitsWhenNothingCouldBeRead()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(new GameAutoSaveTests.StubbornBackend { Locked = true });
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                SpaceJunkyardTests.Submit(menu.Q<Button>("back"));
+                yield return Within(10, () => menu.Q("home").ClassListContains("offered"));
+                SpaceJunkyardTests.Submit(menu.Q<Button>("play"));
+                yield return Within(10, () => Shown(menu.Q("question")));
+                yield return OnEveryScreen(menu, settings, "unread");
+            }
+        }
+
+        private IEnumerator OnEveryScreen(VisualElement menu, PanelSettings settings, string kind)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            foreach (var screen in QuestionScreens)
+            {
+                UiSize.Choose(screen.Size);
+                yield return UsePanelScreen(settings, null, menu, screen.Width, screen.Height, screen.Dpi);
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    yield return null;
+                    var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {kind}";
+                    CheckQuestion(menu, where);
+                    var reason = menu.Q<Label>("continue-reason");
+                    if (Shown(reason))
+                    {
+                        CheckWords(menu.Q("home"), reason, where);
+                    }
                 }
             }
         }
@@ -77,16 +108,21 @@ namespace SpaceJunkyard.Tests
             CheckFingers(card, where);
             foreach (var words in card.Query<TextElement>().Where(Shown).ToList())
             {
-                Assert.IsTrue(Inside(card.worldBound, words.worldBound), $"{where}: {words.name} at {words.worldBound} leaves {card.worldBound}");
-                var room = words.contentRect;
-                var size = words.MeasureTextSize(words.text, room.width, VisualElement.MeasureMode.AtMost, 0, VisualElement.MeasureMode.Undefined);
-                Assert.LessOrEqual(size.y, room.height + 1, $"{where}: '{words.text}' is cut");
-                foreach (var word in words.text.Split(' ', '\n'))
-                {
-                    var width = words.MeasureTextSize(word, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
-                    var breaks = word.Any(letter => letter >= 0x2E80);
-                    Assert.IsTrue(breaks || width <= room.width + 1, $"{where}: '{word}' is {width} wide in {room.width}");
-                }
+                CheckWords(card, words, where);
+            }
+        }
+
+        private static void CheckWords(VisualElement around, TextElement words, string where)
+        {
+            Assert.IsTrue(Inside(around.worldBound, words.worldBound), $"{where}: {words.name} at {words.worldBound} leaves {around.worldBound}");
+            var room = words.contentRect;
+            var size = words.MeasureTextSize(words.text, room.width, VisualElement.MeasureMode.AtMost, 0, VisualElement.MeasureMode.Undefined);
+            Assert.LessOrEqual(size.y, room.height + 1, $"{where}: '{words.text}' is cut");
+            foreach (var word in words.text.Split(' ', '\n'))
+            {
+                var width = words.MeasureTextSize(word, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                var breaks = word.Any(letter => letter >= 0x2E80);
+                Assert.IsTrue(breaks || width <= room.width + 1, $"{where}: '{word}' is {width} wide in {room.width}");
             }
         }
 

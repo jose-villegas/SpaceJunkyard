@@ -240,6 +240,59 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator AStoreThatCanBeReadAgainOffersItsGameBeforeANewOne()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            _disk.Locked = true;
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            yield return OpenMenu();
+            Assert.AreEqual(("Couldn't be loaded", "New game", false),
+                (_home.Q<Label>("continue-reason").text, _home.Q<Button>("play").text, _home.Q("continue").enabledSelf));
+            _disk.Locked = false;
+            SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            var question = _home.panel.visualTree.Q("question");
+            yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
+            Assert.AreEqual("Save first?", question.Q<Label>("question-ask").text);
+            Assert.AreEqual(DisplayStyle.Flex, question.Q("question-save").resolvedStyle.display);
+            Assert.IsTrue(_home.Q("continue").enabledSelf, "It is there again");
+            Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
+            _disk.Slow = true;
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
+            // The system may end a paused app without another word.
+            GameObject.Find("Launcher").SendMessage("OnApplicationPause", true);
+            CollectionAssert.AreEqual(new[] { "save-1" }, OwnNames(), "On the disk already");
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+        }
+
+        [UnityTest]
+        public IEnumerator AStoreThatNeverAnswersIsNotTakenForAnEmptyOne()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            var bytes = Read(AutoSlot.Name);
+            _disk.Locked = true;
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            yield return OpenMenu();
+            SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            var question = _home.panel.visualTree.Q("question");
+            yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
+            yield return null;
+            Assert.AreEqual(("Couldn't be loaded", "New game"), (question.Q<Label>("question-ask").text, question.Q<Button>("question-lose").text));
+            StringAssert.StartsWith("The save is kept.", question.Q<Label>("question-note").text);
+            Assert.AreEqual(DisplayStyle.None, question.Q("question-save").resolvedStyle.display);
+            Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-lose"));
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+            Assert.IsFalse(GameStore.Auto.IsFree);
+            _disk.Locked = false;
+            CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
+        }
+
         private IEnumerator OpenMenu()
         {
             // Waited for by hand: an operation yielded from a nested routine isn't.

@@ -140,15 +140,61 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AGameNobodyCouldReadAtTheStartIsKeptBeforeTheNextOneIsSaved()
+        {
+            Store(Take(Flying()), GameSaves.Version);
+            var bytes = Read(AutoSlot.Name);
+            var slot = new AutoSlot(_disk);
+            var next = Take(Flying());
+            _disk.Locked = true;
+            Assert.AreEqual((StoredState.Unknown, false), (Load(slot).State, slot.IsFree));
+            StringAssert.Contains("Locked.", Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.ThrowsAsync<InvalidOperationException>(() => slot.SaveAsync(next));
+            _disk.Locked = false;
+            _disk.Full = true;
+            StringAssert.Contains("Full.", Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsFalse(slot.IsFree, "Without a copy it must stay");
+            _disk.Full = false;
+            _disk.Breaks = true;
+            Assert.ThrowsAsync<InvalidOperationException>(() => slot.PrepareAsync(ShipBlueprintTests.Catalog()));
+            Assert.IsFalse(slot.IsFree, "Whatever happens on the way");
+            _disk.Breaks = false;
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.IsNull(Done(slot.SaveAsync(next)));
+            }
+            Assert.AreEqual(next.Game, Load(new AutoSlot(_disk)).Save.Game);
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
+        }
+
+        [Test]
+        public void AGameThePlayerWasOfferedMakesWayWithoutACopy()
+        {
+            Store(Take(Flying()), GameSaves.Version);
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            var next = Take(Flying());
+            _disk.Full = true;
+            StringAssert.Contains("Full.", Done(slot.SaveAsync(next)));
+            _disk.Full = false;
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsNull(Done(slot.SaveAsync(next)));
+            Assert.IsEmpty(Kept());
+        }
+
+        [Test]
         public void AnotherCopyOfTheGameIsNoticedAndTheSlotLooksAgain()
         {
             var slot = new AutoSlot(_disk);
             Load(slot);
             Store(Take(Flying()), GameSaves.Version);
             var own = Take(Flying());
+            var bytes = Read(AutoSlot.Name);
             StringAssert.Contains("Conflict", Done(slot.SaveAsync(own)));
             Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
             Assert.IsNull(Done(slot.SaveAsync(own)));
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()), "Nobody was asked about that one");
             Assert.AreEqual(own.Game, Load(new AutoSlot(_disk)).Save.Game);
         }
 
@@ -156,8 +202,12 @@ namespace SpaceJunkyard.Tests
         public void NewsAreSavedSoonAndTimeNowAndThen()
         {
             var rhythm = new SaveRhythm();
+            Assert.IsTrue(rhythm.Looks(SaveRhythm.Soon));
+            Assert.IsFalse(rhythm.Looks(SaveRhythm.Soon + SaveRhythm.Pause / 2), "Not every frame");
+            Assert.IsTrue(rhythm.Looks(SaveRhythm.Soon + SaveRhythm.Pause));
             Assert.IsTrue(rhythm.IsDue(SaveRhythm.Soon, 1, 0), "The first ship");
             rhythm.Saved(100, 1, 10);
+            Assert.IsFalse(rhythm.Looks(100 + SaveRhythm.Soon - 1));
             Assert.IsFalse(rhythm.IsDue(100 + SaveRhythm.Soon - 1, 2, 11), "At most one in a few seconds");
             Assert.IsTrue(rhythm.IsDue(100 + SaveRhythm.Soon, 2, 11));
             Assert.IsFalse(rhythm.IsDue(100 + SaveRhythm.Usual - 1, 1, 11));
@@ -377,7 +427,11 @@ namespace SpaceJunkyard.Tests
             }, design, clay, picture);
             yield return SceneManager.LoadSceneAsync("SampleScene");
             yield return SpaceJunkyardTests.AwaitChange(() => GameStore.Auto.IsFree && Load(GameStore.Auto).State == StoredState.Ready);
+            // The system may end a paused app without another word.
+            yield return SpaceJunkyardTests.AwaitChange(() => Elapsed() > Load(GameStore.Auto).Save.Elapsed + 0.5);
+            Assert.Greater(Elapsed(), (double)Load(GameStore.Auto).Save.Elapsed);
             manager.World.GetExistingSystemManaged<AutoSaveSystem>().SaveNow();
+            Assert.AreEqual(Elapsed(), (double)Load(GameStore.Auto).Save.Elapsed, "Saved at once");
             var game = GameWorld.Get<Ledger>(manager).Game;
             var pictures = manager.World.GetExistingSystemManaged<ClayShipSystem>();
             Assert.AreEqual(picture, pictures.Picture(1));
@@ -408,6 +462,11 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ShipPicture.Pixels, pictures.Picture(1).width);
             yield return CheckCopies(manager);
             yield return CheckForgotten(manager, stored.Save);
+
+            double Elapsed()
+            {
+                return GameWorld.Get<GameDynamics>(manager).ElapsedTime;
+            }
         }
 
         // Where no picture can be taken, a ship must not show one of the game before.
@@ -445,6 +504,41 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(hud.Buying || GameWorld.Has<ShipLaunch>(manager), "Asked for a ship without clay");
             yield return SpaceJunkyardTests.AwaitChange(() => !hud.CanBuyAgain);
             Assert.IsTrue(GameRestore.IsReady(manager));
+        }
+
+        // Whole as far as anyone can tell, and then the flight cannot take it.
+        [UnityTest]
+        public IEnumerator AGameThatFailsInTheFlightComesBackWithTheReason()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            var bytes = Read(AutoSlot.Name);
+            yield return OpenMenu();
+            var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            var clay = new FleetClay(Load(new AutoSlot(_disk)).Save);
+            yield return SpaceJunkyardTests.AwaitChange(() =>
+            {
+                clay.Update();
+                return clay.Ready;
+            });
+            clay.Save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("cannot be loaded"));
+            manager.World.GetExistingSystemManaged<GameLoadSystem>().Await(clay, ShipBlueprintTests.Catalog());
+            var flight = SceneManager.LoadSceneAsync("SampleScene");
+            yield return SpaceJunkyardTests.AwaitChange(() => flight.isDone);
+            yield return SpaceJunkyardTests.AwaitChange(() =>
+            {
+                Assert.IsFalse(GameWorld.Has<ShipNumber>(manager), "A ship in its place");
+                return SceneManager.GetActiveScene().name == "Launcher";
+            });
+            yield return AwaitMenu();
+            yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
+            Assert.AreEqual(("Couldn't be loaded", false), (_home.Q<Label>("continue-reason").text, _home.Q("continue").enabledSelf));
+            CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
+            Assert.IsFalse(GameStore.Auto.IsFree);
+            Assert.IsNull(Done(GameStore.Auto.PrepareAsync(ShipBlueprintTests.Catalog())));
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()), "A later version may load it");
         }
 
         [UnityTest]
@@ -522,20 +616,33 @@ namespace SpaceJunkyard.Tests
             return task.GetAwaiter().GetResult();
         }
 
-        private sealed class StubbornBackend : ISaveBackend
+        internal sealed class StubbornBackend : ISaveBackend
         {
             private readonly MemoryBackend _memory = new();
 
             internal bool Full { get; set; }
-            public BackendTraits Traits => _memory.Traits;
+            // As a file that another program holds.
+            internal bool Locked { get; set; }
+            internal bool Breaks { get; set; }
+            // As a real disk, which a worker writes to. Counts for what is opened from then on.
+            internal bool Slow { get; set; }
+            public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
             {
-                return _memory.ReadAsync(name, older);
+                return Locked ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked.")) : _memory.ReadAsync(name, older);
             }
 
             public Task<BackendAnswer> WriteAsync(string name, byte[] bytes, string expected)
             {
+                if (Breaks)
+                {
+                    throw new InvalidOperationException("Broken.");
+                }
+                if (Slow)
+                {
+                    System.Threading.Thread.Sleep(300);
+                }
                 return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
             }
 

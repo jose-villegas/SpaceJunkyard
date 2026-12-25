@@ -1,8 +1,11 @@
+using System;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
 using Unity.Collections;
 using Unity.Entities;
+using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -15,6 +18,9 @@ namespace SpaceJunkyard.Presentation
         private FleetClay _coming;
         private ShipCatalog _catalog;
 
+        // The last game did not make it into the flight. Until the next one is on its way.
+        internal bool Failed { get; private set; }
+
         protected override void OnCreate()
         {
             RequireForUpdate<ComingGame>();
@@ -22,19 +28,26 @@ namespace SpaceJunkyard.Presentation
 
         protected override void OnUpdate()
         {
-            if (!GameRestore.IsReady(EntityManager))
+            if (_coming == null || !GameRestore.IsReady(EntityManager))
             {
                 return;
             }
             var coming = _coming;
             _coming = null;
-            Cancel();
             try
             {
                 GameRestore.Apply(EntityManager, coming.Save, _catalog,
                     design => ShipClay.FlightReach(ShipClay.Build(design)));
                 World.GetExistingSystemManaged<ClayShipSystem>().ForgetPictures();
                 Dress(coming);
+                Cancel();
+            }
+            catch (Exception problem)
+            {
+                // Still on its way as far as the others know: no ship comes in its place, and nothing is saved over it.
+                Debug.LogException(problem);
+                Failed = true;
+                SceneManager.LoadSceneAsync(0);
             }
             finally
             {
@@ -59,6 +72,7 @@ namespace SpaceJunkyard.Presentation
         // A new game takes the place of one that is still on its way.
         internal void Cancel()
         {
+            Failed = false;
             _coming?.Dispose();
             _coming = null;
             using var waiting = EntityManager.CreateEntityQuery(typeof(ComingGame));

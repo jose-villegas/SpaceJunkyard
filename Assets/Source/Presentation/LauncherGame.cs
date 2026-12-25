@@ -21,6 +21,13 @@ namespace SpaceJunkyard.Presentation
         private StoredGame _stored;
         private FleetClay _fleet;
         private bool _continuing;
+        // Nobody knows what is stored.
+        private bool _unread;
+        // It came back from the flight, which could not take it.
+        private bool _refused;
+
+        private static GameLoadSystem Loading =>
+            Unity.Entities.World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<GameLoadSystem>();
 
         private void Update()
         {
@@ -28,8 +35,7 @@ namespace SpaceJunkyard.Presentation
             if (_continuing && _fleet.Ready)
             {
                 _continuing = false;
-                var loading = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<GameLoadSystem>();
-                loading.Await(_fleet, _catalog);
+                Loading.Await(_fleet, _catalog);
                 _fleet = null;
                 SceneManager.LoadSceneAsync("SampleScene");
             }
@@ -42,7 +48,8 @@ namespace SpaceJunkyard.Presentation
             _reason = _home.Q<Label>("continue-reason");
             _continue.clicked += Continue;
             _stored = null;
-            _unsaved = false;
+            _unsaved = _unread = false;
+            _refused = Loading?.Failed ?? false;
             ShowGame();
             _finding = FindGame();
         }
@@ -57,6 +64,7 @@ namespace SpaceJunkyard.Presentation
 
         private async Task FindGame()
         {
+            _stored = null;
             try
             {
                 var stored = await GameStore.Auto.LoadAsync(_catalog);
@@ -69,14 +77,21 @@ namespace SpaceJunkyard.Presentation
                     Debug.LogWarning($"The automatic save is {stored.State}: {stored.Detail}", this);
                 }
                 _stored = stored;
+                _unread = stored.State == StoredState.Unknown;
+                if (_refused)
+                {
+                    GameStore.Auto.Refuse();
+                }
                 _fleet?.Dispose();
-                _fleet = stored.Loadable ? new FleetClay(stored.Save, Photograph) : null;
+                _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph) : null;
                 ShowGame();
                 await CheckSaved();
             }
             catch (Exception problem)
             {
                 Debug.LogException(problem, this);
+                _unread = _stored == null;
+                ShowGame();
             }
         }
 
@@ -93,8 +108,13 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            var loadable = _stored is { Loadable: true };
             var reason = _stored == null ? null : Reason(_stored);
-            var offered = reason != null || _stored is { Loadable: true };
+            if (_unread || (_refused && loadable))
+            {
+                reason = "menu.notLoaded";
+            }
+            var offered = reason != null || loadable;
             _home.EnableInClassList("offered", offered);
             _continue.SetEnabled(reason == null);
             _continue.text = text.Get("menu.continue");

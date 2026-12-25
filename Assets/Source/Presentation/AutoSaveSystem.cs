@@ -19,8 +19,10 @@ namespace SpaceJunkyard.Presentation
         internal string Problem { get; private set; }
 
         private double Elapsed => SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
-        // A flight opened without a yard has no design to save, and a cheat must not write over the last honest state.
+        // A flight opened without a yard has no design to save, and a cheat must not write over the last honest state. A game
+        // that failed to load may be there in part.
         private bool CanSave => GameStore.Catalog != null && !SystemAPI.GetSingleton<Ledger>().Cheated &&
+            !SystemAPI.HasSingleton<ComingGame>() &&
             _snapshot.FindMoment() == SaveMoment.Ready;
 
         protected override void OnCreate()
@@ -33,7 +35,8 @@ namespace SpaceJunkyard.Presentation
 
         protected override void OnUpdate()
         {
-            if (_preparing || !CanSave || !_rhythm.IsDue(UnityEngine.Time.realtimeSinceStartupAsDouble, _snapshot.Mark(), Elapsed))
+            var now = UnityEngine.Time.realtimeSinceStartupAsDouble;
+            if (_preparing || !_rhythm.Looks(now) || !CanSave || !_rhythm.IsDue(now, _snapshot.Mark(), Elapsed))
             {
                 return;
             }

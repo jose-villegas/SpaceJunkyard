@@ -32,6 +32,7 @@ namespace SpaceJunkyard.Presentation
         internal static void Flush()
         {
             _auto?.Flush();
+            _own?.Flush();
         }
 
         // Play Mode does not reload scripts, and what was stored may have changed since.

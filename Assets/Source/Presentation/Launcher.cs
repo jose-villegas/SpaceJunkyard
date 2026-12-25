@@ -156,7 +156,13 @@ namespace SpaceJunkyard.Presentation
             if (paused)
             {
                 GameSound.SaveVolumes();
+                GameStore.Flush();
             }
+        }
+
+        private void OnApplicationQuit()
+        {
+            GameStore.Flush();
         }
 
         private void RevealMenu()

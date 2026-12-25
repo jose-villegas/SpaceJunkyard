@@ -8,7 +8,8 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // A new game takes the automatic save from the one before. If the player has not saved that one, it asks first.
+    // A new game takes the automatic save from the one before. If the player has not saved that one, or if nobody knows what
+    // is stored, it asks first.
     internal sealed partial class Launcher
     {
         private QuestionBox _question;
@@ -40,24 +41,27 @@ namespace SpaceJunkyard.Presentation
 
         private async Task CheckSaved()
         {
-            _unsaved = _stored.Loadable;
+            _unsaved = _stored.Loadable && !_refused;
             _unsaved = _unsaved && !await GameStore.Own.HoldsAsync(_stored.Save, _catalog);
         }
 
         // What was tapped before the stored game is known waits for it.
         private async void Play()
         {
-            if (!_finding.IsCompleted)
+            if (!await AwaitGame())
             {
-                _menu.SetEnabled(false);
-                await _finding;
-                if (this == null || !isActiveAndEnabled)
+                return;
+            }
+            if (_unread)
+            {
+                // It may only have been in use for a moment.
+                _finding = FindGame();
+                if (!await AwaitGame())
                 {
                     return;
                 }
-                _menu.SetEnabled(true);
             }
-            if (!_unsaved)
+            if (!_unsaved && !_unread)
             {
                 OpenYard();
                 return;
@@ -66,6 +70,23 @@ namespace SpaceJunkyard.Presentation
             _result = OwnSaveResult.Done;
             ShowQuestion();
             _question.Open();
+        }
+
+        // False if the player has left by then.
+        private async Task<bool> AwaitGame()
+        {
+            if (_finding.IsCompleted)
+            {
+                return true;
+            }
+            _menu.SetEnabled(false);
+            await _finding;
+            if (this == null || !isActiveAndEnabled)
+            {
+                return false;
+            }
+            _menu.SetEnabled(true);
+            return true;
         }
 
         private async void SaveFirst()
@@ -115,14 +136,15 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var full = _result == OwnSaveResult.Full;
-            _card.Q<Label>("question-ask").text = text.Get(_result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved");
-            var note = text.Get("menu.saveLoses");
+            _card.Q<Label>("question-ask").text =
+                text.Get(_unread ? "menu.notLoaded" : _result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved");
+            var note = text.Get(_unread ? "menu.staysStored" : "menu.saveLoses");
             _card.Q<Label>("question-note").text = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note;
             _card.Q<Button>("question-cancel").text = text.Get("menu.cancel");
-            _lose.text = text.Get("menu.dontSave");
+            _lose.text = text.Get(_unread ? "menu.newGame" : "menu.dontSave");
             _save.text = text.Get("menu.save");
-            // Trying again would change nothing.
-            _save.style.display = full ? DisplayStyle.None : DisplayStyle.Flex;
+            // Trying again would change nothing, and what nobody could read cannot be saved.
+            _save.style.display = full || _unread ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
         private void OpenYard()

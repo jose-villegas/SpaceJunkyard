@@ -69,6 +69,12 @@ namespace SpaceJunkyard.World.Saves
             return OwnSaveResult.Failed;
         }
 
+        // Every save asked for is on the disk when this returns.
+        internal void Flush()
+        {
+            _saves.FlushAsync();
+        }
+
         // The save this game belongs to, if it is still there and can be read. An automatic state from before the first one
         // was made does not know its number, so that one is looked for.
         private async Task<(int Number, GameSave Stored)> FindAsync(GameSave save, List<int> numbers, ShipCatalog catalog)
