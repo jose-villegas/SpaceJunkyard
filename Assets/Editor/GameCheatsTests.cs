@@ -648,8 +648,8 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Distance, before, "Two fingers zoom as before");
         }
 
-        // Fingers rest on the panels as the menu opens and lift under it, which the flight never hears of. One of them would
-        // make a pinch with the next finger in space, and any would keep later taps from their buttons.
+        // Fingers rest on the panels as the menu opens and lift under it, which the flight never hears of. The next finger gets
+        // the number of the first, so it takes two for one that is left over to make a pinch with it.
         [UnityTest]
         public IEnumerator FingersFromBeforeTheCheatsAreForgotten([Values(1, 2)] int resting)
         {
