@@ -14,8 +14,8 @@ namespace SpaceJunkyard.Presentation
         private const float GoesBack = 0.3f;
         private const float Slack = 0.5f;
 
-        private readonly Label _words = new();
-        private readonly Label _value = new();
+        private readonly RoleText _words = new();
+        private readonly RoleText _value = new();
         private readonly VisualElement _window;
         // Where the words go on out of sight.
         private readonly VisualElement _before;
@@ -48,8 +48,8 @@ namespace SpaceJunkyard.Presentation
         internal void Show(MessageLevel? level, string words = "", string value = "")
         {
             style.display = level.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
-            _words.text = words;
-            _value.text = value;
+            _words.Say(words);
+            _value.Say(value);
             _value.style.display = value.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             foreach (var (each, look) in MessageLevels.Looks)
             {

@@ -359,7 +359,7 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(resources.rootVisualElement, where);
                         }
 
-                        Assert.AreEqual(text.Get("hud.noFuelRoute"), Said(), where);
+                        Assert.AreEqual(RoleText.Bare(text.Get("hud.noFuelRoute")), Said(), where);
                         CheckLine(Lines()[0], ship, panels, where);
                         Assert.IsTrue(Shown(_root.Q("fuel-percent")), $"{where}: the ship had to give way");
                         messages++;

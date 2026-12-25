@@ -1082,7 +1082,7 @@ namespace SpaceJunkyard.Tests
         // The messages in the design panel, a line for each.
         internal static string Words(VisualElement yard)
         {
-            return string.Join("\n", yard.Query<Label>(className: "words").ToList().Select(words => words.text).Where(text => text != ""));
+            return string.Join("\n", yard.Query<RoleText>(className: "words").ToList().Select(words => words.Words).Where(text => text != ""));
         }
 
         // The levels of those messages, in the same order.

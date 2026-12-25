@@ -288,6 +288,50 @@ namespace SpaceJunkyard.Tests
             line.RemoveFromHierarchy();
         }
 
+        // A text names the role of a word, and the style sheet gives it its colour.
+        [UnityTest]
+        public IEnumerator TheWordThatMattersHasTheColourOfItsRole()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var line = new PopUp(true) { style = { position = Position.Absolute, left = 0, top = Length.Percent(40), width = 150 } };
+            _root.Q("yard").Add(line);
+            var words = line.Q<RoleText>(className: "words");
+            const string plain = "Not enough money for 2 < 3 of them";
+            line.Show(MessageLevel.Warning, plain, true);
+            yield return LayoutSettles();
+            Assert.AreEqual((plain, false), (words.text, words.enableRichText), "Without a role nothing changes");
+            var width = words.layout.width;
+
+            line.Reword("<fault>Not enough</fault> <money>money</money> for 2 < 3 of them");
+            yield return LayoutSettles();
+            Assert.AreEqual(plain, words.Words);
+            Assert.AreEqual(width, words.layout.width, 0.6f, "The roles take no room, so it runs as far as before");
+            Assert.IsTrue(line.Q("fade-right").ClassListContains("shown"));
+            string Hex(Color colour) => ColorUtility.ToHtmlStringRGB(colour);
+            var gold = Hex(line.Q(className: "value").resolvedStyle.color);
+            var yellow = Hex(words.resolvedStyle.color);
+            Assert.AreEqual($"<color=#{yellow}>Not enough</color> <color=#{gold}>money</color> for 2 <noparse><</noparse> 3 of them", words.text);
+
+            // A fault has the colour of its level, also when only the level changes.
+            var row = line.Q(className: "message");
+            row.RemoveFromClassList("warning");
+            row.AddToClassList("error");
+            yield return LayoutSettles();
+            var red = Hex(words.resolvedStyle.color);
+            Assert.AreNotEqual(yellow, red);
+            StringAssert.StartsWith($"<color=#{red}>Not enough</color>", words.text);
+
+            // What a player wrote is only ever text.
+            const string name = "<money>Tug</money> <b>";
+            words.Say($"<fault>Delete</fault> {RoleText.Literal(name)}?");
+            Assert.AreEqual($"Delete {name}?", words.Words);
+            Assert.AreEqual($"<color=#{red}>Delete</color> {name.Replace("<", "<noparse><</noparse>")}?", words.text);
+            words.Say(RoleText.Literal(name));
+            Assert.AreEqual((name, false), (words.text, words.enableRichText));
+            line.RemoveFromHierarchy();
+        }
+
         // What is being built stays on its tile, whichever ship is in view meanwhile.
         [UnityTest]
         public IEnumerator TheTileKeepsItsPictureWhileItIsBuilt()
@@ -322,19 +366,19 @@ namespace SpaceJunkyard.Tests
 
         private string Said()
         {
-            return string.Join(" | ", Lines().Select(line => line.Q<Label>(className: "words").text));
+            return string.Join(" | ", Lines().Select(line => line.Q<RoleText>(className: "words").Words));
         }
 
         private string Amount()
         {
-            return string.Join("", Lines().Select(line => line.Q<Label>(className: "value").text));
+            return string.Join("", Lines().Select(line => line.Q<RoleText>(className: "value").Words));
         }
 
         // Why there is no new ship.
         private string Refused()
         {
             var refusal = _flight.Q<PopUp>("refusal");
-            return refusal.Shown ? refusal.Q<Label>(className: "words").text : "";
+            return refusal.Shown ? refusal.Q<RoleText>(className: "words").Words : "";
         }
 
         // Every line in its place, and there to stay.

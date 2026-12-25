@@ -1,5 +1,14 @@
 /* The signs both screens share. Palette.uss comes before it. */
 
+/* The colours of the words that carry a meaning, by role. RoleText.cs lists the roles. */
+.role-text {
+    --word-money: rgb(255, 198, 93);
+    --word-fault: var(--error-text);
+}
+.warning .role-text {
+    --word-fault: var(--warning);
+}
+
 /* A message: the icon of its level, then its words. */
 .message {
     flex-direction: row;

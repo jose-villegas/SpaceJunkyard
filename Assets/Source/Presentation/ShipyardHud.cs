@@ -898,27 +898,33 @@ namespace SpaceJunkyard.Presentation
 
         private void PutQuestion()
         {
-            var label = _root.Q<Label>("ask-question");
-            label.text = _question.Name == null ? _text.Get(_question.Ask) : AskAbout(label, _question.Name);
+            var label = _root.Q<RoleText>("ask-question");
+            if (_question.Name == null)
+            {
+                label.Say(_text.Get(_question.Ask));
+            }
+            else
+            {
+                AskAbout(label, _question.Name);
+            }
             var note = _text.Get(_question.Note);
-            _root.Q<Label>("ask-note").text = _question.Time == null ? note : $"{_question.Time}\n{note}";
+            _root.Q<RoleText>("ask-note").Say(_question.Time == null ? note : $"{_question.Time}\n{note}");
             _root.Q<Button>("ask-yes").text = _text.Get(_question.Yes);
         }
 
         // On two lines at most, so that the answers stay on a small phone. A longer name loses its end.
-        private string AskAbout(Label label, string name)
+        private void AskAbout(RoleText label, string name)
         {
-            var words = _text.Format(_question.Ask, "name", name);
+            label.Say(_text.Format(_question.Ask, "name", RoleText.Literal(name)));
             var most = 2.5f * Height(label, "A");
-            for (var length = name.Length - 1; length > 0 && Height(label, words) > most; length--)
+            for (var length = name.Length - 1; length > 0 && Height(label, label.text) > most; length--)
             {
                 // Never half a character.
                 if (!char.IsHighSurrogate(name[length - 1]))
                 {
-                    words = _text.Format(_question.Ask, "name", name[..length].TrimEnd() + "…");
+                    label.Say(_text.Format(_question.Ask, "name", RoleText.Literal(name[..length].TrimEnd()) + "…"));
                 }
             }
-            return words;
         }
 
         private static float Height(Label label, string words)
