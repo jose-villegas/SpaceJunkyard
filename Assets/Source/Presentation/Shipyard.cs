@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using Shared.Sound;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
@@ -49,7 +48,7 @@ namespace SpaceJunkyard.Presentation
         private ShipDraft _draft;
         private ShipBlueprint _example;
         private ShipyardHud _hud;
-        private ButtonTaps _taps;
+        private ClayTouch _touch;
         private ShipInspection _inspection;
         private ShipCheck _check;
         // Revision of the draft that the inspection is about.
@@ -159,7 +158,7 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_ghost.Root);
             ListenForHands();
             Refresh();
-            _taps = new ButtonTaps(GetComponent<UIDocument>().rootVisualElement, GameSound.Tap);
+            _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement);
             GameSound.StartAmbience();
         }
 
@@ -191,7 +190,7 @@ namespace SpaceJunkyard.Presentation
             var sold = Undock();
             _check.Dispose();
             _hud?.Dispose();
-            _taps?.Dispose();
+            _touch?.Dispose();
             if (sold)
             {
                 _surface?.HandOff(_mesh);
