@@ -5,6 +5,7 @@ using NUnit.Framework;
 using Shared.Haptics;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -98,12 +99,9 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             SetFuel(ship, 0);
             yield return Within(5, () => _root.Q("collect").enabledInHierarchy);
-            // As long as a finger rests at least. A thud during the stronger tick is dropped.
-            var collect = _root.Q("collect").worldBound.center;
-            Touch(0, collect, TouchPhase.Began);
-            yield return Pass(0.05f);
-            Assert.AreEqual(HapticPrimitive.LowTick, motor.Pulses.Single().Item1, "The press");
-            Touch(0, collect, TouchPhase.Ended);
+            // So quick that the stronger press still runs when the answer comes.
+            Tap("collect");
+            Assert.AreEqual(HapticPrimitive.LowTick, motor.Pulses.First().Item1, "The press");
             yield return Within(5, () => Count("Refuse") == 1);
             yield return null;
             Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud), "Collect without fuel");
@@ -116,6 +114,23 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Count("Refuse") == 1);
             yield return null;
             Assert.IsEmpty(motor.Pulses, "The ship got stuck by itself");
+        }
+
+        [UnityTest]
+        public IEnumerator Yard_AQuickTapOnACard_IsRefusedInTheHand_WhenTheShipIsFull()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            Listen();
+            yield return FillYard(ShipBlueprint.MaxParts);
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            Tap("hold.large");
+            yield return Within(5, () => Count("Refuse") == 1);
+            yield return Pass(0.2f);
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            Assert.AreEqual((HapticPrimitive.Thud, 0.8f), motor.Pulses.Last(), "Felt last, and nothing cuts it short");
+            Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud));
         }
 
         [UnityTest]

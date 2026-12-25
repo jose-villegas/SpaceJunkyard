@@ -492,6 +492,8 @@ namespace SpaceJunkyard.Tests
                 text.Use(language);
                 yield return null;
                 yield return null;
+                yield return Rolled(_root.Q("selection-panel"));
+                yield return Rolled(resources);
                 var where = $"iPhone SE at 130%, {language.Code}, {why ?? "berth"}";
                 var status = _root.Q<Label>("status");
                 if (why != null)

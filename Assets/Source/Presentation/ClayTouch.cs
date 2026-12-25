@@ -24,11 +24,10 @@ namespace SpaceJunkyard.Presentation
         // A button that is switched off is dry clay.
         internal static readonly PressFeel Dry = new() { Depth = 1, Wide = 0, In = 0.04f, Out = 0.1f, Sink = 0, Dent = 0 };
 
-        private static event Action Refused;
-
         private readonly VisualElement _root;
         private readonly Presses _presses;
         private readonly ButtonTaps _taps;
+        private static event Action Refused;
         // Whether the last thing the player did was with a finger, not with a mouse or keys.
         private static bool _byFinger;
 

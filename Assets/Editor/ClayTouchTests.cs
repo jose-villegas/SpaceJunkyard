@@ -45,9 +45,9 @@ namespace SpaceJunkyard.Tests
             var play = menu.Q<Button>("play");
             var lip = settings.resolvedStyle.borderBottomColor;
             var neighbour = play.worldBound;
+            var rest = settings.resolvedStyle.backgroundColor;
             Send(settings, TouchPhase.Began);
-            Assert.AreEqual(1, _motor.Pulses.Count);
-            Assert.AreEqual((HapticPrimitive.LowTick, 0.6f), _motor.Pulses[0]);
+            CollectionAssert.AreEqual(new[] { (HapticPrimitive.LowTick, 1f), (HapticPrimitive.Click, 0.35f) }, _motor.Pulses);
             yield return Wait(0.3f);
             Assert.Less(settings.resolvedStyle.scale.value.y, 0.95f, "It gives way");
             foreach (var edge in new[] { settings.resolvedStyle.borderBottomColor, settings.resolvedStyle.borderLeftColor, settings.resolvedStyle.borderRightColor })
@@ -57,12 +57,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(neighbour, play.worldBound, "Nothing around it moves");
             Send(settings, TouchPhase.Ended);
             Assert.AreEqual(DisplayStyle.Flex, menu.Q("sheet").style.display.value, "The work is done at once");
-            Assert.AreEqual(1, _motor.Pulses.Count, "Nothing on release");
+            Assert.AreEqual(2, _motor.Pulses.Count, "Nothing on release");
             yield return Wait(0.6f);
             Assert.AreEqual(StyleKeyword.Null, settings.style.scale.keyword);
             Assert.AreEqual(StyleKeyword.Null, settings.style.borderBottomColor.keyword);
             Assert.AreEqual(StyleKeyword.Null, settings.style.borderLeftColor.keyword);
             Assert.AreNotEqual(settings.resolvedStyle.backgroundColor, lip);
+            Assert.AreEqual(rest, settings.resolvedStyle.backgroundColor, "No finger is left over it");
             yield return new ExitPlayMode();
         }
 
@@ -93,7 +94,7 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(pressed, 10);
             _motor.Pulses.Clear();
             GameSound.Act(GameSound.Book.Refuse);
-            Assert.AreEqual((HapticPrimitive.Thud, 0.35f), _motor.Pulses.Single());
+            Assert.AreEqual((HapticPrimitive.Thud, 0.8f), _motor.Pulses.Single());
             _motor.Pulses.Clear();
             GameSound.Play(GameSound.Book.Refuse);
             Assert.IsEmpty(_motor.Pulses, "Nobody asked for this one");
