@@ -1,0 +1,93 @@
+/* The colours of every button, by what its tap does: ButtonRole.cs says which is which. No sheet of a screen gives a button
+   a face, a lip, an ink or a colour for its sign, but for buttons that lie bare in a row or carry pictures. */
+
+/* Nothing is won or lost. */
+.plain, .choice, .sign-go, .sign-take {
+    background-color: var(--button);
+    border-color: var(--button-lip);
+    color: var(--button-ink);
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.plain:hover, .choice:hover, .sign-go:hover, .sign-take:hover {
+    background-color: var(--button-light);
+}
+/* It can still be taken back, or a question comes first: only the sign has a colour. */
+.sign-go {
+    -unity-background-image-tint-color: var(--go-sign);
+}
+.sign-take {
+    border-color: var(--take-sign-lip);
+    -unity-background-image-tint-color: var(--take-sign);
+}
+/* It happens now, and Undo does not bring it back: the whole face. */
+.does-go {
+    background-color: var(--go);
+    border-color: var(--go-lip);
+    color: var(--go-ink);
+    -unity-background-image-tint-color: var(--go-ink);
+}
+.does-go:hover {
+    background-color: var(--go-light);
+}
+.does-go > .sign {
+    -unity-background-image-tint-color: var(--go-ink);
+}
+.does-trade {
+    background-color: var(--trade);
+    border-color: var(--trade-lip);
+    color: var(--trade-ink);
+    -unity-background-image-tint-color: var(--trade-ink);
+}
+.does-trade:hover {
+    background-color: var(--trade-light);
+}
+.does-take {
+    background-color: var(--take);
+    border-color: var(--take-lip);
+    color: var(--take-ink);
+    -unity-background-image-tint-color: var(--take-ink);
+}
+.does-take:hover {
+    background-color: var(--take-light);
+}
+.refused {
+    background-color: var(--refused);
+    border-color: var(--refused-lip);
+    color: var(--refused-ink);
+    -unity-background-image-tint-color: var(--refused-ink);
+}
+.refused:hover {
+    background-color: var(--refused-light);
+}
+.refused > .sign {
+    -unity-background-image-tint-color: var(--refused-ink);
+}
+/* The one that is on, and the icon of an open panel. */
+.choice.active, .choice.chosen, .choice.selected, .open > .choice {
+    background-color: var(--chosen);
+    border-color: var(--chosen-lip);
+    color: var(--chosen-ink);
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+/* A ship to look at. Its picture lies on a darker face, and a ring marks the one in view. */
+.choice.tile {
+    background-color: var(--tile);
+}
+.choice.tile.chosen {
+    background-color: var(--tile-chosen);
+    border-color: var(--tile-ring);
+}
+/* Nothing to act on. */
+.plain:disabled, .choice:disabled, .sign-go:disabled, .sign-take:disabled, .does-go:disabled, .does-trade:disabled, .does-take:disabled {
+    background-color: var(--disabled);
+    border-color: var(--disabled-lip);
+    color: var(--disabled-ink);
+    -unity-background-image-tint-color: var(--disabled-ink);
+}
+/* The picture of a ship has its own colours. Only the sign in its place takes one. */
+.does-trade.unknown > .tile-picture {
+    -unity-background-image-tint-color: var(--trade-ink);
+}
+.does-trade.unknown:disabled > .tile-picture {
+    -unity-background-image-tint-color: var(--disabled-ink);
+}

@@ -48,6 +48,16 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.IsEmpty(names.Except(used).Except(read), "Used nowhere");
         }
 
+        // What a tap does has the same colours on every screen.
+        [Test]
+        public void OnlyTheSheetOfTheButtonsHasTheirColours()
+        {
+            foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Buttons.uss"))
+            {
+                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|refused)(-[a-z-]+)?\)", Text(path), path);
+            }
+        }
+
         [Test]
         public void EveryScreenLoadsItFirst()
         {
@@ -82,15 +92,21 @@ namespace SpaceJunkyard.Tests
         [TestCase("pop-up", "text text-quiet sign warning error-text")]
         [TestCase("tile", "text sign money over")]
         [TestCase("hollow", "text energy fuel cargo collect sunlight")]
-        [TestCase("button", "button-ink button-ink-quiet text sign money over")]
-        // Under the mouse. Known: "over" has only 3.8 there, and more would need another colour.
-        [TestCase("button-light", "button-ink button-ink-quiet text sign money")]
+        [TestCase("button", "button-ink button-ink-quiet text sign money over go-sign take-sign")]
+        // Under the mouse, where "over" gets lighter too.
+        [TestCase("button-light", "button-ink button-ink-quiet text sign money over-light")]
         [TestCase("disabled", "disabled-ink over")]
         [TestCase("label", "label-ink")]
-        [TestCase("groove-sizes", "button-ink-menu")]
+        [TestCase("groove-sizes", "button-ink")]
+        [TestCase("chosen", "chosen-ink")]
+        [TestCase("go", "go-ink")]
+        [TestCase("go-light", "go-ink")]
         [TestCase("trade", "trade-ink")]
-        [TestCase("refit", "refit-ink")]
-        [TestCase("refused", "button-ink")]
+        [TestCase("trade-light", "trade-ink")]
+        [TestCase("take", "take-ink")]
+        [TestCase("take-light", "take-ink")]
+        [TestCase("refused", "refused-ink warning over")]
+        [TestCase("refused-light", "refused-ink warning over-light")]
         public void WordsAreEasyToRead(string ground, string words)
         {
             foreach (var word in words.Split(' '))

@@ -38,10 +38,6 @@
 #resources-panel .fold-value {
     color: var(--money);
 }
-#resources-panel.open > .fold-icon {
-    background-color: var(--chosen-cash);
-    border-color: var(--chosen-lip-cash);
-}
 #cash {
     height: 100%;
     margin: 0;
@@ -80,13 +76,10 @@
     padding: 0;
     border-width: 0;
     border-radius: var(--round-tile);
-    background-color: var(--tile);
 }
 /* The ship in view. */
 .tile.chosen {
     border-width: 2px;
-    border-color: var(--tile-ring);
-    background-color: var(--tile-chosen);
 }
 .tile-picture {
     position: absolute;
@@ -107,6 +100,8 @@
     width: 20px;
     height: 20px;
     background-image: url("Lucide/rocket.png");
+}
+.choice.unknown > .tile-picture {
     -unity-background-image-tint-color: var(--sign);
 }
 .tile.unknown.chosen > .tile-picture {
@@ -138,7 +133,6 @@
     padding: 0 4px;
 }
 #again:disabled {
-    background-color: var(--disabled);
     opacity: 1;
 }
 /* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 21 units show. */
@@ -158,14 +152,10 @@
 #again-price {
     margin: 0;
     padding: 0;
-    color: var(--money);
     font-size: 13px;
 }
 #again:disabled > #again-picture {
     opacity: 0.5;
-}
-#again:disabled > #again-price {
-    color: var(--disabled-ink);
 }
 /* It is the money that is missing, not a free berth. */
 #again.over:disabled > #again-price {
@@ -326,30 +316,18 @@
     flex-basis: 0;
     min-width: 0;
     padding: 0 6px;
-    background-color: var(--action);
-    color: var(--action-ink);
-    border-color: var(--action-lip);
     font-size: 17px;
     -unity-text-auto-size: best-fit 11px 17px;
     white-space: nowrap;
 }
 #selection-panel #sell {
     margin-left: 6px;
-    background-color: var(--trade);
-    border-color: var(--trade-lip);
-    color: var(--trade-ink);
 }
 #selection-panel #refit {
     display: none;
     margin-left: 6px;
-    background-color: var(--refit);
-    border-color: var(--refit-lip);
-    color: var(--refit-ink);
 }
 #selection-panel #collect:disabled, #selection-panel #sell:disabled, #selection-panel #refit:disabled {
-    background-color: var(--disabled);
-    border-color: var(--disabled-lip);
-    color: var(--disabled-ink);
     opacity: 1;
 }
 /* As wide as its column, also above the closed icon. */
@@ -510,12 +488,6 @@
     border-width: 0;
     border-bottom-width: var(--lip);
     border-radius: var(--round-button);
-    background-color: var(--button);
-    border-color: var(--button-lip);
-}
-.open > .fold-icon {
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
 }
 .closed-face, .open-face {
     align-items: center;
@@ -526,9 +498,6 @@
 }
 .open-face {
     background-color: var(--chosen);
-}
-.gold .open-face {
-    background-color: var(--chosen-cash);
 }
 /* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
 .fold-icon:active > .face {

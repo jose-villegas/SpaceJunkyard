@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Palette.uss" />
+    <Style src="Buttons.uss" />
     <Style src="Launcher.uss" />
     <SpaceJunkyard.Presentation.SafeArea name="menu">
         <ui:VisualElement name="home">

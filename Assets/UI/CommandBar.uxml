@@ -1,6 +1,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Palette.uss" />
     <Style src="Signs.uss" />
+    <Style src="Buttons.uss" />
     <Style src="Salvage.uss" />
     <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>

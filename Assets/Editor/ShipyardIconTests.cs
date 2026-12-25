@@ -265,7 +265,8 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(text.Get("yard.resetNote"), _root.Q<Label>("ask-note").text);
                 Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("ask-cancel").text);
                 Assert.AreEqual(text.Get("yard.reset"), _root.Q<Button>("ask-yes").text);
-                AssertColour(PaletteTests.Named("take"), _root.Q("ask-yes").resolvedStyle.backgroundColor, "Reset takes away");
+                AssertColour(PaletteTests.Named("button"), _root.Q("ask-yes").resolvedStyle.backgroundColor, "Undo brings it back");
+                AssertColour(PaletteTests.Named("take-sign"), _root.Q("ask-yes").resolvedStyle.unityBackgroundImageTintColor, "Reset takes away");
                 Assert.AreSame(_root.Q("ask-cancel"), _root.panel.focusController.focusedElement, "Enter keeps the design");
                 CheckFit(_root.Q("ask-box"), name);
                 cancel();

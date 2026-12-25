@@ -38,9 +38,6 @@
     border-radius: var(--round-menu-button);
     border-width: 0;
     border-bottom-width: var(--lip-big);
-    border-color: var(--menu-button-lip);
-    color: var(--menu-button-ink);
-    background-color: var(--menu-button);
     margin: 6px;
     height: 56px;
     min-width: 250px;
@@ -50,8 +47,6 @@
     height: 70px;
     min-width: 310px;
     border-radius: var(--round-big);
-    background-color: var(--action-menu);
-    border-color: var(--action-lip-menu);
 }
 #sheet {
     display: none;
@@ -154,14 +149,6 @@
     font-size: 18px;
     height: 50px;
     min-width: 150px;
-    background-color: var(--button-menu);
-    color: var(--button-ink-menu);
-    border-color: var(--button-lip-menu);
-}
-#choices Button.selected {
-    background-color: var(--chosen-settings);
-    border-color: var(--chosen-lip-settings);
-    color: var(--chosen-ink-settings);
 }
 /* Where the keys are. */
 #choices Button:focus {
@@ -184,9 +171,6 @@
     min-width: 0;
     height: 50px;
     font-size: 18px;
-    background-color: var(--button-menu);
-    color: var(--button-ink-menu);
-    border-color: var(--button-lip-menu);
 }
 /* Where the keys come back to once the languages close. */
 #menu #language-choice:focus {
@@ -258,15 +242,15 @@
     border-radius: var(--round-tray);
     background-color: var(--groove-sizes);
     /* Of bare words. That of covered ones is the lump's. */
-    color: var(--button-ink-menu);
+    color: var(--button-ink);
 }
 /* The lump under the chosen size, which slides from one to the next. */
 #sizes .choice-lump {
     border-bottom-width: var(--lip-big);
     border-radius: var(--round-menu-button);
-    background-color: var(--chosen-settings);
-    border-color: var(--chosen-lip-settings);
-    color: var(--chosen-ink-settings);
+    background-color: var(--chosen);
+    border-color: var(--chosen-lip);
+    color: var(--chosen-ink);
 }
 #sizes Button {
     flex-grow: 1;
@@ -275,21 +259,10 @@
     height: 50px;
     font-size: 18px;
     background-color: rgba(0, 0, 0, 0);
-    color: var(--button-ink-menu);
     border-color: rgba(0, 0, 0, 0);
 }
-#sizes Button.selected {
-    color: var(--chosen-ink-settings);
-}
-/* Lighter under the pointer, as in the yard. */
-#menu Button:hover, #language-popup Button:hover {
-    background-color: var(--menu-button-light);
-}
-#choices Button:hover, #sizes Button:hover, #menu #language-choice:hover {
+#sizes Button:hover {
     background-color: var(--button-light);
-}
-#menu #play:hover, #choices Button.selected:hover {
-    background-color: var(--action-light);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
 #sizes Button.selected:hover, #sizes.sliding Button:hover {

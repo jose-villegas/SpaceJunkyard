@@ -26,20 +26,9 @@ Button {
     border-width: 0;
     border-bottom-width: var(--lip);
     border-radius: var(--round-button);
-    background-color: var(--button);
-    border-color: var(--button-lip);
-    color: var(--button-ink);
-}
-Button:hover {
-    background-color: var(--button-light);
 }
 Button:disabled, .choice-lump:disabled {
     opacity: 0.45;
-}
-Button.active {
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
-    color: var(--chosen-ink);
 }
 #tag {
     position: absolute;
@@ -138,6 +127,9 @@ Button.active {
 .card #price.over {
     color: var(--over);
 }
+.card:hover #price.over {
+    color: var(--over-light);
+}
 #included {
     width: 92px;
     height: 106px;
@@ -187,7 +179,6 @@ Button.glyph {
     height: 48px;
     padding: 0;
     background-size: 26px 26px;
-    -unity-background-image-tint-color: var(--button-ink);
 }
 #build .glyph {
     margin-right: 6px;
@@ -195,23 +186,15 @@ Button.glyph {
 #history .glyph {
     margin-left: 6px;
 }
-/* What takes something away says so in a warning colour, on its icon and lip only, so it never outshouts Launch. */
-Button.sign-take.glyph {
-    -unity-background-image-tint-color: var(--take-sign);
-    border-color: var(--take-sign-lip);
-}
-/* Nothing to act on: grey and faint, whatever its colour when it can act. */
+/* Nothing to act on: fainter than words, as a picture stays clear for longer. */
 Button.glyph:disabled {
     opacity: 0.35;
-    -unity-background-image-tint-color: var(--disabled-ink);
-    border-color: var(--button-lip);
 }
 #blend {
     background-image: url("Icons/joins-hard.png");
 }
 #blend.active {
     background-image: url("Icons/joins-soft.png");
-    -unity-background-image-tint-color: var(--chosen-ink);
 }
 #remove {
     background-image: url("Lucide/trash-2.png");
@@ -462,28 +445,12 @@ Button.glyph:disabled {
     -unity-text-align: middle-right;
     color: var(--over);
 }
-#launch.ready {
-    background-color: var(--go);
-    border-color: var(--go-lip);
-    color: var(--go-ink);
-}
-#launch.ready:hover {
-    background-color: var(--go-light);
-}
 #launch.ready #launch-mark {
     background-image: url("Lucide/rocket.png");
-    -unity-background-image-tint-color: var(--go-ink);
 }
-#launch.wrong {
-    background-color: var(--refused);
-    border-color: var(--refused-lip);
-}
-#launch.wrong:hover {
-    background-color: var(--refused-light);
-}
+/* Bright, as red is hard to read here. */
 #launch.wrong #launch-mark {
     background-image: url("Lucide/octagon-x.png");
-    -unity-background-image-tint-color: var(--button-ink);
 }
 #launch.unfinished #launch-mark {
     background-image: url("Lucide/triangle-alert.png");
@@ -491,7 +458,6 @@ Button.glyph:disabled {
 }
 #launch.over {
     padding: 0 64px;
-    border-color: var(--over-lip);
 }
 #launch.over #launch-mark {
     background-image: url("Lucide/coins.png");
@@ -502,6 +468,9 @@ Button.glyph:disabled {
 }
 #launch.over:hover #launch-over {
     color: var(--over-light);
+}
+#launch.over:hover #launch-mark {
+    -unity-background-image-tint-color: var(--over-light);
 }
 /* Open: the designs to choose from over the figures, inside the panel. */
 #designs {
@@ -638,7 +607,6 @@ Button.glyph:disabled {
     border-width: 0;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-    background-color: var(--pop-up);
     background-image: url("Lucide/x.png");
 }
 /* Reset and Delete ask first, over a dimmed yard. */
@@ -683,12 +651,16 @@ Button.glyph:disabled {
 }
 #ask-yes {
     margin-left: 8px;
-    background-color: var(--take);
-    border-color: var(--take-lip);
-    color: var(--take-ink);
+    padding: 0 8px 0 36px;
+    background-size: 20px 20px;
+    background-position-x: left 12px;
+    background-repeat: no-repeat;
 }
-#ask-yes:hover {
-    background-color: var(--take-light);
+#ask-yes.sign-take {
+    background-image: url("Lucide/eraser.png");
+}
+#ask-yes.does-take {
+    background-image: url("Lucide/trash-2.png");
 }
 /* Thinner over the few lines a phone has room for, so that the reasons stay clear of it. */
 .compact #details .fade, .compact #choices .fade {
@@ -723,9 +695,6 @@ Button.glyph:disabled {
 }
 .compact .fold {
     display: flex;
-}
-.compact .fold.active {
-    -unity-background-image-tint-color: var(--chosen-ink);
 }
 .compact #modes Button {
     height: 44px;

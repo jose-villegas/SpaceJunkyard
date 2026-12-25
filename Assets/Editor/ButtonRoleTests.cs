@@ -97,6 +97,97 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The colours that show are those of the role, whatever the screen adds.
+        [UnityTest]
+        public IEnumerator Yard_EachButtonHasTheColoursOfItsRole()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteBrokenShips();
+            foreach (var state in new[] { new ShipInspection(), new ShipInspection { WingsBlocked = true }, new ShipInspection { Checking = true } })
+            {
+                Judge(state);
+                yield return null;
+                yield return null;
+                AssertLooks(_root, $"Launch: {state.State}");
+            }
+            Press("open");
+            yield return null;
+            Press("design-kept-2-delete");
+            yield return null;
+            yield return null;
+            AssertLooks(_root, "Delete");
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_EachButtonHasTheColoursOfItsRole()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            AssertLooks(_flight, "the flight");
+            AssertLooks(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "the money");
+        }
+
+        [UnityTest]
+        public IEnumerator Menu_EachButtonHasTheColoursOfItsRole()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                yield return OpenLanguages(menu);
+                AssertLooks(menu, "the menu");
+            }
+        }
+
+        private static void AssertLooks(VisualElement root, string where)
+        {
+            var looked = 0;
+            foreach (var button in root.Query<Button>().ToList())
+            {
+                // Bare in a row, over a face of its own, a picture of a ship, or a design that does not open.
+                if (button.parent.name is "modes" or "speeds" or "sizes" || button.name == "parts-filter" ||
+                    button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice) || button.parent.ClassListContains("faulty"))
+                {
+                    continue;
+                }
+                var name = Look(button);
+                var style = button.resolvedStyle;
+                AssertColour(PaletteTests.Named(name), style.backgroundColor, $"{where}: the face of {button.name}");
+                AssertColour(PaletteTests.Named(name + "-ink"), style.color, $"{where}: the words of {button.name}");
+                // Neither pressed nor marked for the keys.
+                if (button.style.borderBottomColor.keyword == StyleKeyword.Null && button.focusController?.focusedElement != button)
+                {
+                    var lip = name == "button" && button.ClassListContains(ButtonRole.TakeLight) ? "take-sign-lip" : name + "-lip";
+                    AssertColour(PaletteTests.Named(lip), style.borderBottomColor, $"{where}: the lip of {button.name}");
+                }
+                looked++;
+            }
+            Assert.Greater(looked, 0, where);
+        }
+
+        private static string Look(Button button)
+        {
+            if (!button.enabledInHierarchy)
+            {
+                return "disabled";
+            }
+            if (button.ClassListContains(ButtonRole.Choice) &&
+                (new[] { "active", "chosen", "selected" }.Any(button.ClassListContains) || button.parent.ClassListContains("open")))
+            {
+                return "chosen";
+            }
+            return ButtonRole.All.Single(button.ClassListContains) switch
+            {
+                ButtonRole.Go => "go",
+                ButtonRole.Trade => "trade",
+                ButtonRole.Take => "take",
+                ButtonRole.Refused => "refused",
+                _ => "button"
+            };
+        }
+
         private static void AssertRoles(VisualElement root, string where)
         {
             var buttons = root.Query<Button>().ToList();
