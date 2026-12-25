@@ -31,6 +31,7 @@ namespace SpaceJunkyard.Presentation
         private int _columns;
 
         internal bool IsOpen { get; private set; }
+        internal Rect Handle => _handle.worldBound;
 
         internal PartsFilter(VisualElement root, IReadOnlyList<(ShipModule Module, Button Card)> cards,
             Action beforeOpen, Action resetScroll)
