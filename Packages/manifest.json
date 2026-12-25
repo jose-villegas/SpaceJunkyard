@@ -1,10 +1,12 @@
 {
   "dependencies": {
     "com.sharedkit.baiyuandian": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.baiyuandian#baiyuandian/v0.1.2",
+    "com.sharedkit.haptics": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.haptics#haptics/v0.2.0",
     "com.sharedkit.introvideo": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
     "com.sharedkit.localization": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.2.0",
     "com.sharedkit.odometer": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",
     "com.sharedkit.persistence": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.persistence#persistence/v0.1.0",
+    "com.sharedkit.press": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.press#b21501a9f2a9930d0bbb0092a1511949627d1174",
     "com.sharedkit.sound": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.1.0",
     "com.unity.ai.navigation": "2.0.16",
     "com.unity.collab-proxy": "2.14.0",
@@ -58,10 +60,12 @@
   },
   "testables": [
     "com.sharedkit.baiyuandian",
+    "com.sharedkit.haptics",
     "com.sharedkit.introvideo",
     "com.sharedkit.localization",
     "com.sharedkit.odometer",
     "com.sharedkit.persistence",
+    "com.sharedkit.press",
     "com.sharedkit.sound"
   ]
 }
