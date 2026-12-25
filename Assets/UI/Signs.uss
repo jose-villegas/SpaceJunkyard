@@ -207,7 +207,7 @@
     width: 16.7%;
     height: 16.7%;
     border-radius: 50%;
-    background-color: var(--text-quiet);
+    background-color: var(--button-ink-quiet);
 }
 
 /* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
