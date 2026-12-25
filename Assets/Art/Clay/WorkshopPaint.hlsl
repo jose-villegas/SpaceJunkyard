@@ -68,13 +68,13 @@ float RoundedBlock(float3 p, float3 inner, float radius)
     return length(max(q, 0)) + min(max(max(q.x, q.y), q.z), 0) - radius;
 }
 
-// The space cut out of a collector, as in ClayPiece.
+// The space cut out of a collector, as in collector.scoop.part.
 float CollectorBowl(float3 p)
 {
     return RoundedBlock(p - float3(0, .36, 0), float3(.12, .2, .28), .06);
 }
 
-// Inner half size and corner radius of a hold, as in ClayPiece.
+// Inner half size and corner radius of a hold, as in hold.standard.part and hold.large.part.
 float4 HoldBlock(bool large)
 {
     return large ? float4(.93, .48, .68, .16) : float4(.56, .34, .46, .16);

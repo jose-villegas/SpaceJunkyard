@@ -137,7 +137,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (_tool is TouchTool.Booster or TouchTool.Tank)
                 {
-                    Add(_tool == TouchTool.Booster ? ClayShape.Booster : ClayShape.Tank, Project(ray));
+                    Add(_tool == TouchTool.Booster ? ShipClay.Booster : ShipClay.Tank, Project(ray));
                 }
                 else
                 {

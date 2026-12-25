@@ -11,7 +11,6 @@ namespace SpaceJunkyard.World.Ships
     internal sealed class ShipDraft
     {
         internal const int MaxSteps = 64;
-        private const string Hull = "hull.command";
 
         private readonly ShipCatalog _catalog;
         // Each step as the ship was before it, whether another design took its place, and whether it was on trial.
@@ -48,7 +47,7 @@ namespace SpaceJunkyard.World.Ships
         }
         internal bool Full => Blueprint.Parts.Count >= ShipBlueprint.MaxParts;
 
-        internal ShipDraft(ShipCatalog catalog, string name) : this(catalog, Bare(Fit(name)))
+        internal ShipDraft(ShipCatalog catalog, string name) : this(catalog, Bare(catalog.Hull(), Fit(name)))
         {
             _named = true;
         }
@@ -264,13 +263,13 @@ namespace SpaceJunkyard.World.Ships
             return name.TrimEnd();
         }
 
-        private static ShipBlueprint Bare(string name)
+        private static ShipBlueprint Bare(string hull, string name)
         {
             return new ShipBlueprint
             {
                 Version = ShipBlueprint.CurrentVersion,
                 Name = name,
-                Parts = { new ShipPart { Id = Hull, Position = Vector3.zero, Rotation = Quaternion.identity } }
+                Parts = { new ShipPart { Id = hull, Position = Vector3.zero, Rotation = Quaternion.identity } }
             };
         }
     }

@@ -283,7 +283,7 @@ namespace SpaceJunkyard.Tests
                 for (var point = 0; point < 500; point++)
                 {
                     var p = random.NextFloat3(-(float3)ShipBlueprint.Reach - 1, (float3)ShipBlueprint.Reach + 1);
-                    var nearest = ClayPiece.RoundedBlock(p - ClayField.HullCenter, ClayField.HullBlock.xyz, ClayField.HullBlock.w);
+                    var nearest = ClayPiece.RoundedBlock(p - ShapeReference.HullCenter, ShapeReference.HullBlock.xyz, ShapeReference.HullBlock.w);
                     foreach (var piece in field.Pieces)
                     {
                         nearest = math.min(nearest, piece.Distance(p));

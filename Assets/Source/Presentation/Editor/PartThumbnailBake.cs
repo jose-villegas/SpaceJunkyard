@@ -25,7 +25,7 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const int Pixels = 256;
         internal const string Folder = "Assets/UI/Parts";
         private const string ListPath = "Assets/UI/Resources/" + PartThumbnails.ResourceName + ".asset";
-        private const string CatalogPath = "Assets/Ships/Modules.asset";
+        private const string CatalogPath = "Assets/Ships/Resources/Modules.asset";
         // How much of the square the part fills along its longer side.
         private const float Fill = 0.88f;
         // Rendered this many times larger, then averaged, for smooth edges.

@@ -1,0 +1,12 @@
+{
+  "Version": 1,
+  "Id": "frame.beam",
+  "Color": "lagoon",
+  "Shapes": [
+    {"Shape": "box", "Size": [2.38, 0.3, 0.3], "Round": 0.09},
+    {"Shape": "box", "Size": [0.18, 0.4, 0.4], "Round": 0.06, "Repeat": 5, "Step": [0.55, 0, 0]}
+  ],
+  "Stamps": [
+    {"Mark": "band", "Size": [0.2], "Color": "vanilla", "Repeat": 5, "Step": [0.55, 0, 0]}
+  ]
+}

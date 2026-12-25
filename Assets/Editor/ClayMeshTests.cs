@@ -556,7 +556,7 @@ namespace SpaceJunkyard.Tests
         // The weight a vertex hands the shader: signed by the piece's paint, a booster's up and a tank's down.
         internal static float Signed(float weight, int piece, in ClayField field)
         {
-            return piece < field.Pieces.Length && field.Pieces[piece].Shape != ClayShape.Booster ? -weight : weight;
+            return piece < field.Pieces.Length && ShapeReference.Of(field.Pieces[piece]) != ClayShape.Booster ? -weight : weight;
         }
 
         // What the shader shows for a signed weight it has interpolated: hull paint at 0, the piece's own at 1 either way.
@@ -670,7 +670,7 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < 65; i++)
             {
                 var paint = field.PaintCoordinates(i == 0 ? point : point + random.NextFloat3Direction() * 0.003f, out var owner);
-                if (math.max(owner, 0) == vertex.Piece && math.abs(math.abs(paint.w) - vertex.Weight) < 0.03f)
+                if (math.max(owner, 0) == vertex.Piece && math.abs(paint.w - vertex.Weight) < 0.03f)
                 {
                     return true;
                 }
