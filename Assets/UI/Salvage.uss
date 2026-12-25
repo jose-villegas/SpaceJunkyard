@@ -350,12 +350,14 @@
     margin-left: 6px;
     background-color: var(--trade);
     border-color: var(--trade-lip);
+    color: var(--trade-ink);
 }
 #selection-panel #refit {
     display: none;
     margin-left: 6px;
     background-color: var(--refit);
     border-color: var(--refit-lip);
+    color: var(--refit-ink);
 }
 #selection-panel #collect:disabled, #selection-panel #sell:disabled, #selection-panel #refit:disabled {
     background-color: var(--disabled);

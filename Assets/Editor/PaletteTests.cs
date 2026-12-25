@@ -7,7 +7,8 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Tests
 {
-    // The look of the UI stands in Palette.uss alone, so that it can change in one go.
+    // The look of the UI stands in Palette.uss alone, so that it can change in one go. Not covered: the cheats in Assets/UI/Cheats,
+    // which players never see, and the colours inside ClayWorkshop.uxml.
     public class PaletteTests
     {
         private const string Folder = "Assets/UI/";
@@ -41,7 +42,9 @@ namespace SpaceJunkyard.Tests
             var used = Sheets.SelectMany(path => Regex.Matches(Text(path), @"var\((--[\w-]+)\)").Select(name => name.Groups[1].Value)).ToHashSet();
             CollectionAssert.IsEmpty(used.Except(names), "Without a value");
             var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
-            CollectionAssert.IsEmpty(names.Except(used).Where(name => !code.Contains($"\"{name}\"")), "Used nowhere");
+            var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
+            CollectionAssert.IsEmpty(read.Except(names), "Read by code, but without a value");
+            CollectionAssert.IsEmpty(names.Except(used).Except(read), "Used nowhere");
         }
 
         [Test]
@@ -52,6 +55,14 @@ namespace SpaceJunkyard.Tests
                 var sheets = Regex.Matches(File.ReadAllText(path), "<Style src=\"([^\"]+)\"").Select(sheet => sheet.Groups[1].Value).ToArray();
                 Assert.IsTrue(sheets.Length == 0 || sheets[0] == "Palette.uss", path);
             }
+        }
+
+        // Names do not work in the layout itself. The workshop is a bench for clay and no screen of the game.
+        [Test]
+        public void NoScreenHasColoursInItsLayout()
+        {
+            var found = Directory.GetFiles(Folder, "*.uxml").Where(path => Regex.IsMatch(File.ReadAllText(path), "style=\"[^\"]*(rgba?\\(|#[0-9a-fA-F]{3})"));
+            CollectionAssert.AreEqual(new[] { "ClayWorkshop.uxml" }, found.Select(Path.GetFileName));
         }
 
         [TestCase("ChoiceRow")]
@@ -70,15 +81,27 @@ namespace SpaceJunkyard.Tests
         [TestCase("pop-up", "text text-quiet sign warning error-text")]
         [TestCase("tile", "text sign money over")]
         [TestCase("button", "button-ink button-ink-quiet sign money cargo sunlight over")]
+        // Under the mouse. Known: "over" has only 3.8 there, and more would need another colour.
+        [TestCase("button-light", "button-ink button-ink-quiet sign money cargo sunlight")]
         [TestCase("disabled", "disabled-ink over")]
         [TestCase("label", "label-ink")]
+        [TestCase("groove-sizes", "button-ink-menu")]
+        [TestCase("trade", "trade-ink")]
+        [TestCase("refit", "refit-ink")]
+        [TestCase("refused", "button-ink")]
         public void WordsAreEasyToRead(string ground, string words)
         {
             foreach (var word in words.Split(' '))
             {
-                var (one, other) = (Light(Named(word)), Light(Named(ground)));
-                Assert.GreaterOrEqual((Mathf.Max(one, other) + 0.05f) / (Mathf.Min(one, other) + 0.05f), 4.5f, $"{word} on {ground}");
+                Assert.GreaterOrEqual(Contrast(Named(word), Named(ground)), 4.5f, $"{word} on {ground}");
             }
+        }
+
+        // From 1, the same, to 21, black on white.
+        internal static float Contrast(Color one, Color other)
+        {
+            var (first, second) = (Light(one), Light(other));
+            return (Mathf.Max(first, second) + 0.05f) / (Mathf.Min(first, second) + 0.05f);
         }
 
         private static float Light(Color color)

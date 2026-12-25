@@ -198,8 +198,9 @@ namespace SpaceJunkyard.Presentation
 
         private void Draw(Vector3 center, Orbiter ship, OrbitTransfer flight)
         {
-            var selected = ship.Radius > 0;
-            var matching = flight.Remaining > 0;
+            // The colours come with the style sheets of the screen, and before them there is nothing to show.
+            var selected = ship.Radius > 0 && _bridge.Colors != null;
+            var matching = selected && flight.Remaining > 0;
             _current.enabled = _direction.enabled = selected;
             _target.enabled = matching;
             _intercept.enabled = matching && !flight.Circularizing;
@@ -208,7 +209,6 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
 
-            // They come with the style sheets of the screen.
             if (_colors != _bridge.Colors)
             {
                 Paint(_bridge.Colors);
@@ -272,7 +272,7 @@ namespace SpaceJunkyard.Presentation
                 _exposure.SetPixelData(exposure.Light, 0);
                 _exposure.Apply(false);
             }
-            if (_colors != null && _sunlit != _bridge.Sunlit)
+            if (_sunlit != _bridge.Sunlit)
             {
                 _sunlit = _bridge.Sunlit;
                 Paint(_direction, Tint, _bridge.Sunlit ? _colors.OrbitLine : _colors.Shadow);

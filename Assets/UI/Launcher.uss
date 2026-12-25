@@ -200,7 +200,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: var(--dim);
+    background-color: var(--dim-languages);
 }
 #language-safe {
     justify-content: center;
@@ -256,7 +256,7 @@
     flex-grow: 1;
     flex-direction: row;
     border-radius: var(--round-tray);
-    background-color: var(--button-menu);
+    background-color: var(--groove-sizes);
     /* Of bare words. That of covered ones is the lump's. */
     color: var(--button-ink-menu);
 }

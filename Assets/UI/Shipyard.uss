@@ -126,7 +126,6 @@ Button.active {
 }
 .card #price.over {
     color: var(--over);
-    opacity: 0.7;
 }
 #included {
     width: 92px;
@@ -477,7 +476,7 @@ Button.glyph:disabled {
 }
 #launch.wrong #launch-mark {
     background-image: url("Lucide/octagon-x.png");
-    -unity-background-image-tint-color: var(--text);
+    -unity-background-image-tint-color: var(--button-ink);
 }
 #launch.unfinished #launch-mark {
     background-image: url("Lucide/triangle-alert.png");
@@ -581,7 +580,7 @@ Button.glyph:disabled {
 .design-note {
     font-size: 13px;
     white-space: normal;
-    color: var(--text-quiet);
+    color: var(--button-ink-quiet);
 }
 .bin {
     margin-left: 6px;
@@ -600,7 +599,7 @@ Button.glyph:disabled {
 .faulty .design-row:disabled {
     opacity: 1;
 }
-.faulty .design-name, .faulty .design-time {
+.faulty .design-name, .faulty .design-time, .faulty .design-note {
     color: var(--text-quiet);
 }
 .faulty .bin {
