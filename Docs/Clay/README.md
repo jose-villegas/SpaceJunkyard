@@ -113,6 +113,6 @@ In [ClayStudy](../../Assets/Scenes/ClayStudy.unity), use **Space** to separate t
 
 Keep the silhouette readable from 30° off vertical. Use broad blocks of color, rounded seams and soft highlights. Save the gloss for glass. [Dough](../../Assets/Art/Clay/Dough.mat) controls surface relief, impression scale, diffuse wrap and roughness.
 
-Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)
+Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Move and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
 
 [Showcase](../../README.md) · [Run the scenes](../Setup/) · [Rendering close up and at a distance](../Rendering/)

@@ -249,13 +249,13 @@ Button.glyph:disabled {
     -unity-background-image-tint-color: rgb(17, 22, 52);
 }
 #place {
-    background-image: url("Lucide/hand.png");
+    background-image: url("Icons/tool-place.png");
 }
 #offset {
-    background-image: url("Lucide/move-3d.png");
+    background-image: url("Icons/tool-move.png");
 }
 #turn {
-    background-image: url("Lucide/rotate-3d.png");
+    background-image: url("Icons/tool-turn.png");
 }
 /* Beside the modes, level with them, on the bench and clear of the tray above them. */
 #tool-tip {
