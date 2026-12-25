@@ -530,10 +530,17 @@ namespace SpaceJunkyard.Tests
             var hud = manager.World.GetExistingSystemManaged<SalvageHudSystem>();
             GameWorld.Set(manager, new GameResources { Cash = 100000 });
             yield return SpaceJunkyardTests.AwaitChange(() => hud.CanBuyAgain);
+            var first = hud.Selected;
             hud.BuyAgain();
             Assert.IsTrue(hud.Buying);
-            yield return SpaceJunkyardTests.AwaitChange(() => !hud.Buying && hud.Fleet.Count == 2 && hud.CanBuyAgain);
+            yield return SpaceJunkyardTests.AwaitChange(() => !hud.Buying && hud.Fleet.Count == 2 && hud.Selected != first);
             Assert.IsTrue(GameRestore.IsReady(manager), "The request is gone");
+            // Two are all there is room for.
+            var second = hud.Selected;
+            hud.ShowShip(first);
+            yield return SpaceJunkyardTests.AwaitChange(() => hud.Selected == first);
+            manager.DestroyEntity(second);
+            yield return SpaceJunkyardTests.AwaitChange(() => hud.Fleet.Count == 1 && hud.CanBuyAgain);
 
             using (var pieces = manager.GetBuffer<ReplacedClay>(hud.Selected).Reinterpret<Entity>().ToNativeArray(Allocator.Temp))
             {

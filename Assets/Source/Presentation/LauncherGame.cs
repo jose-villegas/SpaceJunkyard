@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private ShipCatalog _catalog;
         [SerializeField] private Material _shipClay;
         [SerializeField] private GameObject _shipWings;
+        [SerializeField, Tooltip("Flight deck, tail and radio, which every ship has.")] private GameObject[] _shipFittings;
 
         private Button _continue;
         private Label _reason;
@@ -97,7 +98,7 @@ namespace SpaceJunkyard.Presentation
 
         private Texture2D Photograph(ShipBlueprint design, Mesh clay)
         {
-            return ShipPicture.Take(_camera, design, clay, _shipClay, _shipWings);
+            return ShipPicture.Take(_camera, design, clay, _shipClay, _shipWings, _shipFittings);
         }
 
         // A game that cannot be loaded says why. Without any the menu is that of a new player.

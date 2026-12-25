@@ -22,7 +22,9 @@ namespace SpaceJunkyard.Presentation
         internal static readonly Quaternion Facing = new(0.32885814f, 0.18877406f, -0.0672682f, 0.9228714f);
 
         // A ship that stands nowhere, built for its picture only. The scene needs the light of the yard, as the start screen has.
-        internal static Texture2D Take(Camera camera, ShipBlueprint design, Mesh mesh, Material clay, GameObject wings)
+        // The fittings are what every ship has besides its clay.
+        internal static Texture2D Take(Camera camera, ShipBlueprint design, Mesh mesh, Material clay, GameObject wings,
+            GameObject[] fittings)
         {
             var ship = new GameObject("Ship for its picture") { hideFlags = HideFlags.HideAndDontSave };
             var brushes = ClayBrushes.Create();
@@ -35,6 +37,10 @@ namespace SpaceJunkyard.Presentation
                 var shell = ship.AddComponent<MeshRenderer>();
                 shell.sharedMaterial = clay;
                 shell.SetPropertyBlock(paint);
+                foreach (var fitting in fittings)
+                {
+                    UnityEngine.Object.Instantiate(fitting, ship.transform, false);
+                }
                 foreach (var part in design.Parts)
                 {
                     if (part.Id == ShipClay.Wings)

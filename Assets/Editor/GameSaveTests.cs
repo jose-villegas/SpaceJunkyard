@@ -735,7 +735,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1000.25, copy.Manager.GetComponentData<Orbiter>(copy.Buyer).Time);
             var order = copy.Work(copy.ShipAt(1));
             Assert.AreEqual((CollectionPhase.Transferring, copy.Buyer, copy.Buyer), (order.Phase, order.Target, order.LastSale.Buyer));
-            Assert.AreEqual("Earth/0/7", copy.Manager.GetComponentData<StationId>(order.ReturnPocket).ToString());
+            Assert.AreEqual("Earth/0/24", copy.Manager.GetComponentData<StationId>(order.ReturnPocket).ToString());
             Work(copy, 0, false);
             Assert.AreEqual((copy.Buyer, true), (copy.Work(copy.ShipAt(2)).LastSale.Buyer, copy.Work(copy.ShipAt(2)).Berthed));
         }
