@@ -93,6 +93,72 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(icon.yMin - 3, badge.yMin, 1, where);
         }
 
+        // Open and closed, on every screen: what an icon shows stands in its middle, and its picture keeps clear of its badge.
+        [UnityTest]
+        public IEnumerator EveryFlightIconIsInTheMiddleAndClearOfItsBadge()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            SetCash(2480);
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            yield return OpenTime();
+            SpaceJunkyardTests.Submit(_root.Q<Button>("pause"));
+            yield return Within(5, () => new[] { "ship-state", "fleet-state", "time-stopped" }.All(badge => Shown(_root.Q(badge))));
+            try
+            {
+                foreach (var screen in FlightScreens().Concat(UiSize.Choices.Select(size => ("Desktop", 1600, 900, 96f, 0f, size))))
+                {
+                    yield return UseFlightScreen(screen, resources);
+                    foreach (var size in new[] { PanelSize.Icon, PanelSize.Open })
+                    {
+                        foreach (var name in FlightIcons)
+                        {
+                            yield return Fold(resources, name, size);
+                            yield return CheckIcon(Icon(resources, name), size, $"{screen.Item1} at {screen.Item6}%, {name} {size}");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+        }
+
+        private static IEnumerator CheckIcon(Button icon, PanelSize size, string where)
+        {
+            var face = icon.Q(className: size == PanelSize.Icon ? "closed-face" : "open-face");
+            // It rolls to the front first.
+            yield return Within(2, () => face.worldBound.height > face.layout.height * 0.99f);
+            var middle = icon.worldBound.center.x;
+            foreach (var part in face.Children().Where(Shown))
+            {
+                Assert.AreEqual(middle, part.worldBound.center.x, 0.51f, $"{where}: {part} is off the middle");
+            }
+            var picture = face.Q(className: "fold-picture").worldBound;
+            foreach (var value in face.Children().Skip(1).Where(Shown))
+            {
+                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 0.51f, $"{where}: the picture covers its number");
+            }
+            var badge = icon.parent.Q(className: "badge");
+            if (badge == null || !Shown(badge))
+            {
+                yield break;
+            }
+            // Lucide leaves one of its 24 units blank on every side, and the badge is round.
+            var blank = picture.width / 24;
+            var plate = badge.worldBound;
+            var nearest = new Vector2(Mathf.Clamp(plate.center.x, picture.xMin + blank, picture.xMax - blank),
+                Mathf.Clamp(plate.center.y, picture.yMin + blank, picture.yMax - blank));
+            Assert.Greater(Vector2.Distance(plate.center, nearest), plate.width / 2, $"{where}: {picture} touches its badge at {plate}");
+        }
+
         // Whatever unfolds in flight: a panel that is added later and forgets its size fails here.
         [UnityTest]
         public IEnumerator EveryFlightPanelComesBackAsItWasLeft()
