@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The small picture of a design, taken once as it leaves the yard, in the yard's light. The flight shows it in the fleet.
+    // The small picture of a design, taken once as it leaves the yard, in the yard's light, and again on the start screen for
+    // the ships of a stored game. The flight shows it in the fleet.
     internal static class ShipPicture
     {
         // At least twice the size of a tile's picture on most screens.
@@ -16,6 +18,41 @@ namespace SpaceJunkyard.Presentation
         private const float Fill = 0.94f;
         // Nothing else is ever on it, so nothing else is in the picture.
         private const int Layer = 30;
+        // The way the yard's camera looks.
+        internal static readonly Quaternion Facing = new(0.32885814f, 0.18877406f, -0.0672682f, 0.9228714f);
+
+        // A ship that stands nowhere, built for its picture only. The scene needs the light of the yard, as the start screen has.
+        internal static Texture2D Take(Camera camera, ShipBlueprint design, Mesh mesh, Material clay, GameObject wings)
+        {
+            var ship = new GameObject("Ship for its picture") { hideFlags = HideFlags.HideAndDontSave };
+            var brushes = ClayBrushes.Create();
+            try
+            {
+                ClayBrushes.Write(brushes, ShipClay.Build(design));
+                var paint = new MaterialPropertyBlock();
+                paint.SetTexture(ClayBrushes.Property, brushes);
+                ship.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var shell = ship.AddComponent<MeshRenderer>();
+                shell.sharedMaterial = clay;
+                shell.SetPropertyBlock(paint);
+                foreach (var part in design.Parts)
+                {
+                    if (part.Id == ShipClay.Wings)
+                    {
+                        ShipClay.HangWings(wings, ship.transform).SetLocalPositionAndRotation(part.Position, part.Rotation);
+                    }
+                }
+                return Take(camera, ship.transform, Array.Empty<Transform>(), Facing, Shipyard.Middle,
+                    Shipyard.PartsInView(design, Facing, true));
+            }
+            finally
+            {
+                // It goes at the end of the frame, and the screen must not show it until then.
+                ship.SetActive(false);
+                CoreUtils.Destroy(ship);
+                CoreUtils.Destroy(brushes);
+            }
+        }
 
         // Everything below the root as the yard shows it, except what belongs to the yard's own guides. The ship stands
         // straight for it, however the player turned it. The frame is where it lies as seen this way, from the point it is

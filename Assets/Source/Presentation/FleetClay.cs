@@ -1,25 +1,31 @@
 using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation
 {
     // Makes the clay of a stored game's ships while another screen is still shown, one design after another on the workers, so
-    // that the flight opens with its ships. The designs must be ones that this version can build.
+    // that the flight opens with its ships, and then a picture of each. The designs must be ones that this version can build.
     internal sealed class FleetClay : IDisposable
     {
         private readonly Dictionary<int, Mesh> _made = new();
+        private readonly Dictionary<int, Texture2D> _pictures = new();
+        private readonly Func<ShipBlueprint, Mesh, Texture2D> _photograph;
         private ClaySurface _surface;
         private Mesh _mesh;
 
         internal GameSave Save { get; }
-        internal bool Ready => _made.Count == Save.Designs.Length;
+        internal bool Ready => _made.Count == Save.Designs.Length && !Unseen;
+        private bool Unseen => _photograph != null && _pictures.Count < _made.Count;
 
-        internal FleetClay(GameSave save)
+        // Without someone to photograph them the ships have no pictures.
+        internal FleetClay(GameSave save, Func<ShipBlueprint, Mesh, Texture2D> photograph = null)
         {
             Save = save;
+            _photograph = photograph;
         }
 
         public void Dispose()
@@ -33,13 +39,24 @@ namespace SpaceJunkyard.Presentation
                 CoreUtils.Destroy(mesh);
             }
             _made.Clear();
+            foreach (var picture in _pictures.Values)
+            {
+                CoreUtils.Destroy(picture);
+            }
+            _pictures.Clear();
         }
 
-        // Every frame until it is ready.
+        // Every frame until it is ready. A frame takes one picture at most.
         internal void Update()
         {
             if (Ready)
             {
+                return;
+            }
+            if (Unseen)
+            {
+                var seen = Save.Designs[_pictures.Count];
+                _pictures.Add(seen.Number, _photograph(seen.Blueprint, _made[seen.Number]));
                 return;
             }
             var design = Save.Designs[_made.Count];
@@ -59,6 +76,16 @@ namespace SpaceJunkyard.Presentation
                 _made.Add(design.Number, _mesh);
                 _mesh = null;
             }
+        }
+
+        // It belongs to whoever takes it. The next ship of the design finds none here.
+        internal Texture2D TakePicture(int design)
+        {
+            if (_pictures.TryGetValue(design, out var picture))
+            {
+                _pictures[design] = null;
+            }
+            return picture;
         }
 
         // A mesh of its own for each ship, which frees it with the ship.

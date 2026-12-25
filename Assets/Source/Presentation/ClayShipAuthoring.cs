@@ -195,11 +195,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The ship has its design but none of its clay. It wears it from the same step on.
-        internal static void Fit(EntityManager manager, Entity ship, Mesh clay)
+        internal static void Fit(EntityManager manager, Entity ship, Mesh clay, Texture2D picture)
         {
             var request = manager.CreateEntity();
             manager.AddComponentData(request, new LoadedClay { Ship = ship });
-            manager.AddComponentData(request, new YardClay { Mesh = clay });
+            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
             ShipDesign.Copy(manager, ship, request);
         }
 

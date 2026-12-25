@@ -71,7 +71,8 @@ namespace SpaceJunkyard.Presentation
             using var ships = query.ToEntityArray(Allocator.Temp);
             foreach (var ship in ships)
             {
-                ClayShipSystem.Fit(EntityManager, ship, clay.Copy(EntityManager.GetComponentData<ShipDesign>(ship).Number));
+                var design = EntityManager.GetComponentData<ShipDesign>(ship).Number;
+                ClayShipSystem.Fit(EntityManager, ship, clay.Copy(design), clay.TakePicture(design));
                 if (EntityManager.HasComponent<EngineExhaust>(ship))
                 {
                     var exhaust = EntityManager.GetComponentData<EngineExhaust>(ship);

@@ -326,6 +326,35 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [Test]
+        public void EveryDesignIsPhotographedOnce()
+        {
+            var save = Take(Flying());
+            var taken = new List<Texture2D>();
+            var clay = new FleetClay(save, (design, mesh) =>
+            {
+                Assert.AreSame(save.Designs[taken.Count].Blueprint, design);
+                Assert.Greater(mesh.vertexCount, 0);
+                taken.Add(new Texture2D(4, 4));
+                return taken[^1];
+            });
+            var end = Time.realtimeSinceStartup + 30;
+            while (!clay.Ready && Time.realtimeSinceStartup < end)
+            {
+                var before = taken.Count;
+                clay.Update();
+                Assert.LessOrEqual(taken.Count, before + 1, "One a frame");
+            }
+            Assert.IsTrue(clay.Ready);
+            Assert.AreEqual(save.Designs.Length, taken.Count);
+            var number = save.Designs[0].Number;
+            Assert.AreSame(taken[0], clay.TakePicture(number));
+            Assert.IsNull(clay.TakePicture(number), "Only one owner");
+            clay.Dispose();
+            Assert.IsTrue(taken[0] != null, "It belongs to the flight now");
+            UnityEngine.Object.DestroyImmediate(taken[0]);
+        }
+
         // The whole way: launch, let the game save itself, leave, and come back to the same flight.
         [UnityTest]
         public IEnumerator AFlightIsStillThereAfterItWasLeft()
@@ -374,8 +403,26 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
             Assert.IsTrue(GameWorld.Has<OwnedClay>(manager), "It wears its clay from the first frame");
             Assert.IsFalse(GameWorld.Has<LoadedClay>(manager) || GameWorld.Has<ComingGame>(manager));
-            Assert.IsTrue(pictures.Picture(1) == null && picture == null, "A picture of the game before");
+            Assert.IsTrue(picture == null, "The picture of the game before is freed");
+            Assert.IsTrue(pictures.Picture(1) != null, "It has its picture from the first frame");
+            Assert.AreEqual(ShipPicture.Pixels, pictures.Picture(1).width);
             yield return CheckCopies(manager);
+            yield return CheckForgotten(manager, stored.Save);
+        }
+
+        // Where no picture can be taken, a ship must not show one of the game before.
+        private static IEnumerator CheckForgotten(EntityManager manager, GameSave save)
+        {
+            var plain = new FleetClay(save);
+            yield return SpaceJunkyardTests.AwaitChange(() =>
+            {
+                plain.Update();
+                return plain.Ready;
+            });
+            manager.World.GetExistingSystemManaged<GameLoadSystem>().Await(plain, ShipBlueprintTests.Catalog());
+            yield return SpaceJunkyardTests.AwaitChange(() => !GameWorld.Has<ComingGame>(manager) && !GameWorld.Has<LoadedClay>(manager));
+            Assert.IsTrue(GameWorld.Has<OwnedClay>(manager));
+            Assert.IsTrue(manager.World.GetExistingSystemManaged<ClayShipSystem>().Picture(1) == null, "A picture of the game before");
         }
 
         // A loaded ship can be bought again, but never without clay: such a request would stay and block the next loading.

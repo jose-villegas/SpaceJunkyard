@@ -13,6 +13,8 @@ namespace SpaceJunkyard.Presentation
     internal sealed partial class Launcher
     {
         [SerializeField] private ShipCatalog _catalog;
+        [SerializeField] private Material _shipClay;
+        [SerializeField] private GameObject _shipWings;
 
         private Button _continue;
         private Label _reason;
@@ -68,7 +70,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 _stored = stored;
                 _fleet?.Dispose();
-                _fleet = stored.Loadable ? new FleetClay(stored.Save) : null;
+                _fleet = stored.Loadable ? new FleetClay(stored.Save, Photograph) : null;
                 ShowGame();
                 await CheckSaved();
             }
@@ -76,6 +78,11 @@ namespace SpaceJunkyard.Presentation
             {
                 Debug.LogException(problem, this);
             }
+        }
+
+        private Texture2D Photograph(ShipBlueprint design, Mesh clay)
+        {
+            return ShipPicture.Take(_camera, design, clay, _shipClay, _shipWings);
         }
 
         // A game that cannot be loaded says why. Without any the menu is that of a new player.
