@@ -198,10 +198,10 @@ namespace SpaceJunkyard.Tests
             yield return null;
             var gizmo = Hidden<YardGizmo>("_gizmo");
             var rings = Enumerable.Range(0, 3).Select(axis => Enumerable.Range(0, 720).Select(i => Ring(axis, i / 2f)).ToArray()).ToArray();
-            // Only the half of a ring towards the viewer can be taken.
+            // Only the half of a ring towards the viewer can be taken, up to its very ends, where two rings meet here.
             var near = Enumerable.Range(0, 3).Select(axis => Enumerable.Range(0, 720).Select(i =>
                 Vector3.Dot(Handle(axis).TransformPoint(Quaternion.AngleAxis(i / 2f, Vector3.up) * Vector3.right * 92) -
-                    Handle(axis).position, _camera.transform.forward) < 0).ToArray()).ToArray();
+                    Handle(axis).position, _camera.transform.forward) < 1e-4f).ToArray()).ToArray();
 
             float Nearest(int axis, Vector2 point)
             {
@@ -237,7 +237,7 @@ namespace SpaceJunkyard.Tests
                         checks++;
                     }
                     // Just within reach and just out of it, outwards where nothing else is near.
-                    var center = At(Handle(axis).position);
+                    var center = Drawn(Handle(axis).position);
                     var normal = (point - center).normalized;
                     foreach (var reach in new[] { 14f, 35f })
                     {

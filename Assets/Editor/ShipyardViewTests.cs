@@ -62,7 +62,7 @@ namespace SpaceJunkyard.Tests
                     {
                         Drag(At(Vector3.zero), At(Vector3.zero) + turn);
                         yield return RoomMade();
-                        AssertInSight($"{size} turned to {_camera.transform.eulerAngles}");
+                        AssertInSight($"{size} turned to {Eye.rotation.eulerAngles}");
                     }
                 }
                 finally
@@ -70,6 +70,30 @@ namespace SpaceJunkyard.Tests
                     PutPhoneAway(screen);
                 }
             }
+        }
+
+        // The room and its light stay where they are, and what the finger drags across is the ship.
+        [UnityTest]
+        public IEnumerator LookingAroundTurnsTheShipAndNotTheCamera()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return RoomMade();
+            var camera = _camera.transform.rotation;
+            Assert.Less(Quaternion.Angle(Quaternion.identity, ShipRoot.rotation), 0.05f, "At first it stands as it was built");
+            Assert.Less(ShipRoot.position.magnitude, 1e-3f);
+            var middle = Vector3.up * 0.26f;
+            var stand = ShipRoot.TransformPoint(middle);
+            var eye = Eye.rotation;
+            var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
+            Drag(empty, empty + new Vector2(60, -20));
+            yield return RoomMade();
+            Assert.AreEqual(camera, _camera.transform.rotation);
+            Assert.Less(Vector3.Distance(stand, ShipRoot.TransformPoint(middle)), 1e-3f, "Around its middle");
+            var turned = Eye.rotation.eulerAngles - eye.eulerAngles;
+            Assert.AreEqual(30, turned.y, 0.1f, "As far as the finger went");
+            Assert.AreEqual(-10, turned.x, 0.1f);
         }
 
         [UnityTest]
@@ -204,8 +228,8 @@ namespace SpaceJunkyard.Tests
                 var points = new List<Vector3>();
                 foreach (var sign in new[] { -1, 1 })
                 {
-                    points.Add(part.Position + sign * side * _camera.transform.right);
-                    points.Add(part.Position + sign * side * _camera.transform.up);
+                    points.Add(part.Position + sign * side * Eye.right);
+                    points.Add(part.Position + sign * side * Eye.up);
                     points.Add(part.Position + sign * length * (part.Rotation * Vector3.right));
                 }
                 foreach (var point in points)

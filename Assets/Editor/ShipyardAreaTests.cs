@@ -548,10 +548,11 @@ namespace SpaceJunkyard.Tests
             return design;
         }
 
-        // Where the camera looks.
+        // Where the view looks, at the height of the hull's middle.
         private Vector3 LookPoint()
         {
-            return _camera.transform.position + _camera.transform.forward * 20;
+            // Seen level there is no such point, and any other along the way shows at the same place.
+            return Mathf.Abs(Eye.forward.y) < 0.01f ? Eye.position + Eye.forward * 20 : Meet(Eye.position, Eye.forward);
         }
 
         private static Rect Grown(Rect rect, float by)
@@ -585,7 +586,7 @@ namespace SpaceJunkyard.Tests
         // The whole of every part, wings too, as far as the camera sees it, is between the panels.
         private void AssertWholePartsInSight(Rect free, string moment)
         {
-            var (right, up) = (_camera.transform.right, _camera.transform.up);
+            var (right, up) = (Eye.right, Eye.up);
             var middle = At(LookPoint());
             var scale = _root.panel.visualTree.layout.size.y / (2 * _camera.orthographicSize);
             var look = LookPoint();
@@ -640,7 +641,12 @@ namespace SpaceJunkyard.Tests
         {
             var size = _root.panel.visualTree.layout.size;
             var ray = _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
-            return ray.GetPoint((0.26f - ray.origin.y) / ray.direction.y);
+            return Meet(ShipRoot.InverseTransformPoint(ray.origin), ShipRoot.InverseTransformDirection(ray.direction));
+        }
+
+        private static Vector3 Meet(Vector3 from, Vector3 forward)
+        {
+            return from + forward * ((0.26f - from.y) / forward.y);
         }
 
         private void AssertLookingAtTheArea(string moment)

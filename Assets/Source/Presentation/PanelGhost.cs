@@ -204,6 +204,11 @@ namespace SpaceJunkyard.Presentation
             _ghostClay.SetFloat(Blocked, _warmth);
             _markClay.SetFloat(Shown, _marked);
             _markClay.SetVector(Spot, _found.Spot);
+        }
+
+        // The mark is drawn by its place in the world, where the ship may have turned.
+        internal void Place()
+        {
             _markClay.SetMatrix(ToMount, _ghost.transform.worldToLocalMatrix);
             _markClay.SetMatrix(ToGrain, _grain * Root.transform.worldToLocalMatrix);
         }
