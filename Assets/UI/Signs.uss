@@ -1,5 +1,39 @@
 /* The signs both screens share. Palette.uss comes before it. */
 
+/* A message: the icon of its level, then its words. */
+.message {
+    flex-direction: row;
+    align-items: flex-start;
+    margin: 1px 0;
+}
+.mark {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 1px 7px 0 0;
+    background-image: url("Lucide/info.png");
+    -unity-background-image-tint-color: var(--info);
+}
+.message .words {
+    flex-grow: 1;
+    flex-shrink: 1;
+    white-space: normal;
+}
+.warning .words {
+    color: var(--warning);
+}
+.warning .mark {
+    background-image: url("Lucide/triangle-alert.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+.error .words {
+    color: var(--error-text);
+}
+.error .mark {
+    background-image: url("Lucide/octagon-x.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+
 /* On the top right corner of an icon. The same dark plate for every level; only the sign has a colour. */
 .badge {
     position: absolute;
