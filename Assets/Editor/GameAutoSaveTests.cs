@@ -12,6 +12,7 @@ using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
 using UnityEngine;
@@ -340,14 +341,17 @@ namespace SpaceJunkyard.Tests
             {
                 surface.Finish(clay, ShipClay.Build(design), true);
             }
+            var picture = new Texture2D(4, 4);
             ClayShipSystem.Send(manager, new ShipLaunch
             {
                 Name = ShipName.From("Mochi"), Specs = ShipBlueprintTests.Derive(design), Funds = 1000
-            }, design, clay);
+            }, design, clay, picture);
             yield return SceneManager.LoadSceneAsync("SampleScene");
             yield return SpaceJunkyardTests.AwaitChange(() => GameStore.Auto.IsFree && Load(GameStore.Auto).State == StoredState.Ready);
             manager.World.GetExistingSystemManaged<AutoSaveSystem>().SaveNow();
             var game = GameWorld.Get<Ledger>(manager).Game;
+            var pictures = manager.World.GetExistingSystemManaged<ClayShipSystem>();
+            Assert.AreEqual(picture, pictures.Picture(1));
 
             yield return SceneManager.LoadSceneAsync(0);
             yield return SpaceJunkyardTests.AwaitChange(() => !GameWorld.Has<ShipSlip>(manager));
@@ -370,6 +374,30 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
             Assert.IsTrue(GameWorld.Has<OwnedClay>(manager), "It wears its clay from the first frame");
             Assert.IsFalse(GameWorld.Has<LoadedClay>(manager) || GameWorld.Has<ComingGame>(manager));
+            Assert.IsTrue(pictures.Picture(1) == null && picture == null, "A picture of the game before");
+            yield return CheckCopies(manager);
+        }
+
+        // A loaded ship can be bought again, but never without clay: such a request would stay and block the next loading.
+        private static IEnumerator CheckCopies(EntityManager manager)
+        {
+            var hud = manager.World.GetExistingSystemManaged<SalvageHudSystem>();
+            GameWorld.Set(manager, new GameResources { Cash = 100000 });
+            yield return SpaceJunkyardTests.AwaitChange(() => hud.CanBuyAgain);
+            hud.BuyAgain();
+            Assert.IsTrue(hud.Buying);
+            yield return SpaceJunkyardTests.AwaitChange(() => !hud.Buying && hud.Fleet.Count == 2 && hud.CanBuyAgain);
+            Assert.IsTrue(GameRestore.IsReady(manager), "The request is gone");
+
+            using (var pieces = manager.GetBuffer<ReplacedClay>(hud.Selected).Reinterpret<Entity>().ToNativeArray(Allocator.Temp))
+            {
+                manager.DestroyEntity(pieces);
+            }
+            manager.GetBuffer<ReplacedClay>(hud.Selected).Clear();
+            hud.BuyAgain();
+            Assert.IsFalse(hud.Buying || GameWorld.Has<ShipLaunch>(manager), "Asked for a ship without clay");
+            yield return SpaceJunkyardTests.AwaitChange(() => !hud.CanBuyAgain);
+            Assert.IsTrue(GameRestore.IsReady(manager));
         }
 
         [UnityTest]

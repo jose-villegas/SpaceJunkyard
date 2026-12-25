@@ -33,6 +33,7 @@ namespace SpaceJunkyard.Presentation
             {
                 GameRestore.Apply(EntityManager, coming.Save, _catalog,
                     design => ShipClay.FlightReach(ShipClay.Build(design)));
+                World.GetExistingSystemManaged<ClayShipSystem>().ForgetPictures();
                 Dress(coming);
             }
             finally

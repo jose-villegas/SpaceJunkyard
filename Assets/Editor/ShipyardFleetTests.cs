@@ -173,7 +173,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("tip-mark")) || _flight.Q("tip").ClassListContains("error"));
             yield return Within(8, () => Tip() == "");
             // It came for a refit with an empty hold.
-            order.LastSale = new CargoSale { Number = 2 };
+            order.LastSale = new CargoSale { Number = 3 };
             World.SetComponentData(Ship(World), order);
             yield return null;
             yield return null;
