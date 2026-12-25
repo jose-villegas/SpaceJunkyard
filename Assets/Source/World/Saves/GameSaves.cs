@@ -17,7 +17,8 @@ namespace SpaceJunkyard.World.Saves
             return new SaveType<GameSave>(name, Version).Check(FindProblem);
         }
 
-        // Whether this version of the game has all that the ships are made of. Brings older designs up to date.
+        // Whether this version of the game has all that the ships are made of. Brings older designs up to date. A game with a
+        // fault is not damaged: never store another one over it.
         internal static ShipFault FindFault(GameSave save, ShipCatalog catalog)
         {
             foreach (var design in save.Designs)
@@ -75,8 +76,7 @@ namespace SpaceJunkyard.World.Saves
             foreach (var design in save.Designs)
             {
                 if (design.Number < 1 || design.Number > save.LastDesign || !numbers.Add(design.Number) ||
-                    !(design.Reach >= 0 && math.isfinite(design.Reach)) || design.Blueprint?.Parts == null ||
-                    design.Blueprint.Parts.Contains(null))
+                    design.Blueprint?.Parts == null || design.Blueprint.Parts.Contains(null))
                 {
                     return $"Impossible design {design.Number}.";
                 }

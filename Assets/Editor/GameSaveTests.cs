@@ -220,7 +220,7 @@ namespace SpaceJunkyard.Tests
             CashCredit.Request(copy.Manager, Plenty);
             Assert.IsFalse(GameRestore.IsReady(copy.Manager));
             copy.Settle();
-            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog());
+            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog(), Small);
             Assert.AreEqual((Plenty - 800, -800L), (copy.Cash, Stored(copy).Cash));
             CashCredit.Request(copy.Manager, -Plenty);
             copy.Settle();
@@ -446,7 +446,7 @@ namespace SpaceJunkyard.Tests
             var copy = Fleet();
             copy.Settle();
             Assert.AreEqual(1, copy.Ships());
-            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog());
+            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog(), Small);
             Work(copy, 1);
             Assert.AreEqual(2, copy.Ships(), "The scene brings no ship of its own any more");
             using var query = copy.Manager.CreateEntityQuery(typeof(DebrisEjection));
@@ -462,7 +462,7 @@ namespace SpaceJunkyard.Tests
             clock.RequestedSpeed = GameDynamics.Speeds[^1];
             clock.Paused = true;
             GameWorld.Set(copy.Manager, clock);
-            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog());
+            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog(), Small);
             clock = GameWorld.Get<GameDynamics>(copy.Manager);
             Assert.AreEqual((GameDynamics.Speeds[0], false, (double)save.Elapsed), (clock.RequestedSpeed, clock.Paused, clock.ElapsedTime));
         }
@@ -475,7 +475,7 @@ namespace SpaceJunkyard.Tests
             var catalog = ShipBlueprintTests.Catalog();
             using var empty = new Unity.Entities.World("Empty");
             Assert.IsFalse(GameRestore.IsReady(empty.EntityManager));
-            Assert.Throws<InvalidOperationException>(() => GameRestore.Apply(empty.EntityManager, save, catalog));
+            Assert.Throws<InvalidOperationException>(() => GameRestore.Apply(empty.EntityManager, save, catalog, Small));
             Assert.IsTrue(GameRestore.IsReady(game.Manager));
             game.Cash = 5000;
             game.Ask(game.ShipAt(1));
@@ -500,7 +500,7 @@ namespace SpaceJunkyard.Tests
                 damage(save.Designs[0].Blueprint);
                 Assert.AreEqual(fault, GameSaves.FindFault(save, catalog));
                 var before = Describe(game);
-                Assert.Throws<ArgumentException>(() => GameRestore.Apply(game.Manager, save, catalog));
+                Assert.Throws<ArgumentException>(() => GameRestore.Apply(game.Manager, save, catalog, Small));
                 Assert.AreEqual(before, Describe(game));
             }
         }
@@ -517,7 +517,6 @@ namespace SpaceJunkyard.Tests
                 save => save.Deals[1].Id = save.Deals[0].Id,
                 save => save.LastDeal = 0,
                 save => save.Designs[0].Number = 0,
-                save => save.Designs[0].Reach = float.NaN,
                 save => save.Designs = Array.Empty<SavedDesign>(),
                 save => save.Ships = Array.Empty<SavedShip>(),
                 save => save.Ships[1].Number = save.Ships[0].Number,
@@ -546,6 +545,55 @@ namespace SpaceJunkyard.Tests
                 var save = Stored(game);
                 damages[i](save);
                 Assert.IsNotNull(GameSaves.FindProblem(save), $"Damage {i}");
+            }
+        }
+
+        // As the yard measures them, so that an unchanged ship berths where it did.
+        [Test]
+        public void TheSizeOfAShipComesFromItsParts()
+        {
+            var game = Working();
+            var size = Presentation.ShipClay.FlightReach(Presentation.ShipClay.Build(ShipBlueprintTests.Mochi()));
+            Assert.Greater(size, 0);
+            Resize(game, size);
+            AssertGoesOn(game, design => Presentation.ShipClay.FlightReach(Presentation.ShipClay.Build(design)));
+        }
+
+        [TestCase("WaitingForBurn")]
+        [TestCase("Collecting")]
+        [TestCase("FlyingToBuyer coast")]
+        [TestCase("FlyingToBuyer second")]
+        public void AShipWithLargerPartsFindsItsWayToAFartherBerth(string moment)
+        {
+            const float Larger = 3;
+            var game = Working();
+            Until(game, () => Moment(game).Contains(moment));
+            var copy = Load(Stored(game), null, design => Larger);
+            var ship = copy.ShipAt(1);
+            Assert.AreEqual(Larger, StationBerth.Reach(copy.Manager, ship));
+            Assert.Greater(StationBerth.Dock(3.5, Larger), StationBerth.Dock(3.5, 0));
+            Until(copy, () => copy.Work(ship).LastSale.Number > 0);
+            Assert.AreEqual(24, copy.Work(ship).LastSale.Cells);
+        }
+
+        [Test]
+        public void AGameWithAnUnknownPartStaysStoredAsItWas()
+        {
+            var save = Stored(Working());
+            save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            var saves = new Saves(new MemoryBackend());
+            var saving = saves.Open(GameSaves.Named("auto")).SaveAsync(save);
+            _ = saves.FlushAsync();
+            Assert.AreEqual(SaveStatus.Done, saving.Result.Status);
+            for (var i = 0; i < 2; i++)
+            {
+                var loading = saves.Open(GameSaves.Named("auto")).LoadAsync();
+                _ = saves.FlushAsync();
+                Assert.IsTrue(loading.Result.TryGetCurrent(out var stored), "Not damaged");
+                Assert.AreEqual(Text(save), Text(stored.Value));
+                Assert.AreEqual(ShipFault.UnknownPart, GameSaves.FindFault(stored.Value, ShipBlueprintTests.Catalog()));
+                Assert.Throws<ArgumentException>(() =>
+                    GameRestore.Apply(Fleet().Manager, stored.Value, ShipBlueprintTests.Catalog(), Small));
             }
         }
 
@@ -637,6 +685,12 @@ namespace SpaceJunkyard.Tests
 
         private delegate void Change(ref ShipModule part);
 
+        // The ships of FleetTests have no clay.
+        private static float Small(ShipBlueprint design)
+        {
+            return 0;
+        }
+
         // The parts of a later version of the game.
         private ShipCatalog Catalog(Change change)
         {
@@ -670,6 +724,16 @@ namespace SpaceJunkyard.Tests
             fleet.Buy(first);
             Work(fleet, 1);
             return fleet;
+        }
+
+        private static void Resize(FleetTests fleet, float size)
+        {
+            foreach (var number in new[] { 1, 2 })
+            {
+                var design = fleet.Manager.GetComponentData<ShipDesign>(fleet.ShipAt(number));
+                design.Reach = size;
+                fleet.Manager.SetComponentData(fleet.ShipAt(number), design);
+            }
         }
 
         private static void Work(FleetTests fleet, float seconds, bool ordering = true)
@@ -730,11 +794,11 @@ namespace SpaceJunkyard.Tests
             return format.Read<GameSave>(format.Write(save));
         }
 
-        private FleetTests Load(GameSave save, ShipCatalog catalog = null)
+        private FleetTests Load(GameSave save, ShipCatalog catalog = null, Func<ShipBlueprint, float> measure = null)
         {
             Assert.IsNull(GameSaves.FindProblem(save));
             var fleet = Fleet();
-            GameRestore.Apply(fleet.Manager, save, catalog ?? ShipBlueprintTests.Catalog());
+            GameRestore.Apply(fleet.Manager, save, catalog ?? ShipBlueprintTests.Catalog(), measure ?? Small);
             return fleet;
         }
 
@@ -743,9 +807,9 @@ namespace SpaceJunkyard.Tests
             return Encoding.UTF8.GetString(new JsonSaveFormat().Write(save));
         }
 
-        private void AssertGoesOn(FleetTests game)
+        private void AssertGoesOn(FleetTests game, Func<ShipBlueprint, float> measure = null)
         {
-            var copy = Load(Stored(game));
+            var copy = Load(Stored(game), null, measure);
             for (var i = 0; i < 600; i++)
             {
                 Work(game, 1);

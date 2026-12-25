@@ -52,13 +52,13 @@ namespace SpaceJunkyard.World.Saves
         public Refusal Reason;
     }
 
-    // Shared by every ship that was built from it. What the ship can do is worked out from the parts of today.
+    // Shared by every ship that was built from it. What the ship can do, and its size, are worked out from the parts of today.
+    // Part IDs stay forever: without a part that was removed or renamed, the whole game does not load. Nothing is dropped in
+    // silence, and the stored game must stay as it is, for a version that knows the part again.
     [Serializable]
     internal sealed class SavedDesign
     {
         public int Number;
-        // Comes from the clay, which is rebuilt only after the ship flies.
-        public float Reach;
         public ShipBlueprint Blueprint = new();
     }
 

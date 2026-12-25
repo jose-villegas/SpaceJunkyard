@@ -14,13 +14,15 @@ namespace SpaceJunkyard.World.Saves
         private readonly EntityManager _manager;
         private readonly GameSave _save;
         private readonly ShipCatalog _catalog;
+        private readonly Func<ShipBlueprint, float> _measure;
         private readonly SavedPlaces _places;
 
-        private GameRestore(EntityManager manager, GameSave save, ShipCatalog catalog)
+        private GameRestore(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure)
         {
             _manager = manager;
             _save = save;
             _catalog = catalog;
+            _measure = measure;
             _places = new SavedPlaces(manager);
         }
 
@@ -39,8 +41,9 @@ namespace SpaceJunkyard.World.Saves
                 !GameWorld.Has<RefitBay>(manager);
         }
 
-        // Only for a save without a problem or a fault, see GameSaves. Ships and cells that are there make way.
-        internal static void Apply(EntityManager manager, GameSave save, ShipCatalog catalog)
+        // Only for a save without a problem or a fault, see GameSaves. Ships and cells that are there make way. Measure says how
+        // far the clay of a design reaches in orbit, see ShipDesign.Reach.
+        internal static void Apply(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure)
         {
             if (!IsReady(manager))
             {
@@ -50,7 +53,7 @@ namespace SpaceJunkyard.World.Saves
             {
                 throw new ArgumentException($"This game cannot be loaded: {fault}.", nameof(save));
             }
-            var restore = new GameRestore(manager, save, catalog);
+            var restore = new GameRestore(manager, save, catalog, measure);
             restore.RestoreLedger();
             restore._places.Restore(save);
             restore.RestoreShips();
@@ -99,14 +102,15 @@ namespace SpaceJunkyard.World.Saves
         {
             var design = Array.Find(_save.Designs, candidate => candidate.Number == saved.Design);
             design.Blueprint.TryDerive(_catalog, out var specs, out _);
-            var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, design.Reach);
+            var reach = _measure(design.Blueprint);
+            var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, reach);
             if (grounded)
             {
                 specs = specs.Borrow(ShipSpecs.Of(_manager, slip.Prefab));
             }
             var ship = slip.Build(_manager, new Orbiter(saved.Orbit), saved.Number);
             specs.Outfit(_manager, ship, saved.Name);
-            ShipDesign.Store(_manager, ship, design.Blueprint, saved.Price, design.Reach, design.Number);
+            ShipDesign.Store(_manager, ship, design.Blueprint, saved.Price, reach, design.Number);
             if (grounded)
             {
                 _manager.AddComponent<Grounded>(ship);

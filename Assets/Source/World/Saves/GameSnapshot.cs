@@ -204,7 +204,7 @@ namespace SpaceJunkyard.World.Saves
                 _parts = manager.GetBuffer<DesignPart>(ship, true).AsNativeArray().ToArray();
                 Saved = new SavedDesign
                 {
-                    Number = _design.Number, Reach = _design.Reach, Blueprint = ShipDesign.Read(manager, ship, name)
+                    Number = _design.Number, Blueprint = ShipDesign.Read(manager, ship, name)
                 };
             }
 
@@ -212,7 +212,7 @@ namespace SpaceJunkyard.World.Saves
             internal bool Fits(EntityManager manager, Entity ship)
             {
                 var design = manager.GetComponentData<ShipDesign>(ship);
-                return design.Number == _design.Number && design.Reach == _design.Reach && design.Blend == _design.Blend &&
+                return design.Number == _design.Number && design.Blend == _design.Blend &&
                     design.Join == _design.Join && Bytes(_parts).SequenceEqual(
                         Bytes(manager.GetBuffer<DesignPart>(ship, true).AsNativeArray().AsReadOnlySpan()));
             }
