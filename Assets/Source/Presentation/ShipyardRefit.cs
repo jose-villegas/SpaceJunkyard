@@ -142,6 +142,11 @@ namespace SpaceJunkyard.Presentation
             var sold = ClayShipSystem.Owns(Manager, _mesh);
             if (Refitting)
             {
+                if (Manager.Exists(_request) && !Manager.GetComponentData<ShipRefit>(_request).Accepted)
+                {
+                    // It closes with the bay, and its picture belongs to nobody else.
+                    Destroy(Manager.GetComponentData<YardClay>(_request).Picture.Value);
+                }
                 RefitBay.Close(Manager);
             }
             return sold;

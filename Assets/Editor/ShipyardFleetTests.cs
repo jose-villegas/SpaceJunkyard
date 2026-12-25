@@ -179,7 +179,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(900, Cash(World));
         }
 
-        // The row with one ship and a dear one more, and a refusal, on every phone, at every size and in every language.
+        // The row with one ship and one more, in reach and too dear, and a refusal, on every phone, at every size and in every language.
         [UnityTest]
         public IEnumerator FleetControlsFitPhonesAtEverySize()
         {
@@ -213,9 +213,11 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
-                        foreach (var state in new[] { "again", "refused" })
+                        foreach (var state in new[] { "again", "dear", "refused" })
                         {
                             price.text = "$12345";
+                            price.EnableInClassList("over", state == "dear");
+                            again.SetEnabled(state != "dear");
                             tip.text = text.Get("tip.refused");
                             tip.parent.style.display = state == "refused" ? DisplayStyle.Flex : DisplayStyle.None;
                             tip.parent.EnableInClassList("error", state == "refused");
@@ -235,7 +237,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 2, checks);
+            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 3, checks);
         }
 
         // What the ship is doing stays on one line.
@@ -389,6 +391,32 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(changed != null, "The other ship still does");
         }
 
+        // Designs count from one again, so the ship of the last game must not lend its picture to one without.
+        [UnityTest]
+        public IEnumerator ANewGameNeverShowsAnOldShip()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            var old = Photo(Ship(World));
+            Assert.IsTrue(old != null);
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return EnterYard();
+            LoadMochi();
+            yield return Settle();
+            Press("launch");
+            using var sent = World.CreateEntityQuery(typeof(YardClay));
+            var clay = sent.GetSingleton<YardClay>();
+            Object.DestroyImmediate(clay.Picture.Value);
+            clay.Picture = default;
+            sent.SetSingleton(clay);
+            yield return EnterFlight();
+            Assert.AreEqual(1, World.GetComponentData<ShipDesign>(Ship(World)).Number);
+            Assert.IsTrue(Photo(Ship(World)) == null, "That was another ship");
+            Assert.IsTrue(old == null, "Nobody needs it any more");
+            SetSale(Ship(World));
+            yield return Within(5, () => ShipTiles().Count == 1 && ShipTiles()[0].ClassListContains("unknown"));
+        }
+
         // However the player turned the ship, and with the handles around a part.
         [UnityTest]
         public IEnumerator ThePictureOfADesignIsTheSameFromEveryView()
@@ -478,6 +506,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Shared.Haptics.HapticPrimitive.Thud, motor.Pulses.Single().Item1);
             yield return Pass(0.6f);
             Assert.AreEqual(StyleKeyword.Null, _flight.Q("again").style.scale.keyword, "It comes back");
+
+            // The last berth goes while the finger is down, which the tile has not heard of. The answer comes within the press.
+            SetCash(900);
+            var again = _flight.Q<Button>("again");
+            yield return Within(5, () => again.enabledSelf);
+            _heard.Clear();
+            motor.Pulses.Clear();
+            Touch(0, again.worldBound.center, TouchPhase.Began);
+            yield return Pass(0.2f);
+            using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
+            World.RemoveComponent<ShipBuilder>(builders);
+            Touch(0, again.worldBound.center, TouchPhase.Ended);
+            yield return Hear("no berth after all", "Refuse");
+            CollectionAssert.AreEqual(new[] { Shared.Haptics.HapticPrimitive.LowTick, Shared.Haptics.HapticPrimitive.Thud },
+                motor.Pulses.Select(pulse => pulse.Item1));
+            Assert.AreEqual(900, Cash(World));
+            Assert.AreEqual(0, Launches());
         }
 
         // Without a picture, as in a flight that starts without the yard, a rocket and the ship's number.

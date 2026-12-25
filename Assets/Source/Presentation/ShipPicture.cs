@@ -26,6 +26,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return null;
             }
+            var start = Time.realtimeSinceStartupAsDouble;
             var layers = new List<(GameObject Item, int Layer)>();
             var eye = new GameObject("Ship picture") { hideFlags = HideFlags.HideAndDontSave };
             ship.GetPositionAndRotation(out var place, out var turn);
@@ -56,6 +57,10 @@ namespace SpaceJunkyard.Presentation
                     item.layer = layer;
                 }
                 CoreUtils.Destroy(eye);
+                if (Debug.isDebugBuild && !Application.isEditor)
+                {
+                    Debug.Log($"Ship picture: {1000 * (Time.realtimeSinceStartupAsDouble - start):F0} ms");
+                }
             }
         }
 

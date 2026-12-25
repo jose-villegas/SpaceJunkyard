@@ -111,16 +111,19 @@ namespace SpaceJunkyard.Presentation
 
         private void Buy()
         {
-            _bridge.BuyAgain();
+            // The last berth may be gone, which is known at once.
+            GameSound.Press(_bridge.BuyAgain);
         }
 
         private void Answer(Refusal reason)
         {
-            var accepted = reason == Refusal.None;
-            GameSound.Play(accepted ? GameSound.Book.Launch : GameSound.Book.Refuse);
-            if (!accepted)
+            if (reason == Refusal.None)
             {
-                ClayTouch.Refuse();
+                GameSound.Play(GameSound.Book.Launch);
+            }
+            else
+            {
+                GameSound.Act(GameSound.Book.Refuse);
                 _guide.Refuse(reason);
             }
             Refresh();

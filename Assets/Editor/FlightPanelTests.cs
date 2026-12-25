@@ -239,6 +239,10 @@ namespace SpaceJunkyard.Tests
             var ignition = energy.Ignition;
             energy.Ignition = energy.Capacity;
             World.SetComponentData(ship, energy);
+            for (var i = 0; i < 5; i++)
+            {
+                yield return null;
+            }
             Assert.AreEqual("", Tip(), "Nobody is told what to do next");
             SetPhase(ship, CollectionPhase.Searching);
             yield return Within(5, () => Says(badge, "warning") && Tip() == "");

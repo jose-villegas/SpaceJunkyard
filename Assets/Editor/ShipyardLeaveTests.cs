@@ -122,6 +122,9 @@ namespace SpaceJunkyard.Tests
                 var unused = Hidden<Mesh>("_mesh");
                 SetCash(149);
                 Press("launch");
+                using var sent = World.CreateEntityQuery(typeof(YardClay));
+                var picture = sent.GetSingleton<YardClay>().Picture.Value;
+                Assert.IsTrue(picture != null);
                 if (answered)
                 {
                     Answer();
@@ -129,6 +132,7 @@ namespace SpaceJunkyard.Tests
                 yield return TearDownYard();
                 var where = answered ? "refused" : "pending";
                 Assert.IsTrue(unused == null, $"{where}: the yard's own clay is released");
+                Assert.IsTrue(picture == null, $"{where}: and so is the picture");
                 Assert.IsTrue(old != null, where);
                 Assert.AreSame(old, Clay(), where);
                 Assert.AreEqual(149, Cash(World), where);

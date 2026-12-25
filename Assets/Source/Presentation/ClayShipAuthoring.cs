@@ -245,6 +245,11 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            if (SystemAPI.TryGetComponent<ShipLaunch>(request, out var launch) && launch.NewGame)
+            {
+                // It counts its designs from the start again.
+                ForgetPictures();
+            }
             if (SystemAPI.HasComponent<ClayShip>(ship))
             {
                 Dress(ship, request);
@@ -268,10 +273,7 @@ namespace SpaceJunkyard.Presentation
             {
                 clay.ValueRO.Destroy();
             }
-            foreach (var picture in _pictures.Values)
-            {
-                CoreUtils.Destroy(picture);
-            }
+            ForgetPictures();
         }
 
         private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, int price, Mesh clay,
@@ -283,8 +285,17 @@ namespace SpaceJunkyard.Presentation
             ShipDesign.Store(manager, request, blueprint, price, ShipClay.FlightReach(ShipClay.Build(blueprint)));
         }
 
+        private void ForgetPictures()
+        {
+            foreach (var picture in _pictures.Values)
+            {
+                CoreUtils.Destroy(picture);
+            }
+            _pictures.Clear();
+        }
+
         // A new design brings its picture, one more ship of a design finds it here. Pictures of designs that no ship has any
-        // more go, and a new game counts its designs from the start again.
+        // more go.
         private void KeepPicture(int design, Texture2D picture)
         {
             if (picture == null)
