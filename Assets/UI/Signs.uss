@@ -124,7 +124,7 @@
 .pop-up.closable .out {
     display: flex;
 }
-.pop-up.closable:hover .out {
+.pop-up.closable.mouse .out {
     opacity: 1;
 }
 .pop-up .out:hover {

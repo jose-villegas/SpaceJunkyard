@@ -193,6 +193,23 @@ namespace SpaceJunkyard.Tests
                 Touch(0, at, TouchPhase.Ended);
             }
 
+            // The first finger is on the game already.
+            heard.Clear();
+            Touch(0, at + new Vector2(0, 120), TouchPhase.Began);
+            Touch(1, at, TouchPhase.Began);
+            Assert.IsTrue(space.HasPointerCapture(finger) && space.HasPointerCapture(finger + 1), "A pinch that ends on it");
+            Assert.AreEqual(2, heard.Count);
+            Touch(1, at + new Vector2(80, 0), TouchPhase.Moved);
+            Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value);
+            Touch(1, at + new Vector2(80, 0), TouchPhase.Ended);
+            Touch(1, at, TouchPhase.Began);
+            Touch(1, at - new Vector2(0, 40), TouchPhase.Moved);
+            Touch(1, at - new Vector2(0, 40), TouchPhase.Ended);
+            Touch(0, at + new Vector2(0, 120), TouchPhase.Ended);
+            Assert.IsTrue(_popUp.Shown && !_popUp.Held);
+            Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value);
+            Assert.IsEmpty(_popUpLeft);
+
             // What began on the game never grabs it.
             Touch(0, at + new Vector2(0, 120), TouchPhase.Began);
             Touch(0, at, TouchPhase.Moved);
@@ -243,6 +260,7 @@ namespace SpaceJunkyard.Tests
             MouseButton(EventType.MouseUp, PopUpAt, 0);
             Assert.IsTrue(_popUp.Shown);
 
+            MoveMouse(close.worldBound.center, Vector2.one);
             var focused = _root.panel.focusController.focusedElement;
             Assert.IsNotNull(focused);
             MouseButton(EventType.MouseDown, close.worldBound.center, 0);
@@ -314,6 +332,8 @@ namespace SpaceJunkyard.Tests
             yield return OpenPopUp();
             yield return ShowPopUp(News);
             var words = _popUp.Q<Label>(className: "words");
+            var came = new List<string>();
+            _popUp.Comes += () => came.Add(words.text);
             _popUp.Show(MessageLevel.Warning, Trouble);
             Assert.IsTrue(_popUp.Shown, "It counts at once");
             PassTime(0.1);
@@ -323,8 +343,10 @@ namespace SpaceJunkyard.Tests
             _popUp.Show(MessageLevel.Info, "Last");
             Assert.AreEqual(at, _popUp.style.translate.value.y.value, "Another one changes nothing on the way out");
             CollectionAssert.AreEqual(new[] { MessageEnd.Replaced, MessageEnd.Replaced }, _popUpLeft);
+            Assert.IsEmpty(came, "The old one keeps its place");
             PassTime(0.12);
             Assert.AreEqual("Last", words.text);
+            CollectionAssert.AreEqual(new[] { "Last" }, came);
             PassTime(PopUp.ComingSeconds);
             Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value);
 
@@ -333,6 +355,164 @@ namespace SpaceJunkyard.Tests
             PassTime(0.3);
             Assert.IsFalse(_popUp.Running, "Sent away before anyone saw it");
             Assert.AreEqual("Last", words.text);
+        }
+
+        [UnityTest]
+        public IEnumerator TheMouseThePenAndTheWheelReachTheGame()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenPopUp();
+            yield return ShowPopUp(News);
+            var space = _root.Q("space");
+            var at = PopUpAt;
+            foreach (var button in new[] { 1, 2 })
+            {
+                MouseButton(EventType.MouseDown, at, button);
+                Assert.IsTrue(space.HasPointerCapture(PointerId.mousePointerId), $"Button {button}");
+                MouseButton(EventType.MouseUp, at, button);
+                Assert.IsFalse(space.HasPointerCapture(PointerId.mousePointerId), $"Button {button}");
+            }
+
+            var heard = new List<string>();
+            space.RegisterCallback<PointerDownEvent>(evt => heard.Add(evt.pointerType));
+            space.RegisterCallback<WheelEvent>(evt => heard.Add($"wheel {evt.delta.y}"));
+            using (var pen = PointerDownEvent.GetPooled(new PenData { position = at, contactType = PenEventType.PenDown, penStatus = PenStatus.Contact }))
+            {
+                _root.panel.visualTree.SendEvent(pen);
+            }
+            space.ReleasePointer(PointerId.penPointerIdBase);
+            using (var wheel = WheelEvent.GetPooled(new Event { type = EventType.ScrollWheel, mousePosition = at, delta = new Vector2(0, 3) }))
+            {
+                _root.panel.visualTree.SendEvent(wheel);
+            }
+            CollectionAssert.AreEqual(new[] { UnityEngine.UIElements.PointerType.pen, "wheel 3" }, heard);
+            Assert.IsTrue(_popUp.Shown);
+            Assert.IsEmpty(_popUpLeft);
+        }
+
+        [UnityTest]
+        public IEnumerator AFingerNeverMeetsTheX()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenPopUp();
+            _popUp.Closable = true;
+            yield return ShowPopUp(News);
+            var space = _root.Q("space");
+            var finger = PointerId.touchPointerIdBase;
+            var close = _popUp.Q("pop-up-out").worldBound.center;
+            Touch(0, close, TouchPhase.Began);
+            Assert.IsTrue(_popUp.Held);
+            Touch(0, close, TouchPhase.Ended);
+            Assert.IsTrue(_popUp.Shown, "It cannot see it");
+            Touch(0, close, TouchPhase.Began);
+            Touch(0, close - new Vector2(80, 0), TouchPhase.Moved);
+            Assert.AreEqual(-80, _popUp.style.translate.value.x.value, "A swipe starts there as well");
+            Touch(0, close - new Vector2(80, 0), TouchPhase.Ended);
+            CollectionAssert.AreEqual(new[] { MessageEnd.SentAway }, _popUpLeft);
+            Assert.IsFalse(space.HasPointerCapture(finger));
+        }
+
+        [UnityTest]
+        public IEnumerator ATapCountsWhenTheMessageLeavesUnderIt()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenPopUp();
+            yield return ShowPopUp(News);
+            var space = _root.Q("space");
+            var finger = PointerId.touchPointerIdBase;
+            var ups = 0;
+            space.RegisterCallback<PointerUpEvent>(_ => ups++);
+            Touch(0, PopUpAt, TouchPhase.Began);
+            _popUp.Show(MessageLevel.Info, Trouble);
+            Assert.IsTrue(space.HasPointerCapture(finger), "Replaced");
+            Touch(0, PopUpAt, TouchPhase.Ended);
+            PassTime(0.6);
+            Touch(0, PopUpAt, TouchPhase.Began);
+            Assert.IsTrue(_popUp.Held);
+            _popUp.Leave(MessageEnd.Done);
+            Assert.IsTrue(space.HasPointerCapture(finger), "Done");
+            Touch(0, PopUpAt, TouchPhase.Ended);
+            Assert.AreEqual(2, ups);
+            CollectionAssert.AreEqual(new[] { MessageEnd.Replaced, MessageEnd.Done }, _popUpLeft);
+        }
+
+        [UnityTest]
+        public IEnumerator CaughtOnItsWayInItGoesOnFromThere()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenPopUp();
+            _popUp.Show(MessageLevel.Info, News);
+            yield return null;
+            yield return null;
+            var y = _popUp.style.translate.value.y.value;
+            Assert.That(y, NUnit.Framework.Is.LessThan(0));
+            var at = PopUpAt;
+            Touch(0, at, TouchPhase.Began);
+            Touch(0, at + new Vector2(20, 0), TouchPhase.Moved);
+            Assert.AreEqual(new Translate(20, y), _popUp.style.translate.value);
+            PassTime(0.1);
+            Assert.AreEqual(new Translate(20, y), _popUp.style.translate.value, "Held");
+            Touch(0, at + new Vector2(20, 0), TouchPhase.Canceled);
+            Assert.AreEqual(new Translate(20, y), _popUp.style.translate.value);
+            PassTime(0.3);
+            Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value);
+            Assert.IsTrue(_popUp.Shown);
+        }
+
+        [UnityTest]
+        public IEnumerator TakenOffTheScreenItLetsGo()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenPopUp();
+            _popUp.Closable = true;
+            var yard = _root.Q("yard");
+            foreach (var byMouse in new[] { false, true })
+            {
+                _popUpLeft.Clear();
+                yield return ShowPopUp(News);
+                var at = byMouse ? _popUp.Q("pop-up-out").worldBound.center : PopUpAt;
+                if (byMouse)
+                {
+                    MoveMouse(at, Vector2.one);
+                    MouseButton(EventType.MouseDown, at, 0);
+                }
+                else
+                {
+                    Touch(0, at, TouchPhase.Began);
+                }
+                _popUp.RemoveFromHierarchy();
+                CollectionAssert.AreEqual(new[] { MessageEnd.Aside }, _popUpLeft);
+                Assert.IsFalse(_popUp.Held || _popUp.Running);
+                yield return null;
+                if (byMouse)
+                {
+                    MouseButton(EventType.MouseUp, at, 0);
+                }
+                else
+                {
+                    Touch(0, at, TouchPhase.Ended);
+                }
+                Assert.AreEqual(1, _popUpLeft.Count, "Said once");
+                yard.Add(_popUp);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NoMessageGetsLostBetweenTwoOthers()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenPopUp();
+            yield return ShowPopUp(News);
+            var taken = new List<bool>();
+            _popUp.Left += _ => taken.Add(_popUp.Show(MessageLevel.Error, "In between"));
+            Assert.IsTrue(_popUp.Show(MessageLevel.Info, Trouble));
+            CollectionAssert.AreEqual(new[] { false }, taken, "Its place is taken");
+            CollectionAssert.AreEqual(new[] { MessageEnd.Replaced }, _popUpLeft);
+            PassTime(0.3);
+            Assert.AreEqual(Trouble, _popUp.Q<Label>(className: "words").text);
+            _popUp.Leave(MessageEnd.Solved);
+            CollectionAssert.AreEqual(new[] { false, true }, taken, "Free again");
+            CollectionAssert.AreEqual(new[] { MessageEnd.Replaced, MessageEnd.Solved }, _popUpLeft);
         }
 
         // As the toast will join them: the rules say which tip and when, the pop-up counts its time.

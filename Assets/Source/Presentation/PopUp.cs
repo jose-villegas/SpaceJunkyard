@@ -42,6 +42,7 @@ namespace SpaceJunkyard.Presentation
         private Stage _stage;
         // Shown as soon as the one before it is out of sight.
         private (MessageLevel Level, string Words) _next;
+        private bool _replacing;
 
         // The way it is on, from where to where, and how much of it can be seen at both ends.
         private (Vector2 At, float Seen) _from;
@@ -56,12 +57,17 @@ namespace SpaceJunkyard.Presentation
         private Pull _pull;
         private bool _aside;
         private Vector2 _landed;
+        // Where the message was when the finger began to pull it.
+        private Vector2 _caught;
         private Vector2 _position;
         private float _speed;
         private double _moved;
 
         // Once for every message, as soon as it is clear.
         internal event Action<MessageEnd> Left;
+        // It has its new words and starts now: the moment to give it its place and edge. Before that the last message may
+        // still be leaving from there.
+        internal event Action Comes;
 
         // The side it comes from and leaves to.
         internal Vector2 Edge { get; set; } = Top;
@@ -110,7 +116,21 @@ namespace SpaceJunkyard.Presentation
             RegisterCallback<PointerUpEvent>(Lift);
             RegisterCallback<PointerCancelEvent>(evt => Lose(evt.pointerId));
             RegisterCallback<PointerCaptureOutEvent>(evt => Lose(evt.pointerId));
-            RegisterCallback<PointerLeaveEvent>(evt => _time.Held &= evt.pointerType == PointerType.touch);
+            RegisterCallback<PointerEnterEvent>(evt =>
+            {
+                if (evt.pointerType != PointerType.touch)
+                {
+                    ShowOut(true);
+                }
+            });
+            RegisterCallback<PointerLeaveEvent>(evt =>
+            {
+                if (evt.pointerType != PointerType.touch)
+                {
+                    _time.Held = false;
+                    ShowOut(false);
+                }
+            });
             RegisterCallback<WheelEvent>(PassOn);
             RegisterCallback<AttachToPanelEvent>(evt =>
             {
@@ -121,18 +141,29 @@ namespace SpaceJunkyard.Presentation
             {
                 _root?.UnregisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
                 _root = null;
+                // Its screen is gone, so there is nothing below to get the finger.
+                LetGo();
                 Leave(MessageEnd.Aside, true);
             });
         }
 
-        // Says whether it is shown: only an error takes the place of one that stays until its reason is gone.
+        // Says whether it is shown: only an error takes the place of one that stays until its reason is gone, and none can
+        // come in between while one takes the place of another.
         internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false)
         {
-            if (Lasts && level != MessageLevel.Error)
+            if (_replacing || Lasts && level != MessageLevel.Error)
             {
                 return false;
             }
-            Leave(MessageEnd.Replaced);
+            _replacing = true;
+            try
+            {
+                Leave(MessageEnd.Replaced);
+            }
+            finally
+            {
+                _replacing = false;
+            }
             _next = (level, words);
             Kept = false;
             _time.Start(level, words, readAloud, stays);
@@ -190,7 +221,7 @@ namespace SpaceJunkyard.Presentation
             _row.Show(_next.Level, _next.Words);
             EnableInClassList("lasts", _time.Lasts);
             RemoveFromClassList("done");
-            pickingMode = _out.pickingMode = PickingMode.Position;
+            pickingMode = PickingMode.Position;
             style.display = DisplayStyle.Flex;
             // It starts to move once it has a size.
             _stage = Stage.Coming;
@@ -198,6 +229,7 @@ namespace SpaceJunkyard.Presentation
             Put((Vector2.zero, 0));
             _last = Time.realtimeSinceStartupAsDouble;
             _frames.Resume();
+            Comes?.Invoke();
         }
 
         private void End(MessageEnd why, bool atOnce, Vector2 side)
@@ -210,8 +242,10 @@ namespace SpaceJunkyard.Presentation
                 }
                 return;
             }
+            var finger = _pull == Pull.Unclear ? _finger : -1;
             LetGo();
-            pickingMode = _out.pickingMode = PickingMode.Ignore;
+            pickingMode = PickingMode.Ignore;
+            ShowOut(false);
             // Before its first frame nobody has seen it.
             if (atOnce || _stage == Stage.Coming && _length <= 0)
             {
@@ -232,6 +266,18 @@ namespace SpaceJunkyard.Presentation
                 GoAway(side);
             }
             Left?.Invoke(why);
+            // Whoever just wanted to tap what lies below still does.
+            if (finger >= 0)
+            {
+                GiveBelow(finger, _landed, false);
+            }
+        }
+
+        // The x is there only under the mouse. A finger could not see it.
+        private void ShowOut(bool on)
+        {
+            EnableInClassList("mouse", on);
+            _out.pickingMode = on ? PickingMode.Position : PickingMode.Ignore;
         }
 
         private void Frame()
@@ -244,7 +290,13 @@ namespace SpaceJunkyard.Presentation
 
         private void Travel(float seconds)
         {
-            if (_length <= 0 || _pull == Pull.Along)
+            if (_pull == Pull.Along)
+            {
+                // Caught while it faded in.
+                Put((_now.At, Mathf.MoveTowards(_now.Seen, 1, seconds / FadeSeconds)));
+                return;
+            }
+            if (_length <= 0)
             {
                 return;
             }
@@ -284,7 +336,8 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                Go((OutOfSight(side), 1), LeavingSeconds);
+                // Straight on from where it is.
+                Go((OutOfSight(side) + (side.x == 0 ? new Vector2(_now.At.x, 0) : new Vector2(0, _now.At.y)), 1), LeavingSeconds);
             }
         }
 
@@ -320,7 +373,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             evt.StopPropagation();
-            if (evt.pointerType != PointerType.touch || evt.pointerId == _second)
+            if (evt.pointerType != PointerType.touch || evt.pointerId == _second || IsSecond(evt.pointerId))
             {
                 using var press = PointerDownEvent.GetPooled(evt);
                 SendBelow(press, evt.position);
@@ -333,6 +386,20 @@ namespace SpaceJunkyard.Presentation
             _moved = Time.realtimeSinceStartupAsDouble;
             _time.Held = true;
             this.CapturePointer(_finger);
+        }
+
+        // Whether something else holds another finger already, such as the ship that is being turned.
+        private bool IsSecond(int finger)
+        {
+            for (var i = 0; i < PointerId.touchPointerCount; i++)
+            {
+                var other = PointerId.touchPointerIdBase + i;
+                if (other != finger && panel.GetCapturingElement(other) is { } holder && holder != this)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // Two fingers are always for the game, so it gets the first one as well.
@@ -354,6 +421,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // A mouse that only lies where the message happens to come does not hold it.
                 _time.Held |= Shown && evt.deltaPosition != Vector3.zero;
+                ShowOut(Shown);
                 return;
             }
             if (evt.pointerId != _finger)
@@ -378,6 +446,7 @@ namespace SpaceJunkyard.Presentation
                 _length = 0;
                 _stage = Stage.Standing;
                 _aside = sideways;
+                _caught = _now.At;
             }
             var now = Time.realtimeSinceStartupAsDouble;
             if (now > _moved)
@@ -387,7 +456,8 @@ namespace SpaceJunkyard.Presentation
                 _moved = now;
             }
             _position = position;
-            Put((_aside ? new Vector2(way.x, 0) : new Vector2(0, Mathf.Min(way.y, 0)), 1));
+            var at = _caught + (_aside ? new Vector2(way.x, 0) : new Vector2(0, way.y));
+            Put((new Vector2(at.x, Mathf.Min(at.y, Mathf.Max(_caught.y, 0))), _now.Seen));
         }
 
         private void Lift(PointerUpEvent evt)
@@ -401,7 +471,7 @@ namespace SpaceJunkyard.Presentation
                 HandOn(_landed, true);
                 return;
             }
-            var way = _aside ? _now.At.x : _now.At.y;
+            var way = _aside ? _now.At.x - _caught.x : Mathf.Min(_now.At.y - _caught.y, 0);
             var toward = Mathf.Sign(way);
             var speed = Time.realtimeSinceStartupAsDouble - _moved > RestSeconds ? 0 : _speed * toward;
             // Far or fast enough, and not on its way back.
@@ -433,12 +503,9 @@ namespace SpaceJunkyard.Presentation
             _pull = Pull.Unclear;
             if (UiMotion.Reduced)
             {
-                Put((Vector2.zero, 1));
+                Put((Vector2.zero, _now.Seen));
             }
-            else
-            {
-                Go((Vector2.zero, 1), SpringSeconds);
-            }
+            Go((Vector2.zero, 1), SpringSeconds);
         }
 
         private void LetGo()
@@ -456,8 +523,18 @@ namespace SpaceJunkyard.Presentation
         // What lies below gets the finger as if it had just landed there.
         private void HandOn(Vector2 from, bool lifted)
         {
-            var touch = new Touch { fingerId = _finger - PointerId.touchPointerIdBase, position = from, rawPosition = from, tapCount = 1 };
+            var finger = _finger;
             LetGo();
+            GiveBelow(finger, from, lifted);
+        }
+
+        private void GiveBelow(int finger, Vector2 from, bool lifted)
+        {
+            if (panel == null)
+            {
+                return;
+            }
+            var touch = new Touch { fingerId = finger - PointerId.touchPointerIdBase, position = from, rawPosition = from, tapCount = 1 };
             touch.phase = TouchPhase.Began;
             using (var down = PointerDownEvent.GetPooled(touch))
             {
