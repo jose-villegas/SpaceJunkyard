@@ -1,0 +1,441 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using Shared.Persistence;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace SpaceJunkyard.Tests
+{
+    // The game saves itself into one slot, which never takes the place of a game that somebody may still want.
+    public class GameAutoSaveTests
+    {
+        private readonly List<FleetTests> _fleets = new();
+        private StubbornBackend _disk;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _disk = new StubbornBackend();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _fleets.ForEach(fleet => fleet.TearDown());
+            _fleets.Clear();
+        }
+
+        [UnityTearDown]
+        public IEnumerator Leave()
+        {
+            if (Application.isPlaying)
+            {
+                yield return new ExitPlayMode();
+            }
+        }
+
+        [Test]
+        public void AnEmptySlotTakesAGameAndGivesItBack()
+        {
+            var slot = new AutoSlot(_disk);
+            Assert.IsFalse(slot.IsFree, "Nobody has looked yet");
+            Assert.AreEqual(StoredState.None, Load(slot).State);
+            Assert.IsTrue(slot.IsFree);
+            var save = Take(Flying());
+            Assert.IsNull(Done(slot.SaveAsync(save)));
+            var stored = Load(new AutoSlot(_disk));
+            Assert.AreEqual((StoredState.Ready, save.Game, true), (stored.State, stored.Save.Game, stored.Loadable));
+            Assert.Less(Math.Abs((DateTime.UtcNow - stored.SavedAtUtc).TotalMinutes), 5);
+        }
+
+        [Test]
+        public void AGameThatCannotBeLoadedIsKeptByteForByteBeforeTheNextOneIsSaved()
+        {
+            var save = Take(Flying());
+            save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            Store(save, GameSaves.Version);
+            var bytes = Read(AutoSlot.Name);
+            var slot = new AutoSlot(_disk);
+            var stored = Load(slot);
+            Assert.AreEqual((StoredState.Unfit, ShipFault.UnknownPart, false), (stored.State, stored.Fault, stored.Loadable));
+            Assert.ThrowsAsync<InvalidOperationException>(() => slot.SaveAsync(save));
+            CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
+
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
+            var next = Take(Flying());
+            Assert.IsNull(Done(slot.SaveAsync(next)));
+            Assert.AreEqual(next.Game, Load(new AutoSlot(_disk)).Save.Game);
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
+        }
+
+        [Test]
+        public void AGameOfALaterVersionIsSetAsideAndNotLost()
+        {
+            Store(Take(Flying()), GameSaves.Version + 1);
+            var bytes = Read(AutoSlot.Name);
+            var slot = new AutoSlot(_disk);
+            var stored = Load(slot);
+            Assert.AreEqual((StoredState.Newer, false), (stored.State, stored.Loadable));
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsNull(Done(slot.SaveAsync(Take(Flying()))));
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
+        }
+
+        [Test]
+        public void ADamagedGameOffersTheStateBeforeItAndBothAreKept()
+        {
+            var save = Take(Flying());
+            Store(save, GameSaves.Version);
+            var stored = Done(_disk.ReadAsync(AutoSlot.Name, false));
+            Done(_disk.WriteAsync(AutoSlot.Name, Encoding.ASCII.GetBytes("broken"), stored.Revision));
+            var slot = new AutoSlot(_disk);
+            var found = Load(slot);
+            Assert.AreEqual((StoredState.Older, save.Game), (found.State, found.Save.Game));
+            Assert.IsFalse(slot.IsFree);
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsNull(Done(slot.SaveAsync(Take(Flying()))));
+            Assert.AreEqual(2, Kept().Length);
+        }
+
+        [Test]
+        public void NothingIsLostWhenTheDiskRefuses()
+        {
+            var save = Take(Flying());
+            save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            Store(save, GameSaves.Version);
+            var bytes = Read(AutoSlot.Name);
+            var slot = new AutoSlot(_disk);
+            _disk.Full = true;
+            StringAssert.Contains("Failed", Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsFalse(slot.IsFree, "Without a copy it must stay");
+            _disk.Full = false;
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
+
+            var next = Take(Flying());
+            _disk.Full = true;
+            StringAssert.Contains("Failed", Done(slot.SaveAsync(next)));
+            Assert.IsFalse(slot.IsFree, "Looks again before the next try");
+            _disk.Full = false;
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsNull(Done(slot.SaveAsync(next)));
+        }
+
+        [Test]
+        public void AnotherCopyOfTheGameIsNoticedAndTheSlotLooksAgain()
+        {
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            Store(Take(Flying()), GameSaves.Version);
+            var own = Take(Flying());
+            StringAssert.Contains("Conflict", Done(slot.SaveAsync(own)));
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsNull(Done(slot.SaveAsync(own)));
+            Assert.AreEqual(own.Game, Load(new AutoSlot(_disk)).Save.Game);
+        }
+
+        [Test]
+        public void NewsAreSavedSoonAndTimeNowAndThen()
+        {
+            var rhythm = new SaveRhythm();
+            Assert.IsTrue(rhythm.IsDue(SaveRhythm.Soon, 1, 0), "The first ship");
+            rhythm.Saved(100, 1, 10);
+            Assert.IsFalse(rhythm.IsDue(100 + SaveRhythm.Soon - 1, 2, 11), "At most one in a few seconds");
+            Assert.IsTrue(rhythm.IsDue(100 + SaveRhythm.Soon, 2, 11));
+            Assert.IsFalse(rhythm.IsDue(100 + SaveRhythm.Usual - 1, 1, 11));
+            Assert.IsTrue(rhythm.IsDue(100 + SaveRhythm.Usual, 1, 11));
+            Assert.IsFalse(rhythm.IsDue(1000, 1, 10), "The clock stands still");
+            Assert.IsFalse(rhythm.HasNews(1, 10));
+            Assert.IsTrue(rhythm.HasNews(1, 11));
+            rhythm.Failed(200);
+            Assert.IsFalse(rhythm.IsDue(200 + SaveRhythm.Soon - 1, 1, 10));
+            Assert.IsTrue(rhythm.IsDue(200 + SaveRhythm.Soon, 1, 10), "Tried again");
+        }
+
+        [Test]
+        public void OrdersAndDealsAreNewsAndTimeIsNot()
+        {
+            var fleet = Flying();
+            var ship = fleet.ShipAt(1);
+            var snapshot = new GameSnapshot(fleet.Manager);
+            var mark = snapshot.Mark();
+            for (var i = 0; i < 10; i++)
+            {
+                CollectionTests.SolarTick(fleet.World, 1);
+            }
+            Assert.AreEqual(mark, snapshot.Mark());
+            fleet.Order(ship, false);
+            var ordered = snapshot.Mark();
+            Assert.AreNotEqual(mark, ordered);
+            fleet.Cash = 1000;
+            fleet.Buy(ship);
+            Assert.AreNotEqual(ordered, snapshot.Mark());
+        }
+
+        [Test]
+        public void EveryGameHasAnIdentityThatItsStatesShare()
+        {
+            var (one, other) = (Take(Flying()), Take(Flying()));
+            Assert.AreNotEqual(0, one.Game);
+            Assert.AreNotEqual(one.Game, other.Game);
+            var fleet = Fleet();
+            GameRestore.Apply(fleet.Manager, one, ShipBlueprintTests.Catalog(), design => 0);
+            Assert.AreEqual(one.Game, Take(fleet).Game);
+        }
+
+        [Test]
+        public void AGameThatIsOnItsWayBringsTheOnlyShips()
+        {
+            var fleet = Fleet();
+            fleet.Manager.CreateSingleton<ComingGame>();
+            fleet.Settle();
+            Assert.AreEqual(0, fleet.Ships());
+        }
+
+#if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+        [Test]
+        public void ACheatMarksItsGameForGoodAndNoOther()
+        {
+            var cheats = new Action<FleetTests, Entity>[]
+            {
+                (fleet, ship) =>
+                {
+                    CashCredit.Request(fleet.Manager, 500);
+                    fleet.Settle();
+                    CashCredit.Request(fleet.Manager, -500);
+                    fleet.Settle();
+                },
+                (fleet, ship) => FlightCheats.SetFuel(fleet.Manager, ship, 1),
+                (fleet, ship) => FlightCheats.SetEnergy(fleet.Manager, ship, 1),
+                (fleet, ship) => FlightCheats.SetCargo(fleet.Manager, ship, true),
+                (fleet, ship) => FlightCheats.FillPockets(fleet.Manager, ship, true),
+                (fleet, ship) => Assert.IsTrue(FlightCheats.GoToBuyer(fleet.Manager, ship))
+            };
+            for (var i = 0; i < cheats.Length; i++)
+            {
+                var fleet = Flying();
+                Assert.IsFalse(Take(fleet).Cheated);
+                cheats[i](fleet, fleet.ShipAt(1));
+                var save = Take(fleet);
+                Assert.IsTrue(save.Cheated, $"Cheat {i}");
+                var copy = Fleet();
+                GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog(), design => 0);
+                Assert.IsTrue(Take(copy).Cheated, $"Cheat {i} after loading");
+                fleet.Manager.DestroyEntity(fleet.ShipAt(1));
+                fleet.Launch();
+                Assert.IsFalse(Take(fleet).Cheated, $"The game after cheat {i}");
+            }
+        }
+
+        [Test]
+        public void MoneyStillLentMarksTheGameThatComesNext()
+        {
+            var fleet = Flying();
+            CashCredit.Request(fleet.Manager, 500);
+            fleet.Settle();
+            fleet.Manager.DestroyEntity(fleet.ShipAt(1));
+            fleet.Launch();
+            Assert.IsTrue(GameWorld.Get<Ledger>(fleet.Manager).Cheated);
+        }
+#endif
+
+        // The ignition was before the save, so the flame has to know which way it burns.
+        [Test]
+        public void TheFlameOfALoadedShipPointsTheWayItBurns()
+        {
+            var fleet = Flying();
+            var ship = fleet.ShipAt(1);
+            var ignition = 0.0;
+            var ways = new HashSet<bool>();
+            for (var i = 0; i < 7200 && ways.Count < 2; i++)
+            {
+                if (fleet.Work(ship).Phase == CollectionPhase.Idle)
+                {
+                    fleet.Order(ship, false);
+                }
+                CollectionTests.SolarTick(fleet.World, 0.5f);
+                var flight = fleet.Manager.GetComponentData<OrbitTransfer>(ship);
+                ignition = flight.BurnDeltaV != 0 ? flight.BurnDeltaV : ignition;
+                var exhaust = new EngineExhaust { Duration = 2, Remaining = 1 };
+                exhaust.Relight(flight);
+                Assert.AreEqual(flight.Burning ? 2 : 0, exhaust.Remaining);
+                if (flight.Burning)
+                {
+                    Assert.AreEqual(ignition < 0, exhaust.Retrograde, $"Step {i}");
+                    ways.Add(exhaust.Retrograde);
+                }
+            }
+            Assert.AreEqual(2, ways.Count, "Burned both ways");
+        }
+
+        [Test]
+        public void TheClayOfAStoredGameIsTheOneTheYardMakes()
+        {
+            var save = Take(Flying());
+            var clay = new FleetClay(save);
+            var expected = new Mesh();
+            using var surface = new ClaySurface();
+            try
+            {
+                var end = Time.realtimeSinceStartup + 30;
+                while (!clay.Ready && Time.realtimeSinceStartup < end)
+                {
+                    clay.Update();
+                }
+                Assert.IsTrue(clay.Ready);
+                surface.Finish(expected, ShipClay.Build(save.Designs[0].Blueprint), true);
+                var (one, other) = (clay.Copy(save.Designs[0].Number), clay.Copy(save.Designs[0].Number));
+                Assert.AreNotSame(one, other);
+                Assert.AreEqual((expected.vertexCount, expected.GetIndexCount(0), expected.bounds), (one.vertexCount, one.GetIndexCount(0), one.bounds));
+                UnityEngine.Object.DestroyImmediate(one);
+                UnityEngine.Object.DestroyImmediate(other);
+            }
+            finally
+            {
+                clay.Dispose();
+                UnityEngine.Object.DestroyImmediate(expected);
+            }
+        }
+
+        // The whole way: launch, let the game save itself, leave, and come back to the same flight.
+        [UnityTest]
+        public IEnumerator AFlightIsStillThereAfterItWasLeft()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync(0);
+            GameStore.Catalog = ShipBlueprintTests.Catalog();
+            var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            var design = ShipBlueprintTests.Mochi();
+            var clay = new Mesh();
+            using (var surface = new ClaySurface())
+            {
+                surface.Finish(clay, ShipClay.Build(design), true);
+            }
+            ClayShipSystem.Send(manager, new ShipLaunch
+            {
+                Name = ShipName.From("Mochi"), Specs = ShipBlueprintTests.Derive(design), Funds = 1000
+            }, design, clay);
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SpaceJunkyardTests.AwaitChange(() => GameStore.Auto.IsFree && Load(GameStore.Auto).State == StoredState.Ready);
+            manager.World.GetExistingSystemManaged<AutoSaveSystem>().SaveNow();
+            var game = GameWorld.Get<Ledger>(manager).Game;
+
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return SpaceJunkyardTests.AwaitChange(() => !GameWorld.Has<ShipSlip>(manager));
+            var stored = Load(GameStore.Auto);
+            Assert.AreEqual((StoredState.Ready, game), (stored.State, stored.Save.Game));
+            var fleet = new FleetClay(stored.Save);
+            yield return SpaceJunkyardTests.AwaitChange(() =>
+            {
+                fleet.Update();
+                return fleet.Ready;
+            });
+            manager.World.GetExistingSystemManaged<GameLoadSystem>().Await(fleet, GameStore.Catalog);
+            SceneManager.LoadSceneAsync("SampleScene");
+            yield return SpaceJunkyardTests.AwaitChange(() =>
+            {
+                using var undesigned = manager.CreateEntityQuery(typeof(ShipNumber), ComponentType.Exclude<ShipDesign>());
+                Assert.IsTrue(undesigned.IsEmpty, "The scene brought its own ship");
+                return GameWorld.Has<ShipNumber>(manager);
+            });
+            var ship = GameWorld.Get<ShipSelection>(manager).Ship;
+            Assert.AreEqual((game, 200L), (GameWorld.Get<Ledger>(manager).Game, GameWorld.Get<GameResources>(manager).Cash));
+            Assert.GreaterOrEqual(GameWorld.Get<GameDynamics>(manager).ElapsedTime, (double)stored.Save.Elapsed);
+            Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
+            Assert.IsTrue(GameWorld.Has<OwnedClay>(manager), "It wears its clay from the first frame");
+            Assert.IsFalse(GameWorld.Has<LoadedClay>(manager) || GameWorld.Has<ComingGame>(manager));
+        }
+
+        private FleetTests Fleet()
+        {
+            var fleet = new FleetTests();
+            fleet.SetUp();
+            _fleets.Add(fleet);
+            return fleet;
+        }
+
+        private FleetTests Flying()
+        {
+            var fleet = Fleet();
+            fleet.Launch();
+            return fleet;
+        }
+
+        private static GameSave Take(FleetTests fleet)
+        {
+            Assert.AreEqual(SaveMoment.Ready, new GameSnapshot(fleet.Manager).TryTake(out var save));
+            return save;
+        }
+
+        private static StoredGame Load(AutoSlot slot)
+        {
+            return Done(slot.LoadAsync(ShipBlueprintTests.Catalog()));
+        }
+
+        // As another copy of the game would, perhaps a later version.
+        private void Store(GameSave save, int version)
+        {
+            var document = new Saves(_disk).Open(new SaveType<GameSave>(AutoSlot.Name, version));
+            Done(document.LoadAsync());
+            Assert.AreEqual(SaveStatus.Done, Done(document.SaveAsync(save)).Status);
+        }
+
+        private byte[] Read(string name)
+        {
+            return Done(_disk.ReadAsync(name, false)).Bytes;
+        }
+
+        private string[] Kept()
+        {
+            return Done(_disk.ListAsync(AutoSlot.Kept)).Names.ToArray();
+        }
+
+        // A store in memory answers at once. Waiting for one that does not would stop the editor.
+        private static T Done<T>(Task<T> task)
+        {
+            Assert.IsTrue(task.IsCompleted, "Still waiting");
+            return task.GetAwaiter().GetResult();
+        }
+
+        private sealed class StubbornBackend : ISaveBackend
+        {
+            private readonly MemoryBackend _memory = new();
+
+            internal bool Full { get; set; }
+            public BackendTraits Traits => _memory.Traits;
+
+            public Task<BackendAnswer> ReadAsync(string name, bool older)
+            {
+                return _memory.ReadAsync(name, older);
+            }
+
+            public Task<BackendAnswer> WriteAsync(string name, byte[] bytes, string expected)
+            {
+                return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
+            }
+
+            public Task<BackendAnswer> DeleteAsync(string name, string expected)
+            {
+                return _memory.DeleteAsync(name, expected);
+            }
+
+            public Task<SaveList> ListAsync(string prefix)
+            {
+                return _memory.ListAsync(prefix);
+            }
+        }
+    }
+}

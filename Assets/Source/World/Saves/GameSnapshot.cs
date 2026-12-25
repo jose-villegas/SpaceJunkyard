@@ -54,7 +54,7 @@ namespace SpaceJunkyard.World.Saves
             return moment;
         }
 
-        private SaveMoment FindMoment()
+        internal SaveMoment FindMoment()
         {
             if (!IsSettled())
             {
@@ -65,6 +65,24 @@ namespace SpaceJunkyard.World.Saves
                 return SaveMoment.NoShip;
             }
             return _undesigned.IsEmpty ? SaveMoment.Ready : SaveMoment.NoDesign;
+        }
+
+        // Another number after every deal and order. What only takes its course does not change it.
+        internal int Mark()
+        {
+            var ledger = GameWorld.Get<Ledger>(_manager);
+            var mark = new HashCode();
+            mark.Add(ledger.Game);
+            mark.Add(ledger.LastDeal);
+            using var ships = _ships.ToEntityArray(Allocator.Temp);
+            foreach (var ship in ships)
+            {
+                var order = _manager.GetComponentData<Collector>(ship);
+                var request = _manager.GetComponentData<CollectRequest>(ship);
+                mark.Add((_manager.GetComponentData<ShipNumber>(ship).Value, order.LastSale.Number,
+                    order.Phase == CollectionPhase.Idle, order.Selling, request.Pending, request.Sell));
+            }
+            return mark.ToHashCode();
         }
 
         private bool IsSettled()
@@ -102,6 +120,7 @@ namespace SpaceJunkyard.World.Saves
             var ledger = GameWorld.Get<Ledger>(_manager);
             var save = new GameSave
             {
+                Game = ledger.Game, Cheated = ledger.Cheated,
                 Elapsed = GameWorld.Get<GameDynamics>(_manager).ElapsedTime,
                 Cash = GameWorld.Get<GameResources>(_manager).Cash - ledger.Lent,
                 LastDeal = ledger.LastDeal, LastShip = ledger.LastShip, LastDesign = ledger.LastDesign,

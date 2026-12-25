@@ -69,6 +69,7 @@ namespace SpaceJunkyard.World.Saves
             GameWorld.Set(_manager, new GameResources { Cash = _save.Cash + lent });
             GameWorld.Set(_manager, new Ledger
             {
+                Game = _save.Game, Cheated = _save.Cheated || lent != 0,
                 LastDeal = _save.LastDeal, LastShip = _save.LastShip, LastDesign = _save.LastDesign, Lent = lent
             });
             var settled = _manager.GetBuffer<SettledDeal>(GameWorld.Find<Ledger>(_manager));

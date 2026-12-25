@@ -11,6 +11,9 @@ namespace SpaceJunkyard.World.Saves
     [Serializable]
     internal sealed class GameSave
     {
+        // Tells the states of one game from those of another.
+        public long Game;
+        public bool Cheated;
         public Exact Elapsed;
         public long Cash;
         public long LastDeal;

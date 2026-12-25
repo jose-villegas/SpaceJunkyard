@@ -512,6 +512,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsNull(GameSaves.FindProblem(Stored(game)));
             var damages = new Action<GameSave>[]
             {
+                save => save.Game = 0,
                 save => save.Elapsed = double.NaN,
                 save => save.Deals[0].State = DealState.Asked,
                 save => save.Deals[1].Id = save.Deals[0].Id,

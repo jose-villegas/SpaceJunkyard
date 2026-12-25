@@ -106,6 +106,7 @@ namespace SpaceJunkyard.Presentation
         private void Awake()
         {
             DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
+            GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
             _pitch = transform.eulerAngles.x;

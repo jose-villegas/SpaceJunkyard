@@ -1,0 +1,83 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
+using Unity.Collections;
+using Unity.Entities;
+
+namespace SpaceJunkyard.Presentation
+{
+    // Puts a stored game into the flight once its scene is there, before anything in it moves.
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
+    [UpdateAfter(typeof(GameInitializer))]
+    [UpdateBefore(typeof(LedgerSystem))]
+    internal partial class GameLoadSystem : SystemBase
+    {
+        private FleetClay _coming;
+        private ShipCatalog _catalog;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<ComingGame>();
+        }
+
+        protected override void OnUpdate()
+        {
+            if (!GameRestore.IsReady(EntityManager))
+            {
+                return;
+            }
+            var coming = _coming;
+            _coming = null;
+            Cancel();
+            try
+            {
+                GameRestore.Apply(EntityManager, coming.Save, _catalog,
+                    design => ShipClay.FlightReach(ShipClay.Build(design)));
+                Dress(coming);
+            }
+            finally
+            {
+                coming.Dispose();
+            }
+        }
+
+        protected override void OnDestroy()
+        {
+            _coming?.Dispose();
+        }
+
+        // Only once the clay is ready. It belongs to this system from here on. Open the flight right after.
+        internal void Await(FleetClay coming, ShipCatalog catalog)
+        {
+            Cancel();
+            _coming = coming;
+            _catalog = catalog;
+            EntityManager.CreateSingleton<ComingGame>();
+        }
+
+        // A new game takes the place of one that is still on its way.
+        internal void Cancel()
+        {
+            _coming?.Dispose();
+            _coming = null;
+            using var waiting = EntityManager.CreateEntityQuery(typeof(ComingGame));
+            EntityManager.DestroyEntity(waiting);
+        }
+
+        private void Dress(FleetClay clay)
+        {
+            using var query = EntityManager.CreateEntityQuery(typeof(ShipNumber), typeof(ShipDesign));
+            using var ships = query.ToEntityArray(Allocator.Temp);
+            foreach (var ship in ships)
+            {
+                ClayShipSystem.Fit(EntityManager, ship, clay.Copy(EntityManager.GetComponentData<ShipDesign>(ship).Number));
+                if (EntityManager.HasComponent<EngineExhaust>(ship))
+                {
+                    var exhaust = EntityManager.GetComponentData<EngineExhaust>(ship);
+                    exhaust.Relight(EntityManager.GetComponentData<OrbitTransfer>(ship));
+                    EntityManager.SetComponentData(ship, exhaust);
+                }
+            }
+        }
+    }
+}

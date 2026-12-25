@@ -50,6 +50,10 @@ namespace SpaceJunkyard.World.Saves
         private static string CheckLedger(GameSave save)
         {
             // Money can be below zero: a player may have spent what a cheat only lent.
+            if (save.Game == 0)
+            {
+                return "No game.";
+            }
             if (!NotNegative(save.Elapsed))
             {
                 return "Impossible time.";
