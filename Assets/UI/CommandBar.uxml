@@ -58,10 +58,19 @@
                 </ui:VisualElement>
             </ui:Button>
             <SpaceJunkyard.Presentation.PanelBadge name="ship-state" />
-            <ui:VisualElement name="tip" class="row" picking-mode="Ignore">
-                <ui:VisualElement name="tip-mark" picking-mode="Ignore" />
-                <ui:Label name="tip-message" picking-mode="Ignore" />
-                <ui:Label name="tip-amount" picking-mode="Ignore" />
+            <!-- About this ship, on top of its panel in every size. -->
+            <ui:VisualElement name="message-panel" class="panel fold left low" picking-mode="Ignore">
+                <ui:ScrollView name="messages" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped" />
+                <ui:Button name="message-toggle" class="fold-icon drum">
+                    <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                        <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        <ui:Label class="fold-value" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                        <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <SpaceJunkyard.Presentation.PanelBadge name="message-state" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="fleet-panel" class="panel fold low">

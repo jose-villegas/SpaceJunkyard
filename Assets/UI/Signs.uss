@@ -19,6 +19,26 @@
     flex-shrink: 1;
     white-space: normal;
 }
+/* On one line. MessageRow runs what does not fit. */
+.message .window {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    overflow: hidden;
+}
+.message .window > .words {
+    flex-grow: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+/* Money, in its colour. */
+.message .value {
+    flex-shrink: 0;
+    margin: 0 0 0 8px;
+    padding: 0;
+    color: rgb(255, 198, 93);
+}
 .warning .words {
     color: var(--warning);
 }

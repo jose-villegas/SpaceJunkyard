@@ -1,31 +1,81 @@
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // One message: the icon of its level, then its words in the same colour. Signs.uss gives it its look on every screen.
+    // One message: the icon of its level, then its words in the same colour, and an amount if there is one. Signs.uss gives it
+    // its look on every screen.
     internal sealed class MessageRow : VisualElement
     {
-        private readonly Label _words = new();
+        // Words that are too long for one line wait, run to their end at this speed in points per second, wait and go back.
+        private const float Waits = 2;
+        private const float Speed = 30;
+        private const float WaitsAtEnd = 1.5f;
+        private const float GoesBack = 0.3f;
 
-        internal MessageRow()
+        private readonly Label _words = new();
+        private readonly Label _value = new();
+        private readonly VisualElement _window;
+        private float _ran;
+
+        internal MessageRow(bool oneLine = false)
         {
             AddToClassList("message");
             var mark = new VisualElement();
             mark.AddToClassList("mark");
             Add(mark);
             _words.AddToClassList("words");
-            Add(_words);
+            if (oneLine)
+            {
+                _window = new VisualElement();
+                _window.AddToClassList("window");
+                _window.Add(_words);
+                _words.usageHints = UsageHints.DynamicTransform;
+            }
+            Add(_window ?? _words);
+            _value.AddToClassList("value");
+            _value.style.display = DisplayStyle.None;
+            Add(_value);
         }
 
         // Nothing to say hides it.
-        internal void Show(MessageLevel? level, string words = "")
+        internal void Show(MessageLevel? level, string words = "", string value = "")
         {
             style.display = level.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
             _words.text = words;
+            _value.text = value;
+            _value.style.display = value.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             foreach (var (each, look) in MessageLevels.Looks)
             {
                 EnableInClassList(look, each == level);
             }
+            _ran = 0;
+            Run(0);
+        }
+
+        // Real seconds, for as long as nobody holds the message.
+        internal void Run(float seconds)
+        {
+            if (_window == null)
+            {
+                return;
+            }
+            _ran += seconds;
+            var hidden = _words.layout.width - _window.layout.width;
+            var x = hidden > 0.5f ? -Along(_ran, hidden) : 0;
+            if (_words.style.translate.value.x.value != x)
+            {
+                _words.style.translate = new Translate(x, 0);
+            }
+        }
+
+        // How far the words have run after this time.
+        internal static float Along(float seconds, float hidden)
+        {
+            var way = hidden / Speed;
+            var at = Mathf.Repeat(seconds, Waits + way + WaitsAtEnd + GoesBack);
+            var back = (at - Waits - way - WaitsAtEnd) / GoesBack;
+            return hidden * Mathf.Min(Mathf.Clamp01((at - Waits) / way), 1 - Mathf.Clamp01(back));
         }
     }
 }

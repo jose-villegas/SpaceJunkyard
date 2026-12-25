@@ -141,7 +141,7 @@
     background-color: rgb(53, 62, 96);
     opacity: 1;
 }
-/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 21 units show. */
+/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so at most about 21 units of a ship show. */
 #again > #again-picture {
     position: relative;
     left: 0;
@@ -357,56 +357,85 @@
     color: rgb(179, 187, 216);
     opacity: 1;
 }
-/* As wide as its column, also above the closed icon. */
-#tip {
-    position: absolute;
-    display: none;
+/* The messages stand on the ship's panel, whatever its size. The icon alone gives the panel its size, and the lines beside it
+   reach up from there to the edge of the column. */
+#message-panel, #message-panel.open {
     left: 0;
-    width: 276px;
     bottom: 100%;
+    width: 48px;
+    height: 48px;
     margin-bottom: 6px;
-    padding: 8px 14px;
+    background-color: rgba(17, 22, 52, 0);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+#message-panel.here {
+    opacity: 1;
+}
+#message-toggle .fold-picture {
+    background-image: url("Lucide/message-square.png");
+    width: 20px;
+    height: 20px;
+}
+#messages {
+    position: absolute;
+    left: 54px;
+    bottom: 0;
+    width: 222px;
+}
+/* A place that opens and closes moves the lines above it. */
+.message-place {
+    flex-shrink: 0;
+    height: 0;
+    transition: height 0.17s;
+}
+.message-place.taken {
+    height: 52px;
+}
+#messages .pop-up {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 48px;
+    min-height: 48px;
+    padding: 0 12px 0 10px;
     border-radius: 16px;
-    background-color: rgba(17, 22, 52, 0.94);
-    color: rgb(255, 242, 204);
     font-size: 15px;
 }
-/* It gave its room to the ship. */
-#tip.waits {
-    visibility: hidden;
+#messages .pop-up.closable {
+    padding-right: 36px;
 }
-#tip.paid {
-    border-left-width: 4px;
-    border-left-color: rgb(255, 198, 93);
+#selection-panel .pop-up .out {
+    right: 1px;
+    height: 34px;
+    margin: -17px 0 0;
+    border-radius: 10px;
+    border-bottom-width: 0;
 }
-#tip.error {
-    color: var(--error-text);
+/* With less motion the words wrap, and a line is as high as they need. */
+#message-panel.still .message-place {
+    transition-duration: 0s;
 }
-#tip-mark {
-    display: none;
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    margin-right: 6px;
-    background-image: url("Lucide/octagon-x.png");
-    -unity-background-image-tint-color: var(--error-text);
+#message-panel.still .message-place.taken {
+    height: auto;
+    margin-top: 4px;
 }
-#tip.error #tip-mark {
-    display: flex;
+#message-panel.still .pop-up {
+    position: relative;
+    height: auto;
 }
-#tip-message {
-    flex-grow: 1;
+#message-panel.still .window > .words {
     flex-shrink: 1;
-    margin: 0;
-    padding: 0;
     white-space: normal;
 }
-#tip-amount {
-    flex-shrink: 0;
-    margin: 0 0 0 10px;
-    padding: 0;
-    font-size: 22px;
-    color: rgb(255, 198, 93);
+/* Why there is no new ship, as wide as the column. */
+#refusal {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    width: 276px;
+    margin-bottom: 6px;
 }
 #orbit-panel {
     top: 72px;
@@ -681,13 +710,14 @@
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
 }
-.compact #tip {
-    width: 236px;
-    padding: 6px 10px;
+.compact #messages {
+    width: 182px;
+}
+.compact #messages .pop-up {
     font-size: 13px;
 }
-.compact #tip-amount {
-    font-size: 18px;
+.compact #refusal {
+    width: 236px;
 }
 .compact #simulation-panel {
     top: 8px;
@@ -727,10 +757,13 @@
 /* A small phone, or a larger size on one: the left column keeps clear of the followed ship. The ship's panel folds its
    name, as the fleet outlines which one it is, and the words and bars of its meters, which keep their icons and figures on a single
    line. The orbit folds its key. Sell and Refit, the longer words in most languages, take more of their row than Collect. */
-.compact.slim .panel.fold.left.open, .compact.slim #tip {
+.compact.slim .panel.fold.left.open, .compact.slim #refusal {
     width: 206px;
 }
 .compact.slim #resources-panel.open {
+    width: 152px;
+}
+.compact.slim #messages {
     width: 152px;
 }
 /* Room for a million. */
@@ -782,11 +815,4 @@
 }
 .compact.narrow #orbit-panel > .fold-body {
     padding-bottom: 6px;
-}
-.compact.narrow #tip {
-    padding: 4px 10px;
-    font-size: 12px;
-}
-.compact.narrow #tip-amount {
-    font-size: 16px;
 }

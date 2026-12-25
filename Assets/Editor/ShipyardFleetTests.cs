@@ -154,30 +154,29 @@ namespace SpaceJunkyard.Tests
             SetCash(100);
             world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
             yield return Hear("a refusal", "Refuse");
-            Assert.AreEqual("Not enough money for this ship", Tip());
-            Assert.IsTrue(Shown(_flight.Q("tip-mark")) && _flight.Q("tip").ClassListContains("error"));
+            Assert.AreEqual("Not enough money for this ship", Refused());
+            Assert.IsTrue(_flight.Q("refusal").Q(className: "message").ClassListContains("error"));
             yield return Within(5, () => !_flight.Q<WaitingDots>("again-buying").Moving);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf, "Out of reach, but there");
             CheckMoney(false);
             Assert.AreEqual(100, Cash(World));
             Assert.AreEqual(0, Launches());
 
-            // A sale in the meantime gets its turn.
+            // A sale in the meantime is about the ship, and shows there.
             var order = World.GetComponentData<Collector>(Ship(World));
             order.LastSale = new CargoSale { Number = 2, Cells = 7, Paid = 70 };
             World.SetComponentData(Ship(World), order);
             yield return null;
             yield return null;
-            Assert.AreEqual("Not enough money for this ship", Tip());
-            yield return Within(8, () => Tip() == "Cells sold: 7");
-            Assert.IsFalse(Shown(_flight.Q("tip-mark")) || _flight.Q("tip").ClassListContains("error"));
-            yield return Within(8, () => Tip() == "");
+            Assert.AreEqual(("Not enough money for this ship", "Cells sold: 7", "+$70"), (Refused(), Said(), Amount()));
+            yield return Within(8, () => Said() == "");
+            yield return Within(12, () => Refused() == "");
             // It came for a refit with an empty hold.
             order.LastSale = new CargoSale { Number = 2 };
             World.SetComponentData(Ship(World), order);
             yield return null;
             yield return null;
-            Assert.AreEqual("", Tip());
+            Assert.AreEqual("", Said());
             using var ships = World.CreateEntityQuery(typeof(ShipNumber));
             Assert.AreEqual(1, ships.CalculateEntityCount());
 
@@ -188,7 +187,7 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             PressFlight("again");
             yield return Hear("a copy that cannot fly", "Tap", "Refuse");
-            Assert.AreEqual("The habitat could not build this ship", Tip());
+            Assert.AreEqual("The habitat could not build this ship", Refused());
             Assert.AreEqual((true, "$800"), (_flight.Q("again").enabledSelf, _flight.Q<Label>("again-price").text));
             Assert.AreEqual(900, Cash(World));
         }
@@ -207,7 +206,7 @@ namespace SpaceJunkyard.Tests
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var again = _root.Q("again");
-            var tip = _root.Q<Label>("tip-message");
+            var refusal = _root.Q<PopUp>("refusal");
             var price = _root.Q<Label>("again-price");
             var badge = _root.Q<PanelBadge>("again-state");
             var picture = _root.Q("again-picture");
@@ -219,8 +218,10 @@ namespace SpaceJunkyard.Tests
             SetCash(1234567);
             yield return Within(5, () => Shown(again) && again.enabledSelf);
             // The receipt of that sale.
-            yield return Within(8, () => Tip() == "");
+            yield return Within(8, () => Said() == "");
             var photo = picture.style.backgroundImage;
+            // A refusal is in its place at once.
+            UiMotion.Reduced = true;
             try
             {
                 foreach (var screen in FlightScreens())
@@ -244,9 +245,17 @@ namespace SpaceJunkyard.Tests
                             picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
                             badge.Show(dear ? MessageLevel.Error : possible ? MessageLevel.Info : null, dear ? BadgeSign.Money : BadgeSign.More);
                             again.SetEnabled(possible);
-                            tip.text = text.Get("tip.refused");
-                            tip.parent.style.display = state == "refused" ? DisplayStyle.Flex : DisplayStyle.None;
-                            tip.parent.EnableInClassList("error", state == "refused");
+                            if (state == "refused")
+                            {
+                                refusal.Show(MessageLevel.Error, text.Get("tip.refused"));
+                                refusal.Kept = true;
+                                yield return null;
+                                yield return null;
+                            }
+                            else
+                            {
+                                refusal.Leave(MessageEnd.Aside, true);
+                            }
                             yield return null;
                             yield return null;
                             var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
@@ -259,6 +268,7 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
+                UiMotion.Reduced = false;
                 text.Use(text.Source);
                 commands.panelSettings.targetTexture = null;
                 camera.targetTexture = null;
@@ -267,9 +277,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * states.Length, checks);
         }
 
-        // However a ship is built, its picture on the tile for one more keeps clear of the edges, the price and the badge.
+        // Whether a ship is wide, tall, small or has its hull at the edge of its photo, its picture on the tile for one more keeps
+        // clear of the edges, the price and the badge.
         [UnityTest]
-        public IEnumerator AnyShipFitsTheTileForOneMore()
+        public IEnumerator ShipsOfManyShapesFitTheTileForOneMore()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -463,11 +474,11 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, at), $"{where}: {at}");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: {at} covers the ship at {ship}");
             Assert.LessOrEqual(at.width, panels[1].worldBound.width, $"{where}: wider than its column");
-            foreach (var other in refused ? panels.Append(_root.Q("tip")) : panels)
+            foreach (var other in refused ? panels.Append(_root.Q("refusal")) : panels)
             {
                 Assert.IsFalse(at.Overlaps(other.worldBound), $"{where}: {at} covers {other.name} at {other.worldBound}");
             }
-            var buttons = fleet.Query<Button>().Where(Shown).ToList();
+            var buttons = fleet.Query<Button>().Where(button => Shown(button) && button.name != "pop-up-out").ToList();
             Assert.AreEqual(3, buttons.Count, $"{where}: the ship, one more and the icon");
             foreach (var button in buttons)
             {
@@ -478,7 +489,7 @@ namespace SpaceJunkyard.Tests
             CheckFit(fleet, where);
             if (refused)
             {
-                CheckTip(_root.Q("tip"), ship, panels, where);
+                CheckRefusal(_root.Q("refusal"), ship, panels, where);
             }
             CheckFingers(_root, where);
         }
