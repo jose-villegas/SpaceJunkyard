@@ -576,7 +576,7 @@ Button.glyph:disabled {
     font-size: 13px;
     -unity-text-auto-size: best-fit 11px 13px;
     white-space: nowrap;
-    color: var(--text-quiet);
+    color: var(--button-ink-quiet);
 }
 .design-note {
     font-size: 13px;
@@ -600,7 +600,7 @@ Button.glyph:disabled {
 .faulty .design-row:disabled {
     opacity: 1;
 }
-.faulty .design-name {
+.faulty .design-name, .faulty .design-time {
     color: var(--text-quiet);
 }
 .faulty .bin {

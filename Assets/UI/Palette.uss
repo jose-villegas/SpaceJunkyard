@@ -2,37 +2,37 @@
    this sheet first, no other one has values of its own, and code reads the names on the root of its screen. */
 :root {
     /* Light enough to read on a dark panel. */
-    --error-text: rgb(255, 128, 128);
-    --warning: rgb(255, 213, 122);
-    --info: rgb(137, 235, 222);
+    --error-text: rgb(255, 122, 130);
+    --warning: rgb(255, 226, 104);
+    --info: rgb(84, 240, 216);
     /* More than the player can pay. */
     --over: rgb(255, 148, 112);
     --over-light: rgb(255, 184, 158);
     --over-lip: rgb(140, 62, 58);
 
     /* Panels and what lies in them. */
-    --panel: rgba(17, 22, 52, 0.94);
+    --panel: rgba(9, 12, 32, 0.94);
     /* The same colour, not there yet. */
-    --panel-clear: rgba(17, 22, 52, 0);
+    --panel-clear: rgba(9, 12, 32, 0);
     /* Where a list goes on out of sight. The colour behind the list. */
-    --panel-fade: rgb(17, 22, 52);
+    --panel-fade: rgb(9, 12, 32);
     /* Lists, questions and tooltips let nothing through. */
-    --pop-up: rgb(17, 22, 52);
-    --tag: rgba(17, 22, 52, 0.85);
-    --tag-ink: rgb(255, 213, 122);
+    --pop-up: rgb(9, 12, 32);
+    --tag: rgba(9, 12, 32, 0.85);
+    --tag-ink: rgb(255, 184, 44);
     /* The floor of a field or a sunken box. */
-    --groove: rgb(29, 36, 72);
-    --groove-rim: rgb(62, 70, 105);
-    --field-focus: rgb(137, 235, 222);
-    --cursor: rgb(255, 198, 93);
-    --bar: rgb(62, 70, 105);
-    --line: rgb(62, 70, 105);
-    --badge: rgb(14, 20, 44);
+    --groove: rgb(18, 24, 50);
+    --groove-rim: rgb(44, 52, 88);
+    --field-focus: rgb(84, 240, 216);
+    --cursor: rgb(255, 184, 44);
+    --bar: rgb(44, 52, 88);
+    --line: rgb(44, 52, 88);
+    --badge: rgb(9, 12, 32);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
     /* A message that pops up, its lower edge and its x under the mouse. */
-    --message: rgb(42, 53, 98);
-    --message-lip: rgb(20, 27, 64);
+    --message: rgb(36, 46, 82);
+    --message-lip: rgb(18, 24, 50);
     --close-light: rgb(67, 80, 137);
     --close-clear: rgba(67, 80, 137, 0);
     /* The tick of what is done. */
@@ -44,6 +44,7 @@
     --button-light: rgb(62, 78, 120);
     --button-lip: rgb(29, 38, 72);
     --button-ink: rgb(255, 242, 204);
+    --button-ink-quiet: rgb(179, 187, 216);
     --chosen: rgb(137, 235, 222);
     --chosen-lip: rgb(51, 151, 151);
     --chosen-ink: rgb(17, 22, 52);
@@ -78,30 +79,30 @@
     --disabled-ink: rgb(179, 187, 216);
     --disabled-ink-clear: rgba(179, 187, 216, 0);
     /* Around what the keys are on. */
-    --focus: rgb(255, 198, 93);
+    --focus: rgb(255, 184, 44);
     --tile: rgb(26, 35, 70);
     --tile-chosen: rgb(36, 64, 106);
     --tile-ring: rgb(137, 235, 222);
 
     /* Words and signs. */
-    --text: rgb(255, 242, 204);
-    --text-quiet: rgb(179, 187, 216);
-    --sign: rgb(137, 235, 222);
+    --text: rgb(255, 244, 214);
+    --text-quiet: rgb(154, 164, 200);
+    --sign: rgb(84, 240, 216);
     /* A small plate with words. */
-    --label: rgb(137, 235, 222);
-    --label-ink: rgb(17, 22, 52);
-    --money: rgb(255, 198, 93);
-    --cargo: rgb(255, 193, 169);
-    --cargo-bar: rgb(255, 148, 112);
-    --sunlight: rgb(255, 213, 122);
-    --sunlight-bar: rgb(255, 207, 100);
-    --energy: rgb(180, 193, 255);
-    --energy-bar: rgb(161, 177, 255);
-    --shadow: rgb(161, 177, 255);
-    --fuel-bar: rgb(137, 235, 222);
+    --label: rgb(84, 240, 216);
+    --label-ink: rgb(20, 16, 34);
+    --money: rgb(255, 184, 44);
+    --cargo: rgb(255, 186, 158);
+    --cargo-bar: rgb(255, 128, 92);
+    --sunlight: rgb(255, 184, 44);
+    --sunlight-bar: rgb(255, 184, 44);
+    --energy: rgb(152, 170, 255);
+    --energy-bar: rgb(152, 170, 255);
+    --shadow: rgb(152, 170, 255);
+    --fuel-bar: rgb(84, 240, 216);
     --fuel-low: rgb(255, 169, 80);
     --orbit: rgb(110, 239, 239);
-    --target: rgb(255, 193, 91);
+    --target: rgb(255, 184, 44);
     --map-planet: rgb(65, 125, 195);
     --map-rim: rgb(12, 17, 43);
     --map-ship: rgb(255, 255, 255);
@@ -115,18 +116,13 @@
     --menu-button-light: rgb(158, 242, 228);
     --menu-button-lip: rgb(46, 122, 142);
     --menu-button-ink: rgb(22, 32, 63);
-    --knob: rgb(126, 234, 215);
+    --knob: rgb(84, 240, 216);
     --title: rgb(255, 242, 204);
     --title-accent: rgb(255, 196, 72);
     --title-outline: rgb(72, 32, 63);
     --title-shadow: rgb(151, 66, 57);
 
     /* Near doubles: nearly the same as the name without the last word. */
-    --panel-menu: rgba(15, 21, 54, 0.96);
-    --pop-up-menu: rgb(15, 21, 54);
-    --panel-fade-menu: rgb(15, 21, 54);
-    --dim-menu: rgba(4, 7, 22, 0.72);
-    --bar-menu: rgb(49, 62, 103);
     --button-menu: rgb(49, 62, 103);
     --button-lip-menu: rgb(31, 40, 78);
     --button-ink-menu: rgb(244, 241, 229);
@@ -137,12 +133,11 @@
     --chosen-ink-settings: rgb(22, 32, 63);
     --chosen-cash: rgb(255, 198, 93);
     --chosen-lip-cash: rgb(184, 96, 59);
-    --focus-menu: rgb(255, 194, 80);
     --focus-language: rgb(255, 242, 204);
 
     /* In space, a little see-through. */
     --orbit-line: rgba(110, 240, 240, 0.86);
-    --target-line: rgba(255, 194, 92, 0.95);
+    --target-line: rgba(255, 184, 44, 0.95);
 
     /* Corners. */
     --round-panel: 22px;

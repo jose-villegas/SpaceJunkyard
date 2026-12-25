@@ -64,6 +64,28 @@ namespace SpaceJunkyard.Tests
             StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
         }
 
+        [TestCase("panel-fade", "text text-quiet sign money cargo sunlight energy shadow orbit target warning info error-text over")]
+        [TestCase("groove", "text text-quiet sign warning info error-text")]
+        [TestCase("message", "text sign warning info error-text done")]
+        [TestCase("pop-up", "text text-quiet sign warning error-text")]
+        [TestCase("tile", "text sign money over")]
+        [TestCase("button", "button-ink button-ink-quiet sign money cargo sunlight over")]
+        [TestCase("disabled", "disabled-ink over")]
+        [TestCase("label", "label-ink")]
+        public void WordsAreEasyToRead(string ground, string words)
+        {
+            foreach (var word in words.Split(' '))
+            {
+                var (one, other) = (Light(Named(word)), Light(Named(ground)));
+                Assert.GreaterOrEqual((Mathf.Max(one, other) + 0.05f) / (Mathf.Min(one, other) + 0.05f), 4.5f, $"{word} on {ground}");
+            }
+        }
+
+        private static float Light(Color color)
+        {
+            return 0.2126f * color.linear.r + 0.7152f * color.linear.g + 0.0722f * color.linear.b;
+        }
+
         // For tests of a screen, so that a new look needs no new tests.
         internal static Color32 Named(string name)
         {
