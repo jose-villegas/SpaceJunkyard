@@ -746,9 +746,11 @@ namespace SpaceJunkyard.Tests
         }
 
         // A rolling number keeps its old digits in an extra label until the turn ends.
-        private IEnumerator Rolled()
+        private IEnumerator Rolled(VisualElement panel = null)
         {
-            yield return Within(5, () => _root.Q("design").Query<Label>().Where(item =>
+            panel ??= _root.Q("design");
+            yield return Within(5, () => panel.Query<Label>().Where(item =>
+                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") &&
                 item.resolvedStyle.position == Position.Absolute &&
                 item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
         }
