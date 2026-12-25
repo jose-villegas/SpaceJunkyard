@@ -28,6 +28,7 @@ hud.matching = Đang khớp quỹ đạo
 hud.fuel = Nhiên liệu
 hud.energy = Năng lượng
 hud.noEnergy = Hết năng lượng
+hud.lowBattery = Pin yếu
 hud.sunlight = Ánh nắng
 hud.shadow = Bóng tối
 hud.cargo = Hàng

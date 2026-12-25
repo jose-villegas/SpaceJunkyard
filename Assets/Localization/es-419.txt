@@ -29,6 +29,7 @@ hud.matching = Igualando órbita
 hud.fuel = Combustible
 hud.energy = Energía
 hud.noEnergy = Sin energía
+hud.lowBattery = Batería baja
 hud.sunlight = Luz solar
 hud.shadow = Sombra
 hud.cargo = Carga

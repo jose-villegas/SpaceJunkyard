@@ -58,7 +58,8 @@ namespace SpaceJunkyard.World.Garbage
                     EnergyCapacity = authoring._energyCapacity,
                     SolarChargePerSecond = authoring._solarChargePerSecond,
                     ShadowDrainPerSecond = authoring._shadowDrainPerSecond,
-                    PanelFoldSeconds = authoring._panelFoldSeconds
+                    PanelFoldSeconds = authoring._panelFoldSeconds,
+                    IgnitionEnergy = economy.IgnitionEnergy
                 };
                 AddComponent(ship, ShipName.From(authoring._shipName));
                 AddComponent<OrbitTransfer>(ship);

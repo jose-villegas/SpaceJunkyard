@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(400, Cash(World));
             Assert.AreEqual(24, World.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.AreEqual(design, JsonUtility.ToJson(ShipDesign.Read(World, ship, "Mochi")));
-            Assert.IsFalse(World.HasComponent<PreviousFit>(ship));
+            Assert.IsFalse(World.HasComponent<LastRefit>(ship));
             Assert.IsTrue(clay != null);
             Assert.AreSame(clay, Clay());
         }
@@ -95,7 +95,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(200, Cash(World));
             Assert.AreEqual(0, Sales(ship));
             Assert.AreEqual(24, World.GetComponentData<ShipCargo>(ship).Capacity);
-            Assert.IsFalse(World.HasComponent<PreviousFit>(ship));
+            Assert.IsFalse(World.HasComponent<LastRefit>(ship));
             Assert.AreEqual("Collect cells to fill your hold", Tip());
             Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
@@ -133,7 +133,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreSame(old, Clay(), where);
                 Assert.AreEqual(149, Cash(World), where);
                 Assert.AreEqual(24, World.GetComponentData<ShipCargo>(ship).Capacity, where);
-                Assert.IsFalse(World.HasComponent<PreviousFit>(ship), where);
+                Assert.IsFalse(World.HasComponent<LastRefit>(ship), where);
                 SetCash(400);
             }
 
@@ -212,7 +212,7 @@ namespace SpaceJunkyard.Tests
             yield return LeaveBay();
             Assert.AreEqual(400, Cash(World));
             Assert.AreSame(clay, Clay());
-            Assert.IsFalse(World.HasComponent<PreviousFit>(ship));
+            Assert.IsFalse(World.HasComponent<LastRefit>(ship));
             Assert.AreEqual("Mochi", _flight.Q<Label>("ship-name").text);
         }
 

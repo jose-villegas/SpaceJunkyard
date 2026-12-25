@@ -28,6 +28,7 @@ hud.matching = 궤도 일치 중
 hud.fuel = 연료
 hud.energy = 전력
 hud.noEnergy = 전력 소진
+hud.lowBattery = 전력 부족
 hud.sunlight = 햇빛
 hud.shadow = 그늘
 hud.cargo = 화물

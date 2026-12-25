@@ -28,6 +28,7 @@ hud.matching = Dopasowanie orbity
 hud.fuel = Paliwo
 hud.energy = Energia
 hud.noEnergy = Brak energii
+hud.lowBattery = Słaba bateria
 hud.sunlight = Światło słoneczne
 hud.shadow = Cień
 hud.cargo = Ładunek

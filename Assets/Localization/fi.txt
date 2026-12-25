@@ -28,6 +28,7 @@ hud.matching = Radan sovitus
 hud.fuel = Polttoaine
 hud.energy = Energia
 hud.noEnergy = Energia loppu
+hud.lowBattery = Akku vähissä
 hud.sunlight = Auringonvalo
 hud.shadow = Varjo
 hud.cargo = Lasti

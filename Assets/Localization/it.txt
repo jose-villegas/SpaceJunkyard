@@ -28,6 +28,7 @@ hud.matching = Sincronizzazione
 hud.fuel = Carburante
 hud.energy = Energia
 hud.noEnergy = Energia esaurita
+hud.lowBattery = Batteria quasi scarica
 hud.sunlight = Luce solare
 hud.shadow = Ombra
 hud.cargo = Carico

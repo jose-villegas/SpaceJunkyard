@@ -28,6 +28,7 @@ hud.matching = Bahn anpassen
 hud.fuel = Treibstoff
 hud.energy = Energie
 hud.noEnergy = Keine Energie
+hud.lowBattery = Akku schwach
 hud.sunlight = Sonnenlicht
 hud.shadow = Schatten
 hud.cargo = Fracht

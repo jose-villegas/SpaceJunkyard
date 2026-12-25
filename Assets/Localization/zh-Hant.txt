@@ -28,6 +28,7 @@ hud.matching = 軌道同步中
 hud.fuel = 燃料
 hud.energy = 電量
 hud.noEnergy = 電量耗盡
+hud.lowBattery = 電量不足
 hud.sunlight = 日照
 hud.shadow = 陰影
 hud.cargo = 貨物

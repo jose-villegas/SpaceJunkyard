@@ -28,6 +28,7 @@ hud.matching = Baan afstemmen
 hud.fuel = Brandstof
 hud.energy = Energie
 hud.noEnergy = Accu leeg
+hud.lowBattery = Accu bijna leeg
 hud.sunlight = Zonlicht
 hud.shadow = Schaduw
 hud.cargo = Lading
