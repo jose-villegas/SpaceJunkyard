@@ -11,7 +11,7 @@
     --over-lip: rgb(140, 62, 58);
 
     /* Panels and what lies in them. */
-    --panel: rgba(9, 12, 32, 0.955);
+    --panel: rgba(9, 12, 32, 0.965);
     /* The same colour, not there yet. */
     --panel-clear: rgba(9, 12, 32, 0);
     /* Where a list goes on out of sight. The colour behind the list. */
