@@ -384,7 +384,6 @@ namespace SpaceJunkyard.Tests
             var tip = _root.Q<Label>("name-tip");
             var ink = PaletteTests.Named("button-ink");
             var takes = PaletteTests.Named("take-sign");
-            var disabled = PaletteTests.Named("disabled-ink");
             try
             {
                 foreach (var name in new[] { "blend", "remove", "undo" })
@@ -392,7 +391,7 @@ namespace SpaceJunkyard.Tests
                     var icon = _root.Q<Button>(name);
                     Assert.IsFalse(icon.enabledInHierarchy, $"{name}: nothing to act on");
                     Assert.LessOrEqual(icon.resolvedStyle.opacity, 0.4f, name);
-                    AssertColour(disabled, icon.resolvedStyle.unityBackgroundImageTintColor, $"{name} is disabled");
+                    AssertColour(name == "remove" ? takes : ink, icon.resolvedStyle.unityBackgroundImageTintColor, $"{name} only fades");
                 }
                 LoadMochi();
                 Tap("tank.standard");

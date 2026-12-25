@@ -94,8 +94,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("hollow", "text energy fuel cargo collect sunlight")]
         [TestCase("button", "button-ink button-ink-quiet text sign money over go-sign take-sign")]
         // Under the mouse, where "over" gets lighter too.
-        [TestCase("button-light", "button-ink button-ink-quiet text sign money over-light")]
-        [TestCase("disabled", "disabled-ink over")]
+        [TestCase("button-light", "button-ink button-ink-quiet text sign money over-light go-sign take-sign-light")]
         [TestCase("label", "label-ink")]
         [TestCase("groove-sizes", "button-ink")]
         [TestCase("chosen", "chosen-ink")]

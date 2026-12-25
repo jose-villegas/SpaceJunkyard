@@ -19,6 +19,9 @@
     border-color: var(--take-sign-lip);
     -unity-background-image-tint-color: var(--take-sign);
 }
+.sign-take:hover {
+    -unity-background-image-tint-color: var(--take-sign-light);
+}
 /* It happens now, and Undo does not bring it back: the whole face. */
 .does-go {
     background-color: var(--go);
@@ -77,17 +80,22 @@
     background-color: var(--tile-chosen);
     border-color: var(--tile-ring);
 }
-/* Nothing to act on. */
-.plain:disabled, .choice:disabled, .sign-go:disabled, .sign-take:disabled, .does-go:disabled, .does-trade:disabled, .does-take:disabled {
-    background-color: var(--disabled);
-    border-color: var(--disabled-lip);
-    color: var(--disabled-ink);
-    -unity-background-image-tint-color: var(--disabled-ink);
+/* Locked, or with nothing to act on: it keeps all its colours, also those of a choice, and fades as a whole. Only what is
+   refused is dry. */
+Button:disabled, .choice-lump:disabled {
+    opacity: 0.45;
 }
 /* The picture of a ship has its own colours. Only the sign in its place takes one. */
 .does-trade.unknown > .tile-picture {
     -unity-background-image-tint-color: var(--trade-ink);
 }
-.does-trade.unknown:disabled > .tile-picture {
-    -unity-background-image-tint-color: var(--disabled-ink);
+.refused.unknown > .tile-picture {
+    -unity-background-image-tint-color: var(--refused-ink);
+}
+/* The dots take the place of the price, which keeps its width. */
+.does-trade.buying > Label {
+    color: var(--trade-ink-clear);
+}
+.does-trade .dot {
+    background-color: var(--trade-ink);
 }

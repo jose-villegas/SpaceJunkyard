@@ -27,9 +27,6 @@ Button {
     border-bottom-width: var(--lip);
     border-radius: var(--round-button);
 }
-Button:disabled, .choice-lump:disabled {
-    opacity: 0.45;
-}
 #tag {
     position: absolute;
     display: none;
@@ -401,6 +398,11 @@ Button.glyph:disabled {
 }
 #save {
     margin-left: 8px;
+    padding: 0 8px 0 36px;
+    background-image: url("Lucide/save.png");
+    background-size: 20px 20px;
+    background-position-x: left 12px;
+    background-repeat: no-repeat;
 }
 #cancel, .refit #open, .refit #save {
     display: none;
@@ -598,7 +600,7 @@ Button.glyph:disabled {
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-/* Hangs on the side of the list like the filter on the tray, in its colour. */
+/* Hangs on the side of the list like the filter on the tray. */
 #designs-close {
     display: none;
     position: absolute;
@@ -768,6 +770,13 @@ Button.glyph:disabled {
     height: 48px;
     font-size: 15px;
     -unity-text-auto-size: best-fit 11px 15px;
+}
+/* Room for the longest word beside the sign. */
+.compact #save {
+    flex-grow: 5;
+}
+.compact #open {
+    flex-grow: 4;
 }
 .compact #launch {
     height: 48px;

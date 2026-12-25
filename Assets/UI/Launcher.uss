@@ -6,6 +6,10 @@
     align-items: center;
     width: 42%;
 }
+/* As it is locked and set free again. */
+Button {
+    transition: opacity 0.15s;
+}
 #title {
     align-items: center;
     rotate: -5deg;

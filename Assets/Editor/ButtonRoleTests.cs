@@ -1,9 +1,11 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -141,6 +143,130 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Locked for a moment, a button only fades: green stays green and a choice stays chosen.
+        [UnityTest]
+        public IEnumerator Yard_LockedButtonsOnlyFade()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            Press("parts-filter");
+            yield return null;
+            Press("filter-holds");
+            yield return Seconds(0.3f);
+            foreach (var state in new[] { new ShipInspection(), new ShipInspection { WingsBlocked = true }, new ShipInspection { Checking = true } })
+            {
+                Judge(state);
+                yield return OnlyFades(_root, $"Launch: {state.State}", () =>
+                {
+                    AssertColour(PaletteTests.Named("chosen"), _root.Q("filter-face").resolvedStyle.backgroundColor, "The filter is still set");
+                    AssertColour(PaletteTests.Named("chosen-ink"), _root.Q("parts-filter").Q(className: "filter-icon").resolvedStyle.unityBackgroundImageTintColor, "Its sign");
+                    if (state.State == LaunchState.Ready)
+                    {
+                        AssertColour(PaletteTests.Named("go-ink"), _root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, "The rocket");
+                    }
+                });
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_LockedButtonsOnlyFade()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            yield return OnlyFades(_flight, "the flight");
+            yield return OnlyFades(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "the money");
+        }
+
+        [UnityTest]
+        public IEnumerator Menu_LockedButtonsOnlyFade()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                yield return OnlyFades(menu, "the menu");
+            }
+        }
+
+        private static IEnumerator OnlyFades(VisualElement root, string where, Action look = null)
+        {
+            // Colours settle first, and afterwards the fade.
+            yield return Seconds(0.3f);
+            var buttons = root.Query<Button>().ToList();
+            var before = buttons.Select(Colours).ToList();
+            root.SetEnabled(false);
+            yield return Seconds(0.3f);
+            for (var i = 0; i < buttons.Count; i++)
+            {
+                var button = buttons[i];
+                var after = Colours(button);
+                for (var part = 0; part < after.Length; part++)
+                {
+                    AssertColour(before[i][part], after[part], $"{where}: {button.name}, colour {part}");
+                }
+                // Refused on its tile, or a file that does not open: both say why.
+                if (!button.ClassListContains("tile") && !button.parent.ClassListContains("faulty"))
+                {
+                    Assert.Less(button.resolvedStyle.opacity, 0.5f, $"{where}: {button.name} fades");
+                }
+                Assert.IsTrue(button.Query<Label>().ToList().All(words => words.resolvedStyle.opacity > 0.99f), $"{where}: {button.name} fades its words twice");
+            }
+            look?.Invoke();
+            root.SetEnabled(true);
+            yield return Seconds(0.3f);
+        }
+
+        private static Color[] Colours(Button button)
+        {
+            var style = button.resolvedStyle;
+            return new[] { style.backgroundColor, style.color, style.unityBackgroundImageTintColor };
+        }
+
+        // Save has its sign, and its word has room beside it, on a phone too.
+        [UnityTest]
+        public IEnumerator Yard_SaveAndOpenFitInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var layouts = new HashSet<bool>();
+            try
+            {
+                UiSize.Choose(100);
+                foreach (var (width, height, dpi) in new[] { (1334, 750, 326f), (1600, 900, 96f) })
+                {
+                    yield return UseScreen(width, height, dpi);
+                    var compact = _root.Q("yard").ClassListContains("compact");
+                    layouts.Add(compact);
+                    foreach (var language in text.Set.All)
+                    {
+                        text.Use(language);
+                        yield return null;
+                        yield return null;
+                        foreach (var name in new[] { "save", "open" })
+                        {
+                            var button = _root.Q<Button>(name);
+                            var needs = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                            // Best fit shrinks from the usual size down to 11.
+                            Assert.LessOrEqual(needs.x * 11 / (compact ? 15 : 16), button.contentRect.width + 0.5f, $"{language.Code} at {width}x{height}: {name}");
+                        }
+                    }
+                }
+                Assert.AreEqual(2, layouts.Count, "Small and large");
+                var sign = _root.Q("save").resolvedStyle;
+                Assert.AreEqual("save", sign.backgroundImage.texture?.name);
+                AssertColour(PaletteTests.Named("go-sign"), sign.unityBackgroundImageTintColor, "It keeps");
+            }
+            finally
+            {
+                text.Use(text.Source);
+                LeavePhone(saved);
+            }
+        }
+
         private static void AssertLooks(VisualElement root, string where)
         {
             var looked = 0;
@@ -169,10 +295,6 @@ namespace SpaceJunkyard.Tests
 
         private static string Look(Button button)
         {
-            if (!button.enabledInHierarchy)
-            {
-                return "disabled";
-            }
             if (button.ClassListContains(ButtonRole.Choice) &&
                 (new[] { "active", "chosen", "selected" }.Any(button.ClassListContains) || button.parent.ClassListContains("open")))
             {

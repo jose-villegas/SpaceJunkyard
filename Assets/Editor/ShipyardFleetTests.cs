@@ -206,12 +206,14 @@ namespace SpaceJunkyard.Tests
             var camera = Camera.main;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
-            var again = _root.Q("again");
+            var again = _root.Q<Button>("again");
             var tip = _root.Q<Label>("tip-message");
             var price = _root.Q<Label>("again-price");
             var badge = _root.Q<PanelBadge>("again-state");
             var picture = _root.Q("again-picture");
             var dots = _root.Q<WaitingDots>("again-buying");
+            // Each state is looked at once it is there.
+            again.style.transitionDuration = new System.Collections.Generic.List<TimeValue> { 0 };
             var states = new[] { "again", "dear", "refused", "no berth", "buying", "no photo", "no photo, dear" };
             var checks = 0;
             HoldBattery(Ship(World));
@@ -237,9 +239,10 @@ namespace SpaceJunkyard.Tests
                             var dear = state.EndsWith("dear");
                             var possible = !dear && state != "no berth" && state != "buying";
                             price.text = "$12345";
-                            price.EnableInClassList("buying", state == "buying");
+                            again.EnableInClassList("buying", state == "buying");
                             dots.Waiting = state == "buying";
                             again.EnableInClassList("over", dear);
+                            ButtonRole.Give(again, dear ? ButtonRole.Refused : ButtonRole.Trade);
                             again.EnableInClassList("unknown", state.StartsWith("no photo"));
                             picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
                             badge.Show(dear ? MessageLevel.Error : possible ? MessageLevel.Info : null, dear ? BadgeSign.Money : BadgeSign.More);
@@ -432,7 +435,10 @@ namespace SpaceJunkyard.Tests
             var picture = shape.worldBound;
             var tile = _root.Q("again").worldBound;
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
-            Assert.AreEqual(possible ? 1 : 0.5f, shape.resolvedStyle.opacity, 0.01f, $"{where}: faded while it cannot be had");
+            // Too dear, only the picture fades, so that the price and its badge can be read. On its way, nothing does.
+            var buying = _root.Q("again").ClassListContains("buying");
+            Assert.AreEqual((dear ? 0.5f : 1, possible || dear || buying), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
+                $"{where}: faded while it cannot be had");
             // Of the ship itself, as its photo leaves a rim.
             var drawn = Drawn(shape).ToList();
             var ship = Rect.MinMaxRect(drawn.Min(at => at.x), drawn.Min(at => at.y), drawn.Max(at => at.x), drawn.Max(at => at.y));

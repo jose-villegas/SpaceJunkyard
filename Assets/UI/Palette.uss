@@ -65,6 +65,7 @@
     --trade-light: rgb(255, 208, 112);
     --trade-lip: rgb(184, 96, 59);
     --trade-ink: rgb(36, 27, 55);
+    --trade-ink-clear: rgba(36, 27, 55, 0);
     /* Takes away for good. */
     --take: rgb(179, 38, 56);
     --take-light: rgb(196, 48, 68);
@@ -72,16 +73,13 @@
     --take-ink: rgb(255, 242, 204);
     /* The sign of one that takes away what comes back, or asks first. */
     --take-sign: rgb(255, 148, 112);
+    --take-sign-light: rgb(255, 184, 158);
     --take-sign-lip: rgb(168, 58, 80);
     /* Does not work now, and a tap says why. Dry and flat. */
     --refused: rgb(53, 62, 96);
     --refused-light: rgb(57, 67, 102);
     --refused-lip: rgb(34, 41, 72);
     --refused-ink: rgb(255, 244, 214);
-    --disabled: rgb(53, 62, 96);
-    --disabled-lip: rgb(34, 41, 72);
-    --disabled-ink: rgb(179, 187, 216);
-    --disabled-ink-clear: rgba(179, 187, 216, 0);
     /* Around what the keys are on. */
     --focus: rgb(255, 184, 44);
     --tile: rgb(26, 35, 70);
