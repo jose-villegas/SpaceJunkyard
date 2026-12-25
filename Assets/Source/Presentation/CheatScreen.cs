@@ -1,5 +1,6 @@
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using PointerType = UnityEngine.UIElements.PointerType;
@@ -11,16 +12,22 @@ namespace SpaceJunkyard.Presentation
     {
         // Fingers that land within this many seconds of the first belong to one gesture.
         private const float Together = 0.5f;
+        private readonly VisualElement[] _areas;
         private IDisposable _entries;
         private Action _left;
         private Action _before;
         private float _since = float.NegativeInfinity;
         private int _landed;
 
-        internal CheatScreen(VisualElement root)
+        // Beside its own document, the others of the screen, where fingers land too. All of them share one panel.
+        internal CheatScreen(VisualElement root, params VisualElement[] others)
         {
             Root = root;
-            root.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+            _areas = new List<VisualElement>(others) { root }.ToArray();
+            foreach (var area in _areas)
+            {
+                area.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+            }
         }
 
         internal VisualElement Root { get; }
@@ -36,7 +43,10 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            Root.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+            foreach (var area in _areas)
+            {
+                area.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+            }
             _left?.Invoke();
             _entries?.Dispose();
             _left = null;

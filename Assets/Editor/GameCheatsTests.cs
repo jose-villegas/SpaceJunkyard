@@ -525,11 +525,10 @@ namespace SpaceJunkyard.Tests
             yield return Settled();
             var menu = GameCheats.Menu;
             var before = Distance;
-            var collect = Middle(_hud.Q("collect"));
-            foreach (var onControls in new[] { false, true })
+            var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle");
+            foreach (var first in new[] { Free(), Middle(_hud.Q("collect")), Middle(money) })
             {
                 var speed = Clock().RequestedSpeed;
-                var first = onControls ? collect : Free();
                 Touch(1, first, FingerPhase.Began);
                 Touch(2, Free() + Vector2.right * 100, FingerPhase.Began);
                 yield return null;
@@ -538,6 +537,8 @@ namespace SpaceJunkyard.Tests
                 Touch(3, Free() + Vector2.up * 60, FingerPhase.Began);
                 yield return null;
                 Assert.IsTrue(menu.IsOpen);
+                Assert.IsFalse(_hud.Q("space").enabledInHierarchy);
+                Assert.IsFalse(money.enabledInHierarchy, "The money has a document of its own");
                 Touch(2, Free() + Vector2.right * 400, FingerPhase.Moved);
                 yield return null;
                 for (var finger = 1; finger <= 3; finger++)
@@ -546,6 +547,7 @@ namespace SpaceJunkyard.Tests
                 }
                 yield return Settled();
                 Assert.AreEqual(before, Distance, 0.01f, "The zoom of the first two is taken back");
+                Assert.IsTrue(money.parent.ClassListContains("open"), "The money stays unfolded");
                 Assert.IsFalse(Manager.GetComponentData<CollectRequest>(_tracker.TrackedEntity).Pending);
                 Assert.AreEqual(speed, Clock().RequestedSpeed);
                 Assert.IsFalse(menu.AnyCheatUsed);

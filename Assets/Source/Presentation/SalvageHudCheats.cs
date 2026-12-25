@@ -21,7 +21,10 @@ namespace SpaceJunkyard.Presentation
         partial void EnterCheats()
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
-            _cheats = new CheatScreen(root) { Remember = _zoom.Remember, ChipArea = () => ChipArea(root) };
+            _cheats = new CheatScreen(root, _resources.rootVisualElement)
+            {
+                Remember = _zoom.Remember, ChipArea = () => ChipArea(root)
+            };
             GameCheats.Enter("Flight", _cheats,
                 new CheatRow("flight.fuel", "Ship", "Fuel", "ship")
                     .Slider("Fuel", 0, 100, () => _bridge.FuelPercent, n => FlightCheats.SetFuel(Manager, _bridge.Selected, n / 100)),
@@ -49,7 +52,7 @@ namespace SpaceJunkyard.Presentation
         {
             var size = root.worldBound.size;
             var speeds = root.Q("simulation-panel").worldBound;
-            var map = _orbitVisible ? _orbitPanel.worldBound.xMin : size.x;
+            var map = _shownShip == Entity.Null ? size.x : _orbitPanel.worldBound.xMin;
             var left = Mathf.Max(_resources.rootVisualElement.Q("resources-panel").worldBound.xMax,
                 _shownShip == Entity.Null ? 0 : _selection.worldBound.xMax);
             var top = speeds.center.y < size.y / 2 ? speeds.yMax : 0;
