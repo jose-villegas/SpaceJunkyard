@@ -9,6 +9,17 @@ namespace SpaceJunkyard.Tests
         private const string Words = "Ten words.";
 
         [Test]
+        public void TheTimeGrowsWithTheWords()
+        {
+            Assert.AreEqual(3.6, MessageTime.Seconds(MessageLevel.Info, Words, false), 1e-9);
+            Assert.AreEqual(7.2, MessageTime.Seconds(MessageLevel.Warning, Words, false), 1e-9, "A warning stays twice as long");
+            Assert.AreEqual(7.2, MessageTime.Seconds(MessageLevel.Info, Words, true), 1e-9, "Reading aloud takes twice as long");
+            Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\u98db\u8239", false), 1e-9, "A Chinese sign says as much as two letters");
+            Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\uc6b0\uc8fc", false), 1e-9, "So does a Korean one");
+            Assert.AreEqual(3.06, MessageTime.Seconds(MessageLevel.Info, "\U0001F680", false), 1e-9, "A pair of halves is one letter");
+        }
+
+        [Test]
         public void AnErrorStaysAsLongAsAWarning()
         {
             var warning = MessageTime.Seconds(MessageLevel.Warning, Words, false);
@@ -30,6 +41,22 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(time.Lasts);
             Pass(time, 600);
             Assert.IsFalse(time.Over);
+        }
+
+        [Test]
+        public void ItsTimeStandsStillWhileItIsHeld()
+        {
+            var time = new MessageTime();
+            time.Start(MessageLevel.Info, Words, false);
+            Pass(time, 3);
+            time.Held = true;
+            Pass(time, 60);
+            Assert.IsFalse(time.Over);
+            time.Held = false;
+            Pass(time, 0.5);
+            Assert.IsFalse(time.Over, "Only the time that was left");
+            Pass(time, 0.2);
+            Assert.IsTrue(time.Over);
         }
 
         [Test]

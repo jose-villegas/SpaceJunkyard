@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Presentation
 
     // Which tip may come, when it leaves, what takes its place and what is remembered. It draws nothing and reads no
     // clock: whoever shows the tips calls Tick every frame. One for the whole run of the game, across all screens.
+    // How long a tip stays is up to its PopUp, which says why it left.
     //
     // When something happens that a tip is about: Happen says whether it may come, the caller looks for a place, and only
     // with one does Show count it. An error without a place waits in Due.
@@ -36,12 +37,10 @@ namespace SpaceJunkyard.Presentation
 
         private readonly IPreferences _store;
         private readonly Dictionary<string, State> _tips = new();
-        private readonly MessageTime _time = new();
         private State _current;
         private State _waiting;
         private double _now;
         private double _ended = double.NegativeInfinity;
-        private bool _started;
         private bool _covered;
 
         internal event Action<string, MessageEnd> Left;
@@ -52,16 +51,14 @@ namespace SpaceJunkyard.Presentation
         // The tip on the screen. While a part is in the hand it is out of sight, and comes back for the rest of its time.
         internal string Current => _current?.Entry.Id;
         internal bool Visible => _current != null && !PartInHand;
-        // Until its reason is gone. Only such a tip shows a handle to push it off with.
-        internal bool Lasts => _current != null && _time.Lasts;
+        // It stays until its reason is gone.
+        internal bool Lasts => _current != null && _current.IsError;
         // An error that still needs a place.
         internal string Due => Free ? _waiting?.Entry.Id : null;
 
         // A finger or the mouse moves something. Nobody reads then, but an error answers what was just tried.
         internal bool Dragging { get; set; }
         internal bool PartInHand { get; set; }
-        // The pointer has moved onto the tip, or a finger holds it.
-        internal bool Held { get => _time.Held; set => _time.Held = value; }
 
         // A menu, a question or a list is open.
         internal bool Covered
@@ -72,7 +69,7 @@ namespace SpaceJunkyard.Presentation
                 _covered = value;
                 if (value)
                 {
-                    StepAside();
+                    Leave(MessageEnd.Aside);
                 }
             }
         }
@@ -93,18 +90,7 @@ namespace SpaceJunkyard.Presentation
         // Real time in seconds, also while the game runs faster or stands still.
         internal void Tick(double now)
         {
-            var passed = _started ? Math.Max(now - _now, 0) : 0;
-            _started = true;
             _now = now;
-            if (_current == null || PartInHand)
-            {
-                return;
-            }
-            _time.Pass(passed);
-            if (_time.Over)
-            {
-                End(MessageEnd.Over);
-            }
         }
 
         // Something happened that this tip is about. Says whether it may be shown now. An error that has to wait is kept,
@@ -125,7 +111,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // It has a place and is on the screen now.
-        internal void Show(string id, string words, bool readAloud = false)
+        internal void Show(string id)
         {
             var tip = _tips[id];
             if (tip.IsError ? Due != id : !MayCome(tip))
@@ -138,7 +124,6 @@ namespace SpaceJunkyard.Presentation
             }
             _waiting = null;
             _current = tip;
-            _time.Start(tip.Entry.Level, words, readAloud, tip.IsError);
             if (!tip.IsError)
             {
                 tip.ThisRun = true;
@@ -169,28 +154,23 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Swiped off, or its x was clicked. That is not the same as done.
-        internal void SendAway()
-        {
-            if (_current != null)
-            {
-                _current.SentAway = _now;
-                End(MessageEnd.SentAway);
-            }
-        }
-
-        // There is no room for it any more. An error comes back once there is.
-        internal void StepAside()
+        // Its time was up, it was sent away, which is not the same as done, or there is no room for it any more. Then an error
+        // comes back once there is.
+        internal void Leave(MessageEnd why)
         {
             if (_current == null)
             {
                 return;
             }
-            if (_current.IsError)
+            if (why == MessageEnd.SentAway)
+            {
+                _current.SentAway = _now;
+            }
+            if (why == MessageEnd.Aside && _current.IsError)
             {
                 _waiting ??= _current;
             }
-            End(MessageEnd.Aside);
+            End(why);
         }
 
         // Another screen opens. What was wrong on this one is over.
@@ -201,7 +181,7 @@ namespace SpaceJunkyard.Presentation
             {
                 End(MessageEnd.Aside);
             }
-            Dragging = PartInHand = Held = _covered = false;
+            Dragging = PartInHand = _covered = false;
         }
 
         // Switched on again, all tips begin anew.
@@ -258,7 +238,6 @@ namespace SpaceJunkyard.Presentation
             _current = null;
             // Also when it does not count, or a menu opened again and again would bring it back each time.
             _ended = _now;
-            Held = false;
             Left?.Invoke(id, why);
         }
 

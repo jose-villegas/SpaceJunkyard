@@ -22,6 +22,7 @@ namespace SpaceJunkyard.Tests
         };
 
         private readonly List<(string Id, MessageEnd Why)> _left = new();
+        private readonly MessageTime _time = new();
         private TipRules _rules;
         private double _now;
 
@@ -30,17 +31,6 @@ namespace SpaceJunkyard.Tests
         {
             _now = 0;
             Restart();
-        }
-
-        [Test]
-        public void TheTimeGrowsWithTheWords()
-        {
-            Assert.AreEqual(3.6, MessageTime.Seconds(MessageLevel.Info, Words, false), 1e-9);
-            Assert.AreEqual(7.2, MessageTime.Seconds(MessageLevel.Warning, Words, false), 1e-9, "A warning stays twice as long");
-            Assert.AreEqual(7.2, MessageTime.Seconds(MessageLevel.Info, Words, true), 1e-9, "Reading aloud takes twice as long");
-            Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\u98db\u8239", false), 1e-9, "A Chinese sign says as much as two letters");
-            Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\uc6b0\uc8fc", false), 1e-9, "So does a Korean one");
-            Assert.AreEqual(3.06, MessageTime.Seconds(MessageLevel.Info, "\U0001F680", false), 1e-9, "A pair of halves is one letter");
         }
 
         [Test]
@@ -72,21 +62,6 @@ namespace SpaceJunkyard.Tests
             _rules.Solve(Choose);
             AssertLeft(Choose, MessageEnd.Solved);
             Come(Choose);
-        }
-
-        [Test]
-        public void ItsTimeStandsStillWhileThePointerIsOnIt()
-        {
-            Come(Reset);
-            Wait(3);
-            _rules.Held = true;
-            Wait(60);
-            Assert.AreEqual(Reset, _rules.Current);
-            _rules.Held = false;
-            Wait(0.5);
-            Assert.AreEqual(Reset, _rules.Current, "Only the time that was left");
-            Wait(0.2);
-            AssertLeft(Reset, MessageEnd.Over);
         }
 
         [Test]
@@ -174,7 +149,7 @@ namespace SpaceJunkyard.Tests
         public void SentAwayIsNotDone()
         {
             Come(Reset);
-            _rules.SendAway();
+            _rules.Leave(MessageEnd.SentAway);
             AssertLeft(Reset, MessageEnd.SentAway);
             Restart();
             Come(Reset);
@@ -184,7 +159,7 @@ namespace SpaceJunkyard.Tests
         public void AnErrorSentAwayComesWhenThePlayerRunsIntoItAgain()
         {
             Come(Choose);
-            _rules.SendAway();
+            _rules.Leave(MessageEnd.SentAway);
             Assert.IsFalse(_rules.Happen(Choose), "At once");
             Wait(TipRules.Rest - 0.1);
             Assert.IsFalse(_rules.Happen(Choose), "Too early");
@@ -230,7 +205,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((Reset, Choose), (_rules.Current, _rules.Due), "The tip stays until the error has its place");
             Wait(60);
             Assert.IsFalse(_rules.Happen(Zoom), "An error goes first");
-            _rules.Show(Choose, Words);
+            _rules.Show(Choose);
             Assert.AreEqual(Choose, _rules.Current);
             Assert.IsNull(_rules.Due);
         }
@@ -272,7 +247,7 @@ namespace SpaceJunkyard.Tests
         public void ATipWithoutRoomAnyMoreStepsAside()
         {
             Come(Choose);
-            _rules.StepAside();
+            _rules.Leave(MessageEnd.Aside);
             AssertLeft(Choose, MessageEnd.Aside);
             Assert.AreEqual(Choose, _rules.Due);
         }
@@ -298,11 +273,11 @@ namespace SpaceJunkyard.Tests
         public void AnotherScreenForgetsWhatWasWrongOnThisOne()
         {
             Come(Choose);
-            (_rules.Dragging, _rules.PartInHand, _rules.Held) = (true, true, true);
+            (_rules.Dragging, _rules.PartInHand) = (true, true);
             _rules.Covered = true;
             _rules.LeaveScreen();
             Assert.IsNull(_rules.Due);
-            Assert.IsFalse(_rules.Dragging || _rules.PartInHand || _rules.Held || _rules.Covered);
+            Assert.IsFalse(_rules.Dragging || _rules.PartInHand || _rules.Covered);
             Wait(TipRules.Rest);
             Come(Reset);
             _rules.LeaveScreen();
@@ -347,17 +322,6 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(_rules.Happen(Choose));
             Assert.IsNull(_rules.Due);
             Assert.IsEmpty(_left);
-        }
-
-        [Test]
-        public void ReadAloudItStaysTwiceAsLong()
-        {
-            Assert.IsTrue(_rules.Happen(Reset));
-            _rules.Show(Reset, Words, true);
-            Wait(7);
-            Assert.AreEqual(Reset, _rules.Current);
-            Wait(0.5);
-            AssertLeft(Reset, MessageEnd.Over);
         }
 
         // Names and values as they stand on the devices of players. Another name would forget what they know.
@@ -432,9 +396,9 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void OnlyWhatMayComeIsShown()
         {
-            Assert.Throws<InvalidOperationException>(() => _rules.Show(Choose, Words), "Nothing went wrong");
+            Assert.Throws<InvalidOperationException>(() => _rules.Show(Choose), "Nothing went wrong");
             _rules.MarkDone(Reset);
-            Assert.Throws<InvalidOperationException>(() => _rules.Show(Reset, Words), "Known already");
+            Assert.Throws<InvalidOperationException>(() => _rules.Show(Reset), "Known already");
             Assert.IsNull(_rules.Current);
         }
 
@@ -468,19 +432,30 @@ namespace SpaceJunkyard.Tests
         private void Come(string id)
         {
             Assert.IsTrue(_rules.Happen(id), $"{id} may come");
-            _rules.Show(id, Words);
+            _rules.Show(id);
+            _time.Start(Array.Find(Tips, tip => tip.Id == id).Level, Words, false, _rules.Lasts);
             Assert.AreEqual(id, _rules.Current);
             Assert.IsTrue(_rules.Visible);
         }
 
+        // The pop-up counts the time and says when it is up. This stands in for it.
         private void Wait(double seconds)
         {
             // In steps that count in full, so that a tip leaves about when it would in the game.
             var until = _now + seconds;
             while (_now < until)
             {
-                _now = Math.Min(_now + MessageTime.LongestStep, until);
+                var step = Math.Min(MessageTime.LongestStep, until - _now);
+                _now += step;
                 _rules.Tick(_now);
+                if (_rules.Visible)
+                {
+                    _time.Pass(step);
+                    if (_time.Over)
+                    {
+                        _rules.Leave(MessageEnd.Over);
+                    }
+                }
             }
         }
 

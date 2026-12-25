@@ -18,13 +18,13 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Nothing to say hides it.
-        internal void Show(YardMessage? message)
+        internal void Show(MessageLevel? level, string words = "")
         {
-            style.display = message.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
-            _words.text = message?.Text ?? "";
-            foreach (var (level, look) in MessageBox.Levels)
+            style.display = level.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
+            _words.text = words;
+            foreach (var (each, look) in MessageLevels.Looks)
             {
-                EnableInClassList(look, message?.Level == level);
+                EnableInClassList(look, each == level);
             }
         }
     }
