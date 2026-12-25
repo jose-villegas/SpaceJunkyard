@@ -212,6 +212,8 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             yield return EnterFlight();
             Assert.AreEqual(8 / Mathf.Cos(Mathf.PI / 6), World.GetComponentData<Collector>(Ship(World)).BurnSeconds, 0.02f);
+            Assert.AreEqual(World.GetComponentData<Collector>(Ship(World)).BurnSeconds,
+                World.GetComponentData<ShipDesign>(Ship(World)).BurnSeconds, "Saved with its design");
         }
 
         // A hard design keeps the search busy. The design after it does not wait for that, nor ever shows its number.

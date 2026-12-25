@@ -77,7 +77,7 @@ namespace SpaceJunkyard.World.Saves
             foreach (var design in save.Designs)
             {
                 if (design.Number < 1 || design.Number > save.LastDesign || !numbers.Add(design.Number) ||
-                    design.Blueprint?.Parts == null || design.Blueprint.Parts.Contains(null))
+                    !NotNegative(design.BurnSeconds) || design.Blueprint?.Parts == null || design.Blueprint.Parts.Contains(null))
                 {
                     return $"Impossible design {design.Number}.";
                 }

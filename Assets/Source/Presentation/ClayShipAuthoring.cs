@@ -144,7 +144,7 @@ namespace SpaceJunkyard.Presentation
                     unused.Destroy();
                 }
             }
-            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs.Price, clay, picture);
+            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs, clay, picture);
         }
 
         // The habitat may refuse, so the yard owns the mesh until the request is accepted.
@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Presentation
             Texture2D picture = null)
         {
             var request = ShipRefit.Request(manager, refit);
-            Pack(manager, request, blueprint, refit.Specs.Price, clay, picture);
+            Pack(manager, request, blueprint, refit.Specs, clay, picture);
             return request;
         }
 
@@ -276,13 +276,14 @@ namespace SpaceJunkyard.Presentation
             ForgetPictures();
         }
 
-        private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, int price, Mesh clay,
+        private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, in ShipSpecs specs, Mesh clay,
             Texture2D picture)
         {
             // The yard closes before the ship wears the mesh. Nothing else keeps it loaded in between.
             clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
             manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
-            ShipDesign.Store(manager, request, blueprint, price, ShipClay.FlightReach(ShipClay.Build(blueprint)));
+            ShipDesign.Store(manager, request, blueprint, specs.Price, ShipClay.FlightReach(ShipClay.Build(blueprint)),
+                burnSeconds: specs.BurnSeconds);
         }
 
         private void ForgetPictures()

@@ -96,9 +96,10 @@ namespace SpaceJunkyard.World.Ships
         {
             var missing = Missing;
             var specs = this;
-            if ((missing & ShipNeeds.Drive) != 0)
+            if ((missing & (ShipNeeds.Drive | ShipNeeds.Balance)) != 0)
             {
                 specs.BurnSeconds = other.BurnSeconds;
+                specs.Unbalanced = false;
             }
             if ((missing & ShipNeeds.Fuel) != 0)
             {
