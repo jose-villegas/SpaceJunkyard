@@ -150,11 +150,11 @@ namespace SpaceJunkyard.Tests
             parts = _yard.Draft.Blueprint.Parts;
             AssertNear(goal, parts[1].Position);
 
-            var before = _camera.transform.rotation;
+            var before = Eye.rotation;
             var size = _camera.orthographicSize;
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Drag(empty, empty + Vector2.right * 60);
-            Assert.Greater(Quaternion.Angle(before, _camera.transform.rotation), 10);
+            Assert.Greater(Quaternion.Angle(before, Eye.rotation), 10);
             AssertNear(goal, parts[1].Position);
 
             // A second finger ends the drag and zooms. The lifted finger must not move anything after that.
@@ -746,9 +746,11 @@ namespace SpaceJunkyard.Tests
         }
 
         // A rolling number keeps its old digits in an extra label until the turn ends.
-        private IEnumerator Rolled()
+        private IEnumerator Rolled(VisualElement panel = null)
         {
-            yield return Within(5, () => _root.Q("design").Query<Label>().Where(item =>
+            panel ??= _root.Q("design");
+            yield return Within(5, () => panel.Query<Label>().Where(item =>
+                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") &&
                 item.resolvedStyle.position == Position.Absolute &&
                 item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
         }
@@ -1141,7 +1143,20 @@ namespace SpaceJunkyard.Tests
             Touch(finger, center, TouchPhase.Ended);
         }
 
+        // The ship as a whole, which turns while the camera stands still.
+        private Transform ShipRoot => Hidden<MeshFilter>("_shell").transform.parent;
+        // Where the camera is, as seen from the ship.
+        private Pose Eye => new(ShipRoot.InverseTransformPoint(_camera.transform.position),
+            Quaternion.Inverse(ShipRoot.rotation) * _camera.transform.rotation);
+
+        // Where a place on the ship shows.
         private Vector2 At(Vector3 point)
+        {
+            return Drawn(ShipRoot.TransformPoint(point));
+        }
+
+        // Where a place in the room shows.
+        private Vector2 Drawn(Vector3 point)
         {
             var view = _camera.WorldToViewportPoint(point);
             return new Vector2(view.x, 1 - view.y) * _root.panel.visualTree.layout.size;
