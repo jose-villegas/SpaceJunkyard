@@ -134,6 +134,71 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The ring around the speed that a stopped time goes on with.
+        [UnityTest]
+        public IEnumerator Flight_TheRingKeepsClearOfTheLump()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            yield return OpenTime();
+            var row = SpeedRow();
+            for (var speed = 1; speed < row.Buttons.Length; speed++)
+            {
+                Tap(row.Buttons[speed].name);
+                yield return Within(5, () => row.Buttons[speed].ClassListContains("chosen"));
+                yield return Within(5, () => !row.Choice.Running);
+                Tap("pause");
+                yield return CheckRing(row, speed, 0);
+                Tap(row.Buttons[speed].name);
+                yield return CheckRing(row, speed, speed);
+                Tap("pause");
+                yield return CheckRing(row, speed, 0);
+                // Over it to a faster one, or from the fastest to one before it.
+                var other = speed == row.Buttons.Length - 1 ? 1 : speed + 1;
+                Tap(row.Buttons[other].name);
+                yield return CheckRing(row, speed, other);
+            }
+
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return OpenTime(false);
+            bridge.RequestPause(true);
+            yield return Within(5, () => row.Buttons[0].ClassListContains("chosen"));
+            yield return Pass(0.3f);
+            SpaceJunkyardTests.Submit(_root.Q<Button>("time-toggle"));
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, row.Ring(1), "It just stands there when the speeds open");
+        }
+
+        // Until the lump lies on the chosen place, and the ring around another is there or gone.
+        private static IEnumerator CheckRing(LumpRow row, int place, int chosen)
+        {
+            var name = $"{row.Buttons[place].name} with {row.Buttons[chosen].name} chosen";
+            var comes = chosen == 0;
+            yield return Within(5, () => row.Buttons[chosen].ClassListContains("chosen"));
+            Assert.AreEqual(comes, row.Buttons[place].ClassListContains("next"), $"{name}: known at once");
+            var last = row.Ring(place);
+            var first = true;
+            for (var until = Time.realtimeSinceStartupAsDouble + 5; row.Choice.Running || !Mathf.Approximately(row.Ring(place), comes ? 1 : 0);)
+            {
+                Assert.Less(Time.realtimeSinceStartupAsDouble, until, name);
+                yield return null;
+                var seen = row.Ring(place);
+                Assert.IsTrue(seen <= 0 || !row.LiesOver(place), $"{name}: across the lump");
+                if (comes)
+                {
+                    Assert.GreaterOrEqual(seen, last, $"{name}: comes once");
+                    Assert.IsFalse(first && seen > 0.99f, $"{name}: pops up");
+                    first &= seen <= 0;
+                }
+                else
+                {
+                    Assert.LessOrEqual(seen, last, $"{name}: goes once");
+                }
+                last = seen;
+            }
+        }
+
         [UnityTest]
         public IEnumerator Settings_TheLumpGoesOnWhileItsChoiceLaysTheScreenOutAnew()
         {
@@ -289,6 +354,19 @@ namespace SpaceJunkyard.Tests
                 Lump = element.Q(className: "choice-lump");
                 _pictures = pictures;
                 Assert.AreEqual(0, element.IndexOf(_slide), "It lies under the signs");
+            }
+
+            // How much of the ring around a speed is seen.
+            internal float Ring(int place)
+            {
+                var ring = Buttons[place].Q(className: "next-ring").resolvedStyle;
+                return ring.visibility == Visibility.Visible ? ring.opacity : 0;
+            }
+
+            internal bool LiesOver(int place)
+            {
+                var button = Buttons[place].layout;
+                return Mathf.Min(Seen.Right, button.xMax) - Mathf.Max(Seen.Left, button.xMin) > 0.2f;
             }
 
             // On the chosen button, with nothing left that was set by hand and every sign as easy to read as it was.

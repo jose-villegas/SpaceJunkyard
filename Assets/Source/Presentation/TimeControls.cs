@@ -73,6 +73,9 @@ namespace SpaceJunkyard.Presentation
         private Button Add(string name, int triangles, string words, Action work)
         {
             var button = new Button(work) { name = name, usageHints = UsageHints.DynamicColor };
+            var ring = new VisualElement { pickingMode = PickingMode.Ignore };
+            ring.AddToClassList("next-ring");
+            button.Add(ring);
             button.Add(new TimeSign { Triangles = triangles });
             if (words != null)
             {
@@ -82,7 +85,7 @@ namespace SpaceJunkyard.Presentation
             return button;
         }
 
-        // While the time is stopped, an outline marks the speed it goes on with.
+        // While the time is stopped, a ring marks the speed it goes on with.
         private void Show()
         {
             var step = Array.IndexOf(GameDynamics.Speeds, _bridge.Speed);

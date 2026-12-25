@@ -26,12 +26,16 @@ namespace SpaceJunkyard.Presentation
         private const float LongestFrame = 0.05f;
         // The middle of a button, which its sign takes, in points.
         private const float SignWidth = 28;
+        // Neighbours touch, which is not yet lying over each other, in points.
+        private const float Touching = 0.1f;
 
         private readonly VisualElement _row;
         private readonly Button[] _buttons;
         private readonly TimeSign[] _signs;
         // How much of each sign the lump covers, while it is on its way.
         private readonly float?[] _covered;
+        // Which places the lump lies over, even with an edge only. Their buttons have a class for it.
+        private readonly bool[] _under;
         private readonly bool[] _pressed;
         // Travels. The lump in it only takes the shape of a press, so that the two never pull at one value.
         private readonly VisualElement _slide;
@@ -58,6 +62,7 @@ namespace SpaceJunkyard.Presentation
             _buttons = buttons.ToArray();
             _signs = Array.ConvertAll(_buttons, button => button.Q<TimeSign>());
             _covered = new float?[_buttons.Length];
+            _under = new bool[_buttons.Length];
             _pressed = new bool[_buttons.Length];
             _slide = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
             _slide.AddToClassList("choice-slide");
@@ -160,6 +165,7 @@ namespace SpaceJunkyard.Presentation
             _slide.style.scale = StyleKeyword.Null;
             for (var i = 0; i < _buttons.Length; i++)
             {
+                LieOver(i, i == _chosen);
                 if (_covered[i] != null)
                 {
                     _covered[i] = null;
@@ -211,7 +217,9 @@ namespace SpaceJunkyard.Presentation
             var chosen = _lump.resolvedStyle.color;
             for (var i = 0; i < _buttons.Length; i++)
             {
-                var share = Covered(_buttons[i].layout, left, right);
+                var button = _buttons[i].layout;
+                LieOver(i, Mathf.Min(right, button.xMax) - Mathf.Max(left, button.xMin) > Touching);
+                var share = Covered(button, left, right);
                 if (_covered[i] != share)
                 {
                     _covered[i] = share;
@@ -236,6 +244,15 @@ namespace SpaceJunkyard.Presentation
             var front = Mathf.Lerp(toRight ? _from.Right : _from.Left, _chosen, go);
             var more = now - width;
             return toRight ? (front - more, front, height) : (front, front + more, height);
+        }
+
+        private void LieOver(int index, bool under)
+        {
+            if (_under[index] != under)
+            {
+                _under[index] = under;
+                _buttons[index].EnableInClassList("under-lump", under);
+            }
         }
 
         // From one place to the next, in points.
