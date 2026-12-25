@@ -157,14 +157,14 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreEqual(DisplayStyle.Flex, question.resolvedStyle.display);
             Assert.AreEqual(("Save first?", "The automatic save will be replaced.", "Save", "Don't save", "Cancel"),
-                (Words("question-ask"), Words("question-note"), Words("question-save"), Words("question-anyway"), Words("question-cancel")));
-            CollectionAssert.AreEqual(new[] { "question-save", "question-cancel", "question-anyway" },
+                (Words("question-ask"), Words("question-note"), Words("question-save"), Words("question-lose"), Words("question-cancel")));
+            CollectionAssert.AreEqual(new[] { "question-save", "question-cancel", "question-lose" },
                 question.Query<Button>().ToList().Select(button => button.name));
             Assert.IsTrue(_home.enabledInHierarchy, "The screen behind stays as it is");
             foreach (var (direction, name) in new[]
                      {
                          (NavigationMoveEvent.Direction.Left, "question-save"), (NavigationMoveEvent.Direction.Left, "question-save"),
-                         (NavigationMoveEvent.Direction.Previous, "question-anyway"), (NavigationMoveEvent.Direction.Right, "question-anyway"),
+                         (NavigationMoveEvent.Direction.Previous, "question-lose"), (NavigationMoveEvent.Direction.Right, "question-lose"),
                          (NavigationMoveEvent.Direction.Next, "question-save"), (NavigationMoveEvent.Direction.Right, "question-cancel")
                      })
             {
@@ -231,7 +231,7 @@ namespace SpaceJunkyard.Tests
             StringAssert.StartsWith("All 10 places for your saves are taken.", question.Q<Label>("question-note").text);
             Assert.AreEqual(DisplayStyle.None, question.Q("question-save").resolvedStyle.display);
             Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-anyway"));
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-lose"));
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
             CollectionAssert.AreEqual(names, OwnNames());
             for (var i = 0; i < names.Length; i++)

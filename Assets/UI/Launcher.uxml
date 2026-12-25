@@ -56,7 +56,7 @@
                 <ui:VisualElement name="question-answers">
                     <ui:Button name="question-save" class="action" />
                     <ui:Button name="question-cancel" class="action" />
-                    <ui:Button name="question-anyway" class="action" />
+                    <ui:Button name="question-lose" class="action" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>

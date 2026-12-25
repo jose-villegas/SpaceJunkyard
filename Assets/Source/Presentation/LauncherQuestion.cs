@@ -14,7 +14,7 @@ namespace SpaceJunkyard.Presentation
         private QuestionBox _question;
         private VisualElement _card;
         private Button _save;
-        private Button _anyway;
+        private Button _lose;
         // Until the stored game is known, and whether it is saved.
         private Task _finding = Task.CompletedTask;
         private bool _unsaved;
@@ -25,17 +25,17 @@ namespace SpaceJunkyard.Presentation
             var dim = root.Q("question");
             _card = dim.Q("question-card");
             _save = dim.Q<Button>("question-save");
-            _anyway = dim.Q<Button>("question-anyway");
+            _lose = dim.Q<Button>("question-lose");
             _question = new QuestionBox(dim, dim.Q<Button>("question-cancel"));
             _save.clicked += SaveFirst;
-            _anyway.clicked += OpenYard;
+            _lose.clicked += OpenYard;
         }
 
         private void LeaveQuestion()
         {
             _question.Dispose();
             _save.clicked -= SaveFirst;
-            _anyway.clicked -= OpenYard;
+            _lose.clicked -= OpenYard;
         }
 
         private async Task CheckSaved()
@@ -72,7 +72,7 @@ namespace SpaceJunkyard.Presentation
         {
             // Cancel still works, and then the player stays here.
             _save.SetEnabled(false);
-            _anyway.SetEnabled(false);
+            _lose.SetEnabled(false);
             try
             {
                 _result = await GameStore.Own.SaveAsync(_stored.Save, _catalog);
@@ -87,7 +87,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _save.SetEnabled(true);
-            _anyway.SetEnabled(true);
+            _lose.SetEnabled(true);
             _unsaved = _result != OwnSaveResult.Done;
             if (!_question.IsOpen)
             {
@@ -119,7 +119,7 @@ namespace SpaceJunkyard.Presentation
             var note = text.Get("menu.saveLoses");
             _card.Q<Label>("question-note").text = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note;
             _card.Q<Button>("question-cancel").text = text.Get("menu.cancel");
-            _anyway.text = text.Get("menu.dontSave");
+            _lose.text = text.Get("menu.dontSave");
             _save.text = text.Get("menu.save");
             // Trying again would change nothing.
             _save.style.display = full ? DisplayStyle.None : DisplayStyle.Flex;
