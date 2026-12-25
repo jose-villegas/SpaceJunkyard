@@ -118,9 +118,9 @@ namespace SpaceJunkyard.Presentation
             _card.Q<Label>("question-ask").text = text.Get(_result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved");
             var note = text.Get("menu.saveLoses");
             _card.Q<Label>("question-note").text = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note;
-            _card.Q<Button>("question-cancel").text = text.Get("yard.dismiss");
-            _anyway.text = text.Get("menu.goOnAnyway");
-            _save.text = text.Get("menu.saveAndGoOn");
+            _card.Q<Button>("question-cancel").text = text.Get("menu.cancel");
+            _anyway.text = text.Get("menu.dontSave");
+            _save.text = text.Get("menu.save");
             // Trying again would change nothing.
             _save.style.display = full ? DisplayStyle.None : DisplayStyle.Flex;
         }

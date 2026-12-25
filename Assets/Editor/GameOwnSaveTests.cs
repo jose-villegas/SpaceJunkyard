@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Take(copy).OwnSave);
         }
 
-        // The automatic state is older than the first save made of it, as after "Save and go on" and the way back from the yard.
+        // The automatic state is older than the first save made of it, as after "Save" and the way back from the yard.
         [Test]
         public void AStateThatDoesNotKnowItsSaveFindsIt()
         {
@@ -156,7 +156,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(DisplayStyle.Flex, question.resolvedStyle.display);
-            Assert.AreEqual(("Save first?", "The automatic save will be replaced.", "Save and go on", "Go on anyway", "Cancel"),
+            Assert.AreEqual(("Save first?", "The automatic save will be replaced.", "Save", "Don't save", "Cancel"),
                 (Words("question-ask"), Words("question-note"), Words("question-save"), Words("question-anyway"), Words("question-cancel")));
             CollectionAssert.AreEqual(new[] { "question-save", "question-cancel", "question-anyway" },
                 question.Query<Button>().ToList().Select(button => button.name));
