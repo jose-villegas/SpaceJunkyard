@@ -32,7 +32,7 @@ namespace SpaceJunkyard.Tests
                     Look(view);
                     for (var part = 1; part < Count(); part++)
                     {
-                        Select(part);
+                        Hold(part);
                         yield return RoomMade();
                         var home = Hidden<Vector3>("_pivot");
                         // Where it is, then close under the top of the bench, and at its left.
@@ -81,7 +81,7 @@ namespace SpaceJunkyard.Tests
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 LoadMochi();
                 Press(tool);
-                Select(3);
+                Hold(3);
                 Assert.AreEqual("tank.standard", Part(3).Id);
                 var changes = new (string Name, System.Action Do)[]
                 {
@@ -270,10 +270,10 @@ namespace SpaceJunkyard.Tests
             {
                 return $"{tag} outside {bench}";
             }
-            var filter = _root.Q("parts-filter").worldBound;
-            if (Shown(_root.Q("tray")) && tag.Overlaps(filter))
+            var actions = Hidden<ShipyardHud>("_hud").Actions;
+            if (actions.width > 0 && tag.Overlaps(actions))
             {
-                return $"{tag} on the filter button {filter}";
+                return $"{tag} on what can be done with the part {actions}";
             }
             var outline = Outline(Part(part));
             // Solar wings can leave no room on a small phone. Even then most of the name is off them. Arrows point down below.

@@ -72,14 +72,25 @@ Button.active {
 #design {
     padding: 10px;
 }
-#tray, #design {
+#parts, #design {
     position: relative;
     flex-grow: 1;
     flex-shrink: 1;
     margin: 6px 0;
 }
+/* From the top of its column, with the row of buttons inside. */
+#parts {
+    margin-top: 0;
+    padding: 0;
+}
+#tray {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+}
 #shelf {
     flex-grow: 1;
+    margin: 0 12px 4px;
     overflow: hidden;
 }
 #stock {
@@ -158,7 +169,7 @@ Button.active {
 #name-tip.shown {
     opacity: 1;
 }
-/* One even group of icon buttons at the top of each column, mirrored: the same size, gap and corners on both sides. */
+/* A group of icon buttons at the top of each column: the same size, gap and corners on both sides. */
 .icons {
     flex-direction: row;
     flex-shrink: 0;
@@ -166,6 +177,7 @@ Button.active {
 }
 #build {
     align-self: flex-start;
+    margin: 6px 6px 8px;
 }
 #history {
     align-self: flex-end;
@@ -202,8 +214,25 @@ Button.glyph:disabled {
     background-image: url("Icons/joins-soft.png");
     -unity-background-image-tint-color: rgb(17, 22, 52);
 }
+/* A little small and to the left, clear of a badge on the corner. */
 #remove {
     background-image: url("Lucide/trash-2.png");
+    background-size: 24px 24px;
+    background-position-x: left 9px;
+}
+/* Beside the panel, over the bench. They keep their place while they are gone. */
+#actions {
+    position: absolute;
+    left: 100%;
+    top: 0;
+    margin-left: 6px;
+    visibility: hidden;
+}
+#actions.shown {
+    visibility: visible;
+}
+#blend {
+    margin-bottom: 6px;
 }
 #undo {
     background-image: url("Lucide/undo-2.png");
@@ -622,7 +651,7 @@ Button.glyph:disabled {
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-/* Hangs on the side of the list like the filter on the tray, in its colour. */
+/* Hangs on the side of the list, in its colour. */
 #designs-close {
     display: none;
     position: absolute;
@@ -713,6 +742,13 @@ Button.glyph:disabled {
 .compact #side-right {
     right: 8px;
     width: 216px;
+}
+/* The buttons take the corner of the panel. */
+.compact #build {
+    margin: 0 0 6px;
+}
+.compact #shelf {
+    margin: 0 8px 4px;
 }
 .compact .fold {
     display: flex;
@@ -833,6 +869,9 @@ Button.glyph:disabled {
 .compact #ask-cancel, .compact #ask-yes {
     height: 48px;
 }
-.compact.tray-shut #tray, .compact.design-shut #design {
+.compact.tray-shut #tray, .compact.tray-shut #parts-filter, .compact.design-shut #design {
     display: none;
+}
+.compact.tray-shut #parts {
+    background-color: rgba(0, 0, 0, 0);
 }

@@ -4,14 +4,16 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
+    // The sign of a kind of part, or a funnel for no kind in particular.
     internal sealed class FilterIcon : VisualElement
     {
-        private readonly bool _handle;
+        // The funnel is drawn on a square of this many points.
+        private const float Drawn = 20;
+
         private PartKind _kind;
 
-        internal FilterIcon(bool handle)
+        internal FilterIcon()
         {
-            _handle = handle;
             pickingMode = PickingMode.Ignore;
             AddToClassList("filter-icon");
             generateVisualContent += Draw;
@@ -19,12 +21,13 @@ namespace SpaceJunkyard.Presentation
 
         internal void Show(PartKind kind)
         {
-            if (kind != _kind)
+            if (kind == _kind)
             {
-                RemoveFromClassList(ClassFor(_kind));
-                _kind = kind;
-                AddToClassList(ClassFor(kind));
+                return;
             }
+            RemoveFromClassList(ClassFor(_kind));
+            _kind = kind;
+            AddToClassList(ClassFor(kind));
             MarkDirtyRepaint();
         }
 
@@ -38,7 +41,7 @@ namespace SpaceJunkyard.Presentation
                 PartKind.Scoop => "magnet",
                 PartKind.Holds => "package",
                 PartKind.Beam => "beam",
-                _ => "filter-grid"
+                _ => "filter-funnel"
             };
         }
 
@@ -48,36 +51,25 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            var area = contentRect;
+            var scale = area.width / Drawn;
             var pen = context.painter2D;
             pen.BeginPath();
-            if (_handle)
-            {
-                pen.strokeColor = resolvedStyle.color;
-                pen.lineWidth = 2;
-                pen.lineCap = LineCap.Round;
-                pen.lineJoin = LineJoin.Round;
-                pen.MoveTo(new Vector2(2, 2));
-                pen.LineTo(new Vector2(18, 2));
-                pen.LineTo(new Vector2(12, 10));
-                pen.LineTo(new Vector2(12, 18));
-                pen.LineTo(new Vector2(8, 16));
-                pen.LineTo(new Vector2(8, 10));
-                pen.ClosePath();
-                pen.Stroke();
-                return;
-            }
-            pen.fillColor = resolvedStyle.color;
-            for (var i = 0; i < 4; i++)
-            {
-                var p = new Vector2(1 + i % 2 * 10, 1 + i / 2 * 10);
-                pen.MoveTo(p + new Vector2(2, 0));
-                pen.ArcTo(p + new Vector2(8, 0), p + new Vector2(8, 8), 2);
-                pen.ArcTo(p + new Vector2(8, 8), p + new Vector2(0, 8), 2);
-                pen.ArcTo(p + new Vector2(0, 8), p, 2);
-                pen.ArcTo(p, p + new Vector2(2, 0), 2);
-                pen.ClosePath();
-            }
-            pen.Fill();
+            pen.strokeColor = resolvedStyle.color;
+            pen.lineWidth = 2;
+            pen.lineCap = LineCap.Round;
+            pen.lineJoin = LineJoin.Round;
+            pen.MoveTo(At(2, 2));
+            pen.LineTo(At(18, 2));
+            pen.LineTo(At(12, 10));
+            pen.LineTo(At(12, 18));
+            pen.LineTo(At(8, 16));
+            pen.LineTo(At(8, 10));
+            pen.ClosePath();
+            pen.Stroke();
+            return;
+
+            Vector2 At(float x, float y) => area.min + new Vector2(x, y) * scale;
         }
     }
 }

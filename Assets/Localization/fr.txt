@@ -74,6 +74,7 @@ yard.save = Sauver
 yard.open = Ouvrir
 yard.builtIn = Intégré
 yard.parts = Pièces
+yard.filter = Filtre : {kind}
 filter.all = Toutes
 filter.drive = Moteur
 filter.tanks = Cuves

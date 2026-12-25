@@ -74,6 +74,7 @@ yard.save = Simpan
 yard.open = Buka
 yard.builtIn = Bawaan
 yard.parts = Komponen
+yard.filter = Filter: {kind}
 filter.all = Semua
 filter.drive = Mesin
 filter.tanks = Tangki

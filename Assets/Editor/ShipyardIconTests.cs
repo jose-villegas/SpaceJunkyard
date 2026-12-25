@@ -57,9 +57,9 @@ namespace SpaceJunkyard.Tests
         // larger, the tray slides.
         private static float DesktopRows(int size) => size == 100 ? 4 : 3.3f;
 
-        // Each side column has one even row of icons at the top, the same on both sides and mirrored, and its panel between
-        // that and the bottom row: the modes under the tray, Launch under the design panel, each as wide as its panel. Folding
-        // a panel leaves every row where it was. So on the phones at every size, around where the panels start to fold, and on
+        // The panel of parts begins at the top of its column with its row of icons inside; on the right the row lies above the
+        // design panel. Under them the modes and Launch, each as wide as its panel. Folding a panel leaves every row where it
+        // was, and takes only the filter with it. So on the phones at every size, around where the panels start to fold, and on
         // a desktop, in every language.
         [UnityTest]
         public IEnumerator IconRowsLineUpWithTheSidePanels()
@@ -87,18 +87,21 @@ namespace SpaceJunkyard.Tests
                     // From the sides as before; from the top and bottom a little closer on a desktop.
                     var edge = compact ? 8 : 18;
                     var margin = compact ? 8 : 12;
+                    // Of the row in the panel of parts, whose corner the buttons take in the compact layout.
+                    var inset = compact ? 0 : 6;
                     var yard = _root.Q("yard").worldBound;
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
-                        Rect[] first = null;
+                        var first = new Dictionary<string, Rect>();
                         foreach (var drawer in new[] { "tray", "design" })
                         {
                             yield return Open(drawer);
                             var where = $"{name} at {size}%, {language.Code}, {drawer} open, yard {yard.width}";
                             var build = Row("build");
                             var history = Row("history");
-                            Assert.AreEqual(compact ? new[] { "tray-toggle", "blend", "remove" } : new[] { "blend", "remove" },
+                            var listed = Shown(_root.Q("tray"));
+                            Assert.AreEqual(!compact ? new[] { "parts-filter" } : listed ? new[] { "tray-toggle", "parts-filter" } : new[] { "tray-toggle" },
                                 build.Select(item => item.name).ToArray(), where);
                             Assert.AreEqual(compact ? new[] { "undo", "reset", "design-toggle" } : new[] { "undo", "reset" },
                                 history.Select(item => item.name).ToArray(), where);
@@ -108,12 +111,12 @@ namespace SpaceJunkyard.Tests
                                 var bound = Box(icon);
                                 Assert.AreEqual(48, bound.width, pixel, $"{where}: {icon.name} width");
                                 Assert.AreEqual(48, bound.height, pixel, $"{where}: {icon.name} height");
-                                Assert.AreEqual(yard.yMin + margin, bound.yMin, pixel, $"{where}: {icon.name} at the top");
+                                Assert.AreEqual(yard.yMin + margin + (build.Contains(icon) ? inset : 0), bound.yMin, pixel, $"{where}: {icon.name} at the top");
                                 Assert.AreEqual(icons[0].resolvedStyle.borderTopLeftRadius, icon.resolvedStyle.borderTopLeftRadius,
                                     $"{where}: {icon.name} corners");
                             }
-                            // Mirrored: from the outer edges in, the same gap between each.
-                            Assert.AreEqual(yard.xMin + edge, Box(build[0]).xMin, pixel, $"{where}: build from the left");
+                            // From the outer edges in, the same gap between each.
+                            Assert.AreEqual(yard.xMin + edge + inset, Box(build[0]).xMin, pixel, $"{where}: build from the left");
                             Assert.AreEqual(yard.xMax - edge, Box(history[^1]).xMax, pixel, $"{where}: history from the right");
                             for (var i = 1; i < build.Count; i++)
                             {
@@ -129,14 +132,15 @@ namespace SpaceJunkyard.Tests
                             Assert.AreEqual(yard.yMax - margin, launch.yMax, pixel, $"{where}: launch at the bottom");
                             Assert.AreEqual(yard.xMin + edge, modes.xMin, pixel, $"{where}: modes left");
                             Assert.AreEqual(yard.xMax - edge, launch.xMax, pixel, $"{where}: launch right");
-                            var tray = _root.Q("tray");
+                            var parts = _root.Q("parts").worldBound;
                             var design = _root.Q("design");
-                            if (Shown(tray))
+                            if (listed)
                             {
-                                Assert.AreEqual(tray.worldBound.xMin, modes.xMin, pixel, $"{where}: modes as wide as the tray");
-                                Assert.AreEqual(tray.worldBound.xMax, modes.xMax, pixel, $"{where}: modes as wide as the tray");
-                                Assert.Greater(tray.worldBound.yMin, Box(build[0]).yMax, where);
-                                Assert.Less(tray.worldBound.yMax, modes.yMin, where);
+                                Assert.AreEqual(parts.xMin, modes.xMin, pixel, $"{where}: modes as wide as the parts");
+                                Assert.AreEqual(parts.xMax, modes.xMax, pixel, $"{where}: modes as wide as the parts");
+                                Assert.AreEqual(yard.yMin + margin, parts.yMin, pixel, $"{where}: the parts begin at the top");
+                                Assert.Greater(_root.Q("tray").worldBound.yMin, Box(build[0]).yMax, where);
+                                Assert.Less(parts.yMax, modes.yMin, where);
                                 lined++;
                             }
                             if (Shown(design))
@@ -161,18 +165,15 @@ namespace SpaceJunkyard.Tests
                                 CheckFingers(_root.Q(row), where);
                             }
                             // A folded panel leaves every control where it was.
-                            var now = icons.Select(Box).Append(modes).Append(launch).ToArray();
-                            if (first == null)
+                            foreach (var control in icons.Append(_root.Q("modes")).Append(_root.Q("launch")))
                             {
-                                first = now;
-                            }
-                            else
-                            {
-                                for (var i = 0; i < now.Length; i++)
+                                var now = Box(control);
+                                if (first.TryAdd(control.name, now))
                                 {
-                                    Assert.AreEqual(first[i].center.x, now[i].center.x, pixel, $"{where}: control {i} stays");
-                                    Assert.AreEqual(first[i].center.y, now[i].center.y, pixel, $"{where}: control {i} stays");
+                                    continue;
                                 }
+                                Assert.AreEqual(first[control.name].center.x, now.center.x, pixel, $"{where}: {control.name} stays");
+                                Assert.AreEqual(first[control.name].center.y, now.center.y, pixel, $"{where}: {control.name} stays");
                             }
                         }
                     }
@@ -992,7 +993,8 @@ namespace SpaceJunkyard.Tests
             Press("ask-yes");
         }
 
-        // The name of an icon shows under it, on the screen, lined up with the icon's outer edge.
+        // The name of an icon shows under it, on the screen, lined up with the icon's outer edge. Beside the panel of parts it
+        // shows to the right of the icon, level with it.
         private void CheckGlyphName(string name, string where)
         {
             var tip = _root.Q<Label>("name-tip");
@@ -1000,8 +1002,14 @@ namespace SpaceJunkyard.Tests
             var screen = _root.panel.visualTree.worldBound;
             Assert.IsTrue(tip.ClassListContains("shown"), where);
             Assert.AreEqual(_root.Q(name).tooltip, tip.text, where);
-            Assert.GreaterOrEqual(tip.worldBound.yMin, icon.yMax, $"{where}: under the icon");
             Assert.IsTrue(Inside(screen, tip.worldBound), $"{where}: {tip.worldBound} on {screen}");
+            if (_root.Q("actions").Contains(_root.Q(name)))
+            {
+                Assert.GreaterOrEqual(tip.worldBound.xMin, icon.xMax, $"{where}: beside the icon");
+                Assert.AreEqual(icon.center.y, tip.worldBound.center.y, 1, $"{where}: level with the icon");
+                return;
+            }
+            Assert.GreaterOrEqual(tip.worldBound.yMin, icon.yMax, $"{where}: under the icon");
             var left = _root.Q("build").Contains(_root.Q(name));
             Assert.AreEqual(left ? icon.xMin : icon.xMax, left ? tip.worldBound.xMin : tip.worldBound.xMax, 1, $"{where}: lined up");
         }

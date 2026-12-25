@@ -26,6 +26,8 @@ namespace SpaceJunkyard.Presentation
         private const long KeepTime = 300;
         // How far a finger goes up or down the tray before it slides the tray instead of choosing a card.
         private const float SlideSlop = 8;
+        // How far a badge stands over the corner of a button.
+        private const float BadgeRim = 3;
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
         // The style of Launch in each state.
@@ -51,6 +53,9 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _root;
         private readonly VisualElement _yard;
         private readonly VisualElement _keys;
+        private readonly VisualElement _column;
+        // The panel of the parts: its row of buttons and the tray.
+        private readonly VisualElement _parts;
         private readonly VisualElement _tray;
         private readonly VisualElement _shelf;
         private readonly VisualElement _stock;
@@ -59,6 +64,8 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _design;
         // The rows of buttons at the top and bottom of the side columns.
         private readonly VisualElement[] _rows;
+        // What can be done with the chosen part. They lie over the bench and take nothing from it.
+        private readonly VisualElement _actions;
         private readonly VisualElement _ask;
         private readonly TextField _name;
         private readonly ScrollView _details;
@@ -109,6 +116,8 @@ namespace SpaceJunkyard.Presentation
         // The pointer whose release is activating a card or an icon, or keys.
         private int _activatedBy = Keys;
         private bool _compact;
+        // A part is chosen that something can be done with.
+        private bool _chosen;
         // How far the tray has slid up, in points.
         private float _slid;
         // A launch keeps the verdict in view.
@@ -127,7 +136,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var xMin = Shown(_tray) ? _tray.worldBound.xMax : _yard.worldBound.xMin;
                 var xMax = Shown(_design) ? _design.worldBound.xMin : _yard.worldBound.xMax;
-                var column = _rows[0].parent.worldBound;
+                var column = _column.worldBound;
                 var top = column.yMin;
                 var bottom = column.yMax;
                 foreach (var row in _rows)
@@ -150,8 +159,19 @@ namespace SpaceJunkyard.Presentation
                 return Rect.MinMaxRect(xMin, top, xMax, bottom);
             }
         }
-        // It sticks out of the tray, over the bench.
-        internal Rect FilterButton => Shown(_tray) ? _filter.Handle : Rect.zero;
+        // The buttons of the chosen part with room for a badge, or nothing while they are gone.
+        internal Rect Actions
+        {
+            get
+            {
+                if (!_actions.ClassListContains("shown"))
+                {
+                    return Rect.zero;
+                }
+                var box = _column.LocalToWorld(_actions.layout);
+                return Rect.MinMaxRect(box.xMin, box.yMin - BadgeRim, box.xMax + BadgeRim, box.yMax);
+            }
+        }
         internal bool Asking => _ask.ClassListContains("shown");
 
         internal event Action TagMeasured;
@@ -175,6 +195,8 @@ namespace SpaceJunkyard.Presentation
             _budget = budget;
             Space = root.Q("space");
             _yard = root.Q("yard");
+            _column = root.Q("side-left");
+            _parts = root.Q("parts");
             _tray = root.Q("tray");
             _shelf = root.Q("shelf");
             _stock = root.Q("stock");
@@ -182,6 +204,7 @@ namespace SpaceJunkyard.Presentation
             _launch = root.Q<Button>("launch");
             _checking = _launch.Q<WaitingDots>("launch-checking");
             _rows = new[] { root.Q("build"), root.Q("history"), root.Q("modes"), _launch };
+            _actions = root.Q("actions");
             _ask = root.Q("ask");
             // After the safe area has marked itself compact or not.
             _yard.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
@@ -197,7 +220,7 @@ namespace SpaceJunkyard.Presentation
                 TrickleDown.TrickleDown);
             _shelf.RegisterCallback<PointerMoveEvent>(Stroke, TrickleDown.TrickleDown);
             _trayFades = new EdgeFades(_shelf, _shelf, _stock, () => _slid);
-            foreach (var part in _rows.Append(Space).Append(_tray).Append(_design))
+            foreach (var part in _rows.Append(Space).Append(_parts).Append(_tray).Append(_design))
             {
                 part.RegisterCallback<GeometryChangedEvent>(_ => Layout++);
             }
@@ -255,6 +278,7 @@ namespace SpaceJunkyard.Presentation
             });
             // The name of an icon that went with it.
             _designs.Closed += HideNames;
+            _designs.Closed += ShowActions;
             // Back on a phone, and Escape, arrive as either event; whichever comes first closes, and the other finds it closed.
             // They come from the panel's root once a tap on nothing in particular has taken the focus away.
             _keys = root.panel.visualTree;
@@ -288,7 +312,11 @@ namespace SpaceJunkyard.Presentation
             }
             // The note about the hull takes the cell after the last card, so seven cards and the note fit four rows.
             root.Q("modules").Add(root.Q("included"));
-            _filter = new PartsFilter(root, _cards, () =>
+            _filter = new PartsFilter(root, _cards, (button, pressed) =>
+            {
+                NameOnRequest(button);
+                Connect(button, pressed);
+            }, () =>
             {
                 // A dismissal over a card consumes the next press before the shelf can start a new stroke.
                 _strokes.Clear();
@@ -324,9 +352,10 @@ namespace SpaceJunkyard.Presentation
             Connect(_root.Q<Button>(name), pressed);
         }
 
+        // With its row of buttons, so that a part dropped there goes back too.
         internal bool OverTray(Vector2 position)
         {
-            return Shown(_tray) && _tray.worldBound.Contains(position);
+            return Shown(_tray) && _parts.worldBound.Contains(position);
         }
 
         // In the compact layout the design panel may be folded. A launch shows what it found there.
@@ -409,6 +438,9 @@ namespace SpaceJunkyard.Presentation
             }
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow("undo", draft.CanUndo);
+            // First, while a button that goes still has the keys.
+            _chosen = selected >= 0;
+            ShowActions();
             Allow("remove", selected >= 0);
             var soft = draft.IsSoft(selected);
             Allow("blend", soft != null);
@@ -511,6 +543,7 @@ namespace SpaceJunkyard.Presentation
             _filter.Close(false);
             HideNames();
             _designs.Show(mochi, files);
+            ShowActions();
         }
 
         // How big the name is, for the yard to find it a place, or nothing yet. A new text is laid out later in the same
@@ -687,10 +720,14 @@ namespace SpaceJunkyard.Presentation
         {
             var button = _root.Q<Button>(name);
             button.SetEnabled(allowed);
-            if (allowed)
+            if (!allowed)
             {
-                return;
+                LetGo(button);
             }
+        }
+
+        private void LetGo(Button button)
+        {
             foreach (var (pointer, press) in _presses)
             {
                 if (press.Down && press.Button == button)
@@ -699,6 +736,25 @@ namespace SpaceJunkyard.Presentation
                     button.ReleasePointer(pointer);
                 }
             }
+        }
+
+        // Only for a chosen part. They make way for the list of designs, whose way out hangs in their place.
+        private void ShowActions()
+        {
+            var show = _chosen && !(_designs.IsOpen && IsOpen("design"));
+            if (show == _actions.ClassListContains("shown"))
+            {
+                return;
+            }
+            if (!show)
+            {
+                _actions.Query<Button>().ForEach(LetGo);
+                if (_root.focusController?.focusedElement is VisualElement focused && _actions.Contains(focused))
+                {
+                    Space.Focus();
+                }
+            }
+            _actions.EnableInClassList("shown", show);
         }
 
         private void PullOut(Button card, string id, PointerMoveEvent evt)
@@ -811,6 +867,9 @@ namespace SpaceJunkyard.Presentation
         {
             _root.Q("tray-toggle").EnableInClassList("active", IsOpen("tray"));
             _root.Q("design-toggle").EnableInClassList("active", IsOpen("design"));
+            // A folded panel keeps its room, but the ship behind it is free to touch.
+            _parts.pickingMode = IsOpen("tray") ? PickingMode.Position : PickingMode.Ignore;
+            ShowActions();
         }
 
         private static bool Shown(VisualElement panel)
@@ -969,7 +1028,7 @@ namespace SpaceJunkyard.Presentation
             });
             button.RegisterCallback<FocusEvent>(_ =>
             {
-                if (!_designs.GotBack(button))
+                if (!_designs.GotBack(button) && !_filter.GotBack(button))
                 {
                     NameGlyph(button);
                 }
@@ -983,9 +1042,15 @@ namespace SpaceJunkyard.Presentation
             _nameEnd.ExecuteLater(NameShown);
         }
 
-        // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right.
+        // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right. Beside
+        // those of the chosen part, where it covers neither.
         private void ShowGlyphName(Button button)
         {
+            if (_actions.Contains(button))
+            {
+                ShowNameAt(button.tooltip, new Vector2(Actions.xMax + 7, button.worldBound.center.y));
+                return;
+            }
             var left = button.worldBound.center.x < _yard.worldBound.center.x;
             var at = _nameTip.parent.WorldToLocal(new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax,
                 button.worldBound.yMax + 8));
@@ -1027,12 +1092,20 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Beside the tray, so the finger that asked does not cover it.
+        // Beside the panel and what stands there, so the finger that asked does not cover it.
         private void ShowName(VisualElement item)
         {
-            var inset = item.worldBound.center.y < _tray.worldBound.yMin + 72 ? 48 : 10;
-            var at = _nameTip.parent.WorldToLocal(new Vector2(_tray.worldBound.xMax + inset, item.worldBound.center.y));
-            _nameTip.text = item.tooltip;
+            var actions = Actions;
+            var height = item.worldBound.center.y;
+            var aside = actions.width > 0 && height < actions.yMax + _nameTip.layout.height / 2;
+            ShowNameAt(item.tooltip, new Vector2(aside ? actions.xMax + 7 : _parts.worldBound.xMax + 10, height));
+        }
+
+        // Its middle at this height, to the right of this place.
+        private void ShowNameAt(string name, Vector2 place)
+        {
+            var at = _nameTip.parent.WorldToLocal(place);
+            _nameTip.text = name;
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
             _nameTip.RemoveFromClassList("under");
