@@ -549,7 +549,7 @@ namespace SpaceJunkyard.Tests
                     _gapless = true;
                 }
                 var carried = Get<bool>(_yard, "_holding") && Get<bool>(_yard, "_carried");
-                if (Get<int>(_yard, "_selected") >= 0 && _tag.style.display.value == DisplayStyle.None != (after > 0 || carried))
+                if (Get<int>(_yard, "_selected") >= 0 && _tag.style.display == DisplayStyle.Flex == (after > 0 || carried))
                 {
                     Fault("label does not go with the stripes and the hand");
                 }

@@ -267,7 +267,8 @@ namespace SpaceJunkyard.Tests
 
         private bool Named()
         {
-            return _root.Q("tag").style.display.value == DisplayStyle.Flex;
+            // Before the first name nothing is set, which also reads as flex.
+            return _root.Q("tag").style.display == DisplayStyle.Flex;
         }
 
         // Finds only what is switched on.

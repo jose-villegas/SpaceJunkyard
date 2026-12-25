@@ -7,66 +7,66 @@ namespace SpaceJunkyard.Presentation
     internal static class YardTag
     {
         // Between the name and whatever it stands next to.
-        internal const float Gap = 6;
+        private const float Gap = 6;
 
-        // The middle of the name. It stands above the part, or else to its side, or else below. The arrows leave it only the
-        // sides of the one that points up. Rings have the part inside, so there it stands outside of them.
+        // The middle of the name. It stands above the part, or else to its side, or else below, or in a corner of the bench.
+        // The arrows leave it only the sides of the one that points up. Rings have the part inside, so there it stands
+        // outside of them. Where all of that is taken, it covers as little as it can.
         internal static Vector2 Place(Vector2 size, Rect part, Rect bench, Vector2 handles, float arrow, float ring)
         {
             var half = size / 2 + Vector2.one * Gap;
-            var room = Rect.MinMaxRect(bench.xMin + half.x, bench.yMin + half.y, bench.xMax - half.x, bench.yMax - half.y);
-            var taken = part;
-            var reach = Mathf.Max(arrow, ring);
-            if (reach > 0)
-            {
-                taken = Rect.MinMaxRect(Mathf.Min(part.xMin, handles.x - reach), Mathf.Min(part.yMin, handles.y - ring),
-                    Mathf.Max(part.xMax, handles.x + reach), Mathf.Max(part.yMax, handles.y + ring));
-            }
-            var above = taken.yMin - half.y;
-            var level = Mathf.Max(part.yMin + size.y / 2, room.yMin);
-            var middle = Mathf.Clamp(part.center.x, room.xMin, room.xMax);
-            Span<Vector2> spots = stackalloc Vector2[5];
+            var low = bench.min + half;
+            var high = Vector2.Max(bench.max - half, low);
+            Span<Vector2> spots = stackalloc Vector2[8];
             var count = 0;
             if (arrow > 0)
             {
-                spots[count++] = new Vector2(handles.x + arrow + half.x, above);
-                spots[count++] = new Vector2(handles.x - arrow - half.x, above);
+                var right = handles.x + arrow + half.x;
+                var left = handles.x - arrow - half.x;
+                spots[count++] = new Vector2(right, part.yMin - half.y);
+                spots[count++] = new Vector2(left, part.yMin - half.y);
+                spots[count++] = new Vector2(Mathf.Max(right, part.xMax + half.x), part.yMin);
+                spots[count++] = new Vector2(Mathf.Min(left, part.xMin - half.x), part.yMin);
             }
             else
             {
-                spots[count++] = new Vector2(ring > 0 ? Mathf.Clamp(handles.x, room.xMin, room.xMax) : middle, above);
+                var taken = ring > 0 ? new Rect(handles - Vector2.one * ring, Vector2.one * (2 * ring)) : part;
+                spots[count++] = new Vector2(taken.center.x, taken.yMin - half.y);
+                spots[count++] = new Vector2(taken.xMax + half.x, taken.yMin + size.y / 2);
+                spots[count++] = new Vector2(taken.xMin - half.x, taken.yMin + size.y / 2);
+                spots[count++] = new Vector2(taken.center.x, taken.yMax + half.y);
+                spots[count++] = new Vector2(high.x, high.y);
+                spots[count++] = new Vector2(low.x, high.y);
             }
-            var side = part;
-            if (ring > 0)
-            {
-                // The corner beside the top of the rings, as close as the round leaves room.
-                level = Mathf.Max(handles.y - ring + size.y / 2, room.yMin);
-                var down = handles.y - level - half.y;
-                var across = down > 0 ? Mathf.Sqrt(Mathf.Max(ring * ring - down * down, 0)) : ring;
-                side = Rect.MinMaxRect(handles.x - across, part.yMin, handles.x + across, part.yMax);
-            }
-            else if (arrow > 0)
-            {
-                side = taken;
-            }
-            spots[count++] = new Vector2(side.xMax + half.x, level);
-            spots[count++] = new Vector2(side.xMin - half.x, level);
-            if (arrow <= 0)
-            {
-                // Arrows point down there.
-                spots[count++] = new Vector2(spots[0].x, taken.yMax + half.y);
-            }
+            // Arrows point down to the lower corners.
+            spots[count++] = new Vector2(high.x, low.y);
+            spots[count++] = new Vector2(low.x, low.y);
+            var best = low;
+            var least = float.MaxValue;
             for (var i = 0; i < count; i++)
             {
-                var spot = spots[i];
-                if (spot.x >= room.xMin && spot.x <= room.xMax && spot.y >= room.yMin && spot.y <= room.yMax &&
-                    !new Rect(spot - size / 2, size).Overlaps(part))
+                var spot = Vector2.Max(low, Vector2.Min(high, spots[i]));
+                var name = new Rect(spot - size / 2, size);
+                var covered = Shared(name, part);
+                if (arrow > 0)
                 {
-                    return spot;
+                    covered += Shared(name, Rect.MinMaxRect(handles.x - arrow, bench.yMin, handles.x + arrow, handles.y));
+                }
+                var closest = Vector2.Max(name.min, Vector2.Min(name.max, handles));
+                covered += Mathf.Max(ring - Vector2.Distance(closest, handles), 0) * size.x;
+                if (covered < least)
+                {
+                    (best, least) = (spot, covered);
                 }
             }
-            // No room anywhere, as with a part as big as the bench. Then it stays in sight.
-            return new Vector2(Mathf.Clamp(spots[0].x, room.xMin, room.xMax), Mathf.Clamp(above, room.yMin, room.yMax));
+            return best;
+        }
+
+        // The area that two of them have in common.
+        private static float Shared(Rect a, Rect b)
+        {
+            return Mathf.Max(Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin), 0) *
+                Mathf.Max(Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin), 0);
         }
     }
 }

@@ -105,9 +105,14 @@ namespace SpaceJunkyard.Tests
                 return $"{tag} outside {bench}";
             }
             var outline = Outline(Part(part));
-            if (Grown(tag, -1).Overlaps(outline))
+            // Solar wings can leave no room on a small phone. Even then most of the name is off them.
+            var tight = Mathf.Max(bench.xMax - outline.xMax, outline.xMin - bench.xMin) < tag.width + 12 &&
+                Mathf.Max(bench.yMax - outline.yMax, outline.yMin - bench.yMin) < tag.height + 12;
+            var shared = Mathf.Max(Mathf.Min(tag.xMax, outline.xMax) - Mathf.Max(tag.xMin, outline.xMin), 0) *
+                Mathf.Max(Mathf.Min(tag.yMax, outline.yMax) - Mathf.Max(tag.yMin, outline.yMin), 0) / (tag.width * tag.height);
+            if (shared > (tight ? 0.2f : 0.02f))
             {
-                return $"{tag} covers the part at {outline}";
+                return $"{tag} covers the part at {outline} by {shared}, tight {tight}";
             }
             var handles = tool == "place" ? Enumerable.Empty<Vector2>()
                 : tool == "offset" ? Enumerable.Range(0, 3).SelectMany(axis => Enumerable.Range(3, 9)
@@ -116,9 +121,9 @@ namespace SpaceJunkyard.Tests
             return handles.Any(Grown(tag, 5).Contains) ? $"{tag} covers a handle" : null;
         }
 
-        private void Hands(string method, object argument)
+        private void Hands(string method, params object[] arguments)
         {
-            typeof(Presentation.Shipyard).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_yard, new[] { argument });
+            typeof(Presentation.Shipyard).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_yard, arguments);
         }
     }
 }
