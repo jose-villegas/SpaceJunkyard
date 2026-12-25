@@ -68,6 +68,10 @@ namespace SpaceJunkyard.Presentation
             try
             {
                 var stored = await GameStore.Auto.LoadAsync(_catalog);
+                if (_refused)
+                {
+                    GameStore.Auto.Refuse();
+                }
                 if (this == null || !isActiveAndEnabled)
                 {
                     return;
@@ -78,10 +82,6 @@ namespace SpaceJunkyard.Presentation
                 }
                 _stored = stored;
                 _unread = stored.State == StoredState.Unknown;
-                if (_refused)
-                {
-                    GameStore.Auto.Refuse();
-                }
                 _fleet?.Dispose();
                 _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph) : null;
                 ShowGame();

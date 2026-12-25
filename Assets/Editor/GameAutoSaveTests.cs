@@ -169,6 +169,46 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ARefusedGameIsKeptEvenIfTheFirstCopyFails()
+        {
+            Store(Take(Flying()), GameSaves.Version);
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            slot.Refuse();
+            _disk.Full = true;
+            StringAssert.Contains("Full.", Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            _disk.Full = false;
+            CheckKept(slot);
+        }
+
+        [Test]
+        public void ARefusedGameIsKeptEvenIfItCannotBeReadOnTheWayBack()
+        {
+            Store(Take(Flying()), GameSaves.Version);
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            _disk.Locked = true;
+            Assert.AreEqual(StoredState.Unknown, Load(slot).State);
+            slot.Refuse();
+            _disk.Locked = false;
+            CheckKept(slot);
+        }
+
+        // Two saves: the store itself still has the state before the last one.
+        private void CheckKept(AutoSlot slot)
+        {
+            var bytes = Read(AutoSlot.Name);
+            var next = Take(Flying());
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.IsNull(Done(slot.SaveAsync(next)));
+            }
+            Assert.AreEqual(1, Kept().Count(), "Nothing was kept aside");
+            CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
+        }
+
+        [Test]
         public void AGameThePlayerWasOfferedMakesWayWithoutACopy()
         {
             Store(Take(Flying()), GameSaves.Version);

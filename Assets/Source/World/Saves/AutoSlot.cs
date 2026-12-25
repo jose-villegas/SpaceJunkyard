@@ -43,9 +43,11 @@ namespace SpaceJunkyard.World.Saves
             return stored;
         }
 
-        // It looked whole, but the flight could not take it. Perhaps a later version can.
+        // It looked whole, but the flight could not take it. Perhaps a later version can, so it only makes way for good once
+        // it is kept, also if it cannot be read right now or the first copy fails.
         internal void Refuse()
         {
+            _known.Clear();
             _state = _state == StoredState.Ready ? StoredState.Unfit : _state;
         }
 
