@@ -182,13 +182,18 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(usual, _root.Q<Label>("burn").text);
 
             // In the hand a part changes nothing yet.
-            var booster = _yard.Draft.Blueprint.Parts.FindLast(part => part.Id == "drive.booster");
-            var outward = new Vector3(booster.Position.x, booster.Position.y, -3.4f);
-            HoldAndMove(booster.Position, outward);
-            AssertNear(outward, booster.Position);
+            var booster = _yard.Draft.Blueprint.Parts.FindLastIndex(part => part.Id == "drive.booster");
+            var home = Part(booster).Position;
+            var outward = new Vector3(home.x, home.y, -3.4f);
+            // A wing hangs in front of its middle.
+            var grip = SpotOn(booster, 0);
+            var goal = grip + At(outward) - At(home);
+            Touch(0, grip, TouchPhase.Began);
+            Touch(0, goal, TouchPhase.Moved);
+            AssertNear(outward, Part(booster).Position);
             yield return Wait(0.5f);
             Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
-            Touch(0, At(outward), TouchPhase.Ended);
+            Touch(0, goal, TouchPhase.Ended);
             yield return Settle();
             Assert.AreEqual(Balanced(_yard.Draft.Blueprint), _yard.Draft.Specs.BurnSeconds);
             Assert.Greater(_yard.Draft.Specs.BurnSeconds, 8.3f, "So far out it has to throttle down");
