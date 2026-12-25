@@ -44,10 +44,10 @@ namespace SpaceJunkyard.Tests
         public void EveryPartOfATripGoesOnBitForBit()
         {
             var game = Working();
-            // Low enough to need a depot soon.
+            // Just enough for the pocket it is bound for and a depot after that, so it cannot go to a buyer first.
             var first = game.ShipAt(1);
             var fuel = game.Manager.GetComponentData<ShipFuel>(first);
-            fuel.Remaining = 0.07;
+            fuel.Remaining = SafeFuel.Find(game.Manager, first, false) + 1e-4;
             game.Manager.SetComponentData(first, fuel);
             var seen = new HashSet<string>();
             var copies = new List<(FleetTests Fleet, string Moment, int Until)>();
@@ -74,10 +74,28 @@ namespace SpaceJunkyard.Tests
             var moments = string.Join("\n", seen);
             TestContext.WriteLine(moments);
             foreach (var part in new[] { "WaitingForBurn", "Transferring first", "Transferring coast", "Transferring second", "Collecting",
-                         "FlyingToBuyer", "FlyingToDepot", "Refueling", "charging", "coast sun kept", "coast shadow kept" })
+                         "FlyingToBuyer", "FlyingToDepot", "Refueling", "coast sun kept", "coast shadow kept" })
             {
                 StringAssert.Contains(part, moments);
             }
+        }
+
+        [Test]
+        public void AShipThatArrivedWithoutPowerGoesOnBitForBit()
+        {
+            var game = Working();
+            var ship = game.ShipAt(1);
+            Until(game, () => Moment(game).Contains("Transferring second"));
+            for (var i = 0; i < 60 && !Moment(game).Contains("charging"); i++)
+            {
+                var energy = game.Manager.GetComponentData<ShipEnergy>(ship);
+                energy.Remaining = energy.Kept;
+                game.Manager.SetComponentData(ship, energy);
+                Work(game, 1);
+            }
+            StringAssert.Contains("rest", Moment(game));
+            StringAssert.Contains("charging", Moment(game));
+            AssertGoesOn(game);
         }
 
         [Test]
