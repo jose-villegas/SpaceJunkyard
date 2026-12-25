@@ -66,6 +66,8 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement[] _rows;
         // What can be done with the chosen part. They lie over the bench and take nothing from it.
         private readonly VisualElement _actions;
+        private readonly Glide _growth;
+        private readonly IconDrum _joins;
         private readonly VisualElement _ask;
         private readonly TextField _name;
         private readonly ScrollView _details;
@@ -205,6 +207,9 @@ namespace SpaceJunkyard.Presentation
             _checking = _launch.Q<WaitingDots>("launch-checking");
             _rows = new[] { root.Q("build"), root.Q("history"), root.Q("modes"), _launch };
             _actions = root.Q("actions");
+            _growth = new Glide(_actions, DrawActions);
+            _joins = new IconDrum(root.Q("join-sign"), root.Q("joins-hard"), root.Q("joins-soft"), UiMotion.Long);
+            _joins.Show(false, false);
             _ask = root.Q("ask");
             // After the safe area has marked itself compact or not.
             _yard.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
@@ -330,6 +335,7 @@ namespace SpaceJunkyard.Presentation
         {
             _language.Dispose();
             _tools.Dispose();
+            _joins.Dispose();
             _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
             _keys.UnregisterCallback<KeyDownEvent>(CloseOnEscape);
             _name.UnregisterValueChangedCallback(ReadName);
@@ -439,12 +445,18 @@ namespace SpaceJunkyard.Presentation
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow("undo", draft.CanUndo);
             // First, while a button that goes still has the keys.
+            var another = _chosen;
             _chosen = selected >= 0;
             ShowActions();
             Allow("remove", selected >= 0);
             var soft = draft.IsSoft(selected);
             Allow("blend", soft != null);
             _root.Q("blend").EnableInClassList("active", soft == true);
+            if (_chosen)
+            {
+                // It turns only where it was in sight, and goes with the sign it had.
+                _joins.Show(soft == true, another && !UiMotion.Reduced);
+            }
             if (!inspection.Checking || _shown is not { Inspection: { Checking: false } })
             {
                 Judge(draft.Blueprint, inspection);
@@ -755,6 +767,18 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             _actions.EnableInClassList("shown", show);
+            // On their way out they can no longer be pressed.
+            _actions.Query<Button>().ForEach(button => button.pickingMode = show ? PickingMode.Position : PickingMode.Ignore);
+            _growth.Go(show ? 1 : 0, show ? UiMotion.Middle : UiMotion.Short);
+        }
+
+        // Out of the edge of the panel and back into it.
+        private void DrawActions(float share)
+        {
+            var rests = !_growth.Running;
+            _actions.EnableInClassList("leaving", !rests && !_actions.ClassListContains("shown"));
+            _actions.style.scale = rests || UiMotion.Reduced ? StyleKeyword.Null : UiMotion.Grown(share);
+            _actions.style.opacity = rests ? StyleKeyword.Null : UiMotion.Seen(share);
         }
 
         private void PullOut(Button card, string id, PointerMoveEvent evt)

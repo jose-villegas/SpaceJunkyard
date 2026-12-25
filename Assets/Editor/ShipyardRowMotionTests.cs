@@ -1,0 +1,216 @@
+using System;
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using Shared.Localization;
+using SpaceJunkyard.Presentation;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // How the filter, the cards and the buttons of the chosen part come and go. What they are counts at once.
+    public partial class ShipyardTests
+    {
+        [Test]
+        public void AGlideTurnsRoundFromWhereItIsSeen()
+        {
+            var seen = -1f;
+            var glide = new Glide(new VisualElement(), share => seen = share);
+            Assert.IsFalse(glide.Running);
+            glide.Go(1, 0.2f);
+            Assert.AreEqual(0, seen);
+            // One long frame does not skip the way.
+            glide.Pass(5);
+            Assert.That(seen, Is.GreaterThan(0.1f).And.LessThan(0.6f));
+            var before = seen;
+            glide.Go(0, 0.15f);
+            Assert.AreEqual(before, seen);
+            glide.Pass(0.01);
+            Assert.Less(seen, before);
+            for (var i = 0; i < 4; i++)
+            {
+                glide.Pass(0.05);
+            }
+            Assert.AreEqual(0, seen);
+            Assert.IsFalse(glide.Running);
+        }
+
+        // Also while the game stands still.
+        [UnityTest]
+        public IEnumerator TheChoicesGrowWhileTheCardsMakeRoom([Values(false, true)] bool stopped)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var shelf = _root.Q("shelf");
+            var options = _root.Q("filter-options");
+            var slot = _root.Q("filter-tanks").parent;
+            var pace = Time.timeScale;
+            try
+            {
+                Time.timeScale = stopped ? 0 : pace;
+                var closed = shelf.layout;
+                Press("parts-filter");
+                yield return null;
+                yield return null;
+                Assert.IsTrue(Shown(options));
+                var open = shelf.layout;
+                Assert.AreEqual(106, open.y - closed.y, 0.1f, "Laid out where it ends");
+                Assert.That(shelf.resolvedStyle.translate.y, Is.LessThan(0).And.GreaterThan(-106.1f), "Seen on its way");
+                Assert.That(slot.resolvedStyle.scale.value.x, Is.GreaterThanOrEqualTo(0.4f).And.LessThan(1));
+
+                // Closed again on the way, it turns round, and nothing on its way out can be pressed.
+                var size = slot.resolvedStyle.scale.value.x;
+                var place = _root.Q("filter-tanks").worldBound.center;
+                Press("parts-filter");
+                Assert.AreEqual(size, slot.resolvedStyle.scale.value.x, 0.01f);
+                var under = _root.panel.Pick(place);
+                Assert.IsFalse(options.Query<Button>().ToList().Any(button => button == under || button.Contains(under)));
+                yield return Rested();
+                Assert.IsFalse(Shown(options));
+                AssertStill(shelf, slot, options);
+                Assert.AreEqual(closed, shelf.layout);
+
+                Press("parts-filter");
+                yield return Rested();
+                AssertStill(shelf, slot, options);
+                Assert.AreEqual(open, shelf.layout);
+                Press("filter-tanks");
+                CollectionAssert.AreEqual(new[] { "tank.standard" }, Cards().Where(card => card.style.display != DisplayStyle.None)
+                    .Select(card => card.name), "The choice counts at once");
+                yield return Rested();
+                AssertStill(shelf, slot, options);
+                Assert.AreEqual(1, _root.Q("stock").resolvedStyle.opacity, 0.01f);
+            }
+            finally
+            {
+                Time.timeScale = pace;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheButtonsOfAPartGrowOutOfThePanel()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var actions = _root.Q("actions");
+            Hold(1);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(Shown(_root.Q("remove")));
+            Assert.That(actions.resolvedStyle.scale.value.x, Is.GreaterThanOrEqualTo(0.4f).And.LessThan(1));
+            Assert.AreEqual(Box(actions).xMin, actions.worldBound.xMin, 0.1f, "They stay at the panel");
+            Assert.AreEqual(Box(actions).height, Hidden<ShipyardHud>("_hud").Actions.height - 3, 0.1f, "A name avoids all of them at once");
+            yield return Rested();
+            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
+
+            // Another part: they stand where they are, and only the sign of the join turns.
+            Press("blend");
+            yield return Rested();
+            Assert.AreEqual(1, _root.Q("joins-hard").resolvedStyle.opacity, 0.01f);
+            Hold(2);
+            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
+            Assert.Less(_root.Q("joins-soft").resolvedStyle.opacity, 1, "Turning");
+            yield return Rested();
+            Assert.AreEqual(1, _root.Q("joins-soft").resolvedStyle.opacity, 0.01f);
+
+            // On their way out they are gone for a finger.
+            var place = _root.Q("remove").worldBound.center;
+            Hold(-1);
+            yield return null;
+            Assert.AreNotSame(_root.Q("remove"), _root.panel.Pick(place));
+            Assert.AreEqual(Rect.zero, Hidden<ShipyardHud>("_hud").Actions);
+            yield return Rested();
+            Assert.IsFalse(Shown(actions));
+            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
+        }
+
+        [UnityTest]
+        public IEnumerator NothingMovesOnThePartsPanelForAnotherLanguageOrSize()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var text = (Localizer)LocalizerHost.Current;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var shelf = _root.Q("shelf");
+            var options = _root.Q("filter-options");
+            var slot = _root.Q("filter-tanks").parent;
+            try
+            {
+                AssertStill(shelf, slot, options);
+                Press("parts-filter");
+                yield return Rested();
+                foreach (var change in new Action[] { () => text.Use(text.Set.Find("de")), () => UiSize.Choose(115), () => UiSize.Choose(100) })
+                {
+                    change();
+                    for (var i = 0; i < 4; i++)
+                    {
+                        yield return null;
+                        AssertStill(shelf, slot, options);
+                        Assert.IsTrue(Shown(options));
+                    }
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+                LeavePhone(saved);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WithLessMotionThePartsPanelOnlyFades()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var shelf = _root.Q("shelf");
+            var options = _root.Q("filter-options");
+            var slot = _root.Q("filter-tanks").parent;
+            var actions = _root.Q("actions");
+            try
+            {
+                UiMotion.Reduced = true;
+                foreach (var open in new[] { true, false })
+                {
+                    Press("parts-filter");
+                    Hold(open ? 1 : -1);
+                    yield return null;
+                    Assert.That(options.resolvedStyle.opacity, Is.LessThan(1));
+                    Assert.That(actions.resolvedStyle.opacity, Is.LessThan(1));
+                    for (var i = 0; i < 6; i++)
+                    {
+                        Assert.AreEqual(StyleKeyword.Null, shelf.style.translate.keyword);
+                        Assert.AreEqual(StyleKeyword.Null, slot.style.scale.keyword);
+                        Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
+                        yield return null;
+                    }
+                    yield return Rested();
+                    AssertStill(shelf, slot, options);
+                    Assert.AreEqual(open, Shown(options));
+                    Assert.AreEqual(open, Shown(actions));
+                }
+            }
+            finally
+            {
+                UiMotion.Reduced = false;
+            }
+        }
+
+        // Nothing is left that was set for a motion.
+        private static void AssertStill(VisualElement shelf, VisualElement slot, VisualElement options)
+        {
+            Assert.AreEqual(StyleKeyword.Null, shelf.style.translate.keyword);
+            Assert.AreEqual(StyleKeyword.Null, shelf.style.opacity.keyword);
+            Assert.AreEqual(StyleKeyword.Null, slot.style.scale.keyword);
+            Assert.AreEqual(StyleKeyword.Null, options.style.opacity.keyword);
+        }
+    }
+}

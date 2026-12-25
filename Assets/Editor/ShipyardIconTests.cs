@@ -396,8 +396,7 @@ namespace SpaceJunkyard.Tests
                 }
                 LoadMochi();
                 Tap("tank.standard");
-                yield return null;
-                yield return null;
+                yield return Rested();
                 foreach (var (name, colour, picture) in new[]
                          {
                              ("remove", coral, "trash-2"), ("undo", cream, "undo-2"),
@@ -420,13 +419,15 @@ namespace SpaceJunkyard.Tests
                 for (var press = 0; press < 3; press++)
                 {
                     var soft = blend.ClassListContains("active");
-                    Assert.AreEqual(soft ? "joins-soft" : "joins-hard", blend.resolvedStyle.backgroundImage.texture?.name, $"soft {soft}");
-                    AssertColour(soft ? new Color32(17, 22, 52, 255) : cream, blend.resolvedStyle.unityBackgroundImageTintColor, $"soft {soft}");
+                    var sign = _root.Q(soft ? "joins-soft" : "joins-hard");
+                    Assert.AreEqual(sign.name, sign.resolvedStyle.backgroundImage.texture?.name, $"soft {soft}");
+                    Assert.AreEqual(1, sign.resolvedStyle.opacity, 0.01f, $"soft {soft}");
+                    Assert.AreEqual(0, _root.Q(soft ? "joins-hard" : "joins-soft").resolvedStyle.opacity, 0.01f, $"soft {soft}");
+                    AssertColour(soft ? new Color32(17, 22, 52, 255) : cream, sign.resolvedStyle.unityBackgroundImageTintColor, $"soft {soft}");
                     AssertColour(soft ? new Color32(137, 235, 222, 255) : new Color32(50, 64, 101, 255), blend.resolvedStyle.backgroundColor,
                         $"soft {soft}");
                     Press("blend");
-                    yield return null;
-                    yield return null;
+                    yield return Rested();
                     Assert.AreNotEqual(soft, blend.ClassListContains("active"), "Each press turns soft joins over");
                 }
 

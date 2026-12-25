@@ -87,6 +87,8 @@ Button.active {
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: 0;
+    /* Cards that slide under the choices or back end with the panel. */
+    overflow: hidden;
 }
 #shelf {
     flex-grow: 1;
@@ -208,11 +210,32 @@ Button.glyph:disabled {
     border-color: rgb(29, 38, 72);
 }
 #blend {
+    align-items: center;
+    justify-content: center;
+}
+/* A drum with a face for each kind of join. */
+#join-sign {
+    width: 26px;
+    height: 26px;
+    overflow: hidden;
+}
+#join-sign > VisualElement {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+}
+#joins-hard {
     background-image: url("Icons/joins-hard.png");
 }
-#blend.active {
+#join-sign > #joins-soft {
     background-image: url("Icons/joins-soft.png");
     -unity-background-image-tint-color: rgb(17, 22, 52);
+}
+#blend:disabled > #join-sign > VisualElement {
+    -unity-background-image-tint-color: rgb(179, 187, 216);
 }
 /* A little small and to the left, clear of a badge on the corner. */
 #remove {
@@ -226,10 +249,19 @@ Button.glyph:disabled {
     left: 100%;
     top: 0;
     margin-left: 6px;
+    transform-origin: left center;
     visibility: hidden;
 }
-#actions.shown {
+#actions.shown, #actions.leaving {
     visibility: visible;
+}
+#actions .glyph {
+    transition-property: background-color, -unity-background-image-tint-color;
+    transition-duration: 0.15s;
+}
+/* Nothing to act on any more, but it goes as it stood. */
+#actions.leaving .glyph:disabled {
+    opacity: 1;
 }
 #blend {
     margin-bottom: 6px;

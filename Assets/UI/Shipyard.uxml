@@ -19,7 +19,7 @@
                     <!-- The kinds of parts, above the cards while the filter is open. -->
                     <ui:ScrollView name="filter-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
                     <!-- On a small screen the cards slide up and down behind this window. -->
-                    <ui:VisualElement name="shelf" class="press-slides">
+                    <ui:VisualElement name="shelf" class="press-slides" usage-hints="DynamicTransform">
                         <ui:VisualElement name="stock">
                             <ui:VisualElement name="modules" />
                             <ui:Label name="included" />
@@ -34,8 +34,13 @@
             </ui:VisualElement>
             <ui:Label name="tool-tip" picking-mode="Ignore" />
             <!-- For the chosen part, over the bench beside the panel: how it joins, and taking it away. -->
-            <ui:VisualElement name="actions" picking-mode="Ignore">
-                <ui:Button name="blend" class="glyph" />
+            <ui:VisualElement name="actions" picking-mode="Ignore" usage-hints="DynamicTransform">
+                <ui:Button name="blend" class="glyph">
+                    <ui:VisualElement name="join-sign" picking-mode="Ignore">
+                        <ui:VisualElement name="joins-hard" picking-mode="Ignore" />
+                        <ui:VisualElement name="joins-soft" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
                 <ui:Button name="remove" class="glyph takes" />
             </ui:VisualElement>
         </ui:VisualElement>

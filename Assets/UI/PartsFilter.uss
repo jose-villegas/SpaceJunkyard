@@ -1,11 +1,17 @@
 /* The filter of the parts: a button on top of the list, and the kinds to choose from inside it. */
 #parts-filter {
-    align-items: center;
-    justify-content: center;
+    transition-property: background-color;
+    transition-duration: 0.15s;
 }
+/* In the middle of the face, the sign of today over the one before it. */
 #parts-filter .filter-icon {
+    position: absolute;
+    left: 11px;
+    top: 9px;
     width: 26px;
     height: 26px;
+    transition-property: -unity-background-image-tint-color;
+    transition-duration: 0.15s;
 }
 /* Pressed in for as long as the choices are open, whether it is set or not. */
 #parts-filter.open {
@@ -27,6 +33,8 @@
     border-radius: 16px;
     border-color: rgb(137, 235, 222);
     opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.15s;
 }
 .open > #filter-ring {
     opacity: 1;
@@ -36,7 +44,7 @@
     position: absolute;
     top: 0;
 }
-.filtering > #filter-options {
+#filter-options.shown {
     display: flex;
 }
 /* Too little of the cards would stay in sight below the choices. */
@@ -48,8 +56,10 @@
     flex-wrap: wrap;
     align-content: flex-start;
 }
-.filter-choice {
+.filter-slot {
     flex-shrink: 0;
+}
+.filter-choice {
     height: 48px;
     padding: 0;
     border-radius: 13px;
