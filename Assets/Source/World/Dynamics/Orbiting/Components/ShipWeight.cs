@@ -14,7 +14,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         // The weight at which boosters burn for as long as the catalog says.
         public double Rated;
 
-        internal readonly double Total(int cells, double fuel)
+        // A balance also asks for holds that are half full, whatever they hold.
+        internal readonly double Total(double cells, double fuel)
         {
             return Dry + cells * PerCell + fuel * PerFuel;
         }

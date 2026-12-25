@@ -382,44 +382,12 @@ Button.glyph:disabled {
     font-size: 14px;
     justify-content: center;
 }
-/* An icon, then its words. The last one in sight ends with how many more there are. */
-.message {
-    flex-direction: row;
-    align-items: flex-start;
-    margin: 1px 0;
-}
-.mark {
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    margin: 1px 7px 0 0;
-    background-image: url("Lucide/info.png");
-    -unity-background-image-tint-color: var(--info);
-}
-.words {
-    flex-grow: 1;
-    flex-shrink: 1;
-    white-space: normal;
-}
+/* How many more messages there are, behind the last one in sight. */
 #more {
     flex-shrink: 0;
     align-self: flex-end;
     margin-left: 6px;
     color: rgb(179, 187, 216);
-}
-.warning .words {
-    color: var(--warning);
-}
-.warning .mark {
-    background-image: url("Lucide/triangle-alert.png");
-    -unity-background-image-tint-color: var(--warning);
-}
-.error .words {
-    color: var(--error-text);
-}
-.error .mark {
-    background-image: url("Lucide/octagon-x.png");
-    -unity-background-image-tint-color: var(--error-text);
 }
 #save, #open, #cancel {
     flex-grow: 1;
