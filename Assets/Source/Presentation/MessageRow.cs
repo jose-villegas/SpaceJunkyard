@@ -12,10 +12,14 @@ namespace SpaceJunkyard.Presentation
         private const float Speed = 30;
         private const float WaitsAtEnd = 1.5f;
         private const float GoesBack = 0.3f;
+        private const float Slack = 0.5f;
 
         private readonly Label _words = new();
         private readonly Label _value = new();
         private readonly VisualElement _window;
+        // Where the words go on out of sight.
+        private readonly VisualElement _before;
+        private readonly VisualElement _after;
         private float _ran;
 
         internal MessageRow(bool oneLine = false)
@@ -30,6 +34,8 @@ namespace SpaceJunkyard.Presentation
                 _window = new VisualElement();
                 _window.AddToClassList("window");
                 _window.Add(_words);
+                _before = EdgeFades.Add(_window, "fade-left", EdgeFades.Edge.Left);
+                _after = EdgeFades.Add(_window, "fade-right", EdgeFades.Edge.Right);
                 _words.usageHints = UsageHints.DynamicTransform;
             }
             Add(_window ?? _words);
@@ -62,7 +68,9 @@ namespace SpaceJunkyard.Presentation
             }
             _ran += seconds;
             var hidden = _words.layout.width - _window.layout.width;
-            var x = hidden > 0.5f ? -Along(_ran, hidden) : 0;
+            var x = hidden > Slack ? -Along(_ran, hidden) : 0;
+            _before.EnableInClassList("shown", x < -Slack);
+            _after.EnableInClassList("shown", hidden + x > Slack);
             if (_words.style.translate.value.x.value != x)
             {
                 _words.style.translate = new Translate(x, 0);

@@ -265,10 +265,16 @@ namespace SpaceJunkyard.Tests
                 }
             }
 
+            (bool, bool) Soft() => (line.Q("fade-left").ClassListContains("shown"), line.Q("fade-right").ClassListContains("shown"));
             Pass(1);
             Assert.AreEqual(0, At(), "Time to begin reading");
+            Assert.AreEqual((false, true), Soft(), "More to come");
+            var (edge, clay) = (line.Q("fade-right"), line.resolvedStyle.backgroundColor);
+            Assert.AreEqual(clay, edge.resolvedStyle.color, "It fades into the clay");
+            Assert.AreEqual((window.worldBound.xMax, window.worldBound.height), (edge.worldBound.xMax, edge.worldBound.height));
             Pass(1.5f);
             Assert.Less(At(), -1);
+            Assert.AreEqual((true, true), Soft());
             Touch(0, line.worldBound.center, TouchPhase.Began);
             var held = At();
             Pass(5);
@@ -276,6 +282,7 @@ namespace SpaceJunkyard.Tests
             Touch(0, line.worldBound.center, TouchPhase.Canceled);
             Pass(hidden / 30);
             Assert.AreEqual(-hidden, At(), 0.5f, "The end is in sight");
+            Assert.AreEqual((true, false), Soft());
             Pass(2.1f);
             Assert.AreEqual(0, At(), 0.5f, "Back again");
             line.RemoveFromHierarchy();

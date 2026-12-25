@@ -246,6 +246,20 @@
 .fade-bottom {
     bottom: 0;
 }
+/* Beside words that run on one line, in the colour of the pop-up. */
+.fade-left, .fade-right {
+    top: 0;
+    bottom: 0;
+    width: 16px;
+    height: auto;
+    color: rgb(42, 53, 98);
+}
+.fade-left {
+    right: auto;
+}
+.fade-right {
+    left: auto;
+}
 .fade.shown {
     opacity: 1;
 }
