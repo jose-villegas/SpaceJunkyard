@@ -34,7 +34,7 @@ namespace SpaceJunkyard.Presentation
         internal static readonly Vector2 Top = new(0, -1);
 
         private readonly MessageRow _row = new() { pickingMode = PickingMode.Ignore };
-        private readonly Button _out = new() { name = "pop-up-out", focusable = false };
+        private readonly Button _out = new() { name = "pop-up-out", focusable = false, pickingMode = PickingMode.Ignore };
         private readonly MessageTime _time = new();
         private readonly IVisualElementScheduledItem _frames;
         private VisualElement _root;
