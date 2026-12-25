@@ -10,6 +10,7 @@ namespace SpaceJunkyard.Presentation
         internal const string Hull = "hull.command";
         internal const string Wings = "solar.wings";
         internal const string Booster = "drive.booster";
+        internal const string Tank = "tank.standard";
         // In orbit every design is drawn at about a quarter of its size in the yard, by the frame of ClayShipAuthoring.
         internal const float FlightScale = 0.245f;
         // Where each stack of pleats hinges, and the inner half size and corner radius of the arm that carries it.
@@ -25,9 +26,9 @@ namespace SpaceJunkyard.Presentation
             var field = new ClayField();
             foreach (var part in blueprint.Parts)
             {
-                if (Shape(part.Id) is { } shape)
+                if (IsClay(part.Id, out var clay))
                 {
-                    field.Pieces.Add(Piece(part, shape));
+                    field.Pieces.Add(Piece(part, clay));
                     if (part.Join == ClayJoin.Soft)
                     {
                         // Without soft pieces nothing melts, and the surface needs no room for it.
@@ -47,15 +48,15 @@ namespace SpaceJunkyard.Presentation
         // The clay of one part without the hull, as the tray pictures it. Null for parts that are not clay.
         internal static ClayField? Alone(ShipPart part)
         {
-            return Shape(part.Id) is { } shape ? ClayField.Lone(Piece(part, shape)) : null;
+            return IsClay(part.Id, out var clay) ? ClayField.Lone(Piece(part, clay)) : null;
         }
 
         // Depth along the ray to a movable part, or the limit if the ray misses it.
         internal static float Hit(Ray ray, ShipPart part, float limit)
         {
-            if (Shape(part.Id) is { } shape)
+            if (IsClay(part.Id, out var clay))
             {
-                return March(ray, Piece(part, shape).Distance, limit);
+                return March(ray, Piece(part, clay).Distance, limit);
             }
             if (part.Id != Wings)
             {
@@ -76,9 +77,9 @@ namespace SpaceJunkyard.Presentation
             }
             var mount = Mount(part);
             var middle = math.dot(mount.Center, direction);
-            if (Shape(part.Id) is { } shape)
+            if (IsClay(part.Id, out var clay))
             {
-                var piece = Piece(part, shape);
+                var piece = Piece(part, clay);
                 return new float2(middle - piece.Extent(-direction), middle + piece.Extent(direction));
             }
             var local = math.rotate(math.conjugate(mount.Rotation), direction);
@@ -134,28 +135,23 @@ namespace SpaceJunkyard.Presentation
             return math.min(spar, pleats);
         }
 
-        private static ClayPiece Piece(ShipPart part, ClayShape shape)
+        private static ClayPiece Piece(ShipPart part, ushort clay)
         {
             var piece = Mount(part);
-            piece.Shape = shape;
+            piece.Part = clay;
             piece.Hard = part.Join == ClayJoin.Hard;
             return piece;
         }
 
-        private static ClayShape? Shape(string id)
+        // The field always contains the hull. Solar wings unfold, so they stay separate from the clay.
+        private static bool IsClay(string id, out ushort part)
         {
-            return id switch
+            var baked = PartLibrary.TryFind(id, out part);
+            if (!baked && id != Wings)
             {
-                // The field always contains the hull. Solar wings unfold, so they stay separate from the clay.
-                Hull or Wings => null,
-                Booster => ClayShape.Booster,
-                "tank.standard" => ClayShape.Tank,
-                "collector.scoop" => ClayShape.Collector,
-                "hold.standard" => ClayShape.Hold,
-                "hold.large" => ClayShape.LargeHold,
-                "frame.beam" => ClayShape.Beam,
-                _ => throw new ArgumentOutOfRangeException(nameof(id), id, "No clay shape for this module.")
-            };
+                throw new ArgumentOutOfRangeException(nameof(id), id, "No clay for this module.");
+            }
+            return baked && part != PartTable.Hull;
         }
     }
 }

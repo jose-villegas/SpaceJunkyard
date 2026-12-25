@@ -20,7 +20,12 @@ namespace SpaceJunkyard.Tests
         private Entity _body;
         private Entity _buyer;
 
-        private long Cash
+        internal Unity.Entities.World World => _world;
+        internal EntityManager Manager => _manager;
+        internal Entity Body => _body;
+        internal Entity Buyer => _buyer;
+
+        internal long Cash
         {
             get => CollectionTests.Cash(_manager);
             set
@@ -402,7 +407,7 @@ namespace SpaceJunkyard.Tests
             return result.ToString();
         }
 
-        private Entity Launch()
+        internal Entity Launch()
         {
             var design = ShipBlueprintTests.Mochi();
             var specs = ShipBlueprintTests.Derive(design);
@@ -411,12 +416,12 @@ namespace SpaceJunkyard.Tests
             return Deliver(request);
         }
 
-        private Entity Buy(Entity model)
+        internal Entity Buy(Entity model)
         {
             return Deliver(Ask(model));
         }
 
-        private Entity Ask(Entity model, bool settle = false)
+        internal Entity Ask(Entity model, bool settle = false)
         {
             new BerthSearch(_manager).TryNearest(_manager, model, out var berth);
             var request = ShipLaunch.RequestTwin(_manager, model, berth.Station);
@@ -448,20 +453,25 @@ namespace SpaceJunkyard.Tests
             return launch.Ship;
         }
 
-        private void Settle()
+        internal void Pay()
         {
             _world.GetExistingSystem<LedgerSystem>().Update(_world.Unmanaged);
+        }
+
+        internal void Settle()
+        {
+            Pay();
             _world.GetExistingSystem<ShipLaunchSystem>().Update(_world.Unmanaged);
         }
 
         // Whether anyone is there to answer.
-        private void Answering(bool answering)
+        internal void Answering(bool answering)
         {
             _world.Unmanaged.ResolveSystemStateRef(_world.GetExistingSystem<LedgerSystem>()).Enabled = answering;
         }
 
         // Paid off and waiting in this berth.
-        private void Moor(Entity ship, Entity buyer)
+        internal void Moor(Entity ship, Entity buyer)
         {
             var order = Work(ship);
             order.Finish();
@@ -471,24 +481,24 @@ namespace SpaceJunkyard.Tests
             _manager.SetComponentData(ship, BerthOf(buyer));
         }
 
-        private void Order(Entity ship, bool sell)
+        internal void Order(Entity ship, bool sell)
         {
             _manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = sell });
         }
 
-        private void Load(Entity ship, int cells)
+        internal void Load(Entity ship, int cells)
         {
             var cargo = _manager.GetComponentData<ShipCargo>(ship);
             cargo.Count = cells;
             _manager.SetComponentData(ship, cargo);
         }
 
-        private int Load(Entity ship)
+        internal int Load(Entity ship)
         {
             return _manager.GetComponentData<ShipCargo>(ship).Count;
         }
 
-        private Collector Work(Entity ship)
+        internal Collector Work(Entity ship)
         {
             return _manager.GetComponentData<Collector>(ship);
         }
@@ -518,7 +528,21 @@ namespace SpaceJunkyard.Tests
             return _manager.GetComponentData<ShipNumber>(ship).Value;
         }
 
-        private int Ships()
+        internal Entity ShipAt(int number)
+        {
+            using var query = _manager.CreateEntityQuery(typeof(ShipNumber));
+            using var ships = query.ToEntityArray(Allocator.Temp);
+            foreach (var ship in ships)
+            {
+                if (Number(ship) == number)
+                {
+                    return ship;
+                }
+            }
+            return Entity.Null;
+        }
+
+        internal int Ships()
         {
             using var query = _manager.CreateEntityQuery(typeof(ShipNumber));
             return query.CalculateEntityCount();

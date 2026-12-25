@@ -46,6 +46,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return new ExitPlayMode();
             }
+            DataParts.TakeOut();
             // Only now, as leaving Play Mode may save once more.
             while (_own.Count > 0)
             {
@@ -942,6 +943,7 @@ namespace SpaceJunkyard.Tests
             {
                 var pose = manager.GetComponentData<LocalTransform>(plumes[i].Flame);
                 AssertNear(boosters[i].Position, pose.Position);
+                Assert.AreEqual(1.05f, plumes[i].NozzleX);
                 Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
             }
 

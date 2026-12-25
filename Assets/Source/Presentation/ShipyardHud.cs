@@ -88,6 +88,7 @@ namespace SpaceJunkyard.Presentation
         // Each finger or mouse pressed on the tray: where it started and was last, and whether it slid the tray.
         private readonly Dictionary<int, (Vector2 Start, Vector2 Last, bool Slid)> _strokes = new();
         private readonly IDisposable _language;
+        private readonly ShipCatalog _catalog;
         private YardBudget _budget;
         private ILocalizer _text;
         private ShipSpecs _specs;
@@ -271,6 +272,7 @@ namespace SpaceJunkyard.Presentation
             _flights = new NumberDrum(root.Q<Label>("flights"));
             _name.RegisterValueChangedCallback(ReadName);
             _thumbnails = PartThumbnails.Load();
+            _catalog = catalog;
             foreach (var module in catalog.Modules)
             {
                 if (!module.Root)
@@ -1120,7 +1122,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowMessages()
         {
-            var messages = _shown is { } verdict ? verdict.Problems(_text, _aboard != null) : new List<YardMessage>();
+            var messages = _shown is { } verdict ? verdict.Problems(_text, _catalog, _aboard != null) : new List<YardMessage>();
             var left = 0;
             if (_notice is { } notice)
             {
@@ -1184,7 +1186,7 @@ namespace SpaceJunkyard.Presentation
 
         private string ModuleName(string id)
         {
-            return _text.Get("module." + id);
+            return YardVerdict.ModuleName(_text, id);
         }
 
         private string Seconds(float seconds)
