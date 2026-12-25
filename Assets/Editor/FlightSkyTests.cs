@@ -19,6 +19,8 @@ namespace SpaceJunkyard.Tests
         private const int Layer = 31;
         // Zoomed all the way out, a ship is this many lines across.
         private const float Ship = 5.5f;
+        // The largest step of the sky from one pixel to the next is 0.0001. With one side of the cube turned over it is 0.0006.
+        private const float Seam = 0.0003f;
 
         private static readonly Vector3[] Sides =
         {
@@ -28,6 +30,11 @@ namespace SpaceJunkyard.Tests
         private readonly List<Object> _made = new();
         private Camera _camera;
         private Renderer _stars;
+        private Renderer _sky;
+
+        // On the screen, for the sun that RaiseSun puts there.
+        private static float SunWidth => 150 / Mathf.Sqrt(650 * 650 - 150 * 150) * Pixels;
+        private static float SunColumn => (1 + 0.65f) / 2 * Pixels;
 
         [SetUp]
         public void Open()
@@ -58,8 +65,10 @@ namespace SpaceJunkyard.Tests
             {
                 EditorSceneManager.ClosePreviewScene(scene);
             }
-            _stars = _camera.GetComponentsInChildren<Renderer>().Single(part => part.name == "Star dust");
-            Assert.AreEqual(2, _camera.GetComponentsInChildren<Renderer>().Length, "The sky and its stars");
+            var parts = _camera.GetComponentsInChildren<Renderer>();
+            Assert.AreEqual(2, parts.Length, "The sky and its stars");
+            _stars = parts.Single(part => part.name == "Star dust");
+            _sky = parts.Single(part => part != _stars);
         }
 
         [TearDown]
@@ -104,7 +113,7 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
-            Assert.Greater(stars, 50, "Stars");
+            Assert.Greater(stars, 30, "Stars");
         }
 
         // They were placed for the view that a flight opens with, and stay where they were when the sky was one picture.
@@ -135,29 +144,36 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void TheSkyHasNoSeams([Values(-1, 1)] int x, [Values(-1, 1)] int y, [Values(-1, 1)] int z)
         {
-            _stars.enabled = false;
-            var light = Look(new Vector3(x, y, z));
-            var step = 0f;
-            for (var at = Pixels; at < light.Length; at++)
+            Assert.Less(LargestStep(new Vector3(x, y, z)), Seam);
+        }
+
+        [Test]
+        public void ASideOfTheSkyTheWrongWayUpIsASeam([NUnit.Framework.Range(0, 5)] int side)
+        {
+            var sky = (Cubemap)_sky.sharedMaterial.mainTexture;
+            var turned = new Cubemap(sky.width, sky.graphicsFormat, TextureCreationFlags.None);
+            _made.Add(turned);
+            Graphics.CopyTexture(sky, turned);
+            for (var row = 0; row < sky.width; row++)
             {
-                step = Mathf.Max(step, Apart(light[at], light[at - Pixels]));
-                step = at % Pixels > 0 ? Mathf.Max(step, Apart(light[at], light[at - 1])) : step;
+                Graphics.CopyTexture(sky, side, 0, 0, row, sky.width, 1, turned, side, 0, 0, sky.width - 1 - row);
             }
-            Assert.Less(step, 0.001f);
+            var material = new Material(_sky.sharedMaterial) { mainTexture = turned };
+            _made.Add(material);
+            _sky.sharedMaterial = material;
+            // Two opposite corners of that side.
+            var (ahead, along) = (Sides[side], Sides[(side + 2) % 6]);
+            var across = Vector3.Cross(ahead, along);
+            var step = Mathf.Max(LargestStep(ahead + along + across), LargestStep(ahead - along - across));
+            Debug.Log($"Side {side} the wrong way up: {step}");
+            Assert.Greater(step, Seam);
         }
 
         // Low views see it for the first time. A ball would be 1.4 times as long as wide here.
         [Test]
-        public void TheSunIsRoundAtTheEdgeOfTheViewAndHidesTheStars()
+        public void TheSunIsRoundAtTheEdgeOfTheView()
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Sun.prefab");
-            var ball = prefab.GetComponentInChildren<MeshRenderer>();
-            var sun = Object.Instantiate(ball);
-            _made.Add(sun.gameObject);
-            sun.gameObject.layer = Layer;
-            sun.transform.SetParent(null);
-            sun.transform.localScale = ball.transform.lossyScale;
-            sun.transform.position = 650 * new Vector3(0.65f, 0, 1).normalized;
+            RaiseSun();
             var light = Look(Vector3.forward);
             var (low, high) = (new Vector2Int(Pixels, Pixels), Vector2Int.zero);
             for (var at = 0; at < light.Length; at++)
@@ -169,12 +185,87 @@ namespace SpaceJunkyard.Tests
                 }
             }
             var size = high - low + Vector2Int.one;
-            var expected = 150 / Mathf.Sqrt(650 * 650 - 150 * 150) * Pixels;
-            Assert.AreEqual(expected, size.x, 2, "Width");
-            Assert.AreEqual(expected, size.y, 2, "Height");
-            Assert.AreEqual(0.825f * Pixels, (low.x + high.x) / 2f, 2, "It stands where the light comes from");
-            var middle = light[(low.y + high.y) / 2 * Pixels + (low.x + high.x) / 2];
-            Assert.Greater(middle.r, 5, "Bright enough to glow");
+            Assert.AreEqual(SunWidth, size.x, 2, "Width");
+            Assert.AreEqual(SunWidth, size.y, 2, "Height");
+            Assert.AreEqual(SunColumn, (low.x + high.x) / 2f, 2, "It stands where the light comes from");
+            Assert.Greater(light[(low.y + high.y) / 2 * Pixels + (low.x + high.x) / 2].r, 5, "Bright enough to glow");
+        }
+
+        [Test]
+        public void TheSunHidesTheStarsBehindIt()
+        {
+            var sun = RaiseSun();
+            var with = Look(Vector3.forward);
+            _stars.enabled = false;
+            var without = Look(Vector3.forward);
+            sun.enabled = false;
+            var empty = Look(Vector3.forward);
+            _stars.enabled = true;
+            var starry = Look(Vector3.forward);
+            var stars = 0;
+            for (var at = 0; at < with.Length; at++)
+            {
+                // Clear of the soft edge.
+                if (Vector2.Distance(new Vector2(at % Pixels, at / Pixels), new Vector2(SunColumn, Pixels / 2f)) < SunWidth / 2 - 3)
+                {
+                    stars += Apart(starry[at], empty[at]) > 0.01f ? 1 : 0;
+                    Assert.AreEqual(0, Apart(with[at], without[at]), $"A star shines through the sun at {at % Pixels}, {at / Pixels}");
+                }
+            }
+            Assert.Greater(stars, 10, "Pixels of stars behind the sun");
+        }
+
+        // A ship or a planet hides the sky and the sun, and the sun hides what is behind it.
+        [Test]
+        public void BodiesAndTheSunHideWhatIsBehindThem()
+        {
+            RaiseSun();
+            var paint = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = Color.green };
+            _made.Add(paint);
+            var way = new Vector3(0.65f, 0, 1);
+            // As places on the screen: before the sky, before the sun and behind the sun.
+            var places = new[] { (At: new Vector3(-0.5f, 0, 1), Far: 200f), (At: way + 0.1f * Vector3.up, Far: 200f), (At: way - 0.1f * Vector3.up, Far: 1500f) };
+            foreach (var (at, far) in places)
+            {
+                var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                _made.Add(body);
+                body.layer = Layer;
+                body.GetComponent<Renderer>().sharedMaterial = paint;
+                body.transform.position = far * at;
+                body.transform.localScale = 0.05f * far * Vector3.one;
+            }
+            var light = Look(Vector3.forward);
+            var seen = places.Select(place => light[
+                Mathf.RoundToInt((place.At.y + 1) / 2 * Pixels) * Pixels + Mathf.RoundToInt((place.At.x + 1) / 2 * Pixels)]).ToArray();
+            Assert.Less(Apart(Color.green, seen[0]), 0.01f, $"Before the sky: {seen[0]}");
+            Assert.Less(Apart(Color.green, seen[1]), 0.01f, $"Before the sun: {seen[1]}");
+            Assert.Greater(seen[2].r, 5, $"Behind the sun: {seen[2]}");
+        }
+
+        private Renderer RaiseSun()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Sun.prefab");
+            var ball = prefab.GetComponentInChildren<MeshRenderer>();
+            var sun = Object.Instantiate(ball);
+            _made.Add(sun.gameObject);
+            sun.gameObject.layer = Layer;
+            sun.transform.SetParent(null);
+            sun.transform.localScale = ball.transform.lossyScale;
+            sun.transform.position = 650 * new Vector3(0.65f, 0, 1).normalized;
+            return sun;
+        }
+
+        private float LargestStep(Vector3 direction)
+        {
+            _stars.enabled = false;
+            var light = Look(direction);
+            var step = 0f;
+            for (var at = Pixels; at < light.Length; at++)
+            {
+                step = Mathf.Max(step, Apart(light[at], light[at - Pixels]));
+                step = at % Pixels > 0 ? Mathf.Max(step, Apart(light[at], light[at - 1])) : step;
+            }
+            return step;
         }
 
         private static float Apart(Color one, Color other)

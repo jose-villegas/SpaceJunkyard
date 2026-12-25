@@ -56,8 +56,7 @@ Shader "SpaceJunkyard/Sun Disc"
                 // What the eye sees of a ball is a little wider than the ball, as it looks past its near side.
                 float seen = radius / sqrt(max(dot(view, view) - radius * radius, 0.01 * radius * radius));
                 o.disc = input.positionOS.xy * 2 * COVER;
-                o.positionCS = TransformWViewToHClip(view);
-                o.positionCS.xy += Beside(o.disc * seen, o.positionCS.w);
+                o.positionCS = TransformWViewToHClip(Beside(view, o.disc * seen));
                 return o;
             }
 

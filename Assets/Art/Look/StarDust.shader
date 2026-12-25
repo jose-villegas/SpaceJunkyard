@@ -37,9 +37,8 @@ Shader "SpaceJunkyard/Star Dust"
             {
                 Varyings o;
                 o.corner = corner * REACH;
-                o.positionCS = mul(UNITY_MATRIX_P, float4(mul((float3x3)UNITY_MATRIX_V, direction), 0));
-                o.positionCS.xy += Beside(o.corner * SIZE, o.positionCS.w);
-                o.positionCS = FarAway(o.positionCS);
+                float3 view = Beside(mul((float3x3)UNITY_MATRIX_V, direction), o.corner * SIZE);
+                o.positionCS = FarAway(mul(UNITY_MATRIX_P, float4(view, 0)));
                 o.colour = colour.rgb * BRIGHTEST;
                 return o;
             }

@@ -35,13 +35,14 @@ Shader "SpaceJunkyard/Sky Around"
                 float3 direction : TEXCOORD0;
             };
 
-            // The mesh is a square one unit wide.
+            // The mesh is a square one unit wide, and this makes it cover any view up to 150 degrees across.
+            #define WIDTH 8
+
             Varyings SkyVertex(float3 positionOS : POSITION)
             {
                 Varyings o;
-                float2 place = positionOS.xy * 2;
-                o.positionCS = FarAway(float4(place, 0, 1));
-                float3 view = float3((place + UNITY_MATRIX_P._m02_m12) / UNITY_MATRIX_P._m00_m11, -1);
+                float3 view = float3(positionOS.xy * WIDTH, -1);
+                o.positionCS = FarAway(mul(UNITY_MATRIX_P, float4(view, 0)));
                 o.direction = mul((float3x3)UNITY_MATRIX_I_V, view);
                 return o;
             }

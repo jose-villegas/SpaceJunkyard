@@ -12,10 +12,10 @@ float4 FarAway(float4 clip)
     return clip;
 }
 
-// Moves a corner of something round on the screen, by tangents of the angle from the middle of the view. Unlike a ball it
-// stays round towards the edges, where the view stretches everything.
-float2 Beside(float2 tangent, float w)
+// Moves a corner of something round, by tangents of the angle from the middle of the view. Unlike a ball it stays round towards
+// the edges, where the view stretches everything. Before the projection, which may turn the picture along with a phone.
+float3 Beside(float3 view, float2 tangent)
 {
-    return tangent * UNITY_MATRIX_P._m00_m11 * w;
+    return float3(view.xy - tangent * view.z, view.z);
 }
 #endif
