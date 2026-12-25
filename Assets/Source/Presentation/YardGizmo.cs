@@ -41,7 +41,8 @@ namespace SpaceJunkyard.Presentation
         private readonly MeshRenderer[] _backs = new MeshRenderer[3];
         private readonly Vector3[] _shown = new Vector3[3];
         private readonly MaterialPropertyBlock _look = new();
-        private Transform _camera;
+        // Where the viewer is, as seen from the ship. The handles belong to the ship and turn with it.
+        private Pose _eye;
         private Vector2 _center;
         private bool _turning;
         private int _held = -1;
@@ -60,12 +61,13 @@ namespace SpaceJunkyard.Presentation
         // World units for each point of the panel.
         internal float PerPoint { get; private set; }
 
-        internal YardGizmo(Material clay)
+        internal YardGizmo(Material clay, Transform ship)
         {
             _arrow = Revolve("Yard arrow", ArrowOutline(), 24);
             _arch = Arch("Yard ring", Radius, 5.5f, NearHalf, 14);
             _hoop = Revolve("Yard far ring", Arc(Radius, 0, 2.5f, 0, 360, 8), RingSteps);
             Root = new GameObject("Yard handles");
+            Root.transform.SetParent(ship, false);
             Root.SetActive(false);
             for (var i = 0; i < _handles.Length; i++)
             {
@@ -97,24 +99,23 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The bench is the free space between the panels. A part outside it still has its handles inside. A bench too
-        // small for them shrinks them, but never below a size a finger can tell apart, given in dp for each point.
-        internal void Show(Camera camera, Vector3 part, bool turning, Vector2 panel, Rect bench, float dpPerPoint)
+        // The part shows at this spot. The bench is the free space between the panels. A part outside it still has its
+        // handles inside. A bench too small for them shrinks them, but never below a size a finger can tell apart, given in
+        // dp for each point.
+        internal void Show(Pose eye, Vector3 part, Vector2 spot, float perPoint, bool turning, Rect bench, float dpPerPoint)
         {
-            _camera = camera.transform;
+            _eye = eye;
             _turning = turning;
             var reach = (turning ? Radius : Tip) + Edge;
             var least = dpPerPoint > 0 ? LeastRadiusDp / (Radius * dpPerPoint) : 0.5f;
             _size = Mathf.Clamp(Mathf.Min(bench.width, bench.height) / (2 * reach), Mathf.Min(least, 1), 1);
-            PerPoint = 2 * camera.orthographicSize / panel.y;
-            var view = camera.WorldToViewportPoint(part);
-            var spot = new Vector2(view.x, 1 - view.y) * panel;
+            PerPoint = perPoint;
             var margin = reach * _size;
             _center = new Vector2(Keep(spot.x, bench.xMin, bench.xMax, margin), Keep(spot.y, bench.yMin, bench.yMax, margin));
             var shift = (_center - spot) * PerPoint;
-            Root.transform.position = part + _camera.right * shift.x - _camera.up * shift.y;
+            Root.transform.localPosition = part + _eye.right * shift.x - _eye.up * shift.y;
             Root.transform.localScale = Vector3.one * (PerPoint * _size);
-            var redraw = turning != _drawnTurning || _held != _drawnHeld || _camera.forward != _drawnView;
+            var redraw = turning != _drawnTurning || _held != _drawnHeld || _eye.forward != _drawnView;
             for (var i = 0; i < _handles.Length; i++)
             {
                 var shown = turning ? Lean(Axes[i], Flattest, 1) : Lean(Axes[i] * Side(i), 0, Deepest);
@@ -125,7 +126,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _drawnTurning = turning;
                 _drawnHeld = _held;
-                _drawnView = _camera.forward;
+                _drawnView = _eye.forward;
                 for (var i = 0; i < _handles.Length; i++)
                 {
                     Draw(i);
@@ -211,10 +212,10 @@ namespace SpaceJunkyard.Presentation
                 _last = position;
                 return _turned;
             }
-            var across = Across(Axes[_held]);
-            var length = across.magnitude;
-            return Vector2.Dot(position - _start, across / length) * PerPoint /
-                Mathf.Max(length, Mathf.Sqrt(1 - Deepest * Deepest));
+            // The arrow as drawn also tells the way of an axis that points straight at the viewer.
+            var way = Across(_shown[_held]).normalized * Side(_held);
+            return Vector2.Dot(position - _start, way) * PerPoint /
+                Mathf.Max(Across(Axes[_held]).magnitude, Mathf.Sqrt(1 - Deepest * Deepest));
         }
 
         private void Draw(int axis)
@@ -240,28 +241,32 @@ namespace SpaceJunkyard.Presentation
             {
                 return turn;
             }
-            var toward = Quaternion.Inverse(turn) * -_camera.forward;
+            var toward = Quaternion.Inverse(turn) * -_eye.forward;
             return turn * Quaternion.AngleAxis(Mathf.Atan2(-toward.z, toward.x) * Mathf.Rad2Deg, Vector3.up);
         }
 
-        // Level arrows point towards the viewer, so they never lie on top of the one that points up.
+        // Level arrows point down the screen, so they never lie on top of the one that points up. From above that is toward
+        // the viewer, from below away. Exactly level counts as from above, or both could point the same way.
         private float Side(int axis)
         {
-            return axis != 1 && Vector3.Dot(Axes[axis], _camera.up) > 0 ? -1 : 1;
+            var away = Vector3.Dot(Axes[axis], _eye.forward);
+            return axis != 1 && (_eye.forward.y > 0 ? away < 0 : away > 0) ? -1 : 1;
         }
 
         // Turns an axis just enough for its handle to be seen and dragged from here.
         private Vector3 Lean(Vector3 axis, float least, float most)
         {
-            var depth = Vector3.Dot(axis, _camera.forward);
-            var across = (axis - depth * _camera.forward).normalized;
+            var depth = Vector3.Dot(axis, _eye.forward);
+            var across = axis - depth * _eye.forward;
+            // Straight at the viewer or away, down the screen is as good as any way.
+            across = across.sqrMagnitude > 1e-6f ? across.normalized : -_eye.up;
             depth = Mathf.Clamp(Mathf.Abs(depth), least, most) * (depth < 0 ? -1 : 1);
-            return across * Mathf.Sqrt(1 - depth * depth) + _camera.forward * depth;
+            return across * Mathf.Sqrt(1 - depth * depth) + _eye.forward * depth;
         }
 
         private Vector2 Across(Vector3 direction)
         {
-            return new Vector2(Vector3.Dot(direction, _camera.right), -Vector3.Dot(direction, _camera.up));
+            return new Vector2(Vector3.Dot(direction, _eye.right), -Vector3.Dot(direction, _eye.up));
         }
 
         // How far a point is from a handle as drawn. Only the near half of a ring counts.

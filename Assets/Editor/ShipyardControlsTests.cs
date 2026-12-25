@@ -266,9 +266,9 @@ namespace SpaceJunkyard.Tests
 
                 // Next to the handles a drag looks around, over a part as well. Only a tap chooses.
                 var draft = JsonUtility.ToJson(_yard.Draft.Blueprint);
-                var view = _camera.transform.rotation;
+                var view = Eye.rotation;
                 Drag(At(first), At(first) + Vector2.right * 40);
-                Assert.Greater(Quaternion.Angle(view, _camera.transform.rotation), 5, mode);
+                Assert.Greater(Quaternion.Angle(view, Eye.rotation), 5, mode);
                 Assert.AreEqual(draft, JsonUtility.ToJson(_yard.Draft.Blueprint));
                 yield return null;
                 var handles = Handle(1).position;
@@ -369,7 +369,8 @@ namespace SpaceJunkyard.Tests
                         Scroll(Vector2.zero, zoom, 30);
                         foreach (var spot in spots)
                         {
-                            foreach (var view in new[] { new Vector2(20, 0), new Vector2(20, 45), new Vector2(39, 23), new Vector2(88, 180), new Vector2(50, 270) })
+                            foreach (var view in new[] { new Vector2(20, 0), new Vector2(20, 45), new Vector2(39, 23), new Vector2(88, 180), new Vector2(50, 270),
+                                new Vector2(0, 90), new Vector2(0, 135), new Vector2(0, 315), new Vector2(-3, 40), new Vector2(-39, 23), new Vector2(-88, 180) })
                             {
                                 yield return CheckHandles(spot, view, $"{shape}, zoom {zoom}, part {spot}, view {view}");
                             }
@@ -552,12 +553,12 @@ namespace SpaceJunkyard.Tests
         // Halfway along the arrow as it is drawn.
         private Vector2 Arrow(int axis)
         {
-            return At(Handle(axis).TransformPoint(0, 71, 0));
+            return Drawn(Handle(axis).TransformPoint(0, 71, 0));
         }
 
         private Vector2 Ring(int axis, float angle)
         {
-            return At(Handle(axis).TransformPoint(Quaternion.AngleAxis(angle, Vector3.up) * Vector3.right * 92));
+            return Drawn(Handle(axis).TransformPoint(Quaternion.AngleAxis(angle, Vector3.up) * Vector3.right * 92));
         }
 
         private IEnumerator DragRing(int axis, float from, float angle, bool mouse = false)
@@ -634,7 +635,8 @@ namespace SpaceJunkyard.Tests
         {
             var size = _root.panel.visualTree.layout.size;
             var ray = _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
-            return ray.GetPoint((height - ray.origin.y) / ray.direction.y);
+            var (from, forward) = (ShipRoot.InverseTransformPoint(ray.origin), ShipRoot.InverseTransformDirection(ray.direction));
+            return from + forward * ((height - from.y) / forward.y);
         }
 
         // Every handle of a part here is on the free part of the screen and moves it.
@@ -665,20 +667,21 @@ namespace SpaceJunkyard.Tests
                     var rings = turning ? Enumerable.Range(0, 3).Select(each => Rings(each, 72)).ToArray() : null;
                     for (var angle = 0; angle < 360; angle += 45)
                     {
-                        Assert.IsTrue(bench.Contains(turning ? rings[axis][angle / 5] : At(Handle(axis).TransformPoint(0, 112, 0))), what);
+                        Assert.IsTrue(bench.Contains(turning ? rings[axis][angle / 5] : Drawn(Handle(axis).TransformPoint(0, 112, 0))), what);
                     }
                     if (turning)
                     {
                         // Wherever rings cross, one of them may win. Start where this one is alone, on its half towards the
-                        // viewer, which is the half that can be taken.
-                        var handle = Handle(axis);
-                        float Depth(float angle) => Vector3.Dot(handle.TransformPoint(Quaternion.AngleAxis(angle, Vector3.up) *
-                            Vector3.right * 92) - handle.position, _camera.transform.forward);
-                        var deepest = Enumerable.Range(0, 24).Max(i => Mathf.Abs(Depth(i * 15f)));
-                        var lone = Enumerable.Range(0, 24).Select(i => i * 15f).Where(angle => Depth(angle) <= -0.25f * deepest)
-                            .OrderByDescending(angle => Enumerable.Range(0, 3)
-                            .Where(other => other != axis).Min(other => rings[other]
-                                .Min(point => Vector2.Distance(rings[axis][(int)angle / 5], point)))).First();
+                        // viewer. Only those halves can be taken: seen level, one ring hides the far half of another.
+                        var handles = Enumerable.Range(0, 3).Select(Handle).ToArray();
+                        float Depth(int ring, float angle) => Vector3.Dot(handles[ring].TransformPoint(Quaternion.AngleAxis(angle,
+                            Vector3.up) * Vector3.right * 92) - handles[ring].position, _camera.transform.forward);
+                        var deepest = Enumerable.Range(0, 24).Max(i => Mathf.Abs(Depth(axis, i * 15f)));
+                        var others = Enumerable.Range(0, 3).Where(other => other != axis).SelectMany(other =>
+                            rings[other].Where((_, i) => Depth(other, i * 5f) < 1e-4f)).ToArray();
+                        var lone = Enumerable.Range(0, 24).Select(i => i * 15f).Where(angle => Depth(axis, angle) <= -0.25f * deepest)
+                            .OrderByDescending(angle => others.Min(point => Vector2.Distance(rings[axis][(int)angle / 5], point)))
+                            .First();
                         var last = JsonUtility.ToJson(Part(1));
                         yield return DragRing(axis, lone, 40);
                         Assert.Less(Quaternion.Angle(Quaternion.AngleAxis(40, ShipAxes[axis]), Part(1).Rotation), 4, what);
@@ -686,10 +689,16 @@ namespace SpaceJunkyard.Tests
                     }
                     else
                     {
-                        var length = At(Handle(axis).TransformPoint(0, 112, 0)) - At(Handle(axis).TransformPoint(0, 30, 0));
+                        var length = Drawn(Handle(axis).TransformPoint(0, 112, 0)) - Drawn(Handle(axis).TransformPoint(0, 30, 0));
                         Assert.Greater(length.magnitude, 35, $"{what}: long enough for a finger");
                         // Towards the middle, where there is room.
                         var inwards = At(spot - ShipAxes[axis] * Mathf.Sign(spot[axis] + 0.01f)) - At(spot);
+                        if (inwards.magnitude < 1)
+                        {
+                            // The axis points straight at the viewer, so only the arrow shows a way.
+                            var points = Vector3.Dot(ShipRoot.InverseTransformDirection(Handle(axis).up), ShipAxes[axis]);
+                            inwards = length * -Mathf.Sign(points * (spot[axis] + 0.01f));
+                        }
                         Drag(from, from + inwards.normalized * 60);
                         var moved = Part(1).Position - spot;
                         Assert.Less(moved[axis] * Mathf.Sign(spot[axis] + 0.01f), -0.05f, what);
@@ -705,7 +714,7 @@ namespace SpaceJunkyard.Tests
         {
             var handle = Handle(axis);
             return Enumerable.Range(0, count)
-                .Select(i => At(handle.TransformPoint(Quaternion.AngleAxis(i * 360f / count, Vector3.up) * Vector3.right * 92))).ToArray();
+                .Select(i => Drawn(handle.TransformPoint(Quaternion.AngleAxis(i * 360f / count, Vector3.up) * Vector3.right * 92))).ToArray();
         }
 
         // A key goes wherever the focus is, as on a real keyboard.
