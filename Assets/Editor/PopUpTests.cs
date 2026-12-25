@@ -25,6 +25,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator APopUpComesInStaysItsTimeAndLeaves()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             Assert.IsFalse(_popUp.Running, "Nothing to show, nothing to do");
             Assert.IsTrue(_popUp.Show(MessageLevel.Info, News));
@@ -32,9 +33,11 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.That(_popUp.style.translate.value.y.value, NUnit.Framework.Is.LessThan(0), "From above");
+            _popUp.Pass(0.2);
+            Assert.That(_popUp.style.translate.value.y.value, NUnit.Framework.Is.LessThan(0), "A slow frame does not skip the way in");
             PassTime(PopUp.ComingSeconds);
             Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value);
-            PassTime(3);
+            PassTime(2.8);
             Assert.IsTrue(_popUp.Shown);
             PassTime(0.6);
             CollectionAssert.AreEqual(new[] { MessageEnd.Over }, _popUpLeft);
@@ -56,6 +59,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator OnlyAnErrorTakesThePlaceOfAnError()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             _popUp.Show(MessageLevel.Info, News);
             _popUp.Show(MessageLevel.Error, Trouble, true);
@@ -78,6 +82,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator WhatIsDoneShowsATickFirst()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             yield return ShowPopUp(News);
             _popUp.Leave(MessageEnd.Done);
@@ -93,6 +98,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator AFingerSwipesItAway()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             foreach (var (way, only) in new[] { (new Vector2(0, -20), false), (new Vector2(80, 0), false), (new Vector2(-80, 0), true) })
             {
@@ -121,6 +127,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator LetGoTooEarlyItSpringsBack()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             yield return ShowPopUp(News);
             var at = PopUpAt;
@@ -145,6 +152,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator EveryOtherTouchReachesTheGame()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             yield return ShowPopUp(News);
             var space = _root.Q("space");
@@ -192,6 +200,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator InAListUpAndDownReachesWhatLiesBelow()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             _popUp.OnlySideways = true;
             yield return ShowPopUp(News);
@@ -205,6 +214,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator TheMouseHoldsItAndClosesItWithTheX()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             _popUp.Closable = true;
             yield return ShowPopUp(News);
@@ -244,6 +254,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator WithLessMotionItOnlyFades()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             UiMotion.Reduced = true;
             try
@@ -270,6 +281,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator TheNextMessageMayComeWhileTheLastOneLeaves()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             yield return ShowPopUp(Trouble, true);
             void Next(MessageEnd why)
@@ -294,6 +306,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator ATipHasOneTimeAndItBelongsToThePopUp()
         {
+            yield return new EnterPlayMode();
             yield return OpenPopUp();
             var rules = new TipRules(new[] { new TipEntry("news", MessageLevel.Info), new TipEntry("trouble", MessageLevel.Error) }, Preferences.Store);
             var ends = new List<(string, MessageEnd)>();
@@ -331,7 +344,6 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenPopUp()
         {
-            yield return new EnterPlayMode();
             yield return OpenYard();
             _popUpLeft.Clear();
             _popUp = new PopUp { style = { position = Position.Absolute, left = Length.Percent(40), top = Length.Percent(40), width = 220 } };

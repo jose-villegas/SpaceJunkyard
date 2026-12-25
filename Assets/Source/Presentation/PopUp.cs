@@ -15,6 +15,8 @@ namespace SpaceJunkyard.Presentation
         internal const float LeavingSeconds = 0.17f;
         // How long the green tick shows before it leaves.
         internal const float DoneSeconds = 0.7f;
+        // A slower frame does not skip the way in or out.
+        private const float LongestFrame = 0.05f;
         private const float FadeSeconds = 0.15f;
         private const float SpringSeconds = 0.18f;
         // Between its place and where it is out of sight, beside its own size.
@@ -47,6 +49,8 @@ namespace SpaceJunkyard.Presentation
         private float _length;
 
         private int _finger = -1;
+        // Landed while another was on the message.
+        private int _second = -1;
         private Pull _pull;
         private bool _aside;
         private Vector2 _landed;
@@ -160,8 +164,7 @@ namespace SpaceJunkyard.Presentation
                 Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
                 Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
             }
-            // After a long pause it goes on from where it was.
-            Travel((float)Math.Clamp(seconds, 0, MessageTime.LongestStep));
+            Travel(Mathf.Clamp((float)seconds, 0, LongestFrame));
             if (Shown && !Kept)
             {
                 _time.Pass(seconds);
@@ -285,7 +288,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             evt.StopPropagation();
-            if (evt.pointerType != PointerType.touch || _finger >= 0)
+            if (evt.pointerType != PointerType.touch || evt.pointerId == _second)
             {
                 using var press = PointerDownEvent.GetPooled(evt);
                 SendBelow(press, evt.position);
@@ -303,8 +306,10 @@ namespace SpaceJunkyard.Presentation
         // Two fingers are always for the game, so it gets the first one as well.
         private void HearOthers(PointerDownEvent evt)
         {
+            _second = -1;
             if (_finger >= 0 && evt.pointerId != _finger && evt.pointerType == PointerType.touch)
             {
+                _second = evt.pointerId;
                 var from = _pull == Pull.Along ? _position : _landed;
                 SpringBack();
                 HandOn(from, false);
