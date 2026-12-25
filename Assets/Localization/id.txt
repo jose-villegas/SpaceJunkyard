@@ -5,6 +5,8 @@
 @fonts = latin
 
 menu.play = Main
+menu.continue = Lanjutkan
+menu.newGame = Game baru
 menu.settings = Pengaturan
 menu.effects = Efek
 menu.ambience = Suasana

@@ -5,6 +5,8 @@
 @fonts = latin
 
 menu.play = Spielen
+menu.continue = Fortsetzen
+menu.newGame = Neues Spiel
 menu.settings = Einstellungen
 menu.effects = Effekte
 menu.ambience = Ambiente

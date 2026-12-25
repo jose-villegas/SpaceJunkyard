@@ -45,13 +45,37 @@
     height: 56px;
     min-width: 250px;
 }
-#menu #play {
+#menu #play, #menu #continue {
     font-size: 30px;
     height: 70px;
     min-width: 310px;
     border-radius: 28px;
     background-color: rgb(255, 194, 80);
     border-color: rgb(194, 87, 52);
+}
+#menu #continue, #continue-reason {
+    display: none;
+}
+.offered #title {
+    margin-bottom: 14px;
+}
+#menu .offered #continue {
+    display: flex;
+}
+#continue-reason {
+    font-size: 18px;
+    color: rgb(255, 242, 204);
+    margin: 0;
+    padding: 0;
+}
+/* A new game steps back behind the one that goes on. */
+#menu .offered #play {
+    font-size: 21px;
+    height: 56px;
+    min-width: 250px;
+    border-radius: 22px;
+    background-color: rgb(126, 234, 215);
+    border-color: rgb(46, 122, 142);
 }
 #sheet {
     display: none;

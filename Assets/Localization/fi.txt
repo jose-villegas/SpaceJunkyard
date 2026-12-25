@@ -5,6 +5,8 @@
 @fonts = latin
 
 menu.play = Pelaa
+menu.continue = Jatka
+menu.newGame = Uusi peli
 menu.settings = Asetukset
 menu.effects = Tehosteet
 menu.ambience = Tunnelma

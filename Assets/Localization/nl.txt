@@ -5,6 +5,8 @@
 @fonts = latin
 
 menu.play = Spelen
+menu.continue = Doorgaan
+menu.newGame = Nieuw spel
 menu.settings = Instellingen
 menu.effects = Effecten
 menu.ambience = Omgeving

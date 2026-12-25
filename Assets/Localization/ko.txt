@@ -5,6 +5,8 @@
 @fonts = kr
 
 menu.play = 플레이
+menu.continue = 이어하기
+menu.newGame = 새 게임
 menu.settings = 설정
 menu.effects = 효과음
 menu.ambience = 배경음

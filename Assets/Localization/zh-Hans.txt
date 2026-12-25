@@ -5,6 +5,8 @@
 @fonts = sc
 
 menu.play = 开始游戏
+menu.continue = 继续游戏
+menu.newGame = 新游戏
 menu.settings = 设置
 menu.effects = 音效
 menu.ambience = 环境音

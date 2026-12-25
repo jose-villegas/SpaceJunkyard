@@ -6,6 +6,8 @@
                 <ui:Label text="SPACE" name="space" />
                 <ui:Label text="JUNKYARD" name="junkyard" />
             </ui:VisualElement>
+            <ui:Button name="continue" class="action" />
+            <ui:Label name="continue-reason" />
             <ui:Button name="play" class="action" />
             <ui:Button name="settings" class="action" />
         </ui:VisualElement>

@@ -5,6 +5,8 @@
 @fonts = latin
 
 menu.play = Oyna
+menu.continue = Devam et
+menu.newGame = Yeni oyun
 menu.settings = Ayarlar
 menu.effects = Efektler
 menu.ambience = Ortam

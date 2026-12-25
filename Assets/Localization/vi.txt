@@ -5,6 +5,8 @@
 @fonts = latin
 
 menu.play = Chơi
+menu.continue = Tiếp tục
+menu.newGame = Trò chơi mới
 menu.settings = Cài đặt
 menu.effects = Hiệu ứng
 menu.ambience = Âm nền

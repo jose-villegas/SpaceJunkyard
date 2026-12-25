@@ -15,6 +15,7 @@ using Unity.Entities;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
@@ -23,6 +24,7 @@ namespace SpaceJunkyard.Tests
     {
         private readonly List<FleetTests> _fleets = new();
         private StubbornBackend _disk;
+        private VisualElement _home;
 
         [SetUp]
         public void SetUp()
@@ -316,7 +318,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return SceneManager.LoadSceneAsync(0);
-            GameStore.Catalog = ShipBlueprintTests.Catalog();
+            yield return AwaitMenu();
+            Assert.AreEqual(("Play", false), (_home.Q<Button>("play").text, _home.ClassListContains("offered")), "A new player");
             var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
             var design = ShipBlueprintTests.Mochi();
             var clay = new Mesh();
@@ -337,14 +340,11 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => !GameWorld.Has<ShipSlip>(manager));
             var stored = Load(GameStore.Auto);
             Assert.AreEqual((StoredState.Ready, game), (stored.State, stored.Save.Game));
-            var fleet = new FleetClay(stored.Save);
-            yield return SpaceJunkyardTests.AwaitChange(() =>
-            {
-                fleet.Update();
-                return fleet.Ready;
-            });
-            manager.World.GetExistingSystemManaged<GameLoadSystem>().Await(fleet, GameStore.Catalog);
-            SceneManager.LoadSceneAsync("SampleScene");
+            yield return AwaitMenu();
+            yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
+            Assert.AreEqual(("Continue", "New game", true), (_home.Q<Button>("continue").text, _home.Q<Button>("play").text,
+                _home.Q("continue").enabledInHierarchy));
+            SpaceJunkyardTests.Submit(_home.Q<Button>("continue"));
             yield return SpaceJunkyardTests.AwaitChange(() =>
             {
                 using var undesigned = manager.CreateEntityQuery(typeof(ShipNumber), ComponentType.Exclude<ShipDesign>());
@@ -357,6 +357,30 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
             Assert.IsTrue(GameWorld.Has<OwnedClay>(manager), "It wears its clay from the first frame");
             Assert.IsFalse(GameWorld.Has<LoadedClay>(manager) || GameWorld.Has<ComingGame>(manager));
+        }
+
+        [UnityTest]
+        public IEnumerator AGameThatCannotBeLoadedSaysWhyAndLeavesOnlyANewOne()
+        {
+            yield return new EnterPlayMode();
+            var save = Take(Flying());
+            save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(save, GameSaves.Version);
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return AwaitMenu();
+            yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
+            Assert.IsFalse(_home.Q("continue").enabledSelf);
+            Assert.AreEqual(("Unknown part", "New game"), (_home.Q<Label>("continue-reason").text, _home.Q<Button>("play").text));
+            Assert.IsTrue(_home.Q("play").enabledInHierarchy);
+        }
+
+        // The studio intro plays first in a fresh editor.
+        private IEnumerator AwaitMenu()
+        {
+            yield return null;
+            _home = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement.Q("home");
+            yield return new WaitUntil(() => _home.Q("play").enabledInHierarchy, TimeSpan.FromSeconds(25), () => Assert.Fail("No menu"));
         }
 
         private FleetTests Fleet()

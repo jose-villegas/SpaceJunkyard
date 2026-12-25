@@ -82,6 +82,7 @@ namespace SpaceJunkyard.Presentation
             // The pop-up lies over the menu, not in it.
             _touch = new ClayTouch(root);
             _play.clicked += Play;
+            EnterGame();
             _settings.clicked += OpenSettings;
             _back.clicked += CloseSettings;
             _choice.clicked += OpenLanguages;
@@ -142,6 +143,7 @@ namespace SpaceJunkyard.Presentation
             _safe.UnregisterCallback<GeometryChangedEvent>(FitColumns);
             _sheet.Q("sizes").Clear();
             _play.clicked -= Play;
+            LeaveGame();
             _settings.clicked -= OpenSettings;
             _back.clicked -= CloseSettings;
             GameSound.SaveVolumes();
@@ -347,7 +349,7 @@ namespace SpaceJunkyard.Presentation
         {
             GameLanguage.ApplyFont(_menu, text.Language);
             GameLanguage.ApplyFont(_popup, text.Language);
-            _play.text = text.Get("menu.play");
+            ShowGame();
             _settings.text = text.Get("menu.settings");
             _sheet.Q<Label>("heading").text = text.Get("menu.settings");
             _sheet.Q<Label>("effects-label").text = text.Get("menu.effects");
