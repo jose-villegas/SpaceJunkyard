@@ -26,14 +26,10 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement[] _roots;
         private readonly VisualElement _space;
         private readonly Camera _camera;
-        private readonly Transform _backdrop;
         private readonly SalvageHudSystem _bridge;
         private readonly Vector3 _sight;
         private readonly float _usual;
         private readonly float _tilt;
-        // The backdrop hangs this far behind the ship and covers the same share of the view at any distance.
-        private readonly float _behind;
-        private readonly Vector2 _cover;
         private float _goal;
         // How far apart two fingers on the controls were when the second landed.
         private float _spread;
@@ -41,12 +37,11 @@ namespace SpaceJunkyard.Presentation
         private bool _started;
 
         // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
-        internal FlightZoom(VisualElement root, Camera camera, Transform backdrop, SalvageHudSystem bridge, params VisualElement[] others)
+        internal FlightZoom(VisualElement root, Camera camera, SalvageHudSystem bridge, params VisualElement[] others)
         {
             _roots = new List<VisualElement>(others) { root }.ToArray();
             _space = root.Q("space");
             _camera = camera;
-            _backdrop = backdrop;
             _bridge = bridge;
             var offset = camera.transform.localPosition;
             _usual = offset.magnitude;
@@ -54,9 +49,6 @@ namespace SpaceJunkyard.Presentation
             // The rig looks straight ahead and down, so the height of the line of sight gives the tilt.
             _tilt = Mathf.Asin(_sight.y) * Mathf.Rad2Deg;
             _goal = _shown = _usual;
-            var depth = backdrop.localPosition.z;
-            _behind = depth - _usual;
-            _cover = (Vector2)backdrop.localScale / depth;
             foreach (var area in _roots)
             {
                 area.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
@@ -91,7 +83,7 @@ namespace SpaceJunkyard.Presentation
             _space.UnregisterCallback<PointerCaptureOutEvent>(Lose);
             _space.UnregisterCallback<WheelEvent>(Scroll);
             // A flight shown again later starts from the usual view, and so does the orbit guide.
-            if (_camera != null && _backdrop != null)
+            if (_camera != null)
             {
                 Show(_usual);
             }
@@ -156,9 +148,6 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             camera.localPosition = place;
-            var depth = distance + _behind;
-            _backdrop.localPosition = new Vector3(0, 0, depth);
-            _backdrop.localScale = new Vector3(_cover.x * depth, _cover.y * depth, 1);
             _bridge.ViewScale = distance / _usual;
         }
 

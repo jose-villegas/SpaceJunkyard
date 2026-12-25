@@ -16,7 +16,6 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
-        [SerializeField, Tooltip("Hangs behind the ship at every zoom.")] private Transform _backdrop;
         private TimeControls _time;
         private SalvageHudSystem _bridge;
         private VisualElement _selection;
@@ -111,7 +110,7 @@ namespace SpaceJunkyard.Presentation
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
-            _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge, resources);
+            _zoom = new FlightZoom(commands, _camera, _bridge, resources);
             // After the zoom, which keeps a pinch from pressing buttons.
             _touch = new ClayTouch(commands);
             _moneyTouch = new ClayTouch(resources);

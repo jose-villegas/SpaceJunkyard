@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: DeepField flight
-  m_Shader: {fileID: 4800000, guid: e2402f8a4d9b47b880f9b620438a0ea8, type: 3}
+  m_Shader: {fileID: 4800000, guid: b85a5f945d274be29f8639c598cd638b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

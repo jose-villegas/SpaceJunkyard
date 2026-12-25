@@ -1,0 +1,209 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+
+namespace SpaceJunkyard.Tests
+{
+    // The sky around a flight and the sun in it, as light before the curve, seen by a camera that can look anywhere.
+    public class FlightSkyTests
+    {
+        // A pixel is as large as one of the 720 lines of a phone that looks 60 degrees up and down.
+        private const int Pixels = 1248;
+        private const int Layer = 31;
+        // Zoomed all the way out, a ship is this many lines across.
+        private const float Ship = 5.5f;
+
+        private static readonly Vector3[] Sides =
+        {
+            Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back
+        };
+
+        private readonly List<Object> _made = new();
+        private Camera _camera;
+        private Renderer _stars;
+
+        [SetUp]
+        public void Open()
+        {
+            _camera = new GameObject("Eye").AddComponent<Camera>();
+            _made.Add(_camera.gameObject);
+            _camera.enabled = false;
+            _camera.fieldOfView = 90;
+            _camera.aspect = 1;
+            _camera.farClipPlane = 100000;
+            _camera.cullingMask = 1 << Layer;
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            _camera.backgroundColor = Color.magenta;
+            var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/SampleScene.unity");
+            try
+            {
+                var eye = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Camera>(true)).Single();
+                foreach (var part in eye.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var copy = Object.Instantiate(part);
+                    copy.name = part.name;
+                    copy.gameObject.layer = Layer;
+                    copy.transform.SetParent(_camera.transform);
+                    copy.transform.SetLocalPositionAndRotation(part.transform.localPosition, part.transform.localRotation);
+                }
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+            _stars = _camera.GetComponentsInChildren<Renderer>().Single(part => part.name == "Star dust");
+            Assert.AreEqual(2, _camera.GetComponentsInChildren<Renderer>().Length, "The sky and its stars");
+        }
+
+        [TearDown]
+        public void Close()
+        {
+            foreach (var item in _made)
+            {
+                Object.DestroyImmediate(item);
+            }
+            _made.Clear();
+        }
+
+        // Zoomed all the way out, a ship shines with 0.5, a station with 0.6 and most lit debris with 0.15 or more. Stars stay
+        // well under that on every side, and each is a pale point without a halo, narrower than the ship. The next livelier
+        // sky, in skies.py, has 0.19.
+        [Test]
+        public void NoStarLooksLikeSomethingToFlyTo([ValueSource(nameof(Sides))] Vector3 side)
+        {
+            var light = Look(side);
+            var strengths = light.Select(pixel => pixel.maxColorComponent).OrderBy(value => value).ToArray();
+            Assert.Less(strengths[strengths.Length / 2], 0.03f, "Space without a star");
+            Assert.That(strengths[^1], Is.InRange(0.03f, 0.09f), "The brightest star");
+            var beyond = Mathf.CeilToInt(Ship / 2);
+            var stars = 0;
+            for (var row = beyond; row < Pixels - beyond; row++)
+            {
+                for (var column = beyond; column < Pixels - beyond; column++)
+                {
+                    var at = row * Pixels + column;
+                    var here = light[at].maxColorComponent;
+                    if (here < 0.045f || here < light[at - 1].maxColorComponent || here <= light[at + 1].maxColorComponent ||
+                        here < light[at - Pixels].maxColorComponent || here <= light[at + Pixels].maxColorComponent)
+                    {
+                        continue;
+                    }
+                    stars++;
+                    var star = $"The star of {here} at {column}, {row}";
+                    Assert.Greater(Mathf.Min(light[at].r, light[at].g, light[at].b), 0.4f * here, $"{star} is pale");
+                    foreach (var beside in new[] { at - beyond, at + beyond, at - beyond * Pixels, at + beyond * Pixels })
+                    {
+                        Assert.Less(light[beside].maxColorComponent, 0.03f + 0.1f * here, $"{star} is a point");
+                    }
+                }
+            }
+            Assert.Greater(stars, 50, "Stars");
+        }
+
+        // They were placed for the view that a flight opens with, and stay where they were when the sky was one picture.
+        [Test]
+        public void TheOpeningViewHasItsStars()
+        {
+            var turn = Quaternion.Euler(60, 0, 0);
+            var light = Look(turn * Vector3.forward);
+            var found = 0;
+            foreach (var line in File.ReadLines("Assets/Art/Source~/flight stars.csv").Skip(1))
+            {
+                var star = line.Split(',');
+                var x = float.Parse(star[0], CultureInfo.InvariantCulture);
+                var y = float.Parse(star[1], CultureInfo.InvariantCulture);
+                if (star[2] != "1" || Mathf.Abs(x) > 0.95f || Mathf.Abs(x) < 0.4f && Mathf.Abs(y) < 0.3f)
+                {
+                    continue;
+                }
+                var column = Mathf.FloorToInt((x + 1) / 2 * Pixels);
+                var row = Mathf.FloorToInt((y + 1) / 2 * Pixels);
+                Assert.Greater(light[row * Pixels + column].maxColorComponent, 0.035f, $"The bright star at {line}");
+                found++;
+            }
+            Assert.Greater(found, 20, "Bright stars");
+        }
+
+        // Across the edges and corners of the cube the colours go on.
+        [Test]
+        public void TheSkyHasNoSeams([Values(-1, 1)] int x, [Values(-1, 1)] int y, [Values(-1, 1)] int z)
+        {
+            _stars.enabled = false;
+            var light = Look(new Vector3(x, y, z));
+            var step = 0f;
+            for (var at = Pixels; at < light.Length; at++)
+            {
+                step = Mathf.Max(step, Apart(light[at], light[at - Pixels]));
+                step = at % Pixels > 0 ? Mathf.Max(step, Apart(light[at], light[at - 1])) : step;
+            }
+            Assert.Less(step, 0.001f);
+        }
+
+        // Low views see it for the first time. A ball would be 1.4 times as long as wide here.
+        [Test]
+        public void TheSunIsRoundAtTheEdgeOfTheViewAndHidesTheStars()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Sun.prefab");
+            var ball = prefab.GetComponentInChildren<MeshRenderer>();
+            var sun = Object.Instantiate(ball);
+            _made.Add(sun.gameObject);
+            sun.gameObject.layer = Layer;
+            sun.transform.SetParent(null);
+            sun.transform.localScale = ball.transform.lossyScale;
+            sun.transform.position = 650 * new Vector3(0.65f, 0, 1).normalized;
+            var light = Look(Vector3.forward);
+            var (low, high) = (new Vector2Int(Pixels, Pixels), Vector2Int.zero);
+            for (var at = 0; at < light.Length; at++)
+            {
+                if (light[at].maxColorComponent > 1)
+                {
+                    var place = new Vector2Int(at % Pixels, at / Pixels);
+                    (low, high) = (Vector2Int.Min(low, place), Vector2Int.Max(high, place));
+                }
+            }
+            var size = high - low + Vector2Int.one;
+            var expected = 150 / Mathf.Sqrt(650 * 650 - 150 * 150) * Pixels;
+            Assert.AreEqual(expected, size.x, 2, "Width");
+            Assert.AreEqual(expected, size.y, 2, "Height");
+            Assert.AreEqual(0.825f * Pixels, (low.x + high.x) / 2f, 2, "It stands where the light comes from");
+            var middle = light[(low.y + high.y) / 2 * Pixels + (low.x + high.x) / 2];
+            Assert.Greater(middle.r, 5, "Bright enough to glow");
+        }
+
+        private static float Apart(Color one, Color other)
+        {
+            return Mathf.Max(Mathf.Abs(one.r - other.r), Mathf.Max(Mathf.Abs(one.g - other.g), Mathf.Abs(one.b - other.b)));
+        }
+
+        private Color[] Look(Vector3 direction)
+        {
+            _camera.transform.rotation = Mathf.Abs(direction.normalized.y) > 0.99f
+                ? Quaternion.LookRotation(direction, Vector3.forward)
+                : Quaternion.LookRotation(direction);
+            var target = RenderTexture.GetTemporary(new RenderTextureDescriptor(Pixels, Pixels,
+                GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormat.D32_SFloat_S8_UInt));
+            var picture = new Texture2D(Pixels, Pixels, TextureFormat.RGBAFloat, false, true);
+            var active = RenderTexture.active;
+            try
+            {
+                RenderPipeline.SubmitRenderRequest(_camera, new RenderPipeline.StandardRequest { destination = target });
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0, 0, Pixels, Pixels), 0, 0);
+                return picture.GetPixels();
+            }
+            finally
+            {
+                RenderTexture.active = active;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(picture);
+            }
+        }
+    }
+}
