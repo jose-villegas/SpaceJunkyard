@@ -141,14 +141,14 @@
     background-color: rgb(53, 62, 96);
     opacity: 1;
 }
-/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 23 units show. */
+/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 22 units show. */
 #again > #again-picture {
     position: relative;
     left: 0;
     bottom: 0;
-    width: 24px;
-    height: 24px;
-    margin: 2.5px 0 -1px;
+    width: 23px;
+    height: 23px;
+    margin: 3px 0 -0.5px;
 }
 #again.unknown > #again-picture {
     width: 18px;

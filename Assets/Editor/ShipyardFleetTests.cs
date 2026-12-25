@@ -430,7 +430,7 @@ namespace SpaceJunkyard.Tests
             // Of the ship itself, as its photo leaves a rim. Edges fall on whole pixels.
             var drawn = Drawn(shape).ToList();
             var ship = Rect.MinMaxRect(drawn.Min(at => at.x), drawn.Min(at => at.y), drawn.Max(at => at.x), drawn.Max(at => at.y));
-            Assert.LessOrEqual(Mathf.Max(ship.width, ship.height), 23.5f, $"{where}: too large");
+            Assert.LessOrEqual(Mathf.Max(ship.width, ship.height), 22.5f, $"{where}: too large");
             Assert.GreaterOrEqual(Mathf.Min(Mathf.Min(ship.xMin - tile.xMin, tile.xMax - ship.xMax), ship.yMin - tile.yMin), 2.6f, $"{where}: {ship} is close to the edge of {tile}");
             Assert.AreEqual(tile.yMin + 14.5f, picture.center.y, 0.6f, $"{where}: its height");
             Assert.AreEqual(tile.center.x, picture.center.x, 0.51f, $"{where}: the picture is off the middle");
