@@ -83,6 +83,7 @@ namespace SpaceJunkyard.World.Ships
             _refits = SystemAPI.QueryBuilder().WithAll<ShipRefit>().Build();
             _ships = SystemAPI.QueryBuilder().WithAll<ShipNumber>().WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build();
             _berths = new BerthSearch(state.EntityManager);
+            FindCredits(ref state);
             state.RequireForUpdate<Ledger>();
             state.RequireForUpdate<GameResources>();
         }
@@ -92,6 +93,7 @@ namespace SpaceJunkyard.World.Ships
             SettleLaunches(ref state);
             SettleRefits(ref state);
             SettleCargo(ref state);
+            SettleCredits(ref state);
         }
 
         private void SettleLaunches(ref SystemState state)
