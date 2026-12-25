@@ -226,6 +226,9 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator MouseDrag(MouseButton button, Vector2 by)
         {
+            // After touches the pointer is a new one, which knows its place only once it has moved.
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() + Vector2.up * 5 });
+            yield return null;
             InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() });
             yield return null;
             for (var step = 0; step <= 10; step++)
