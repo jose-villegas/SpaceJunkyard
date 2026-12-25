@@ -46,29 +46,18 @@ namespace SpaceJunkyard.Presentation
             _cheats?.Dispose();
         }
 
-        // Right of the money, the ship and the offer of another one, and clear of the orbit map. Below the time controls
-        // where they are up there, and below the offer where it is beside them.
+        // Right of the money and the ship, clear of the orbit map, below the time controls and above the offer of another
+        // ship.
         private Rect ChipArea(VisualElement root)
         {
             var size = root.worldBound.size;
-            var speeds = root.Q("simulation-panel").worldBound;
             var map = _shownShip == Entity.Null ? size.x : _orbitPanel.worldBound.xMin;
             var left = Mathf.Max(_resources.rootVisualElement.Q("resources-panel").worldBound.xMax,
                 _shownShip == Entity.Null ? 0 : _selection.worldBound.xMax);
-            var top = speeds.center.y < size.y / 2 ? speeds.yMax : 0;
+            var top = root.Q("simulation-panel").worldBound.yMax;
             var again = root.Q("again");
-            if (again.resolvedStyle.display != DisplayStyle.None)
-            {
-                if (again.worldBound.yMin < top)
-                {
-                    top = Mathf.Max(top, again.worldBound.yMax);
-                }
-                else
-                {
-                    left = Mathf.Max(left, again.worldBound.xMax);
-                }
-            }
-            return Rect.MinMaxRect(left / size.x, top / size.y, map / size.x, 1);
+            var bottom = again.resolvedStyle.display == DisplayStyle.None ? size.y : again.worldBound.yMin;
+            return Rect.MinMaxRect(left / size.x, top / size.y, map / size.x, bottom / size.y);
         }
 #endif
     }

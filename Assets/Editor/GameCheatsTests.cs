@@ -416,14 +416,7 @@ namespace SpaceJunkyard.Tests
             yield return SwitchMoney(from == "Flight", "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price + GameCheats.Plenty);
 
-            // A pinned reading keeps clear of the offer of another ship.
-            GameCheats.Menu.RestoreStars(new[] { "flight.phase" });
-            var again = _flight.Q("again");
-            yield return Within(5, () => again.resolvedStyle.display == DisplayStyle.Flex && again.worldBound.width > 0);
-            yield return new WaitForSecondsRealtime(0.6f);
-            var chip = GameCheatsTests.Sheet.Q(className: "cheats-chip");
-            Assert.IsFalse(Share(chip).Overlaps(Share(again)), $"{Share(chip)} on {Share(again)}");
-
+            yield return Within(5, () => Shown(_flight.Q("again")));
             var first = Ship(World);
             var offer = int.Parse(_flight.Q<Label>("again-price").text[1..]);
             PressFlight("again");
@@ -441,6 +434,63 @@ namespace SpaceJunkyard.Tests
             yield return SwitchMoney(true, "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price - offer + paid);
             Assert.IsFalse(GameCheats.Rich);
+        }
+
+        // A pinned reading shows whole between the ship, the map and the offer of another ship, on every screen.
+        [UnityTest]
+        public IEnumerator APinnedReadingHasRoomBesideTheOfferOfAnotherShip()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            HoldBattery(Ship(World));
+            _root = _flight;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            yield return SwitchMoney(true, "Flight");
+            var menu = GameCheats.Menu;
+            menu.RestoreStars(new[] { "flight.phase" });
+            var again = _root.Q("again");
+            var controls = new[] { again, _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
+                resources.Q("resources-panel") };
+            RenderTexture points = null;
+            try
+            {
+                foreach (var screen in FlightScreens().Append(("Desktop", 1600, 900, 96f, 0f, 100)))
+                {
+                    var where = $"{screen.Item1} at {screen.Item6}%";
+                    yield return UseFlightScreen(screen, resources);
+                    yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                    yield return Fold(resources, "money-toggle", PanelSize.Open);
+                    yield return Fold(resources, "orbit-toggle", PanelSize.Icon);
+                    // The menu has a panel of its own, which measures in pixels here. On the phone it goes by the density.
+                    var density = Mathf.Max(1, screen.Item4 / 160);
+                    menu.Panel.targetTexture = null;
+                    Object.DestroyImmediate(points);
+                    points = new RenderTexture((int)(screen.Item2 / density), (int)(screen.Item3 / density), 24);
+                    menu.Panel.targetTexture = points;
+                    menu.UiPercent = UiSize.Percent;
+                    // It looks for room four times a second.
+                    yield return new WaitForSecondsRealtime(0.6f);
+                    Assert.IsTrue(Shown(again), $"{where}: no offer");
+                    var area = GameCheatsTests.Sheet.Q(className: "cheats-chips").worldBound;
+                    var chip = GameCheatsTests.Sheet.Q(className: "cheats-chip");
+                    Assert.Greater(area.width, 100, $"{where}: room for readings");
+                    Assert.Greater(chip.worldBound.width, 0, where);
+                    Assert.IsTrue(Inside(area, chip.worldBound), $"{where}: {chip.worldBound} is cut off by {area}");
+                    foreach (var control in controls)
+                    {
+                        Assert.IsFalse(Share(chip).Overlaps(Share(control)), $"{where}: {Share(chip)} on {control.name} {Share(control)}");
+                    }
+                }
+            }
+            finally
+            {
+                menu.Panel.targetTexture = null;
+                Object.DestroyImmediate(points);
+                settings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
         }
 
         [UnityTest]
@@ -525,7 +575,13 @@ namespace SpaceJunkyard.Tests
             yield return Settled();
             var menu = GameCheats.Menu;
             var before = Distance;
-            var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle");
+            var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q<Button>("money-toggle");
+            if (!money.parent.ClassListContains("open"))
+            {
+                // Folded in an earlier game.
+                SpaceJunkyardTests.Submit(money);
+                yield return Settled();
+            }
             foreach (var first in new[] { Free(), Middle(_hud.Q("collect")), Middle(money) })
             {
                 var speed = Clock().RequestedSpeed;
