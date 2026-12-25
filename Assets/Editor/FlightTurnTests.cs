@@ -45,8 +45,15 @@ namespace SpaceJunkyard.Tests
             Assert.Less(OffCentre(ship), 0.002f, "The ship stays in the middle");
             Assert.AreEqual(34, Distance, 0.01f);
 
-            // Two fingers side by side move it, and one of them left over does nothing.
+            // Two fingers apart come closer and change nothing else.
             var turn = _camera.transform.localRotation;
+            yield return Pinch(Free(), 0.08f, 0.16f, 8);
+            yield return Resting(Bridge);
+            Assert.AreEqual(17, Distance, 0.3f, "Twice as far apart, twice as close");
+            Assert.Less(Turned(turn), 0.1f, "A pinch turned the view");
+            Assert.Less(OffCentre(ship), 0.002f, "A pinch moved the ship");
+
+            // Side by side they move it, and one of them left over does nothing.
             Touch(2, Free(), TouchPhase.Began);
             Touch(3, Free() + Vector2.right * 100, TouchPhase.Began);
             yield return null;
