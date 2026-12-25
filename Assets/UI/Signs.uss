@@ -63,9 +63,21 @@
     margin: 0;
     padding: 0;
 }
-.pop-up.done .mark {
+.pop-up .tick {
+    width: 16px;
+    height: 16px;
     background-image: url("Lucide/check.png");
     -unity-background-image-tint-color: var(--ready);
+    opacity: 0;
+}
+/* Only on the way there: the next message starts without a trace of it. */
+.pop-up.done .mark {
+    -unity-background-image-tint-color: rgba(126, 214, 98, 0);
+    transition: -unity-background-image-tint-color 0.15s;
+}
+.pop-up.done .tick {
+    opacity: 1;
+    transition: opacity 0.15s;
 }
 /* What stays waits to be pushed away. */
 .pop-up .handle {
@@ -84,7 +96,8 @@
     display: flex;
 }
 .pop-up.done .handle {
-    display: none;
+    opacity: 0;
+    transition: opacity 0.15s;
 }
 /* Its room is always there, so nothing jumps when the mouse shows it. */
 .pop-up.closable {
@@ -105,6 +118,7 @@
     background-size: 20px 20px;
     -unity-background-image-tint-color: rgb(255, 242, 204);
     opacity: 0;
+    transition: opacity 0.15s, background-color 0.15s;
     display: none;
 }
 .pop-up.closable .out {
@@ -116,8 +130,8 @@
 .pop-up .out:hover {
     background-color: rgb(67, 80, 137);
 }
-.pop-up.done .out {
-    display: none;
+.pop-up.closable.done .out {
+    opacity: 0;
 }
 
 /* On the top right corner of an icon. The same dark plate for every level; only the sign has a colour. */

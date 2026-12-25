@@ -40,6 +40,8 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _root;
         private double _last;
         private Stage _stage;
+        // Shown as soon as the one before it is out of sight.
+        private (MessageLevel Level, string Words) _next;
 
         // The way it is on, from where to where, and how much of it can be seen at both ends.
         private (Vector2 At, float Seen) _from;
@@ -75,8 +77,8 @@ namespace SpaceJunkyard.Presentation
         // Its time stands still for as long as whoever shows it says so.
         internal bool Kept { get; set; }
 
-        // On its way in, or there.
-        internal bool Shown => _stage is Stage.Coming or Stage.Standing;
+        // There, on its way in, or about to be.
+        internal bool Shown => _stage is Stage.MakingRoom or Stage.Coming or Stage.Standing;
         // Until its reason is gone. Only such a message has a handle.
         internal bool Lasts => Shown && _time.Lasts;
         internal bool Held => _time.Held;
@@ -94,6 +96,9 @@ namespace SpaceJunkyard.Presentation
             Add(handle);
             _out.AddToClassList("out");
             _out.clicked += () => Leave(MessageEnd.SentAway);
+            var tick = new VisualElement { pickingMode = PickingMode.Ignore };
+            tick.AddToClassList("tick");
+            _row.Q(className: "mark").Add(tick);
             Add(_out);
             _frames = schedule.Execute(Frame).Every(0);
             Hide();
@@ -125,20 +130,23 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            Leave(MessageEnd.Replaced, true);
-            _row.Show(level, words);
+            Leave(MessageEnd.Replaced);
+            _next = (level, words);
             Kept = false;
             _time.Start(level, words, readAloud, stays);
-            EnableInClassList("lasts", _time.Lasts);
-            RemoveFromClassList("done");
-            pickingMode = PickingMode.Position;
-            style.display = DisplayStyle.Flex;
-            // It starts to move once it has a size.
-            _stage = Stage.Coming;
-            _length = 0;
-            Put((Vector2.zero, 0));
-            _last = Time.realtimeSinceStartupAsDouble;
-            _frames.Resume();
+            if (_stage == Stage.Ticked)
+            {
+                GoAway(Edge);
+            }
+            // What can still be seen goes on leaving, however many come meanwhile.
+            if (_stage == Stage.Leaving)
+            {
+                _stage = Stage.MakingRoom;
+            }
+            else
+            {
+                Come();
+            }
             return true;
         }
 
@@ -165,7 +173,7 @@ namespace SpaceJunkyard.Presentation
                 Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
             }
             Travel(Mathf.Clamp((float)seconds, 0, LongestFrame));
-            if (Shown && !Kept)
+            if (Shown && _stage != Stage.MakingRoom && !Kept)
             {
                 _time.Pass(seconds);
                 if (_time.Over)
@@ -173,6 +181,21 @@ namespace SpaceJunkyard.Presentation
                     Leave(MessageEnd.Over);
                 }
             }
+        }
+
+        private void Come()
+        {
+            _row.Show(_next.Level, _next.Words);
+            EnableInClassList("lasts", _time.Lasts);
+            RemoveFromClassList("done");
+            pickingMode = _out.pickingMode = PickingMode.Position;
+            style.display = DisplayStyle.Flex;
+            // It starts to move once it has a size.
+            _stage = Stage.Coming;
+            _length = 0;
+            Put((Vector2.zero, 0));
+            _last = Time.realtimeSinceStartupAsDouble;
+            _frames.Resume();
         }
 
         private void End(MessageEnd why, bool atOnce, Vector2 side)
@@ -186,11 +209,15 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             LetGo();
-            pickingMode = PickingMode.Ignore;
+            pickingMode = _out.pickingMode = PickingMode.Ignore;
             // Before its first frame nobody has seen it.
             if (atOnce || _stage == Stage.Coming && _length <= 0)
             {
                 Hide();
+            }
+            else if (_stage == Stage.MakingRoom)
+            {
+                _stage = Stage.Leaving;
             }
             else if (why == MessageEnd.Done)
             {
@@ -222,7 +249,7 @@ namespace SpaceJunkyard.Presentation
             _gone += seconds;
             var part = Mathf.Clamp01(_gone / _length);
             // It slows down as it arrives, and speeds up as it leaves.
-            var eased = _stage == Stage.Leaving ? part * part : 1 - Mathf.Pow(1 - part, 3);
+            var eased = _stage is Stage.Leaving or Stage.MakingRoom ? part * part : 1 - Mathf.Pow(1 - part, 3);
             Put((Vector2.Lerp(_from.At, _to.At, eased), Mathf.Lerp(_from.Seen, _to.Seen, eased)));
             if (part < 1)
             {
@@ -236,6 +263,9 @@ namespace SpaceJunkyard.Presentation
                     break;
                 case Stage.Ticked:
                     GoAway(Edge);
+                    break;
+                case Stage.MakingRoom:
+                    Come();
                     break;
                 case Stage.Leaving:
                     Hide();
@@ -465,6 +495,8 @@ namespace SpaceJunkyard.Presentation
         private enum Stage
         {
             Away,
+            // The one before it is still leaving.
+            MakingRoom,
             Coming,
             Standing,
             // Shows its green tick.

@@ -75,7 +75,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(_popUp.Lasts, "Leaves by itself unless it is asked to stay");
             yield return null;
             yield return null;
-            PassTime(MessageTime.Seconds(MessageLevel.Error, Trouble, false) + 0.1);
+            PassTime(MessageTime.Seconds(MessageLevel.Error, Trouble, false) + PopUp.LeavingSeconds + 0.1);
             CollectionAssert.AreEqual(new[] { MessageEnd.Replaced, MessageEnd.Replaced, MessageEnd.Over }, _popUpLeft);
         }
 
@@ -87,11 +87,13 @@ namespace SpaceJunkyard.Tests
             yield return ShowPopUp(News);
             _popUp.Leave(MessageEnd.Done);
             CollectionAssert.AreEqual(new[] { MessageEnd.Done }, _popUpLeft);
-            yield return null;
-            Assert.AreEqual("check", _popUp.Q(className: "mark").resolvedStyle.backgroundImage.texture?.name);
-            PassTime(PopUp.DoneSeconds - 0.1);
+            yield return Seconds(0.25f);
+            var tick = _popUp.Q(className: "tick");
+            Assert.AreEqual("check", tick.resolvedStyle.backgroundImage.texture?.name);
+            Assert.AreEqual(1, tick.resolvedStyle.opacity);
+            Assert.AreEqual(0, _popUp.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor.a, "In the place of its sign");
             Assert.AreEqual(0, _popUp.style.translate.value.y.value);
-            PassTime(0.3 + PopUp.LeavingSeconds);
+            PassTime(PopUp.DoneSeconds + 0.2 + PopUp.LeavingSeconds);
             Assert.IsFalse(_popUp.Running);
         }
 
@@ -226,8 +228,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(_popUp.Held, "It only lies there");
             MoveMouse(PopUpAt, Vector2.one);
             Assert.IsTrue(_popUp.Held);
-            yield return null;
-            yield return null;
+            yield return Seconds(0.25f);
             Assert.AreEqual(1, close.resolvedStyle.opacity);
             PassTime(60);
             Assert.IsTrue(_popUp.Shown);
@@ -243,7 +244,7 @@ namespace SpaceJunkyard.Tests
             MouseButton(EventType.MouseDown, close.worldBound.center, 0);
             yield return Seconds(0.15f);
             Assert.AreNotEqual(StyleKeyword.Null, close.style.scale.keyword, "It gives way like every other button");
-            Assert.That(close.resolvedStyle.transitionDuration.Select(time => time.value), NUnit.Framework.Is.All.Zero, "And moves in no other way");
+            CollectionAssert.AreEquivalent(new[] { "opacity", "background-color" }, close.resolvedStyle.transitionProperty.Select(each => each.ToString()), "And moves in no other way");
             MouseButton(EventType.MouseUp, close.worldBound.center, 0);
             CollectionAssert.AreEqual(new[] { MessageEnd.SentAway }, _popUpLeft);
             Assert.AreEqual(focused, _root.panel.focusController.focusedElement, "The keys stay where they were");
@@ -302,6 +303,34 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { MessageEnd.SentAway, MessageEnd.Aside }, _popUpLeft, "Its screen closed");
         }
 
+        [UnityTest]
+        public IEnumerator TheOldMessageLeavesBeforeTheNextOneComes()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenPopUp();
+            yield return ShowPopUp(News);
+            var words = _popUp.Q<Label>(className: "words");
+            _popUp.Show(MessageLevel.Warning, Trouble);
+            Assert.IsTrue(_popUp.Shown, "It counts at once");
+            PassTime(0.1);
+            var at = _popUp.style.translate.value.y.value;
+            Assert.That(at, NUnit.Framework.Is.LessThan(0));
+            Assert.AreEqual(News, words.text, "The picture follows");
+            _popUp.Show(MessageLevel.Info, "Last");
+            Assert.AreEqual(at, _popUp.style.translate.value.y.value, "Another one changes nothing on the way out");
+            CollectionAssert.AreEqual(new[] { MessageEnd.Replaced, MessageEnd.Replaced }, _popUpLeft);
+            PassTime(0.12);
+            Assert.AreEqual("Last", words.text);
+            PassTime(PopUp.ComingSeconds);
+            Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value);
+
+            _popUp.Show(MessageLevel.Info, News);
+            _popUp.Leave(MessageEnd.Aside);
+            PassTime(0.3);
+            Assert.IsFalse(_popUp.Running, "Sent away before anyone saw it");
+            Assert.AreEqual("Last", words.text);
+        }
+
         // As the toast will join them: the rules say which tip and when, the pop-up counts its time.
         [UnityTest]
         public IEnumerator ATipHasOneTimeAndItBelongsToThePopUp()
@@ -356,7 +385,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_popUp.Show(stays ? MessageLevel.Error : MessageLevel.Info, words, stays));
             yield return null;
             yield return null;
-            PassTime(PopUp.ComingSeconds);
+            PassTime(PopUp.LeavingSeconds + PopUp.ComingSeconds);
             yield return null;
             Assert.AreEqual(Vector2.zero, PopUpMoved);
         }
