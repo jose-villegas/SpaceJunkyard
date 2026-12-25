@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Shared.Baiyuandian;
 using Shared.Localization;
-using Shared.Sound;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -43,7 +42,7 @@ namespace SpaceJunkyard.Presentation
         private Button _automatic;
         private SliderInt _effects;
         private SliderInt _ambience;
-        private ButtonTaps _taps;
+        private ClayTouch _touch;
         private float _nextPreview;
         private IDisposable _language;
 
@@ -81,7 +80,7 @@ namespace SpaceJunkyard.Presentation
             _effects = ShowVolume("effects", GameSound.Effects, ChangeEffects);
             _ambience = ShowVolume("ambience", GameSound.Ambience, ChangeAmbience);
             // The pop-up lies over the menu, not in it.
-            _taps = new ButtonTaps(root, GameSound.Tap);
+            _touch = new ClayTouch(root);
             _play.clicked += Play;
             _settings.clicked += OpenSettings;
             _back.clicked += CloseSettings;
@@ -129,7 +128,7 @@ namespace SpaceJunkyard.Presentation
                 _intro.Ended -= RevealMenu;
             }
             _language.Dispose();
-            _taps.Dispose();
+            _touch.Dispose();
             _effects.UnregisterValueChangedCallback(ChangeEffects);
             _ambience.UnregisterValueChangedCallback(ChangeAmbience);
             _menu.UnregisterCallback<GeometryChangedEvent>(FrameShip);

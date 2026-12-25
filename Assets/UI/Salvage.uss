@@ -274,7 +274,7 @@
     padding: 0 6px;
     background-color: rgb(255, 190, 84);
     color: rgb(36, 27, 55);
-    border-bottom-color: rgb(184, 96, 59);
+    border-color: rgb(184, 96, 59);
     font-size: 17px;
     -unity-text-auto-size: best-fit 11px 17px;
     white-space: nowrap;
@@ -282,17 +282,17 @@
 #selection-panel #sell {
     margin-left: 6px;
     background-color: rgb(137, 235, 222);
-    border-bottom-color: rgb(51, 151, 151);
+    border-color: rgb(51, 151, 151);
 }
 #selection-panel #refit {
     display: none;
     margin-left: 6px;
     background-color: rgb(255, 148, 112);
-    border-bottom-color: rgb(176, 78, 66);
+    border-color: rgb(176, 78, 66);
 }
 #selection-panel #collect:disabled, #selection-panel #sell:disabled, #selection-panel #refit:disabled {
     background-color: rgb(53, 62, 96);
-    border-bottom-color: rgb(34, 41, 72);
+    border-color: rgb(34, 41, 72);
     color: rgb(179, 187, 216);
     opacity: 1;
 }
@@ -468,6 +468,10 @@
 }
 .gold .open-face {
     background-color: rgb(255, 198, 93);
+}
+/* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
+.fold-icon:active > .face {
+    background-color: rgba(0, 0, 0, 0);
 }
 .closed-face > .fold-picture {
     width: 22px;

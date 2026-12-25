@@ -165,7 +165,7 @@ namespace SpaceJunkyard.Presentation
         // a name typed before or a button pressed.
         private Action RememberHands()
         {
-            var (yaw, pitch, zoom, pivot, selected, tap) = (_yaw, _pitch, _zoom, _pivot, _selected, _emptyTap);
+            var (yaw, pitch, zoom, pivot, returning, selected, tap) = (_yaw, _pitch, _zoom, _pivot, _returning, _selected, _emptyTap);
             var revision = _draft.Revision;
             return () =>
             {
@@ -173,7 +173,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     return;
                 }
-                (_yaw, _pitch, _zoom, _pivot, _emptyTap) = (yaw, pitch, zoom, pivot, tap);
+                (_yaw, _pitch, _zoom, _pivot, _returning, _emptyTap) = (yaw, pitch, zoom, pivot, returning, tap);
                 var dragged = _draft.Revision != revision && _draft.Revision == _dragged;
                 if (dragged)
                 {

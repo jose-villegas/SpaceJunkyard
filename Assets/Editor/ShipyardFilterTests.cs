@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
+using Shared.Press;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -169,7 +170,7 @@ namespace SpaceJunkyard.Tests
             var gold = new Color32(255, 198, 93, 255);
             Tap("parts-filter");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             AssertFocusOnFilter("filter-all");
             Assert.AreNotEqual(gold, (Color32)all.resolvedStyle.borderBottomColor);
             foreach (var escape in new[] { true, false })
@@ -184,7 +185,7 @@ namespace SpaceJunkyard.Tests
                     cancel.target = all;
                     all.SendEvent(cancel);
                 }
-                yield return null;
+                yield return PressesRest();
                 AssertFocusOnFilter("parts-filter");
                 Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor, escape ? "Escape" : "Cancel");
                 Tap("parts-filter");
@@ -193,23 +194,26 @@ namespace SpaceJunkyard.Tests
             }
             Tap("filter-holds");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
             AssertFilterTab(face, true);
             Press("parts-filter");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             AssertFocusOnFilter("filter-holds");
             AssertFilterTab(face, true);
             Assert.AreEqual(face.resolvedStyle.backgroundColor, holds.resolvedStyle.backgroundColor);
             Assert.AreEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
+            ClayTouchTests.AssertCorners(_root);
             Press("filter-holds");
             yield return null;
+            yield return PressesRest();
             Assert.AreEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
+            ClayTouchTests.AssertCorners(_root);
             Point(EventType.MouseDown, tab.worldBound.center);
             Point(EventType.MouseUp, tab.worldBound.center);
             yield return null;
-            yield return null;
+            yield return PressesRest();
             AssertFocusOnFilter("filter-holds");
             Assert.AreNotEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
             MoveFilterFocus(NavigationMoveEvent.Direction.Right);
@@ -226,11 +230,11 @@ namespace SpaceJunkyard.Tests
             Assert.IsNotNull(tab);
             var options = _root.Q<ScrollView>("filter-options");
             var finger = new Vector2(tab.worldBound.xMax - 2, tab.worldBound.center.y);
-            var rotation = _camera.transform.rotation;
+            var rotation = Eye.rotation;
             Drag(finger, Bench().center);
             yield return null;
             Assert.IsFalse(Shown(options));
-            Assert.AreEqual(rotation, _camera.transform.rotation);
+            Assert.AreEqual(rotation, Eye.rotation);
             Tap(finger);
             yield return null;
             yield return null;
@@ -260,7 +264,7 @@ namespace SpaceJunkyard.Tests
                 Drag(point, point + Vector2.right * 180);
                 yield return null;
                 Assert.IsFalse(Shown(options));
-                Assert.AreEqual(rotation, _camera.transform.rotation);
+                Assert.AreEqual(rotation, Eye.rotation);
                 Assert.AreEqual(1, Count());
             }
             Press("parts-filter");
@@ -448,10 +452,11 @@ namespace SpaceJunkyard.Tests
             CheckFilterRoom(tab, where);
             Press("parts-filter");
             yield return null;
-            yield return null;
+            yield return PressesRest();
             CheckFilterRoom(tab, where);
             CheckFilterRoom(options, where);
-            Assert.LessOrEqual(tab.worldBound.xMax, options.worldBound.xMin + 0.01f, where);
+            // Each is rounded to screen pixels by itself.
+            Assert.LessOrEqual(tab.worldBound.xMax, options.worldBound.xMin + 1f / tab.panel.scaledPixelsPerPoint + 0.01f, where);
             if (Shown(_root.Q("design")))
             {
                 // Two more points of surface after the options, then the usual six between panels.
@@ -483,7 +488,15 @@ namespace SpaceJunkyard.Tests
                 CheckFingers(options, where);
             }
             Press("filter-all");
-            yield return null;
+            yield return PressesRest();
+        }
+
+        // Pressed clay is flatter and wider than it lies.
+        private IEnumerator PressesRest()
+        {
+            yield return Within(5, () => _root.Query<Button>().ToList().All(button =>
+                button.style.scale.keyword == StyleKeyword.Null && button.Query(className: Presses.FaceClass).ToList()
+                    .All(face => face.style.scale.keyword == StyleKeyword.Null)));
         }
 
         private void CheckFilterRoom(VisualElement control, string where)

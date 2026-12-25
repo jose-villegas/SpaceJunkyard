@@ -38,7 +38,7 @@
     border-radius: 22px;
     border-width: 0;
     border-bottom-width: 5px;
-    border-bottom-color: rgb(46, 122, 142);
+    border-color: rgb(46, 122, 142);
     color: rgb(22, 32, 63);
     background-color: rgb(126, 234, 215);
     margin: 6px;
@@ -51,7 +51,7 @@
     min-width: 310px;
     border-radius: 28px;
     background-color: rgb(255, 194, 80);
-    border-bottom-color: rgb(194, 87, 52);
+    border-color: rgb(194, 87, 52);
 }
 #sheet {
     display: none;
@@ -156,11 +156,11 @@
     min-width: 150px;
     background-color: rgb(49, 62, 103);
     color: rgb(244, 241, 229);
-    border-bottom-color: rgb(31, 40, 78);
+    border-color: rgb(31, 40, 78);
 }
 #choices Button.selected {
     background-color: rgb(255, 194, 80);
-    border-bottom-color: rgb(194, 87, 52);
+    border-color: rgb(194, 87, 52);
     color: rgb(22, 32, 63);
 }
 /* Where the keys are. */
@@ -186,7 +186,7 @@
     font-size: 18px;
     background-color: rgb(49, 62, 103);
     color: rgb(244, 241, 229);
-    border-bottom-color: rgb(31, 40, 78);
+    border-color: rgb(31, 40, 78);
 }
 /* Where the keys come back to once the languages close. */
 #menu #language-choice:focus {
@@ -263,18 +263,22 @@
     font-size: 18px;
     background-color: rgb(49, 62, 103);
     color: rgb(244, 241, 229);
-    border-bottom-color: rgb(31, 40, 78);
+    border-color: rgb(31, 40, 78);
 }
 #sizes Button.selected {
     background-color: rgb(255, 194, 80);
-    border-bottom-color: rgb(194, 87, 52);
+    border-color: rgb(194, 87, 52);
     color: rgb(22, 32, 63);
 }
+/* Lighter under the pointer, as in the yard. */
 #menu Button:hover, #language-popup Button:hover {
-    scale: 1.03 1.03;
+    background-color: rgb(158, 242, 228);
 }
-#menu Button:active, #language-popup Button:active {
-    scale: 0.96 0.96;
+#choices Button:hover, #sizes Button:hover, #menu #language-choice:hover {
+    background-color: rgb(62, 78, 120);
+}
+#menu #play:hover, #choices Button.selected:hover, #sizes Button.selected:hover {
+    background-color: rgb(255, 208, 112);
 }
 
 /* Phones, and larger UI sizes. */

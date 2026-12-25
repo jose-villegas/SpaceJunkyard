@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Cheats;
+using Shared.Haptics;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
@@ -265,10 +266,13 @@ namespace SpaceJunkyard.Tests
             {
                 var ship = JsonUtility.ToJson(_yard.Draft.Blueprint);
                 var (place, turn, size) = (_camera.transform.position, _camera.transform.rotation, _camera.orthographicSize);
+                // The view turns the ship, not the camera.
+                var (stand, pose) = (ShipRoot.position, ShipRoot.rotation);
                 var first = overPart ? At(Part(1).Position) : empty + Vector2.left * 60;
                 Touch(0, first, TouchPhase.Began);
                 Touch(0, first + Vector2.right * 30, TouchPhase.Moved);
                 Assert.AreEqual(overPart, ship != JsonUtility.ToJson(_yard.Draft.Blueprint), "The first finger moves the part");
+                Assert.AreEqual(!overPart, Quaternion.Angle(pose, ShipRoot.rotation) > 1, "Beside it, it turns the ship");
                 Touch(1, empty, TouchPhase.Began);
                 Touch(1, empty + Vector2.right * 40, TouchPhase.Moved);
                 yield return GameCheatsTests.ThreeFingers(true);
@@ -280,17 +284,35 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(Vector3.Distance(place, _camera.transform.position), 1e-3f);
                 Assert.Less(Quaternion.Angle(turn, _camera.transform.rotation), 0.01f);
                 Assert.AreEqual(size, _camera.orthographicSize, 1e-3f);
+                Assert.Less(Vector3.Distance(stand, ShipRoot.position), 1e-3f);
+                Assert.Less(Quaternion.Angle(pose, ShipRoot.rotation), 0.05f, "The ship is turned back");
                 yield return GameCheatsTests.ThreeFingers(false);
                 yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
             }
             // The fingers work again, and a pinch that lasted is the player's own.
+            var usual = ShipRoot.rotation;
             Touch(0, empty, TouchPhase.Began);
             Touch(0, empty + Vector2.right * 60, TouchPhase.Moved);
             Touch(1, empty + Vector2.up * 60, TouchPhase.Began);
-            var turned = _camera.transform.rotation;
+            var turned = ShipRoot.rotation;
+            Assert.Greater(Quaternion.Angle(usual, turned), 1);
             yield return new WaitForSecondsRealtime(0.6f);
             yield return GameCheatsTests.ThreeFingers(true);
-            Assert.Less(Quaternion.Angle(turned, _camera.transform.rotation), 0.01f);
+            Assert.Less(Quaternion.Angle(turned, ShipRoot.rotation), 0.05f);
+            yield return GameCheatsTests.ThreeFingers(false);
+            yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
+            Touch(1, empty, TouchPhase.Ended);
+            Touch(0, empty, TouchPhase.Ended);
+            // Fingers soon after these would count as one gesture with them.
+            yield return new WaitForSecondsRealtime(0.6f);
+
+            // A ship on its way back to the usual view gets there, though the first two fingers had stopped it.
+            Hidden<VisualElement>("_space").Focus();
+            Key(KeyCode.Home);
+            Touch(0, empty, TouchPhase.Began);
+            Touch(1, empty + Vector2.up * 60, TouchPhase.Began);
+            yield return GameCheatsTests.ThreeFingers(true);
+            yield return Within(5, () => Quaternion.Angle(usual, ShipRoot.rotation) < 0.05f);
         }
 
         [UnityTest]
@@ -575,13 +597,7 @@ namespace SpaceJunkyard.Tests
             yield return Settled();
             var menu = GameCheats.Menu;
             var before = Distance;
-            var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q<Button>("money-toggle");
-            if (!money.parent.ClassListContains("open"))
-            {
-                // Folded in an earlier game.
-                SpaceJunkyardTests.Submit(money);
-                yield return Settled();
-            }
+            var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle");
             foreach (var first in new[] { Free(), Middle(_hud.Q("collect")), Middle(money) })
             {
                 var speed = Clock().RequestedSpeed;
@@ -613,6 +629,51 @@ namespace SpaceJunkyard.Tests
             yield return Pinch(Free(), 0.08f, 0.2f, 6);
             yield return Settled();
             Assert.Less(Distance, before, "Two fingers zoom as before");
+        }
+
+        // The game's buttons give way like clay. One that is held comes back when the menu covers it, and the menu's own
+        // buttons are not of that clay.
+        [UnityTest]
+        public IEnumerator AHeldButtonLetsGoWhenTheCheatsOpen()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Settled();
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            var menu = GameCheats.Menu;
+            var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle");
+            var collect = _hud.Q("collect");
+            yield return SpaceJunkyardTests.AwaitChange(() => collect.enabledInHierarchy);
+            foreach (var button in new[] { collect, money })
+            {
+                motor.Pulses.Clear();
+                var at = Middle(button);
+                Touch(1, at, FingerPhase.Began);
+                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword != StyleKeyword.Null);
+                Assert.AreEqual(1, motor.Pulses.Count, $"{button.name} is felt");
+                motor.Pulses.Clear();
+                menu.Open(MenuTab.Cheats);
+                // The finger still rests on it.
+                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword == StyleKeyword.Null);
+                Touch(1, at, FingerPhase.Ended);
+                yield return null;
+                yield return null;
+                Assert.IsFalse(Manager.GetComponentData<CollectRequest>(_tracker.TrackedEntity).Pending, "Collect let go unpressed");
+                Assert.IsTrue(money.parent.ClassListContains("open"), "The money stays unfolded");
+
+                var tab = GameCheatsTests.Sheet.Query<Button>(className: "cheats-tab").ToList()[(int)MenuTab.Log];
+                var share = tab.worldBound.center / tab.panel.visualTree.layout.size;
+                var onTab = new Vector2(share.x * Screen.width, (1 - share.y) * Screen.height);
+                Touch(1, onTab, FingerPhase.Began);
+                yield return new WaitForSecondsRealtime(0.1f);
+                Assert.AreEqual(StyleKeyword.Null, tab.style.scale.keyword, "Not of clay");
+                Touch(1, onTab, FingerPhase.Ended);
+                yield return SpaceJunkyardTests.AwaitChange(() => tab.ClassListContains("is-selected"));
+                Assert.IsEmpty(motor.Pulses, "Nothing is felt once the menu is open");
+                menu.Close();
+                yield return SpaceJunkyardTests.AwaitChange(() => button.enabledInHierarchy);
+            }
         }
     }
 }
