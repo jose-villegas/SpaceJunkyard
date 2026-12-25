@@ -166,6 +166,38 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((5000L, 2), (copy.Cash, copy.Ships()));
         }
 
+#if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+        [Test]
+        public void MoneyLentByACheatIsNeverSaved()
+        {
+            const long Plenty = Presentation.GameCheats.Plenty;
+            var game = Working();
+            var own = game.Cash;
+            CashCredit.Request(game.Manager, Plenty);
+            Assert.AreEqual(own, Stored(game).Cash, "Asked for, not there yet");
+            game.Settle();
+            Assert.AreEqual(own + Plenty, game.Cash);
+            Assert.AreEqual(own, Stored(game).Cash);
+            game.Cash -= own + 800;
+            var save = Stored(game);
+            Assert.AreEqual(-800, save.Cash, "What it bought stays bought");
+            CashCredit.Request(game.Manager, -Plenty);
+            game.Settle();
+            Assert.AreEqual((-800L, -800L), (game.Cash, Stored(game).Cash));
+
+            // The cheat is on in the game that is left, too.
+            var copy = Fleet();
+            CashCredit.Request(copy.Manager, Plenty);
+            Assert.IsFalse(GameRestore.IsReady(copy.Manager));
+            copy.Settle();
+            GameRestore.Apply(copy.Manager, save, ShipBlueprintTests.Catalog());
+            Assert.AreEqual((Plenty - 800, -800L), (copy.Cash, Stored(copy).Cash));
+            CashCredit.Request(copy.Manager, -Plenty);
+            copy.Settle();
+            Assert.AreEqual((-800L, -800L), (copy.Cash, Stored(copy).Cash));
+        }
+#endif
+
         [Test]
         public void NothingIsSavedBetweenMoneyAndGoods()
         {
@@ -450,7 +482,6 @@ namespace SpaceJunkyard.Tests
             Assert.IsNull(GameSaves.FindProblem(Stored(game)));
             var damages = new Action<GameSave>[]
             {
-                save => save.Cash = -1,
                 save => save.Elapsed = double.NaN,
                 save => save.Deals[0].State = DealState.Asked,
                 save => save.Deals[1].Id = save.Deals[0].Id,

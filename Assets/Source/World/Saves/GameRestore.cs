@@ -27,6 +27,13 @@ namespace SpaceJunkyard.World.Saves
         // Launches and refits that are still open belong to the game before, and have to be gone.
         internal static bool IsReady(EntityManager manager)
         {
+#if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+            // The saved game may have answered a deal of the same number, and the loan would never come.
+            if (CashCredit.Pending(manager))
+            {
+                return false;
+            }
+#endif
             return GameWorld.Has<ShipSlip>(manager) && GameWorld.Has<ShipSelection>(manager) &&
                 SavedPlaces.AreThere(manager) && !GameWorld.Has<ShipLaunch>(manager) && !GameWorld.Has<ShipRefit>(manager) &&
                 !GameWorld.Has<RefitBay>(manager);
@@ -54,10 +61,12 @@ namespace SpaceJunkyard.World.Saves
             var clock = GameWorld.Get<GameDynamics>(_manager);
             clock.Resume(_save.Elapsed);
             GameWorld.Set(_manager, clock);
-            GameWorld.Set(_manager, new GameResources { Cash = _save.Cash });
+            // The cheat stays on, and takes back later what it has lent.
+            var lent = GameWorld.Get<Ledger>(_manager).Lent;
+            GameWorld.Set(_manager, new GameResources { Cash = _save.Cash + lent });
             GameWorld.Set(_manager, new Ledger
             {
-                LastDeal = _save.LastDeal, LastShip = _save.LastShip, LastDesign = _save.LastDesign
+                LastDeal = _save.LastDeal, LastShip = _save.LastShip, LastDesign = _save.LastDesign, Lent = lent
             });
             var settled = _manager.GetBuffer<SettledDeal>(GameWorld.Find<Ledger>(_manager));
             settled.Clear();

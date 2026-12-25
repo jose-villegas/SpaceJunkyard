@@ -47,6 +47,8 @@ namespace SpaceJunkyard.World.Ships
         public long LastDeal;
         public int LastShip;
         public int LastDesign;
+        // The part of the cash that a cheat has lent. It goes on from one game to the next, and into no save.
+        public long Lent;
 
         internal Deal Ask()
         {

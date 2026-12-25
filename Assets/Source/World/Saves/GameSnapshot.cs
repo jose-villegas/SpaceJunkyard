@@ -103,7 +103,7 @@ namespace SpaceJunkyard.World.Saves
             var save = new GameSave
             {
                 Elapsed = GameWorld.Get<GameDynamics>(_manager).ElapsedTime,
-                Cash = GameWorld.Get<GameResources>(_manager).Cash,
+                Cash = GameWorld.Get<GameResources>(_manager).Cash - ledger.Lent,
                 LastDeal = ledger.LastDeal, LastShip = ledger.LastShip, LastDesign = ledger.LastDesign,
                 Deals = TakeDeals(), Ages = _places.TakeAges(), Pockets = _places.TakePockets()
             };
