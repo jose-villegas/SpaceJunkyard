@@ -172,6 +172,12 @@ namespace SpaceJunkyard.Tests
             yield return Within(8, () => Tip() == "Cells sold: 7");
             Assert.IsFalse(Shown(_flight.Q("tip-mark")) || _flight.Q("tip").ClassListContains("error"));
             yield return Within(8, () => Tip() == "");
+            // It came for a refit with an empty hold.
+            order.LastSale = new CargoSale { Number = 2 };
+            World.SetComponentData(Ship(World), order);
+            yield return null;
+            yield return null;
+            Assert.AreEqual("", Tip());
             using var ships = World.CreateEntityQuery(typeof(ShipNumber));
             Assert.AreEqual(1, ships.CalculateEntityCount());
 

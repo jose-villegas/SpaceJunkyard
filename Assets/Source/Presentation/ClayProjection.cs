@@ -158,7 +158,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var part = field.Pieces[i];
                 Vector3 p = part.Center;
-                _pieces[i] = new Vector4(p.x, p.y, p.z, (int)part.Shape + (part.Hard ? HardJoin : 0));
+                _pieces[i] = new Vector4(p.x, p.y, p.z, PartTable.Row(part.Part).Paint + (part.Hard ? HardJoin : 0));
                 _rotations[i] = part.Rotation.value;
                 Vector3 extent = part.Extents();
                 bounds.Encapsulate(p - extent);

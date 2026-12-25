@@ -1,0 +1,375 @@
+{
+ "Elapsed": {
+  "Bits": 4662220122595786752
+ },
+ "Cash": 1234,
+ "LastDeal": 7,
+ "LastShip": 2,
+ "LastDesign": 1,
+ "Chosen": 2,
+ "Deals": [
+  {
+   "Id": 6,
+   "State": 2,
+   "Reason": 0
+  },
+  {
+   "Id": 7,
+   "State": 3,
+   "Reason": 1
+  }
+ ],
+ "Designs": [
+  {
+   "Number": 1,
+   "Blueprint": {
+    "Version": 2,
+    "Name": "Mochi",
+    "Blend": 0.375,
+    "Join": 1,
+    "Parts": [
+     {
+      "Id": "hull.command",
+      "Position": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "Rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "Join": 0
+     },
+     {
+      "Id": "drive.booster",
+      "Position": {
+       "x": 0.55,
+       "y": -0.13,
+       "z": 1.84
+      },
+      "Rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "Join": 1
+     },
+     {
+      "Id": "drive.booster",
+      "Position": {
+       "x": 0.55,
+       "y": -0.13,
+       "z": -1.84
+      },
+      "Rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "Join": 1
+     },
+     {
+      "Id": "tank.standard",
+      "Position": {
+       "x": -0.2,
+       "y": -0.75,
+       "z": 0
+      },
+      "Rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "Join": 1
+     },
+     {
+      "Id": "solar.wings",
+      "Position": {
+       "x": -0.14,
+       "y": 0.305,
+       "z": 0
+      },
+      "Rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "Join": 0
+     },
+     {
+      "Id": "collector.scoop",
+      "Position": {
+       "x": -2.2,
+       "y": -0.45,
+       "z": 0
+      },
+      "Rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "Join": 1
+     },
+     {
+      "Id": "hold.standard",
+      "Position": {
+       "x": 2.1,
+       "y": -0.14,
+       "z": 0
+      },
+      "Rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "Join": 1
+     }
+    ]
+   }
+  }
+ ],
+ "Ships": [
+  {
+   "Number": 1,
+   "Name": "Mochi",
+   "Design": 1,
+   "Price": 800,
+   "Orbit": {
+    "Radius": {
+     "Bits": 4628081935820783616
+    },
+    "Start": {
+     "Bits": 4606056518893174784
+    },
+    "Angle": {
+     "Bits": 4609434218613702656
+    },
+    "Time": {
+     "Bits": 4630896685587890176
+    }
+   },
+   "Fuel": {
+    "Bits": 4593671619917905920
+   },
+   "Charge": {
+    "Bits": 4639499264563609600
+   },
+   "Kept": {
+    "Bits": 4629207835727626240
+   },
+   "OpenSeconds": {
+    "Bits": 4608308318706860032
+   },
+   "Recovering": true,
+   "Cells": 9,
+   "Refitted": true,
+   "RefitSale": 2,
+   "Flight": {
+    "HalfBurn": {
+     "Bits": 4609434218613702656
+    },
+    "Duration": {
+     "Bits": 4636754883540680704
+    },
+    "Elapsed": {
+     "Bits": 4630896685587890176
+    },
+    "Departure": {
+     "Bits": 4602678819172646912
+    },
+    "Axis": {
+     "Bits": 4628715254518382592
+    },
+    "Eccentricity": {
+     "Bits": 4589168020290535424
+    },
+    "Sweep": {
+     "Bits": 4614256656552045848
+    },
+    "FirstImpulse": {
+     "Bits": 4584664420663164928
+    },
+    "SecondImpulse": {
+     "Bits": 4583727671940671865
+    },
+    "Ignited": true,
+    "Arrival": {
+     "Radius": {
+      "Bits": 4629348573215981568
+     },
+     "Start": {
+      "Bits": 4598175219545276416
+     },
+     "Angle": {
+      "Bits": 4616752568008179712
+     },
+     "Time": {
+      "Bits": 4633676250982907904
+     }
+    },
+    "Shape": {
+     "Axis": {
+      "Bits": 4628715254518382592
+     },
+     "Eccentricity": {
+      "Bits": 4589168020290535424
+     },
+     "Angle": {
+      "Bits": 4602678819172646912
+     }
+    },
+    "Speed": {
+     "Bits": 4604930618986332160
+    },
+    "Heading": {
+     "Bits": 4610560118520545280
+    }
+   },
+   "Order": {
+    "Phase": 3,
+    "Selling": true,
+    "PickupCutoff": {
+     "Bits": 4662330073758564352
+    },
+    "NextAction": {
+     "Bits": 4662274823299268608
+    },
+    "Target": {
+     "Body": "Earth",
+     "Ring": 1,
+     "Slot": 16
+    },
+    "ReturnPocket": {
+     "Body": "Earth",
+     "Ring": 1,
+     "Slot": 7
+    },
+    "Pending": true,
+    "Sell": true
+   },
+   "LastSale": {
+    "Number": 3,
+    "Cells": 24,
+    "Paid": 312,
+    "Buyer": {
+     "Body": "Earth",
+     "Ring": 1,
+     "Slot": 16
+    }
+   }
+  },
+  {
+   "Number": 2,
+   "Name": "Mochi 2",
+   "Design": 1,
+   "Price": 800,
+   "Orbit": {
+    "Radius": {
+     "Bits": 4628081935820783616
+    },
+    "Start": {
+     "Bits": 4606056518893174784
+    },
+    "Angle": {
+     "Bits": 4609434218613702656
+    },
+    "Time": {
+     "Bits": 4630896685587890176
+    }
+   },
+   "Fuel": {
+    "Bits": 4593671619917905920
+   },
+   "Charge": {
+    "Bits": 4639499264563609600
+   },
+   "Kept": {
+    "Bits": 4629207835727626240
+   },
+   "OpenSeconds": {
+    "Bits": 4608308318706860032
+   },
+   "Recovering": true,
+   "Cells": 9,
+   "Refitted": true,
+   "RefitSale": 2,
+   "Berthed": true,
+   "LastSale": {
+    "Number": 2,
+    "Cells": 24,
+    "Paid": 312,
+    "Buyer": {
+     "Body": "Earth",
+     "Ring": 1,
+     "Slot": 16
+    }
+   }
+  }
+ ],
+ "Ages": [
+  {
+   "Body": "Earth",
+   "Ring": -1,
+   "Time": {
+    "Bits": 4662220122595786752
+   }
+  },
+  {
+   "Body": "Earth",
+   "Ring": 1,
+   "Time": {
+    "Bits": 4661015057851744256
+   }
+  }
+ ],
+ "Pockets": [
+  {
+   "Station": {
+    "Body": "Earth",
+    "Ring": 1,
+    "Slot": 16
+   },
+   "Random": 3141592653,
+   "Interval": {
+    "Bits": 4623226492472524800
+   },
+   "NextSpawnTime": {
+    "Bits": 4662231117712064512
+   },
+   "NextReleaseTime": {
+    "Bits": 4662222046741135360
+   },
+   "LastActiveTime": {
+    "Bits": 4662219023084158976
+   },
+   "Cells": [
+    {
+     "Release": {
+      "Bits": 4662209127479508992
+     },
+     "Destination": {
+      "x": 0.5,
+      "y": 0.25,
+      "z": -0.75
+     },
+     "Rotation": {
+      "x": 0.5,
+      "y": 0.5,
+      "z": 0.5,
+      "w": 0.5
+     },
+     "Scale": 0.375
+    }
+   ]
+  }
+ ]
+}

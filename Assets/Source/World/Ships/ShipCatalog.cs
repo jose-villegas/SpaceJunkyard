@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using UnityEngine;
 
@@ -60,6 +61,31 @@ namespace SpaceJunkyard.World.Ships
             }
             module = default;
             return false;
+        }
+
+        // The one part that every ship starts from.
+        internal string Hull()
+        {
+            return Array.Find(_modules, module => module.Root).Id;
+        }
+
+        // For each need the first part that meets it on a bare hull, in the order of the catalogue.
+        internal List<string> Fillers(ShipNeeds missing)
+        {
+            var hull = new ShipSpecs();
+            hull.Add(Array.Find(_modules, module => module.Root));
+            var ids = new List<string>();
+            foreach (var module in _modules)
+            {
+                var specs = hull;
+                specs.Add(module);
+                if (!module.Root && (missing & ~specs.Missing) != 0)
+                {
+                    ids.Add(module.Id);
+                    missing &= specs.Missing;
+                }
+            }
+            return ids;
         }
     }
 }

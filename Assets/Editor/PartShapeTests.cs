@@ -187,7 +187,7 @@ namespace SpaceJunkyard.Tests
 
         private static ClayPiece Piece(ClayShape shape)
         {
-            return new ClayPiece { Shape = shape, Rotation = quaternion.identity };
+            return ShapeReference.Piece(shape);
         }
     }
 }

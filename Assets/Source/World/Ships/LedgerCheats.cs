@@ -13,11 +13,13 @@ namespace SpaceJunkyard.World.Ships
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
         private EntityQuery _credits;
         private EntityQuery _balance;
+        private EntityQuery _book;
 
         partial void FindCredits(ref SystemState state)
         {
             _credits = state.GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAll<CashCredit>());
             _balance = state.GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAllRW<GameResources>());
+            _book = state.GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAllRW<Ledger>());
         }
 
         // After launches, as a new game sets the balance and a credit changes it.
@@ -34,6 +36,7 @@ namespace SpaceJunkyard.World.Ships
                 if (!Recall(ref state, ref credit.Deal))
                 {
                     _balance.GetSingletonRW<GameResources>().ValueRW.Cash += credit.Amount;
+                    _book.GetSingletonRW<Ledger>().ValueRW.Lent += credit.Amount;
                     Close(ref state, ref credit.Deal, Refusal.None);
                 }
                 state.EntityManager.DestroyEntity(request);

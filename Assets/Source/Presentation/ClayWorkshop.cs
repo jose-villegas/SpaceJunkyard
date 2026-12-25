@@ -116,8 +116,8 @@ namespace SpaceJunkyard.Presentation
         private void ResetLayout()
         {
             _field = new ClayField { Blend = Blend };
-            Add(ClayShape.Booster, _booster);
-            Add(ClayShape.Booster, Vector3.Scale(_booster, new Vector3(1, 1, -1)));
+            Add(ShipClay.Booster, _booster);
+            Add(ShipClay.Booster, Vector3.Scale(_booster, new Vector3(1, 1, -1)));
             _held = -1;
             _overhead = false;
             _zoom = 1;
@@ -228,11 +228,11 @@ namespace SpaceJunkyard.Presentation
                 : Mathf.Clamp(_zoom - wheel * 0.08f, 0.52f, 1.35f);
             if (keys != null && keys.digit1Key.wasPressedThisFrame)
             {
-                Add(ClayShape.Booster, Project(ray));
+                Add(ShipClay.Booster, Project(ray));
             }
             if (keys != null && keys.digit2Key.wasPressedThisFrame)
             {
-                Add(ClayShape.Tank, Project(ray));
+                Add(ShipClay.Tank, Project(ray));
             }
         }
 
@@ -241,13 +241,13 @@ namespace SpaceJunkyard.Presentation
             return ray.GetPoint(-ray.origin.y / ray.direction.y);
         }
 
-        private void Add(ClayShape shape, float3 position)
+        private void Add(string id, float3 position)
         {
-            if (_field.Pieces.Length < ClayProjection.MostPieces)
+            if (_field.Pieces.Length < ClayProjection.MostPieces && PartLibrary.TryFind(id, out var part))
             {
                 _field.Pieces.Add(new ClayPiece
                 {
-                    Center = Constrain(position), Shape = shape, Rotation = quaternion.identity
+                    Center = Constrain(position), Part = part, Rotation = quaternion.identity
                 });
                 _dirty = true;
             }

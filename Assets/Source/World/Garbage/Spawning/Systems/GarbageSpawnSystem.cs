@@ -136,10 +136,7 @@ namespace SpaceJunkyard.World.Garbage.Spawning
                     var offset = control.Random.NextFloat2Direction() * math.sqrt(control.Random.NextFloat());
                     var rotation = control.Random.NextQuaternionRotation();
                     var scale = Scale * control.Random.NextFloat(0.7f, 1.25f);
-                    var spawn = Commands.Instantiate(Prefab);
-                    Commands.SetComponent(spawn, LocalTransform.FromPositionRotationScale(Origin, rotation, scale));
-                    Commands.AddComponent(spawn, new Parent { Value = Anchor });
-                    Commands.AddComponent(spawn, new DebrisEjection
+                    GarbageInstanceEntry.Add(Commands, Prefab, Anchor, scale, new DebrisEjection
                     {
                         Release = release,
                         Duration = config.DriftSeconds,
@@ -147,7 +144,6 @@ namespace SpaceJunkyard.World.Garbage.Spawning
                         Destination = center + new float3(offset.x, 0, offset.y) * spread,
                         Rotation = rotation
                     });
-                    Commands.AppendToBuffer(Anchor, new GarbageInstanceEntry(spawn, release + config.DriftSeconds));
                 }
             }
         }

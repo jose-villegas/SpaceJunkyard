@@ -176,6 +176,11 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("-", _root.Q<Label>("burn").text);
             Press("launch");
             Assert.AreEqual(0, Launches());
+            SelectPart("hold.standard");
+            Press("remove");
+            yield return Settle();
+            AssertShown("unfinished", "warning", "Missing: Hold");
+            Press("undo");
             Press("undo");
             yield return Settle();
             AssertShown("ready", "info", "All systems fitted");

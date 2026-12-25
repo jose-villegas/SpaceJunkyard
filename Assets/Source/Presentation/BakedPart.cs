@@ -2,11 +2,13 @@ using System;
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace SpaceJunkyard.Presentation.Editor
+namespace SpaceJunkyard.Presentation
 {
     // A part definition worked out to plain numbers, along the part's own axes. Copies lie evenly around the place that is given.
     internal sealed class BakedPart : ScriptableObject
     {
+        // The one that all others hang on.
+        public bool Hull;
         // Half the box around all of its clay, and the radius of a ball that holds this box.
         public float3 Size;
         public float Bound;
@@ -25,15 +27,22 @@ namespace SpaceJunkyard.Presentation.Editor
         // Convex parts that hold all of its clay, and with dents a tighter set that fills them only half.
         public SolidPart[] Solids;
         public SolidPart[] HalfFilled;
+        // Where its exhaust leaves it, along x. Zero without an engine.
+        public float3 Flame;
     }
 
-    // A block of this inner half size with everything within a radius of it.
+    // A block of this inner half size with everything within a radius of it. With a disc or a ring it is round about x
+    // instead: only x of the inner size counts.
     [Serializable]
     internal struct PartShape
     {
         public float3 Place;
         public float3 Inner;
         public float Round;
+        // Inner radius of a cylinder.
+        public float Disc;
+        // Radius of the circle that a ring goes round.
+        public float Ring;
         // Takes its space out of what came before.
         public bool Cuts;
         // How far the join, or the rim of a cut, is rounded. Zero is crisp.

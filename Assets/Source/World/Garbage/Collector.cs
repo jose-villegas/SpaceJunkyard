@@ -4,6 +4,7 @@ using Unity.Entities;
 
 namespace SpaceJunkyard.World.Garbage
 {
+    // The numbers are in player saves: add new ones at the end.
     public enum CollectionPhase : byte
     {
         Idle,

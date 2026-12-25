@@ -1,0 +1,21 @@
+<linker>
+  <!-- Saved games. JsonUtility finds these fields at run time, where the linker does not see the use. -->
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="SpaceJunkyard.World.Saves.GameSave" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.Exact" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedDeal" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedDesign" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedStation" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedOrbit" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedShape" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedFlight" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedOrder" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedSale" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedShip" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedAge" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedCell" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Saves.SavedPocket" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Ships.ShipBlueprint" preserve="all" />
+    <type fullname="SpaceJunkyard.World.Ships.ShipPart" preserve="all" />
+  </assembly>
+</linker>

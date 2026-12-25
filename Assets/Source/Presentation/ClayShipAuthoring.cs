@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private GameObject _shell;
         [SerializeField] private GameObject _wings;
         [SerializeField] private GameObject _plume;
-        [SerializeField, Tooltip("Nozzle position along a booster.")] private float _nozzleX = 1.05f;
+        [SerializeField, Tooltip("Where the plume is modelled to leave a nozzle, along x.")] private float _nozzleX = 1.05f;
 
         private sealed class Baker : Baker<ClayShipAuthoring>
         {
@@ -373,9 +373,10 @@ namespace SpaceJunkyard.Presentation
                 {
                     fitted.Add(AddWings(ship, rig, pose));
                 }
-                else if (part.Id == ShipClay.Booster)
+                else if (PartLibrary.TryFindNozzle(part.Id.ToString(), out var nozzle))
                 {
-                    var flame = Attach(rig.Plume, rig.Frame, pose);
+                    // The plume moves to the nozzle as a whole, and still stretches from where it is modelled to begin.
+                    var flame = Attach(rig.Plume, rig.Frame, pose.Translate(math.rotate(pose.Rotation, new float3(nozzle - rig.NozzleX, 0, 0))));
                     fitted.Add(flame);
                     plumes.Add(new ExhaustPlume { Flame = flame, NozzleX = rig.NozzleX });
                 }
