@@ -122,22 +122,24 @@ namespace SpaceJunkyard.Tests
         {
             var turn = Quaternion.Euler(60, 0, 0);
             var light = Look(turn * Vector3.forward);
+            _stars.enabled = false;
+            var empty = Look(turn * Vector3.forward);
             var found = 0;
             foreach (var line in File.ReadLines("Assets/Art/Source~/flight stars.csv").Skip(1))
             {
                 var star = line.Split(',');
                 var x = float.Parse(star[0], CultureInfo.InvariantCulture);
                 var y = float.Parse(star[1], CultureInfo.InvariantCulture);
-                if (star[2] != "1" || Mathf.Abs(x) > 0.95f || Mathf.Abs(x) < 0.4f && Mathf.Abs(y) < 0.3f)
+                if (Mathf.Abs(x) > 0.95f)
                 {
                     continue;
                 }
-                var column = Mathf.FloorToInt((x + 1) / 2 * Pixels);
-                var row = Mathf.FloorToInt((y + 1) / 2 * Pixels);
-                Assert.Greater(light[row * Pixels + column].maxColorComponent, 0.035f, $"The bright star at {line}");
+                var at = Mathf.FloorToInt((y + 1) / 2 * Pixels) * Pixels + Mathf.FloorToInt((x + 1) / 2 * Pixels);
+                // The dimmest has 0.012, and may lie between four pixels.
+                Assert.Greater(Apart(light[at], empty[at]), 0.006f, $"The star at {line}");
                 found++;
             }
-            Assert.Greater(found, 20, "Bright stars");
+            Assert.Greater(found, 200, "Stars");
         }
 
         // Across the edges and corners of the cube the colours go on.
@@ -151,6 +153,7 @@ namespace SpaceJunkyard.Tests
         public void ASideOfTheSkyTheWrongWayUpIsASeam([NUnit.Framework.Range(0, 5)] int side)
         {
             var sky = (Cubemap)_sky.sharedMaterial.mainTexture;
+            Assert.IsNotNull(sky, "The picture of the sky");
             var turned = new Cubemap(sky.width, sky.graphicsFormat, TextureCreationFlags.None);
             _made.Add(turned);
             Graphics.CopyTexture(sky, turned);
