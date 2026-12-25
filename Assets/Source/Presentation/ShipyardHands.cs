@@ -60,6 +60,7 @@ namespace SpaceJunkyard.Presentation
         private Plane _bench;
         // A part from the tray, seen from the side: it lands on the clay under the finger.
         private bool _landing;
+        private readonly YardTag _tag = new();
 
         private void ListenForHands()
         {
@@ -76,6 +77,8 @@ namespace SpaceJunkyard.Presentation
             _hud.On("offset", () => Choose(Tool.Offset));
             _hud.On("turn", () => Choose(Tool.Turn));
             UseTool(_tool);
+            // Its size is known only now, and it has not been drawn yet.
+            _hud.TagMeasured += () => ShowTag(0);
         }
 
         // The keys go to the bench again, wherever the button was chosen from.
@@ -599,19 +602,26 @@ namespace SpaceJunkyard.Presentation
             return Rect.MinMaxRect(spot.x + across.x, spot.y - along.y, spot.x + across.y, spot.y - along.x);
         }
 
-        private void ShowTag()
+        private void ShowTag(float seconds)
         {
             // The name would cover the mark on blocked clay, and where a part in hand goes.
             if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                var size = _hud.ShowTag(part.Id);
-                _hud.PlaceTag(YardTag.Place(size, OutlineOf(part), _hud.Bench, _hud.FilterButton, _gizmo.Center,
-                    _gizmo.ArrowRoom, _gizmo.RingRoom));
+                if (_hud.ShowTag(part.Id, out var size))
+                {
+                    var around = new YardTag.Surroundings
+                    {
+                        Part = OutlineOf(part), Bench = _hud.Bench, Button = _hud.FilterButton, Handles = _gizmo.Center,
+                        Arrow = _gizmo.ArrowRoom, Ring = _gizmo.RingRoom
+                    };
+                    _hud.PlaceTag(_tag.Follow(_selected, _hud.Layout, size, around, seconds));
+                }
             }
             else
             {
                 _hud.HideTag();
+                _tag.Leave();
             }
         }
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -41,6 +42,10 @@ namespace SpaceJunkyard.Tests
                             var spot = At(Part(part).Position);
                             Hands("Pan", corner == "top" ? new Vector2(0, bench.yMin + 30 - spot.y)
                                 : corner == "left" ? new Vector2(bench.xMin + 30 - spot.x, 0) : Vector2.zero);
+                            // Chosen anew there. How long a name stays where it was is for YardTagTests.
+                            Select(-1);
+                            yield return null;
+                            Select(part);
                             yield return null;
                             yield return null;
                             yield return null;
@@ -59,6 +64,87 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 LeavePhone(saved);
+            }
+        }
+
+        // Another language, text size or panel gives the name another size or bench while the part stays chosen.
+        [UnityTest]
+        public IEnumerator TheNameFindsItsPlaceAgainWhenTheYardChanges([Values("place", "offset", "turn")] string tool)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                LoadMochi();
+                Press(tool);
+                Select(3);
+                Assert.AreEqual("tank.standard", Part(3).Id);
+                var changes = new (string Name, System.Action Do)[]
+                {
+                    ("as it is", () => { }), ("German", () => text.Use(text.Set.Find("de"))), ("Japanese", () => text.Use(text.Set.Find("ja"))),
+                    ("small text", () => UiSize.Choose(100)), ("tray", () => Press("tray-toggle")), ("English", () => text.Use(text.Source)),
+                    ("large text", () => UiSize.Choose(130)), ("tray again", () => Press("tray-toggle"))
+                };
+                foreach (var (name, change) in changes)
+                {
+                    change();
+                    yield return null;
+                    yield return RoomMade();
+                    yield return TagAtRest();
+                    Assert.IsNull(TagFault(3, tool), name);
+                    var tag = _root.Q<Label>("tag");
+                    var words = tag.MeasureTextSize(tag.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                    Assert.GreaterOrEqual(tag.contentRect.width, words.x - 1, $"{name}: all of the name fits");
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+                LeavePhone(saved);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheNameStandsInItsPlaceFromTheFirstFrame()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return RoomMade();
+            // The first name of all, another one, and one that was gone in between.
+            foreach (var part in new[] { 3, 1, -1, 1 })
+            {
+                Select(part);
+                if (part < 0)
+                {
+                    yield return null;
+                    yield return null;
+                    Assert.IsFalse(Named());
+                    continue;
+                }
+                var tag = _root.Q<Label>("tag");
+                var name = _root.Q(Part(part).Id).tooltip;
+                yield return Within(3, () => Named() && tag.text == name && tag.layout.width > 0);
+                var first = tag.worldBound;
+                for (var i = 0; i < 5; i++)
+                {
+                    yield return null;
+                }
+                Assert.Less(Vector2.Distance(first.center, tag.worldBound.center), 1, $"{name}: {first}, then {tag.worldBound}");
+                Assert.Less(Vector2.Distance(first.size, tag.worldBound.size), 1, name);
+            }
+        }
+
+        private IEnumerator TagAtRest()
+        {
+            var until = Time.realtimeSinceStartup + 0.3f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                yield return null;
             }
         }
 

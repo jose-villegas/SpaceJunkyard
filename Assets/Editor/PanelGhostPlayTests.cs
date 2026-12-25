@@ -453,7 +453,7 @@ namespace SpaceJunkyard.Tests
                         Set(_ghost, "_running", running);
                     }
                 }
-                Call("ShowTag");
+                Call("ShowTag", Tick);
             }
 
             // The design may be another one than in the last frame.
