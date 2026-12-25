@@ -57,6 +57,15 @@
       },
       "hash": "5caeb40fc05c1c82cc30e22087412f4254206ba4"
     },
+    "com.sharedkit.persistence": {
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.persistence#persistence/v0.1.0",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.modules.jsonserialize": "1.0.0"
+      },
+      "hash": "dd6ad676e3030b5896c6da72659be38ecededebc"
+    },
     "com.sharedkit.press": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.press#b21501a9f2a9930d0bbb0092a1511949627d1174",
       "depth": 0,

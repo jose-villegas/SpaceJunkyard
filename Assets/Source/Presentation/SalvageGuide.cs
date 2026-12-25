@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return Tip.Refused;
             }
-            return _fresh && _bridge.Paid ? Tip.Paid : Tip.None;
+            return _fresh && _bridge.Paid && _bridge.Sale.Cells > 0 ? Tip.Paid : Tip.None;
         }
 
         private string Write(in CargoSale sale)

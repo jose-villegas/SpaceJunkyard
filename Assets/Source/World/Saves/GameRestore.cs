@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace SpaceJunkyard.World.Saves
+{
+    // Puts a saved game into a flight scene that has just loaded, before its next step. The clay of the ships is not part of it.
+    internal sealed class GameRestore
+    {
+        private readonly EntityManager _manager;
+        private readonly GameSave _save;
+        private readonly SavedPlaces _places;
+        private readonly Dictionary<int, Fitting> _fittings = new();
+
+        private GameRestore(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure)
+        {
+            _manager = manager;
+            _save = save;
+            _places = new SavedPlaces(manager);
+            var prefab = GameWorld.Get<ShipSlip>(manager).Prefab;
+            foreach (var design in save.Designs)
+            {
+                design.Blueprint.TryDerive(catalog, out var specs, out _);
+                var reach = measure(design.Blueprint);
+                var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, reach);
+                _fittings.Add(design.Number, new Fitting
+                {
+                    Blueprint = design.Blueprint, Reach = reach, Grounded = grounded,
+                    Specs = grounded ? specs.Borrow(ShipSpecs.Of(manager, prefab)) : specs
+                });
+            }
+        }
+
+        // Launches and refits that are still open belong to the game before, and have to be gone.
+        internal static bool IsReady(EntityManager manager)
+        {
+#if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+            // The saved game may have answered a deal of the same number, and the loan would never come.
+            if (CashCredit.Pending(manager))
+            {
+                return false;
+            }
+#endif
+            return GameWorld.Has<ShipSlip>(manager) && GameWorld.Has<ShipSelection>(manager) &&
+                SavedPlaces.AreThere(manager) && !GameWorld.Has<ShipLaunch>(manager) && !GameWorld.Has<ShipRefit>(manager) &&
+                !GameWorld.Has<RefitBay>(manager);
+        }
+
+        // Only for a save without a problem or a fault, see GameSaves. Ships and cells that are there make way. Measure says how
+        // far the clay of a design reaches in orbit, see ShipDesign.Reach.
+        internal static void Apply(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure)
+        {
+            if (!IsReady(manager))
+            {
+                throw new InvalidOperationException("The world is not ready for a saved game.");
+            }
+            if (GameSaves.FindFault(save, catalog) is var fault && fault != ShipFault.None)
+            {
+                throw new ArgumentException($"This game cannot be loaded: {fault}.", nameof(save));
+            }
+            // What a design turns out to be is worked out here. If that fails, the running game is still whole.
+            var restore = new GameRestore(manager, save, catalog, measure);
+            restore.RestoreLedger();
+            restore._places.Restore(save);
+            restore.RestoreShips();
+        }
+
+        private void RestoreLedger()
+        {
+            var clock = GameWorld.Get<GameDynamics>(_manager);
+            clock.Resume(_save.Elapsed);
+            GameWorld.Set(_manager, clock);
+            // The cheat stays on, and takes back later what it has lent.
+            var lent = GameWorld.Get<Ledger>(_manager).Lent;
+            GameWorld.Set(_manager, new GameResources { Cash = _save.Cash + lent });
+            GameWorld.Set(_manager, new Ledger
+            {
+                LastDeal = _save.LastDeal, LastShip = _save.LastShip, LastDesign = _save.LastDesign, Lent = lent
+            });
+            var settled = _manager.GetBuffer<SettledDeal>(GameWorld.Find<Ledger>(_manager));
+            settled.Clear();
+            foreach (var deal in _save.Deals)
+            {
+                settled.Add(new SettledDeal { Value = new Deal { Id = deal.Id, State = deal.State, Reason = deal.Reason } });
+            }
+        }
+
+        private void RestoreShips()
+        {
+            using (var query = _manager.CreateEntityQuery(typeof(ShipNumber)))
+            {
+                using var old = query.ToEntityArray(Allocator.Temp);
+                _manager.DestroyEntity(old);
+            }
+            var slip = GameWorld.Get<ShipSlip>(_manager);
+            slip.Used = true;
+            GameWorld.Set(_manager, slip);
+            var chosen = Entity.Null;
+            foreach (var saved in _save.Ships)
+            {
+                var ship = RestoreShip(saved, slip);
+                chosen = chosen == Entity.Null || saved.Number == _save.Chosen ? ship : chosen;
+            }
+            GameWorld.Set(_manager, new ShipSelection { Ship = chosen });
+        }
+
+        private Entity RestoreShip(SavedShip saved, in ShipSlip slip)
+        {
+            var fitting = _fittings[saved.Design];
+            var (specs, grounded) = (fitting.Specs, fitting.Grounded);
+            var ship = slip.Build(_manager, new Orbiter(saved.Orbit), saved.Number);
+            specs.Outfit(_manager, ship, saved.Name);
+            ShipDesign.Store(_manager, ship, fitting.Blueprint, saved.Price, fitting.Reach, saved.Design);
+            if (grounded)
+            {
+                _manager.AddComponent<Grounded>(ship);
+            }
+            if (saved.Refitted)
+            {
+                _manager.AddComponentData(ship, new LastRefit { Sale = saved.RefitSale });
+            }
+            _manager.SetComponentData(ship, new CollectRequest { Pending = saved.Order.Pending, Sell = saved.Order.Sell });
+            RestoreOrder(ship, saved, specs.Collector, grounded);
+            RestoreLoad(ship, saved, specs, grounded);
+            return ship;
+        }
+
+        private void RestoreOrder(Entity ship, SavedShip saved, Collector order, bool grounded)
+        {
+            order.Phase = saved.Order.Phase;
+            order.Selling = saved.Order.Selling;
+            order.PickupCutoff = saved.Order.PickupCutoff;
+            order.NextAction = saved.Order.NextAction;
+            order.Target = _places.Find(saved.Order.Target);
+            order.ReturnPocket = _places.Find(saved.Order.ReturnPocket);
+            order.LastSale = new CargoSale
+            {
+                Number = saved.LastSale.Number, Cells = saved.LastSale.Cells, Paid = saved.LastSale.Paid,
+                Buyer = _places.Find(saved.LastSale.Buyer)
+            };
+            var flight = new OrbitTransfer(saved.Flight);
+            var lost = IsLost(saved.Order.Target, order.Target) ||
+                (!order.Selling && IsLost(saved.Order.ReturnPocket, order.ReturnPocket));
+            if (grounded || lost)
+            {
+                order.Finish();
+                // Once ignited, both burns are committed.
+                flight = flight.AwaitsIgnition ? default : flight;
+            }
+            // Also what a save before the next step would find.
+            order.Berthed = saved.Berthed && order.Phase == CollectionPhase.Idle && flight.Remaining <= 0;
+            _manager.SetComponentData(ship, order);
+            _manager.SetComponentData(ship, flight);
+            if (order.Berthed)
+            {
+                // Its parts may reach farther than before, or less far.
+                StationBerth.Moor(_manager, ship);
+            }
+        }
+
+        // Cargo beyond a smaller hold stays. Fuel and charge do not, except for the fuel that keeps the ship from stranding.
+        private void RestoreLoad(Entity ship, SavedShip saved, in ShipSpecs specs, bool grounded)
+        {
+            _manager.SetComponentData(ship, new ShipCargo { Capacity = specs.CargoCapacity, Count = saved.Cells });
+            var battery = specs.Energy;
+            battery.Remaining = saved.Charge;
+            battery.OpenSeconds = saved.OpenSeconds;
+            battery.Recovering = saved.Recovering;
+            battery = battery.Fit(specs.Energy);
+            // Paid for at ignition, so it stays what it was then. A trip that was dropped needs none.
+            battery.Kept = _manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0 ? math.min(battery.Remaining, saved.Kept) : 0;
+            _manager.SetComponentData(ship, battery);
+            var fuel = specs.Fuel;
+            fuel.Remaining = math.min(fuel.Capacity, saved.Fuel);
+            var needed = SafeFuel.Find(_manager, ship, grounded);
+            // The planner allowed for as much when the ship left. A little less is only rounding.
+            fuel.Remaining = needed > fuel.Remaining + 1e-8 ? needed : fuel.Remaining;
+            _manager.SetComponentData(ship, fuel);
+        }
+
+        private static bool IsLost(in SavedStation saved, Entity found)
+        {
+            return !saved.Nowhere && found == Entity.Null;
+        }
+
+        // A design with the parts of today.
+        private struct Fitting
+        {
+            public ShipBlueprint Blueprint;
+            public ShipSpecs Specs;
+            public float Reach;
+            // It cannot fly any more, so some of the specs are borrowed.
+            public bool Grounded;
+        }
+    }
+}
