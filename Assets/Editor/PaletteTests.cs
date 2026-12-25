@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -94,6 +95,22 @@ namespace SpaceJunkyard.Tests
             foreach (var word in words.Split(' '))
             {
                 Assert.GreaterOrEqual(Contrast(Named(word), Named(ground)), 4.5f, $"{word} on {ground}");
+            }
+        }
+
+        // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.
+        [TestCase("panel", "text text-quiet sign money cargo sunlight energy shadow orbit target warning info error-text over")]
+        [TestCase("tag", "tag-ink")]
+        public void WordsAreEasyToReadOverBrightClay(string ground, string words)
+        {
+            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{ground}: rgba\((\d+), (\d+), (\d+), ([\d.]+)\);");
+            Assert.IsTrue(value.Success, ground);
+            var parts = Enumerable.Range(1, 4).Select(part => float.Parse(value.Groups[part].Value, CultureInfo.InvariantCulture)).ToArray();
+            var clay = new Color32(231, 231, 231, 255);
+            var seen = Color.Lerp(((Color)clay).linear, new Color(parts[0] / 255, parts[1] / 255, parts[2] / 255).linear, parts[3]).gamma;
+            foreach (var word in words.Split(' '))
+            {
+                Assert.GreaterOrEqual(Contrast(Named(word), seen), 4.5f, $"{word} on {ground}");
             }
         }
 
