@@ -203,14 +203,19 @@ namespace SpaceJunkyard.Presentation
                 _starts = new NativeList<int>(count + 1, Allocator.Temp);
                 _near = new NativeList<int>(8 * count, Allocator.Temp);
                 _met = new NativeHashMap<int, bool>(8 * count, Allocator.Temp);
+                var extents = new NativeArray<float3>(count, Allocator.Temp);
+                for (var i = 0; i < count; i++)
+                {
+                    extents[i] = field.Pieces[i].Extents();
+                }
                 for (var i = 0; i < count; i++)
                 {
                     _starts.Add(_near.Length);
+                    var a = field.Pieces[i];
                     for (var j = 0; j < count; j++)
                     {
-                        var a = field.Pieces[i];
                         var b = field.Pieces[j];
-                        if (j != i && Apart(a.Center, a.Extents(), b.Center, b.Extents()) <= Reach(a, b) + Slack)
+                        if (j != i && Apart(a.Center, extents[i], b.Center, extents[j]) <= Reach(a, b) + Slack)
                         {
                             _near.Add(j);
                         }

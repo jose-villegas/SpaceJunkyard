@@ -71,18 +71,13 @@ namespace SpaceJunkyard.Presentation
         // that there are none.
         internal readonly bool Reaches(in ShipSolid other, float reach, ref ContactWork work)
         {
-            if (Apart(other) > reach)
+            // Never more than the real gap: no point of either box comes that close to the other solid.
+            if (other.Nearest(Piece.Center, Sides()) > reach || Nearest(other.Piece.Center, other.Sides()) > reach)
             {
                 return false;
             }
             // Rounding depends on which solid comes first, so that goes by the solids and not by who asks.
             return Before(other) ? Finds(other, reach, ref work) : other.Finds(this, reach, ref work);
-        }
-
-        // Never more than the real gap: no point of either box comes that close to the other solid.
-        private readonly float Apart(in ShipSolid other)
-        {
-            return math.max(other.Nearest(Piece.Center, Sides()), Nearest(other.Piece.Center, other.Sides()));
         }
 
         // Any fixed order will do. Solids that tie are the same.
