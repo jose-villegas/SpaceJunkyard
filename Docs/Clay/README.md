@@ -18,7 +18,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 **Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
 
 - Each part in the tray shows its picture, the one thing it adds and its price. The design panel shows each figure as an icon and number with its name under it, in pairs: cost and funds left, cargo and collection time, flights per tank, weight and burn time, energy and sunlight charge. Flights, weight and burn time are those of the ship with full tanks and a full hold. A tank's card shows how many flights it would add to this ship. **< 1** flight means that the ship has to refuel on its first trip. A part's icon in the tray is the icon of the line it adds to.
-- Point at a part or its icon, touch it or move the focus to it, and its name shows beside the tray. A long press on a part only names it. A selected part also carries its name on the bench.
+- Point at a part or its icon, touch it or move the focus to it, and its name shows beside the tray. A long press on a part only names it. A selected part also has its name next to it on the bench, but not while you carry it.
 
 - The three icons choose how to work on a part. **Place** drags it freely across the bench, or up and down and sideways when you look at the ship from the side. A part hidden behind the hull needs a tap to select it before you can drag it. **Offset** shows three arrows that slide the selected part along the ship, across it, or up and down. **Turn** shows three rings that turn it around the same axes. Only the near half of a ring can be taken. Where two rings cross, the one the finger keeps to as it sets off is the one that turns, and it lights up at once.
 - The arrows and rings rest lightly on every quarter unit and every 15°, and everything in between is possible too. In both modes a tap selects another part, and a drag beside the handles looks around.
@@ -113,6 +113,6 @@ In [ClayStudy](../../Assets/Scenes/ClayStudy.unity), use **Space** to separate t
 
 Keep the silhouette readable from 30° off vertical. Use broad blocks of color, rounded seams and soft highlights. Save the gloss for glass. [Dough](../../Assets/Art/Clay/Dough.mat) controls surface relief, impression scale, diffuse wrap and roughness.
 
-Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)
+Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Move and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
 
 [Showcase](../../README.md) · [Run the scenes](../Setup/) · [Rendering close up and at a distance](../Rendering/)

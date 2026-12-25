@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Tests
             foreach (var mode in Modes)
             {
                 Assert.AreEqual("", _root.Q<Button>(mode).text);
-                Assert.IsNotNull(_root.Q(mode).resolvedStyle.backgroundImage.texture, mode);
+                Assert.AreEqual("tool-" + (mode == "offset" ? "move" : mode), _root.Q(mode).resolvedStyle.backgroundImage.texture.name);
                 Tap(mode);
                 AssertMode(mode);
                 var tip = _root.Q<Label>("tool-tip");

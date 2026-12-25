@@ -177,7 +177,7 @@ namespace SpaceJunkyard.Presentation
             _dirty = _surface.Update(_mesh, _field, _dirty, rest);
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
-            ShowTag();
+            ShowTag(Time.unscaledDeltaTime);
             AwaitRefit();
         }
 
