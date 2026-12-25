@@ -1,0 +1,33 @@
+.cheats {
+    --cheats-bg: rgb(17, 22, 52);
+    --cheats-layer: rgb(34, 43, 79);
+    --cheats-control: rgb(50, 64, 101);
+    --cheats-text: rgb(255, 242, 204);
+    --cheats-gold: rgb(255, 194, 80);
+    --cheats-mint: rgb(137, 235, 222);
+    -unity-font-definition: url("../Nunito-ExtraBold.ttf");
+}
+
+.cheats, .cheats Button, .cheats Label, .cheats .unity-base-field__input {
+    -unity-font-style: normal;
+}
+
+.cheats .cheats-tab, .cheats .cheats-icon, .cheats .cheats-face {
+    border-radius: 16px;
+}
+
+.cheats .cheats-group #caption {
+    -unity-font-definition: url("../DynaPuff-Bold.ttf");
+}
+
+.cheats Button:active {
+    scale: 0.96 0.96;
+}
+
+.cheats Button.cheats-hit:active {
+    scale: 1 1;
+}
+
+.cheats .cheats-hit:active > .cheats-face {
+    scale: 0.96 0.96;
+}
