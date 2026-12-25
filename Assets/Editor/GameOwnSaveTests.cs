@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Take(copy).OwnSave);
         }
 
-        // The automatic state is older than the first save made of it, as after "Save and go on" and Back.
+        // The automatic state is older than the first save made of it, as after "Save and go on" and the way back from the yard.
         [Test]
         public void AStateThatDoesNotKnowItsSaveFindsIt()
         {
@@ -156,17 +156,34 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(DisplayStyle.Flex, question.resolvedStyle.display);
-            Assert.AreEqual(("Save first?", "The automatic save will be replaced.", "Save and go on", "Go on anyway", "Back"),
-                (Words("question-ask"), Words("question-note"), Words("question-save"), Words("question-anyway"), Words("question-back")));
-            Assert.IsFalse(_home.enabledInHierarchy, "Waits behind the question");
-            Assert.AreEqual(question.Q("question-back"), _home.panel.focusController.focusedElement);
+            Assert.AreEqual(("Save first?", "The automatic save will be replaced.", "Save and go on", "Go on anyway", "Cancel"),
+                (Words("question-ask"), Words("question-note"), Words("question-save"), Words("question-anyway"), Words("question-cancel")));
+            CollectionAssert.AreEqual(new[] { "question-save", "question-cancel", "question-anyway" },
+                question.Query<Button>().ToList().Select(button => button.name));
+            Assert.IsTrue(_home.enabledInHierarchy, "The screen behind stays as it is");
+            foreach (var (direction, name) in new[]
+                     {
+                         (NavigationMoveEvent.Direction.Left, "question-save"), (NavigationMoveEvent.Direction.Left, "question-save"),
+                         (NavigationMoveEvent.Direction.Previous, "question-anyway"), (NavigationMoveEvent.Direction.Right, "question-anyway"),
+                         (NavigationMoveEvent.Direction.Next, "question-save"), (NavigationMoveEvent.Direction.Right, "question-cancel")
+                     })
+            {
+                using var move = NavigationMoveEvent.GetPooled(direction);
+                move.target = (VisualElement)_home.panel.focusController.focusedElement;
+                ((VisualElement)move.target).SendEvent(move);
+                yield return null;
+                Assert.AreEqual(name, ((VisualElement)_home.panel.focusController.focusedElement).name, $"{direction}");
+            }
+            play.Focus();
+            yield return null;
+            Assert.AreEqual(question.Q("question-cancel"), _home.panel.focusController.focusedElement);
 
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-back"));
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-cancel"));
             yield return null;
             Assert.AreEqual(DisplayStyle.None, question.resolvedStyle.display);
             Assert.AreEqual(play, _home.panel.focusController.focusedElement);
             Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
-            Assert.IsEmpty(OwnNames(), "Back changes nothing");
+            Assert.IsEmpty(OwnNames(), "Cancel changes nothing");
 
             SpaceJunkyardTests.Submit(play);
             yield return null;
@@ -225,7 +242,9 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenMenu()
         {
-            yield return SceneManager.LoadSceneAsync(0);
+            // Waited for by hand: an operation yielded from a nested routine isn't.
+            var load = SceneManager.LoadSceneAsync(0);
+            yield return SpaceJunkyardTests.AwaitChange(() => load.isDone);
             yield return AwaitMenu();
             yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
         }

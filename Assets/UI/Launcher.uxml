@@ -54,9 +54,9 @@
                 <ui:Label name="question-ask" />
                 <ui:Label name="question-note" />
                 <ui:VisualElement name="question-answers">
-                    <ui:Button name="question-back" class="action" />
-                    <ui:Button name="question-anyway" class="action" />
                     <ui:Button name="question-save" class="action" />
+                    <ui:Button name="question-cancel" class="action" />
+                    <ui:Button name="question-anyway" class="action" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>

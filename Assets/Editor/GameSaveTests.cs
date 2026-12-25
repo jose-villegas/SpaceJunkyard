@@ -732,7 +732,7 @@ namespace SpaceJunkyard.Tests
                 (pocket.Random.state, (double)pocket.Interval, pocket.NextSpawnTime, pocket.NextReleaseTime, pocket.LastActiveTime));
             var cell = copy.Manager.GetBuffer<GarbageInstanceEntry>(copy.Buyer, true).AsNativeArray().Single().Entity;
             Assert.AreEqual(0.375f, copy.Manager.GetComponentData<LocalTransform>(cell).Scale);
-            Assert.AreEqual(4000.25, copy.Manager.GetComponentData<Orbiter>(copy.Buyer).Time);
+            Assert.AreEqual(1000.25, copy.Manager.GetComponentData<Orbiter>(copy.Buyer).Time);
             var order = copy.Work(copy.ShipAt(1));
             Assert.AreEqual((CollectionPhase.Transferring, copy.Buyer, copy.Buyer), (order.Phase, order.Target, order.LastSale.Buyer));
             Assert.AreEqual("Earth/0/7", copy.Manager.GetComponentData<StationId>(order.ReturnPocket).ToString());

@@ -64,7 +64,7 @@ namespace SpaceJunkyard.Tests
                             CheckQuestion(menu, $"{screen.Name} at {screen.Size}%, {language.Code}, {(full ? "no place" : "usual")}");
                         }
                     }
-                    SpaceJunkyardTests.Submit(menu.Q<Button>("question-back"));
+                    SpaceJunkyardTests.Submit(menu.Q<Button>("question-cancel"));
                     yield return null;
                 }
             }

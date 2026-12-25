@@ -11,7 +11,9 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
+using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -223,7 +225,7 @@ namespace SpaceJunkyard.Tests
                 (fleet, ship) => FlightCheats.SetFuel(fleet.Manager, ship, 1),
                 (fleet, ship) => FlightCheats.SetEnergy(fleet.Manager, ship, 1),
                 (fleet, ship) => FlightCheats.SetCargo(fleet.Manager, ship, true),
-                (fleet, ship) => FlightCheats.FillPockets(fleet.Manager, ship, true),
+                (fleet, ship) => FillPocket(fleet, ship),
                 (fleet, ship) => Assert.IsTrue(FlightCheats.GoToBuyer(fleet.Manager, ship))
             };
             for (var i = 0; i < cheats.Length; i++)
@@ -240,6 +242,17 @@ namespace SpaceJunkyard.Tests
                 fleet.Launch();
                 Assert.IsFalse(Take(fleet).Cheated, $"The game after cheat {i}");
             }
+        }
+
+        // The pockets of this ring have no place on the screen, which the cheat asks for.
+        private static void FillPocket(FleetTests fleet, Entity ship)
+        {
+            fleet.Manager.AddComponentData(fleet.Buyer, new LocalToWorld());
+            var control = fleet.Manager.GetComponentData<GarbageSpawnControl>(fleet.Buyer);
+            control.Interval = 1;
+            fleet.Manager.SetComponentData(fleet.Buyer, control);
+            FlightCheats.FillPockets(fleet.Manager, ship, true);
+            Assert.Less(fleet.Manager.GetComponentData<GarbageSpawnControl>(fleet.Buyer).NextSpawnTime, control.NextSpawnTime);
         }
 
         [Test]

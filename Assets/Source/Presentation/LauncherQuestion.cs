@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Presentation
             _card = dim.Q("question-card");
             _save = dim.Q<Button>("question-save");
             _anyway = dim.Q<Button>("question-anyway");
-            _question = new QuestionBox(dim, dim.Q<Button>("question-back"), _home);
+            _question = new QuestionBox(dim, dim.Q<Button>("question-cancel"));
             _save.clicked += SaveFirst;
             _anyway.clicked += OpenYard;
         }
@@ -47,18 +47,21 @@ namespace SpaceJunkyard.Presentation
         // What was tapped before the stored game is known waits for it.
         private async void Play()
         {
-            _menu.SetEnabled(false);
-            await _finding;
-            if (this == null || !isActiveAndEnabled)
+            if (!_finding.IsCompleted)
             {
-                return;
+                _menu.SetEnabled(false);
+                await _finding;
+                if (this == null || !isActiveAndEnabled)
+                {
+                    return;
+                }
+                _menu.SetEnabled(true);
             }
             if (!_unsaved)
             {
                 OpenYard();
                 return;
             }
-            _menu.SetEnabled(true);
             _play.Focus();
             _result = OwnSaveResult.Done;
             ShowQuestion();
@@ -67,7 +70,9 @@ namespace SpaceJunkyard.Presentation
 
         private async void SaveFirst()
         {
-            _card.SetEnabled(false);
+            // Cancel still works, and then the player stays here.
+            _save.SetEnabled(false);
+            _anyway.SetEnabled(false);
             try
             {
                 _result = await GameStore.Own.SaveAsync(_stored.Save, _catalog);
@@ -81,9 +86,9 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _card.SetEnabled(true);
+            _save.SetEnabled(true);
+            _anyway.SetEnabled(true);
             _unsaved = _result != OwnSaveResult.Done;
-            // Sent away while it was saving: the player stays here.
             if (!_question.IsOpen)
             {
                 return;
@@ -98,7 +103,7 @@ namespace SpaceJunkyard.Presentation
                 Debug.LogWarning($"The game could not be saved: {GameStore.Own.Problem}", this);
             }
             ShowQuestion();
-            _question.FocusBack();
+            _question.FocusCancel();
         }
 
         // First whether to save, then why that did not work.
@@ -113,7 +118,7 @@ namespace SpaceJunkyard.Presentation
             _card.Q<Label>("question-ask").text = text.Get(_result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved");
             var note = text.Get("menu.saveLoses");
             _card.Q<Label>("question-note").text = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note;
-            _card.Q<Button>("question-back").text = text.Get("menu.back");
+            _card.Q<Button>("question-cancel").text = text.Get("yard.dismiss");
             _anyway.text = text.Get("menu.goOnAnyway");
             _save.text = text.Get("menu.saveAndGoOn");
             // Trying again would change nothing.
