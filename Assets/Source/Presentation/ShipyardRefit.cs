@@ -89,7 +89,7 @@ namespace SpaceJunkyard.Presentation
             _request = ClayShipSystem.Send(Manager, new ShipRefit
             {
                 Ship = _docked, Name = ShipName.From(_draft.Blueprint.Name), Specs = _draft.Specs
-            }, _draft.Blueprint, _mesh);
+            }, _draft.Blueprint, _mesh, Photograph());
         }
 
         private void AwaitRefit()
@@ -107,6 +107,7 @@ namespace SpaceJunkyard.Presentation
             }
             else if (Manager.GetComponentData<ShipRefit>(_request).Refused)
             {
+                Destroy(Manager.GetComponentData<YardClay>(_request).Picture.Value);
                 Manager.DestroyEntity(_request);
                 _request = Entity.Null;
                 _mesh.hideFlags = HideFlags.None;

@@ -58,6 +58,8 @@ namespace SpaceJunkyard.Presentation
         private float _zoom = 1;
         private float _yaw;
         private float _pitch;
+        // How the yard first shows a ship, and every picture of one.
+        private Quaternion _facing;
         // What the camera looks at and turns around. The middle of the hull, until the player looks elsewhere.
         private Vector3 _pivot = Middle;
         // Where on the screen the pivot shows: the middle of the bench, in halves of the screen's height from the middle of
@@ -97,6 +99,7 @@ namespace SpaceJunkyard.Presentation
             _size = _view = _camera.orthographicSize;
             _pitch = transform.eulerAngles.x;
             _yaw = transform.eulerAngles.y;
+            _facing = Quaternion.Euler(_pitch, _yaw, 0);
             if (!ShipBlueprintFile.TryParse(_reference.text, _catalog, out _example, out var error))
             {
                 Debug.LogError($"{_reference.name}: {error}", this);
@@ -229,9 +232,9 @@ namespace SpaceJunkyard.Presentation
                 Mathf.Max(ship.yMin / free.yMin, ship.yMax / free.yMax));
         }
 
-        // The box around all parts as a camera turned this way sees them, from the middle. The hull fits every view. Soft
-        // parts melt into seams that swell past them.
-        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation)
+        // The box around all parts as a camera turned this way sees them, from the middle. The hull fits every view, so it
+        // counts only if asked for. Soft parts melt into seams that swell past them.
+        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation, bool hull = false)
         {
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
             var soft = 0;
@@ -245,7 +248,7 @@ namespace SpaceJunkyard.Presentation
             var high = float2.zero;
             foreach (var part in blueprint.Parts)
             {
-                if (part.Id != ShipClay.Hull)
+                if (hull || part.Id != ShipClay.Hull)
                 {
                     var swell = Melts(part) ? seam : 0;
                     var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
@@ -680,8 +683,15 @@ namespace SpaceJunkyard.Presentation
             {
                 Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
-            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh);
+            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph());
             SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        // Whatever the player last looked at, every design is seen the same way.
+        private Texture2D Photograph()
+        {
+            return ShipPicture.Take(_camera, _shell.transform.parent, _ghost.Root.transform, _facing, Middle,
+                PartsInView(_draft.Blueprint, _facing, true));
         }
 
         private void Save()

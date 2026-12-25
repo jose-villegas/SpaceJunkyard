@@ -98,7 +98,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var before = Folds();
-            CollectionAssert.AreEquivalent(new[] { "selection-panel:Open", "resources-panel:Open", "orbit-panel:Open", "simulation-panel:Icon" }, before,
+            CollectionAssert.AreEquivalent(new[] { "selection-panel:Open", "resources-panel:Open", "orbit-panel:Open", "simulation-panel:Icon", "fleet-panel:Open" }, before,
                 "A new game, with the orbit opened");
             // The ship becomes a line, and the others change to what they were not.
             foreach (var panel in FoldPanels())
@@ -143,7 +143,9 @@ namespace SpaceJunkyard.Tests
             {
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                Assert.IsTrue(Shown(tip), "What to do first");
+                tip.style.display = DisplayStyle.Flex;
+                message.text = "Tip";
+                yield return LayoutSettles();
                 Assert.AreEqual(meters.layout.height, values.layout.height, 0.6f, "Room for everything");
                 var scrolled = 0;
                 var lines = 1;
@@ -235,7 +237,7 @@ namespace SpaceJunkyard.Tests
             var ignition = energy.Ignition;
             energy.Ignition = energy.Capacity;
             World.SetComponentData(ship, energy);
-            yield return Within(5, () => Tip() == "Collect cells to fill your hold");
+            Assert.AreEqual("", Tip(), "Nobody is told what to do next");
             SetPhase(ship, CollectionPhase.Searching);
             yield return Within(5, () => Says(badge, "warning") && Tip() == "");
             Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);

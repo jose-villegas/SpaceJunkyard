@@ -1,38 +1,38 @@
 using System;
+using System.Collections.Generic;
 using Shared.Localization;
 using SpaceJunkyard.World.Ships;
+using Unity.Entities;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Steps through the player's ships and buys one more like the one in view.
+    // The player's ships in a row, always in the order they were bought. A tap on one shows it. After the last stands one
+    // more like the ship in view, for its price.
     internal sealed class FleetControls : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
+        private readonly SalvageGuide _guide;
         private readonly VisualElement _panel;
-        private readonly Button _previous;
-        private readonly Button _next;
-        private readonly PanelBadge _help;
+        private readonly IconToggle _toggle;
+        private readonly PanelBadge _state;
+        private readonly VisualElement _row;
+        private readonly List<Tile> _tiles = new();
         private readonly Button _again;
-        private readonly Label _words;
         private readonly Label _price;
         private readonly WaitingDots _buying;
-        private readonly SalvageGuide _guide;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, SalvageGuide guide)
         {
             _bridge = bridge;
             _guide = guide;
-            _panel = root.Q("selection-panel");
-            _previous = _panel.Q<Button>("previous-ship");
-            _next = _panel.Q<Button>("next-ship");
-            _help = _next.Q<PanelBadge>("help");
-            _again = root.Q<Button>("again");
-            _words = _again.Q<Label>("again-words");
+            _panel = root.Q("fleet-panel");
+            _toggle = new IconToggle(_panel, "Fleet", PanelSize.Open);
+            _state = _panel.Q<PanelBadge>("fleet-state");
+            _row = _panel.Q("fleet-row");
+            _again = _row.Q<Button>("again");
             _price = _again.Q<Label>("again-price");
             _buying = _again.Q<WaitingDots>("again-buying");
-            _previous.clicked += ShowPrevious;
-            _next.clicked += ShowNext;
             _again.clicked += Buy;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
@@ -41,39 +41,71 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            _previous.clicked -= ShowPrevious;
-            _next.clicked -= ShowNext;
             _again.clicked -= Buy;
             _bridge.FleetChanged -= Refresh;
             _bridge.Bought -= Answer;
+            foreach (var tile in _tiles)
+            {
+                tile.Button.RemoveFromHierarchy();
+            }
+            _toggle.Dispose();
         }
 
         internal void Translate(ILocalizer text)
         {
-            _again.tooltip = _words.text = text.Get("hud.again");
-            _previous.tooltip = _next.tooltip = text.Get("hud.switchShip");
+            _again.tooltip = text.Get("hud.again");
         }
 
         private void Refresh()
         {
-            _panel.EnableInClassList("fleet", _bridge.Ships > 1);
-            _help.Show(_bridge.HelpElsewhere ? MessageLevel.Warning : null);
-            var offered = _bridge.AgainPrice > 0;
-            _again.style.display = offered ? DisplayStyle.Flex : DisplayStyle.None;
-            _again.SetEnabled(offered && !_bridge.Buying);
+            var ships = _bridge.Fleet;
+            _panel.style.display = _bridge.FleetKnown ? DisplayStyle.Flex : DisplayStyle.None;
+            _toggle.Value = $"{ships.Count}";
+            while (_tiles.Count < ships.Count)
+            {
+                var tile = new Tile(_bridge.ShowShip);
+                _row.Insert(_tiles.Count, tile.Button);
+                _tiles.Add(tile);
+            }
+            for (var i = 0; i < _tiles.Count; i++)
+            {
+                _tiles[i].Button.style.display = i < ships.Count ? DisplayStyle.Flex : DisplayStyle.None;
+                if (i < ships.Count)
+                {
+                    _tiles[i].Show(ships[i], _bridge.NameOf(ships[i].Ship), ships[i].Ship == _bridge.Selected);
+                }
+            }
+            ShowState(ships);
+            ShowOffer();
+        }
+
+        // The worst of the ships out of view. The one in view tells its own on its icon. A single ship has nothing to report
+        // until a second one can be bought.
+        private void ShowState(IReadOnlyList<FleetShip> ships)
+        {
+            if (ships.Count < 2)
+            {
+                _state.Show(_bridge.CanBuyAgain ? MessageLevel.Info : null, "more");
+                return;
+            }
+            var worst = MessageLevel.Info;
+            foreach (var ship in ships)
+            {
+                if (ship.Ship != _bridge.Selected && ship.Level > worst)
+                {
+                    worst = ship.Level;
+                }
+            }
+            _state.Show(worst, worst == MessageLevel.Info ? "well" : null);
+        }
+
+        private void ShowOffer()
+        {
+            _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            _again.SetEnabled(_bridge.CanBuyAgain && !_bridge.Buying);
             _price.text = $"${_bridge.AgainPrice}";
             _price.EnableInClassList("buying", _bridge.Buying);
             _buying.Waiting = _bridge.Buying;
-        }
-
-        private void ShowPrevious()
-        {
-            _bridge.ShowShip(-1);
-        }
-
-        private void ShowNext()
-        {
-            _bridge.ShowShip(1);
         }
 
         private void Buy()
@@ -90,6 +122,40 @@ namespace SpaceJunkyard.Presentation
                 _guide.Refuse(reason);
             }
             Refresh();
+        }
+
+        // A ship's picture with its sign. Without a picture, a rocket and the ship's number.
+        private sealed class Tile
+        {
+            private readonly VisualElement _picture = new() { pickingMode = PickingMode.Ignore };
+            private readonly Label _number = new() { pickingMode = PickingMode.Ignore };
+            private readonly PanelBadge _state = new();
+            private Entity _ship;
+
+            internal Button Button { get; }
+
+            internal Tile(Action<Entity> choose)
+            {
+                Button = new Button(() => choose(_ship));
+                Button.AddToClassList("tile");
+                _picture.AddToClassList("tile-picture");
+                _number.AddToClassList("tile-number");
+                Button.Add(_picture);
+                Button.Add(_number);
+                Button.Add(_state);
+            }
+
+            internal void Show(in FleetShip ship, string name, bool chosen)
+            {
+                _ship = ship.Ship;
+                Button.tooltip = name;
+                Button.EnableInClassList("chosen", chosen);
+                var known = ship.Picture != null;
+                Button.EnableInClassList("unknown", !known);
+                _picture.style.backgroundImage = known ? Background.FromTexture2D(ship.Picture) : StyleKeyword.Null;
+                _number.text = known ? "" : $"{ship.Number}";
+                _state.Show(ship.Level, ship.Doing);
+            }
         }
     }
 }

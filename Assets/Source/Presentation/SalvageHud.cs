@@ -282,6 +282,10 @@ namespace SpaceJunkyard.Presentation
 
         private void SetFlightEnabled(bool enabled)
         {
+            if (!enabled)
+            {
+                _zoom.LetGo();
+            }
             GetComponent<UIDocument>().rootVisualElement.SetEnabled(enabled);
             _resources.rootVisualElement.SetEnabled(enabled);
         }
@@ -333,7 +337,9 @@ namespace SpaceJunkyard.Presentation
                 _message = message;
                 _status.text = _text.Get(message);
             }
-            ShowState(phase, message);
+            // It stays when the panel is closed.
+            var (level, doing) = FleetShip.State(phase, _bridge.LowBattery, _bridge.EnergyPercent, flight.Remaining > 0);
+            _state.Show(level, doing);
             var open = _orbit.Size == PanelSize.Open;
             if (open)
             {
@@ -350,31 +356,6 @@ namespace SpaceJunkyard.Presentation
                 ShowArrival(flight.Remaining);
             }
             _mapped = open;
-        }
-
-        // The sign on the ship's icon, which stays when the panel is closed. Being stuck comes before an empty battery, which
-        // charges by itself.
-        private void ShowState(CollectionPhase phase, string message)
-        {
-            if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
-            {
-                _state.Show(MessageLevel.Error);
-            }
-            else if (_bridge.LowBattery || _bridge.EnergyPercent <= FlightSounds.LowCharge)
-            {
-                _state.Show(MessageLevel.Warning);
-            }
-            else
-            {
-                _state.Show(MessageLevel.Info, message switch
-                {
-                    "hud.matching" or "hud.depot" => "flying",
-                    "hud.buyer" => "selling",
-                    "hud.collecting" => "collecting",
-                    "hud.refueling" => "refueling",
-                    _ => "idle"
-                });
-            }
         }
 
         // Minutes and seconds on the closed map, only while the ship is on its way.

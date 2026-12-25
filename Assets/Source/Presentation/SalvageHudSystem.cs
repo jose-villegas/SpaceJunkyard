@@ -39,6 +39,10 @@ namespace SpaceJunkyard.Presentation
         private (Entity Ship, long Cash, int Ships) _priced;
         private float _nextPrice;
         private LastRefit _refit;
+        private ClayShipSystem _clay;
+        private List<FleetShip> _fleet = new();
+        private List<FleetShip> _counted = new();
+        private Entity _inView;
 
         internal OrbitExposure Exposure { get; } = new();
         internal int Speed { get; private set; } = GameDynamics.Speeds[0];
@@ -88,13 +92,16 @@ namespace SpaceJunkyard.Presentation
         internal CollectionPhase Phase { get; private set; }
         internal Entity Selected { get; private set; }
         internal string SelectedName { get; private set; }
-        internal int Ships { get; private set; }
-        // Another ship than the one in view has run out of power or cannot carry out its order.
-        internal bool HelpElsewhere { get; private set; }
+        // The player's ships in the order they were bought.
+        internal IReadOnlyList<FleetShip> Fleet => _fleet;
+        // From the first sale on, which pays for more ships.
+        internal bool FleetKnown { get; private set; }
         // The charge of the player's other ships in percent.
         internal List<(Entity Ship, int Charge)> Others { get; } = new();
-        // For one more ship like the one in view, or 0 if there is no way to get it now.
+        // For one more ship like the one in view, or 0 if there is no such thing, or no room in the fleet.
         internal int AgainPrice { get; private set; }
+        // There is the money and a free berth for it.
+        internal bool CanBuyAgain { get; private set; }
         internal bool Buying => _purchase != Entity.Null;
 
         protected override void OnCreate()
@@ -320,7 +327,7 @@ namespace SpaceJunkyard.Presentation
             var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
-            var low = !battery.CanDepart && SystemAPI.GetComponent<Collector>(entity).Phase == CollectionPhase.Searching;
+            var low = LowFor(SystemAPI.GetComponent<Collector>(entity).Phase, battery);
             if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery)
             {
                 LowBattery = low;
@@ -354,38 +361,25 @@ namespace SpaceJunkyard.Presentation
             return SystemAPI.TryGetComponent<CargoBuyer>(source.Station, out var buyer) ? buyer.Berth(station, reach) : default;
         }
 
-        // Later ships in the order they were bought, or earlier ones, and round again. Their orders go on as they are.
-        internal void ShowShip(int step)
+        // Looks at this ship. The orders of all go on as they are.
+        internal void ShowShip(Entity ship)
         {
-            using var query = EntityManager.CreateEntityQuery(typeof(ShipNumber), typeof(Collector));
-            using var ships = query.ToEntityArray(Unity.Collections.Allocator.Temp);
-            var chosen = Entity.Null;
-            var least = int.MaxValue;
-            var here = EntityManager.HasComponent<ShipNumber>(Selected) ? Number(Selected) : 0;
-            var last = 0;
-            foreach (var ship in ships)
+            if (EntityManager.HasComponent<ShipNumber>(ship))
             {
-                last = Math.Max(last, Number(ship));
+                SystemAPI.SetSingleton(new ShipSelection { Ship = ship });
             }
-            foreach (var ship in ships)
-            {
-                var distance = step * (Number(ship) - here);
-                distance += distance <= 0 ? last + 1 : 0;
-                if (ship != Selected && distance < least)
-                {
-                    least = distance;
-                    chosen = ship;
-                }
-            }
-            if (chosen != Entity.Null)
-            {
-                SystemAPI.SetSingleton(new ShipSelection { Ship = chosen });
-            }
+        }
+
+        internal string NameOf(Entity ship)
+        {
+            return EntityManager.HasComponent<ShipName>(ship)
+                ? EntityManager.GetComponentData<ShipName>(ship).Value.ToString()
+                : "";
         }
 
         internal void BuyAgain()
         {
-            if (AgainPrice == 0 || Buying)
+            if (!CanBuyAgain || Buying)
             {
                 return;
             }
@@ -399,59 +393,85 @@ namespace SpaceJunkyard.Presentation
             FleetChanged?.Invoke();
         }
 
-        private int Number(Entity ship)
-        {
-            return EntityManager.GetComponentData<ShipNumber>(ship).Value;
-        }
-
         private void UpdateFleet(Entity selected)
         {
             FollowPurchase();
-            Others.Clear();
-            var ships = 0;
-            var help = false;
-            foreach (var (order, energy, ship) in SystemAPI.Query<RefRO<Collector>, RefRO<ShipEnergy>>().WithAll<ShipNumber>()
-                         .WithEntityAccess())
-            {
-                ships++;
-                if (ship == selected)
-                {
-                    continue;
-                }
-                var charge = Percent(energy.ValueRO);
-                Others.Add((ship, charge));
-                help |= charge == 0 || order.ValueRO.Phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer;
-            }
-            var price = AgainPrice;
+            var known = CountFleet(selected);
+            var ships = _counted.Count;
+            var offer = (Price: AgainPrice, Possible: CanBuyAgain);
             if (!Buying && (_priced != (selected, Cash, ships) || UnityEngine.Time.unscaledTime >= _nextPrice))
             {
                 _priced = (selected, Cash, ships);
                 _nextPrice = UnityEngine.Time.unscaledTime + PriceSeconds;
-                price = PriceAgain(selected, ships);
+                offer = PriceAgain(selected, ships);
             }
-            if (ships != Ships || help != HelpElsewhere || price != AgainPrice)
+            if (known != FleetKnown || selected != _inView || offer != (AgainPrice, CanBuyAgain) || !SameFleet())
             {
-                Ships = ships;
-                HelpElsewhere = help;
-                AgainPrice = price;
+                FleetKnown = known;
+                _inView = selected;
+                (AgainPrice, CanBuyAgain) = offer;
+                (_fleet, _counted) = (_counted, _fleet);
                 FleetChanged?.Invoke();
             }
         }
 
-        private int PriceAgain(Entity selected, int ships)
+        // Returns whether the player knows of the fleet.
+        private bool CountFleet(Entity selected)
+        {
+            _clay ??= World.GetExistingSystemManaged<ClayShipSystem>();
+            Others.Clear();
+            _counted.Clear();
+            var sold = false;
+            foreach (var (order, energy, number, ship) in
+                     SystemAPI.Query<RefRO<Collector>, RefRO<ShipEnergy>, RefRO<ShipNumber>>().WithEntityAccess())
+            {
+                var charge = Percent(energy.ValueRO);
+                if (ship != selected)
+                {
+                    Others.Add((ship, charge));
+                }
+                sold |= order.ValueRO.LastSale.Number > 0;
+                SystemAPI.TryGetComponent<OrbitTransfer>(ship, out var flight);
+                var picture = SystemAPI.TryGetComponent<ShipDesign>(ship, out var design) ? _clay?.Picture(design.Number) : null;
+                var phase = order.ValueRO.Phase;
+                var place = _counted.Count;
+                while (place > 0 && _counted[place - 1].Number > number.ValueRO.Value)
+                {
+                    place--;
+                }
+                _counted.Insert(place, new FleetShip(ship, number.ValueRO.Value, picture,
+                    FleetShip.State(phase, LowFor(phase, energy.ValueRO), charge, flight.Remaining > 0)));
+            }
+            return sold || _counted.Count > 1;
+        }
+
+        private bool SameFleet()
+        {
+            if (_fleet.Count != _counted.Count)
+            {
+                return false;
+            }
+            for (var i = 0; i < _fleet.Count; i++)
+            {
+                if (!_fleet[i].Same(_counted[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private (int Price, bool Possible) PriceAgain(Entity selected, int ships)
         {
             if (!SystemAPI.HasComponent<ShipDesign>(selected) || !SystemAPI.TryGetSingleton<ShipSlip>(out var slip) ||
                 ships >= slip.MostShips)
             {
-                return 0;
+                return default;
             }
             var price = SystemAPI.GetComponent<ShipDesign>(selected).Price;
-            if (Cash < price || !_berths.TryNearest(EntityManager, selected, out var berth))
-            {
-                return 0;
-            }
-            price += berth.Fee;
-            return Cash < price ? 0 : price;
+            var free = _berths.TryNearest(EntityManager, selected, out var berth);
+            price += free ? berth.Fee : 0;
+            return (price, free && Cash >= price);
         }
 
         // The answer may take a while. A ship that arrived has used up its request.
@@ -478,6 +498,12 @@ namespace SpaceJunkyard.Presentation
             _purchase = Entity.Null;
             _nextPrice = 0;
             Bought?.Invoke(reason);
+        }
+
+        // It has an order, but not the energy for the burns.
+        private static bool LowFor(CollectionPhase phase, in ShipEnergy battery)
+        {
+            return !battery.CanDepart && phase == CollectionPhase.Searching;
         }
 
         // Reserve 0% for the exact point where the command receiver shuts down.

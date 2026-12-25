@@ -46,6 +46,13 @@
 .badge.info.refueling .badge-sign {
     background-image: url("Icons/badge-refueling.png");
 }
+/* A fleet without trouble, and one that can grow. */
+.badge.info.well .badge-sign {
+    background-image: url("Icons/badge-check.png");
+}
+.badge.info.more .badge-sign {
+    background-image: url("Icons/badge-plus.png");
+}
 
 /* The game is working on it. */
 .waiting-dots {

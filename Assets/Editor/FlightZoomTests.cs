@@ -380,6 +380,37 @@ namespace SpaceJunkyard.Tests
             yield return null;
         }
 
+        // A finger rests on a panel while another opens the yard. The flight never hears of it again, so it must not
+        // make a pinch with the first finger that lands in space afterwards.
+        [UnityTest]
+        public IEnumerator AFingerFromBeforeTheYardMakesNoPinch()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            var hud = Object.FindAnyObjectByType<SalvageHud>();
+            var enable = typeof(SalvageHud).GetMethod("SetFlightEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
+            var rest = Middle(_hud.Q("ship-name"));
+            Touch(5, rest, TouchPhase.Began);
+            yield return null;
+            // With no frame in between, as the flight does not look at its fingers while the yard is open.
+            enable.Invoke(hud, new object[] { false });
+            enable.Invoke(hud, new object[] { true });
+            yield return null;
+            var held = Distance;
+            Touch(6, Free(), TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 8; step++)
+            {
+                Touch(6, Free() + new Vector2(0, -20 * step), TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(6, Free() + new Vector2(0, -160), TouchPhase.Ended);
+            yield return Settled();
+            Assert.AreEqual(held, Distance, 0.001f, "One finger zoomed");
+            Touch(5, rest, TouchPhase.Ended);
+            yield return null;
+        }
+
         private IEnumerator Fly()
         {
             _background = InputSystem.settings.backgroundBehavior;
