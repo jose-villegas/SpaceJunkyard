@@ -202,7 +202,8 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator EachFlightEventIsHeardOnceAtAnySpeed([Values(1, 20, 120)] int speed)
+        public IEnumerator EachFlightEventIsHeardOnceAtAnySpeed(
+            [ValueSource(typeof(GameDynamics), nameof(GameDynamics.Speeds))] int speed)
         {
             yield return new EnterPlayMode();
             Listen();
@@ -304,6 +305,12 @@ namespace SpaceJunkyard.Tests
             Time.timeScale = 0;
             yield return Within(3, () => Source("Burn") == null);
             Time.timeScale = 0.05f;
+            yield return Within(3, () => Source("Burn") != null);
+            // The player's own pause, in the middle of the burn.
+            PressFlight("pause");
+            yield return Within(3, () => Source("Burn") == null);
+            Assert.IsTrue(World.GetComponentData<OrbitTransfer>(ship).Burning, "The burn waits");
+            PressFlight("speed-1");
             yield return Within(3, () => Source("Burn") != null);
             // Braking may take the last of the battery. It is still a burn.
             engine = Source("Burn");

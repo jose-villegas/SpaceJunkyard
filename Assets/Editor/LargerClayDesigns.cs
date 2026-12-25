@@ -41,7 +41,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Beams end to end out to the front of the area, with a tank and a booster at the far end.
-        private static ShipBlueprint LongShip()
+        internal static ShipBlueprint LongShip()
         {
             var ship = Bare("Long ship");
             for (var i = 0; i < 2; i++)
