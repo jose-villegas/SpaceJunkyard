@@ -427,11 +427,11 @@ namespace SpaceJunkyard.Tests
             var tile = _root.Q("again").worldBound;
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
             Assert.AreEqual(possible ? 1 : 0.5f, shape.resolvedStyle.opacity, 0.01f, $"{where}: faded while it cannot be had");
-            // Of the ship itself, as its photo leaves a rim. Edges fall on whole pixels.
+            // Of the ship itself, as its photo leaves a rim.
             var drawn = Drawn(shape).ToList();
             var ship = Rect.MinMaxRect(drawn.Min(at => at.x), drawn.Min(at => at.y), drawn.Max(at => at.x), drawn.Max(at => at.y));
-            Assert.LessOrEqual(Mathf.Max(ship.width, ship.height), 22.5f, $"{where}: too large");
-            Assert.GreaterOrEqual(Mathf.Min(Mathf.Min(ship.xMin - tile.xMin, tile.xMax - ship.xMax), ship.yMin - tile.yMin), 2.6f, $"{where}: {ship} is close to the edge of {tile}");
+            Assert.LessOrEqual(Mathf.Max(ship.width, ship.height), 21.5f, $"{where}: too large");
+            Assert.GreaterOrEqual(Mathf.Min(Mathf.Min(ship.xMin - tile.xMin, tile.xMax - ship.xMax), ship.yMin - tile.yMin), 3, $"{where}: {ship} is close to the edge of {tile}");
             Assert.AreEqual(tile.yMin + 14.5f, picture.center.y, 0.6f, $"{where}: its height");
             Assert.AreEqual(tile.center.x, picture.center.x, 0.51f, $"{where}: the picture is off the middle");
             Assert.Less(picture.width, ShipTiles().Single().Q(className: "tile-picture").worldBound.width - 5, $"{where}: as large as a ship there is");
@@ -446,7 +446,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(tile.yMin - 3, badge.yMin, 1, $"{where}: its corner");
             Assert.Greater(Between(offer, _root.Q("fleet-toggle")), 0, $"{where}: the badge at {badge} is on the icon beside it");
             Assert.IsFalse(badge.Overlaps(_root.Q("again-price").worldBound), $"{where}: the badge covers the price");
-            Assert.GreaterOrEqual(Gap(offer, shape), 0.7f, $"{where}: the badge at {badge} is close to the ship at {ship}");
+            Assert.GreaterOrEqual(Gap(offer, shape), 1, $"{where}: the badge at {badge} is close to the ship at {ship}");
         }
 
         private void CheckFleetControls(VisualElement resources, Camera camera, Entity tracked, bool refused, string where)
