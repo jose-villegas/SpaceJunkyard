@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation
         internal Vector3[] Points { get; } = new Vector3[Samples];
         internal byte[] Light { get; } = new byte[Samples];
         internal OrbitShape Path { get; private set; }
+        internal MapEnds Ends { get; private set; }
         internal int Revision { get; private set; }
 
         internal static void Trace(OrbitShape path, Vector3[] points)
@@ -28,8 +29,9 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal void Begin(OrbitShape path, float3 sun, float range)
+        internal void Begin(OrbitShape path, float3 sun, float range, MapEnds? ends = null)
         {
+            Ends = ends ?? new MapEnds(path.Low, path.High);
             if (!Path.SamePath(path))
             {
                 Path = path;

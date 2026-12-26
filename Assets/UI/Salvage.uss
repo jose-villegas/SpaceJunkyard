@@ -454,22 +454,76 @@
     background-image: url("Lucide/orbit.png");
 }
 /* Closed, it tells the time of arrival, which has no colour of its own. */
-#orbit-panel .fold-value {
+#orbit-panel #folded-clock {
+    display: none;
     color: var(--text);
+    font-size: 11px;
+}
+#orbit-panel #folded-clock.flying {
+    display: flex;
+}
+#folded-clock.long {
+    scale: 0.68 1;
+}
+#folded-clock.extended {
+    scale: 0.5 1;
+}
+#orbit-panel #folded-clock > .unity-label {
+    height: 16px;
+}
+#folded-clock .fraction {
+    width: 14px;
+    -unity-text-align: middle-left;
 }
 #orbit-panel .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--text);
 }
-#arrival-time {
+#arrival {
     height: 48px;
-    margin: 0;
     padding: 0 56px 0 8px;
+    justify-content: flex-end;
+}
+#arrival-time {
+    margin: 0;
+    padding: 0;
     font-size: 16px;
     -unity-text-align: middle-right;
+}
+#arrival.flying > #arrival-time, #arrival > #map-clock {
+    display: none;
+}
+#arrival.flying > #map-clock {
+    display: flex;
+}
+#map-clock .fraction {
+    width: 17px;
 }
 #tracks {
     height: 202px;
     margin-top: -6px;
+}
+#tracks > .floating-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0;
+}
+#tracks.live > .floating-label {
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+#tracks > .floating-label.shown {
+    opacity: 1;
+}
+#radii > .absent {
+    display: none;
+}
+#radii {
+    height: 21px;
+    justify-content: center;
+}
+#ap-value {
+    margin-left: 14px;
 }
 #orbit-key {
     margin: 6px 12px 0;
@@ -753,13 +807,36 @@
     font-size: 12px;
 }
 .compact #orbit-panel > .fold-body {
-    padding-bottom: 8px;
+    padding-bottom: 5px;
 }
 .compact #arrival-time {
     font-size: 14px;
 }
 .compact #tracks {
     height: 92px;
+}
+.compact #orbit-panel .two-places {
+    width: 15px;
+}
+.compact #orbit-panel .three-places {
+    width: 22px;
+}
+.compact #map-clock .fraction {
+    width: 16px;
+}
+.compact #orbit-panel .floating-label {
+    font-size: 12px;
+}
+.compact #orbit-panel .bead {
+    width: 26px;
+    height: 19px;
+}
+.compact #orbit-panel .bead.symbol {
+    width: 19px;
+    font-size: 13px;
+}
+.compact #radii {
+    height: 19px;
 }
 .compact #orbit-key {
     margin: 4px 8px 0;
@@ -844,6 +921,32 @@
 .compact.narrow #tracks {
     height: 56px;
 }
+.compact.narrow #orbit-panel .one-place, #orbit-panel #folded-clock .one-place {
+    width: 7px;
+}
+.compact.narrow #orbit-panel .two-places {
+    width: 13.5px;
+}
+#orbit-panel #folded-clock .two-places {
+    width: 14px;
+}
+.compact.narrow #orbit-panel .three-places, #orbit-panel #folded-clock .three-places {
+    width: 20px;
+}
+.compact.narrow #map-clock .fraction {
+    width: 15px;
+}
+.compact.narrow #orbit-panel .floating-label {
+    font-size: 11px;
+}
+.compact.narrow #orbit-panel .bead {
+    width: 24px;
+    height: 18px;
+}
+.compact.narrow #orbit-panel .bead.symbol {
+    width: 18px;
+    font-size: 12px;
+}
 .compact.narrow #orbit-panel > .fold-body {
-    padding-bottom: 6px;
+    padding-bottom: 3px;
 }

@@ -169,6 +169,7 @@ namespace SpaceJunkyard.Presentation
         private void Update()
         {
             FinishCheck();
+            FollowTwo(Time.unscaledDeltaTime);
             TurnBack();
             MakeRoom();
             FrameShip();
@@ -342,7 +343,7 @@ namespace SpaceJunkyard.Presentation
         // the whole area and every part.
         private Vector3 Roam()
         {
-            return ShipBlueprint.Reach * Mathf.Clamp01(2 - 2 * _zoom / FarthestZoom());
+            return ShipBlueprint.Reach * YardView.Roam(_zoom / FarthestZoom());
         }
 
         // Zoomed out as far as it goes, the whole build area is in sight.
@@ -389,8 +390,7 @@ namespace SpaceJunkyard.Presentation
             if (_draft.Revision != _inspected)
             {
                 _inspected = _draft.Revision;
-                _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null, _cells,
-                    ShipClay.FlightReach(_field));
+                _inspection = ShipInspection.Of(_draft.Specs, _budget);
                 // A launch that waits is about another design.
                 _launching = _departing = false;
                 StartCheck();
@@ -398,14 +398,18 @@ namespace SpaceJunkyard.Presentation
             _hud.Show(_draft, _inspection, _selected, _holding);
         }
 
-        // A check cannot be stopped halfway, so never let more than one run.
+        // Never lets more than one run. One about an older design gives up early, and the next starts once it has ended.
         private void StartCheck()
         {
             if (!_check.Running || _check.Done)
             {
                 _check.Dispose();
-                _check = new ShipCheck(_draft.Blueprint);
+                _check = new ShipCheck(_draft.Blueprint, _catalog);
                 _checked = _draft.Revision;
+            }
+            else if (_checked != _draft.Revision)
+            {
+                _check.Stop();
             }
         }
 
@@ -428,7 +432,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _check.Finish(_draft.Blueprint, ref _inspection);
-            _hud.Judge(_draft.Blueprint, _inspection);
+            _draft.Balance(_inspection.Balance);
+            _inspection.Judge(_draft.Specs, Refitting ? _tank : null, _cells, ShipClay.FlightReach(_field));
+            _hud.Judge(_draft, _inspection);
             if (_launching)
             {
                 _launching = false;

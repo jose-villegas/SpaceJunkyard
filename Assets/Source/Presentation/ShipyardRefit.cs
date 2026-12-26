@@ -61,7 +61,8 @@ namespace SpaceJunkyard.Presentation
                 return new ShipDraft(_catalog, _hud.DefaultName);
             }
             var name = Manager.GetComponentData<ShipName>(_docked).Value.ToString();
-            return new ShipDraft(_catalog, ShipDesign.Read(Manager, _docked, name));
+            return new ShipDraft(_catalog, ShipDesign.Read(Manager, _docked, name),
+                Manager.GetComponentData<ShipDesign>(_docked).BurnSeconds);
         }
 
         private YardBudget ReadBudget()
