@@ -115,4 +115,4 @@ Keep the silhouette readable from 30° off vertical. Use broad blocks of color, 
 
 Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Move and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
 
-[Showcase](../../README.md) · [Run the scenes](../Setup/) · [Rendering close up and at a distance](../Rendering/)
+[Showcase](../../README.md) · [Run the scenes](../Setup/)

@@ -15,14 +15,6 @@ namespace SpaceJunkyard.Presentation
         [SerializeField, Min(0)] private int _index;
         [SerializeField, Min(0.01f)] private float _pitch = SolarLeaf.DefaultPitch;
 
-        internal void Preview(float deployment)
-        {
-            var sun = RenderSettings.sun;
-            var light = sun == null ? Vector3.up : transform.parent.InverseTransformDirection(-sun.transform.forward);
-            var pose = Leaf().Pose(deployment, SolarAim.Tilt(light, deployment));
-            transform.SetLocalPositionAndRotation(pose.Position, pose.Rotation);
-        }
-
         private SolarLeaf Leaf()
         {
             return new SolarLeaf { Index = _index, Pitch = _pitch };
