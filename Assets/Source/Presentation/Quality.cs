@@ -15,9 +15,11 @@ namespace SpaceJunkyard.Presentation
             phone: 0.8f, desktop: 1f, new[] { 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f, 1.5f }));
         internal static readonly Dial<GlowSize> Glow = Line(new Dial<GlowSize>("quality.glow", "Glow", Changes.Live,
             phone: GlowSize.Quarter, desktop: GlowSize.Half, new[] { GlowSize.Off, GlowSize.Quarter, GlowSize.Half }));
-        // Pixels along a side of the sun's shadow map. A build without shadows would silently draw none.
-        internal static readonly Dial<int> Shadows = Line(new Dial<int>("quality.shadows", "Shadows", Changes.Live,
-            phone: 0, desktop: 2048, new[] { 0, 1024, 2048, 4096 }, size => size == 0 || PictureQuality.HasShadows));
+        // Pixels along a side of the shadow map, also in the launcher. In flight the Sun throws no shadows. A build without
+        // them would silently draw none anywhere.
+        internal static readonly Dial<int> YardShadows = Line(new Dial<int>("quality.yard.shadows", "Yard shadows", Changes.Live,
+            phone: 0, desktop: 2048, new[] { 0, 1024, 2048, 4096 }, size => size == 0 || PictureQuality.HasShadows,
+            size => size == 0 ? "Off" : $"{size}"));
         internal static readonly Dial<bool> YardEdges = Line(new Dial<bool>("quality.yard.edges", "Smooth yard edges",
             Changes.NextScreen, phone: false, desktop: true, Switch));
 

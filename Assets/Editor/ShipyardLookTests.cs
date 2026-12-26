@@ -25,9 +25,7 @@ namespace SpaceJunkyard.Tests
                 yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                     new LoadSceneParameters(LoadSceneMode.Single));
                 yield return EnterYard();
-                var look = _camera.GetComponent<UniversalAdditionalCameraData>();
-                Assert.IsTrue(look.renderPostProcessing);
-                Assert.AreEqual(AntialiasingMode.None, look.antialiasing);
+                Assert.IsTrue(_camera.GetComponent<UniversalAdditionalCameraData>().renderPostProcessing);
 
                 // Nothing but light of 1, as white paper in full light.
                 _camera.clearFlags = CameraClearFlags.SolidColor;
@@ -48,6 +46,26 @@ namespace SpaceJunkyard.Tests
                 }
                 RenderTexture.ReleaseTemporary(target);
                 UnityEngine.Object.Destroy(picture);
+                QualitySettings.SetQualityLevel(previous);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyDesktopsSmoothTheEdgesInTheYard([Values("PC", "Mobile")] string platform)
+        {
+            yield return new EnterPlayMode();
+            var previous = QualitySettings.GetQualityLevel();
+            try
+            {
+                QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, platform));
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                yield return EnterYard();
+                Assert.AreEqual(platform == "PC" ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None,
+                    _camera.GetComponent<UniversalAdditionalCameraData>().antialiasing);
+            }
+            finally
+            {
                 QualitySettings.SetQualityLevel(previous);
             }
         }

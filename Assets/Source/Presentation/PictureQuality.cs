@@ -39,7 +39,9 @@ namespace SpaceJunkyard.Presentation
                 Replace(current);
             }
             _copy.renderScale = Quality.Scale.Value;
-            var shadows = Quality.Shadows.Value;
+            // At exactly half the size the automatic filter shows hard squares, but only in the editor. Builds leave it out.
+            _copy.upscalingFilter = _copy.renderScale == 1 ? _original.upscalingFilter : UpscalingFilterSelection.Linear;
+            var shadows = Quality.YardShadows.Value;
             _copy.shadowDistance = shadows > 0 ? _original.shadowDistance : 0;
             if (shadows > 0)
             {
@@ -59,12 +61,13 @@ namespace SpaceJunkyard.Presentation
             QualitySettings.SetQualityLevel(_level, false);
             QualitySettings.renderPipeline = _original;
             QualitySettings.SetQualityLevel(level, false);
+            // At once, as a game that ends has no later.
             foreach (var component in _look.components)
             {
-                CoreUtils.Destroy(component);
+                Object.DestroyImmediate(component);
             }
-            CoreUtils.Destroy(_look);
-            CoreUtils.Destroy(_copy);
+            Object.DestroyImmediate(_look);
+            Object.DestroyImmediate(_copy);
             _original = _copy = null;
             _look = null;
         }
@@ -92,18 +95,13 @@ namespace SpaceJunkyard.Presentation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Begin()
         {
-#if UNITY_EDITOR
-            // The editor keeps the quality settings of a game that ended.
-            Application.quitting -= Release;
-            Application.quitting += Release;
-#endif
             Apply();
         }
 
         private static bool Fits(UniversalRenderPipelineAsset pipeline)
         {
             return Mathf.Approximately(pipeline.renderScale, Quality.Scale.Value) &&
-                ShadowsOf(pipeline) == Quality.Shadows.Value && GlowOf(pipeline.volumeProfile) == Quality.Glow.Value;
+                ShadowsOf(pipeline) == Quality.YardShadows.Value && GlowOf(pipeline.volumeProfile) == Quality.Glow.Value;
         }
 
         private static void Replace(UniversalRenderPipelineAsset original)
@@ -123,6 +121,13 @@ namespace SpaceJunkyard.Presentation
             }
             _copy.volumeProfile = _look;
             QualitySettings.renderPipeline = _copy;
+#if UNITY_EDITOR
+            // The editor keeps the quality settings when a game ends, and forgets this class when scripts change.
+            Application.quitting -= Release;
+            Application.quitting += Release;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= Release;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Release;
+#endif
         }
 
         private static void SetGlow(GlowSize glow)
