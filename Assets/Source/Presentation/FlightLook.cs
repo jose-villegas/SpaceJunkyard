@@ -28,6 +28,10 @@ namespace SpaceJunkyard.Presentation
         // pulls counts, not what the planet has pushed the view up.
         private const float Pull = 20;
 
+        // A finger has to go this many degrees up, and more up than to the side, before the tilt that the planet has raised
+        // becomes the chosen one. No finger goes sideways in a straight line.
+        private const float Wobble = 1;
+
         private readonly float _openTilt;
         private readonly float _openYaw;
         private float _yaw;
@@ -53,6 +57,9 @@ namespace SpaceJunkyard.Presentation
         private bool _landing;
         private bool _blocked;
         private float _pulled;
+        private float _lifted;
+        // Two taps are answered as quickly on the way to another ship as anywhere.
+        private bool _restoring;
         private float _clearFor;
 
         internal float Usual { get; }
@@ -78,15 +85,16 @@ namespace SpaceJunkyard.Presentation
             _goal = Distance = Usual;
             _aside = Vector3.zero;
             _turning = _centring = 0;
-            _held = _prompt = _landing = false;
-            _pulled = 0;
+            _held = _prompt = _landing = _restoring = false;
+            _pulled = _lifted = 0;
         }
 
         // A drag begins. It goes on from what shows, wherever the planet has put that.
         internal void Hold()
         {
             _held = _prompt = true;
-            _turning = _pulled = 0;
+            _restoring = false;
+            _turning = _pulled = _lifted = 0;
             _tilt = Tilt;
         }
 
@@ -97,15 +105,16 @@ namespace SpaceJunkyard.Presentation
 
         internal void Turn(Vector2 by)
         {
-            var was = _tilt;
+            var (was, yaw) = (_tilt, _yaw);
             ViewHands.Turn(ref _yaw, ref _tilt, by);
             var side = Mathf.Sign(Tilt);
             if (!_blocked || side * was < 0)
             {
-                _pulled = 0;
+                _pulled = _lifted = 0;
                 return;
             }
             var pull = side * (was - _tilt);
+            _lifted = Mathf.Max(0, _lifted - pull - Mathf.Abs(_yaw - yaw));
             if (pull > 0)
             {
                 _pulled += pull;
@@ -114,9 +123,12 @@ namespace SpaceJunkyard.Presentation
             }
             else if (pull < 0)
             {
-                // Away from the planet it follows the finger at once.
                 _pulled = 0;
-                _tilt = Mathf.Clamp(Tilt + _tilt - was, -YardView.Steepest, YardView.Steepest);
+                if (_lifted > Wobble)
+                {
+                    // Away from the planet it follows the finger at once.
+                    _tilt = Mathf.Clamp(Tilt + _tilt - was, -YardView.Steepest, YardView.Steepest);
+                }
             }
         }
 
@@ -136,7 +148,7 @@ namespace SpaceJunkyard.Presentation
         // The angle and the place, not the distance. Like a drag, it goes on from what shows.
         internal void Restore()
         {
-            _prompt = true;
+            _prompt = _restoring = true;
             _tilt = Tilt;
             _turnedFrom = new Vector2(Mathf.DeltaAngle(_openYaw, _yaw), _tilt - _openTilt);
             _turning = 1;
@@ -183,7 +195,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _prompt = _landing = true;
             }
-            var speed = _landing && !_held ? LandSpeed : ClimbSpeed;
+            var speed = _landing && !_restoring ? LandSpeed : ClimbSpeed;
             if (!_prompt && _blocked)
             {
                 // It stays as high as it had to go, and does not follow every bit of the way down.
@@ -195,9 +207,11 @@ namespace SpaceJunkyard.Presentation
             }
             Tilt = UiMotion.Reduced && speed > ReturnSpeed ? tilt : Mathf.MoveTowards(Tilt, tilt, speed * seconds);
             // The tilt wanted moves with the ship, so whether it is reached shows only now.
-            if (!_held && _turning <= 0 && landing == null && Tilt == tilt)
+            if (_turning <= 0 && Tilt == tilt)
             {
-                _prompt = _landing = false;
+                _restoring = false;
+                _landing = landing != null;
+                _prompt = _held || _landing;
             }
         }
 
