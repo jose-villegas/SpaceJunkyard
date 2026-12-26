@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const int MostBytes = 8 * 1024;
 
         public int Version;
+        // For ever: designs and saved games name their parts by it. One that is renamed or gone keeps them from opening.
         public string Id;
         // Hull for the one part that all others hang on. It never moves, so it may be larger than they.
         public string Role;

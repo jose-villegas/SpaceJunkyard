@@ -36,7 +36,9 @@ namespace SpaceJunkyard.World.Ships
                 if (!Recall(ref state, ref credit.Deal))
                 {
                     _balance.GetSingletonRW<GameResources>().ValueRW.Cash += credit.Amount;
-                    _book.GetSingletonRW<Ledger>().ValueRW.Lent += credit.Amount;
+                    ref var book = ref _book.GetSingletonRW<Ledger>().ValueRW;
+                    book.Lent += credit.Amount;
+                    book.Cheated = true;
                     Close(ref state, ref credit.Deal, Refusal.None);
                 }
                 state.EntityManager.DestroyEntity(request);
@@ -46,6 +48,19 @@ namespace SpaceJunkyard.World.Ships
     }
 
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+    internal static class CheatMark
+    {
+        // The game stops saving itself, so that its last honest state stays.
+        internal static void Set(EntityManager manager)
+        {
+            using var query = manager.CreateEntityQuery(ComponentType.ReadWrite<Ledger>());
+            if (query.TryGetSingletonRW<Ledger>(out var ledger))
+            {
+                ledger.ValueRW.Cheated = true;
+            }
+        }
+    }
+
     // Money lent by a cheat, or taken back. What is bought and sold in between stays bought and sold.
     internal struct CashCredit : IComponentData
     {
