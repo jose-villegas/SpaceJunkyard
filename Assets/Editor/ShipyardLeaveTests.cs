@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Sales(ship));
             Assert.AreEqual(24, World.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.IsFalse(World.HasComponent<LastRefit>(ship));
-            Assert.AreEqual("", Tip());
+            Assert.AreEqual("", Said());
             Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             using var requests = World.CreateEntityQuery(typeof(ShipRefit));
@@ -221,39 +221,37 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator TipsOnlyFollowNewsFromTheShip()
+        public IEnumerator MessagesOnlyFollowNewsFromTheShip()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return MoorMochi();
             var ship = Ship(World);
-            var tip = _flight.Q<Label>("tip-message");
             var percent = _flight.Q<Label>("energy-percent");
             SetBattery(ship, 90, 0);
             yield return Within(5, () => percent.text == "50%");
-            yield return Within(8, () => Tip() == "");
+            yield return Within(8, () => Said() == "");
             Assert.IsTrue(_flight.Q("refit").enabledSelf, "The receipt is gone, though the ship still waits in its berth");
 
-            tip.text = "untouched";
             SetBattery(ship, 81, 0);
             yield return Within(5, () => percent.text == "45%");
             yield return null;
-            Assert.AreEqual("untouched", tip.text, "The battery level is not part of any tip");
+            Assert.AreEqual("", Said(), "The battery is far from empty");
 
             var text = (Localizer)LocalizerHost.Current;
             text.Use(text.Set.Find("de"));
-            Assert.AreEqual("", Tip(), "Another language is no news");
+            Assert.AreEqual("", Said(), "Another language is no news");
             text.Use(text.Source);
 
             SetBattery(ship, 0, 0);
             yield return Within(5, () => !_flight.Q("refit").enabledSelf);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
-            Assert.AreEqual("", Tip());
+            Assert.AreEqual(("No energy", "", "1"), (_flight.Q<Label>("status").text, Said(), MessageCount), "Said once");
             SetBattery(ship, 180, 2);
             yield return Within(5, () => _flight.Q("refit").enabledSelf);
             Assert.IsTrue(_flight.Q("collect").enabledSelf);
-            Assert.AreEqual("", Tip());
+            Assert.AreEqual("", Said());
         }
 
         [UnityTest]

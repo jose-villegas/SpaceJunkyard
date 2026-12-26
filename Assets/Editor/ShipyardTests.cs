@@ -774,12 +774,12 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A rolling number keeps its old digits in an extra label until the turn ends.
+        // A rolling number keeps its old digits in an extra label until the turn ends. The words of a message are no number.
         private IEnumerator Rolled(VisualElement panel = null)
         {
             panel ??= _root.Q("design");
             yield return Within(5, () => panel.Query<Label>().Where(item =>
-                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") &&
+                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") && !item.ClassListContains("words") &&
                 item.resolvedStyle.position == Position.Absolute &&
                 item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
         }
@@ -897,8 +897,9 @@ namespace SpaceJunkyard.Tests
             var screen = panel.panel.visualTree.worldBound;
             Check(misses, () => Assert.LessOrEqual(panel.worldBound.xMax, screen.xMax, language));
             Check(misses, () => Assert.LessOrEqual(panel.worldBound.yMax, screen.yMax, language));
-            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item))
-                         .ToList())
+            // Words that run on one line are longer than what shows them.
+            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item) &&
+                         !item.parent.ClassListContains("window")).ToList())
             {
                 var where = $"{language}: {label.name} '{label.text}'";
                 Check(misses, () => Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where));
@@ -909,8 +910,8 @@ namespace SpaceJunkyard.Tests
                 var size = label.MeasureTextSize(label.text, room.width,
                     wraps ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined, 0,
                     VisualElement.MeasureMode.Undefined);
-                // Single-line buttons may shrink from 15 to 11 points, and so may what a ship is doing.
-                var shrink = label is Button ? 11f / 15
+                // Single-line buttons may shrink from 15 to 11 points, and so may what a ship is doing. A word below its sign keeps its size.
+                var shrink = label is Button && !label.ClassListContains("sign-above") ? 11f / 15
                     : label.name == "status" && panel.name == "selection-panel" ? 11 / label.resolvedStyle.fontSize : 1;
                 Check(misses, () => Assert.LessOrEqual(size.x * shrink, room.width + 1, where));
                 Check(misses, () => CheckHeight(label, size.y * shrink, 2, label.resolvedStyle.fontSize * shrink, where));
@@ -1181,7 +1182,7 @@ namespace SpaceJunkyard.Tests
         // The messages in the design panel, a line for each.
         internal static string Words(VisualElement yard)
         {
-            return string.Join("\n", yard.Query<Label>(className: "words").ToList().Select(words => words.text).Where(text => text != ""));
+            return string.Join("\n", yard.Query<RoleText>(className: "words").ToList().Select(words => words.Words).Where(text => text != ""));
         }
 
         // The levels of those messages, in the same order.

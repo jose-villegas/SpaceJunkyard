@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Presentation
         private Button _collect;
         private Button _sell;
         private Button _refit;
-        private SalvageGuide _guide;
+        private ShipMessages _messages;
         private FleetControls _fleet;
         private FlightSounds _sounds;
         private ClayTouch _touch;
@@ -75,7 +75,8 @@ namespace SpaceJunkyard.Presentation
             _name = _selection.Q<Label>("ship-name");
             _state = _selection.Q<PanelBadge>("ship-state");
             _ship = new IconToggle(_selection, "Ship", PanelSize.Open, true);
-            _room = new ShipRoom(_selection, _ship);
+            _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge, StateLine);
+            _room = new ShipRoom(_selection, _ship, _messages.List);
             _money = new IconToggle(resources.Q("resources-panel"), "Money", PanelSize.Open);
             _orbitPanel = commands.Q("orbit-panel");
             _orbit = new IconToggle(_orbitPanel, "Map");
@@ -105,8 +106,7 @@ namespace SpaceJunkyard.Presentation
             _map = new OrbitMap(_orbitPanel);
             commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(commands.customStyle);
-            _guide = new SalvageGuide(_selection.Q("tip"), _bridge);
-            _fleet = new FleetControls(commands, _bridge, _guide);
+            _fleet = new FleetControls(commands, _bridge, _orbit);
             _language = GameLanguage.Watch(Translate);
             _collect.clicked += Collect;
             _sell.clicked += Sell;
@@ -141,7 +141,6 @@ namespace SpaceJunkyard.Presentation
             _sell.clicked -= Sell;
             _refit.clicked -= OpenYard;
             _bridge.YardClosed -= ReturnToFlight;
-            _guide.Dispose();
             _fleet.Dispose();
             _bridge.CashChanged -= ShowCash;
             _bridge.SelectionChanged -= ShowSelection;
@@ -156,6 +155,7 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Dispose();
             _exposure.Dispose();
             _room.Dispose();
+            _messages.Dispose();
             _ship.Dispose();
             _money.Dispose();
             _orbit.Dispose();
@@ -170,7 +170,7 @@ namespace SpaceJunkyard.Presentation
             _collect.text = text.Get("hud.collect");
             _sell.text = text.Get("hud.sell");
             _refit.text = text.Get("hud.refit");
-            _guide.Translate(text);
+            _messages.Translate(text);
             _fleet.Translate(text);
             _selection.Q<Label>("cargo-label").text = text.Get("hud.cargo");
             _fuel.Q<Label>("fuel-label").text = text.Get("hud.fuel");
@@ -247,7 +247,7 @@ namespace SpaceJunkyard.Presentation
             _sell.style.display = refit ? DisplayStyle.None : DisplayStyle.Flex;
             _refit.style.display = refit ? DisplayStyle.Flex : DisplayStyle.None;
             ButtonLock.Set(_refit, _bridge.CanRefit);
-            _guide.Refresh();
+            _messages.Refresh();
         }
 
         private void Collect()
@@ -267,6 +267,7 @@ namespace SpaceJunkyard.Presentation
             {
                 GameSound.Await();
                 _sounds.AwaitAnswer();
+                _messages.AwaitAnswer();
             }
         }
 
@@ -349,7 +350,7 @@ namespace SpaceJunkyard.Presentation
             _charge = charge;
             _energyFill.style.width = Length.Percent(charge);
             _lowEnergy.Show(_bridge.ShortOfEnergy);
-            // Orders and tips depend on having power, not on how much.
+            // Orders and messages depend on having power, not on how much.
             if (_powered != charge > 0)
             {
                 _powered = charge > 0;
@@ -366,11 +367,12 @@ namespace SpaceJunkyard.Presentation
             if (message != _message)
             {
                 _message = message;
-                _status.text = _text.Get(message);
+                _status.text = RoleText.Bare(_text.Get(message));
                 var trouble = Trouble(message);
                 _status.EnableInClassList(OutOfEnergy, trouble == OutOfEnergy);
                 _status.EnableInClassList(Stuck, trouble == Stuck);
             }
+            _messages.Follow(empty);
             // It stays when the panel is closed.
             _state.Show(level, doing);
             var open = _orbit.Size == PanelSize.Open;
@@ -389,6 +391,12 @@ namespace SpaceJunkyard.Presentation
                 ShowArrival(flight.Remaining);
             }
             _mapped = open;
+        }
+
+        // The key of what it says, or null while it is out of sight: only the open panel shows it.
+        private string StateLine()
+        {
+            return _ship.Size == PanelSize.Open ? _message : null;
         }
 
         // Minutes and seconds on the closed map, only while the ship is on its way.
