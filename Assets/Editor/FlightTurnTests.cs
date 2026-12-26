@@ -247,11 +247,12 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(tilt, 45, "Turned already");
                 for (var i = 1; i <= 60; i++)
                 {
-                    Touch(1, Free() + (pinch ? -i : 40 + i) * Vector2.up, TouchPhase.Moved);
+                    Touch(1, Free() + (pinch ? 2 * i * Vector2.left : (40 + i) * Vector2.up), TouchPhase.Moved);
                     yield return null;
                     Assert.Less(Look.Tilt, tilt + 0.1f, "Turned against the hands");
                 }
-                Touch(1, Free() + (pinch ? -60 : 100) * Vector2.up, TouchPhase.Ended);
+                Assert.AreEqual(pinch, ((TwoFingers)typeof(FlightHands).GetField("_two", Hidden).GetValue(Hands)).Zooming, "A pinch");
+                Touch(1, Free() + (pinch ? 120 * Vector2.left : 100 * Vector2.up), TouchPhase.Ended);
                 if (pinch)
                 {
                     Touch(2, Free() + 100 * Vector2.right, TouchPhase.Ended);
@@ -268,8 +269,35 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static FlightLook Look => ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden)
-            .GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
+        // The next ship is measured a frame after it is chosen, and the finger is up by then.
+        [UnityTest]
+        public IEnumerator ATurnThatEndsAsAHiddenShipIsChosenKeepsTheView()
+        {
+            yield return new EnterPlayMode();
+            yield return LookAway();
+            var other = Across();
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            Touch(1, Free(), TouchPhase.Began);
+            yield return null;
+            Touch(1, Free() + 40 * Vector2.up, TouchPhase.Moved);
+            yield return null;
+            Assert.IsTrue(Hands.Busy, "The finger does not turn it");
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            Touch(1, Free() + 40 * Vector2.up, TouchPhase.Ended);
+            yield return null;
+            Assert.AreEqual((other, 0f, false), (Bridge.Selected, Bridge.ShipRadius, Hands.Busy), "Not between the choice and the size");
+            var tilt = Look.Tilt;
+            yield return null;
+            yield return Landed();
+            yield return Wait(0.5f);
+            Assert.Greater(Bridge.ShipRadius, 0);
+            Assert.AreEqual(tilt, Look.Tilt, 0.5f, "Turned against the hands");
+        }
+
+        private static FlightCamera Flight => (FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden)
+            .GetValue(Object.FindAnyObjectByType<SalvageHud>());
+        private static FlightLook Look => Flight.Look;
+        private static FlightHands Hands => (FlightHands)typeof(FlightCamera).GetField("_hands", Hidden).GetValue(Flight);
 
         // Low, and away from the planet.
         private IEnumerator LookAway()
