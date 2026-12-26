@@ -325,10 +325,12 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void TheGlowStaysWhileTheSunIsJustOutOfView()
         {
-            // As in a flight. The ball of the sun itself would end 31 degrees from the middle, and the view does at 30.
+            // As in a flight. Culling takes the box around the ball, along the axes of the world. So the right edge of the view
+            // looks along one of them here, and the box of a ball as large as the sun ends 13 units beside it.
             _camera.fieldOfView = 60;
             var sun = RaiseSun();
-            var glow = Glow(sun, Quaternion.AngleAxis(-44.5f, Vector3.up) * sun.transform.position);
+            sun.transform.position = 650 * (Quaternion.Euler(0, 14.5f, 0) * Vector3.forward);
+            var glow = Glow(sun, Quaternion.Euler(0, -30, 0) * Vector3.forward);
             Assert.Less(glow.Max(), 1, "The disc is out of view");
             Assert.Greater(glow[Pixels / 2 * Pixels + Pixels - 1], 0.005f, "Its glow is not");
         }

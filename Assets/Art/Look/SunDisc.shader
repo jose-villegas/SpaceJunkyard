@@ -28,11 +28,12 @@ Shader "SpaceJunkyard/Sun Disc"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "FarAway.hlsl"
 
-            // How many times as wide as the sun its ball is, as Sun.prefab has it. Culling goes by the ball, so the glow has to end
-            // inside it, and inside its flat sides.
+            // How many times as wide as the sun its ball is, as Sun.prefab has it. Only for culling, so the glow has to end inside it.
             #define BALL 2.4
-            // Where the glow ends, in radii of the sun.
+            // Where the glow ends, in radii of the sun. What is drawn ends there too, so less costs less.
             #define REACH 2.3
+            // The ball is made of flat sides and ends within its radius. This much more covers the whole glow.
+            #define COVER 1.04
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -61,7 +62,7 @@ Shader "SpaceJunkyard/Sun Disc"
                 float3 view = TransformWorldToView(centre);
                 // What the eye sees of a ball is a little wider than the ball, as it looks past its near side.
                 float seen = radius / sqrt(max(dot(view, view) - radius * radius, 0.01 * radius * radius));
-                o.disc = input.positionOS.xy * 2 * BALL;
+                o.disc = input.positionOS.xy * 2 * REACH * COVER;
                 o.positionCS = TransformWViewToHClip(Beside(view, o.disc * seen));
                 return o;
             }
