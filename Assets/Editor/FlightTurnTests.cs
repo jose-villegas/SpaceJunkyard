@@ -354,6 +354,55 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator NothingOfAMoveGoesToAnotherShipOrTheUsualView()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            var other = Copy(ship, Entity.Null);
+            Manager.SetComponentData(other, new Orbiter(26, 1));
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            yield return Flick(60, 1);
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return new WaitUntil(() => Bridge.Selected == other);
+            yield return null;
+            yield return Landed();
+            yield return Wait(1);
+            Assert.Less(OffCentre(other), 0.01f, "Another ship is in the middle");
+
+            yield return Flick(60, 1);
+            var hud = Object.FindAnyObjectByType<SalvageHud>();
+            ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(hud)).Restore();
+            yield return Wait(1);
+            Assert.Less(OffCentre(other), 0.01f, "The usual view is in the middle");
+
+            yield return Flick(60, 1);
+            yield return TapKey(Key.Home);
+            yield return Wait(1);
+            Assert.Less(OffCentre(other), 0.01f, "And with the key");
+        }
+
+        // Two fingers go up this many panel points in so few frames and lift.
+        private IEnumerator Flick(float points, int frames)
+        {
+            var (one, other) = (Free(), Free() + 100 * Vector2.right);
+            Touch(2, one, TouchPhase.Began);
+            Touch(3, other, TouchPhase.Began);
+            yield return null;
+            var way = points / Points * Vector2.up;
+            for (var frame = 1; frame <= frames; frame++)
+            {
+                Touch(2, one + way * frame / frames, TouchPhase.Moved);
+                Touch(3, other + way * frame / frames, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(2, one + way, TouchPhase.Ended);
+            Touch(3, other + way, TouchPhase.Ended);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator FingersThatComeAndGoNeitherTurnNorJump()
         {
             yield return new EnterPlayMode();

@@ -325,6 +325,54 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(_look.Distance, 5.3f, "Closer than the ship allows");
         }
 
+        // The planet swings aside while the camera begins to go round it.
+        [Test]
+        public void OnTheWayToALargeShipTheCameraDoesNotLeap([Values(0, 10, 30)] int tilt, [Values(9, 34)] int zoom, [Values] bool low,
+            [Values(30, 90, 150, 179)] int apart)
+        {
+            _look.Limit(3.5f, 180, true);
+            _planet = (low ? Lowest : 26) * Vector3.back;
+            _look.Zoom(zoom / 34f);
+            Run(1);
+            Turn(new Vector2(0, 2 * (tilt - 60)), 90);
+            Run(1);
+            _look.Limit(low ? 5.4f : 8, 180, true);
+            _look.Centre();
+            var (from, to, ease) = (-_planet, Quaternion.Euler(0, apart, 0) * -_planet, 0f);
+            var pace = CameraTracker.Pace(from, to);
+            while (ease < 1)
+            {
+                var last = _look.Place;
+                from = CameraTracker.Round(from, to, ref ease, Frame, pace);
+                _planet = -from;
+                Step();
+                Assert.Greater(Vector3.Distance(_planet, _look.Place), Clear);
+                Assert.Less(Vector3.Distance(last, _look.Place), 5, $"A leap {ease} of the way");
+            }
+        }
+
+        [Test]
+        public void TheWayRoundEndsOnTheNearSide([Values(-1, 1)] int way)
+        {
+            _look.Zoom(31 / 34f);
+            Run(1);
+            _planet = 26 * Vector3.back;
+            Turn(new Vector2(0, -200), 90);
+            Run(1);
+            _look.Limit(7.8f, 180, true);
+            _look.Centre();
+            var (from, to, ease) = (-_planet, Quaternion.Euler(0, 75 * way, 0) * -_planet, 0f);
+            var pace = CameraTracker.Pace(from, to);
+            while (ease < 1)
+            {
+                var last = _look.Place;
+                from = CameraTracker.Round(from, to, ref ease, Frame, pace);
+                _planet = -from;
+                Step();
+                Assert.Less(Vector3.Distance(last, _look.Place), 5, $"A leap {ease} of the way");
+            }
+        }
+
         // At 120x the planet passes the line to the ship while the camera goes round.
         [Test]
         public void TheCameraGoesRoundOnOneSide([Values(-20, -11, -5, 0)] int begins, [Values(0, 1, 4)] int beside, [Values(1, -1)] int way)
@@ -334,6 +382,9 @@ namespace SpaceJunkyard.Tests
             Turn(new Vector2(0, -120), 90);
             Run(1);
             Assert.Less(_look.Distance, 12, "Not at the ship");
+            // Across the middle of the view, whatever its tilt.
+            _planet = _look.Rotation * Quaternion.Euler(beside, way * -30, 0) * (Lowest * Vector3.back);
+            Step();
             for (var angle = -30f; angle < 50; angle += 45 * Frame)
             {
                 if (angle >= begins)
@@ -341,7 +392,7 @@ namespace SpaceJunkyard.Tests
                     _look.Limit(5.4f, 180, true);
                 }
                 var last = _look.Place;
-                _planet = Quaternion.Euler(beside, way * angle, 0) * (Lowest * Vector3.back);
+                _planet = _look.Rotation * Quaternion.Euler(beside, way * angle, 0) * (Lowest * Vector3.back);
                 Step();
                 Assert.Greater(Vector3.Distance(_planet, _look.Place), Clear);
                 Assert.Less(Vector3.Distance(last, _look.Place), 6, $"A jump at {angle}");
@@ -603,6 +654,132 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, two.CatchUp(Frame).magnitude);
         }
 
+        // At its limit the view turns round with the fingers, and nothing is made up for later.
+        [Test]
+        public void APinchBeyondTheLimitComesBackAtOnce([Values] bool closer)
+        {
+            _look.Limit(4, 149, true);
+            var ways = closer ? new[] { 30, 600, 40, 30, 29 } : new[] { 300, 50, 299, 300, 301 };
+            var two = new TwoFingers();
+            _look.Begin(ref two, Both(Vector2.zero, new Vector2(ways[0], 0)));
+            var least = _look.Distance;
+            for (var i = 1; i < ways.Length; i++)
+            {
+                for (var part = 1; part <= 60; part++)
+                {
+                    var last = _look.Distance;
+                    var apart = Mathf.Lerp(ways[i - 1], ways[i], part / 60f);
+                    var before = Mathf.Lerp(ways[i - 1], ways[i], (part - 1) / 60f);
+                    _look.Follow(ref two, Both(Vector2.zero, new Vector2(apart, 0)));
+                    Run(0.7f);
+                    Assert.AreEqual(Mathf.Clamp(last * before / apart, 4, 149), _look.Distance, 1e-3f * last, $"{apart} apart");
+                }
+                least = i == 1 ? _look.Distance : least;
+            }
+            Assert.AreEqual(closer ? 4 : 149, least, 0.01f);
+            Assert.AreEqual(least * ways[1] / ways[^1], _look.Distance, 0.1f);
+        }
+
+        [Test]
+        public void NothingOfAMoveIsLeftInTheNextPinch()
+        {
+            var two = new TwoFingers();
+            var finger = new Vector2(150, 0);
+            two.Begin(Both(Vector2.zero, finger), 34);
+            var by = new Vector2(20, 0);
+            two.Follow(Both(by, finger + by));
+            Assert.Greater(two.CatchUp(Frame).magnitude, 1);
+            two.Begin(new Dictionary<int, Vector2> { [1] = by }, 34);
+            Assert.Greater(two.CatchUp(Frame).magnitude, 1, "It goes on without them");
+            two.Begin(Both(by, finger), 34);
+            Assert.AreEqual(0, two.CatchUp(Frame).magnitude);
+        }
+
+        [Test]
+        public void QuickFingersThatGoTheSameWayMoveInOneFrame([Values(60, 100)] int one)
+        {
+            var two = new TwoFingers();
+            var other = 1.35f * one;
+            two.Begin(Both(Vector2.zero, new Vector2(150, 0)), 34);
+            Assert.AreEqual(1, two.Follow(Both(new Vector2(one, 0), new Vector2(150 + other, 0))).Change);
+            Assert.AreEqual((one + other) / 2f, two.CatchUp(100).x, 1e-3f);
+        }
+
+        // The other one shakes a little.
+        [Test]
+        public void AQuickFingerBesideAThumbZooms([Values(0, 25, 55, 135)] int way, [Values(0, 3)] int shakes)
+        {
+            var two = new TwoFingers();
+            two.Begin(Both(Vector2.zero, new Vector2(150, 0)), 34);
+            var by = 160 * new Vector2(Mathf.Cos(way * Mathf.Deg2Rad), Mathf.Sin(way * Mathf.Deg2Rad));
+            Assert.Greater(Mathf.Abs(two.Follow(Both(new Vector2(shakes, 0), new Vector2(150, 0) + by)).Change - 1), 0.2f);
+            Assert.AreEqual(0, two.CatchUp(100).magnitude);
+        }
+
+        // The first finger alone asks for more than the limit allows.
+        [Test]
+        public void AMoveAtTheLimitKeepsTheZoom()
+        {
+            _look.Limit(4, 149, true);
+            _look.Zoom(10);
+            Run(1);
+            var two = new TwoFingers();
+            _look.Begin(ref two, Both(Vector2.zero, new Vector2(150, 0)));
+            foreach (var (one, other) in new[] { (0, -14), (-14, -28), (-60, -60) })
+            {
+                _look.Follow(ref two, Both(new Vector2(one, 0), new Vector2(150 + other, 0)));
+                Step();
+            }
+            Run(1);
+            Assert.AreEqual(149, _look.Distance, 0.01f);
+        }
+
+        // The planet is gone, and the camera waits at the ship. One finger begins late.
+        [Test]
+        public void AMoveAtTheShipKeepsTheDistanceAndTheChosenZoom([Values(0, 5, 14, -14)] int late)
+        {
+            _planet = 26 * Vector3.back;
+            Turn(new Vector2(0, -110), 60);
+            Run(1);
+            _planet = 26 * Vector3.forward;
+            Run(1);
+            var distance = _look.Distance;
+            Assert.Less(distance, 8);
+            var two = new TwoFingers();
+            _look.Begin(ref two, Both(Vector2.zero, new Vector2(150, 0)));
+            var moved = 0f;
+            for (var gone = 5; gone <= 100; gone += 5)
+            {
+                moved += _look.Follow(ref two, Both(new Vector2(gone - Mathf.Min(gone, Mathf.Max(0, late)), 0), new Vector2(150 + gone + Mathf.Max(-gone, Mathf.Min(0, late)), 0))).x;
+                Step();
+                Assert.AreEqual(distance, _look.Distance, (moved == 0 ? 0.1f : 0.001f) * distance, $"After {gone} points");
+            }
+            Assert.Greater(moved, 40);
+            Run(2);
+            Assert.AreEqual(distance, _look.Distance, 0.01f, "A leap");
+            Turn(new Vector2(20, 0), 60);
+            Assert.AreEqual(34, _look.Distance, 0.1f, "The chosen zoom is gone");
+        }
+
+        [Test]
+        public void APinchRightAfterAMoveStartsFromWhatShows()
+        {
+            _planet = 26 * Vector3.back;
+            Turn(new Vector2(0, -110), 60);
+            Run(1);
+            var distance = _look.Distance;
+            var two = new TwoFingers();
+            _look.Begin(ref two, Both(Vector2.zero, new Vector2(150, 0)));
+            _look.Follow(ref two, Both(Vector2.zero, new Vector2(155, 0)));
+            Step();
+            _look.Follow(ref two, Both(new Vector2(30, 0), new Vector2(180, 0)));
+            Step();
+            _look.Begin(ref two, Both(Vector2.zero, new Vector2(150, 0)));
+            _look.Follow(ref two, Both(Vector2.zero, new Vector2(187.5f, 0)));
+            Run(1);
+            Assert.AreEqual(0.8f * distance, _look.Distance, 0.02f * distance);
+        }
+
         // Not quite parallel, one a little faster, and the other a little late.
         [Test]
         public void TwoFingersThatGoTheSameWayOnlyMove([Values(0, 45, 90, 180)] int way, [Values(0, 15, 30)] int apart,
@@ -633,7 +810,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(now, zoom, 1e-4f);
                 Move(by + two.CatchUp(Frame));
             }
-            two.Begin(Both(one, other), 1);
+            two.Begin(new Dictionary<int, Vector2>(), 1);
             for (var i = 0; i < 60; i++)
             {
                 Move(two.CatchUp(Frame));

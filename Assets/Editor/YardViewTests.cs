@@ -143,6 +143,20 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Vector3.Distance(Middle, last.Point), 1e-3f, "Not in the middle");
         }
 
+        [Test]
+        public void AtTheLimitTheWayBackBeginsAtOnce([Values(0.05f, 40)] float beyond)
+        {
+            var (last, zooms) = (0f, new List<float>());
+            foreach (var (zoom, _) in Pinch(Quaternion.identity, Middle, 3, Vector3.zero, new[] { 1, (1 + beyond) / 2, beyond, 0.9f * beyond + 0.1f, 1 }, 0))
+            {
+                zooms.Add(zoom);
+            }
+            Assert.AreEqual(beyond < 1 ? Farthest : 0.5f, zooms[2], 1e-3f, "Not at the limit");
+            last = zooms[2] * beyond / (0.9f * beyond + 0.1f);
+            Assert.AreEqual(last, zooms[3], 1e-3f);
+            Assert.AreEqual(beyond < 1 ? 0.5f : 9, zooms[4], 1e-3f, "On from there");
+        }
+
         private const float Farthest = 9;
 
         // What two fingers do that are so many times as far apart as they began, one after the other.
@@ -156,6 +170,7 @@ namespace SpaceJunkyard.Tests
             foreach (var way in ways)
             {
                 var now = Mathf.Clamp(two.Follow(Fingers(way, aside += drift)).Zoom, 0.5f, Farthest);
+                two.Stop(now);
                 yield return (now, YardView.Keep(YardView.Zoom(point, across, zoom, now), view, Middle, YardView.Roam(now / Farthest) * Reach));
             }
         }

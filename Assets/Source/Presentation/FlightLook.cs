@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -53,9 +54,11 @@ namespace SpaceJunkyard.Presentation
         private float _zoom;
         // The camera is beyond the planet with 1, before it with -1, and it is nowhere near with 0.
         private float _side;
-        // The side of the planet that it goes round on, from the planet's centre. It keeps to that one, wherever the planet moves
-        // meanwhile. Zero when it is not on its way.
+        // The side of the planet that it goes round on, from the planet's centre. It keeps to that one while the planet comes in
+        // the way. Zero when it is not on its way.
         private Vector3 _round;
+        // The zoom that the fingers gave up when they began from what shows, and the distance that was.
+        private (float Zoom, float Distance) _kept;
         // How far the fingers dragged since the last step.
         private Vector2 _drag;
         // While this lasts, the next zoom goes on from the last one.
@@ -99,6 +102,8 @@ namespace SpaceJunkyard.Presentation
                 return _planet + Vector3.Slerp(over, end, Mathf.Abs(past) / room);
             }
         }
+        // By the planet, elsewhere than the zoom.
+        private bool Held => Mathf.Abs(Mathf.Log(Distance / _zoom)) > 0.001f;
         // The same from a distance of one.
         private Vector3 Way => _aside - Rotation * Vector3.forward;
         // Of the view, from the direction of the planet's centre.
@@ -146,19 +151,42 @@ namespace SpaceJunkyard.Presentation
             _aside = Vector3.ClampMagnitude(_aside + Rotation * by, Aside);
         }
 
-        // The distance that was asked for last.
-        internal float Goal
+        // Whenever a finger comes or goes.
+        internal void Begin(ref TwoFingers two, Dictionary<int, Vector2> fingers)
         {
-            get => _goal;
-            set => _goal = value;
+            two.Begin(fingers, _goal);
+            _kept = default;
+        }
+
+        // Two fingers zoom, or else this returns the points that they move the view by.
+        internal Vector2 Follow(ref TwoFingers two, Dictionary<int, Vector2> fingers)
+        {
+            var (zoom, change, move) = two.Follow(fingers);
+            if (change != 1 && zoom == two.From && !two.Zooming)
+            {
+                // It was no zoom, so nothing is left of it.
+                (_goal, _zooming) = (zoom, 0);
+                if (_kept.Zoom > 0)
+                {
+                    Distance *= _kept.Distance / _zoom;
+                    _zoom = _kept.Zoom;
+                    _kept = default;
+                }
+            }
+            else if (change != 1)
+            {
+                Zoom(change);
+            }
+            return move;
         }
 
         // Whatever is in view keeps its place on the screen.
         internal void Zoom(float factor)
         {
             // A pinch begins from what shows, though the planet may hold the camera elsewhere than the zoom.
-            if (_zooming <= 0 && Mathf.Abs(Mathf.Log(Distance / _zoom)) > 0.001f)
+            if (_zooming <= 0 && Held)
             {
+                _kept = (_zoom, Distance);
                 _goal = _zoom = Distance;
             }
             _zooming = Pause;
@@ -206,6 +234,7 @@ namespace SpaceJunkyard.Presentation
             }
             _returning = Mathf.Max(0, _returning - seconds);
             _zooming -= seconds;
+            var angle = Angle;
             _planet = planet;
             var clear = Mathf.Max(ClearRadii * radius, radius + ClearHeight);
             _clear = radius > 0 && planet.magnitude > clear ? clear : 0;
@@ -220,9 +249,22 @@ namespace SpaceJunkyard.Presentation
             var dragged = _drag != Vector2.zero;
             Drag(seconds);
             Follow(seconds, Mathf.Abs(Mathf.Log(_zoom / zoom)), dragged);
-            // The nearest side at first, or over the top if the planet is right in the middle.
-            var round = !Passes(out _, out _) ? Vector3.zero : _round != Vector3.zero ? _round : 0.001f * (Rotation * Vector3.up) - _planet;
-            _round = Vector3.ProjectOnPlane(round, Way).normalized;
+            GoRound(angle);
+        }
+
+        // The nearest side at first, or over the top if the planet is right in the middle. As that leaves, the camera turns to
+        // the side that is nearest then, and is there when the way is clear.
+        private void GoRound(float angle)
+        {
+            if (!Passes(out _, out _))
+            {
+                _round = Vector3.zero;
+                return;
+            }
+            var nearest = Vector3.ProjectOnPlane(0.001f * (Rotation * Vector3.up) - _planet, Way).normalized;
+            var round = _round == Vector3.zero ? nearest : Vector3.ProjectOnPlane(_round, Way).normalized;
+            var share = Mathf.Clamp01((Angle - angle) / (Edge - angle));
+            _round = Quaternion.AngleAxis(share * Vector3.SignedAngle(round, nearest, Way), Way) * round;
         }
 
         // Whether the camera is on its way past the planet: how far from the middle of that way it begins and ends, and how far

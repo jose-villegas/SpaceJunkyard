@@ -105,7 +105,7 @@ namespace SpaceJunkyard.Presentation
             // Grabbing a part redraws the name, so keep what was typed as a separate step.
             _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
-            FollowTwo(float.PositiveInfinity);
+            EndTwo();
             _fingers[evt.pointerId] = evt.position;
             BeginTwo();
             if (_fingers.Count > 1)
@@ -206,8 +206,8 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Once a frame, when both fingers have been heard: they tell of their moves one after the other. A zoom keeps what
-        // was between them as they began where it was, wherever they drift, and the same way back leads to the same view. With
-        // endless seconds a move is over at once, so that the view stands still under the next finger.
+        // was between them as they began where it was, wherever they drift, and the same way back leads to the same view. At a
+        // limit the way back begins at once.
         private void FollowTwo(float seconds)
         {
             var (zoom, change, move) = _two.Follow(_fingers);
@@ -215,9 +215,17 @@ namespace SpaceJunkyard.Presentation
             {
                 (_zoom, _pivot) = (_two.From, _twoFrom);
                 Zoom(zoom / _two.From, _two.Between);
+                _two.Stop(_zoom);
             }
             Pan(move);
             Pan(_two.CatchUp(seconds));
+        }
+
+        // The view stands still under the next finger.
+        private void EndTwo()
+        {
+            FollowTwo(0);
+            _two.CatchUp(float.PositiveInfinity);
         }
 
         // The view first follows as far as the finger came.
@@ -340,7 +348,7 @@ namespace SpaceJunkyard.Presentation
         private void LetGo()
         {
             DropPart(false);
-            FollowTwo(float.PositiveInfinity);
+            EndTwo();
             foreach (var pointer in new List<int>(_fingers.Keys))
             {
                 _fingers.Remove(pointer);

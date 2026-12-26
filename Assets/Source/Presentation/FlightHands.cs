@@ -90,13 +90,18 @@ namespace SpaceJunkyard.Presentation
                 Forget(pointer);
                 _space.ReleasePointer(pointer);
             }
-            // Nothing of a move goes on without them.
-            _two.CatchUp(float.PositiveInfinity);
+            Drop();
             if (_mover >= 0)
             {
                 _space.ReleasePointer(_mover);
                 _mover = -1;
             }
+        }
+
+        // What is left of a move. Nothing of it goes on when the hands are taken away or the view goes elsewhere.
+        internal void Drop()
+        {
+            _two.CatchUp(float.PositiveInfinity);
         }
 
         internal void Update(float seconds)
@@ -165,6 +170,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (keys.homeKey.wasPressedThisFrame)
             {
+                Drop();
                 _look.Restore();
             }
             var closer = keys.equalsKey.isPressed || keys.numpadPlusKey.isPressed;
@@ -297,6 +303,7 @@ namespace SpaceJunkyard.Presentation
         private void Hold(int pointer, Vector2 position)
         {
             Follow();
+            Drop();
             _fingers[pointer] = position;
             _pinched = _fingers.Count > 1;
             _pressed = position;
@@ -308,7 +315,7 @@ namespace SpaceJunkyard.Presentation
         private void Rest()
         {
             _turning = false;
-            _two.Begin(_fingers, _look.Goal);
+            _look.Begin(ref _two, _fingers);
         }
 
         private void Drag(PointerMoveEvent evt)
@@ -347,15 +354,7 @@ namespace SpaceJunkyard.Presentation
         // Once a frame, when both fingers have been heard: they tell of their moves one after the other.
         private void Follow()
         {
-            var (zoom, change, move) = _two.Follow(_fingers);
-            if (change != 1 && zoom == _two.From)
-            {
-                _look.Goal = zoom;
-            }
-            else if (change != 1)
-            {
-                _look.Zoom(change);
-            }
+            var move = _look.Follow(ref _two, _fingers);
             Move(move);
         }
 

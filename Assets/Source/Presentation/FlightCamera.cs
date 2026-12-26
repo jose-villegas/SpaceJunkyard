@@ -50,6 +50,7 @@ namespace SpaceJunkyard.Presentation
         // As two taps in open space do.
         internal void Restore()
         {
+            _hands.Drop();
             Look.Restore();
         }
 
@@ -79,6 +80,7 @@ namespace SpaceJunkyard.Presentation
             {
                 if (_followed != Entity.Null)
                 {
+                    _hands.Drop();
                     Look.Centre();
                 }
                 _followed = ship;

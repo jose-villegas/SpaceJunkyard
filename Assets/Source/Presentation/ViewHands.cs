@@ -33,6 +33,7 @@ namespace SpaceJunkyard.Presentation
         internal float From { get; private set; }
         // The point between them then.
         internal Vector2 Between { get; private set; }
+        private Vector2 _across;
         private float _apart;
         private float _zoomed;
         private bool _zooming;
@@ -40,11 +41,18 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _moved;
         private Vector2 _late;
 
+        internal bool Zooming => _zooming;
+
         // Whenever a finger comes or goes. Unless two are left, nothing follows.
         internal void Begin(Dictionary<int, Vector2> fingers, float zoom)
         {
-            (Between, _apart) = Measure(fingers);
+            (Between, _across) = Measure(fingers);
+            _apart = Length(_across);
             (From, _zoomed, _zooming, _moving) = (zoom, 1, false, false);
+            if (fingers.Count == 2)
+            {
+                _late = Vector2.zero;
+            }
         }
 
         // The zoom now, and by how much it and the place changed since the last time. It zooms at once, and goes back to where
@@ -55,13 +63,17 @@ namespace SpaceJunkyard.Presentation
             {
                 return (From, 1, Vector2.zero);
             }
-            var (between, apart) = Measure(fingers);
+            var (between, across) = Measure(fingers);
+            var apart = Length(across);
             var aside = between - Between;
             var spread = Mathf.Abs(apart - _apart);
             var slides = aside.magnitude > Longer * spread;
             if (!_zooming && !_moving)
             {
-                _zooming = spread >= Zooms;
+                // Two quick fingers can do enough for both in one frame. That is a move if neither of them rests.
+                var half = (across - _across) / 2;
+                var both = Mathf.Min((aside + half).magnitude, (aside - half).magnitude) >= Moves;
+                _zooming = spread >= Zooms && !(slides && both);
                 _moving = !_zooming && slides && aside.magnitude >= Moves;
                 if (_moving)
                 {
@@ -74,7 +86,17 @@ namespace SpaceJunkyard.Presentation
             return step;
         }
 
-        private static (Vector2 Between, float Apart) Measure(Dictionary<int, Vector2> fingers)
+        // The view zoomed only this far. The way back begins at once.
+        internal void Stop(float zoom)
+        {
+            if (_zooming)
+            {
+                _apart *= zoom / (From * _zoomed);
+                _zoomed = zoom / From;
+            }
+        }
+
+        private static (Vector2 Between, Vector2 Across) Measure(Dictionary<int, Vector2> fingers)
         {
             if (fingers.Count != 2)
             {
@@ -84,8 +106,10 @@ namespace SpaceJunkyard.Presentation
             each.MoveNext();
             var one = each.Current;
             each.MoveNext();
-            return ((one + each.Current) / 2, Mathf.Max(1, Vector2.Distance(one, each.Current)));
+            return ((one + each.Current) / 2, one - each.Current);
         }
+
+        private static float Length(Vector2 across) => Mathf.Max(1, across.magnitude);
 
         // What is still to move, softly, also after the fingers are gone.
         internal Vector2 CatchUp(float seconds)
