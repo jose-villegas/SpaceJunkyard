@@ -45,6 +45,7 @@ namespace SpaceJunkyard.Presentation
         private List<FleetShip> _fleet = new();
         private List<FleetShip> _counted = new();
         private Entity _inView;
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) _orders;
 
         internal OrbitExposure Exposure { get; } = new();
         // From the screen, for what is drawn in space.
@@ -66,10 +67,9 @@ namespace SpaceJunkyard.Presentation
         // The change of speed that the last step began, even if the burn was over within it.
         internal double Ignition { get; private set; }
         internal ShipCargo Cargo { get; private set; }
-        private bool Ready => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
-        internal bool CanCollect => Ready && !Cargo.Full;
-        internal bool CanSell => Ready && Cargo.Count > 0;
-        internal bool CanRefit => Ready && AtYard;
+        internal bool CanCollect => Selected != Entity.Null && _orders.Collect == OrderBlock.None;
+        internal bool CanSell => Selected != Entity.Null && _orders.Sell == OrderBlock.None;
+        internal bool CanRefit => AtYard && _orders.Refit == OrderBlock.None;
         // Waiting in a habitat's berth with a design it can change.
         internal bool AtYard => Berthed && _designed;
         internal bool Berthed { get; private set; }
@@ -197,23 +197,55 @@ namespace SpaceJunkyard.Presentation
 
         internal bool OpenYard()
         {
-            return CanRefit && RefitBay.TryOpen(EntityManager, Selected);
+            return TryOrderBlock(OrderAction.Refit, out var block, out _) && block == OrderBlock.None &&
+                RefitBay.TryOpen(EntityManager, Selected);
+        }
+
+        internal bool TryOrderBlock(OrderAction action, out OrderBlock block, out CollectionPhase phase)
+        {
+            block = OrderBlock.None;
+            phase = CollectionPhase.Idle;
+            if (!SystemAPI.TryGetSingleton<ShipSelection>(out var selection) ||
+                selection.Resolve(EntityManager) != Selected || !SystemAPI.HasComponent<CollectRequest>(Selected))
+            {
+                return false;
+            }
+            var ship = SystemAPI.GetComponent<Collector>(Selected);
+            var cargo = SystemAPI.GetComponent<ShipCargo>(Selected);
+            if (action == OrderAction.Refit && (cargo.Count != 0 || !ship.Berthed || !SystemAPI.HasComponent<ShipDesign>(Selected)))
+            {
+                return false;
+            }
+            var orders = ReadOrders(Selected, ship.Phase, cargo);
+            phase = ship.Phase;
+            block = action switch
+            {
+                OrderAction.Collect => orders.Collect,
+                OrderAction.Sell => orders.Sell,
+                _ => orders.Refit
+            };
+            return true;
         }
 
         private bool Request(bool sell)
         {
-            if ((sell ? CanSell : CanCollect) && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
-                selection.Resolve(EntityManager) == Selected && SystemAPI.HasComponent<CollectRequest>(Selected) &&
-                SystemAPI.GetComponent<ShipEnergy>(Selected).Powered)
+            if (!TryOrderBlock(sell ? OrderAction.Sell : OrderAction.Collect, out var block, out _) || block != OrderBlock.None)
             {
-                var request = SystemAPI.GetComponentRW<CollectRequest>(Selected);
-                if (!request.ValueRO.Pending)
-                {
-                    request.ValueRW = new CollectRequest { Pending = true, Sell = sell };
-                    return true;
-                }
+                return false;
             }
-            return false;
+            SystemAPI.SetComponent(Selected, new CollectRequest { Pending = true, Sell = sell });
+            return true;
+        }
+
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) ReadOrders(Entity entity, CollectionPhase phase, ShipCargo cargo)
+        {
+            var powered = SystemAPI.GetComponent<ShipEnergy>(entity).Powered;
+            var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
+            var committed = SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight) && flight.Committed;
+            return (
+                CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, pending, committed),
+                CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, pending, committed),
+                CollectRequest.Check(OrderAction.Refit, phase, powered, cargo, pending, committed));
         }
 
         private void UpdateGlobals()
@@ -250,9 +282,10 @@ namespace SpaceJunkyard.Presentation
             UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
+            var orders = ReadOrders(entity, ship.Phase, cargo);
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
-                cargo.Capacity != Cargo.Capacity || ReadBusiness(entity, ship) || name.Value != _name.Value)
+                cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)
             {
                 _name = name;
                 SelectedName = name.Value.ToString();
@@ -260,6 +293,7 @@ namespace SpaceJunkyard.Presentation
                 Selected = entity;
                 Cargo = cargo;
                 Phase = ship.Phase;
+                _orders = orders;
                 SelectionChanged?.Invoke();
             }
             if (OrbitChanged != null)

@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using Shared.Persistence;
+using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -292,11 +293,58 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((CollectionPhase.Idle, 24), (copy.Work(ship).Phase, copy.Load(ship)));
             var flight = copy.Manager.GetComponentData<OrbitTransfer>(ship);
             Assert.Greater(flight.Remaining, 5);
+            var hud = copy.World.GetOrCreateSystemManaged<SalvageHudSystem>();
+            hud.ShowShip(ship);
+            hud.Update();
+            Assert.AreEqual(ship, hud.Selected);
+            Assert.IsFalse(hud.CanCollect, "The full ship will sell automatically after arrival");
+            Assert.IsFalse(hud.CanSell, "The committed transfer must finish first");
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Collect, out var collect, out _));
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Sell, out var sell, out _));
+            Assert.AreEqual((OrderBlock.Busy, OrderBlock.Busy), (collect, sell));
+            Assert.IsFalse(hud.RequestCollection());
+            Assert.IsFalse(hud.RequestSale());
+            Assert.IsFalse(copy.Manager.GetComponentData<CollectRequest>(ship).Pending);
+
             copy.Order(ship, true);
             CollectionTests.SolarTick(copy.World, 1);
             Assert.IsTrue(copy.Manager.GetComponentData<CollectRequest>(ship).Pending, "An order waits until it arrives");
             Assert.AreEqual(flight.Remaining - 1, copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6, "Not turned round in flight");
-            Until(copy, () => copy.Cash > game.Cash);
+            copy.Manager.SetComponentData(ship, default(CollectRequest));
+            Until(copy, () => copy.Work(ship).LastSale.Number > saved.LastSale.Number, false);
+        }
+
+        [Test]
+        public void GivingAnOrderUsesTheLiveShipAndDoesNotReplaceAnAcceptedRequest()
+        {
+            var game = Working();
+            var ship = game.ShipAt(1);
+            var manager = game.Manager;
+            manager.SetComponentData(ship, default(CollectRequest));
+            manager.SetComponentData(ship, default(OrbitTransfer));
+            var order = manager.GetComponentData<Collector>(ship);
+            order.Finish();
+            manager.SetComponentData(ship, order);
+            var cargo = manager.GetComponentData<ShipCargo>(ship);
+            cargo.Count = 1;
+            manager.SetComponentData(ship, cargo);
+            var hud = game.World.GetOrCreateSystemManaged<SalvageHudSystem>();
+            hud.ShowShip(ship);
+            hud.Update();
+            Assert.IsTrue(hud.CanSell);
+
+            cargo.Count = 0;
+            manager.SetComponentData(ship, cargo);
+            Assert.IsFalse(hud.RequestSale(), "The displayed hold has already been emptied");
+            Assert.IsTrue(hud.RequestCollection());
+            cargo.Count = 1;
+            manager.SetComponentData(ship, cargo);
+            Assert.IsFalse(hud.RequestSale(), "The accepted request is still pending");
+            var request = manager.GetComponentData<CollectRequest>(ship);
+            Assert.IsTrue(request.Pending && !request.Sell);
+
+            hud.ShowShip(game.ShipAt(2));
+            Assert.IsFalse(hud.RequestCollection(), "The displayed ship is no longer selected");
         }
 
         [Test]

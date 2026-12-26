@@ -21,6 +21,31 @@ namespace SpaceJunkyard.Tests
         // For tests about routes rather than weight.
         internal static readonly ShipWeight Immense = new() { Dry = 1e6, PerFuel = 1, Exhaust = 1e6, Rated = 1e6 };
 
+        [TestCase(OrderAction.Collect, true, false, false, 0, OrderBlock.None)]
+        [TestCase(OrderAction.Sell, true, false, false, 0, OrderBlock.Empty)]
+        [TestCase(OrderAction.Collect, false, false, false, 0, OrderBlock.NoEnergy)]
+        [TestCase(OrderAction.Sell, false, false, false, 0, OrderBlock.NoEnergy)]
+        [TestCase(OrderAction.Refit, false, false, false, 0, OrderBlock.NoEnergy)]
+        [TestCase(OrderAction.Collect, true, true, false, 0, OrderBlock.Busy)]
+        [TestCase(OrderAction.Collect, true, false, false, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, true, false, false, 3, OrderBlock.None)]
+        [TestCase(OrderAction.Collect, true, false, true, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, true, false, true, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, true, false, true, 2, OrderBlock.None)]
+        public void IdleOrderAdmission(object action, bool powered, bool pending, bool committed, int cells, object block)
+        {
+            Assert.AreEqual((OrderBlock)block, CollectRequest.Check((OrderAction)action, CollectionPhase.Idle,
+                powered, new ShipCargo { Count = cells, Capacity = 3 }, pending, committed));
+        }
+
+        [Test]
+        public void AShipWithAnOrderIsBusyInEveryNonIdlePhase([Values] CollectionPhase phase)
+        {
+            var cargo = new ShipCargo { Capacity = 3 };
+            Assert.AreEqual(phase == CollectionPhase.Idle ? OrderBlock.None : OrderBlock.Busy,
+                CollectRequest.Check(OrderAction.Collect, phase, true, cargo, false, false));
+        }
+
         [TestCase(2, false)]
         [TestCase(4, false)]
         [TestCase(4, true)]
