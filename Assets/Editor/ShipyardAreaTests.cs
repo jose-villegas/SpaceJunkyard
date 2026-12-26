@@ -208,7 +208,8 @@ namespace SpaceJunkyard.Tests
 
                 // So do two fingers that move together. They do not zoom until one of them lifts.
                 var (a, b) = (spot + new Vector2(-60, 0), spot + new Vector2(60, 0));
-                var move = new Vector2(120, -40);
+                // Not to the right: the next fingers would land on the panel there.
+                var move = new Vector2(-60, -40);
                 Touch(0, a, TouchPhase.Began);
                 Touch(1, b, TouchPhase.Began);
                 (a, b) = MoveFingers(a, b, a + move, b + move);

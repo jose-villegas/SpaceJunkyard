@@ -36,8 +36,10 @@ namespace SpaceJunkyard.Presentation
         // in each second. The finger turns the view less where that would be more.
         private const float PerDegree = 0.05f;
         private const float PerSecond = 5.4f;
-        // The same without a finger, where the planet makes the camera draw back. More only where it would be too late.
+        // The same without a finger, where the planet makes the camera draw back. More only where it would be too late, for
+        // large ships from close in the lowest orbits.
         private const float Calm = 3.3f;
+        private const float Hurry = 10;
         // It begins and ends with this share of that, and has all of it after so much of the way.
         private const float Least = 0.2f;
         private const float Onset = 0.15f;
@@ -340,7 +342,7 @@ namespace SpaceJunkyard.Presentation
             _drag = Vector2.zero;
             var degrees = by.magnitude * ViewHands.DegreesPerPoint;
             // A finger that turns the view towards the planet brings the camera to the ship, unless the planet hides it already.
-            if (degrees > 0 && _side >= 0 && Fits() && Angle > Edge && Approaches(by))
+            if (degrees > 0 && _side >= 0 && Fits() && _zoom * Way.magnitude < Far * Farthest && Angle > Edge && Approaches(by))
             {
                 _side = -1;
             }
@@ -397,10 +399,10 @@ namespace SpaceJunkyard.Presentation
             return closer;
         }
 
-        // Whether the ship has room before the planet, and the zoom is not so far that the planet changes nothing.
+        // Whether the camera has room before the planet, at this ship and in this orbit.
         private bool Fits()
         {
-            return _clear > 0 && _planet.magnitude - _clear >= _near * Way.magnitude && _zoom * Way.magnitude < Far * Farthest;
+            return _clear > 0 && _planet.magnitude - _clear >= _near * Way.magnitude;
         }
 
         // Brings the camera to where it belongs, but no faster than it may slide. A zoom is as fast as it is.
@@ -412,7 +414,7 @@ namespace SpaceJunkyard.Presentation
             }
             else if (_side == 0)
             {
-                _side = Distance > Touch ? 1 : -1;
+                _side = Distance > Touch || !Fits() ? 1 : -1;
             }
             // A lower orbit or a larger ship may leave no room before the planet.
             if (_side < 0 && Before() < 0.98f * _near)
@@ -439,7 +441,7 @@ namespace SpaceJunkyard.Presentation
             }
             var hides = Mathf.Asin(radius / _planet.magnitude) * Mathf.Rad2Deg;
             var left = Mathf.Log(Whole(Mathf.Min(Angle, hides)) / Distance);
-            return Mathf.Clamp(left * closer / (Mathf.Max(0, Angle - hides) + closer), calm, PerSecond * seconds);
+            return Mathf.Clamp(left * closer / (Mathf.Max(0, Angle - hides) + closer), calm, Hurry * seconds);
         }
 
         // The zoom, or as much of it as there is room for before the planet.

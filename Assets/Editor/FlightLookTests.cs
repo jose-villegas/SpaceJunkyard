@@ -320,7 +320,7 @@ namespace SpaceJunkyard.Tests
                 _planet = (lower ? Mathf.Max(Lowest, 26 - 0.01f * i) : Lowest) * Vector3.back;
                 Step();
                 Assert.Greater(Vector3.Distance(_planet, _look.Place), Clear);
-                Assert.Less(Vector3.Distance(last, _look.Place + (_planet.magnitude - 26) * Vector3.forward), 6, $"A jump in frame {i}");
+                Assert.Less(Vector3.Distance(last, _look.Place + (_planet.magnitude - 26) * Vector3.forward), 6.25f, $"A jump in frame {i}");
             }
             Assert.Greater(_look.Distance, 5.3f, "Closer than the ship allows");
         }
@@ -395,7 +395,7 @@ namespace SpaceJunkyard.Tests
                 _planet = _look.Rotation * Quaternion.Euler(beside, way * angle, 0) * (Lowest * Vector3.back);
                 Step();
                 Assert.Greater(Vector3.Distance(_planet, _look.Place), Clear);
-                Assert.Less(Vector3.Distance(last, _look.Place), 6, $"A jump at {angle}");
+                Assert.Less(Vector3.Distance(last, _look.Place), 6.25f, $"A jump at {angle}");
             }
             Assert.Greater(_look.Distance, 30, "Beyond the planet");
         }
@@ -818,17 +818,18 @@ namespace SpaceJunkyard.Tests
 
         // At 120x the ship brings the planet round. From every zoom and angle that hands can choose.
         [Test]
-        public void WithoutAFingerTheCameraDrawsBackCalmlyAndFarEnough([Values(Lowest, 24, 26)] float orbit, [Values(30, 60, 120)] int rate)
+        public void WithoutAFingerTheCameraDrawsBackCalmlyAndFarEnough([Values(Lowest, 24, 26)] float orbit, [Values(2.7f, 4, 5.4f, 7.8f)] float near,
+            [Values(30, 60, 120)] int rate)
         {
             var speed = 45 * Mathf.Pow(26 / orbit, 1.5f);
             var hidden = 0;
             for (var tilt = -85; tilt < 60; tilt += 12)
             {
-                for (var zoom = 3f; zoom < 56; zoom *= 1.1f)
+                for (var zoom = near; zoom < 56; zoom *= 1.1f)
                 {
                     _look = new FlightLook(60, 0, 34);
-                    _look.Limit(2.7f, 180, true);
-                    _look.Zoom(zoom / 34);
+                    _look.Limit(near, 180, true);
+                    _look.Zoom(zoom / _look.Distance);
                     _planet = 1000 * Vector3.up;
                     Turn(new Vector2(0, 2 * (tilt - 60)), 60);
                     Run(3);
@@ -841,7 +842,9 @@ namespace SpaceJunkyard.Tests
                         {
                             continue;
                         }
-                        var most = orbit < 24 ? 4.7f : 3.5f;
+                        // A ship without room before the planet sends the camera beyond it from much closer.
+                        var fits = orbit - Clear > near;
+                        var most = orbit < 24 ? fits ? 4.7f : 9.7f : fits ? 3.5f : orbit < 26 ? 7 : 4.2f;
                         Assert.Less(Mathf.Abs(Mathf.Log(_look.Distance / last)) * rate, most, $"A tug at {angle}, tilt {tilt}, zoom {zoom}");
                         var along = Mathf.Clamp01(Vector3.Dot(_planet, _look.Place) / _look.Place.sqrMagnitude);
                         if (Vector3.Distance(_planet, along * _look.Place) < Planet)

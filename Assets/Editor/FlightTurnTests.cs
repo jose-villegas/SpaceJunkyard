@@ -213,10 +213,15 @@ namespace SpaceJunkyard.Tests
             }
             Assert.Less(look.Tilt, 30);
             Bridge.RequestSpeed(120);
+            // Towards the planet as it comes. Behind one that leaves, the camera would stay halfway, and the next round hides
+            // the ship.
+            var began = Bridge.PlanetFromShip;
+            yield return Wait(0.2f);
+            var way = Mathf.Sign(Vector3.SignedAngle(began, Bridge.PlanetFromShip, Vector3.up));
             end = Time.realtimeSinceStartup + 20;
             while (look.Distance > 25 && Time.realtimeSinceStartup < end)
             {
-                look.Turn(new Vector2(-4, 0));
+                look.Turn(new Vector2(-4 * way, 0));
                 yield return null;
             }
             Assert.Less(look.Distance, 25, "The planet never came");
@@ -344,10 +349,12 @@ namespace SpaceJunkyard.Tests
             // As near as it goes, one finger begins far too early. What looks like a pinch until then leaves nothing behind.
             for (var i = 0; i < 40; i++)
             {
-                yield return Wheel(Free(), -1);
+                yield return Wheel(Free(), 1);
             }
             yield return Wait(1);
-            var near = Distance;
+            float Ahead() => _camera.transform.InverseTransformPoint(_camera.transform.parent.position).z;
+            var near = Ahead();
+            Assert.Less(near, 6, "Not as near as it goes");
             Touch(2, left, TouchPhase.Began);
             Touch(3, right, TouchPhase.Began);
             yield return null;
@@ -360,7 +367,7 @@ namespace SpaceJunkyard.Tests
             Touch(2, left + 66 * Vector2.right, TouchPhase.Ended);
             Touch(3, right + 80 * Vector2.right, TouchPhase.Ended);
             yield return Wait(0.5f);
-            Assert.AreEqual(near, Distance, 0.001f * near, "A move at the limit does not zoom");
+            Assert.AreEqual(near, Ahead(), 0.001f * near, "A move at the limit does not zoom");
         }
 
         [UnityTest]
