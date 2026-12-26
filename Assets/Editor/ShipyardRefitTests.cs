@@ -93,8 +93,9 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsTrue(clay == null, "The old clay is released");
             // The sale folded the wings, and they carry on opening where the refit found them.
+            // In steps as short as this machine's own frames, which must not lose their fractions.
             yield return TestClock.Trip(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
-                World.GetComponentData<SolarAim>(ship).Deployment == 1);
+                World.GetComponentData<SolarAim>(ship).Deployment == 1, step: 1f / 240);
             yield return null;
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Comet"), Clay());
             yield return CheckLanguages("a refit");
