@@ -177,6 +177,61 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Said() == Stuck);
         }
 
+        // The lines of one ship have folded the panel, and it opens again for the next ship, whose trouble it says.
+        [UnityTest]
+        public IEnumerator ThePanelThatOpensForTheNextShipSaysItAlone()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var first = Ship(World);
+            HoldBattery(first);
+            var second = AddShip(first);
+            HoldBattery(second);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var ship = _root.Q("selection-panel");
+            var status = _flight.Q<Label>("status");
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                SetPhase(first, CollectionPhase.NoFuelRoute);
+                SetPhase(second, CollectionPhase.NoFuelRoute);
+                yield return Within(5, () => MessageCount == "1" && Shown(MessageIcon));
+                SpaceJunkyardTests.Submit(MessageIcon);
+                SetSale(first);
+                yield return Within(5, () => Lines().Count == 2);
+                yield return Arrive();
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "Two lines take the room");
+
+                using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+                selection.SetSingleton(new ShipSelection { Ship = second });
+                yield return Within(5, () => MessageCount == "1");
+                yield return Holds(() => Said() == "", "The state line says it");
+                Assert.AreEqual((PanelSize.Open, Stuck, "1"), (SizeOf(ship), status.text, MessageCount));
+
+                // Read while the panel was closed, it does not come back with a layout whose panel is open.
+                yield return Fold(resources, "ship-toggle", PanelSize.Line);
+                SpaceJunkyardTests.Submit(MessageIcon);
+                Assert.AreEqual(Stuck, Said());
+                yield return LayoutSettles();
+                PassLines(20);
+                Assert.AreEqual("", Said());
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96f, 0f, 100), resources);
+                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "Open in the other layout");
+                yield return Holds(() => Said() == "", "The open panel says it there");
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
         // The state line has room for one of them, so the other comes as a message.
         [UnityTest]
         public IEnumerator WhatTheOpenPanelDoesNotSayStillComes()
@@ -290,29 +345,77 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             var other = AddShip(ship);
             HoldBattery(other);
-            using var selection = World.CreateEntityQuery(typeof(ShipSelection));
-            IEnumerator Visit()
-            {
-                selection.SetSingleton(new ShipSelection { Ship = other });
-                yield return Within(5, () => Said() == "");
-                selection.SetSingleton(new ShipSelection { Ship = ship });
-                for (var frame = 0; frame < 6; frame++)
-                {
-                    yield return null;
-                }
-            }
-
             SetSale(ship);
             yield return Within(5, () => Said() == Sold);
-            yield return Visit();
+            yield return Visit(other, ship);
             Assert.AreEqual(Sold, Said(), "Still new");
             var at = Lines()[0].worldBound.center;
             Touch(0, at, TouchPhase.Began);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Moved);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Ended);
             Assert.AreEqual("", Said());
-            yield return Visit();
+            yield return Visit(other, ship);
             Assert.AreEqual("", Said(), "Read already");
+        }
+
+        // Its words run for longer than it takes to read them, and until they are through it is news.
+        [UnityTest]
+        public IEnumerator ALongReceiptComesBackWhileItStillRuns()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var other = AddShip(ship);
+            HoldBattery(other);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var text = (Localizer)LocalizerHost.Current;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                _flight.Query<PopUp>().ForEach(message => message.Closable = false);
+                text.Use(text.Set.Find("pl"));
+                yield return LayoutSettles();
+                SetSale(ship);
+                yield return Within(5, () => Lines().Count == 1);
+                var said = Said();
+                yield return Seconds((float)MessageTime.Seconds(MessageLevel.Info, said + "+$70", false) + 0.3f);
+                Assert.AreEqual(said, Said(), "Its words still run");
+                yield return Visit(other, ship);
+                Assert.AreEqual(said, Said(), "Not read to its end");
+                yield return LayoutSettles();
+                PassLines(20);
+                Assert.AreEqual("", Said());
+                yield return Visit(other, ship);
+                Assert.AreEqual("", Said(), "Read to its end");
+            }
+            finally
+            {
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // To another ship and back.
+        private IEnumerator Visit(Entity other, Entity ship)
+        {
+            using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return Within(5, () => Said() == "");
+            for (var frame = 0; frame < 3; frame++)
+            {
+                yield return null;
+            }
+            selection.SetSingleton(new ShipSelection { Ship = ship });
+            for (var frame = 0; frame < 6; frame++)
+            {
+                yield return null;
+            }
         }
 
         // On a small phone the list and the ship share little height: whichever came last has it.

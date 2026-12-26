@@ -91,6 +91,8 @@ namespace SpaceJunkyard.Presentation
         // Until its reason is gone. Only such a message has a handle.
         internal bool Lasts => Shown && _time.Lasts;
         internal bool Held => _time.Held;
+        // Until it leaves by itself, if nobody holds it.
+        internal double SecondsLeft => Math.Max(_time.Left, _row.Unseen);
         // It asks for frames only while there is something to see.
         internal bool Running => _frames.isActive;
 
@@ -244,7 +246,7 @@ namespace SpaceJunkyard.Presentation
         private void Stand(double seconds)
         {
             _time.Pass(seconds);
-            _row.Run(Mathf.Clamp((float)seconds, 0, LongestFrame));
+            _row.Run(Mathf.Clamp((float)seconds, 0, LongestFrame), _time.Over);
             // Words that run may need longer than it takes to read them.
             if (_time.Over && _row.SeenWhole)
             {

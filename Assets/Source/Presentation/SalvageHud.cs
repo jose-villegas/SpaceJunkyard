@@ -70,7 +70,7 @@ namespace SpaceJunkyard.Presentation
             _name = _selection.Q<Label>("ship-name");
             _state = _selection.Q<PanelBadge>("ship-state");
             _ship = new IconToggle(_selection, "Ship", PanelSize.Open, true);
-            _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge);
+            _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge, StateLine);
             _room = new ShipRoom(_selection, _ship, _messages.List);
             _money = new IconToggle(resources.Q("resources-panel"), "Money", PanelSize.Open);
             _orbitPanel = commands.Q("orbit-panel");
@@ -339,8 +339,7 @@ namespace SpaceJunkyard.Presentation
                 _message = message;
                 _status.text = RoleText.Bare(_text.Get(message));
             }
-            // Only the open panel shows it.
-            _messages.Follow(_ship.Size == PanelSize.Open ? message : null);
+            _messages.Follow();
             // It stays when the panel is closed.
             var (level, doing) = FleetShip.State(phase, _bridge.LowBattery, _bridge.EnergyPercent, flight.Remaining > 0);
             _state.Show(level, doing);
@@ -360,6 +359,12 @@ namespace SpaceJunkyard.Presentation
                 ShowArrival(flight.Remaining);
             }
             _mapped = open;
+        }
+
+        // The key of what it says, or null while it is out of sight: only the open panel shows it.
+        private string StateLine()
+        {
+            return _ship.Size == PanelSize.Open ? _message : null;
         }
 
         // Minutes and seconds on the closed map, only while the ship is on its way.

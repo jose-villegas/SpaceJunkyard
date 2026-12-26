@@ -247,8 +247,6 @@ namespace SpaceJunkyard.Presentation
             private readonly IVisualElementScheduledItem _over;
             private int _reason;
             private bool _news;
-            // Something else in sight says it now.
-            private bool _quiet;
             // It never came, because something else said it.
             private bool _owed;
             private string _words;
@@ -260,10 +258,11 @@ namespace SpaceJunkyard.Presentation
             internal bool Counts { get; private set; }
             internal bool Shown => _popUp.Shown;
             internal bool Held => _popUp.Held;
+            internal double SecondsLeft => _popUp.SecondsLeft;
             internal bool Missing => Counts && !Shown;
 
-            // By a finger or the mouse.
-            internal event Action SentAway;
+            // Whether something else in sight says it now, for whoever has such a thing.
+            internal Func<bool> Elsewhere { private get; set; }
 
             internal Line(MessageList list)
             {
@@ -288,7 +287,7 @@ namespace SpaceJunkyard.Presentation
                 bool quiet = false)
             {
                 var known = _reason == reason;
-                (_reason, Level, _news, _quiet) = (reason, level, news, quiet);
+                (_reason, Level, _news) = (reason, level, news);
                 if (known)
                 {
                     if ((_words, _value) != (words, value))
@@ -356,7 +355,7 @@ namespace SpaceJunkyard.Presentation
 
             internal void Return(bool asked)
             {
-                if (Missing && (asked || !_quiet))
+                if (Missing && (asked || !_owed && Elsewhere?.Invoke() != true))
                 {
                     Say();
                 }
@@ -383,10 +382,6 @@ namespace SpaceJunkyard.Presentation
                 {
                     Place.RemoveFromClassList("taken");
                     Expire();
-                }
-                if (why == MessageEnd.SentAway)
-                {
-                    SentAway?.Invoke();
                 }
             }
 

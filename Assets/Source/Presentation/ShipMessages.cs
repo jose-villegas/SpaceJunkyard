@@ -14,11 +14,12 @@ namespace SpaceJunkyard.Presentation
         private readonly MessageList.Line _stuck;
         private readonly MessageList.Line _empty;
         private readonly MessageList.Line _paid;
+        private readonly Func<string> _stateLine;
         private ILocalizer _text;
         private Entity _ship;
         private Entity _ordered;
         private int _sale;
-        // The key of what the state line says, or null while it is out of sight.
+        // The key of what the state line said last, or null while it was out of sight.
         private string _said;
         private bool _stale;
         // The last sale of a ship in view, and until when it is news.
@@ -26,15 +27,16 @@ namespace SpaceJunkyard.Presentation
 
         internal MessageList List { get; }
 
-        internal ShipMessages(MessageList list, SalvageHudSystem bridge)
+        internal ShipMessages(MessageList list, SalvageHudSystem bridge, Func<string> stateLine)
         {
             List = list;
             _bridge = bridge;
+            _stateLine = stateLine;
             _stuck = list.Add();
             _empty = list.Add();
             _paid = list.Add();
-            // Read and sent away, it does not come back with its ship.
-            _paid.SentAway += () => _receipt = default;
+            _stuck.Elsewhere = () => _stateLine() == StuckKey(_bridge.Phase);
+            _empty.Elsewhere = () => _stateLine() == "hud.noEnergy";
         }
 
         public void Dispose()
@@ -60,9 +62,10 @@ namespace SpaceJunkyard.Presentation
             _stale = true;
         }
 
-        // Every frame, with what the state line says now.
-        internal void Follow(string said)
+        // Every frame, once the state line is up to date.
+        internal void Follow()
         {
+            var said = _stateLine();
             if (_stale || said != _said)
             {
                 _stale = false;
@@ -77,14 +80,40 @@ namespace SpaceJunkyard.Presentation
             return _said == key || _said == null && line.IsQuiet(reason);
         }
 
+        // The player goes to another ship. What was read or sent away does not come back with this one, and the rest only for
+        // as long as it would still have been there.
+        private void KeepReceipt()
+        {
+            if (_receipt.Ship != _ship)
+            {
+                return;
+            }
+            if (!_paid.Counts)
+            {
+                _receipt = default;
+            }
+            else if (_paid.Shown)
+            {
+                _receipt.Until = Time.realtimeSinceStartupAsDouble + _paid.SecondsLeft;
+            }
+        }
+
+        private static string StuckKey(CollectionPhase phase)
+        {
+            return phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute";
+        }
+
         private void Show()
         {
             var sale = _bridge.Sale;
             if (_ship != _bridge.Selected)
             {
+                KeepReceipt();
                 _ship = _bridge.Selected;
                 _sale = sale.Number;
                 List.Forget();
+                // Without the lines of the last ship there may be room for the state line again.
+                _said = _stateLine();
                 if (Time.realtimeSinceStartupAsDouble >= _receipt.Until)
                 {
                     _receipt = default;
@@ -120,7 +149,7 @@ namespace SpaceJunkyard.Presentation
             var phase = _bridge.Phase;
             if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
             {
-                var key = phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute";
+                var key = StuckKey(phase);
                 _stuck.Tell((int)phase, MessageLevel.Error, _text.Get(key), answer: _ordered == _ship,
                     quiet: IsSaid(_stuck, (int)phase, key));
             }

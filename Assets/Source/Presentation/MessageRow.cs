@@ -27,8 +27,11 @@ namespace SpaceJunkyard.Presentation
         private float Hidden => _words.layout.width - _window.layout.width;
         // So far that the last letter stands clear of the soft edge.
         private float Way => Hidden + _after.layout.width + Air;
-        // All of its words have been in sight, the last ones for a moment.
-        internal bool SeenWhole => _window == null || !(Hidden > Slack) || _ran >= Waits + Way / Speed + WaitsAtEnd;
+        // When the words have rested at their end and go back.
+        private float Rested => Waits + Way / Speed + WaitsAtEnd;
+        // The seconds until all of its words have been in sight, the last ones for a moment.
+        internal float Unseen => _window != null && Hidden > Slack ? Mathf.Max(0, Rested - _ran) : 0;
+        internal bool SeenWhole => Unseen <= 0;
 
         internal MessageRow(bool oneLine = false)
         {
@@ -70,14 +73,14 @@ namespace SpaceJunkyard.Presentation
             Run(0);
         }
 
-        // Real seconds, for as long as nobody holds the message.
-        internal void Run(float seconds)
+        // Real seconds, for as long as nobody holds the message. If it leaves once they are read, they stay at their end.
+        internal void Run(float seconds, bool leaves = false)
         {
             if (_window == null)
             {
                 return;
             }
-            _ran += seconds;
+            _ran = leaves && !SeenWhole ? Mathf.Min(_ran + seconds, Rested) : _ran + seconds;
             var hidden = Hidden;
             var x = hidden > Slack ? -Along(_ran, Way) : 0;
             _before.EnableInClassList("shown", x < -Slack);
