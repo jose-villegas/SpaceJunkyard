@@ -572,9 +572,10 @@ namespace SpaceJunkyard.Tests
             var picture = shape.worldBound;
             var tile = _root.Q("again").worldBound;
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
-            // Only the picture fades, so that the price and its badge can be read. On its way, nothing does.
-            var buying = _root.Q("again").ClassListContains("buying");
-            Assert.AreEqual((possible || buying ? 1 : 0.5f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
+            // Only the photo fades, so that the price and its badge can be read. The sign in its place turns light, as on any grey
+            // button, and on its way nothing fades.
+            var whole = possible || new[] { "buying", "unknown" }.Any(_root.Q("again").ClassListContains);
+            Assert.AreEqual((whole ? 1 : 0.5f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
                 $"{where}: faded while it cannot be had");
             // Of the ship itself, as its photo leaves a rim.
             var drawn = Drawn(shape).ToList();
