@@ -27,10 +27,6 @@ namespace SpaceJunkyard.Presentation
             _hud.Q("desktop").style.display = DisplayStyle.None;
             _hud.Q("title").style.display = DisplayStyle.None;
             _status.style.fontSize = 13;
-            if (_lod != null)
-            {
-                _lod.style.fontSize = 13;
-            }
             _hint = _hud.Q<Label>("navigation");
             _hint.style.display = DisplayStyle.Flex;
             _toolbar = new VisualElement { name = "touch-controls" };
@@ -43,10 +39,6 @@ namespace SpaceJunkyard.Presentation
             AddButton("Remove", () => ArmTool(TouchTool.Remove));
             AddButton("Blend", ToggleBlend);
             AddButton("View", ToggleView);
-            if (_projection != null)
-            {
-                AddButton("Panels", _projection.TogglePanels);
-            }
             AddButton("Reset", ResetLayout);
         }
 
@@ -118,7 +110,7 @@ namespace SpaceJunkyard.Presentation
             var span = Vector2.Distance(a, b);
             if (_pinch > 1 && span > 1)
             {
-                _zoom = Mathf.Clamp(_zoom * _pinch / span, 0.52f, _projection == null ? 1.35f : 24);
+                _zoom = Mathf.Clamp(_zoom * _pinch / span, 0.52f, 1.35f);
             }
             _pinch = span;
         }

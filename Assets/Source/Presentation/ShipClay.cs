@@ -66,14 +66,12 @@ namespace SpaceJunkyard.Presentation
             return March(ray, point => WingDistance(mount.Local(point)), limit);
         }
 
-        // From where to where a part reaches along a direction, measured from the ship's origin. Of the hull only its block.
+        // From where to where a part reaches along a direction, measured from the ship's origin.
         internal static float2 Span(ShipPart part, float3 direction)
         {
             if (part.Id == Hull)
             {
-                var (center, block) = (math.dot(ClayField.HullCenter, direction), ClayField.HullBlock);
-                var reach = math.dot(math.abs(direction), block.xyz) + block.w;
-                return new float2(center - reach, center + reach);
+                return new float2(-PartTable.Extent(PartTable.Hull, -direction), PartTable.Extent(PartTable.Hull, direction));
             }
             var mount = Mount(part);
             var middle = math.dot(mount.Center, direction);

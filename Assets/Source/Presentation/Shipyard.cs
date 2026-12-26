@@ -97,6 +97,8 @@ namespace SpaceJunkyard.Presentation
         // The player looks elsewhere than the hull, and frames the ship by hand.
         private bool Panned => _pivot != Middle;
         internal ShipDraft Draft => _draft;
+        internal static bool Mobile => Application.isMobilePlatform ||
+            QualitySettings.names[QualitySettings.GetQualityLevel()] == "Mobile";
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
@@ -122,7 +124,7 @@ namespace SpaceJunkyard.Presentation
             _mesh = new Mesh { name = "Yard clay", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;
-            if (ClayProjection.Mobile)
+            if (Mobile)
             {
                 _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
             }
