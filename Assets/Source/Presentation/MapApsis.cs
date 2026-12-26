@@ -3,6 +3,22 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
+    // An open path can have just one end. Round before deciding whether two signs would say the same thing.
+    internal readonly struct MapEnds
+    {
+        internal readonly int? Low;
+        internal readonly int? High;
+
+        internal bool MarkLow => Low.HasValue && Low != High;
+        internal bool MarkHigh => High.HasValue && Low != High;
+
+        internal MapEnds(double? low, double? high)
+        {
+            Low = low.HasValue ? MapApsis.Tenths(low.Value) : null;
+            High = high.HasValue ? MapApsis.Tenths(high.Value) : null;
+        }
+    }
+
     // The point on the orbit and the place beside it, in map points from the centre.
     internal struct MapApsis
     {

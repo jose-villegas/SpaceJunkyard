@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         private readonly Label _separator;
         private readonly NumberDrum _whole;
         private readonly NumberDrum _fraction;
+        private NumberDrum _thousands;
+        private NumberDrum _millions;
         private int _last = -1;
 
         internal FloatingLabel(VisualElement parent, string id, string sign, bool numbered = false)
@@ -22,8 +24,12 @@ namespace SpaceJunkyard.Presentation
             pickingMode = PickingMode.Ignore;
             usageHints = UsageHints.DynamicTransform;
             AddToClassList("floating-label");
-            _bead = Part("bead", sign);
-            _bead.EnableInClassList("symbol", sign == Timer);
+            if (sign != null)
+            {
+                _bead = Part("bead", sign);
+                _bead.EnableInClassList("symbol", sign == Timer);
+                _bead.EnableInClassList("numbered", numbered);
+            }
             if (numbered)
             {
                 _whole = new NumberDrum(Part("whole"));
@@ -35,6 +41,8 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
+            _millions?.Dispose();
+            _thousands?.Dispose();
             _whole?.Dispose();
             _fraction?.Dispose();
             RemoveFromHierarchy();
@@ -49,6 +57,10 @@ namespace SpaceJunkyard.Presentation
             var direction = snap || _last < 0 || UiMotion.Reduced ? 0 : value.CompareTo(_last);
             _last = value;
             var parts = LabelDigits.Split(value, separator == ":");
+            if (parts.Thousands != 0 || _thousands != null)
+            {
+                Leading(parts.Thousands, direction);
+            }
             _whole.Show(parts.Whole, direction);
             _separator.text = separator;
             _fraction.Show(parts.Fraction, direction);
@@ -92,30 +104,58 @@ namespace SpaceJunkyard.Presentation
             Add(label);
             return label;
         }
+
+        // Longer trips add groups on the left. The colon and the last three places keep their columns.
+        private void Leading(int thousands, int direction)
+        {
+            var millions = thousands / 1000;
+            _thousands ??= MoreDigits();
+            if (millions > 0 || _millions != null)
+            {
+                _millions ??= MoreDigits();
+                _millions.Show(LabelDigits.Group(millions), direction);
+            }
+            _thousands.Show(LabelDigits.Group(thousands), direction);
+            EnableInClassList("long", thousands > 0);
+            EnableInClassList("extended", millions > 0);
+        }
+
+        private NumberDrum MoreDigits()
+        {
+            var label = new Label { pickingMode = PickingMode.Ignore };
+            label.AddToClassList(_thousands == null ? "thousands" : "millions");
+            Insert(_bead == null ? 0 : 1, label);
+            return new NumberDrum(label);
+        }
     }
 
-    // Share both halves of a number across all the labels. The usual range includes
-    // 144.0 and 132:05; longer trips can still print their minutes.
+    // Cache three places at a time, including the leading zeroes inside a long number.
     internal static class LabelDigits
     {
-        private static readonly string[] Numbers = MakeNumbers();
+        private static readonly string[] Numbers = MakeNumbers(1000, "0");
+        private static readonly string[] Padded = MakeNumbers(100, "000");
         private static readonly string[] Seconds = { "00", "01", "02", "03", "04", "05", "06", "07", "08", "09" };
 
-        internal static (string Whole, string Fraction) Split(int value, bool time)
+        internal static (int Thousands, string Whole, string Fraction) Split(int value, bool time)
         {
             var radix = time ? 60 : 10;
             var whole = value / radix;
             var fraction = value % radix;
-            return (whole < Numbers.Length ? Numbers[whole] : whole.ToString(CultureInfo.InvariantCulture),
-                time && fraction < 10 ? Seconds[fraction] : Numbers[fraction]);
+            return (whole / Numbers.Length, Group(whole), time && fraction < 10 ? Seconds[fraction] : Numbers[fraction]);
         }
 
-        private static string[] MakeNumbers()
+        internal static string Group(int value)
         {
-            var numbers = new string[200];
+            var group = value % Numbers.Length;
+            return value >= Numbers.Length && group < Padded.Length ? Padded[group] : Numbers[group];
+        }
+
+        private static string[] MakeNumbers(int count, string format)
+        {
+            var numbers = new string[count];
             for (var i = 0; i < numbers.Length; i++)
             {
-                numbers[i] = i.ToString(CultureInfo.InvariantCulture);
+                numbers[i] = i.ToString(format, CultureInfo.InvariantCulture);
             }
             return numbers;
         }

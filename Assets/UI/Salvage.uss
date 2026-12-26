@@ -469,8 +469,28 @@ Button {
     background-image: url("Lucide/orbit.png");
 }
 /* Closed, it tells the time of arrival, which has no colour of its own. */
-#orbit-panel .fold-value {
+#orbit-panel #folded-clock {
+    display: none;
     color: var(--text);
+    font-size: 11px;
+}
+#orbit-panel #folded-clock.flying {
+    display: flex;
+}
+#folded-clock.long {
+    scale: 0.68 1;
+}
+#folded-clock.extended {
+    scale: 0.5 1;
+}
+#orbit-panel #folded-clock > .unity-label {
+    height: 16px;
+}
+#orbit-panel #folded-clock .whole, #orbit-panel #folded-clock .thousands, #orbit-panel #folded-clock .millions {
+    width: 21px;
+}
+#folded-clock .fraction {
+    width: 15px;
 }
 #orbit-panel .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--text);
@@ -492,16 +512,6 @@ Button {
 #arrival.flying > #map-clock {
     display: flex;
 }
-#orbit-panel .whole {
-    min-width: 25px;
-    -unity-text-align: middle-right;
-}
-#orbit-panel .separator {
-    width: 5px;
-}
-#orbit-panel .fraction {
-    width: 9px;
-}
 #map-clock .fraction {
     width: 17px;
 }
@@ -517,8 +527,11 @@ Button {
     transition-property: opacity;
     transition-duration: 0.15s;
 }
-#tracks.oval > .floating-label {
+#tracks > .floating-label.shown {
     opacity: 1;
+}
+#radii > .absent {
+    display: none;
 }
 #radii {
     height: 21px;
@@ -829,8 +842,8 @@ Button {
 .compact #tracks {
     height: 92px;
 }
-.compact #orbit-panel .whole {
-    min-width: 23px;
+.compact #orbit-panel .whole, .compact #orbit-panel .thousands, .compact #orbit-panel .millions {
+    width: 23px;
 }
 .compact #map-clock .fraction {
     width: 16px;
@@ -932,8 +945,8 @@ Button {
 .compact.narrow #tracks {
     height: 56px;
 }
-.compact.narrow #orbit-panel .whole {
-    min-width: 21px;
+.compact.narrow #orbit-panel .whole, .compact.narrow #orbit-panel .thousands, .compact.narrow #orbit-panel .millions {
+    width: 21px;
 }
 .compact.narrow #map-clock .fraction {
     width: 15px;

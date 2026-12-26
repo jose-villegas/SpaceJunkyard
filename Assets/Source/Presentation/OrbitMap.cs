@@ -13,6 +13,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _arrivalRow;
         private readonly Label _state;
         private readonly FloatingLabel _clock;
+        private readonly FloatingLabel _folded;
         private readonly FloatingLabel _low;
         private readonly FloatingLabel _high;
         private readonly FloatingLabel _pe;
@@ -21,8 +22,7 @@ namespace SpaceJunkyard.Presentation
         private ILocalizer _text;
         private int _seconds = -1;
         private OrbitShape _shape;
-        private int _lowTenths;
-        private int _highTenths;
+        private MapEnds _ends;
         private MapApsis _near;
         private MapApsis _far;
         private OrbitExposure _exposure;
@@ -42,7 +42,15 @@ namespace SpaceJunkyard.Presentation
         internal string ArrivalName => _seconds > 0
             ? _text.Format("map.arrival", "m", _seconds / 60, "s", _seconds % 60)
             : _state.text;
-        internal string RadiiName => _text?.Format("map.radii", "p", _lowTenths / 10.0, "a", _highTenths / 10.0) ?? "";
+        internal string RadiiName
+        {
+            get
+            {
+                var pe = _ends.Low is int low ? _text.Format("map.pe", "p", low / 10.0) : "";
+                var ap = _ends.High is int high ? _text.Format("map.ap", "a", high / 10.0) : "";
+                return pe.Length == 0 ? ap : ap.Length == 0 ? pe : $"{pe} · {ap}";
+            }
+        }
         internal string ToggleName => _text?.Get("hud.orbit") ?? "";
         internal string FoldedName => _seconds > 0 ? ArrivalName : "";
 
@@ -52,6 +60,7 @@ namespace SpaceJunkyard.Presentation
             _arrivalRow = panel.Q("arrival");
             _state = panel.Q<Label>("arrival-time");
             _clock = new FloatingLabel(_arrivalRow, "map-clock", FloatingLabel.Timer, true);
+            _folded = new FloatingLabel(panel.Q("orbit-toggle").Q(className: "closed-face"), "folded-clock", null, true);
             var radii = panel.Q("radii");
             _low = new FloatingLabel(radii, "pe-value", "Pe", true);
             _high = new FloatingLabel(radii, "ap-value", "Ap", true);
@@ -76,6 +85,7 @@ namespace SpaceJunkyard.Presentation
             _low.Dispose();
             _high.Dispose();
             _clock.Dispose();
+            _folded.Dispose();
         }
 
         internal void Paint(OrbitColors colors)
@@ -92,13 +102,23 @@ namespace SpaceJunkyard.Presentation
             _reader.ArrivalChanged();
         }
 
-        internal void Folded(int seconds)
+        internal void Folded(double remaining, bool justFolded)
         {
-            if (seconds != _seconds)
+            var seconds = (int)math.ceil(math.max(0, remaining));
+            if (seconds == _seconds && !justFolded)
             {
-                _seconds = seconds;
-                _reader.ArrivalChanged();
+                return;
             }
+            if (justFolded || _seconds <= 0 || seconds == 0)
+            {
+                _folded.EnableInClassList("flying", seconds > 0);
+            }
+            if (seconds > 0)
+            {
+                _folded.Show(seconds, ":", justFolded || _seconds <= 0);
+            }
+            _seconds = seconds;
+            _reader.ArrivalChanged();
         }
 
         internal void Show(Orbiter ship, OrbitTransfer flight, Orbiter pocket, bool collecting,
@@ -111,7 +131,8 @@ namespace SpaceJunkyard.Presentation
             UpdateArrival(flight.UntilArrival, collecting);
             var position = ship.CalculateCurrentEllipticalPosition(default);
             var shape = exposure.Path;
-            var changed = !_shape.SamePath(shape) || _arrival.Radius != flight.Arrival.Radius;
+            var changed = !_shape.SamePath(shape) || _arrival.Radius != flight.Arrival.Radius ||
+                _ends.Low != exposure.Ends.Low || _ends.High != exposure.Ends.High;
             if (!changed && _revision == exposure.Revision && _sunlit == sunlit &&
                 _remaining == flight.Remaining && _scale > 0 &&
                 math.distancesq(position, _ship) * _scale * _scale < 0.0625f)
@@ -129,33 +150,40 @@ namespace SpaceJunkyard.Presentation
             _burning = flight.Burning;
             if (changed)
             {
-                UpdateRadii(shape);
+                UpdateRadii(shape, exposure.Ends);
                 Place();
             }
             _tracks.MarkDirtyRepaint();
         }
 
-        private void UpdateRadii(OrbitShape shape)
+        private void UpdateRadii(OrbitShape shape, MapEnds ends)
         {
             var snap = _shape.High <= 0;
             _shape = shape;
-            var low = MapApsis.Tenths(shape.Low);
-            var high = MapApsis.Tenths(shape.High);
-            if (!snap && _lowTenths == low && _highTenths == high)
+            if (!snap && _ends.Low == ends.Low && _ends.High == ends.High)
             {
                 return;
             }
-            _lowTenths = low;
-            _highTenths = high;
             var separator = _text.Language.Culture.NumberFormat.NumberDecimalSeparator;
-            _low.Show(low, separator, snap);
-            _high.Show(high, separator, snap);
-            if (low == high)
-            {
-                _near = _far = default;
-            }
-            _tracks.EnableInClassList("oval", low != high);
+            ShowEnd(_low, _pe, ref _near, ends.Low, ends.MarkLow, separator, snap || !_ends.Low.HasValue);
+            ShowEnd(_high, _ap, ref _far, ends.High, ends.MarkHigh, separator, snap || !_ends.High.HasValue);
+            _ends = ends;
             _reader.RadiiChanged();
+        }
+
+        private static void ShowEnd(FloatingLabel row, FloatingLabel sign, ref MapApsis seat, int? number,
+            bool marked, string separator, bool snap)
+        {
+            row.EnableInClassList("absent", !number.HasValue);
+            if (number.HasValue)
+            {
+                row.Show(number.Value, separator, snap);
+            }
+            if (!marked)
+            {
+                seat = default;
+            }
+            sign.EnableInClassList("shown", marked);
         }
 
         private void UpdateArrival(double remaining, bool collecting)
@@ -193,16 +221,22 @@ namespace SpaceJunkyard.Presentation
             _center = _tracks.contentRect.center;
             _extent = Mathf.Min(_center.x, _center.y) - 13;
             _scale = _extent > 0 && _shape.High > 0 ? _extent / (float)math.max(_arrival.Radius, _shape.High) : 0;
-            if (_scale <= 0 || _lowTenths == _highTenths || !(_pe.layout.width > 0 && _ap.layout.width > 0))
+            if (_scale <= 0 || !_ends.MarkLow && !_ends.MarkHigh)
             {
                 return;
             }
-            var half = (float2)_pe.layout.size * 0.5f;
             var (low, high) = MapApsis.Ends(_shape);
-            _near.Place(low * _scale, _center.y, _extent, half);
-            _far.Place(high * _scale, _center.y, _extent, half);
-            _pe.Move(_center + (Vector2)_near.Seat);
-            _ap.Move(_center + (Vector2)_far.Seat);
+            PlaceEnd(_pe, ref _near, low, _ends.MarkLow);
+            PlaceEnd(_ap, ref _far, high, _ends.MarkHigh);
+        }
+
+        private void PlaceEnd(FloatingLabel sign, ref MapApsis seat, float2 point, bool marked)
+        {
+            if (marked && sign.layout.width > 0 && sign.layout.height > 0)
+            {
+                seat.Place(point * _scale, _center.y, _extent, (float2)sign.layout.size * 0.5f);
+                sign.Move(_center + (Vector2)seat.Seat);
+            }
         }
 
         private void Draw(MeshGenerationContext context)
@@ -212,9 +246,12 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var pen = context.painter2D;
-            if (_lowTenths != _highTenths)
+            if (_ends.MarkLow)
             {
                 DrawPoint(pen, _pe, _near);
+            }
+            if (_ends.MarkHigh)
+            {
                 DrawPoint(pen, _ap, _far);
             }
             // Smaller on the smallest map, or it would cover a low orbit.

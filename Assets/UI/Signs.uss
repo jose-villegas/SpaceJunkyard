@@ -365,8 +365,27 @@
     width: 21px;
     font-size: 14px;
 }
-.floating-label > .unity-label.whole {
-    margin-left: 5px;
+.floating-label > .whole, .floating-label > .thousands, .floating-label > .millions {
+    width: 25px;
+    height: 19px;
+    -unity-text-align: middle-right;
+}
+.floating-label > .separator {
+    width: 5px;
+    height: 19px;
+}
+.floating-label > .fraction {
+    width: 9px;
+    height: 19px;
+}
+.floating-label > .thousands, .floating-label > .millions {
+    display: none;
+}
+.floating-label.long > .thousands, .floating-label.extended > .millions {
+    display: flex;
+}
+.floating-label > .unity-label.numbered {
+    margin-right: 5px;
 }
 
 /* The game is working on it. */

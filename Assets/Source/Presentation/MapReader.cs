@@ -47,8 +47,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _button.label = _map.ToggleName;
-            _button.value = _time.isActive ? "" : _map.FoldedName;
+            var folded = _time.isActive ? "" : _map.FoldedName;
+            _button.label = folded.Length == 0 ? _map.ToggleName : $"{_map.ToggleName}, {folded}";
             if (_time.isActive)
             {
                 _time.label = _map.ArrivalName;
@@ -57,22 +57,54 @@ namespace SpaceJunkyard.Presentation
 
         internal void RadiiChanged()
         {
-            if (_ends != null && _ends.isActive)
+            if (_ends != null)
             {
-                _ends.label = _map.RadiiName;
+                var name = _time.isActive ? _map.RadiiName : "";
+                _ends.isActive = name.Length > 0;
+                if (_ends.isActive)
+                {
+                    _ends.label = name;
+                }
+            }
+        }
+
+        internal AccessibilityHierarchy Describe()
+        {
+            if (_hierarchy == null)
+            {
+                _hierarchy = new AccessibilityHierarchy();
+                _button = Row(_toggle, AccessibilityRole.Button);
+                _button.focusChanged += Focus;
+                _button.invoked += Activate;
+                _time = Row(_arrival, AccessibilityRole.StaticText);
+                _ends = Row(_radii, AccessibilityRole.StaticText);
+            }
+            var open = _panel.ClassListContains("open");
+            _button.state = open ? AccessibilityState.Expanded : AccessibilityState.None;
+            _time.isActive = open;
+            ArrivalChanged();
+            RadiiChanged();
+            return _hierarchy;
+        }
+
+        private void Focus(AccessibilityNode node, bool focused)
+        {
+            if (focused && _toggle.panel != null)
+            {
+                _toggle.Focus();
             }
         }
 
         // Use the ordinary submit route so a screen reader also runs the press, sound and preference.
-        internal static bool Activate(Button toggle)
+        private bool Activate()
         {
-            if (toggle.panel == null || !toggle.enabledInHierarchy)
+            if (_toggle.panel == null || !_toggle.enabledInHierarchy)
             {
                 return false;
             }
             using var submit = NavigationSubmitEvent.GetPooled();
-            submit.target = toggle;
-            toggle.SendEvent(submit);
+            submit.target = _toggle;
+            _toggle.SendEvent(submit);
             return true;
         }
 
@@ -98,19 +130,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            if (_hierarchy == null)
-            {
-                _hierarchy = new AccessibilityHierarchy();
-                _button = Row(_toggle, AccessibilityRole.Button);
-                _button.invoked += () => Activate(_toggle);
-                _time = Row(_arrival, AccessibilityRole.StaticText);
-                _ends = Row(_radii, AccessibilityRole.StaticText);
-            }
-            var open = _panel.ClassListContains("open");
-            _button.state = open ? AccessibilityState.Expanded : AccessibilityState.None;
-            _time.isActive = _ends.isActive = open;
-            ArrivalChanged();
-            RadiiChanged();
+            Describe();
             if (AssistiveSupport.activeHierarchy == null)
             {
                 AssistiveSupport.activeHierarchy = _hierarchy;
@@ -129,6 +149,10 @@ namespace SpaceJunkyard.Presentation
                     return default;
                 }
                 var bounds = row.worldBound;
+                if (row == _arrival)
+                {
+                    bounds.xMax = Mathf.Max(bounds.xMin, _toggle.worldBound.xMin);
+                }
                 var scale = row.panel.scaledPixelsPerPoint;
                 return new Rect(bounds.position * scale, bounds.size * scale);
             };
@@ -137,6 +161,11 @@ namespace SpaceJunkyard.Presentation
 
         private void Stop()
         {
+            if (_button != null)
+            {
+                _button.focusChanged -= Focus;
+                _button.invoked -= Activate;
+            }
             if (_hierarchy != null && AssistiveSupport.activeHierarchy == _hierarchy)
             {
                 AssistiveSupport.activeHierarchy = null;

@@ -130,7 +130,6 @@
             <ui:Button name="orbit-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
-                    <ui:Label class="fold-value" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <ui:VisualElement class="face open-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />

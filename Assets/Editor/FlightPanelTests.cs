@@ -8,6 +8,7 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Accessibility;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -436,9 +437,9 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(World);
             HoldBattery(ship);
             var badge = _flight.Q("ship-state");
-            var arrival = _flight.Q("orbit-toggle").Q<Label>(className: "fold-value");
+            var arrival = _flight.Q("folded-clock");
             yield return Within(5, () => Says(badge, "info", "idle"));
-            Assert.AreEqual("", arrival.text);
+            Assert.IsFalse(Shown(arrival));
             foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
             {
                 SetPhase(ship, phase);
@@ -498,23 +499,43 @@ namespace SpaceJunkyard.Tests
             yield return Within(10, () => Says(badge, "info", "flying"));
             yield return null;
             Assert.AreNotSame(sign, badge.Q(className: "badge-sign").resolvedStyle.backgroundImage.texture, "Another sign");
-            StringAssert.IsMatch(@"^\d+:\d{2}$", arrival.text);
+            StringAssert.IsMatch(@"^\d+:\d{2}$", Figures(arrival));
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             bridge.RequestPause(true);
             yield return Within(5, () => bridge.Paused);
             var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
-            Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", arrival.text, "The closed icon counts down to the meeting");
-
-            // Open, the map says it itself.
-            Assert.IsTrue(MapReader.Activate(_flight.Q<Button>("orbit-toggle")));
-            yield return Within(5, () => Shown(_flight.Q("map-clock")));
-            Assert.AreEqual(arrival.text, Figures(_flight.Q("map-clock")));
+            var hidden = $"{seconds / 60}:{seconds % 60:00}";
+            Assert.AreEqual(hidden, Figures(arrival), "The closed icon counts down to the meeting");
+            yield return ReadAndToggleMap(hidden);
             bridge.RequestPause(false);
-            var hidden = arrival.text;
             yield return Wait(1.5f);
-            Assert.AreEqual(hidden, arrival.text);
+            Assert.AreEqual(hidden, Figures(arrival));
             yield return Fold(null, "orbit-toggle", PanelSize.Icon);
-            yield return Within(2, () => arrival.text != hidden);
+            yield return Within(2, () => Figures(arrival) != hidden);
+        }
+
+        private IEnumerator ReadAndToggleMap(string expected)
+        {
+            var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
+            var reader = Field<MapReader>(Field<OrbitMap>(hud, "_map"), "_reader");
+            var toggle = _flight.Q<Button>("orbit-toggle");
+            foreach (var open in new[] { false, true, false })
+            {
+                yield return LayoutSettles();
+                var rows = reader.Describe().rootNodes.Where(row => row.isActive).ToArray();
+                Assert.AreEqual(open ? 3 : 1, rows.Length);
+                var button = rows[0];
+                Assert.AreEqual(AccessibilityRole.Button, button.role);
+                StringAssert.StartsWith(LocalizerHost.Current.Get("hud.orbit"), button.label);
+                Assert.AreEqual(open ? AccessibilityState.Expanded : AccessibilityState.None, button.state);
+                StringAssert.Contains(expected, open ? rows[1].label : button.label);
+                // Invoke the callbacks installed on Unity's actual node, without claiming the device reader.
+                Field<System.Action<AccessibilityNode, bool>>(button, "focusChanged")(button, true);
+                Assert.AreSame(toggle, toggle.panel.focusController.focusedElement);
+                Assert.IsTrue(Field<System.Func<bool>>(button, "invoked")());
+                yield return Within(5, () => Shown(_flight.Q("map-clock")) != open);
+                Assert.AreEqual(expected, Figures(_flight.Q(open ? "folded-clock" : "map-clock")));
+            }
         }
 
         private static bool Says(VisualElement badge, params string[] looks)

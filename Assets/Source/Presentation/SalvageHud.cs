@@ -32,7 +32,6 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _orbitPanel;
         private VisualElement _targetKey;
         private bool _mapped;
-        private int _arrival;
         private Button _collect;
         private Button _sell;
         private Button _refit;
@@ -81,7 +80,6 @@ namespace SpaceJunkyard.Presentation
             _orbitPanel = commands.Q("orbit-panel");
             _orbit = new IconToggle(_orbitPanel, "Map");
             _mapped = false;
-            _arrival = -1;
             _targetKey = _orbitPanel.Q("target-key");
             _collect = _selection.Q<Button>("collect");
             _sell = _selection.Q<Button>("sell");
@@ -388,7 +386,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                ShowArrival(flight.UntilArrival);
+                _map.Folded(flight.UntilArrival, _mapped);
             }
             _mapped = open;
         }
@@ -397,18 +395,6 @@ namespace SpaceJunkyard.Presentation
         private string StateLine()
         {
             return _ship.Size == PanelSize.Open ? _message : null;
-        }
-
-        // Minutes and seconds on the closed map, only while the ship is on its way.
-        private void ShowArrival(double remaining)
-        {
-            var seconds = (int)System.Math.Ceiling(System.Math.Max(0, remaining));
-            _map.Folded(seconds);
-            if (seconds != _arrival)
-            {
-                _arrival = seconds;
-                _orbit.Value = seconds > 0 ? $"{seconds / 60}:{seconds % 60:00}" : "";
-            }
         }
 
         // What stops the ship has the colour of its badge. All else is calm.
