@@ -412,13 +412,7 @@ namespace SpaceJunkyard.Presentation
             Allow("remove", selected >= 0);
             var soft = draft.IsSoft(selected);
             Allow("blend", soft != null);
-            var blend = _root.Q("blend");
-            if (blend.ClassListContains("active") != (soft == true))
-            {
-                blend.ToggleInClassList("active");
-                // For the corners of its lower edge: ButtonLock.
-                blend.MarkDirtyRepaint();
-            }
+            ButtonRole.Mark(_root.Q("blend"), "active", soft == true);
             if (!inspection.Checking || _shown is not { Inspection: { Checking: false } })
             {
                 Judge(draft.Blueprint, inspection);
