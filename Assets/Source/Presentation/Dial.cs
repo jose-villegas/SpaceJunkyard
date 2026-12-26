@@ -59,6 +59,8 @@ namespace SpaceJunkyard.Presentation
         internal Changes When { get; }
         // What can be chosen here, the cheapest first.
         internal abstract string[] Steps { get; }
+        // The step in use, or -1 if the table names a value that is no step.
+        internal abstract int Step { get; }
         // The step chosen by hand, or -1 while the level decides.
         internal abstract int Picked { get; }
 
@@ -93,6 +95,7 @@ namespace SpaceJunkyard.Presentation
         // Without the steps that this build cannot draw.
         internal T[] Values => _steps.Where(Holds).ToArray();
         internal override string[] Steps => Values.Select(Text).ToArray();
+        internal override int Step => Array.IndexOf(Values, Value);
         internal override int Picked => _chosen ? Array.IndexOf(Values, _choice) : -1;
 
         // Held tells whether the build has what a value needs. The cheapest step needs nothing.
