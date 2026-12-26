@@ -57,7 +57,8 @@
 }
 #fleet-row {
     height: 48px;
-    padding: 0 50px 0 2px;
+    padding: 0 50px 0 0;
+    padding-left: var(--room-fleet);
 }
 #fleet-toggle .fold-picture {
     background-image: url("Lucide/layout-grid.png");
@@ -130,7 +131,9 @@
 #again {
     align-items: center;
     justify-content: flex-start;
-    padding: 0 4px;
+    padding: 0;
+    padding-left: var(--room-price);
+    padding-right: var(--room-price);
 }
 /* The badge and the price say why it is refused. */
 #again.refused {
@@ -181,7 +184,10 @@
     height: auto;
 }
 #ship-details {
-    padding: 10px 12px 6px;
+    padding-top: var(--room-ship-top);
+    padding-left: var(--room-ship-side);
+    padding-right: var(--room-ship-side);
+    padding-bottom: var(--room-ship-bottom);
 }
 .fold.line > .fold-details {
     display: none;
@@ -228,12 +234,16 @@
 }
 #ship-values {
     flex-shrink: 0;
+    margin-left: var(--room-values);
+    margin-right: var(--room-values);
 }
 #meters {
     flex-shrink: 0;
 }
 .meter {
-    margin: 4px 3px 0;
+    margin: 4px 0 0;
+    margin-left: var(--room-meter);
+    margin-right: var(--room-meter);
     font-size: 15px;
 }
 .meter .unity-label {
@@ -583,7 +593,7 @@ Button {
 /* The lump under the chosen speed, which slides from one to the next. */
 #speeds .choice-lump {
     border-bottom-width: var(--lip);
-    border-radius: var(--round-tile);
+    border-radius: var(--round-speed);
 }
 #speeds Button {
     flex-grow: 1;
@@ -597,7 +607,7 @@ Button {
     padding: 0;
     border-width: 0;
     border-bottom-width: var(--lip);
-    border-radius: var(--round-tile);
+    border-radius: var(--round-speed);
     border-color: var(--panel-clear);
     background-color: var(--panel-clear);
     color: var(--sign);
@@ -679,9 +689,6 @@ Button {
 .compact #selection-panel {
     left: 8px;
     bottom: 8px;
-}
-.compact #ship-details {
-    padding: 6px 8px 4px;
 }
 .compact #fleet-panel {
     right: 8px;
@@ -766,9 +773,6 @@ Button {
 .compact.slim #cash {
     padding: 0 2px 0 53px;
 }
-.compact.slim #ship-details {
-    padding: 6px 6px 4px;
-}
 .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge, .compact.slim #orbit-key, .compact.slim #light-key {
     display: none;
@@ -779,7 +783,7 @@ Button {
     justify-content: space-between;
 }
 .compact.slim .meter {
-    margin: 0;
+    margin-top: 0;
 }
 .compact.slim .percent {
     width: auto;

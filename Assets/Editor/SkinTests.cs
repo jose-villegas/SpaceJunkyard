@@ -46,16 +46,21 @@ namespace SpaceJunkyard.Tests
             foreach (var kind in skin.Kinds)
             {
                 Assert.AreSame(kind, skin.Find(kind.Name));
-                Assert.IsTrue(kind.Layers.Any(layer => layer.Strength > 0) || kind.Broad > 0, kind.Name);
+                // What cannot be used now lies flat.
+                Assert.AreNotEqual(kind.Name == "dry", kind.Layers.Any(layer => layer.Strength > 0) || kind.Broad, kind.Name);
             }
             Assert.IsNull(skin.Find("no such kind"));
             Assert.IsNull(skin.Find(null));
+            CollectionAssert.AllItemsAreUnique(skin.Tones.Select(tone => tone.Name));
+            Assert.IsNull(skin.Tone("no such tone"));
+            Assert.IsNull(skin.Tone(null));
         }
 
         [Test]
         public void EverySkinHasTheSameKinds()
         {
             CollectionAssert.AreEquivalent(Skin("Clay").Kinds.Select(kind => kind.Name), Skin("Test").Kinds.Select(kind => kind.Name));
+            CollectionAssert.AreEquivalent(Skin("Clay").Tones.Select(tone => tone.Name), Skin("Test").Tones.Select(tone => tone.Name));
         }
 
         // What is raised is lit at its upper left and its shadow falls to the lower right.
@@ -67,7 +72,7 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var layer in Skin("Clay").Find(name).Layers.Where(layer => layer.Offset != Vector2.zero))
             {
-                var bright = layer.Colour == LightColour.Own && layer.Own.grayscale > 0.5f;
+                var bright = layer.Colour == LightColour.Glint || layer.Colour == LightColour.Own && layer.Own.grayscale > 0.5f;
                 var right = layer.Part == LightPart.Outside || bright;
                 Assert.IsTrue(right ? layer.Offset.y > 0 && layer.Offset.x >= 0 : layer.Offset.y < 0 && layer.Offset.x < 0, $"{name} {layer.Part} {layer.Offset}");
             }
@@ -82,6 +87,120 @@ namespace SpaceJunkyard.Tests
             var dark = Skin("Clay").Find(name).Layers.First(layer => layer.Part == LightPart.Inside);
             Assert.Less(dark.Own.grayscale, 0.2f);
             Assert.IsTrue(dark.Offset is { x: > 0, y: > 0 });
+        }
+
+        // Light is a lighter clay of the same colour, not white over it.
+        [TestCase("button")]
+        [TestCase("take-sign")]
+        [TestCase("go")]
+        [TestCase("trade")]
+        [TestCase("take")]
+        [TestCase("fuel")]
+        [TestCase("energy")]
+        [TestCase("cargo")]
+        public void LightKeepsTheHueOfTheFace(string name)
+        {
+            var tone = Skin("Clay").Tone(name).Value;
+            var (face, light, shade) = (Oklab.From(tone.Face), Oklab.From(tone.Light), Oklab.From(tone.Shade));
+            Assert.Greater(light.x, face.x + 0.02f);
+            // The one that takes back turns red instead.
+            Assert.IsTrue(name == "take-sign" ? shade.y > face.y + 0.1f : shade.x < face.x - 0.02f);
+            Assert.Less(Vector2.Angle(new Vector2(face.y, face.z), new Vector2(light.y, light.z)), 15);
+        }
+
+        [Test]
+        public void ThePlainButtonAndTheOneThatTakesBackDifferOnlyByTheirTone()
+        {
+            var (plain, takes) = (Skin("Clay").Tone("button").Value, Skin("Clay").Tone("take-sign").Value);
+            Same(plain.Face, takes.Face);
+            Assert.Greater(((Color32)takes.Shade).r, ((Color32)plain.Shade).r + 50);
+        }
+
+        // As under the mouse. The light goes along with the face, and the face it was chosen for keeps its very colours.
+        [Test]
+        public void AToneFollowsItsFace()
+        {
+            var tone = Skin("Clay").Tone("button").Value;
+            Same(tone.Light, tone.On(tone.Face).Light);
+            var lighter = Oklab.From(tone.Face) + new Vector3(0.05f, 0, 0);
+            var moved = tone.On(Oklab.To(lighter));
+            Assert.AreEqual(Oklab.From(tone.Light).x + 0.05f, Oklab.From(moved.Light).x, 0.005f);
+            Assert.AreEqual(Oklab.From(tone.Shade).x + 0.05f, Oklab.From(moved.Shade).x, 0.005f);
+        }
+
+        // Where the light is strongest and the shade deepest, without the layers at the edge.
+        [TestCase("button")]
+        [TestCase("take-sign")]
+        [TestCase("trade")]
+        public void LightAndShadeAreFinishedColours(string name)
+        {
+            var skin = Skin("Clay");
+            var tone = skin.Tone(name).Value;
+            var size = new Vector2(92, 106);
+            var paint = new FacePaint(skin, skin.Find(name == "take-sign" ? "button-take" : "button"), tone, tone.Face, Color.clear, size, 1 / 3f);
+            Same(tone.Light, paint.Inside(new Vector2(0.3f * size.x, 0), 100, Vector2.up));
+            Same(tone.Shade, paint.Inside(size, 100, Vector2.up));
+        }
+
+        // The size of a part's card on the tablet, 3 pixels a point. Stairs and bands are what the first clay had.
+        [Test]
+        public void BroadLightHasNoStairs()
+        {
+            const int bend = 12;
+            var skin = Skin("Clay");
+            var tone = skin.Tone("button").Value;
+            var size = new Vector2(92, 106);
+            var paint = new FacePaint(skin, skin.Find("button"), tone, tone.Face, Color.clear, size, 1 / 3f);
+            foreach (var way in new[] { Vector2.right, Vector2.up })
+            {
+                for (var at = new Vector2(24, 24); at.x < size.x - 24 && at.y < size.y - 24; at += Vector2.one)
+                {
+                    var (before, here, after) = (Paint(at - way * bend / 3), Paint(at), Paint(at + way * bend / 3));
+                    var next = Paint(at + way / 3);
+                    for (var i = 0; i < 3; i++)
+                    {
+                        Assert.LessOrEqual(Mathf.Abs(next[i] - here[i]) * 255, 2, $"Step at {at}");
+                        Assert.LessOrEqual(Mathf.Abs(before[i] - 2 * here[i] + after[i]) * 255, 3, $"Bend at {at}");
+                    }
+                }
+            }
+
+            Color Paint(Vector2 at) => paint.Inside(at, 24, Vector2.up);
+        }
+
+        [Test]
+        public void AShadowFallsDownAndFadesOut()
+        {
+            var skin = Skin("Clay");
+            var paint = new FacePaint(skin, skin.Find("panel"), null, Color.blue, Color.clear, new Vector2(200, 100), 0.5f);
+            var (below, above) = (paint.Shadow(Vector2.up), paint.Shadow(Vector2.down));
+            Assert.Greater(below, above);
+            Assert.Greater(paint.Outside(1, Vector2.up).a, paint.Outside(1, Vector2.down).a);
+            Assert.AreEqual(0, paint.Outside(below + 0.1f, Vector2.up).a);
+        }
+
+        [Test]
+        public void WithoutStrengthAFaceIsFlat()
+        {
+            var clay = Skin("Clay");
+            var skin = Object.Instantiate(clay);
+            skin.Strength = 0;
+            var face = clay.Tone("go").Value.Face;
+            foreach (var kind in skin.Kinds)
+            {
+                var paint = new FacePaint(skin, kind, skin.Tone("go"), face, Color.red, new Vector2(92, 46), 0.5f);
+                Same(face, paint.Inside(new Vector2(2, 2), 0.5f, Vector2.left));
+                Assert.AreEqual(0, paint.Outside(0.5f, Vector2.up).a, kind.Name);
+            }
+            Object.DestroyImmediate(skin);
+        }
+
+        private static void Same(Color32 wanted, Color32 found)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.AreEqual(wanted[i], found[i], 1, $"{wanted} and {found}");
+            }
         }
 
         [TestCase(200, 60, 22)]

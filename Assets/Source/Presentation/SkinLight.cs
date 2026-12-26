@@ -17,10 +17,18 @@ namespace SpaceJunkyard.Presentation
     {
         // The layer's own: light and dark belong to the skin.
         Own,
-        // The lower edge of the element, so every role of a button brings its own shade.
-        Lip,
-        // The rest of its edge, such as the ring of a chosen tile.
+        // The narrow light and the lower edge of the tone that the element names, so every role of a button brings its own.
+        Glint,
+        Low,
+        // The edge of the element itself, such as the ring of a chosen tile.
         Rim
+    }
+
+    internal enum FaceShade
+    {
+        None,
+        Tone,
+        Own
     }
 
     // One soft edge, in points. Offset, blur and spread mean what they do in a box-shadow of CSS.
@@ -33,9 +41,7 @@ namespace SpaceJunkyard.Presentation
         public float Spread;
         public LightColour Colour;
         public Color Own;
-        [Range(0, 1.5f)] public float Strength;
-        // Follows --shine of the element, as a bright face needs more light to show it.
-        public bool Shines;
+        [Range(0, 1)] public float Strength;
     }
 
     // The form of one kind of surface. A style sheet names it with --kind.
@@ -45,12 +51,10 @@ namespace SpaceJunkyard.Presentation
         public string Name;
         // The one on top comes first.
         public LightLayer[] Layers = Array.Empty<LightLayer>();
-        [Header("Broad light over the face, and the shade across from it")]
-        [Range(0, 1)] public float Broad;
-        public bool BroadShines;
-        public LightColour ShadeColour;
+        // Takes the broad light of the tone.
+        public bool Broad;
+        public FaceShade Shade;
         public Color ShadeOwn;
-        [Range(0, 1)] public float Shade;
         // How far across the face the shade begins.
         [Range(0, 1)] public float ShadeFrom;
         // Clockwise from straight up, the way the light runs, in degrees.
@@ -59,14 +63,45 @@ namespace SpaceJunkyard.Presentation
         public bool Roll;
     }
 
-    // How light falls on every surface of the UI, as data of a skin. The palette names the one that belongs to it. It knows no
-    // colour of a value or a button: those come from the element.
+    // Clay of one colour in the light. A style sheet names it with --tone, by what the face is for: two roles may share a face and
+    // differ in their shade. Light and shade are finished colours, never laid over the face again, so nothing turns grey.
+    [Serializable]
+    internal struct FaceTone
+    {
+        public string Name;
+        // The face that the rest was chosen for.
+        public Color Face;
+        public Color Light;
+        public Color Shade;
+        // Laid over at the strength of their layers.
+        public Color Glint;
+        public Color Low;
+
+        // The same light on another face, as under the mouse or in another palette: as much lighter and darker as here.
+        internal FaceTone On(Color face)
+        {
+            Color32 now = face, chosen = Face;
+            if ((now.r, now.g, now.b) == (chosen.r, chosen.g, chosen.b))
+            {
+                return this;
+            }
+            var way = Oklab.From(face) - Oklab.From(Face);
+            var tone = this;
+            tone.Face = face;
+            tone.Light = Oklab.To(Oklab.From(Light) + way);
+            tone.Shade = Oklab.To(Oklab.From(Shade) + way);
+            return tone;
+        }
+    }
+
+    // How light falls on every surface of the UI, as data of a skin. The palette names the one that belongs to it.
     [CreateAssetMenu(menuName = "SpaceJunkyard/Skin light")]
     internal sealed class SkinLight : ScriptableObject
     {
         // 0 draws nothing at all.
         [Range(0, 1)] public float Strength = 1;
         public FaceKind[] Kinds = Array.Empty<FaceKind>();
+        public FaceTone[] Tones = Array.Empty<FaceTone>();
 
         private static readonly CustomStyleProperty<SkinLight> Named = new("--light");
 
@@ -94,6 +129,12 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return kind != null && _byName.TryGetValue(kind, out var found) ? found : null;
+        }
+
+        internal FaceTone? Tone(string tone)
+        {
+            var at = Array.FindIndex(Tones, each => each.Name == tone);
+            return at < 0 ? null : Tones[at];
         }
     }
 }

@@ -162,6 +162,8 @@
     --round-menu-button: 22px;
     --round-big: 28px;
     --round-tile: 14px;
+    /* The speed that is on, in the corner of its panel. */
+    --round-speed: 14px;
     /* A groove as round as its buttons and the rim they leave free. */
     --round-tray: 28px;
     --round-field: 14px;
@@ -176,6 +178,18 @@
     --round-filter-choice: 13px;
     --round-filter-list: 15px;
 
+    /* Room between an edge and what lies beside it. It goes with the corners above: rounder ones need more. */
+    --room-ship-top: 10px;
+    --room-ship-side: 12px;
+    --room-ship-bottom: 6px;
+    /* How much further the row of its values reaches in. */
+    --room-values: 0;
+    --room-meter: 3px;
+    /* Before the first ship of the fleet. */
+    --room-fleet: 2px;
+    /* Beside the price of the next ship. */
+    --room-price: 4px;
+
     /* Height of the lower edge. */
     --lip: 4px;
     --lip-big: 5px;
@@ -187,4 +201,13 @@
     --round-sheet: 22px;
     --round-message: 16px;
     --round-tray: 26px;
+
+    --room-ship-top: 6px;
+    --room-ship-side: 8px;
+    --room-ship-bottom: 4px;
+}
+/* A small phone, or a larger size on one. */
+.compact.slim {
+    --room-ship-side: 6px;
+    --room-meter: 0;
 }
