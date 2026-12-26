@@ -53,6 +53,7 @@ namespace SpaceJunkyard.Tests
                         yield return Within(10, () => !Shown(menu.Q("question-save")));
                     }
                     yield return OnEveryScreen(menu, settings, full ? "full" : "usual");
+                    yield return LocksSettle(menu);
                     AssertAnswers(menu, ButtonRole.Take, "The game before is gone for good");
                     SpaceJunkyardTests.Submit(menu.Q<Button>("question-cancel"));
                     yield return null;
@@ -76,6 +77,7 @@ namespace SpaceJunkyard.Tests
                 SpaceJunkyardTests.Submit(menu.Q<Button>("play"));
                 yield return Within(10, () => Shown(menu.Q("question")));
                 yield return OnEveryScreen(menu, settings, "unread");
+                yield return LocksSettle(menu);
                 AssertAnswers(menu, ButtonRole.Plain, "The game before stays stored");
             }
         }

@@ -112,14 +112,14 @@ namespace SpaceJunkyard.Tests
             {
                 Judge(state);
                 yield return null;
-                yield return null;
+                yield return LocksSettle(_root);
                 AssertLooks(_root, $"Launch: {state.State}");
             }
             Press("open");
             yield return null;
             Press("design-kept-2-delete");
             yield return null;
-            yield return null;
+            yield return LocksSettle(_root);
             AssertLooks(_root, "Delete");
         }
 
@@ -128,6 +128,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
+            yield return LocksSettle(_flight);
             AssertLooks(_flight, "the flight");
             AssertLooks(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "the money");
         }
@@ -141,6 +142,7 @@ namespace SpaceJunkyard.Tests
             IEnumerator Steps(VisualElement menu, PanelSettings settings)
             {
                 yield return OpenLanguages(menu);
+                yield return LocksSettle(menu);
                 AssertLooks(menu, "the menu");
             }
         }
@@ -222,7 +224,9 @@ namespace SpaceJunkyard.Tests
                 }
                 else
                 {
-                    AssertSame(before[i], Colours(button), $"{where}: {button.name}");
+                    // On the tile of a ship lies nothing in its own ink: number and picture have theirs.
+                    var seen = button.ClassListContains("tile") ? 1 : before[i].Length;
+                    AssertSame(before[i].Take(seen).ToArray(), Colours(button).Take(seen).ToArray(), $"{where}: {button.name}");
                     if (!says && !button.parent.ClassListContains("faulty"))
                     {
                         Assert.Less(button.resolvedStyle.opacity, 0.5f, $"{where}: {button.name} fades");
@@ -378,6 +382,14 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // While something locks or is set free, its colours are on their way.
+        private static IEnumerator LocksSettle(VisualElement root)
+        {
+            yield return Within(5, () => !root.ClassListContains("locking") && root.Q(className: "locking") == null);
+            yield return null;
+        }
+
+        // Locked, a coloured face has its dim colours, and any other keeps its own under the fade.
         private static void AssertLooks(VisualElement root, string where)
         {
             var looked = 0;
@@ -391,12 +403,14 @@ namespace SpaceJunkyard.Tests
                 }
                 var name = Look(button);
                 var style = button.resolvedStyle;
-                AssertColour(PaletteTests.Named(name), style.backgroundColor, $"{where}: the face of {button.name}");
-                AssertColour(PaletteTests.Named(name + "-ink"), style.color, $"{where}: the words of {button.name}");
+                var locked = !button.enabledInHierarchy && (name is "go" or "trade" or "take" or "chosen");
+                var face = locked ? name + "-locked" : name;
+                AssertColour(PaletteTests.Named(face), style.backgroundColor, $"{where}: the face of {button.name}");
+                AssertColour(PaletteTests.Named(locked ? "locked-ink" : name + "-ink"), style.color, $"{where}: the words of {button.name}");
                 // Neither pressed nor marked for the keys.
                 if (button.style.borderBottomColor.keyword == StyleKeyword.Null && button.focusController?.focusedElement != button)
                 {
-                    var lip = name == "button" && button.ClassListContains(ButtonRole.TakeLight) ? "take-sign-lip" : name + "-lip";
+                    var lip = name == "button" && button.ClassListContains(ButtonRole.TakeLight) ? "take-sign-lip" : face + "-lip";
                     AssertColour(PaletteTests.Named(lip), style.borderBottomColor, $"{where}: the lip of {button.name}");
                 }
                 looked++;
