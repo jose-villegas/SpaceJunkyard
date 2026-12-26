@@ -28,6 +28,7 @@ namespace SpaceJunkyard.Presentation
         private const double PerLetter = 0.06;
 
         private double _left;
+        private double _whole;
 
         // The pointer has moved onto the message, or a finger holds it.
         internal bool Held { get; set; }
@@ -56,7 +57,12 @@ namespace SpaceJunkyard.Presentation
         {
             Held = false;
             Lasts = stays;
-            _left = Seconds(level, words, readAloud);
+            _left = _whole = Seconds(level, words, readAloud);
+        }
+
+        internal void Extend()
+        {
+            _left = Math.Max(_left, _whole);
         }
 
         internal void Pass(double seconds)

@@ -210,6 +210,11 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        internal void Extend()
+        {
+            _time.Extend();
+        }
+
         // What it says was done shows as a green tick first.
         internal void Leave(MessageEnd why, bool atOnce = false)
         {

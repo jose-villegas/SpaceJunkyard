@@ -17,6 +17,8 @@
     --panel-fade: rgb(9, 12, 32);
     /* Lists, questions and tooltips let nothing through. */
     --pop-up: rgb(9, 12, 32);
+    --state-beat: rgb(26, 90, 98);
+    --state-error-beat: rgb(84, 29, 56);
     --tag: rgba(9, 12, 32, 0.94);
     --tag-ink: rgb(255, 184, 44);
     /* The floor of a field or a sunken box. */

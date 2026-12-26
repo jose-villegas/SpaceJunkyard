@@ -219,6 +219,19 @@
     -unity-text-auto-size: best-fit 11px 15px;
     transition: color 0.15s;
 }
+#status-beat {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -7px;
+    right: -7px;
+    border-radius: 10px;
+    background-color: var(--state-beat);
+    opacity: 0;
+}
+#status-cue.stuck > #status-beat {
+    background-color: var(--state-error-beat);
+}
 /* What stops the ship, in the colour of its badge. */
 #status.kind-energy {
     color: var(--energy);
@@ -305,14 +318,15 @@
     background-image: url("Lucide/sun.png");
     -unity-background-image-tint-color: var(--sunlight);
 }
-#fuel-label, #energy-label, #cargo-label {
-    flex-grow: 1;
+.meter-caption {
+    flex-shrink: 0;
+    transform-origin: left center;
 }
 .gauge {
     width: 56px;
     flex-shrink: 0;
     height: 9px;
-    margin: 0 7px;
+    margin: 0 7px 0 auto;
     border-radius: var(--round-bar);
     background-color: var(--bar);
 }
@@ -744,7 +758,7 @@ Button {
 }
 .compact .gauge {
     width: 50px;
-    margin: 0 5px;
+    margin: 0 5px 0 auto;
 }
 .compact .percent {
     width: 42px;
@@ -838,6 +852,9 @@ Button {
 }
 .compact.slim .meter {
     margin: 0;
+}
+.compact.slim .meter-caption {
+    transform-origin: center;
 }
 .compact.slim .percent {
     width: auto;

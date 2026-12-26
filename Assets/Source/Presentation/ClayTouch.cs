@@ -36,6 +36,12 @@ namespace SpaceJunkyard.Presentation
         // Whether the last thing the player did was with a finger, not with a mouse or keys.
         private static bool _byFinger;
 
+        internal event Action<VisualElement, PressSource> Locked
+        {
+            add => _presses.Locked += value;
+            remove => _presses.Locked -= value;
+        }
+
         internal ClayTouch(VisualElement root)
         {
             _root = root;

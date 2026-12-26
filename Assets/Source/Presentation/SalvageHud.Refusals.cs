@@ -1,0 +1,117 @@
+using Shared.Press;
+using SpaceJunkyard.World.Garbage;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Presentation
+{
+    internal sealed partial class SalvageHud
+    {
+        private ScreenToast _toast;
+        private ReasonLink<FlightRefusal> _why;
+        private Pulse _cargoBeat;
+        private Pulse _statusBeat;
+
+        private void SetUpRefusals(VisualElement commands, VisualElement resources)
+        {
+            _toast = new ScreenToast(commands.Q<SafeArea>(), resources.Q("resources-panel"), commands.Q("simulation-panel"),
+                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("fleet-panel"));
+            _why = new ReasonLink<FlightRefusal>(_toast);
+
+            _lowFuel = MeterPulse(_fuel.Q<Label>("fuel-label"), _fill, _fuel.Q("tank"));
+            // The sun only grows: a lighter yellow would come close to white.
+            _lowEnergy = MeterPulse(_energy.Q<Label>("energy-label"), _energyFill, _energy.Q("eclipse"));
+            _cargoBeat = MeterPulse(_selection.Q<Label>("cargo-label"), _cargoFill);
+            _statusBeat = new Pulse(_status.parent).AddPlate(_status.parent.Q("status-beat"));
+
+            _why.Speaks(FlightRefusal.Busy, _status, _statusBeat.Answer, SaysBusy);
+            _why.Speaks(FlightRefusal.NoBuyer, _status, _statusBeat.Answer, () => StateLine() == "hud.noBuyer");
+            _why.Speaks(FlightRefusal.NoFuelRoute, _status, _statusBeat.Answer, () => StateLine() == "hud.noFuelRoute");
+            _why.Speaks(FlightRefusal.NoEnergy, _energy, _lowEnergy.Answer, () => _bridge.EnergyPercent == 0);
+            _why.Speaks(FlightRefusal.Empty, _cargoFill.parent.parent, _cargoBeat.Answer, () => _bridge.Cargo.Count == 0);
+        }
+
+        private void DisposeRefusals()
+        {
+            _toast.Dispose();
+            _lowFuel.Dispose();
+            _lowEnergy.Dispose();
+            _cargoBeat.Dispose();
+            _statusBeat.Dispose();
+        }
+
+        private static Pulse MeterPulse(Label label, VisualElement fill, VisualElement tint = null)
+        {
+            var bar = fill.parent;
+            return new Pulse(bar.parent)
+                .AddCaption(label.parent, label, bar, tint)
+                .Add(bar, 0.16f, 0.26f, tint != null ? fill : null, bar: true, forced: 0.4f);
+        }
+
+        private bool SaysBusy()
+        {
+            return StateLine() is "hud.search" or "hud.wait" or "hud.collecting" or "hud.buyer" or
+                "hud.matching" or "hud.depot" or "hud.refueling";
+        }
+
+        private void ExplainLocked(VisualElement control, PressSource _)
+        {
+            if (control == _collect)
+            {
+                ExplainOrder(_collect, OrderAction.Collect);
+            }
+            else if (control == _sell)
+            {
+                ExplainOrder(_sell, OrderAction.Sell);
+            }
+            else if (control == _refit)
+            {
+                ExplainOrder(_refit, OrderAction.Refit);
+            }
+        }
+
+        private void ExplainOrder(Button button, OrderAction action)
+        {
+            if (!_bridge.TryOrderBlock(action, out var block, out var phase) || block == OrderBlock.None)
+            {
+                return;
+            }
+            var reason = (block, phase) switch
+            {
+                (OrderBlock.Empty, _) => FlightRefusal.Empty,
+                (OrderBlock.NoEnergy, _) => FlightRefusal.NoEnergy,
+                (_, CollectionPhase.NoBuyer) => FlightRefusal.NoBuyer,
+                (_, CollectionPhase.NoFuelRoute) => FlightRefusal.NoFuelRoute,
+                _ => FlightRefusal.Busy
+            };
+            Explain(button, reason);
+        }
+
+        private void Explain(Button button, FlightRefusal reason)
+        {
+            var (level, words) = reason switch
+            {
+                FlightRefusal.Busy => (MessageLevel.Info, _text.Get("hud.orderBusy")),
+                FlightRefusal.Empty => (MessageLevel.Info, _text.Get("hud.orderEmpty")),
+                FlightRefusal.NoEnergy => (MessageLevel.Warning, _text.Get("hud.orderBattery")),
+                FlightRefusal.NoBuyer => (MessageLevel.Error, Retry("hud.noBuyer")),
+                _ => (MessageLevel.Error, Retry("hud.noFuelRoute"))
+            };
+            GameSound.Act(GameSound.Book?.Refuse);
+            _why.Explain(button, reason, level, words);
+        }
+
+        private string Retry(string state)
+        {
+            return _text.Format("hud.orderRetries", "reason", _text.Get(state));
+        }
+
+        private enum FlightRefusal : byte
+        {
+            Busy,
+            Empty,
+            NoEnergy,
+            NoBuyer,
+            NoFuelRoute
+        }
+    }
+}

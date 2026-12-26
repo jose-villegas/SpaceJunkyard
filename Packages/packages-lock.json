@@ -67,13 +67,13 @@
       "hash": "dd6ad676e3030b5896c6da72659be38ecededebc"
     },
     "com.sharedkit.press": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.press#b21501a9f2a9930d0bbb0092a1511949627d1174",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.press#a19dd2f2507788230c34131c5c6d4fab0644c63b",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.modules.uielements": "1.0.0"
       },
-      "hash": "b21501a9f2a9930d0bbb0092a1511949627d1174"
+      "hash": "a19dd2f2507788230c34131c5c6d4fab0644c63b"
     },
     "com.sharedkit.sound": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.1.0",
