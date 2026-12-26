@@ -75,22 +75,12 @@
     --take-sign: rgb(255, 148, 112);
     --take-sign-light: rgb(255, 184, 158);
     --take-sign-lip: rgb(168, 58, 80);
-    /* Does not work now, and a tap says why. Dry and flat. */
-    --refused: rgb(53, 62, 96);
-    --refused-light: rgb(57, 67, 102);
-    --refused-lip: rgb(34, 41, 72);
-    --refused-ink: rgb(255, 244, 214);
-    /* Locked: the coloured faces at 0.45 over the dark, letting nothing through, so that they look the same on every
-       screen and one light ink can be read on all of them. Gold is brighter, as it looked brown there. */
-    --go-locked: rgb(62, 103, 62);
-    --go-locked-lip: rgb(26, 62, 46);
-    --trade-locked: rgb(142, 100, 22);
-    --trade-locked-lip: rgb(98, 60, 18);
-    --take-locked: rgb(86, 24, 43);
-    --take-locked-lip: rgb(54, 15, 35);
-    --chosen-locked: rgb(67, 112, 118);
-    --chosen-locked-lip: rgb(28, 75, 86);
-    --locked-ink: rgb(255, 242, 204);
+    /* Cannot be used now, for whatever reason: one flat grey for every kind of button. */
+    --locked: rgb(79, 84, 108);
+    --locked-ink: rgb(218, 221, 232);
+    /* What is left of a whole screen that is covered or busy. Grey buttons over bright clay are hard to read under it, which is
+       accepted, as nothing can be pressed then. */
+    --covered: 0.9;
     /* Around what the keys are on. */
     --focus: rgb(255, 184, 44);
     --tile: rgb(26, 35, 70);
@@ -104,6 +94,9 @@
     /* A small plate with words. */
     --label: rgb(84, 240, 216);
     --label-ink: rgb(20, 16, 34);
+    /* A sign beside a point or a number. The face is the colour of the text. */
+    --bead-ink: rgb(31, 38, 88);
+    --bead-tip: rgb(236, 220, 192);
     /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
        has the colour of its sign, but for fuel, which is darker over a larger face. */
     --money: rgb(255, 184, 44);

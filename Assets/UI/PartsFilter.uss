@@ -93,6 +93,3 @@
 .active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
 }
-.active:disabled .filter-icon {
-    -unity-background-image-tint-color: var(--locked-ink);
-}

@@ -53,18 +53,6 @@
 .does-take:hover {
     background-color: var(--take-light);
 }
-.refused {
-    background-color: var(--refused);
-    border-color: var(--refused-lip);
-    color: var(--refused-ink);
-    -unity-background-image-tint-color: var(--refused-ink);
-}
-.refused:hover {
-    background-color: var(--refused-light);
-}
-.refused > .sign {
-    -unity-background-image-tint-color: var(--refused-ink);
-}
 /* The one that is on, and the icon of an open panel. */
 .choice.active, .choice.chosen, .choice.selected, .open > .choice {
     background-color: var(--chosen);
@@ -86,53 +74,45 @@
     background-color: var(--tile-chosen);
     border-color: var(--tile-ring);
 }
-/* Locked, or with nothing to act on: it fades as a whole, with its picture and its badge. Only what is refused is dry. */
-Button:disabled {
-    opacity: 0.45;
-}
-/* Dark ink would be lost on a coloured face that fades. So the face dims by its colours, and what stands on it turns light. */
-.does-go:disabled, .does-trade:disabled, .does-take:disabled, .choice.active:disabled, .choice.chosen:disabled,
-.choice.selected:disabled, .open > .choice:disabled, .choice-lump:disabled {
-    opacity: 1;
+/* It cannot be used now: one flat grey, whatever it does. Launch and the ship tile are refused, and a tap says why. The other
+   buttons are locked one by one: ButtonLock.cs. */
+.refused, Button.locked:disabled {
+    background-color: var(--locked);
+    border-color: var(--locked);
     color: var(--locked-ink);
     -unity-background-image-tint-color: var(--locked-ink);
 }
-.does-go:disabled {
-    background-color: var(--go-locked);
-    border-color: var(--go-locked-lip);
-}
-.does-go:disabled > .sign {
+.refused > .sign, .locked > .sign {
     -unity-background-image-tint-color: var(--locked-ink);
 }
-.does-trade:disabled {
-    background-color: var(--trade-locked);
-    border-color: var(--trade-locked-lip);
+.refused > .tile-picture, .locked > .tile-picture {
+    opacity: 0.5;
 }
-.does-take:disabled {
-    background-color: var(--take-locked);
-    border-color: var(--take-locked-lip);
+/* Join has its sign on a drum. */
+.locked > #join-sign > VisualElement {
+    -unity-background-image-tint-color: var(--locked-ink);
 }
-.choice.active:disabled, .choice.chosen:disabled, .choice.selected:disabled, .open > .choice:disabled, .choice-lump:disabled {
-    background-color: var(--chosen-locked);
-    border-color: var(--chosen-locked-lip);
+/* Nothing to act on any more, but Join and Remove go as they stood. */
+#actions.leaving > .glyph:disabled {
+    background-color: var(--button);
+    border-color: var(--button-lip);
 }
-/* The picture of a ship fades, also on its own tile, whose face is dark already. */
-.choice.tile.chosen:disabled {
-    opacity: 0.45;
-    background-color: var(--tile-chosen);
-    border-color: var(--tile-ring);
+#actions.leaving > #remove:disabled {
+    border-color: var(--take-sign-lip);
+    -unity-background-image-tint-color: var(--take-sign);
 }
-.does-trade:disabled > .tile-picture, .does-trade:disabled > .badge {
-    opacity: 0.45;
+#actions.leaving > #blend.active:disabled {
+    background-color: var(--chosen);
+    border-color: var(--chosen-lip);
+}
+#actions.leaving > #blend > #join-sign > #joins-hard {
+    -unity-background-image-tint-color: var(--button-ink);
 }
 /* The picture of a ship has its own colours. Only the sign in its place takes one. */
 .does-trade.unknown > .tile-picture {
     -unity-background-image-tint-color: var(--trade-ink);
 }
-.refused.unknown > .tile-picture {
-    -unity-background-image-tint-color: var(--refused-ink);
-}
-.does-trade.unknown:disabled > .tile-picture {
+.refused.unknown > .tile-picture, .does-trade.unknown.locked > .tile-picture {
     opacity: 1;
     -unity-background-image-tint-color: var(--locked-ink);
 }
@@ -142,11 +122,18 @@ Button:disabled {
     border-color: var(--trade-lip);
     color: var(--trade-ink);
 }
-.does-trade.buying:disabled > .tile-picture, .does-trade.buying:disabled > .badge {
+.does-trade.buying > .tile-picture {
     opacity: 1;
 }
 .does-trade.unknown.buying:disabled > .tile-picture {
     -unity-background-image-tint-color: var(--trade-ink);
+}
+/* A whole screen that is covered or busy dims as one, and its buttons keep their look. */
+.unity-disabled {
+    opacity: var(--covered);
+}
+Button.unity-disabled {
+    opacity: 1;
 }
 /* The dots take the place of the price, which keeps its width. */
 .does-trade.buying > Label {
@@ -156,9 +143,7 @@ Button:disabled {
     background-color: var(--trade-ink);
 }
 /* While something is locked or set free, and only then: ButtonLock.cs. */
-Button.locking, .locking Button, .locking .choice-lump, .locking .sign, .locking #launch-mark, .locking .face, .locking .fold-picture,
-.locking .fold-value, .locking .tile-picture, .locking .badge, .locking #parts-filter, .locking .filter-icon,
-#actions .glyph.locking, .locking #actions .glyph, .locking #join-sign > VisualElement {
+.locking, .locking > .tile-picture, #actions .glyph.locking, .locking > #join-sign > VisualElement {
     transition-property: opacity, background-color, border-color, color, -unity-background-image-tint-color;
     transition-duration: 0.15s;
 }

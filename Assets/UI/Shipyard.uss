@@ -224,9 +224,6 @@ Button.glyph {
     background-image: url("Icons/joins-soft.png");
     -unity-background-image-tint-color: var(--chosen-ink);
 }
-#blend.active:disabled > #join-sign > #joins-soft {
-    -unity-background-image-tint-color: var(--locked-ink);
-}
 /* A little small and to the left, clear of a badge on the corner. */
 #remove {
     background-image: url("Lucide/trash-2.png");
@@ -248,17 +245,6 @@ Button.glyph {
 #actions .glyph {
     transition-property: background-color, -unity-background-image-tint-color;
     transition-duration: 0.15s;
-}
-/* Nothing to act on any more, but it goes as it stood. */
-#actions.leaving .glyph:disabled {
-    opacity: 1;
-}
-#actions.leaving > #blend.active:disabled {
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
-}
-#actions.leaving > #blend.active:disabled > #join-sign > #joins-soft {
-    -unity-background-image-tint-color: var(--chosen-ink);
 }
 #blend {
     margin-bottom: 6px;
@@ -504,34 +490,24 @@ Button.glyph {
     -unity-text-auto-size: best-fit 11px 14px;
     white-space: nowrap;
     -unity-text-align: middle-right;
-    color: var(--over);
 }
 #launch.ready #launch-mark {
     background-image: url("Lucide/rocket.png");
 }
-/* Bright, as red is hard to read here. */
 #launch.wrong #launch-mark {
     background-image: url("Lucide/octagon-x.png");
 }
 #launch.unfinished #launch-mark {
     background-image: url("Lucide/triangle-alert.png");
-    -unity-background-image-tint-color: var(--warning);
 }
 #launch.over {
     padding: 0 64px;
 }
 #launch.over #launch-mark {
     background-image: url("Lucide/coins.png");
-    -unity-background-image-tint-color: var(--over);
 }
 #launch.over #launch-over {
     display: flex;
-}
-#launch.over:hover #launch-over {
-    color: var(--over-light);
-}
-#launch.over:hover #launch-mark {
-    -unity-background-image-tint-color: var(--over-light);
 }
 /* Open: the designs to choose from over the figures, inside the panel. */
 #designs {
@@ -632,9 +608,6 @@ Button.glyph {
     padding-right: 4px;
     border-color: rgba(0, 0, 0, 0);
     background-color: rgba(0, 0, 0, 0);
-}
-.faulty .design-row:disabled {
-    opacity: 1;
 }
 .faulty .design-name, .faulty .design-time, .faulty .design-note {
     color: var(--text-quiet);

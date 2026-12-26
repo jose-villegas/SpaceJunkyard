@@ -3,13 +3,15 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Locks a button, or all on a panel, and sets them free. Their colours change softly, but only then: a press, the mouse,
-    // another role and the lump of a row are followed at once, as ever.
+    // Locks a button, which turns grey, or a whole screen, which dims as one while its buttons keep their look. That changes
+    // softly, but only then: a press, the mouse, another role and the lump of a row are followed at once, as ever.
     internal static class ButtonLock
     {
+        // Unity's own class for it goes while the screen around the button is locked too.
+        internal const string Locked = "locked";
         private const string Changing = "locking";
-        // The sheet takes 0.15 s, and the first frames can be long.
-        private const long Milliseconds = 250;
+        // As long as in the sheet. Any longer, and the corners of the lower edge show the old colour beside the new one.
+        private const long Milliseconds = 150;
         // One for each element, begun anew by every change, or the first would end the second.
         private static readonly ConditionalWeakTable<VisualElement, IVisualElementScheduledItem> Ends = new();
 
@@ -21,6 +23,10 @@ namespace SpaceJunkyard.Presentation
             }
             element.AddToClassList(Changing);
             element.SetEnabled(enabled);
+            if (element is Button)
+            {
+                element.EnableInClassList(Locked, !enabled);
+            }
             if (!Ends.TryGetValue(element, out var end))
             {
                 end = element.schedule.Execute(() => End(element));
