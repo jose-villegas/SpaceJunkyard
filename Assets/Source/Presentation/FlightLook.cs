@@ -36,6 +36,8 @@ namespace SpaceJunkyard.Presentation
         // in each second. The finger turns the view less where that would be more.
         private const float PerDegree = 0.05f;
         private const float PerSecond = 5.4f;
+        // The same without a finger, where the planet makes the camera draw back. Any slower, and it comes close to the ground.
+        private const float Calm = 3.3f;
         // It begins and ends with this share of that, and has all of it after so much of the way.
         private const float Least = 0.2f;
         private const float Onset = 0.15f;
@@ -421,7 +423,8 @@ namespace SpaceJunkyard.Presentation
             var left = Mathf.Log(to / Distance);
             // Once at the ship, only the player's hands take it away again. The next ship to come by would bring it back.
             var waits = left > 1e-5f && _side <= 0 && !dragged && _returning <= 0;
-            var most = zoomed + (waits ? 0 : PerSecond * seconds);
+            var rate = dragged || _returning > 0 || _side < 0 ? PerSecond : Calm;
+            var most = zoomed + (waits ? 0 : rate * seconds);
             Distance = Mathf.Abs(left) > most ? Distance * Mathf.Exp(Mathf.Clamp(left, -most, most)) : to;
         }
 

@@ -816,6 +816,37 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(149, _look.Distance, 0.01f);
         }
 
+        // At 120x and close, while the ship brings the planet round.
+        [Test]
+        public void WithoutAFingerTheCameraDrawsBackCalmly([Values(Lowest, 26)] float orbit, [Values(-10, 0, 10, 25)] int tilt, [Values(30, 60, 120)] int rate)
+        {
+            _look.Limit(3, 180, true);
+            _look.Zoom(18 / 34f);
+            _planet = 1000 * Vector3.up;
+            Turn(new Vector2(0, 2 * (tilt - 60)), 60);
+            Run(4);
+            var speed = 45 * Mathf.Pow(26 / orbit, 1.5f);
+            var hidden = 0;
+            for (var angle = 0f; angle < 1080; angle += speed / rate)
+            {
+                _planet = Quaternion.Euler(0, angle, 0) * (orbit * Vector3.forward);
+                var last = _look.Distance;
+                _look.Step(1f / rate, _planet, Planet);
+                if (angle < 360)
+                {
+                    continue;
+                }
+                Assert.Less(Mathf.Abs(Mathf.Log(_look.Distance / last)), 3.31f / rate, $"A tug at {angle}");
+                var along = Mathf.Clamp01(Vector3.Dot(_planet, _look.Place) / _look.Place.sqrMagnitude);
+                if (Vector3.Distance(_planet, along * _look.Place) < Planet)
+                {
+                    hidden++;
+                    Assert.Greater(Vector3.Distance(_planet, _look.Place), Planet + 10.9f, $"Close to the ground at {angle}");
+                }
+            }
+            Assert.Greater(hidden, 0);
+        }
+
         // The planet is gone, and the camera waits at the ship. One finger begins late.
         [Test]
         public void AMoveAtTheShipKeepsTheDistanceAndTheChosenZoom([Values(0, 5, 14, -14)] int late)
