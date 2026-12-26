@@ -21,7 +21,6 @@ namespace SpaceJunkyard.Presentation
         private readonly PopUp _message;
         private readonly Label _words;
         private string _shown;
-        private Action<MessageEnd> _left;
 
         internal ScreenToast(VisualElement area, params VisualElement[] panels)
         {
@@ -31,7 +30,7 @@ namespace SpaceJunkyard.Presentation
             _seat.style.position = Position.Absolute;
             // A toast in the lower row must not slide across controls in the upper one.
             _seat.style.overflow = Overflow.Hidden;
-            _message = new PopUp { name = "screen-toast", Closable = true };
+            _message = new PopUp { name = "screen-toast" };
             _message.style.minHeight = MinimumHeight;
             _words = _message.Q<Label>(className: "words");
             _seat.Add(_message);
@@ -56,22 +55,18 @@ namespace SpaceJunkyard.Presentation
             _seat.RemoveFromHierarchy();
         }
 
-        internal bool Say(MessageLevel level, string words, bool answer, Action<MessageEnd> left = null)
+        internal bool Say(MessageLevel level, string words)
         {
-            if (!answer && _message.Shown || !Seat(words))
+            if (!Seat(words))
             {
                 return false;
             }
-            if (answer)
-            {
-                _message.Leave(MessageEnd.Replaced, true);
-            }
+            _message.Leave(MessageEnd.Replaced, true);
             if (!_message.Show(level, words))
             {
                 return false;
             }
             _shown = words;
-            _left = left;
             return true;
         }
 
@@ -98,10 +93,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Left(MessageEnd reason)
         {
-            var left = _left;
-            _left = null;
             _shown = null;
-            left?.Invoke(reason);
         }
 
         private void Measure(GeometryChangedEvent evt)
@@ -124,8 +116,12 @@ namespace SpaceJunkyard.Presentation
             }
             var bare = RoleText.Bare(words);
             var style = _message.resolvedStyle;
-            var horizontal = Mathf.Max(83, style.paddingLeft + style.paddingRight + 24);
-            var max = Mathf.Min(Application.isMobilePlatform ? PhoneWidth : DesktopWidth, _area.layout.width - 2 * Gap);
+            var compact = _area.ClassListContains("compact");
+            var phone = Application.isMobilePlatform || compact && UiSize.Dpi.HasValue;
+            _message.Closable = !phone;
+            // The close button changes the padding before the new style is resolved.
+            var horizontal = Mathf.Max(12, style.paddingLeft) + (phone ? compact ? 14 : 18 : 48) + 24;
+            var max = Mathf.Min(phone ? PhoneWidth : DesktopWidth, _area.layout.width - 2 * Gap);
             var natural = Width(bare, horizontal, max);
             var firstHeight = Height(bare, horizontal, natural);
             var second = MinimumHeight + 2 * Gap;

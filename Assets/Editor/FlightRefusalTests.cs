@@ -25,7 +25,6 @@ namespace SpaceJunkyard.Tests
 
         [TestCase(3.9, true)]
         [TestCase(4.0, false)]
-        [TestCase(4.1, false)]
         public void TheRepeatWindowUsesFourRealSeconds(double seconds, bool repeats)
         {
             Assert.AreEqual(repeats, ReasonLink<OrderBlock>.Repeated(seconds, 0));
@@ -57,6 +56,9 @@ namespace SpaceJunkyard.Tests
             _root = _flight;
             var ship = Ship(World);
             HoldBattery(ship);
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var phone = FlightScreens().Single(each => each.Name == "Pixel 9 Pro" && each.Size == 100);
+            yield return UseFlightScreen(phone, resources);
             var sell = _flight.Q<Button>("sell");
             yield return Within(5, () => Shown(sell) && !sell.enabledSelf);
             yield return LayoutSettles();
@@ -67,6 +69,7 @@ namespace SpaceJunkyard.Tests
 
             TapRefusal(sell);
             Assert.IsTrue(cargo.Moving);
+            Assert.IsFalse(toast.Shown, "a near cue suffices on the first tap");
             TapRefusal(sell);
             Assert.IsTrue(toast.Shown);
             Assert.AreEqual("Collect cells before selling", toast.Q<RoleText>(className: "words").Words);
@@ -75,6 +78,48 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending);
             yield return Within(5, () => !cargo.Moving);
             Assert.AreEqual(StyleKeyword.Null, _flight.Q("package").parent.style.scale.keyword);
+
+            toast.Leave(MessageEnd.SentAway, true);
+            yield return Fold(resources, "ship-toggle", PanelSize.Line);
+            TapRefusal(sell);
+            Assert.IsTrue(toast.Shown, "the cargo is hidden in the line");
+            Assert.IsFalse(cargo.Moving);
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_AStatusBeatFinishesWhileTheBusyShipStartsCollecting()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var world = World.World;
+            var collection = world.GetExistingSystem<CollectionSystem>();
+            var collecting = world.Unmanaged.ResolveSystemStateRef(collection).Enabled;
+            try
+            {
+                world.Unmanaged.ResolveSystemStateRef(collection).Enabled = false;
+                SetPhase(ship, CollectionPhase.Searching);
+                var button = _flight.Q<Button>("collect");
+                yield return Within(5, () => Shown(button) && !button.enabledSelf);
+                yield return LayoutSettles();
+                var pulse = PulseOf("_statusBeat");
+                TapRefusal(button);
+                Assert.IsTrue(pulse.Moving);
+
+                var bridge = world.GetExistingSystemManaged<SalvageHudSystem>();
+                SetPhase(ship, CollectionPhase.Collecting);
+                bridge.Update();
+                Assert.IsTrue(pulse.Moving, "new words still say that the ship is busy");
+                SetPhase(ship, CollectionPhase.Idle);
+                bridge.Update();
+                Assert.IsFalse(pulse.Moving, "the reason has ended");
+            }
+            finally
+            {
+                world.Unmanaged.ResolveSystemStateRef(collection).Enabled = collecting;
+            }
         }
 
         [UnityTest]
@@ -130,7 +175,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator Flight_AnswersReplaceTipsAndFitTheSmallestPhoneInEveryLanguage()
+        public IEnumerator Flight_AnswersFitTheSmallestPhoneWithAReceiptInEveryLanguage()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -146,18 +191,16 @@ namespace SpaceJunkyard.Tests
                 yield return UseFlightScreen(screen, resources);
                 yield return Fold(resources, "orbit-toggle", PanelSize.Open);
                 yield return OpenTime();
+                SetSale(Ship(World));
+                var messages = _flight.Q("messages");
+                yield return Within(5, () => messages.Query<PopUp>().ToList().Any(line => line.Shown));
+                yield return Arrive();
                 var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
                 var field = typeof(SalvageHud).GetField("_toast", BindingFlags.Instance | BindingFlags.NonPublic);
                 var presenter = (ScreenToast)field.GetValue(hud);
                 var message = _flight.Q<PopUp>("screen-toast");
                 var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
-                    _flight.Q("selection-panel"), _flight.Q("message-panel"), _flight.Q("fleet-panel") };
-                const string tip = "test-seat";
-                var tips = new TipRules(new[] { new TipEntry(tip, MessageLevel.Info) }, Preferences.Store);
-                Assert.IsTrue(tips.Happen(tip));
-                Assert.IsTrue(presenter.Say(MessageLevel.Info, "Look here", false, tips.Leave));
-                tips.Show(tip);
-                Assert.AreEqual(1, Preferences.Store.GetInt(TipRules.Memory + tip, 0));
+                    _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
 
                 foreach (var language in text.Set.All)
                 {
@@ -165,8 +208,9 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     foreach (var words in FlightRefusalWords(text))
                     {
-                        Assert.IsTrue(presenter.Say(MessageLevel.Warning, words, true), $"{language.Code}: {words}");
+                        Assert.IsTrue(presenter.Say(MessageLevel.Warning, words), $"{language.Code}: {words}");
                         Assert.IsTrue(message.Shown);
+                        Assert.IsFalse(message.ClassListContains("closable"), "phones dismiss by swiping");
                         yield return null;
                         yield return null;
                         foreach (var panel in panels.Where(ReasonLink.Visible))
@@ -178,8 +222,6 @@ namespace SpaceJunkyard.Tests
                         Assert.AreEqual(RoleText.Bare(words), ((RoleText)line).Words);
                     }
                 }
-                Assert.IsNull(tips.Current);
-                Assert.AreEqual(0, Preferences.Store.GetInt(TipRules.Memory + tip, 0));
             }
             finally
             {

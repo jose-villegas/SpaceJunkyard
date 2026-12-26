@@ -60,20 +60,18 @@ namespace SpaceJunkyard.Presentation
             var key = (button, reason);
             var repeat = _last.Button == button && Same(_last.Reason, reason) && Repeated(now, _last.At);
             _last = (button, reason, now);
+            var near = false;
             if (!UiMotion.Reduced && TryCue(button, reason, out var cue, out var gap))
             {
                 cue.Pulse();
-                if (!repeat && IsNear(gap, button.panel.scaledPixelsPerPoint, UiSize.Dpi ?? Screen.dpi))
-                {
-                    return;
-                }
+                near = IsNear(gap, button.panel.scaledPixelsPerPoint, UiSize.Dpi ?? Screen.dpi);
             }
 
             if (_answer.Button == button && Same(_answer.Reason, reason) && _toast.Repeat(words))
             {
                 return;
             }
-            if (_toast.Say(level, words, true))
+            if ((!near || repeat) && _toast.Say(level, words))
             {
                 _answer = key;
             }

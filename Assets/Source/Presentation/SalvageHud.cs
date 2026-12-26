@@ -217,13 +217,14 @@ namespace SpaceJunkyard.Presentation
             if (changed)
             {
                 _shownShip = _bridge.Selected;
+                _why.Clear();
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
                 _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
                 _exposure.Show(_bridge.Sunlit, false);
                 _lowFuel.Meet();
                 _lowEnergy.Meet();
                 _cargoBeat.Meet();
-                _statusBeat.Meet();
+                ResetStatusBeat();
                 _state.Meet();
             }
             _name.text = _bridge.SelectedName;
@@ -379,8 +380,8 @@ namespace SpaceJunkyard.Presentation
                 _status.EnableInClassList(OutOfEnergy, trouble == OutOfEnergy);
                 _status.EnableInClassList(Stuck, trouble == Stuck);
                 _status.parent.EnableInClassList(Stuck, trouble == Stuck);
-                _statusBeat.Meet();
             }
+            FollowStatusBeat(phase);
             _messages.Follow(empty);
             // It stays when the panel is closed.
             _state.Show(level, doing);

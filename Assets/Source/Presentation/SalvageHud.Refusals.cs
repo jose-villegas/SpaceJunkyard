@@ -10,11 +10,12 @@ namespace SpaceJunkyard.Presentation
         private ReasonLink<FlightRefusal> _why;
         private Pulse _cargoBeat;
         private Pulse _statusBeat;
+        private FlightRefusal? _statusReason;
 
         private void SetUpRefusals(VisualElement commands, VisualElement resources)
         {
             _toast = new ScreenToast(commands.Q<SafeArea>(), resources.Q("resources-panel"), commands.Q("simulation-panel"),
-                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("fleet-panel"));
+                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"));
             _why = new ReasonLink<FlightRefusal>(_toast);
 
             _lowFuel = MeterPulse(_fuel.Q<Label>("fuel-label"), _fill, _fuel.Q("tank"));
@@ -23,9 +24,10 @@ namespace SpaceJunkyard.Presentation
             _cargoBeat = MeterPulse(_selection.Q<Label>("cargo-label"), _cargoFill);
             _statusBeat = new Pulse(_status.parent).AddPlate(_status.parent.Q("status-beat"));
 
-            _why.Speaks(FlightRefusal.Busy, _status, _statusBeat.Answer, SaysBusy);
-            _why.Speaks(FlightRefusal.NoBuyer, _status, _statusBeat.Answer, () => StateLine() == "hud.noBuyer");
-            _why.Speaks(FlightRefusal.NoFuelRoute, _status, _statusBeat.Answer, () => StateLine() == "hud.noFuelRoute");
+            _why.Speaks(FlightRefusal.Busy, _status, () => BeatStatus(FlightRefusal.Busy), SaysBusy);
+            _why.Speaks(FlightRefusal.NoBuyer, _status, () => BeatStatus(FlightRefusal.NoBuyer), () => StateLine() == "hud.noBuyer");
+            _why.Speaks(FlightRefusal.NoFuelRoute, _status, () => BeatStatus(FlightRefusal.NoFuelRoute),
+                () => StateLine() == "hud.noFuelRoute");
             _why.Speaks(FlightRefusal.NoEnergy, _energy, _lowEnergy.Answer, () => _bridge.EnergyPercent == 0);
             _why.Speaks(FlightRefusal.Empty, _cargoFill.parent.parent, _cargoBeat.Answer, () => _bridge.Cargo.Count == 0);
         }
@@ -51,6 +53,36 @@ namespace SpaceJunkyard.Presentation
         {
             return StateLine() is "hud.search" or "hud.wait" or "hud.collecting" or "hud.buyer" or
                 "hud.matching" or "hud.depot" or "hud.refueling";
+        }
+
+        private void BeatStatus(FlightRefusal reason)
+        {
+            _statusReason = reason;
+            _statusBeat.Answer();
+        }
+
+        private void FollowStatusBeat(CollectionPhase phase)
+        {
+            if (_statusReason == null)
+            {
+                return;
+            }
+            var current = phase switch
+            {
+                CollectionPhase.NoBuyer => FlightRefusal.NoBuyer,
+                CollectionPhase.NoFuelRoute => FlightRefusal.NoFuelRoute,
+                _ => _bridge.Busy ? FlightRefusal.Busy : (FlightRefusal?)null
+            };
+            if (_statusReason != current || !_statusBeat.Moving)
+            {
+                ResetStatusBeat();
+            }
+        }
+
+        private void ResetStatusBeat()
+        {
+            _statusReason = null;
+            _statusBeat.Meet();
         }
 
         private void ExplainLocked(VisualElement control, PressSource _)

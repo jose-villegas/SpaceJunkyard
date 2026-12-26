@@ -70,6 +70,7 @@ namespace SpaceJunkyard.Presentation
         internal bool CanCollect => Selected != Entity.Null && _orders.Collect == OrderBlock.None;
         internal bool CanSell => Selected != Entity.Null && _orders.Sell == OrderBlock.None;
         internal bool CanRefit => AtYard && _orders.Refit == OrderBlock.None;
+        internal bool Busy => _orders.Collect == OrderBlock.Busy;
         // Waiting in a habitat's berth with a design it can change.
         internal bool AtYard => Berthed && _designed;
         internal bool Berthed { get; private set; }
