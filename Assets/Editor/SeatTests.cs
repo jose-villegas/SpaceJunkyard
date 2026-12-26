@@ -246,6 +246,7 @@ namespace SpaceJunkyard.Tests
         {
             var random = new Unity.Mathematics.Random(99);
             var (stopped, grazed, missed, unused) = (0, 0, 0, 0);
+            var ways = new List<Way>();
             for (var n = 0; n < 200; n++)
             {
                 var ship = Build(ref random, 5, ref unused, ref unused);
@@ -255,22 +256,18 @@ namespace SpaceJunkyard.Tests
                 var (start, direction) = Aim(ref random, field, piece);
                 var place = Seat.From(field, ~default(PartSet), Set(piece), piece, start, direction);
                 var end = place.Found ? math.dot(place.Center - start, direction) : 24;
-                var deepest = float.MinValue;
-                for (var at = 0f; at < end; at += 0.03f)
-                {
-                    var held = At(field, piece, start + at * direction);
-                    for (var i = 0; i < piece + 3; i++)
-                    {
-                        var other = i < piece ? new ShipSolid { Piece = field.Pieces[i] } : Fixed(i - piece);
-                        var wanted = Seat.Usual * math.min(held.Thickness(), other.Thickness());
-                        var depth = Depth(held, other);
-                        deepest = math.max(deepest, depth);
-                        Assert.Less(depth, wanted + 0.002f, $"Way {n} goes on past {at} of {end}");
-                    }
-                }
-                Assert.IsTrue(place.Found || deepest < Seat.Least + 0.001f, $"Way {n} missed a place {deepest} deep");
+                ways.Add(new Way { Field = field, Piece = piece, Start = start, Direction = direction, End = end, Place = place });
+            }
+            using var input = new NativeArray<Way>(ways.ToArray(), Allocator.TempJob);
+            using var walks = new NativeArray<Walk>(ways.Count, Allocator.TempJob);
+            new WalkJob { Ways = input, Walks = walks }.ScheduleParallel(ways.Count, 1, default).Complete();
+            for (var n = 0; n < ways.Count; n++)
+            {
+                var (way, walk, place) = (ways[n], walks[n], ways[n].Place);
+                Assert.Less(walk.Past, 0.002f, $"Way {n} of {way.End} goes on past a place");
+                Assert.IsTrue(place.Found || walk.Deepest < Seat.Least + 0.001f, $"Way {n} missed a place {walk.Deepest} deep");
                 missed += place.Found ? 0 : 1;
-                var last = place.Found ? Deepest(field, piece, place.Center) : 0;
+                var last = place.Found ? Deepest(way.Field, way.Piece, place.Center) : 0;
                 stopped += last > 0.99f ? 1 : 0;
                 grazed += place.Found && last <= 0.99f ? 1 : 0;
             }
@@ -371,19 +368,21 @@ namespace SpaceJunkyard.Tests
             var share = 0f;
             for (var i = 0; i < piece + 3; i++)
             {
-                var other = i < piece ? new ShipSolid { Piece = field.Pieces[i] } : Fixed(i - piece);
+                var other = Other(field, piece, i);
                 share = math.max(share, Depth(held, other) / (Seat.Usual * math.min(held.Thickness(), other.Thickness())));
             }
             return share;
         }
 
-        private static ShipSolid Fixed(int index)
+        // The pieces before the last one, then the hull, its deck and its fin.
+        private static ShipSolid Other(in ClayField field, int piece, int index)
         {
-            return index switch
+            return (index - piece) switch
             {
                 0 => ShipSolid.Hull,
                 1 => ShipSolid.Deck,
-                _ => ShipSolid.Fin
+                2 => ShipSolid.Fin,
+                _ => new ShipSolid { Piece = field.Pieces[index] }
             };
         }
 
@@ -440,7 +439,7 @@ namespace SpaceJunkyard.Tests
         // From one inside the other to a little apart.
         private static Pair Next(ref Unity.Mathematics.Random random, int first, int second)
         {
-            var other = second < Ids.Length ? Solid(Part(Ids[second], 0, 0, 0, Turn(ref random))) : Fixed(second - Ids.Length);
+            var other = second < Ids.Length ? Solid(Part(Ids[second], 0, 0, 0, Turn(ref random))) : Other(default, 0, second - Ids.Length);
             var solid = Solid(Part(Ids[first], 0, 0, 0, Turn(ref random)));
             var direction = random.NextFloat3Direction();
             solid.Piece.Center = other.Piece.Center +
@@ -469,6 +468,48 @@ namespace SpaceJunkyard.Tests
             internal float Highest;
             internal bool Ended;
             internal ContactWork Work;
+        }
+
+        private struct Way
+        {
+            internal ClayField Field;
+            internal int Piece;
+            internal float3 Start;
+            internal float3 Direction;
+            internal float End;
+            internal SeatPlace Place;
+        }
+
+        private struct Walk
+        {
+            internal float Deepest;
+            // How much deeper than wanted.
+            internal float Past;
+        }
+
+        [BurstCompile]
+        private struct WalkJob : IJobFor
+        {
+            [ReadOnly] public NativeArray<Way> Ways;
+            public NativeArray<Walk> Walks;
+
+            public void Execute(int index)
+            {
+                var way = Ways[index];
+                var walk = new Walk { Deepest = float.MinValue, Past = float.MinValue };
+                for (var at = 0f; at < way.End; at += 0.03f)
+                {
+                    var held = At(way.Field, way.Piece, way.Start + at * way.Direction);
+                    for (var i = 0; i < way.Piece + 3; i++)
+                    {
+                        var other = Other(way.Field, way.Piece, i);
+                        var depth = Depth(held, other);
+                        walk.Deepest = math.max(walk.Deepest, depth);
+                        walk.Past = math.max(walk.Past, depth - Seat.Usual * math.min(held.Thickness(), other.Thickness()));
+                    }
+                }
+                Walks[index] = walk;
+            }
         }
 
         [BurstCompile]
