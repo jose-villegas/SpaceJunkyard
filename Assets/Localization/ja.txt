@@ -5,6 +5,17 @@
 @fonts = jp
 
 menu.play = プレイ
+menu.continue = つづきから
+menu.newGame = はじめから
+menu.saveFirst = 先にセーブしますか？
+menu.saveLoses = 自動セーブは上書きされます。
+menu.save = セーブ
+menu.cancel = キャンセル
+menu.dontSave = セーブしない
+menu.notLoaded = ロードできませんでした
+menu.staysStored = セーブデータは残ります。新しいゲームは自動セーブされない場合があります。
+menu.notSaved = セーブできませんでした
+menu.savesFull = {n}個のセーブ枠はすべて使用中です。
 menu.settings = 設定
 menu.effects = 効果音
 menu.ambience = 環境音

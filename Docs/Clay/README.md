@@ -59,7 +59,7 @@ A ship blueprint stores a name, how far soft clay flows, and up to 128 modules, 
 - Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
 - Part centers stay within 5.6 fore and aft, 5.5 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75, or at 2.8 and 2.75, refuse a bigger ship and leave its file alone.
 - A ship that reaches farther than 1.5 flight units from its centre, wings aside, waits that much farther ahead of a station's berth. Mochi and every design that fits the old area keep the usual berth, give or take 0.13 for parts at its very corners.
-- [Modules](../../Assets/Ships/Resources/Modules.asset) holds prices, weights and capabilities. Saves refer to module IDs, so add new ones and never rename them. Give each new module a `.part` file with the same ID as its name in [Resources/Parts](../../Assets/Ships/Resources/Parts), then bake the tray pictures. The file says what the part is made of, and is baked when it is imported.
+- [Modules](../../Assets/Ships/Resources/Modules.asset) holds prices, weights and capabilities. Saved designs and saved games refer to module IDs, so add new ones and never rename or remove them. Give each new module a `.part` file with the same ID as its name in [Resources/Parts](../../Assets/Ships/Resources/Parts), then bake the tray pictures. The file says what the part is made of, and is baked when it is imported.
 
 ### Tray pictures
 
@@ -115,4 +115,4 @@ Keep the silhouette readable from 30° off vertical. Use broad blocks of color, 
 
 Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Move and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
 
-[Showcase](../../README.md) · [Run the scenes](../Setup/) · [Rendering close up and at a distance](../Rendering/)
+[Showcase](../../README.md) · [Run the scenes](../Setup/)

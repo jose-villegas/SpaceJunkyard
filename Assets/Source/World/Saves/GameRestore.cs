@@ -28,10 +28,14 @@ namespace SpaceJunkyard.World.Saves
                 design.Blueprint.TryDerive(catalog, out var specs, out _);
                 var reach = measure(design.Blueprint);
                 var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, reach);
+                specs = grounded ? specs.Borrow(ShipSpecs.Of(manager, prefab)) : specs;
+                if (!specs.Flightworthy)
+                {
+                    throw new InvalidOperationException($"Design {design.Number} cannot fly even with borrowed parts: {specs.Missing}.");
+                }
                 _fittings.Add(design.Number, new Fitting
                 {
-                    Blueprint = design.Blueprint, Reach = reach, Grounded = grounded,
-                    Specs = grounded ? specs.Borrow(ShipSpecs.Of(manager, prefab)) : specs
+                    Blueprint = design.Blueprint, Reach = reach, Grounded = grounded, Specs = specs
                 });
             }
         }
@@ -80,6 +84,7 @@ namespace SpaceJunkyard.World.Saves
             GameWorld.Set(_manager, new GameResources { Cash = _save.Cash + lent });
             GameWorld.Set(_manager, new Ledger
             {
+                Game = _save.Game, Cheated = _save.Cheated || lent != 0, OwnSave = _save.OwnSave,
                 LastDeal = _save.LastDeal, LastShip = _save.LastShip, LastDesign = _save.LastDesign, Lent = lent
             });
             var settled = _manager.GetBuffer<SettledDeal>(GameWorld.Find<Ledger>(_manager));

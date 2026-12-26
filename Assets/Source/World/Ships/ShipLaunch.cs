@@ -33,6 +33,11 @@ namespace SpaceJunkyard.World.Ships
         }
     }
 
+    // A stored game is on its way into the flight that opens, and brings all of its ships.
+    internal struct ComingGame : IComponentData
+    {
+    }
+
     // A new ship. It waits in the ECS world, which outlives the scene change.
     internal struct ShipLaunch : IComponentData
     {
@@ -142,7 +147,7 @@ namespace SpaceJunkyard.World.Ships
                 }
             }
             // The flight opened without a launch, as from the editor. It comes with the ship as authored.
-            if (requests.Length == 0 && !SystemAPI.GetSingleton<ShipSlip>().Used)
+            if (requests.Length == 0 && !SystemAPI.GetSingleton<ShipSlip>().Used && !SystemAPI.HasSingleton<ComingGame>())
             {
                 Build(ref state, SystemAPI.GetSingleton<ShipSlip>().Start);
             }

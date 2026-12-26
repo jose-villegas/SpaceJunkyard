@@ -396,7 +396,7 @@ namespace SpaceJunkyard.Presentation
 
         internal void BuyAgain()
         {
-            if (!CanBuyAgain || Buying)
+            if (!CanBuyAgain || Buying || !ClayShipSystem.TryGetClay(EntityManager, Selected, out _))
             {
                 return;
             }
@@ -482,7 +482,7 @@ namespace SpaceJunkyard.Presentation
         private (int Price, bool Possible, bool TooDear) PriceAgain(Entity selected, int ships)
         {
             if (!SystemAPI.HasComponent<ShipDesign>(selected) || !SystemAPI.TryGetSingleton<ShipSlip>(out var slip) ||
-                ships >= slip.MostShips)
+                ships >= slip.MostShips || !ClayShipSystem.TryGetClay(EntityManager, selected, out _))
             {
                 return default;
             }

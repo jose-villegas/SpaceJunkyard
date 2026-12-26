@@ -8,6 +8,8 @@
                 <ui:Label text="SPACE" name="space" />
                 <ui:Label text="JUNKYARD" name="junkyard" />
             </ui:VisualElement>
+            <ui:Button name="continue" class="does-go" />
+            <ui:Label name="continue-reason" />
             <ui:Button name="play" class="does-go" />
             <ui:Button name="settings" class="plain" />
         </ui:VisualElement>
@@ -44,6 +46,20 @@
                     <ui:Button name="language-close" class="plain" />
                 </ui:VisualElement>
                 <ui:ScrollView name="choices" />
+            </ui:VisualElement>
+        </SpaceJunkyard.Presentation.SafeArea>
+    </ui:VisualElement>
+    <!-- Asked before a new game takes the place of one that is not saved. -->
+    <ui:VisualElement name="question">
+        <SpaceJunkyard.Presentation.SafeArea name="question-safe">
+            <ui:VisualElement name="question-card">
+                <ui:Label name="question-ask" />
+                <ui:Label name="question-note" />
+                <ui:VisualElement name="question-answers">
+                    <ui:Button name="question-save" class="does-go" />
+                    <ui:Button name="question-cancel" class="plain" />
+                    <ui:Button name="question-lose" class="does-take" />
+                </ui:VisualElement>
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>
     </ui:VisualElement>

@@ -33,7 +33,7 @@
     --badge: rgb(9, 12, 32);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
-    /* Darker behind the languages, which cover the whole menu. */
+    /* Darker behind the languages and the question of the menu, which cover all of it. */
     --dim-languages: rgba(4, 7, 22, 0.72);
     /* A message that pops up, its lower edge and its x under the mouse. */
     --message: rgb(36, 46, 82);

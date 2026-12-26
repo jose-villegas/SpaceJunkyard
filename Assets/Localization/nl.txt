@@ -5,6 +5,17 @@
 @fonts = latin
 
 menu.play = Spelen
+menu.continue = Doorgaan
+menu.newGame = Nieuw spel
+menu.saveFirst = Eerst opslaan?
+menu.saveLoses = De automatische opslag wordt vervangen.
+menu.save = Opslaan
+menu.cancel = Annuleren
+menu.dontSave = Niet opslaan
+menu.notLoaded = Laden mislukt
+menu.staysStored = Het opgeslagen spel blijft bewaard. Het nieuwe spel wordt misschien niet automatisch opgeslagen.
+menu.notSaved = Niet opgeslagen
+menu.savesFull = Alle {n} opslagplaatsen zijn bezet.
 menu.settings = Instellingen
 menu.effects = Effecten
 menu.ambience = Omgeving

@@ -95,7 +95,9 @@ namespace SpaceJunkyard.Tests
             {
                 yield return OpenLanguages(menu);
                 AssertRoles(menu, "the menu");
-                Assert.IsEmpty(menu.Query(className: ButtonRole.Take).ToList(), "Only an answer takes away for good");
+                CollectionAssert.AreEqual(new[] { "question-lose" }, menu.Query(className: ButtonRole.Take).ToList().Select(button => button.name),
+                    "Only an answer takes away for good");
+                Assert.IsTrue(menu.Q("play").ClassListContains(ButtonRole.Go), "A new player has only this way on");
             }
         }
 
@@ -308,6 +310,21 @@ namespace SpaceJunkyard.Tests
                 ButtonRole.Refused => "refused",
                 _ => "button"
             };
+        }
+
+        // The question before a new game, and the menu behind it.
+        private static void AssertAnswers(VisualElement menu, string lose, string where)
+        {
+            AssertRoles(menu, where);
+            AssertLooks(menu, where);
+            foreach (var (name, role) in new[]
+                {
+                    ("continue", ButtonRole.Go), ("play", ButtonRole.Plain), ("settings", ButtonRole.Plain),
+                    ("question-save", ButtonRole.Go), ("question-cancel", ButtonRole.Plain), ("question-lose", lose)
+                })
+            {
+                Assert.IsTrue(menu.Q(name).ClassListContains(role), $"{where}: {name} is {role}");
+            }
         }
 
         private static void AssertRoles(VisualElement root, string where)

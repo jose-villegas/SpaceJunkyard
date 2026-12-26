@@ -189,7 +189,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("tip-mark")) || _flight.Q("tip").ClassListContains("error"));
             yield return Within(8, () => Tip() == "");
             // It came for a refit with an empty hold.
-            order.LastSale = new CargoSale { Number = 2 };
+            order.LastSale = new CargoSale { Number = 3 };
             World.SetComponentData(Ship(World), order);
             yield return null;
             yield return null;
@@ -641,11 +641,46 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Hidden<YardGizmo>("_gizmo").Visible);
             var turned = TakePhoto();
             Assert.AreEqual(turn, ShipRoot.rotation, "It is back as the player left it");
-            var other = Pixels(turned);
-            var most = Pixels(usual).Select((pixel, i) => Mathf.Max(Mathf.Abs(pixel.a - other[i].a),
-                pixel.a < 128 ? 0 : Mathf.Max(Mathf.Abs(pixel.r - other[i].r), Mathf.Abs(pixel.g - other[i].g), Mathf.Abs(pixel.b - other[i].b)))).Max();
+            var most = Difference(usual, turned);
             Object.DestroyImmediate(usual);
             Object.DestroyImmediate(turned);
+            Assert.LessOrEqual(most, 3);
+        }
+
+        private static int Difference(Texture2D one, Texture2D another)
+        {
+            var other = Pixels(another);
+            return Pixels(one).Select((pixel, i) => Mathf.Max(Mathf.Abs(pixel.a - other[i].a),
+                pixel.a < 128 ? 0 : Mathf.Max(Mathf.Abs(pixel.r - other[i].r), Mathf.Abs(pixel.g - other[i].g), Mathf.Abs(pixel.b - other[i].b)))).Max();
+        }
+
+        // The start screen has no yard, only its light.
+        [UnityTest]
+        public IEnumerator TheStartScreenTakesTheSamePictureAsTheYard()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            yield return Settle();
+            Assert.Less(Quaternion.Angle(Hidden<Quaternion>("_usual"), ShipPicture.Facing), 0.01f);
+            var expected = TakePhoto();
+            var design = _yard.Draft.Blueprint;
+            var clay = Object.Instantiate(Hidden<Mesh>("_mesh"));
+            clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return null;
+            var launcher = Object.FindAnyObjectByType<Launcher>();
+            var picture = (Texture2D)typeof(Launcher).GetMethod("Photograph", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).Invoke(launcher, new object[] { design, clay });
+            CheckPhoto(picture);
+            var most = Difference(expected, picture);
+            yield return null;
+            Assert.IsNull(GameObject.Find("Ship for its picture"), "Nothing stays behind");
+            Object.DestroyImmediate(expected);
+            Object.DestroyImmediate(picture);
+            Object.DestroyImmediate(clay);
             Assert.LessOrEqual(most, 3);
         }
 

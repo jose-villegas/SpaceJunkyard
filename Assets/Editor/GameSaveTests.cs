@@ -512,6 +512,8 @@ namespace SpaceJunkyard.Tests
             Assert.IsNull(GameSaves.FindProblem(Stored(game)));
             var damages = new Action<GameSave>[]
             {
+                save => save.Game = 0,
+                save => save.OwnSave = -1,
                 save => save.Elapsed = double.NaN,
                 save => save.Deals[0].State = DealState.Asked,
                 save => save.Deals[1].Id = save.Deals[0].Id,
@@ -642,6 +644,24 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ADockedShipWhoseStationIsGoneStaysWhereItIs()
+        {
+            var game = Docked(0);
+            var orbit = game.Manager.GetComponentData<Orbiter>(game.ShipAt(1));
+            var save = Stored(game);
+            var saved = save.Ships.Single(ship => ship.Number == 1);
+            Assert.IsTrue(saved.Berthed);
+            saved.LastSale.Buyer.Ring = 7;
+            var copy = Load(save, null, design => 3);
+            var ship = copy.ShipAt(1);
+            Assert.AreEqual(3, copy.Manager.GetComponentData<ShipDesign>(ship).Reach);
+            Assert.AreEqual(orbit, copy.Manager.GetComponentData<Orbiter>(ship));
+            Work(copy, 1, false);
+            Assert.AreEqual((CollectionPhase.Idle, false), (copy.Work(ship).Phase, copy.Work(ship).Berthed));
+            Assert.IsFalse(RefitBay.TryOpen(copy.Manager, ship));
+        }
+
+        [Test]
         public void AStoredGameIsReadAgain()
         {
             var game = Working();
@@ -705,6 +725,19 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(9, copy.Load(copy.ShipAt(2)));
             Assert.AreEqual("Mochi 2", copy.Manager.GetComponentData<ShipName>(copy.ShipAt(2)).Value.ToString());
             Assert.AreEqual(copy.ShipAt(2), GameWorld.Get<ShipSelection>(copy.Manager).Ship);
+
+            // Ring 0 is there. Ring 1 is gone, as after an update.
+            var pocket = copy.Manager.GetComponentData<GarbageSpawnControl>(copy.Buyer);
+            Assert.AreEqual((3141592653u, 12.5, 5010.5, 5002.25, 4999.5),
+                (pocket.Random.state, (double)pocket.Interval, pocket.NextSpawnTime, pocket.NextReleaseTime, pocket.LastActiveTime));
+            var cell = copy.Manager.GetBuffer<GarbageInstanceEntry>(copy.Buyer, true).AsNativeArray().Single().Entity;
+            Assert.AreEqual(0.375f, copy.Manager.GetComponentData<LocalTransform>(cell).Scale);
+            Assert.AreEqual(1000.25, copy.Manager.GetComponentData<Orbiter>(copy.Buyer).Time);
+            var order = copy.Work(copy.ShipAt(1));
+            Assert.AreEqual((CollectionPhase.Transferring, copy.Buyer, copy.Buyer), (order.Phase, order.Target, order.LastSale.Buyer));
+            Assert.AreEqual("Earth/0/24", copy.Manager.GetComponentData<StationId>(order.ReturnPocket).ToString());
+            Work(copy, 0, false);
+            Assert.AreEqual((copy.Buyer, true), (copy.Work(copy.ShipAt(2)).LastSale.Buyer, copy.Work(copy.ShipAt(2)).Berthed));
         }
 
         // Asked for in one step, a ship is answered before a cell is paid, whatever came first.
@@ -733,6 +766,15 @@ namespace SpaceJunkyard.Tests
             var before = Describe(game);
             Assert.Throws<InvalidOperationException>(() => GameRestore.Apply(game.Manager, save, ShipBlueprintTests.Catalog(),
                 design => throw new InvalidOperationException("No clay")));
+            Assert.AreEqual(before, Describe(game));
+
+            // Nothing to borrow: the ship of the scene has no drive either.
+            var prefab = GameWorld.Get<ShipSlip>(game.Manager).Prefab;
+            var idle = game.Manager.GetComponentData<Collector>(prefab);
+            idle.BurnSeconds = 0;
+            game.Manager.SetComponentData(prefab, idle);
+            var undriven = Catalog((ref ShipModule part) => part.BurnSeconds = 0);
+            Assert.Throws<InvalidOperationException>(() => GameRestore.Apply(game.Manager, save, undriven, Small));
             Assert.AreEqual(before, Describe(game));
         }
 
