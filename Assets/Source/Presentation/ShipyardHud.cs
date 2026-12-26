@@ -92,6 +92,8 @@ namespace SpaceJunkyard.Presentation
         private YardBudget _budget;
         private ILocalizer _text;
         private ShipSpecs _specs;
+        // The burn time with full tanks and holds, as last worked out. Zero without a push, null if not known yet.
+        private double? _burn;
         // About the design on the bench, and what Launch and the messages show, which may still be about the one before.
         private YardVerdict _latest;
         private YardVerdict? _shown;
@@ -402,7 +404,7 @@ namespace SpaceJunkyard.Presentation
                 Compare("cargo-was", $"{aboard.CargoCapacity}", $"{_specs.CargoCapacity}");
                 Compare("flights-was", Flights(aboard), Flights(_specs));
             }
-            _root.Q("left").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
+            _root.Q("left-row").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
             foreach (var (module, card) in _cards)
             {
                 card.Q("price").EnableInClassList("over", _budget.Over(_specs.Price + module.Price) > 0);
@@ -413,9 +415,12 @@ namespace SpaceJunkyard.Presentation
             var soft = draft.IsSoft(selected);
             Allow("blend", soft != null);
             _root.Q("blend").EnableInClassList("active", soft == true);
-            if (!inspection.Checking || _shown is not { Inspection: { Checking: false } })
+            // What is missing is known at once, and ends an error about the balance. Loose parts and blocked wings would come and go.
+            var known = inspection.Missing != ShipNeeds.None && _shown is { Inspection: var shown } &&
+                (shown.Unbalanced || !shown.WingsBlocked && shown.Loose.IsEmpty);
+            if (known || !inspection.Checking || _shown is not { Inspection: { Checking: false } })
             {
-                Judge(draft.Blueprint, inspection);
+                Judge(draft, inspection);
                 return;
             }
             _latest.Note(draft.Blueprint, inspection);
@@ -434,9 +439,16 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Updates the verdict on the design. A notice stays until the next edit.
-        internal void Judge(ShipBlueprint blueprint, in ShipInspection inspection)
+        internal void Judge(ShipDraft draft, in ShipInspection inspection)
         {
-            _latest.Note(blueprint, inspection);
+            // Only the balance is new.
+            _specs = draft.Specs;
+            // The old time stays until the check ends, whatever the ship weighs meanwhile. Without an engine there is none.
+            if (_burn == null && draft.Balanced || !inspection.Checking || (inspection.Missing & ShipNeeds.Drive) != 0)
+            {
+                _burn = _specs.BurnSeconds > 0 ? _specs.FullBurnSeconds : 0;
+            }
+            _latest.Note(draft.Blueprint, inspection);
             ShowLatest();
         }
 
@@ -444,6 +456,7 @@ namespace SpaceJunkyard.Presentation
         internal void ForgetVerdict()
         {
             _shown = null;
+            _burn = null;
         }
 
         // What is known so far, without waiting for more.
@@ -457,6 +470,12 @@ namespace SpaceJunkyard.Presentation
             {
                 _launch.EnableInClassList(look, state == inspection.State);
             }
+            ButtonRole.Give(_launch, inspection.State switch
+            {
+                LaunchState.Ready => ButtonRole.Go,
+                LaunchState.Checking => ButtonRole.Plain,
+                _ => ButtonRole.Refused
+            });
             _checking.Waiting = inspection.State == LaunchState.Checking;
             _root.Q<Label>("launch-over").text = Dollars(-inspection.Over);
             ShowDetails();
@@ -465,7 +484,7 @@ namespace SpaceJunkyard.Presentation
         // Nothing may change once the ship is paid for, or while the habitat decides.
         internal void Lock(bool locked)
         {
-            _root.SetEnabled(!locked);
+            ButtonLock.Set(_root, !locked);
         }
 
         internal void Notify(string key, MessageLevel level)
@@ -575,6 +594,7 @@ namespace SpaceJunkyard.Presentation
             // Before the button's tap, which a placed part answers with its own sound.
             card.clicked += () => Take(card, module.Id);
             card.AddToClassList("card");
+            card.AddToClassList(ButtonRole.Plain);
             var thumb = new VisualElement { name = "thumb", pickingMode = PickingMode.Ignore };
             thumb.AddToClassList("thumb");
             if (_thumbnails != null && _thumbnails.Find(module.Id) is { } picture)
@@ -686,7 +706,7 @@ namespace SpaceJunkyard.Presentation
         private void Allow(string name, bool allowed)
         {
             var button = _root.Q<Button>(name);
-            button.SetEnabled(allowed);
+            ButtonLock.Set(button, allowed);
             if (allowed)
             {
                 return;
@@ -921,27 +941,35 @@ namespace SpaceJunkyard.Presentation
 
         private void PutQuestion()
         {
-            var label = _root.Q<Label>("ask-question");
-            label.text = _question.Name == null ? _text.Get(_question.Ask) : AskAbout(label, _question.Name);
+            var label = _root.Q<RoleText>("ask-question");
+            if (_question.Name == null)
+            {
+                label.Say(_text.Get(_question.Ask));
+            }
+            else
+            {
+                AskAbout(label, _question.Name);
+            }
             var note = _text.Get(_question.Note);
-            _root.Q<Label>("ask-note").text = _question.Time == null ? note : $"{_question.Time}\n{note}";
-            _root.Q<Button>("ask-yes").text = _text.Get(_question.Yes);
+            _root.Q<RoleText>("ask-note").Say(_question.Time == null ? note : $"{_question.Time}\n{note}");
+            var yes = _root.Q<Button>("ask-yes");
+            yes.text = _text.Get(_question.Yes);
+            ButtonRole.Give(yes, _question.ForGood ? ButtonRole.Take : ButtonRole.TakeLight);
         }
 
         // On two lines at most, so that the answers stay on a small phone. A longer name loses its end.
-        private string AskAbout(Label label, string name)
+        private void AskAbout(RoleText label, string name)
         {
-            var words = _text.Format(_question.Ask, "name", name);
+            label.Say(_text.Format(_question.Ask, "name", RoleText.Literal(name)));
             var most = 2.5f * Height(label, "A");
-            for (var length = name.Length - 1; length > 0 && Height(label, words) > most; length--)
+            for (var length = name.Length - 1; length > 0 && Height(label, label.text) > most; length--)
             {
                 // Never half a character.
                 if (!char.IsHighSurrogate(name[length - 1]))
                 {
-                    words = _text.Format(_question.Ask, "name", name[..length].TrimEnd() + "…");
+                    label.Say(_text.Format(_question.Ask, "name", RoleText.Literal(name[..length].TrimEnd()) + "…"));
                 }
             }
-            return words;
         }
 
         private static float Height(Label label, string words)
@@ -1101,11 +1129,16 @@ namespace SpaceJunkyard.Presentation
             }
             foreach (var (module, card) in _cards)
             {
-                var (icon, name, value) = Effect(module);
+                var (icon, kind, name, value) = Effect(module);
                 card.tooltip = ModuleName(module.Id);
                 var effect = card.Q<Label>("effect");
                 effect.tooltip = text.Get(name);
                 effect.AddToClassList(icon);
+                if (kind != null)
+                {
+                    effect.AddToClassList("hollow");
+                    effect.AddToClassList("kind-" + kind);
+                }
                 effect.text = value;
             }
             _tagged = null;
@@ -1124,7 +1157,7 @@ namespace SpaceJunkyard.Presentation
         {
             _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
             _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
-            _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds((float)_specs.FullBurnSeconds) : "-";
+            _root.Q<Label>("burn").text = _burn > 0 ? Seconds((float)_burn) : "-";
             _root.Q<Label>("weight").text = Weight();
             ShowGains();
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
@@ -1163,20 +1196,20 @@ namespace SpaceJunkyard.Presentation
             _messages.Show(messages, left);
         }
 
-        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much. A part that
-        // adds to no figure only holds the others in place, and says so.
-        private (string Icon, string Name, string Value) Effect(in ShipModule module)
+        // The one thing a part adds: the icon of the figure it changes, what it counts for its colour, the name of that figure
+        // and how much. A part that adds to no figure only holds the others in place, and says so.
+        private (string Icon, string Kind, string Name, string Value) Effect(in ShipModule module)
         {
             var specs = new ShipSpecs();
             specs.Add(module);
             return specs switch
             {
-                { CargoCapacity: > 0 } => ("package", "hud.cargo", $"+{specs.CargoCapacity}"),
-                { FuelCapacity: > 0 } => ("tank", "yard.flights", Gain(module)),
-                { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
-                { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
-                { SecondsPerPiece: > 0 } => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece)),
-                _ => ("beam", "yard.structure", _text.Get("yard.structure"))
+                { CargoCapacity: > 0 } => ("package", "cargo", "hud.cargo", $"+{specs.CargoCapacity}"),
+                { FuelCapacity: > 0 } => ("tank", "fuel", "yard.flights", Gain(module)),
+                { SolarChargePerSecond: > 0 } => ("sun", "sunlight", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
+                { BurnSeconds: > 0 } => ("timer", "time", "yard.burn", Seconds(specs.BurnSeconds)),
+                { SecondsPerPiece: > 0 } => ("magnet", "collect", "hud.collect", Seconds(specs.SecondsPerPiece)),
+                _ => ("beam", null, "yard.structure", _text.Get("yard.structure"))
             };
         }
 

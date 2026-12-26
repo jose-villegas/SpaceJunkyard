@@ -48,10 +48,10 @@ namespace SpaceJunkyard.Tests
             yield return CheckPresses(row, 2, 0);
 
             hud.Lock(true);
-            yield return null;
-            yield return null;
-            row.CheckFaded();
+            yield return Seconds(0.4f);
+            row.CheckLocked();
             hud.Lock(false);
+            yield return Seconds(0.4f);
 
             UiMotion.Reduced = true;
             try
@@ -101,9 +101,8 @@ namespace SpaceJunkyard.Tests
             row.CheckRest(0, "stopped");
             yield return CheckPresses(row, 0, 3);
             _root.Q("simulation-panel").SetEnabled(false);
-            yield return null;
-            yield return null;
-            row.CheckFaded();
+            yield return Seconds(0.3f);
+            row.CheckLocked();
             _root.Q("simulation-panel").SetEnabled(true);
 
             // The number keys work while the strip is closed.
@@ -402,16 +401,20 @@ namespace SpaceJunkyard.Tests
                 Assert.That(Seen.Height, Is.InRange(0.88f, 1.04f), where);
             }
 
-            // As faint as the sign on it while nothing can be chosen.
-            internal void CheckFaded()
+            // The choice can still be told while nothing can be chosen: a dim lump, its sign easy to read, the others faint.
+            internal void CheckLocked()
             {
-                var seen = 1f;
-                for (var part = Lump; part != Element; part = part.parent)
-                {
-                    seen *= part.resolvedStyle.opacity;
-                }
                 Assert.IsFalse(Lump.enabledInHierarchy);
-                Assert.AreEqual(Buttons[0].resolvedStyle.opacity, seen, 0.01f, "As faint as its button");
+                AssertColour(PaletteTests.Named("chosen-locked"), Lump.resolvedStyle.backgroundColor, "The lump");
+                foreach (var button in Buttons)
+                {
+                    var on = button.ClassListContains("under-lump");
+                    Assert.AreEqual(on ? 1 : 0.45f, button.resolvedStyle.opacity, 0.01f, button.name);
+                    if (on)
+                    {
+                        AssertColour(PaletteTests.Named("locked-ink"), Sign(button), button.name);
+                    }
+                }
             }
 
             // From every place to every other, also turned round on the way, all within one frame of the game.
