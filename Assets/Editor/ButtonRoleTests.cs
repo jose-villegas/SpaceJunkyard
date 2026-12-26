@@ -145,9 +145,10 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Locked for a moment, a button only fades: green stays green and a choice stays chosen.
+        // Locked for a moment, green stays green and a choice stays chosen: a coloured face dims and its words turn light, and
+        // any other button fades as a whole.
         [UnityTest]
-        public IEnumerator Yard_LockedButtonsOnlyFade()
+        public IEnumerator Yard_LockedButtonsKeepTheirColourAndTheirWords()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -159,40 +160,40 @@ namespace SpaceJunkyard.Tests
             foreach (var state in new[] { new ShipInspection(), new ShipInspection { WingsBlocked = true }, new ShipInspection { Checking = true } })
             {
                 Judge(state);
-                yield return OnlyFades(_root, $"Launch: {state.State}", () =>
+                yield return Locks(_root, $"Launch: {state.State}", () =>
                 {
-                    AssertColour(PaletteTests.Named("chosen"), _root.Q("filter-face").resolvedStyle.backgroundColor, "The filter is still set");
-                    AssertColour(PaletteTests.Named("chosen-ink"), _root.Q("parts-filter").Q(className: "filter-icon").resolvedStyle.unityBackgroundImageTintColor, "Its sign");
+                    AssertColour(PaletteTests.Named("chosen-locked"), _root.Q("filter-face").resolvedStyle.backgroundColor, "The filter is still set");
+                    AssertColour(PaletteTests.Named("locked-ink"), _root.Q("parts-filter").Q(className: "filter-icon").resolvedStyle.unityBackgroundImageTintColor, "Its sign");
                     if (state.State == LaunchState.Ready)
                     {
-                        AssertColour(PaletteTests.Named("go-ink"), _root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, "The rocket");
+                        AssertColour(PaletteTests.Named("locked-ink"), _root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, "The rocket");
                     }
                 });
             }
         }
 
         [UnityTest]
-        public IEnumerator Flight_LockedButtonsOnlyFade()
+        public IEnumerator Flight_LockedButtonsKeepTheirColourAndTheirWords()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
-            yield return OnlyFades(_flight, "the flight");
-            yield return OnlyFades(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "the money");
+            yield return Locks(_flight, "the flight");
+            yield return Locks(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "the money");
         }
 
         [UnityTest]
-        public IEnumerator Menu_LockedButtonsOnlyFade()
+        public IEnumerator Menu_LockedButtonsKeepTheirColourAndTheirWords()
         {
             yield return new EnterPlayMode();
             yield return InLauncher(Steps);
 
             IEnumerator Steps(VisualElement menu, PanelSettings settings)
             {
-                yield return OnlyFades(menu, "the menu");
+                yield return Locks(menu, "the menu");
             }
         }
 
-        private static IEnumerator OnlyFades(VisualElement root, string where, Action look = null)
+        private static IEnumerator Locks(VisualElement root, string where, Action look = null)
         {
             // Colours settle first, and afterwards the fade.
             yield return Seconds(0.3f);
@@ -203,22 +204,69 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < buttons.Count; i++)
             {
                 var button = buttons[i];
-                var after = Colours(button);
-                for (var part = 0; part < after.Length; part++)
-                {
-                    AssertColour(before[i][part], after[part], $"{where}: {button.name}, colour {part}");
-                }
+                var name = Look(button);
                 // Refused or on its way on its tile, or a file that does not open: all say why.
                 var says = button.name == "again" && (button.ClassListContains(ButtonRole.Refused) || button.ClassListContains("buying"));
-                if (!says && !button.parent.ClassListContains("faulty"))
+                if (!says && name is "go" or "trade" or "take" or "chosen" && !(name == "chosen" && button.ClassListContains("tile")))
                 {
-                    Assert.Less(button.resolvedStyle.opacity, 0.5f, $"{where}: {button.name} fades");
+                    Assert.Greater(button.resolvedStyle.opacity, 0.99f, $"{where}: {button.name} fades");
+                    AssertColour(PaletteTests.Named("locked-ink"), button.resolvedStyle.color, $"{where}: the words of {button.name}");
+                    AssertColour(PaletteTests.Named("locked-ink"), button.resolvedStyle.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");
+                    // Bare over a lump, or over a face of its own.
+                    if (button.resolvedStyle.backgroundColor.a > 0)
+                    {
+                        AssertColour(PaletteTests.Named(name + "-locked"), button.resolvedStyle.backgroundColor, $"{where}: the face of {button.name}");
+                    }
+                }
+                else
+                {
+                    AssertSame(before[i], Colours(button), $"{where}: {button.name}");
+                    if (!says && !button.parent.ClassListContains("faulty"))
+                    {
+                        Assert.Less(button.resolvedStyle.opacity, 0.5f, $"{where}: {button.name} fades");
+                    }
                 }
                 Assert.IsTrue(button.Query<Label>().ToList().All(words => words.resolvedStyle.opacity > 0.99f), $"{where}: {button.name} fades its words twice");
+            }
+            foreach (var part in root.Query(className: "choice-lump").ToList().Concat(root.Query(className: "open-face").ToList()))
+            {
+                AssertColour(PaletteTests.Named("chosen-locked"), part.resolvedStyle.backgroundColor, $"{where}: {part.parent.name}, still chosen");
             }
             look?.Invoke();
             root.SetEnabled(true);
             yield return Seconds(0.3f);
+            for (var i = 0; i < buttons.Count; i++)
+            {
+                AssertSame(before[i], Colours(buttons[i]), $"{where}, open again: {buttons[i].name}");
+            }
+        }
+
+        private static void AssertSame(Color[] before, Color[] after, string where)
+        {
+            for (var part = 0; part < after.Length; part++)
+            {
+                AssertColour(before[part], after[part], $"{where}, colour {part}");
+            }
+        }
+
+        // Softly while something locks or opens, and only then, or the mouse and a press would be followed late.
+        [UnityTest]
+        public IEnumerator ALockIsSoftAndLeavesNothingBehind()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var launch = _root.Q("launch");
+            foreach (var enabled in new[] { false, true })
+            {
+                ButtonLock.Set(_root, enabled);
+                yield return null;
+                Assert.IsTrue(launch.resolvedStyle.transitionProperty.Any(property => property.ToString() == "background-color"), $"Softly: {enabled}");
+                yield return Within(5, () => !_root.ClassListContains("locking"));
+                yield return null;
+                Assert.IsFalse(launch.resolvedStyle.transitionProperty.Any(property => property.ToString() == "background-color"), $"At once again: {enabled}");
+                ButtonLock.Set(_root, enabled);
+                Assert.IsFalse(_root.ClassListContains("locking"), "Nothing changed");
+            }
         }
 
         private static Color[] Colours(Button button)

@@ -117,7 +117,7 @@ namespace SpaceJunkyard.Presentation
             }
             var offered = reason != null || loadable;
             _home.EnableInClassList("offered", offered);
-            _continue.SetEnabled(reason == null);
+            ButtonLock.Set(_continue, reason == null);
             _continue.text = text.Get("menu.continue");
             _reason.text = reason == null ? "" : text.Get(reason);
             _reason.style.display = reason == null ? DisplayStyle.None : DisplayStyle.Flex;
@@ -144,7 +144,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Continue()
         {
-            _menu.SetEnabled(false);
+            ButtonLock.Set(_menu, false);
             _continuing = true;
         }
     }

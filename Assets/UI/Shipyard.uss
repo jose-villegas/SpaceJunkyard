@@ -211,9 +211,6 @@ Button.glyph {
 #modes .choice-lump {
     border-bottom-width: var(--lip);
     border-radius: var(--round-button);
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
-    color: var(--chosen-ink);
 }
 #modes Button {
     flex-grow: 1;
@@ -223,7 +220,6 @@ Button.glyph {
     background-color: rgba(0, 0, 0, 0);
     border-color: rgba(0, 0, 0, 0);
     background-size: 28px 28px;
-    -unity-background-image-tint-color: var(--button-ink);
 }
 #modes Button:hover {
     background-color: var(--button);
@@ -231,9 +227,6 @@ Button.glyph {
 /* Nothing lies over the lump, neither where it is nor where it passes. */
 #modes Button.active, #modes.sliding Button:hover {
     background-color: rgba(0, 0, 0, 0);
-}
-#modes Button.active {
-    -unity-background-image-tint-color: var(--chosen-ink);
 }
 #place {
     background-image: url("Icons/tool-place.png");

@@ -238,13 +238,13 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowActions()
         {
-            _collect.SetEnabled(_bridge.CanCollect);
-            _sell.SetEnabled(_bridge.CanSell);
+            ButtonLock.Set(_collect, _bridge.CanCollect);
+            ButtonLock.Set(_sell, _bridge.CanSell);
             // An empty ship in a berth has nothing to sell, so a refit takes that place.
             var refit = _bridge.AtYard && _bridge.Cargo.Count == 0;
             _sell.style.display = refit ? DisplayStyle.None : DisplayStyle.Flex;
             _refit.style.display = refit ? DisplayStyle.Flex : DisplayStyle.None;
-            _refit.SetEnabled(_bridge.CanRefit);
+            ButtonLock.Set(_refit, _bridge.CanRefit);
             _guide.Refresh();
         }
 
@@ -300,8 +300,8 @@ namespace SpaceJunkyard.Presentation
             {
                 _zoom.LetGo();
             }
-            GetComponent<UIDocument>().rootVisualElement.SetEnabled(enabled);
-            _resources.rootVisualElement.SetEnabled(enabled);
+            ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);
+            ButtonLock.Set(_resources.rootVisualElement, enabled);
         }
 
         private void SetFlightVisible(bool visible)

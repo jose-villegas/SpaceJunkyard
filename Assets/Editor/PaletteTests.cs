@@ -104,6 +104,10 @@ namespace SpaceJunkyard.Tests
         [TestCase("trade-light", "trade-ink")]
         [TestCase("take", "take-ink")]
         [TestCase("take-light", "take-ink")]
+        [TestCase("go-locked", "locked-ink")]
+        [TestCase("trade-locked", "locked-ink")]
+        [TestCase("take-locked", "locked-ink")]
+        [TestCase("chosen-locked", "locked-ink")]
         [TestCase("refused", "refused-ink warning over")]
         [TestCase("refused-light", "refused-ink warning over-light")]
         public void WordsAreEasyToRead(string ground, string words)
@@ -112,6 +116,22 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.GreaterOrEqual(Contrast(Named(word), Named(ground)), 4.5f, $"{word} on {ground}");
             }
+        }
+
+        // Dimmer than open, and still a colour beside the dry face of what is refused.
+        [TestCase("go")]
+        [TestCase("trade")]
+        [TestCase("take")]
+        [TestCase("chosen")]
+        public void LockedIsNeitherOpenNorRefused(string face)
+        {
+            var locked = Named(face + "-locked");
+            Assert.Less(Light(locked), Light(Named(face)) / 2, "Dimmer than open");
+            Assert.GreaterOrEqual(Contrast(locked, Named("refused")), 1.25f, "Beside refused");
+            Color.RGBToHSV(locked, out var hue, out var strength, out _);
+            Color.RGBToHSV(Named(face), out var before, out _, out _);
+            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(hue * 360, before * 360)), 20, "The same colour");
+            Assert.Greater(strength, 0.35f, "Not grey");
         }
 
         // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.

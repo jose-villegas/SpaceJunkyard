@@ -471,7 +471,7 @@ namespace SpaceJunkyard.Presentation
         // Nothing may change once the ship is paid for, or while the habitat decides.
         internal void Lock(bool locked)
         {
-            _root.SetEnabled(!locked);
+            ButtonLock.Set(_root, !locked);
         }
 
         internal void Notify(string key, MessageLevel level)
@@ -693,7 +693,7 @@ namespace SpaceJunkyard.Presentation
         private void Allow(string name, bool allowed)
         {
             var button = _root.Q<Button>(name);
-            button.SetEnabled(allowed);
+            ButtonLock.Set(button, allowed);
             if (allowed)
             {
                 return;

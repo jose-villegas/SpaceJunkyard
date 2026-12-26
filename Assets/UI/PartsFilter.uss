@@ -38,6 +38,10 @@
     background-color: var(--chosen);
     border-color: var(--chosen-lip);
 }
+#parts-filter.active:disabled #filter-face {
+    background-color: var(--chosen-locked);
+    border-color: var(--chosen-locked-lip);
+}
 #filter-dot, #filter-dot > VisualElement {
     position: absolute;
     border-radius: var(--round-filter);
@@ -46,6 +50,9 @@
 #filter-dot {
     display: none;
     background-color: var(--chosen-ink);
+}
+#filter-dot:disabled {
+    background-color: var(--locked-ink);
 }
 #parts-filter.active #filter-dot {
     display: flex;
@@ -119,4 +126,7 @@
 }
 .active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
+}
+.active:disabled .filter-icon {
+    -unity-background-image-tint-color: var(--locked-ink);
 }

@@ -313,9 +313,6 @@ Button {
 #sizes .choice-lump {
     border-bottom-width: var(--lip-big);
     border-radius: var(--round-menu-button);
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
-    color: var(--chosen-ink);
 }
 #sizes Button {
     flex-grow: 1;

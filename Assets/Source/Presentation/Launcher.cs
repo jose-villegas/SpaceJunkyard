@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
             _menu = root.Q("menu");
-            _menu.SetEnabled(_intro == null || !_intro.gameObject.activeInHierarchy);
+            ButtonLock.Set(_menu, _intro == null || !_intro.gameObject.activeInHierarchy);
             if (_intro != null)
             {
                 _intro.Ended += RevealMenu;
@@ -169,7 +169,7 @@ namespace SpaceJunkyard.Presentation
 
         private void RevealMenu()
         {
-            _menu.SetEnabled(true);
+            ButtonLock.Set(_menu, true);
             // Leaves the studio intro its silence. Other scenes carry on with the same ambience.
             GameSound.StartAmbience();
         }

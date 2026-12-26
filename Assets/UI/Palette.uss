@@ -80,6 +80,17 @@
     --refused-light: rgb(57, 67, 102);
     --refused-lip: rgb(34, 41, 72);
     --refused-ink: rgb(255, 244, 214);
+    /* Locked: the coloured faces at 0.45 over the dark, letting nothing through, so that they look the same on every
+       screen and one light ink can be read on all of them. */
+    --go-locked: rgb(62, 103, 62);
+    --go-locked-lip: rgb(26, 62, 46);
+    --trade-locked: rgb(120, 92, 55);
+    --trade-locked-lip: rgb(88, 50, 44);
+    --take-locked: rgb(86, 24, 43);
+    --take-locked-lip: rgb(54, 15, 35);
+    --chosen-locked: rgb(67, 112, 118);
+    --chosen-locked-lip: rgb(28, 75, 86);
+    --locked-ink: rgb(255, 242, 204);
     /* Around what the keys are on. */
     --focus: rgb(255, 184, 44);
     --tile: rgb(26, 35, 70);

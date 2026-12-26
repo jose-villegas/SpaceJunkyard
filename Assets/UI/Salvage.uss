@@ -132,8 +132,8 @@
     justify-content: flex-start;
     padding: 0 4px;
 }
-/* The badge and the price say why it is refused, and the dots that it is on its way. */
-#again.refused, #again.buying {
+/* The badge and the price say why it is refused. */
+#again.refused {
     opacity: 1;
 }
 /* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 21 units show. */
@@ -520,6 +520,9 @@ Button, .choice-lump {
 .open-face {
     background-color: var(--chosen);
 }
+.open-face:disabled {
+    background-color: var(--chosen-locked);
+}
 /* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
 .fold-icon:active > .face {
     background-color: rgba(0, 0, 0, 0);
@@ -533,6 +536,12 @@ Button, .choice-lump {
     width: 26px;
     height: 26px;
     -unity-background-image-tint-color: var(--chosen-ink);
+}
+.open-face:disabled > .fold-picture {
+    -unity-background-image-tint-color: var(--locked-ink);
+}
+.open-face:disabled > .fold-value {
+    color: var(--locked-ink);
 }
 .fold-sum {
     flex-direction: row;
@@ -568,9 +577,6 @@ Button, .choice-lump {
 #speeds .choice-lump {
     border-bottom-width: var(--lip);
     border-radius: var(--round-tile);
-    border-color: var(--chosen-lip);
-    background-color: var(--chosen);
-    color: var(--chosen-ink);
 }
 #speeds Button {
     flex-grow: 1;
@@ -591,6 +597,9 @@ Button, .choice-lump {
 }
 #speeds Button.chosen {
     color: var(--chosen-ink);
+}
+#speeds Button.chosen:disabled {
+    color: var(--locked-ink);
 }
 /* Around the speed that the time goes on with, over the whole button and its lower edge. */
 .next-ring {

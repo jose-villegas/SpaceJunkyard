@@ -395,8 +395,8 @@ namespace SpaceJunkyard.Tests
                 }
                 LoadMochi();
                 Tap("tank.standard");
-                yield return null;
-                yield return null;
+                // Set free, they brighten softly.
+                yield return Seconds(0.4f);
                 foreach (var (name, colour, picture) in new[]
                          {
                              ("remove", takes, "trash-2"), ("undo", ink, "undo-2"),
