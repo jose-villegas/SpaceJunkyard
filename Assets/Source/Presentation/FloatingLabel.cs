@@ -18,10 +18,11 @@ namespace SpaceJunkyard.Presentation
         internal const string Timer = "<font=\"Signs\">\uE1E0</font>";
         private readonly Label _bead;
         private readonly Label _separator;
-        private readonly NumberDrum _whole;
+        private readonly DigitGroup _whole;
         private readonly NumberDrum _fraction;
-        private NumberDrum _thousands;
-        private NumberDrum _millions;
+        private DigitGroup _thousands;
+        private DigitGroup _millions;
+        private int _columns;
         private int _last = -1;
 
         internal FloatingLabel(VisualElement parent, string id, string sign, bool numbered = false)
@@ -38,7 +39,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (numbered)
             {
-                _whole = new NumberDrum(Part("whole"));
+                _whole = new DigitGroup("whole");
+                Add(_whole);
                 _separator = Part("separator");
                 _fraction = new NumberDrum(Part("fraction"));
             }
@@ -54,20 +56,23 @@ namespace SpaceJunkyard.Presentation
             RemoveFromHierarchy();
         }
 
-        internal void Show(int value, LabelNumber kind, bool snap, string decimalSeparator = ".")
+        internal void Show(int value, LabelNumber kind, ref int places, bool snap, string decimalSeparator = ".")
         {
             var separator = kind == LabelNumber.Seconds ? ":" : decimalSeparator;
-            if (value == _last && !snap && _separator.text == separator)
+            if (value == _last && places == _columns && !snap && _separator.text == separator)
             {
                 return;
             }
             var direction = snap || _last < 0 || UiMotion.Reduced ? 0 : value.CompareTo(_last);
             _last = value;
             var parts = LabelDigits.Split(value, kind);
-            if (parts.Thousands != 0 || _thousands != null)
+            places = LabelDigits.Reserve(places, parts.Thousands, parts.Whole);
+            if (_columns != places)
             {
-                Leading(parts.Thousands, direction);
+                SizeGroups(places);
             }
+            _millions?.Show(LabelDigits.Leading(parts.Thousands / 1000), direction);
+            _thousands?.Show(LabelDigits.Leading(parts.Thousands), direction);
             _whole.Show(parts.Whole, direction);
             _separator.text = separator;
             _fraction.Show(parts.Fraction, direction);
@@ -112,27 +117,58 @@ namespace SpaceJunkyard.Presentation
             return label;
         }
 
-        // Longer trips add groups on the left. The colon and the last three places keep their columns.
-        private void Leading(int thousands, int direction)
+        private void SizeGroups(int places)
         {
-            var millions = thousands / 1000;
-            _thousands ??= MoreDigits();
-            if (millions > 0 || _millions != null)
+            _columns = places;
+            _whole.Reserve(places);
+            if (places > 3)
             {
-                _millions ??= MoreDigits();
-                _millions.Show(LabelDigits.Group(millions), direction);
+                _thousands ??= MoreDigits("thousands");
+                _thousands.Reserve(places - 3);
             }
-            _thousands.Show(LabelDigits.Group(thousands), direction);
-            EnableInClassList("long", thousands > 0);
-            EnableInClassList("extended", millions > 0);
+            if (places > 6)
+            {
+                _millions ??= MoreDigits("millions");
+                _millions.Reserve(places - 6);
+            }
+            EnableInClassList("long", places > 3);
+            EnableInClassList("extended", places > 6);
         }
 
-        private NumberDrum MoreDigits()
+        private DigitGroup MoreDigits(string group)
         {
-            var label = new Label { pickingMode = PickingMode.Ignore };
-            label.AddToClassList(_thousands == null ? "thousands" : "millions");
+            var label = new DigitGroup(group);
             Insert(_bead == null ? 0 : 1, label);
-            return new NumberDrum(label);
+            return label;
+        }
+
+        private sealed class DigitGroup : Label, IDisposable
+        {
+            private readonly NumberDrum _drum;
+
+            internal DigitGroup(string group)
+            {
+                pickingMode = PickingMode.Ignore;
+                AddToClassList(group);
+                _drum = new NumberDrum(this);
+            }
+
+            public void Dispose()
+            {
+                _drum.Dispose();
+            }
+
+            internal void Reserve(int places)
+            {
+                EnableInClassList("one-place", places == 1);
+                EnableInClassList("two-places", places == 2);
+                EnableInClassList("three-places", places >= 3);
+            }
+
+            internal void Show(string digits, int direction)
+            {
+                _drum.Show(digits, direction);
+            }
         }
     }
 
@@ -150,6 +186,21 @@ namespace SpaceJunkyard.Presentation
             var whole = value / radix;
             var fraction = value % radix;
             return (whole / Numbers.Length, Group(whole), time && fraction < 10 ? Seconds[fraction] : Numbers[fraction]);
+        }
+
+        internal static int Reserve(int places, int thousands, string whole)
+        {
+            if (thousands == 0)
+            {
+                return Math.Max(places, whole.Length);
+            }
+            var leading = thousands >= 1000 ? 6 + Group(thousands / 1000).Length : 3 + Group(thousands).Length;
+            return Math.Max(places, leading);
+        }
+
+        internal static string Leading(int value)
+        {
+            return value == 0 ? "" : Group(value);
         }
 
         internal static string Group(int value)

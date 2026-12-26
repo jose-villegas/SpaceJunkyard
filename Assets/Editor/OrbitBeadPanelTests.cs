@@ -67,13 +67,7 @@ namespace SpaceJunkyard.Tests
                 }
                 yield return CheckChangingMap(panel, map, exposure);
                 yield return CheckSingleEnds(panel, map, exposure, text);
-                map.Folded(60005, true);
-                yield return null;
-                yield return null;
-                var folded = panel.Q("folded-clock");
-                Assert.AreEqual("1000:05", Figures(folded));
-                Assert.IsTrue(Inside(panel.Q("orbit-toggle").worldBound, folded.worldBound));
-                map.Folded(0, false);
+                yield return CheckFirstFigures(panel, map, exposure);
                 var braking = new OrbitTransfer(new SavedFlight { Duration = 10, Elapsed = 11, HalfBurn = 4 });
                 map.Show(new Orbiter(92), braking, default, false, exposure, true);
                 Assert.IsFalse(panel.Q("arrival").ClassListContains("flying"), "The meeting has passed, though the engine is still on");
@@ -206,6 +200,116 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(!pe, Shown(panel.Q("ap-value")));
                 Assert.IsTrue(Inside(panel.worldBound, panel.Q(pe ? "pe" : "ap").worldBound));
                 Assert.AreEqual(pe ? text.Format("map.pe", "p", 92.0) : text.Format("map.ap", "a", 138.0), map.RadiiName);
+            }
+            // A hyperbola has a periapsis but no outer radius to fit to the map.
+            exposure.Begin(new OrbitShape(-92, 2), default, 0);
+            Assert.AreEqual(92, exposure.Path.Low);
+            Assert.Less(exposure.Path.High, 0);
+            map.Show(ship, flight, default, false, exposure, true);
+            yield return LayoutSettles();
+            Assert.IsTrue(Shown(panel.Q("pe-value")));
+            Assert.IsFalse(Shown(panel.Q("ap-value")));
+            Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
+            Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
+            exposure.Begin(shape, default, 0, new MapEnds(92, null));
+            map.Show(ship, flight, default, false, exposure, true);
+            Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
+        }
+
+        private static IEnumerator CheckFirstFigures(VisualElement panel, OrbitMap map, OrbitExposure exposure)
+        {
+            var folded = panel.Q("folded-clock");
+            var icon = panel.Q("orbit-toggle");
+            foreach (var seconds in new[] { 60005, 450, 3599 })
+            {
+                panel.RemoveFromClassList("open");
+                icon.Q(className: "open-face").style.display = DisplayStyle.None;
+                map.Folded(default, false);
+                var trip = new OrbitTransfer(new SavedFlight { Duration = seconds });
+                map.Folded(trip, true);
+                yield return LayoutSettles();
+                Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", Figures(folded));
+                Assert.IsTrue(Inside(icon.worldBound, folded.worldBound));
+                if (seconds < 6000)
+                {
+                    yield return CheckVisibleDigits(folded, icon);
+                }
+                panel.AddToClassList("open");
+                icon.Q(className: "open-face").style.display = DisplayStyle.Flex;
+                map.Translate(LocalizerHost.Current);
+                exposure.Begin(new OrbitShape(44), default, 0);
+                map.Show(new Orbiter(44), trip, default, false, exposure, true);
+                yield return LayoutSettles();
+                if (seconds < 6000)
+                {
+                    yield return CheckVisibleDigits(panel.Q("map-clock"), null);
+                }
+                yield return CheckGrowingRadius(panel.Q("pe-value"), map, exposure, trip);
+            }
+            map.Folded(default, false);
+        }
+
+        private static IEnumerator CheckGrowingRadius(VisualElement low, OrbitMap map, OrbitExposure exposure, OrbitTransfer trip)
+        {
+            yield return CheckVisibleDigits(low, null);
+            var whole = low.Q(className: "whole");
+            var two = whole.layout.width;
+            foreach (var (radius, extra) in new[] { (99.9, 0), (100.0, 1), (99.9, 1) })
+            {
+                exposure.Begin(new OrbitShape(radius), default, 0);
+                map.Show(new Orbiter(radius), trip, default, false, exposure, true);
+                yield return LayoutSettles();
+                Assert.AreEqual(two + extra * 6.6f, whole.layout.width, 1);
+            }
+        }
+
+        private static IEnumerator CheckVisibleDigits(VisualElement number, VisualElement icon)
+        {
+            var first = number.Q<Label>(className: "whole");
+            var last = number.Q<Label>(className: "fraction");
+            var left = float.NaN;
+            var right = float.NaN;
+            first.PostProcessTextVertices += ReadFirst;
+            last.PostProcessTextVertices += ReadLast;
+            try
+            {
+                first.MarkDirtyRepaint();
+                last.MarkDirtyRepaint();
+                yield return Within(2, () => !float.IsNaN(left + right));
+                var start = first.LocalToWorld(new Vector2(left, 0)).x;
+                var end = last.LocalToWorld(new Vector2(right, 0)).x;
+                if (icon != null)
+                {
+                    Assert.AreEqual(icon.worldBound.center.x, (start + end) / 2, 0.51f, Figures(number));
+                }
+                else
+                {
+                    // Nunito's tabular digits advance by 0.6 em. Ignore the atlas padding around the ink.
+                    var gap = start - first.resolvedStyle.fontSize * 0.3f - number.Q(className: "bead").worldBound.xMax;
+                    Assert.AreEqual(5, gap, 1, Figures(number));
+                }
+            }
+            finally
+            {
+                first.PostProcessTextVertices -= ReadFirst;
+                last.PostProcessTextVertices -= ReadLast;
+            }
+
+            void ReadFirst(TextElement.GlyphsEnumerable glyphs)
+            {
+                foreach (var glyph in glyphs)
+                {
+                    left = (glyph.vertices[0].position.x + glyph.vertices[2].position.x) / 2;
+                    break;
+                }
+            }
+
+            void ReadLast(TextElement.GlyphsEnumerable glyphs)
+            {
+                foreach (var glyph in glyphs)
+                {
+                    right = (glyph.vertices[0].position.x + glyph.vertices[2].position.x) / 2;
+                }
             }
         }
 

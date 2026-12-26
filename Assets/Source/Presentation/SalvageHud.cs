@@ -216,6 +216,7 @@ namespace SpaceJunkyard.Presentation
             if (changed)
             {
                 _shownShip = _bridge.Selected;
+                _map.ResetColumns();
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
                 _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
                 _exposure.Show(_bridge.Sunlit, false);
@@ -386,7 +387,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                _map.Folded(flight.UntilArrival, _mapped);
+                _map.Folded(flight, _mapped);
             }
             _mapped = open;
         }

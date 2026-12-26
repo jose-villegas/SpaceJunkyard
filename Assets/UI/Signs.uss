@@ -366,9 +366,18 @@
     font-size: 14px;
 }
 .floating-label > .whole, .floating-label > .thousands, .floating-label > .millions {
-    width: 25px;
     height: 19px;
     -unity-text-align: middle-right;
+}
+/* Nunito's digits advance by 0.6 of the font size. Round up once per group. */
+.floating-label > .one-place {
+    width: 8px;
+}
+.floating-label > .two-places {
+    width: 16px;
+}
+.floating-label > .three-places {
+    width: 24px;
 }
 .floating-label > .separator {
     width: 5px;

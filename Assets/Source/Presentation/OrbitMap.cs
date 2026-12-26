@@ -21,6 +21,11 @@ namespace SpaceJunkyard.Presentation
         private readonly MapReader _reader;
         private ILocalizer _text;
         private int _seconds = -1;
+        private (bool Flying, double Radius, double Angle) _trip;
+        private int _minutePlaces;
+        private int _lowPlaces;
+        private int _highPlaces;
+        private bool _resizeRadii;
         private OrbitShape _shape;
         private MapEnds _ends;
         private MapApsis _near;
@@ -102,9 +107,17 @@ namespace SpaceJunkyard.Presentation
             _reader.ArrivalChanged();
         }
 
-        internal void Folded(double remaining, bool justFolded)
+        internal void ResetColumns()
         {
-            var seconds = (int)math.ceil(math.max(0, remaining));
+            _seconds = int.MinValue;
+            _minutePlaces = _lowPlaces = _highPlaces = 0;
+            _resizeRadii = true;
+        }
+
+        internal void Folded(in OrbitTransfer flight, bool justFolded)
+        {
+            Follow(flight, _trip.Radius);
+            var seconds = (int)math.ceil(math.max(0, flight.UntilArrival));
             if (seconds == _seconds && !justFolded)
             {
                 return;
@@ -115,7 +128,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (seconds > 0)
             {
-                _folded.Show(seconds, LabelNumber.Seconds, justFolded || _seconds <= 0);
+                _folded.Show(seconds, LabelNumber.Seconds, ref _minutePlaces, justFolded || _seconds <= 0);
             }
             _seconds = seconds;
             _reader.ArrivalChanged();
@@ -128,10 +141,11 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            Follow(flight, ship.Radius);
             UpdateArrival(flight.UntilArrival, collecting);
             var position = ship.CalculateCurrentEllipticalPosition(default);
             var shape = exposure.Path;
-            var changed = !_shape.SamePath(shape) || _arrival.Radius != flight.Arrival.Radius ||
+            var changed = _resizeRadii || !_shape.SamePath(shape) || _arrival.Radius != flight.Arrival.Radius ||
                 _ends.Low != exposure.Ends.Low || _ends.High != exposure.Ends.High;
             if (!changed && _revision == exposure.Revision && _sunlit == sunlit &&
                 _remaining == flight.Remaining && _scale > 0 &&
@@ -156,34 +170,42 @@ namespace SpaceJunkyard.Presentation
             _tracks.MarkDirtyRepaint();
         }
 
+        private void Follow(in OrbitTransfer flight, double radius)
+        {
+            // Arrival is the fixed meeting point. The instantaneous ellipse changes throughout a burn.
+            var trip = flight.Remaining > 0
+                ? (true, flight.Arrival.Radius, flight.Arrival.CurrentAngle)
+                : (false, radius, 0d);
+            if (_trip != trip)
+            {
+                _trip = trip;
+                ResetColumns();
+            }
+        }
+
         private void UpdateRadii(OrbitShape shape, MapEnds ends)
         {
             var snap = _shape.High <= 0;
             _shape = shape;
-            if (!snap && _ends.Low == ends.Low && _ends.High == ends.High)
+            if (!snap && !_resizeRadii && _ends.Low == ends.Low && _ends.High == ends.High)
             {
                 return;
             }
+            _resizeRadii = false;
             var separator = _text.Language.Culture.NumberFormat.NumberDecimalSeparator;
-            ShowEnd(_low, _pe, ref _near, ends.Low, ends.MarkLow, separator, snap || !_ends.Low.HasValue);
-            ShowEnd(_high, _ap, ref _far, ends.High, ends.MarkHigh, separator, snap || !_ends.High.HasValue);
+            ShowEnd(_low, ref _lowPlaces, ends.Low, separator, snap || !_ends.Low.HasValue);
+            ShowEnd(_high, ref _highPlaces, ends.High, separator, snap || !_ends.High.HasValue);
             _ends = ends;
             _reader.RadiiChanged();
         }
 
-        private static void ShowEnd(FloatingLabel row, FloatingLabel sign, ref MapApsis seat, int? number,
-            bool marked, string separator, bool snap)
+        private static void ShowEnd(FloatingLabel row, ref int places, int? number, string separator, bool snap)
         {
             row.EnableInClassList("absent", !number.HasValue);
             if (number.HasValue)
             {
-                row.Show(number.Value, LabelNumber.Tenths, snap, separator);
+                row.Show(number.Value, LabelNumber.Tenths, ref places, snap, separator);
             }
-            if (!marked)
-            {
-                seat = default;
-            }
-            sign.EnableInClassList("shown", marked);
         }
 
         private void UpdateArrival(double remaining, bool collecting)
@@ -201,7 +223,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (seconds > 0)
             {
-                _clock.Show(seconds, LabelNumber.Seconds, snap);
+                _clock.Show(seconds, LabelNumber.Seconds, ref _minutePlaces, snap);
             }
             else
             {
@@ -212,6 +234,10 @@ namespace SpaceJunkyard.Presentation
 
         private void Resize(GeometryChangedEvent evt)
         {
+            if (_tracks.panel == null)
+            {
+                return;
+            }
             Place();
             _tracks.MarkDirtyRepaint();
         }
@@ -221,8 +247,11 @@ namespace SpaceJunkyard.Presentation
             _center = _tracks.contentRect.center;
             _extent = Mathf.Min(_center.x, _center.y) - 13;
             _scale = _extent > 0 && _shape.High > 0 ? _extent / (float)math.max(_arrival.Radius, _shape.High) : 0;
+            _pe.EnableInClassList("shown", _scale > 0 && _ends.MarkLow);
+            _ap.EnableInClassList("shown", _scale > 0 && _ends.MarkHigh);
             if (_scale <= 0 || !_ends.MarkLow && !_ends.MarkHigh)
             {
+                _near = _far = default;
                 return;
             }
             var (low, high) = MapApsis.Ends(_shape);
@@ -232,7 +261,11 @@ namespace SpaceJunkyard.Presentation
 
         private void PlaceEnd(FloatingLabel sign, ref MapApsis seat, float2 point, bool marked)
         {
-            if (marked && sign.layout.width > 0 && sign.layout.height > 0)
+            if (!marked)
+            {
+                seat = default;
+            }
+            else if (sign.layout.width > 0 && sign.layout.height > 0)
             {
                 seat.Place(point * _scale, _center.y, _extent, (float2)sign.layout.size * 0.5f);
                 sign.Move(_center + (Vector2)seat.Seat);

@@ -486,11 +486,9 @@ Button {
 #orbit-panel #folded-clock > .unity-label {
     height: 16px;
 }
-#orbit-panel #folded-clock .whole, #orbit-panel #folded-clock .thousands, #orbit-panel #folded-clock .millions {
-    width: 21px;
-}
 #folded-clock .fraction {
-    width: 15px;
+    width: 14px;
+    -unity-text-align: middle-left;
 }
 #orbit-panel .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--text);
@@ -842,8 +840,11 @@ Button {
 .compact #tracks {
     height: 92px;
 }
-.compact #orbit-panel .whole, .compact #orbit-panel .thousands, .compact #orbit-panel .millions {
-    width: 23px;
+.compact #orbit-panel .two-places {
+    width: 15px;
+}
+.compact #orbit-panel .three-places {
+    width: 22px;
 }
 .compact #map-clock .fraction {
     width: 16px;
@@ -945,8 +946,17 @@ Button {
 .compact.narrow #tracks {
     height: 56px;
 }
-.compact.narrow #orbit-panel .whole, .compact.narrow #orbit-panel .thousands, .compact.narrow #orbit-panel .millions {
-    width: 21px;
+.compact.narrow #orbit-panel .one-place, #orbit-panel #folded-clock .one-place {
+    width: 7px;
+}
+.compact.narrow #orbit-panel .two-places {
+    width: 13.5px;
+}
+#orbit-panel #folded-clock .two-places {
+    width: 14px;
+}
+.compact.narrow #orbit-panel .three-places, #orbit-panel #folded-clock .three-places {
+    width: 20px;
 }
 .compact.narrow #map-clock .fraction {
     width: 15px;

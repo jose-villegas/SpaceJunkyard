@@ -123,6 +123,26 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ColumnsGrowOnlyWhenTheLeadingDigitNeedsAnotherPlace()
+        {
+            var places = 0;
+            foreach (var (seconds, expected) in new[]
+                { (450, 1), (3599, 2), (6000, 3), (5999, 3), (60000, 4), (59999, 4), (60000425, 7), (59, 7) })
+            {
+                var parts = LabelDigits.Split(seconds, LabelNumber.Seconds);
+                places = LabelDigits.Reserve(places, parts.Thousands, parts.Whole);
+                Assert.AreEqual(expected, places);
+            }
+            places = 0;
+            foreach (var (tenths, expected) in new[] { (440, 2), (999, 2), (1000, 3), (999, 3) })
+            {
+                var parts = LabelDigits.Split(tenths, LabelNumber.Tenths);
+                places = LabelDigits.Reserve(places, parts.Thousands, parts.Whole);
+                Assert.AreEqual(expected, places);
+            }
+        }
+
+        [Test]
         public void PositionAndRunningFiguresMakeNoGarbage()
         {
             var seat = new MapApsis();
@@ -146,7 +166,8 @@ namespace SpaceJunkyard.Tests
             var shape = new OrbitShape(120, 0.2, frame * 0.01);
             seat.Place(MapApsis.Ends(shape).Low * (15f / 144), 28, 15, new float2(12, 9));
             LabelDigits.Split(59999 - 2 * frame, LabelNumber.Seconds);
-            LabelDigits.Split(60001200 - 2 * frame, LabelNumber.Seconds);
+            var parts = LabelDigits.Split(60001200 - 2 * frame, LabelNumber.Seconds);
+            LabelDigits.Reserve(7, parts.Thousands, parts.Whole);
             LabelDigits.Group(1000 - frame);
             LabelDigits.Split(1440 - frame, LabelNumber.Tenths);
         }
