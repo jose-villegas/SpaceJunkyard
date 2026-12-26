@@ -85,7 +85,6 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _aside;
         // What is left of the way back, from one to zero, and where it began.
         private float _turning;
-        private float _turningSeconds;
         private Vector2 _turnedFrom;
         private float _centring;
         private float _centringSeconds;
@@ -204,21 +203,15 @@ namespace SpaceJunkyard.Presentation
         // The angle and the place, not the distance. Like a drag, it goes on from what shows.
         internal void Restore()
         {
-            Restore(RestoreSeconds);
-        }
-
-        private void Restore(float seconds)
-        {
             _turnedFrom = new Vector2(Mathf.DeltaAngle(_openYaw, _yaw), Tilt - _openTilt);
             _turning = 1;
-            _turningSeconds = seconds;
             _drag = Vector2.zero;
             _returning = ReturnSeconds;
-            Centre(seconds);
+            Centre(RestoreSeconds);
         }
 
         // The view goes to another ship, with the planet there, and keeps its angle. If that would leave the ship behind the
-        // planet, it turns to the usual one on the way.
+        // planet, it turns to the usual one.
         internal void Arrive(Vector3 planet, float radius)
         {
             if (Shows(planet, radius))
@@ -227,7 +220,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                Restore(GlideSeconds);
+                Restore();
             }
         }
 
@@ -239,9 +232,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return true;
             }
-            // The planet is in the way, unless the camera stays before it. On the way that takes room in the lower orbit too.
-            var lower = Mathf.Min(planet.magnitude, _planet.magnitude);
-            return lower - clear >= _near && (_side < 0 || _zoom * _zoom < lower * lower - clear * clear);
+            // The planet is in the way, unless the camera stays before it.
+            return planet.magnitude - clear >= _near && (_side < 0 || _zoom * _zoom < planet.sqrMagnitude - clear * clear);
         }
 
         private static float Clearance(float radius) => Mathf.Max(ClearRadii * radius, radius + ClearHeight);
@@ -295,7 +287,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (_turning > 0)
             {
-                var left = Left(ref _turning, seconds / _turningSeconds);
+                var left = Left(ref _turning, seconds / RestoreSeconds);
                 _yaw = _openYaw + left * _turnedFrom.x;
                 Tilt = _openTilt + left * _turnedFrom.y;
             }
