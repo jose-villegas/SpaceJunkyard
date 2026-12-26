@@ -62,9 +62,10 @@ namespace SpaceJunkyard.Presentation
                 Frame(ship);
             }
             // The rig is where the ship was a frame ago, or still on its way to another one.
-            var sight = ship != Entity.Null && !_rig.Gliding;
+            var gliding = ship != Entity.Null && _rig.Gliding;
+            var sight = ship != Entity.Null && !gliding;
             var planet = sight ? _bridge.PlanetFromShip : _bridge.Planet - _rig.transform.position;
-            Look.Step(seconds, planet, _bridge.PlanetRadius, sight);
+            Look.Step(seconds, planet, _bridge.PlanetRadius, sight, gliding ? _bridge.PlanetFromShip : null);
             Show();
         }
 

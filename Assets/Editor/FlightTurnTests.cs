@@ -122,8 +122,9 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.Less(Turned(turn), 0.1f, "A jump without a ship");
-            yield return Stroke(1, Free(), new Vector2(60, 0));
-            Assert.AreEqual(30 * Points, Turned(turn), 15 * Points, "Turns without a ship");
+            var yaw = Angles.y;
+            yield return Stroke(1, Free(), new Vector2(100, 0));
+            Assert.AreEqual(50 * Points, Mathf.DeltaAngle(yaw, Angles.y), 1, "Turns without a ship");
             turn = _camera.transform.localRotation;
 
             var other = Copy(ship, Entity.Null);
@@ -135,6 +136,100 @@ namespace SpaceJunkyard.Tests
             yield return Wait(0.3f);
             Assert.Less(Turned(turn), 0.1f, "Another ship keeps the angle");
             Assert.Less(OffCentre(other), 0.01f, "Another ship is in the middle");
+        }
+
+        // The camera glides through the planet and must not be thrown over it.
+        [UnityTest]
+        public IEnumerator AShipAcrossThePlanetSeenFromCloseKeepsTheAngle()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            yield return Pinch(Free(), 0.08f, 0.3f, 8);
+            yield return Resting(Bridge);
+            Assert.Less(Distance, 12);
+            var other = Copy(ship, Entity.Null);
+            Manager.SetComponentData(other, new Orbiter(26, Manager.GetComponentData<Orbiter>(ship).CurrentAngle + Mathf.PI));
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return new WaitUntil(() => Bridge.Selected == other);
+            yield return null;
+            yield return Landed();
+            yield return Wait(0.5f);
+            Assert.AreEqual(60, Angles.x, 0.1f);
+            Assert.Less(OffCentre(other), 0.01f);
+        }
+
+        [UnityTest]
+        public IEnumerator FingersThatComeAndGoNeitherTurnNorJump()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("collect").enabledInHierarchy);
+            Time.timeScale = 0;
+            yield return null;
+            var opening = _camera.transform.localRotation;
+            var left = Free() + Vector2.left * 60;
+            var right = Free() + Vector2.right * 60;
+            Touch(2, left, TouchPhase.Began);
+            Touch(3, right, TouchPhase.Began);
+            yield return null;
+            yield return Slide(3, right, 60 * Vector2.right);
+            yield return Resting(Bridge);
+            var one = Distance;
+            Assert.Less(one, 30, "Two fingers");
+
+            // One goes: the other does nothing. One comes back: they pinch on from where they are.
+            Touch(3, right + 60 * Vector2.right, TouchPhase.Ended);
+            yield return null;
+            yield return Slide(2, left, 80 * Vector2.up);
+            yield return Slide(2, left + 80 * Vector2.up, 80 * Vector2.down);
+            Touch(3, right, TouchPhase.Began);
+            yield return null;
+            yield return Resting(Bridge);
+            Assert.AreEqual(one, Distance, 0.001f, "One left, and back to two");
+            yield return Slide(3, right, 40 * Vector2.right);
+            yield return Resting(Bridge);
+            var two = Distance;
+            Assert.AreEqual(one * 120 / 160, two, 0.05f * one, "Two again");
+
+            // Three do nothing. Without the third, the two go on.
+            var above = Free() + 120 * Vector2.up;
+            Touch(4, above, TouchPhase.Began);
+            yield return null;
+            yield return Slide(4, above, 60 * Vector2.left);
+            yield return Slide(3, right + 40 * Vector2.right, 40 * Vector2.left);
+            Touch(4, above + 60 * Vector2.left, TouchPhase.Ended);
+            yield return null;
+            yield return Resting(Bridge);
+            Assert.AreEqual(two, Distance, 0.001f, "Three");
+            yield return Slide(3, right, 40 * Vector2.right);
+            yield return Resting(Bridge);
+            Assert.AreEqual(two * 120 / 160, Distance, 0.05f * two, "Two after three");
+            Touch(2, left, TouchPhase.Ended);
+            Touch(3, right + 40 * Vector2.right, TouchPhase.Ended);
+            yield return null;
+            Assert.Less(Turned(opening), 0.1f, "Something turned the view");
+
+            // A finger on a button, joined by one in space.
+            var three = Distance;
+            var collect = Middle(_hud.Q("collect"));
+            Touch(5, collect, TouchPhase.Began);
+            yield return null;
+            Touch(6, Free(), TouchPhase.Began);
+            yield return null;
+            yield return Slide(6, Free(), 80 * Vector2.up);
+            Touch(5, collect, TouchPhase.Ended);
+            yield return null;
+            yield return Slide(6, Free() + 80 * Vector2.up, 80 * Vector2.right);
+            Touch(6, Free() + new Vector2(80, 80), TouchPhase.Ended);
+            yield return Resting(Bridge);
+            Assert.Less(Distance, three, "They pinch");
+            Assert.Less(Turned(opening), 0.1f, "The one left over turned the view");
+            Assert.IsFalse(Manager.GetComponentData<CollectRequest>(ship).Pending, "Collect was pressed");
         }
 
         // At 120x around the planet, seen from the side.
@@ -222,6 +317,16 @@ namespace SpaceJunkyard.Tests
             Touch(finger, from + by, TouchPhase.Ended);
             yield return null;
             yield return Wait(0.2f);
+        }
+
+        // A finger that is down already, and stays down.
+        private IEnumerator Slide(int finger, Vector2 from, Vector2 by)
+        {
+            for (var step = 1; step <= 10; step++)
+            {
+                Touch(finger, from + by * step / 10, TouchPhase.Moved);
+                yield return null;
+            }
         }
 
         private IEnumerator MouseDrag(MouseButton button, Vector2 by)
