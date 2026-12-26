@@ -7,11 +7,13 @@ using UnityEngine;
 namespace SpaceJunkyard.Presentation
 {
     // What there is to say about the ship in view: why its order is stuck, that its battery is empty, and what a habitat
-    // paid. The list decides how it is shown.
+    // paid. Also that the game cannot save itself. The list decides how it is shown.
     internal sealed class ShipMessages : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
+        private readonly AutoSaveSystem _saving;
         private readonly MessageList.Line _stuck;
+        private readonly MessageList.Line _unsaved;
         private readonly MessageList.Line _empty;
         private readonly MessageList.Line _paid;
         private ILocalizer _text;
@@ -20,20 +22,35 @@ namespace SpaceJunkyard.Presentation
         private int _sale;
         // The last sale of a ship in view, and until when it is news.
         private (Entity Ship, int Number, double Until) _receipt;
+        private bool _covered;
 
         internal MessageList List { get; }
 
-        internal ShipMessages(MessageList list, SalvageHudSystem bridge)
+        // Nobody sees the flight. What is over before it comes back is never said.
+        internal bool Covered
+        {
+            set
+            {
+                _covered = value;
+                TellSaving();
+            }
+        }
+
+        internal ShipMessages(MessageList list, SalvageHudSystem bridge, AutoSaveSystem saving)
         {
             List = list;
             _bridge = bridge;
+            _saving = saving;
             _stuck = list.Add();
+            _unsaved = list.Add(true);
             _empty = list.Add();
             _paid = list.Add();
+            _saving.FailingChanged += TellSaving;
         }
 
         public void Dispose()
         {
+            _saving.FailingChanged -= TellSaving;
             List.Dispose();
         }
 
@@ -51,6 +68,7 @@ namespace SpaceJunkyard.Presentation
 
         internal void Refresh()
         {
+            TellSaving();
             var sale = _bridge.Sale;
             if (_ship != _bridge.Selected)
             {
@@ -103,6 +121,18 @@ namespace SpaceJunkyard.Presentation
             if (phase != CollectionPhase.Idle)
             {
                 _ordered = Entity.Null;
+            }
+        }
+
+        private void TellSaving()
+        {
+            if (!_saving.Failing)
+            {
+                _unsaved.End();
+            }
+            else if (!_covered)
+            {
+                _unsaved.Tell(1, MessageLevel.Warning, _text.Get("hud.cannotSave"));
             }
         }
     }

@@ -49,6 +49,7 @@ hud.noBuyer = Brak <fault>kupca</fault>
 hud.depot = Do stacji
 hud.refueling = Tankowanie
 hud.noFuelRoute = Brak <fault>bezpiecznej trasy</fault>
+hud.cannotSave = <fault>Nie można zapisać</fault>. Czy pamięć jest pełna?
 map.arrival = Przylot {m}:{s:00}
 map.matched = Orbita zgodna
 map.radii = Perygeum {p:0.0} · Apogeum {a:0.0}

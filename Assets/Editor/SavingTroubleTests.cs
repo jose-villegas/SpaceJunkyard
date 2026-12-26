@@ -1,0 +1,170 @@
+using System.Collections;
+using NUnit.Framework;
+using Shared.Localization;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // The game cannot save itself, and the player hears of it once.
+    public partial class ShipyardTests
+    {
+        private const string CannotSave = "Can't save. Is the storage full?";
+
+        private static AutoSaveSystem Saving =>
+            Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<AutoSaveSystem>();
+
+        [UnityTest]
+        public IEnumerator TheFlightSaysOnceThatItCannotSave()
+        {
+            yield return new EnterPlayMode();
+            var disk = new GameAutoSaveTests.StubbornBackend();
+            GameStore.Use(disk);
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            var panel = _flight.Q("message-panel");
+            var badge = _flight.Q("message-state");
+            HoldBattery(ship);
+            yield return FailOnce(disk);
+            yield return null;
+            Assert.AreEqual((1, false, ""), (disk.Refused, Saving.Failing, Said()), "Once may be chance");
+            yield return Within(15, () => Said() == CannotSave);
+            Assert.AreEqual(2, disk.Refused);
+            Assert.IsTrue(Says(badge, "warning"));
+            Assert.AreEqual("1", MessageCount);
+
+            // The words leave, and their sign stays.
+            yield return Arrive();
+            Release();
+            PassLines(20);
+            Assert.AreEqual(("", "1"), (Said(), MessageCount));
+            yield return Within(20, () => disk.Refused >= 4);
+            yield return null;
+            Assert.AreEqual("", Said(), "Not at every try");
+            Assert.IsTrue(Shown(panel) && Says(badge, "warning"));
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual(CannotSave, Said());
+
+            // It is over with the first save that works, and the next time is news again.
+            disk.Full = false;
+            yield return Within(15, () => !Saving.Failing);
+            Assert.AreEqual("", Said());
+            yield return Within(5, () => !Shown(panel));
+            yield return FailOnce(disk);
+            Assert.AreEqual("", Said());
+            yield return Within(15, () => Said() == CannotSave);
+
+            // It is about the game, so another ship in view changes nothing.
+            yield return Arrive();
+            Release();
+            PassLines(20);
+            var other = AddShip(ship);
+            HoldBattery(other);
+            using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return Within(5, () => _flight.Q<Label>("ship-name").text == "");
+            yield return null;
+            Assert.AreEqual(("", "1"), (Said(), MessageCount), "Said again");
+
+            // A game with a cheat in it is not saved on purpose.
+            var ledger = GameWorld.Get<Ledger>(World);
+            ledger.Cheated = true;
+            GameWorld.Set(World, ledger);
+            yield return Within(5, () => !Shown(panel));
+            Assert.AreEqual("", Said());
+        }
+
+        [UnityTest]
+        public IEnumerator UnderTheYardNothingIsSaidOfSaving()
+        {
+            yield return new EnterPlayMode();
+            var disk = new GameAutoSaveTests.StubbornBackend();
+            GameStore.Use(disk);
+            yield return LaunchMochi();
+            yield return Sell(Ship(World), 5);
+            foreach (var mended in new[] { true, false })
+            {
+                yield return Within(30, () => _flight.Q("refit").enabledSelf);
+                yield return FailOnce(disk);
+                yield return OpenBay();
+                yield return Within(15, () => Saving.Failing);
+                yield return null;
+                StringAssert.DoesNotContain(CannotSave, Said());
+                if (mended)
+                {
+                    disk.Full = false;
+                    yield return Within(15, () => !Saving.Failing);
+                }
+                Press("cancel");
+                yield return LeaveBay();
+                yield return LayoutSettles();
+                Assert.AreEqual(!mended, Said().Contains(CannotSave), mended ? "It was over before anyone could see it" : "It still lasts");
+            }
+        }
+
+        // The smallest phone at the largest size, beside everything the flight can show.
+        [UnityTest]
+        public IEnumerator ThatItCannotSaveFitsInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(new GameAutoSaveTests.StubbornBackend { Full = true });
+            yield return LaunchMochi();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var tracker = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Tools.Camera.CameraTrackerSystem>();
+            var camera = Camera.main;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var checks = 0;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, camera, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(resources, "orbit-toggle", PanelSize.Open);
+                yield return OpenTime();
+                yield return Within(20, () => Saving.Failing);
+                if (Said() == "")
+                {
+                    SpaceJunkyardTests.Submit(MessageIcon);
+                }
+                yield return Arrive();
+                yield return CheckSlimFlight(null, resources, camera, tracker, () =>
+                {
+                    checks++;
+                    Assert.AreEqual(RoleText.Bare(text.Get("hud.cannotSave")), Said());
+                });
+            }
+            finally
+            {
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                camera.targetTexture = null;
+                LeavePhone(saved);
+            }
+            Assert.AreEqual(text.Set.All.Count, checks);
+        }
+
+        // The next try comes by itself, a few seconds later.
+        private static IEnumerator FailOnce(GameAutoSaveTests.StubbornBackend disk)
+        {
+            disk.Full = true;
+            yield return Within(10, () =>
+            {
+                if (Saving.Problem == null)
+                {
+                    Saving.SaveNow();
+                }
+                return Saving.Problem != null;
+            });
+        }
+    }
+}

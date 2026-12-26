@@ -11,12 +11,20 @@ namespace SpaceJunkyard.Presentation
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     internal partial class AutoSaveSystem : SystemBase
     {
+        // A file that somebody else has for a moment fails once.
+        private const int Outage = 2;
+
         private GameSnapshot _snapshot;
         private SaveRhythm _rhythm;
         private bool _preparing;
+        // Since the last save that worked.
+        private int _failures;
 
         // Why the last try came to nothing, or null.
         internal string Problem { get; private set; }
+        // The player loses what comes from now on. Not said of a game that is not saved on purpose.
+        internal bool Failing { get; private set; }
+        internal event Action FailingChanged;
 
         private double Elapsed => SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
         // A flight opened without a yard has no design to save, and a cheat must not write over the last honest state. A game
@@ -33,8 +41,17 @@ namespace SpaceJunkyard.Presentation
             RequireForUpdate<ShipSelection>();
         }
 
+        // The next flight starts without the trouble of this one.
+        protected override void OnStopRunning()
+        {
+            _failures = 0;
+            Problem = null;
+            Judge(false);
+        }
+
         protected override void OnUpdate()
         {
+            Judge(_failures >= Outage && !SystemAPI.GetSingleton<Ledger>().Cheated);
             var now = UnityEngine.Time.realtimeSinceStartupAsDouble;
             if (_preparing || !_rhythm.Looks(now) || !CanSave || !_rhythm.IsDue(now, _snapshot.Mark(), Elapsed))
             {
@@ -67,7 +84,11 @@ namespace SpaceJunkyard.Presentation
             _preparing = true;
             try
             {
-                Report(await GameStore.Auto.PrepareAsync(GameStore.Catalog));
+                // A free slot is no save yet. On a full disk it is free again and again.
+                if (await GameStore.Auto.PrepareAsync(GameStore.Catalog) is { } problem)
+                {
+                    Report(problem);
+                }
             }
             catch (Exception problem)
             {
@@ -76,6 +97,15 @@ namespace SpaceJunkyard.Presentation
             finally
             {
                 _preparing = false;
+            }
+        }
+
+        private void Judge(bool failing)
+        {
+            if (Failing != failing)
+            {
+                Failing = failing;
+                FailingChanged?.Invoke();
             }
         }
 
@@ -100,11 +130,16 @@ namespace SpaceJunkyard.Presentation
         {
             if (problem != null)
             {
+                _failures++;
                 _rhythm.Failed(UnityEngine.Time.realtimeSinceStartupAsDouble);
                 if (Problem == null)
                 {
                     Debug.LogWarning($"The game could not save itself: {problem}");
                 }
+            }
+            else
+            {
+                _failures = 0;
             }
             Problem = problem;
         }

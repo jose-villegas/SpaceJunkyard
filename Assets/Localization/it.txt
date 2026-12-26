@@ -49,6 +49,7 @@ hud.noBuyer = Nessun <fault>acquirente</fault>
 hud.depot = Verso il deposito
 hud.refueling = Rifornimento
 hud.noFuelRoute = Nessuna <fault>rotta sicura</fault>
+hud.cannotSave = <fault>Impossibile salvare</fault>. La memoria è piena?
 map.arrival = Arrivo {m}:{s:00}
 map.matched = Orbita raggiunta
 map.radii = Perigeo {p:0.0} · Apogeo {a:0.0}

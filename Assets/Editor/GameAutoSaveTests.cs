@@ -194,6 +194,39 @@ namespace SpaceJunkyard.Tests
             CheckKept(slot);
         }
 
+        // The save after the copy fails, so the same game is found again.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AGameIsKeptOnceHoweverOftenTheSaveAfterItFails(bool unfit)
+        {
+            var save = Take(Flying());
+            if (unfit)
+            {
+                save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            }
+            Store(save, GameSaves.Version);
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            slot.Refuse();
+            var next = Take(Flying());
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+                _disk.Full = true;
+                StringAssert.Contains("Full.", Done(slot.SaveAsync(next)));
+                _disk.Full = false;
+            }
+            Assert.AreEqual(1, Kept().Length, "One copy is enough");
+
+            // Another program stores a game there. Nobody has a copy of that one.
+            var other = Take(Flying());
+            other.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            Store(other, GameSaves.Version);
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsNull(Done(slot.SaveAsync(next)));
+            Assert.AreEqual(2, Kept().Length, "Not the same game");
+        }
+
         // Two saves: the store itself still has the state before the last one.
         private void CheckKept(AutoSlot slot)
         {
@@ -668,6 +701,7 @@ namespace SpaceJunkyard.Tests
             private readonly MemoryBackend _memory = new();
 
             internal bool Full { get; set; }
+            internal int Refused { get; private set; }
             // As a file that another program holds.
             internal bool Locked { get; set; }
             internal bool Breaks { get; set; }
@@ -690,6 +724,7 @@ namespace SpaceJunkyard.Tests
                 {
                     System.Threading.Thread.Sleep(300);
                 }
+                Refused += Full ? 1 : 0;
                 return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
             }
 

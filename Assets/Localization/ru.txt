@@ -49,6 +49,7 @@ hud.noBuyer = Нет <fault>покупателя</fault>
 hud.depot = К заправке
 hud.refueling = Заправка
 hud.noFuelRoute = Нет <fault>безопасного пути</fault>
+hud.cannotSave = <fault>Не удаётся сохранить</fault>. Память заполнена?
 map.arrival = Прибытие {m}:{s:00}
 map.matched = Орбита совпала
 map.radii = Перигей {p:0.0} · Апогей {a:0.0}

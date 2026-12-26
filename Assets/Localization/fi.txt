@@ -49,6 +49,7 @@ hud.noBuyer = Ei <fault>ostajaa</fault>
 hud.depot = Tankkausasemalle
 hud.refueling = Tankataan
 hud.noFuelRoute = Ei <fault>turvallista reittiä</fault>
+hud.cannotSave = <fault>Tallennus ei onnistu</fault>. Onko tallennustila täynnä?
 map.arrival = Saapuminen {m}:{s:00}
 map.matched = Rata täsmää
 map.radii = Perigeum {p:0.0} · Apogeum {a:0.0}

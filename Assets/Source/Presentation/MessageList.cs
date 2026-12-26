@@ -89,10 +89,11 @@ namespace SpaceJunkyard.Presentation
             _toggle.Dispose();
         }
 
-        // For one kind of message, less important than those before it.
-        internal Line Add()
+        // For one kind of message, less important than those before it. One that stays is about the game, whatever the panel
+        // shows.
+        internal Line Add(bool stays = false)
         {
-            var line = new Line(this);
+            var line = new Line(this, stays);
             _lines.Add(line);
             _rows.Insert(0, line.Place);
             return line;
@@ -103,7 +104,10 @@ namespace SpaceJunkyard.Presentation
         {
             foreach (var line in _lines)
             {
-                line.Forget();
+                if (!line.Stays)
+                {
+                    line.Forget();
+                }
             }
         }
 
@@ -212,15 +216,17 @@ namespace SpaceJunkyard.Presentation
 
             internal VisualElement Place { get; } = new() { pickingMode = PickingMode.Ignore };
             internal MessageLevel Level { get; private set; }
+            internal bool Stays { get; }
             // What it is about still lasts.
             internal bool Counts { get; private set; }
             internal bool Shown => _popUp.Shown;
             internal bool Held => _popUp.Held;
             internal bool Missing => Counts && !Shown;
 
-            internal Line(MessageList list)
+            internal Line(MessageList list, bool stays)
             {
                 _list = list;
+                Stays = stays;
                 Place.AddToClassList("message-place");
                 Place.Add(_popUp);
                 _popUp.Left += Leave;

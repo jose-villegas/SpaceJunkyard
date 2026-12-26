@@ -49,6 +49,7 @@ hud.noBuyer = Không có <fault>người mua</fault>
 hud.depot = Đến trạm
 hud.refueling = Đang tiếp nhiên liệu
 hud.noFuelRoute = Không có <fault>lộ trình an toàn</fault>
+hud.cannotSave = <fault>Không thể lưu</fault>. Bộ nhớ đã đầy chưa?
 map.arrival = Đến {m}:{s:00}
 map.matched = Đã khớp quỹ đạo
 map.radii = Cận điểm {p:0.0} · Viễn điểm {a:0.0}

@@ -49,6 +49,7 @@ hud.noBuyer = Tak ada <fault>pembeli</fault>
 hud.depot = Ke depot
 hud.refueling = Mengisi bahan bakar
 hud.noFuelRoute = Tak ada <fault>rute aman</fault>
+hud.cannotSave = <fault>Tidak bisa menyimpan</fault>. Apakah penyimpanan penuh?
 map.arrival = Tiba {m}:{s:00}
 map.matched = Orbit sesuai
 map.radii = Perige {p:0.0} · Apoge {a:0.0}
