@@ -17,7 +17,7 @@ namespace SpaceJunkyard.Presentation
         private const float GlideSeconds = 1;
         // In radii of the planet. The clouds reach up to 1.08.
         private const float Clear = 1.12f;
-        // The most that a turn changes the distance along the planet: 3 percent for each degree.
+        // The most that a turn changes the distance along the planet: 3 percent for each degree. In a very low orbit it is more.
         private const float Slope = 0.03f * Mathf.Rad2Deg;
         // How softly the camera meets the planet, on the scale of a zoom.
         private const float Soft = 0.06f;
@@ -169,7 +169,7 @@ namespace SpaceJunkyard.Presentation
         {
             var away = planet.magnitude;
             var way = Way;
-            var room = radius > 0 && away > radius ? Room(Vector3.Angle(way, planet) * Mathf.Deg2Rad, away, radius) : 0;
+            var room = radius > 0 && away > radius ? Room(Vector3.Angle(way, planet) * Mathf.Deg2Rad, away, radius, _openTilt * Mathf.Deg2Rad) : 0;
             if (room <= 0)
             {
                 _side = 0;
@@ -186,12 +186,17 @@ namespace SpaceJunkyard.Presentation
         }
 
         // How far from that length the camera has to be when it is this far from the direction of the planet's centre. The edge
-        // of a ball is as steep as a wall, so near it this goes on evenly and begins earlier, but never in the usual view.
-        private static float Room(float angle, float away, float radius)
+        // of a ball is as steep as a wall, so near it this goes on evenly and begins earlier, but never in the usual view, which
+        // is at least its tilt away from the planet. The closer the edge is to that, the steeper.
+        private static float Room(float angle, float away, float radius, float usual)
         {
-            var even = Mathf.Asin(radius / away * Slope / Mathf.Sqrt(1 + Slope * Slope));
-            var middle = away * Mathf.Cos(Mathf.Min(angle, even)) / Mathf.Sqrt(away * away - radius * radius);
-            return Mathf.Log(middle + Mathf.Sqrt(Mathf.Max(0, middle * middle - 1))) - Slope * Mathf.Max(0, angle - even);
+            var touch = Mathf.Sqrt(away * away - radius * radius);
+            // Close to the edge the room grows with the root of the angle. An even line begins this far outside of it.
+            var left = Mathf.Max(Mathf.Deg2Rad, usual - Mathf.Asin(radius / away));
+            var slope = Mathf.Max(Slope, Mathf.Sqrt(radius / touch / (2 * left)));
+            var even = Mathf.Asin(radius / away * slope / Mathf.Sqrt(1 + slope * slope));
+            var middle = away * Mathf.Cos(Mathf.Min(angle, even)) / touch;
+            return Mathf.Log(middle + Mathf.Sqrt(Mathf.Max(0, middle * middle - 1))) - slope * Mathf.Max(0, angle - even);
         }
 
         // The larger of the two, and a little more where they are about the same.

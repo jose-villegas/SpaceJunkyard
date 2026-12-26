@@ -157,16 +157,42 @@ namespace SpaceJunkyard.Tests
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return new WaitUntil(() => Bridge.Selected == other);
-            var end = Time.realtimeSinceStartup + 1.5f;
-            while (Time.realtimeSinceStartup < end)
-            {
-                yield return null;
-                Assert.Greater(Vector3.Distance(Bridge.Planet, _camera.transform.position), 1.08f * Bridge.PlanetRadius, "In the planet");
-            }
+            yield return Round(100);
             yield return Landed();
             yield return Wait(0.5f);
             Assert.AreEqual(60, Angles.x, 0.1f);
             Assert.Less(OffCentre(other), 0.01f);
+
+            // And back while the planet goes 2 units around the sun in each long frame.
+            Bridge.RequestSpeed(120);
+            Time.captureDeltaTime = 0.1f;
+            try
+            {
+                yield return null;
+                yield return null;
+                var planet = Bridge.Planet;
+                yield return null;
+                Assert.Greater(Vector3.Distance(planet, Bridge.Planet), 1, "The planet stands still");
+                selection.SetSingleton(new ShipSelection { Ship = ship });
+                yield return new WaitUntil(() => Bridge.Selected == ship);
+                yield return Round(90);
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0;
+            }
+            Assert.Less(OffCentre(ship), 0.01f);
+        }
+
+        // From ship to ship on their orbit, and never into the planet.
+        private IEnumerator Round(int frames)
+        {
+            for (var i = 0; i < frames; i++)
+            {
+                yield return null;
+                Assert.AreEqual(26, Vector3.Distance(Bridge.Planet, _camera.transform.parent.position), 0.1f, $"Off the way in frame {i}");
+                Assert.Greater(Vector3.Distance(Bridge.Planet, _camera.transform.position), 1.1f * Bridge.PlanetRadius, "In the planet");
+            }
         }
 
         [UnityTest]

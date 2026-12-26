@@ -61,7 +61,6 @@ namespace SpaceJunkyard.Presentation
             {
                 Frame(ship);
             }
-            _rig.Around = _bridge.PlanetRadius > 0 ? _bridge.Planet : null;
             // The rig is where the ship was a frame ago, or still on its way to another one.
             var there = ship != Entity.Null && !_rig.Gliding;
             Look.Step(seconds, there ? _bridge.PlanetFromShip : _bridge.Planet - _rig.transform.position, _bridge.PlanetRadius);

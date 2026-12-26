@@ -14,12 +14,14 @@ namespace SpaceJunkyard.Tools.Camera
         [SerializeField] private float _lerpSpeed = 1f;
         private CameraTrackerSystem _trackerSystem;
         private float _currentLerpValue;
+        private float _pace;
+        // The planet and where it was a frame ago.
+        private Entity _home;
+        private Vector3 _homePosition;
 
         public bool UseLerp { get => _useLerp; }
         public float LerpSpeed { get => _lerpSpeed; }
         public Vector3 TrackedPosition { get; set; }
-        // The planet's centre. The way to another ship goes round it, not through.
-        internal Vector3? Around { get; set; }
         // Still on its way to the ship.
         internal bool Gliding => _useLerp && _currentLerpValue < 1;
 
@@ -37,13 +39,25 @@ namespace SpaceJunkyard.Tools.Camera
                 return;
             }
             Vector3 target = _trackerSystem.TrackedTransform.Position;
-            if (_useLerp && _currentLerpValue < 1f)
+            var home = _trackerSystem.HomePosition;
+            if (Gliding)
             {
-                var share = Glide(ref _currentLerpValue, Time.deltaTime, _lerpSpeed);
-                target = Around is { } centre
-                    ? centre + Vector3.Slerp(transform.position - centre, target - centre, share)
-                    : Vector3.Lerp(transform.position, target, share);
+                if (_trackerSystem.Home == Entity.Null)
+                {
+                    target = Vector3.Lerp(transform.position, target, Glide(ref _currentLerpValue, Time.deltaTime, _lerpSpeed));
+                }
+                else
+                {
+                    // The planet moves too, and takes the camera along.
+                    var from = transform.position - (_trackerSystem.Home == _home ? _homePosition : home);
+                    if (_currentLerpValue == 0)
+                    {
+                        _pace = _lerpSpeed * Pace(from, target - home);
+                    }
+                    target = home + Round(from, target - home, ref _currentLerpValue, Time.deltaTime, _pace);
+                }
             }
+            (_home, _homePosition) = (_trackerSystem.Home, home);
             transform.position = target;
         }
 
@@ -53,6 +67,20 @@ namespace SpaceJunkyard.Tools.Camera
             {
                 _trackerSystem.OnTrackedEntityChanged -= OnTrackedEntityChanged;
             }
+        }
+
+        // The way to another ship goes round the planet, not through. Both are seen from the planet's centre.
+        internal static Vector3 Round(Vector3 from, Vector3 to, ref float ease, float seconds, float speed)
+        {
+            return Vector3.Slerp(from, to, Glide(ref ease, seconds, speed));
+        }
+
+        // That way is up to half as long again as the straight one. With this share of its speed, the camera is never faster
+        // than it would be on the straight one. The glide speeds up from rest, so the share counts twice.
+        internal static float Pace(Vector3 from, Vector3 to)
+        {
+            var half = Vector3.Angle(from, to) * Mathf.Deg2Rad / 2;
+            return half > 0 ? Mathf.Pow(Mathf.Sin(half) / half, 2) : 1;
         }
 
         // How much of the way left to go this frame, so that the camera arrives as fast at any rate from 30 frames a second up.
