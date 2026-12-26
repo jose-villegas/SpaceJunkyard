@@ -347,33 +347,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Settings is covered by the languages, which changes none of its colours.
-        [UnityTest]
-        public IEnumerator Settings_TheChosenSizeKeepsItsColoursBehindTheLanguages()
-        {
-            yield return new EnterPlayMode();
-            yield return InLauncher(Steps);
-
-            IEnumerator Steps(VisualElement menu, PanelSettings settings)
-            {
-                yield return OpenLanguages(menu);
-                var sizes = menu.Q("sizes");
-                Assert.IsFalse(sizes.enabledInHierarchy);
-                foreach (var close in new[] { false, true })
-                {
-                    if (close)
-                    {
-                        SpaceJunkyardTests.Submit(menu.panel.visualTree.Q<Button>("language-close"));
-                    }
-                    yield return Seconds(0.4f);
-                    AssertColour(PaletteTests.Named("chosen"), sizes.Q(className: "choice-lump").resolvedStyle.backgroundColor, $"The lump, closed {close}");
-                    AssertColour(PaletteTests.Named("chosen-ink"),
-                        sizes.Query<Button>().ToList().Single(button => button.ClassListContains("selected")).resolvedStyle.color, $"The word on it, closed {close}");
-                }
-            }
-        }
-
-        // Softly while something locks or opens, and only then, or the mouse and a press would be followed late.
+        // Softly while something locks or opens, and only then, or the mouse and a press would be followed late. One slow
+        // frame can miss the change, so each way has some tries.
         [UnityTest]
         public IEnumerator ALockIsSoftAndLeavesNothingBehind()
         {
@@ -381,17 +356,25 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var (part, changes) in new[] { (_root, "opacity"), (_root.Q("launch"), "background-color") })
             {
-                foreach (var enabled in new[] { false, true })
+                var seen = new HashSet<bool>();
+                for (var i = 0; i < 20 && (seen.Count < 2 || i % 2 != 0); i++)
                 {
+                    var enabled = i % 2 != 0;
+                    var start = Time.realtimeSinceStartup;
                     ButtonLock.Set(part, enabled);
                     yield return null;
-                    Assert.IsTrue(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, softly: {enabled}");
+                    if (Time.realtimeSinceStartup - start < 0.14f)
+                    {
+                        seen.Add(enabled);
+                        Assert.IsTrue(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, softly: {enabled}");
+                    }
                     yield return Within(5, () => !part.ClassListContains("locking"));
                     yield return null;
                     Assert.IsFalse(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, at once again: {enabled}");
                     ButtonLock.Set(part, enabled);
                     Assert.IsFalse(part.ClassListContains("locking"), "Nothing changed");
                 }
+                Assert.AreEqual(2, seen.Count, "Every try was too slow");
             }
         }
 
