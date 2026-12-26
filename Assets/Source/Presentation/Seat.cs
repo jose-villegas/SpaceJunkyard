@@ -12,13 +12,15 @@ namespace SpaceJunkyard.Presentation
         internal PartSet Outside;
         internal PartSet TooDeep;
         internal PartSet Apart;
+        // Searches that came to no end. Each counts as clay that is not shared, so past zero the answer may be wrong.
+        internal int Undecided;
 
         internal readonly bool Valid => (Outside | TooDeep | Apart).IsEmpty;
     }
 
     internal struct SeatPlace
     {
-        // Whether the piece came to any clay on its way. If not, the rest means nothing.
+        // Whether the piece came at least the least depth into any clay on its way. If not, there is no place.
         internal bool Found;
         internal float3 Center;
         internal SeatCheck Check;

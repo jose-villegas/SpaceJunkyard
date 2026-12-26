@@ -37,7 +37,7 @@ namespace SpaceJunkyard.Presentation
             way = way < float.MaxValue ? way : Deepest(held, along, direction);
             if (way == float.MaxValue)
             {
-                return default;
+                return new SeatPlace { Check = new SeatCheck { Undecided = _work.Undecided } };
             }
             var place = new SeatPlace { Found = true, Center = start + way * direction };
             for (var i = along.Next(-1); i < _ship.Pieces.Length; i = along.Next(i))
@@ -75,6 +75,7 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             check.Apart = moved & ~Hold(bodies, _attached & ~moved);
+            check.Undecided = _work.Undecided;
             return check;
         }
 

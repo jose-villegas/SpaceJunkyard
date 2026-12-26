@@ -42,6 +42,7 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
+            pairs.AddRange(Flat());
             using var input = new NativeArray<Pair>(pairs.ToArray(), Allocator.TempJob);
             using var results = new NativeArray<Result>(pairs.Count, Allocator.TempJob);
             new DepthJob { Pairs = input, Results = results }.ScheduleParallel(pairs.Count, 1, default).Complete();
@@ -65,6 +66,20 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, undecided, "Undecided");
             Assert.Greater(apart, pairs.Count / 20);
             Assert.Greater(deep, pairs.Count / 5);
+        }
+
+        // About one in 8000 pairs that overlap leaves the search with four corners too flat to tell which side is closest.
+        // Taken as they are, the next corner has no room. Not in a job, where that would not show.
+        [Test]
+        public void CornersTooFlatToTellApartFindTheirDepth()
+        {
+            var depths = new[] { 0.9847f, 0.8306f, 0.4906f, 0.3f, 0.9406f, 0.94f, 0.9432f, 0.3f, 0.2309f, 0.4959f };
+            var pairs = Flat();
+            for (var i = 0; i < depths.Length; i++)
+            {
+                Assert.AreEqual(depths[i], Depth(pairs[i].First, pairs[i].Second), 0.0005f, $"Pair {i}");
+                Assert.AreEqual(depths[i], Depth(pairs[i].Second, pairs[i].First), 0.0005f, $"Pair {i}, the other way round");
+            }
         }
 
         // Where Mochi's parts are and, for the tank and the collector, where they will go.
@@ -277,8 +292,8 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(missed, 5);
         }
 
-        // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. Only the numbers
-        // matter, so the limits are wide.
+        // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. One has to stay within
+        // 0.2 ms. The others took a third of their limits at most, and a median hardly minds a busy machine.
         [Test]
         public void SeatingAPartOfALargeShipIsQuick()
         {
@@ -300,10 +315,37 @@ namespace SpaceJunkyard.Tests
                 var many = Measure(field, (_, start, direction) => Seat.From(field, all, carried, 0, start, direction));
                 var six = Measure(field, (_, _, _) => Seat.Check(field, all, copies));
                 TestContext.WriteLine($"{name}, {field.Pieces.Length} pieces, median, 95 % and longest in ms: one {one}, with 60 {many}, check of six {six}");
-                Assert.Less(one.x, 2);
-                Assert.Less(many.x, 10);
-                Assert.Less(six.x, 5);
+                Assert.Less(one.x, 0.2f);
+                Assert.Less(many.x, 0.8f);
+                Assert.Less(six.x, 0.5f);
             }
+        }
+
+        // Turns in steps of 15 degrees and places in steps of 0.05.
+        private static List<Pair> Flat()
+        {
+            return new List<Pair>
+            {
+                Flat(3, new int3(1, 4, 19), 0, new int3(-6, -3, -1), new int3(21, 7, 20)),
+                Flat(4, new int3(19, 10, 14), 0, new int3(17, 6, -9), new int3(12, 22, 1)),
+                Flat(2, new int3(1, 13, 20), 0, new int3(3, -5, 10), new int3(13, 2, 10)),
+                Flat(0, new int3(4, 3, 8), 5, new int3(-8, 5, 0), new int3(20, 13, 12)),
+                Flat(1, new int3(4, 3, 1), 0, new int3(-9, -3, 9), new int3(0, 3, 3)),
+                Flat(0, new int3(10, 9, 6), 1, new int3(5, -6, 6), new int3(2, 20, 12)),
+                Flat(3, new int3(20, 4, 2), 0, new int3(1, 6, -6), new int3(11, 5, 15)),
+                Flat(5, new int3(8, 10, 17), 0, new int3(-20, -6, 0), new int3(18, 21, 15)),
+                Flat(5, new int3(7, 20, 22), 5, new int3(-19, -2, -12), new int3(1, 22, 3)),
+                Flat(0, new int3(20, 5, 21), 2, new int3(-11, -5, -1), new int3(19, 10, 2))
+            };
+        }
+
+        private static Pair Flat(int first, int3 turn, int second, int3 place, int3 secondTurn)
+        {
+            var (a, b) = (Solid(Part(Ids[first], 0, 0, 0)), Solid(Part(Ids[second], 0, 0, 0)));
+            a.Piece.Rotation = quaternion.EulerZXY(math.radians(15f * (float3)turn));
+            b.Piece.Rotation = quaternion.EulerZXY(math.radians(15f * (float3)secondTurn));
+            b.Piece.Center = 0.05f * (float3)place;
+            return new Pair { First = a, Second = b, Shapes = new int2(first, second) };
         }
 
         private static float3 Measure(in ClayField field, Action<int, float3, float3> seat)
@@ -340,6 +382,7 @@ namespace SpaceJunkyard.Tests
                 var piece = field.Pieces.Length - 1;
                 var (start, direction) = Aim(ref random, field, piece);
                 var place = Seat.From(field, ~default(PartSet), Set(piece), piece, start, direction, random.NextFloat(0, 0.8f));
+                Assert.AreEqual(0, place.Check.Undecided, "Undecided");
                 if (place.Valid)
                 {
                     part.Position = place.Center;
