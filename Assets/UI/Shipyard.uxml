@@ -155,8 +155,8 @@
     <ui:VisualElement name="ask">
         <!-- Takes the keys when tapped, so that they stay on the question. -->
         <ui:VisualElement name="ask-box" class="panel" focusable="true">
-            <ui:Label name="ask-question" enable-rich-text="false" />
-            <ui:Label name="ask-note" />
+            <SpaceJunkyard.Presentation.RoleText name="ask-question" />
+            <SpaceJunkyard.Presentation.RoleText name="ask-note" />
             <ui:VisualElement class="row">
                 <ui:Button name="ask-cancel" class="plain" />
                 <ui:Button name="ask-yes" class="sign-take" />

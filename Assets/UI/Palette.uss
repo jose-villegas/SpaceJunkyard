@@ -84,7 +84,7 @@
     --refused-lip: rgb(34, 41, 72);
     --refused-ink: rgb(255, 244, 214);
     /* Locked: the coloured faces at 0.45 over the dark, letting nothing through, so that they look the same on every
-       screen and one light ink can be read on all of them. */
+       screen and one light ink can be read on all of them. Gold is brighter, as it looked brown there. */
     --go-locked: rgb(62, 103, 62);
     --go-locked-lip: rgb(26, 62, 46);
     --trade-locked: rgb(142, 100, 22);
@@ -153,7 +153,8 @@
     --round-sheet: 32px;
     /* A panel that folds into its icon. */
     --round-fold: 16px;
-    --round-tip: 16px;
+    /* A message in the list of a ship. */
+    --round-message-line: 16px;
     --round-message: 20px;
     --round-close: 10px;
     --round-handle: 2px;
