@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
             _menu = root.Q("menu");
-            _menu.SetEnabled(_intro == null || !_intro.gameObject.activeInHierarchy);
+            ButtonLock.Set(_menu, _intro == null || !_intro.gameObject.activeInHierarchy);
             if (_intro != null)
             {
                 _intro.Ended += RevealMenu;
@@ -169,7 +169,7 @@ namespace SpaceJunkyard.Presentation
 
         private void RevealMenu()
         {
-            _menu.SetEnabled(true);
+            ButtonLock.Set(_menu, true);
             // Leaves the studio intro its silence. Other scenes carry on with the same ambience.
             GameSound.StartAmbience();
         }
@@ -209,7 +209,9 @@ namespace SpaceJunkyard.Presentation
 
         private Button AddChoice(Language language)
         {
-            return new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
+            var button = new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
+            button.AddToClassList(ButtonRole.Choice);
+            return button;
         }
 
         // A tap on a language picks it and closes the pop-up.
@@ -230,7 +232,7 @@ namespace SpaceJunkyard.Presentation
             _popup.style.display = DisplayStyle.Flex;
             // Keys stay in the pop-up, and Settings doesn't show through around it. Clear rather than hidden, so that the
             // language button can take the keys back the moment the pop-up closes.
-            _sheet.SetEnabled(false);
+            ButtonLock.Set(_sheet, false);
             _sheet.style.opacity = 0;
             ForgetKeys();
             _keys = _popup.panel.visualTree;
@@ -250,7 +252,7 @@ namespace SpaceJunkyard.Presentation
             _open = false;
             ForgetKeys();
             _popup.style.display = DisplayStyle.None;
-            _sheet.SetEnabled(true);
+            ButtonLock.Set(_sheet, true);
             _sheet.style.opacity = StyleKeyword.Null;
             _choice.Focus();
         }
@@ -320,6 +322,7 @@ namespace SpaceJunkyard.Presentation
             {
                 name = $"size-{percent}", userData = percent, usageHints = UsageHints.DynamicColor
             };
+            button.AddToClassList(ButtonRole.Choice);
             _sheet.Q("sizes").Add(button);
             return button;
         }

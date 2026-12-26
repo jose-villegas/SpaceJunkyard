@@ -13,6 +13,9 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(UIDocument))]
     internal sealed partial class SalvageHud : MonoBehaviour
     {
+        // The classes of the state line in Salvage.uss.
+        internal const string OutOfEnergy = "kind-energy";
+        internal const string Stuck = "stuck";
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
@@ -54,6 +57,8 @@ namespace SpaceJunkyard.Presentation
         private NumberDrum _energyPercent;
         private int _charge;
         private bool _powered;
+        private Pulse _lowFuel;
+        private Pulse _lowEnergy;
         private OrbitMap _map;
         private FlightCamera _flight;
         private System.IDisposable _language;
@@ -92,8 +97,14 @@ namespace SpaceJunkyard.Presentation
             _energyFill = _energy.Q("energy-fill");
             _energyPercent = new NumberDrum(_energy.Q<Label>("energy-percent"));
             _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
+            _lowFuel = new Pulse(_fuel).Add(_fuel.Q("tank"), 0.18f, 0.28f, _fuel.Q("tank")).Add(_fill, 0.16f, 0.26f, _fill, true);
+            // The sun only grows: a lighter yellow would come close to white.
+            _lowEnergy = new Pulse(_energy).Add(_energy.Q("exposure"), 0.18f, 0.28f, _energy.Q("eclipse"))
+                .Add(_energyFill, 0.16f, 0.26f, _energyFill, true);
             _message = null;
             _map = new OrbitMap(_orbitPanel);
+            commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
+            Paint(commands.customStyle);
             _guide = new SalvageGuide(_selection.Q("tip"), _bridge);
             _fleet = new FleetControls(commands, _bridge, _guide);
             _language = GameLanguage.Watch(Translate);
@@ -138,6 +149,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.EnergyChanged -= ShowEnergy;
             _bridge.OrbitChanged -= ShowFlight;
             _map.Dispose();
+            GetComponent<UIDocument>().rootVisualElement?.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
             _cash.Dispose();
             _cargo.Dispose();
             _percent.Dispose();
@@ -209,6 +221,9 @@ namespace SpaceJunkyard.Presentation
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
                 _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
                 _exposure.Show(_bridge.Sunlit, false);
+                _lowFuel.Meet();
+                _lowEnergy.Meet();
+                _state.Meet();
             }
             _name.text = _bridge.SelectedName;
             // Both are about the ship. They come back as they were left.
@@ -225,13 +240,13 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowActions()
         {
-            _collect.SetEnabled(_bridge.CanCollect);
-            _sell.SetEnabled(_bridge.CanSell);
+            ButtonLock.Set(_collect, _bridge.CanCollect);
+            ButtonLock.Set(_sell, _bridge.CanSell);
             // An empty ship in a berth has nothing to sell, so a refit takes that place.
             var refit = _bridge.AtYard && _bridge.Cargo.Count == 0;
             _sell.style.display = refit ? DisplayStyle.None : DisplayStyle.Flex;
             _refit.style.display = refit ? DisplayStyle.Flex : DisplayStyle.None;
-            _refit.SetEnabled(_bridge.CanRefit);
+            ButtonLock.Set(_refit, _bridge.CanRefit);
             _guide.Refresh();
         }
 
@@ -287,8 +302,8 @@ namespace SpaceJunkyard.Presentation
             {
                 _flight.LetGo();
             }
-            GetComponent<UIDocument>().rootVisualElement.SetEnabled(enabled);
-            _resources.rootVisualElement.SetEnabled(enabled);
+            ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);
+            ButtonLock.Set(_resources.rootVisualElement, enabled);
         }
 
         private void SetFlightVisible(bool visible)
@@ -302,14 +317,26 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        private void Paint(CustomStyleResolvedEvent evt)
+        {
+            Paint(evt.customStyle);
+        }
+
+        private void Paint(ICustomStyle style)
+        {
+            if (OrbitColors.Read(style) is { } colors)
+            {
+                _bridge.Colors = colors;
+                _map.Paint(colors);
+            }
+        }
+
         private void ShowFuel(int percent)
         {
             _percent.Show($"{percent}%", percent.CompareTo(_fuelLevel));
             _fuelLevel = percent;
             _fill.style.width = Length.Percent(percent);
-            _fill.style.backgroundColor = percent <= 20
-                ? (Color)new Color32(255, 169, 80, 255)
-                : (Color)new Color32(137, 235, 222, 255);
+            _lowFuel.Show(RunningLow.Fuel(percent));
         }
 
         private void ShowEnergy()
@@ -321,6 +348,7 @@ namespace SpaceJunkyard.Presentation
             _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
             _charge = charge;
             _energyFill.style.width = Length.Percent(charge);
+            _lowEnergy.Show(_bridge.ShortOfEnergy);
             // Orders and tips depend on having power, not on how much.
             if (_powered != charge > 0)
             {
@@ -332,14 +360,18 @@ namespace SpaceJunkyard.Presentation
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
         {
             var phase = _bridge.Phase;
-            var message = Activity(orbit, flight, phase);
+            var empty = FleetShip.Empty(_bridge.EnergyPercent > 0, flight);
+            var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0, empty);
+            var message = Activity(orbit.Radius != 0, level, empty, _bridge.LowBattery, flight.Remaining > 0, phase);
             if (message != _message)
             {
                 _message = message;
                 _status.text = _text.Get(message);
+                var trouble = Trouble(message);
+                _status.EnableInClassList(OutOfEnergy, trouble == OutOfEnergy);
+                _status.EnableInClassList(Stuck, trouble == Stuck);
             }
             // It stays when the panel is closed.
-            var (level, doing) = FleetShip.State(phase, _bridge.LowBattery, _bridge.EnergyPercent, flight.Remaining > 0);
             _state.Show(level, doing);
             var open = _orbit.Size == PanelSize.Open;
             if (open)
@@ -370,17 +402,33 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private string Activity(Orbiter orbit, OrbitTransfer flight, CollectionPhase phase)
+        // What stops the ship has the colour of its badge. All else is calm.
+        internal static string Trouble(string activity)
         {
-            if (orbit.Radius == 0)
+            return activity switch
+            {
+                "hud.noEnergy" or "hud.lowBattery" => OutOfEnergy,
+                "hud.noFuelRoute" or "hud.noBuyer" => Stuck,
+                _ => null
+            };
+        }
+
+        // The level is that of the badge, from FleetShip.State, so that both speak of the same trouble.
+        internal static string Activity(bool ship, MessageLevel level, bool empty, bool lowBattery, bool flying, CollectionPhase phase)
+        {
+            if (!ship)
             {
                 return "hud.none";
             }
-            if (_bridge.EnergyPercent == 0 && (flight.Remaining <= 0 || flight.Coasting))
+            if (level == MessageLevel.Error)
+            {
+                return phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute";
+            }
+            if (empty)
             {
                 return "hud.noEnergy";
             }
-            if (_bridge.LowBattery)
+            if (lowBattery)
             {
                 return "hud.lowBattery";
             }
@@ -388,7 +436,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return "hud.buyer";
             }
-            if (flight.Remaining > 0)
+            if (flying)
             {
                 return phase == CollectionPhase.FlyingToDepot ? "hud.depot" : "hud.matching";
             }
@@ -399,8 +447,6 @@ namespace SpaceJunkyard.Presentation
                 CollectionPhase.Collecting => "hud.collecting",
                 CollectionPhase.FlyingToDepot => "hud.depot",
                 CollectionPhase.Refueling => "hud.refueling",
-                CollectionPhase.NoFuelRoute => "hud.noFuelRoute",
-                CollectionPhase.NoBuyer => "hud.noBuyer",
                 _ => "hud.idle"
             };
         }

@@ -402,7 +402,7 @@ namespace SpaceJunkyard.Presentation
                 Compare("cargo-was", $"{aboard.CargoCapacity}", $"{_specs.CargoCapacity}");
                 Compare("flights-was", Flights(aboard), Flights(_specs));
             }
-            _root.Q("left").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
+            _root.Q("left-row").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
             foreach (var (module, card) in _cards)
             {
                 card.Q("price").EnableInClassList("over", _budget.Over(_specs.Price + module.Price) > 0);
@@ -457,6 +457,12 @@ namespace SpaceJunkyard.Presentation
             {
                 _launch.EnableInClassList(look, state == inspection.State);
             }
+            ButtonRole.Give(_launch, inspection.State switch
+            {
+                LaunchState.Ready => ButtonRole.Go,
+                LaunchState.Checking => ButtonRole.Plain,
+                _ => ButtonRole.Refused
+            });
             _checking.Waiting = inspection.State == LaunchState.Checking;
             _root.Q<Label>("launch-over").text = Dollars(-inspection.Over);
             ShowDetails();
@@ -465,7 +471,7 @@ namespace SpaceJunkyard.Presentation
         // Nothing may change once the ship is paid for, or while the habitat decides.
         internal void Lock(bool locked)
         {
-            _root.SetEnabled(!locked);
+            ButtonLock.Set(_root, !locked);
         }
 
         internal void Notify(string key, MessageLevel level)
@@ -575,6 +581,7 @@ namespace SpaceJunkyard.Presentation
             // Before the button's tap, which a placed part answers with its own sound.
             card.clicked += () => Take(card, module.Id);
             card.AddToClassList("card");
+            card.AddToClassList(ButtonRole.Plain);
             var thumb = new VisualElement { name = "thumb", pickingMode = PickingMode.Ignore };
             thumb.AddToClassList("thumb");
             if (_thumbnails != null && _thumbnails.Find(module.Id) is { } picture)
@@ -686,7 +693,7 @@ namespace SpaceJunkyard.Presentation
         private void Allow(string name, bool allowed)
         {
             var button = _root.Q<Button>(name);
-            button.SetEnabled(allowed);
+            ButtonLock.Set(button, allowed);
             if (allowed)
             {
                 return;
@@ -925,7 +932,9 @@ namespace SpaceJunkyard.Presentation
             label.text = _question.Name == null ? _text.Get(_question.Ask) : AskAbout(label, _question.Name);
             var note = _text.Get(_question.Note);
             _root.Q<Label>("ask-note").text = _question.Time == null ? note : $"{_question.Time}\n{note}";
-            _root.Q<Button>("ask-yes").text = _text.Get(_question.Yes);
+            var yes = _root.Q<Button>("ask-yes");
+            yes.text = _text.Get(_question.Yes);
+            ButtonRole.Give(yes, _question.ForGood ? ButtonRole.Take : ButtonRole.TakeLight);
         }
 
         // On two lines at most, so that the answers stay on a small phone. A longer name loses its end.
@@ -1101,11 +1110,16 @@ namespace SpaceJunkyard.Presentation
             }
             foreach (var (module, card) in _cards)
             {
-                var (icon, name, value) = Effect(module);
+                var (icon, kind, name, value) = Effect(module);
                 card.tooltip = ModuleName(module.Id);
                 var effect = card.Q<Label>("effect");
                 effect.tooltip = text.Get(name);
                 effect.AddToClassList(icon);
+                if (kind != null)
+                {
+                    effect.AddToClassList("hollow");
+                    effect.AddToClassList("kind-" + kind);
+                }
                 effect.text = value;
             }
             _tagged = null;
@@ -1163,20 +1177,20 @@ namespace SpaceJunkyard.Presentation
             _messages.Show(messages, left);
         }
 
-        // The one thing a part adds: the icon of the figure it changes, the name of that figure and how much. A part that
-        // adds to no figure only holds the others in place, and says so.
-        private (string Icon, string Name, string Value) Effect(in ShipModule module)
+        // The one thing a part adds: the icon of the figure it changes, what it counts for its colour, the name of that figure
+        // and how much. A part that adds to no figure only holds the others in place, and says so.
+        private (string Icon, string Kind, string Name, string Value) Effect(in ShipModule module)
         {
             var specs = new ShipSpecs();
             specs.Add(module);
             return specs switch
             {
-                { CargoCapacity: > 0 } => ("package", "hud.cargo", $"+{specs.CargoCapacity}"),
-                { FuelCapacity: > 0 } => ("tank", "yard.flights", Gain(module)),
-                { SolarChargePerSecond: > 0 } => ("sun", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
-                { BurnSeconds: > 0 } => ("timer", "yard.burn", Seconds(specs.BurnSeconds)),
-                { SecondsPerPiece: > 0 } => ("magnet", "hud.collect", Seconds(specs.SecondsPerPiece)),
-                _ => ("beam", "yard.structure", _text.Get("yard.structure"))
+                { CargoCapacity: > 0 } => ("package", "cargo", "hud.cargo", $"+{specs.CargoCapacity}"),
+                { FuelCapacity: > 0 } => ("tank", "fuel", "yard.flights", Gain(module)),
+                { SolarChargePerSecond: > 0 } => ("sun", "sunlight", "hud.sunlight", Charge(specs.SolarChargePerSecond)),
+                { BurnSeconds: > 0 } => ("timer", "time", "yard.burn", Seconds(specs.BurnSeconds)),
+                { SecondsPerPiece: > 0 } => ("magnet", "collect", "hud.collect", Seconds(specs.SecondsPerPiece)),
+                _ => ("beam", null, "yard.structure", _text.Get("yard.structure"))
             };
         }
 

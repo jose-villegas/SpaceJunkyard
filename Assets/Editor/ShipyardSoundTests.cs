@@ -252,6 +252,11 @@ namespace SpaceJunkyard.Tests
             SetPhase(ship, CollectionPhase.Idle);
             yield return Hear("giving up");
 
+            yield return SetCharge(ship, 0.1);
+            yield return SetCharge(ship, 0);
+            yield return Hear("a long shadow at rest");
+            yield return SetCharge(ship, 0.9);
+            Work(ship);
             yield return SetCharge(ship, 0.19);
             yield return SetCharge(ship, 0.25);
             yield return SetCharge(ship, 0.19);
@@ -260,6 +265,7 @@ namespace SpaceJunkyard.Tests
             yield return Hear("an empty battery", "BatteryEmpty");
             yield return SetCharge(ship, 0.5);
             yield return Hear("a battery that recovers");
+            SetPhase(ship, CollectionPhase.Idle);
 
             // Another ship brings its own state along. That is no news either.
             using var query = World.CreateEntityQuery(typeof(ShipSelection));
@@ -647,6 +653,15 @@ namespace SpaceJunkyard.Tests
             var fuel = World.GetComponentData<ShipFuel>(ship);
             fuel.Remaining = fuel.Capacity * level;
             World.SetComponentData(ship, fuel);
+        }
+
+        // At work without a place to go to, so that nothing in the simulation ends it.
+        private static void Work(Entity ship)
+        {
+            var order = World.GetComponentData<Collector>(ship);
+            order.Finish();
+            World.SetComponentData(ship, order);
+            SetPhase(ship, CollectionPhase.Collecting);
         }
 
         private static void SetPhase(Entity ship, CollectionPhase phase)

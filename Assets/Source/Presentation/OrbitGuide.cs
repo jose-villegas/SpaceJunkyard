@@ -11,7 +11,6 @@ namespace SpaceJunkyard.Presentation
     internal sealed class OrbitExposure
     {
         internal const int Samples = 256;
-        internal static readonly Color Shadow = new Color32(161, 177, 255, 255);
         private readonly List<float4> _blockers = new(4);
         private float3 _sun;
         private float _range;
@@ -99,8 +98,6 @@ namespace SpaceJunkyard.Presentation
         private static readonly int ShadowTint = Shader.PropertyToID("_ShadowTint");
         private static readonly int DashCount = Shader.PropertyToID("_DashCount");
         [SerializeField] private Material _material;
-        [SerializeField] private Color _currentColor = new(0.43f, 0.94f, 0.94f, 0.86f);
-        [SerializeField] private Color _targetColor = new(1, 0.76f, 0.36f, 0.95f);
         private readonly Vector3[] _points = new Vector3[OrbitExposure.Samples];
         private MaterialPropertyBlock _properties;
         private Texture2D _exposure;
@@ -114,6 +111,7 @@ namespace SpaceJunkyard.Presentation
         private double _targetRadius;
         private OrbitShape _path;
         private float _scale = 1;
+        private OrbitColors _colors;
         private Vector3 _ship;
 
         private void Awake()
@@ -124,14 +122,14 @@ namespace SpaceJunkyard.Presentation
                 wrapMode = TextureWrapMode.Repeat,
                 filterMode = FilterMode.Bilinear
             };
-            _current = Line("Current orbit", _currentColor, CurrentWidth, true);
+            _current = Line("Current orbit", CurrentWidth, true);
             _current.sortingOrder = 1;
-            _target = Line("Target orbit", _targetColor, TargetWidth);
-            _intercept = Line("Rendezvous", _targetColor, InterceptWidth, marker: true);
+            _target = Line("Target orbit", TargetWidth);
+            _intercept = Line("Rendezvous", InterceptWidth, marker: true);
             _intercept.sortingOrder = 3;
             _intercept.positionCount = 4;
             _intercept.SetPositions(new[] { Vector3.forward, Vector3.right, Vector3.back, Vector3.left });
-            _direction = Line("Direction of travel", _currentColor, DirectionWidth);
+            _direction = Line("Direction of travel", DirectionWidth);
             _direction.sortingOrder = 2;
             _direction.loop = false;
             _direction.positionCount = 3;
@@ -157,7 +155,7 @@ namespace SpaceJunkyard.Presentation
             Destroy(_exposure);
         }
 
-        private LineRenderer Line(string label, Color color, float width, bool dashed = false, bool marker = false)
+        private LineRenderer Line(string label, float width, bool dashed = false, bool marker = false)
         {
             var line = new GameObject(label).AddComponent<LineRenderer>();
             line.transform.SetParent(transform, false);
@@ -171,22 +169,38 @@ namespace SpaceJunkyard.Presentation
             line.receiveShadows = false;
             line.sharedMaterial = _material;
             _properties.Clear();
-            _properties.SetColor(Tint, color);
             _properties.SetFloat(Dashed, dashed ? 1 : 0);
             _properties.SetFloat(Marker, marker ? 1 : 0);
             if (dashed)
             {
                 _properties.SetTexture(Exposure, _exposure);
-                _properties.SetColor(ShadowTint, OrbitExposure.Shadow);
             }
             line.SetPropertyBlock(_properties);
             return line;
         }
 
+        private void Paint(OrbitColors colors)
+        {
+            _colors = colors;
+            Paint(_current, Tint, colors.OrbitLine);
+            Paint(_current, ShadowTint, colors.Shadow);
+            Paint(_target, Tint, colors.TargetLine);
+            Paint(_intercept, Tint, colors.TargetLine);
+            _sunlit = null;
+        }
+
+        private void Paint(LineRenderer line, int part, Color color)
+        {
+            line.GetPropertyBlock(_properties);
+            _properties.SetColor(part, color);
+            line.SetPropertyBlock(_properties);
+        }
+
         private void Draw(Vector3 center, Orbiter ship, OrbitTransfer flight)
         {
-            var selected = ship.Radius > 0;
-            var matching = flight.Remaining > 0;
+            // The colours come with the style sheets of the screen, and before them there is nothing to show.
+            var selected = ship.Radius > 0 && _bridge.Colors != null;
+            var matching = selected && flight.Remaining > 0;
             _current.enabled = _direction.enabled = selected;
             _target.enabled = matching;
             _intercept.enabled = matching && !flight.Circularizing;
@@ -195,6 +209,10 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
 
+            if (_colors != _bridge.Colors)
+            {
+                Paint(_bridge.Colors);
+            }
             transform.position = center;
             _direction.transform.localRotation = Quaternion.Euler(0, (float)math.degrees(flight.Heading), 0);
             _ship = ship.CalculateCurrentEllipticalPosition(default);
@@ -257,9 +275,7 @@ namespace SpaceJunkyard.Presentation
             if (_sunlit != _bridge.Sunlit)
             {
                 _sunlit = _bridge.Sunlit;
-                _direction.GetPropertyBlock(_properties);
-                _properties.SetColor(Tint, _bridge.Sunlit ? _currentColor : OrbitExposure.Shadow);
-                _direction.SetPropertyBlock(_properties);
+                Paint(_direction, Tint, _bridge.Sunlit ? _colors.OrbitLine : _colors.Shadow);
             }
         }
     }
