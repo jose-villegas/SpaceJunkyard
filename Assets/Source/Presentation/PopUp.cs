@@ -108,6 +108,7 @@ namespace SpaceJunkyard.Presentation
             handle.AddToClassList("handle");
             Add(handle);
             _out.AddToClassList("out");
+            _out.AddToClassList(ButtonRole.Plain);
             _out.clicked += () => Leave(MessageEnd.SentAway);
             var tick = new VisualElement { pickingMode = PickingMode.Ignore };
             tick.AddToClassList("tick");

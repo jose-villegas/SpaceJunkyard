@@ -247,8 +247,8 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => status.text == Stuck && MessageCount == "1");
             Assert.AreEqual("", Said());
             yield return SetCharge(ship, 0);
-            yield return Within(5, () => status.text == Flat);
-            Assert.AreEqual((Stuck, "2"), (Said(), MessageCount), "It took the place of the first");
+            yield return Within(5, () => MessageCount == "2");
+            Assert.AreEqual((Stuck, Flat), (status.text, Said()), "The state line keeps the worse one");
             yield return LayoutSettles();
             PassLines(20);
             Assert.AreEqual(("", "2"), (Said(), MessageCount));
@@ -263,14 +263,14 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => status.text == Flat && MessageCount == "1");
             Assert.AreEqual("", Said());
             SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => MessageCount == "2");
-            Assert.AreEqual(Stuck, Said());
+            yield return Within(5, () => status.text == Stuck && MessageCount == "2");
+            Assert.AreEqual(Flat, Said(), "It lost its place to the worse one");
             yield return LayoutSettles();
             PassLines(20);
-            yield return SetCharge(ship, 0.9);
-            yield return Within(5, () => status.text == Stuck);
-            yield return SetCharge(ship, 0);
+            SetPhase(ship, CollectionPhase.Idle);
             yield return Within(5, () => status.text == Flat);
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => status.text == Stuck);
             yield return Holds(() => Said() == "", "Seen before");
         }
 
@@ -464,11 +464,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Shown(rows.verticalScroller), "No scroll bar");
                 Assert.IsNull(rows.hierarchy.Children().FirstOrDefault(part => part.ClassListContains("fade")), "No box on the sky");
 
-                // What the ship's panel says comes only when asked for. It takes the room again.
+                // The ship's panel goes on with the worse one, so this one comes. It takes the room again.
                 yield return SetCharge(entity, 0);
                 yield return Within(5, () => MessageCount == "3");
-                Assert.AreEqual(2, Lines().Count);
-                SpaceJunkyardTests.Submit(MessageIcon);
                 Assert.AreEqual(3, Lines().Count);
                 yield return Arrive();
                 Assert.AreEqual(PanelSize.Line, SizeOf(ship));

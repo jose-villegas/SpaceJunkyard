@@ -1,4 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Palette.uss" />
+    <Style src="Buttons.uss" />
     <Style src="Launcher.uss" />
     <SpaceJunkyard.Presentation.SafeArea name="menu">
         <ui:VisualElement name="home">
@@ -6,15 +8,15 @@
                 <ui:Label text="SPACE" name="space" />
                 <ui:Label text="JUNKYARD" name="junkyard" />
             </ui:VisualElement>
-            <ui:Button name="continue" class="action" />
+            <ui:Button name="continue" class="does-go" />
             <ui:Label name="continue-reason" />
-            <ui:Button name="play" class="action" />
-            <ui:Button name="settings" class="action" />
+            <ui:Button name="play" class="does-go" />
+            <ui:Button name="settings" class="plain" />
         </ui:VisualElement>
         <ui:VisualElement name="sheet">
             <ui:VisualElement name="header">
                 <ui:Label name="heading" />
-                <ui:Button name="back" class="action" />
+                <ui:Button name="back" class="plain" />
             </ui:VisualElement>
             <ui:VisualElement name="volumes">
                 <ui:VisualElement class="volume">
@@ -32,7 +34,7 @@
             </ui:VisualElement>
             <ui:VisualElement name="languages">
                 <ui:Label name="language" />
-                <ui:Button name="language-choice" />
+                <ui:Button name="language-choice" class="plain" />
             </ui:VisualElement>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
@@ -41,7 +43,7 @@
             <ui:VisualElement name="language-card">
                 <ui:VisualElement name="language-header">
                     <ui:Label name="language-title" />
-                    <ui:Button name="language-close" class="action" />
+                    <ui:Button name="language-close" class="plain" />
                 </ui:VisualElement>
                 <ui:ScrollView name="choices" />
             </ui:VisualElement>
@@ -54,9 +56,9 @@
                 <ui:Label name="question-ask" />
                 <ui:Label name="question-note" />
                 <ui:VisualElement name="question-answers">
-                    <ui:Button name="question-save" class="action" />
-                    <ui:Button name="question-cancel" class="action" />
-                    <ui:Button name="question-lose" class="action" />
+                    <ui:Button name="question-save" class="does-go" />
+                    <ui:Button name="question-cancel" class="plain" />
+                    <ui:Button name="question-lose" class="does-take" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>
