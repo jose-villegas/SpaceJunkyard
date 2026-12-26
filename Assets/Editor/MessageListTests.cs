@@ -51,7 +51,8 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Lines()[0].worldBound.yMax, Lines()[1].worldBound.yMin);
 
             // Each in its own time, and the others move down.
-            var above = Lines()[1].worldBound.y;
+            // From the icon, as the panel below gets higher when the lines need less room.
+            var above = MessageIcon.worldBound.y - Lines()[1].worldBound.y;
             Release();
             PassLines(MessageTime.Seconds(MessageLevel.Info, Sold + "+$70", false) + 0.1);
             Assert.AreEqual($"{Flat} | {Stuck}", Said());
@@ -66,7 +67,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual($"{Flat} | {Stuck}", Said());
             Assert.AreEqual(PanelSize.Open, SizeOf(panel));
             yield return Arrive();
-            Assert.AreEqual(above, Lines()[0].worldBound.y, 1);
+            Assert.AreEqual(above, MessageIcon.worldBound.y - Lines()[0].worldBound.y, 1);
             var at = Lines()[1].worldBound.center;
             Touch(0, at, TouchPhase.Began);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Moved);
@@ -452,6 +453,8 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inside(line.worldBound, window), $"{where}: the words of '{words.Words}' leave their line");
             Assert.GreaterOrEqual(window.height, words.resolvedStyle.fontSize * 1.2f, $"{where}: '{words.Words}' is cut above or below");
             Assert.Greater(words.worldBound.width, 10, $"{where}: no words");
+            var value = line.Q(className: "value");
+            Assert.LessOrEqual(value.layout.height, value.resolvedStyle.fontSize * 1.8f, $"{where}: an amount is on one line");
             Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
             Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
             Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),

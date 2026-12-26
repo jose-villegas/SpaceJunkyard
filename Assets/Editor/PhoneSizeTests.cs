@@ -467,6 +467,8 @@ namespace SpaceJunkyard.Tests
             Tools.Camera.CameraTrackerSystem tracker, Action counted)
         {
             var text = (Localizer)LocalizerHost.Current;
+            // A phone has no x, so the words have its room.
+            _flight.Query<PopUp>().ForEach(message => message.Closable = false);
             // The camera follows the ship onto this screen first.
             yield return Within(10, () => tracker.TrackedEntity != Entity.Null &&
                 camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);

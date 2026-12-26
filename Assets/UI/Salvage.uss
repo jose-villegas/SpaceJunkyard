@@ -410,6 +410,10 @@
 #messages .pop-up.closable {
     padding-right: 36px;
 }
+/* Nothing but the sky lies behind it, where a higher one shows as a box. */
+#messages > .fade {
+    height: 12px;
+}
 #selection-panel .pop-up .out {
     right: 1px;
     height: 34px;
@@ -749,6 +753,9 @@
 .compact #messages .pop-up {
     font-size: 13px;
 }
+.compact #messages .value {
+    margin-left: 5px;
+}
 .compact #refusal {
     width: 236px;
 }
@@ -792,6 +799,15 @@
    line. The orbit folds its key. Sell and Refit, the longer words in most languages, take more of their row than Collect. */
 .compact.slim .panel.fold.left.open, .compact.slim #refusal {
     width: 206px;
+}
+/* Three lines still leave the icon of the map in sight. */
+.compact.slim #refusal {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 13px;
+}
+.compact.slim #refusal.closable {
+    padding-right: 36px;
 }
 .compact.slim #resources-panel.open {
     width: 152px;

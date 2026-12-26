@@ -49,9 +49,10 @@
     -unity-text-align: middle-left;
     white-space: nowrap;
 }
-/* Money, in its colour. */
+/* Money, in its colour. An amount is never cut in two. */
 .message .value {
     flex-shrink: 0;
+    white-space: nowrap;
     margin: 0 0 0 8px;
     padding: 0;
     color: rgb(255, 198, 93);
