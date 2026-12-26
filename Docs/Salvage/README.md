@@ -43,7 +43,7 @@ Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to 
 
 At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
 
-After a sale a short line above the ship's panel shows how many cells were sold and what they paid, and leaves by itself. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
+Messages about the ship stand on its panel: what a sale paid, an empty battery, or why an order is stuck. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 

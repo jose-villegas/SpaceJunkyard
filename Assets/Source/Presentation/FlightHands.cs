@@ -132,7 +132,7 @@ namespace SpaceJunkyard.Presentation
             for (var pointer = PointerId.mousePointerId; pointer < PointerId.touchPointerIdBase + PointerId.touchPointerCount; pointer++)
             {
                 var bit = 1 << pointer;
-                if (IsDown(pointer))
+                if (ViewHands.IsDown(pointer))
                 {
                     _down |= bit;
                     continue;
@@ -144,19 +144,6 @@ namespace SpaceJunkyard.Presentation
                     Drop(pointer);
                 }
             }
-        }
-
-        private static bool IsDown(int pointer)
-        {
-            if (pointer == PointerId.mousePointerId)
-            {
-                var mouse = Mouse.current;
-                return mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
-            }
-            // The panel numbers fingers by their place on the touch screen.
-            var finger = pointer - PointerId.touchPointerIdBase;
-            var screen = Touchscreen.current;
-            return screen != null && finger < screen.touches.Count && screen.touches[finger].isInProgress;
         }
 
         private void Drop(int pointer)
@@ -304,7 +291,7 @@ namespace SpaceJunkyard.Presentation
             Hold(evt.pointerId, evt.position);
             foreach (var other in _others)
             {
-                if (IsDown(other.Key))
+                if (ViewHands.IsDown(other.Key))
                 {
                     Hold(other.Key, other.Value);
                 }
