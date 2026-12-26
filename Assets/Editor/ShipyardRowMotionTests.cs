@@ -233,6 +233,29 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The first of the two lets the part go, and Join and Remove with it, but it did not press either of them.
+        [UnityTest]
+        public IEnumerator ADoubleTapBetweenJoinAndRemoveLooksAtTheHullAgain()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            Hold(1);
+            yield return Rested();
+            var middle = Hidden<Vector3>("_pivot");
+            Hands("Pan", new Vector2(40, 40));
+            yield return null;
+            Assert.AreNotEqual(middle, Hidden<Vector3>("_pivot"));
+            var gap = (Box(_root.Q("blend")).center + Box(_root.Q("remove")).center) / 2;
+            Assert.AreSame(_root.Q("space"), _root.panel.Pick(gap));
+            Tap(gap);
+            yield return null;
+            Assert.AreEqual(-1, Hidden<int>("_selected"));
+            Tap(gap);
+            yield return null;
+            Assert.AreEqual(middle, Hidden<Vector3>("_pivot"));
+        }
+
         [UnityTest]
         public IEnumerator NothingMovesOnThePartsPanelForAnotherLanguageOrSize()
         {

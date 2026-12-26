@@ -123,8 +123,8 @@ namespace SpaceJunkyard.Presentation
         private bool _compact;
         // A part is chosen that something can be done with.
         private bool _chosen;
-        // Where the last tap landed, and until when a repeat of it goes nowhere, as it took away what was there.
-        private Vector2 _tapped;
+        // Where a kind or Remove was pressed, and until when a repeat of that goes nowhere, as what was there is gone.
+        private Vector2 _spentAt;
         private float _spent;
         // How far the tray has slid up, in points.
         private float _slid;
@@ -267,6 +267,14 @@ namespace SpaceJunkyard.Presentation
             {
                 NameOnRequest(root.Q<Button>(name));
             }
+            root.Q<Button>("remove").clickable.clickedWithEventInfo += evt =>
+            {
+                // Not if it was only named.
+                if (!_chosen)
+                {
+                    Spend(evt);
+                }
+            };
             // Reset and Delete ask first. Cancel, Back or Escape, or a tap beside the question, leave the design as it is.
             root.Q<Button>("ask-cancel").clicked += () => GameSound.Press(StopAsking);
             root.Q<Button>("ask-yes").clicked += () =>
@@ -336,11 +344,7 @@ namespace SpaceJunkyard.Presentation
                 _designs.Close();
                 HideNames();
                 _spent = 0;
-            }, () =>
-            {
-                Slide(-_slid);
-                Spend(root.Q("filter-options").worldBound);
-            }, HideNames);
+            }, () => Slide(-_slid), Spend, HideNames);
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -784,10 +788,6 @@ namespace SpaceJunkyard.Presentation
             _spent = 0;
             if (!show)
             {
-                if (!_chosen)
-                {
-                    Spend(Actions);
-                }
                 _actions.Query<Button>().ForEach(LetGo);
                 if (_root.focusController?.focusedElement is VisualElement focused && _actions.Contains(focused))
                 {
@@ -804,23 +804,23 @@ namespace SpaceJunkyard.Presentation
             _growth.Go(show ? 1 : 0, show ? UiMotion.Middle : UiMotion.Short);
         }
 
-        // Something goes that was here. If the last tap was on it, that tap has done its work.
-        private void Spend(Rect gone)
+        // Keys have no place.
+        private void Spend(EventBase press)
         {
-            _spent = gone.Contains(_tapped) ? Time.realtimeSinceStartup + DoubleTap : 0;
+            if (press is IPointerEvent pointer)
+            {
+                (_spentAt, _spent) = (pointer.position, Time.realtimeSinceStartup + DoubleTap);
+            }
         }
 
         private void StopRepeat(PointerDownEvent evt)
         {
-            if (Time.realtimeSinceStartup < _spent && Vector2.Distance(evt.position, _tapped) < SameSpot)
+            if (evt.button == 0 && Time.realtimeSinceStartup < _spent && Vector2.Distance(evt.position, _spentAt) < SameSpot)
             {
                 _strokes.Remove(evt.pointerId);
                 evt.StopImmediatePropagation();
                 _root.focusController.IgnoreEvent(evt);
-                return;
             }
-            _tapped = evt.position;
-            _spent = 0;
         }
 
         // Out of the edge of the panel and back into it.

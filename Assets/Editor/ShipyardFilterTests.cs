@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Tests
                 (new ShipModule { Id = "unrelated", Kind = PartKind.Holds }, new Button()),
                 (new ShipModule { Id = "other", Kind = PartKind.Holds }, new Button())
             };
-            _ = new PartsFilter(root, cards, (_, _) => { }, () => { }, () => { }, () => { });
+            _ = new PartsFilter(root, cards, (_, _) => { }, () => { }, () => { }, _ => { }, () => { });
             var options = root.Query<Button>(className: "filter-choice").ToList();
             CollectionAssert.AreEqual(new[] { "filter-holds" }, options.Select(option => option.name));
         }
@@ -99,7 +99,7 @@ namespace SpaceJunkyard.Tests
             sample.style.height = 337;
             sample.Q("design").style.display = DisplayStyle.None;
             var cards = Enumerable.Range(1, 7).Select(i => (new ShipModule { Kind = (PartKind)i }, new Button())).ToArray();
-            _ = new PartsFilter(sample, cards, (button, pressed) => button.clicked += pressed, () => { }, () => { }, () => { });
+            _ = new PartsFilter(sample, cards, (button, pressed) => button.clicked += pressed, () => { }, () => { }, _ => { }, () => { });
             _root.Add(sample);
             try
             {

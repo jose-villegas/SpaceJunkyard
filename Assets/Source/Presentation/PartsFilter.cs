@@ -36,6 +36,7 @@ namespace SpaceJunkyard.Presentation
         private readonly Glide _fresh;
         private readonly Action _beforeOpen;
         private readonly Action _chosen;
+        private readonly Action<EventBase> _pressed;
         private readonly Action _closed;
         private ILocalizer _text;
         private Button _first;
@@ -54,8 +55,7 @@ namespace SpaceJunkyard.Presentation
 
         // The way a button of the yard is pressed, and named for whoever asks, is up to the yard.
         internal PartsFilter(VisualElement root, IReadOnlyList<(ShipModule Module, Button Card)> cards,
-            Action<Button, Action> connect, Action beforeOpen, Action chosen,
-            Action closed)
+            Action<Button, Action> connect, Action beforeOpen, Action chosen, Action<EventBase> pressed, Action closed)
         {
             _panel = root.Q("parts");
             _tray = root.Q("tray");
@@ -67,6 +67,7 @@ namespace SpaceJunkyard.Presentation
             _cards = cards;
             _beforeOpen = beforeOpen;
             _chosen = chosen;
+            _pressed = pressed;
             _closed = closed;
             _growth = new Glide(_panel, Grow);
             _sign = new Glide(_panel, share =>
@@ -170,6 +171,7 @@ namespace SpaceJunkyard.Presentation
             Action select = () => Select(button, kind);
             Action pick = () => GameSound.Press(select);
             button.clicked += pick;
+            button.clickable.clickedWithEventInfo += _pressed;
             _picks.Add(pick);
             var slot = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
             slot.AddToClassList("filter-slot");
@@ -268,17 +270,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (_options.Contains(target) || target == _options)
             {
-                // Drawn small on its way, a choice still counts for all of its place. It counts at once, as no button follows
-                // this finger.
-                var place = _options.contentContainer.WorldToLocal(evt.position);
-                var under = _growth.Running && !_buttons.Exists(button => button == target || button.Contains(target))
-                    ? _slots.FindIndex(slot => slot.layout.Contains(place)) : -1;
-                if (under >= 0)
-                {
-                    End(evt);
-                    _picks[under]();
-                    GameSound.Tap();
-                }
+                PickEarly(evt, target);
                 return;
             }
             Close(true);
@@ -286,6 +278,25 @@ namespace SpaceJunkyard.Presentation
             if (target.name == "space" || target == _panel || target == _tray || _tray.Contains(target) || _actions.Contains(target))
             {
                 End(evt);
+            }
+        }
+
+        // Drawn small on its way, a choice still counts for all of its place. It counts at once, as no button follows this
+        // finger.
+        private void PickEarly(PointerDownEvent evt, VisualElement target)
+        {
+            if (evt.button != 0 || !_growth.Running || _buttons.Exists(button => button == target || button.Contains(target)))
+            {
+                return;
+            }
+            var place = _options.contentContainer.WorldToLocal(evt.position);
+            var under = _slots.FindIndex(slot => slot.layout.Contains(place));
+            if (under >= 0)
+            {
+                End(evt);
+                _picks[under]();
+                _pressed(evt);
+                GameSound.Tap();
             }
         }
 
