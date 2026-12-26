@@ -96,6 +96,7 @@ yard.design = Progetto
 yard.hint = Trascina i pezzi sullo scafo o apri Mochi
 yard.hintBare = Trascina i pezzi sullo scafo
 yard.missing = Manca: {parts}
+yard.unbalanced = Spinta non equilibrata
 yard.over = {amount} oltre il budget
 yard.complete = Tutti i sistemi installati
 yard.checking = Controllo in corso

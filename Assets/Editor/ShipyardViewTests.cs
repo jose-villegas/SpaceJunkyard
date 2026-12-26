@@ -126,7 +126,8 @@ namespace SpaceJunkyard.Tests
             // Mochi carries its wings close to the tank.
             Assert.AreEqual(0, CrowdedParts(), "With a spot taken by hand");
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status(), "Every tank found a hold");
+            // Loose tanks would be named here too. So many of them under the hull pull the weight out of line.
+            Assert.AreEqual("No balanced push", Status(), "Every tank found a hold");
         }
 
         [Test]

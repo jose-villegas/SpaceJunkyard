@@ -25,6 +25,7 @@
  "Designs": [
   {
    "Number": 1,
+   "BurnSeconds": 9.3,
    "Blueprint": {
     "Version": 2,
     "Name": "Mochi",

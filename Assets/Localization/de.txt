@@ -96,6 +96,7 @@ yard.design = Entwurf
 yard.hint = Ziehe Teile auf den Rumpf oder öffne Mochi
 yard.hintBare = Ziehe Teile auf den Rumpf
 yard.missing = Es fehlt: {parts}
+yard.unbalanced = Kein ausgewogener Schub
 yard.over = {amount} über dem Budget
 yard.complete = Alle Systeme eingebaut
 yard.checking = Prüfung läuft

@@ -96,6 +96,7 @@ yard.design = Design
 yard.hint = Drag parts onto the hull, or open Mochi
 yard.hintBare = Drag parts onto the hull
 yard.missing = Missing: {parts}
+yard.unbalanced = No balanced push
 yard.over = {amount} over budget
 yard.complete = All systems fitted
 yard.checking = Checking

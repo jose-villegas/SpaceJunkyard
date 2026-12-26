@@ -96,6 +96,7 @@ yard.design = 설계
 yard.hint = 부품을 선체로 끌어오거나 Mochi를 여세요
 yard.hintBare = 부품을 선체로 끌어오세요
 yard.missing = 부족: {parts}
+yard.unbalanced = 추진력의 균형이 맞지 않습니다
 yard.over = 예산 {amount} 초과
 yard.complete = 모든 시스템 장착 완료
 yard.checking = 확인 중
