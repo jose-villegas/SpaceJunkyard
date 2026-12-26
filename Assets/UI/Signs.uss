@@ -69,20 +69,26 @@
 
 /* A button with its sign above its word, which has one size in every language. Both have the ink of the button's role, also
    locked and on the way there. The sheet of its screen gives it the picture. */
+/* Sign and word are one pair in the middle of a button 44 high: 18 for the sign, 4.5 between, then the capitals, 0.7 of the letters.
+   Half of what is left goes above. A smaller word needs its own two numbers. SignAndWordTests measures them. */
 .sign-above {
-    padding: 19px 2px 0;
+    padding: 24px 2px 0;
     background-size: 18px 18px;
     background-position-x: center;
-    background-position-y: top 4px;
+    background-position-y: top 5.8px;
     background-repeat: no-repeat;
     font-size: 14px;
     white-space: nowrap;
-    -unity-text-align: lower-center;
+    -unity-text-align: upper-center;
 }
 .compact .sign-above {
+    padding-top: 24.7px;
+    background-position-y: top 6.2px;
     font-size: 13px;
 }
 .compact.slim .sign-above {
+    padding-top: 26px;
+    background-position-y: top 6.9px;
     font-size: 11px;
 }
 

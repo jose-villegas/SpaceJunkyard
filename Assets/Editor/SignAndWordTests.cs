@@ -1,0 +1,113 @@
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // A sign over a word or a number is one pair in the middle of its button, as the eye sees it: measured in the drawn picture,
+    // because the box of a line has empty room that nobody sees.
+    public partial class ShipyardTests
+    {
+        // Between sign and word, in points. The picture of a sign ends a little above its box.
+        private const float PairGap = 4.5f + 0.75f;
+
+        [UnityTest]
+        public IEnumerator Flight_SignAndWordAreOnePairInTheMiddle()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            try
+            {
+                foreach (var screen in new[] { ("Tablet", 3040, 1904, 480f, 0f, 100), ("Phone", 2402, 1082, 420f, 0f, 100), ("Small", 1280, 720, 320f, 0f, 130) })
+                {
+                    yield return UseFlightScreen(screen, resources);
+                    yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                    yield return Pass(0.5f);
+                    foreach (var name in new[] { "collect", "sell" })
+                    {
+                        CheckPair(_root.Q(name), $"{screen.Item1}, {name}", PairGap);
+                    }
+                    CheckPair(_root.Q("fleet-toggle"), $"{screen.Item1}, fleet");
+                    yield return Fold(resources, "time-toggle", PanelSize.Icon);
+                    yield return Pass(0.5f);
+                    CheckPair(_root.Q("time-toggle"), $"{screen.Item1}, time");
+                }
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Yard_FilterChoicesAreOnePairInTheMiddle()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            try
+            {
+                UiSize.Choose(100);
+                yield return UseScreen(3040, 1904, 480);
+                Press("parts-filter");
+                yield return Pass(0.6f);
+                foreach (var choice in _root.Query(className: "filter-choice").ToList().Where(choice => !choice.ClassListContains("active")))
+                {
+                    CheckPair(choice, choice.name);
+                }
+            }
+            finally
+            {
+                LeavePhone(null);
+            }
+        }
+
+        private void CheckPair(VisualElement button, string where, float? gap = null)
+        {
+            var scale = _screen.width / button.panel.visualTree.layout.width;
+            var area = button.worldBound;
+            // Without the round sides, their shade and the badge at the upper right.
+            var (left, wide) = (Mathf.RoundToInt((area.xMin + 0.27f * area.width) * scale), Mathf.RoundToInt(0.42f * area.width * scale));
+            var high = Mathf.RoundToInt(area.height * scale);
+            var picture = new Texture2D(wide, high, TextureFormat.RGB24, false);
+            var active = RenderTexture.active;
+            RenderTexture.active = _screen;
+            picture.ReadPixels(new Rect(left, _screen.height - Mathf.Round(area.yMax * scale), wide, high), 0, 0);
+            RenderTexture.active = active;
+            var pixels = picture.GetPixels32();
+            Object.DestroyImmediate(picture);
+            // From the top down.
+            var inks = button.Query<VisualElement>().ToList().Where(Shown).SelectMany(part => new Color32[] { part.resolvedStyle.color, part.resolvedStyle.unityBackgroundImageTintColor })
+                .Where(ink => PaletteTests.Contrast(ink, PaletteTests.Face(button).a > 0 ? PaletteTests.Face(button) : PaletteTests.Named("chosen")) > 2.5f).Distinct().ToList();
+            var drawn = Enumerable.Range(0, high).Select(row => Enumerable.Range((high - 1 - row) * wide, wide).Any(at => inks.Any(ink => Near(pixels[at], ink)))).ToList();
+            var (first, last) = (drawn.IndexOf(true), drawn.LastIndexOf(true));
+            Assert.GreaterOrEqual(first, 0, $"{where}: nothing drawn");
+            Assert.AreEqual(area.height / 2, (first + last + 1) / 2f / scale, 1, $"{where}: the pair is off the middle");
+            if (gap is { } wanted)
+            {
+                var (empty, most) = (0, 0);
+                for (var row = first; row <= last; row++)
+                {
+                    empty = drawn[row] ? 0 : empty + 1;
+                    most = Mathf.Max(most, empty);
+                }
+                Assert.AreEqual(wanted, most / scale, 1, $"{where}: between sign and word");
+            }
+        }
+
+        private static bool Near(Color32 one, Color32 other)
+        {
+            return Mathf.Abs(one.r - other.r) + Mathf.Abs(one.g - other.g) + Mathf.Abs(one.b - other.b) < 60;
+        }
+    }
+}
