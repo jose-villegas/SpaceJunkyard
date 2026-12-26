@@ -206,12 +206,18 @@ namespace SpaceJunkyard.Tests
             // Both boosters push a little aside, so the ship burns longer. Launch waits for the number.
             var ship = ShipBlueprintTests.Mochi();
             var boosters = ship.Parts.FindAll(part => part.Id == "drive.booster");
-            boosters[0].Rotation = Quaternion.Euler(0, 30, 0);
-            boosters[1].Rotation = Quaternion.Euler(0, -30, 0);
+            // Their front ends turn inwards, clear of the panels.
+            foreach (var turned in boosters)
+            {
+                var side = Mathf.Sign(turned.Position.z);
+                turned.Position.z = 1.7f * side;
+                turned.Rotation = Quaternion.Euler(0, -15 * side, 0);
+            }
+            Assert.IsTrue(ShipLaunchTests.Inspect(ship).Ready);
             OpenDesign(ship);
             Press("launch");
             yield return EnterFlight();
-            Assert.AreEqual(8 / Mathf.Cos(Mathf.PI / 6), World.GetComponentData<Collector>(Ship(World)).BurnSeconds, 0.02f);
+            Assert.AreEqual(8 / Mathf.Cos(Mathf.PI / 12), World.GetComponentData<Collector>(Ship(World)).BurnSeconds, 0.02f);
             Assert.AreEqual(World.GetComponentData<Collector>(Ship(World)).BurnSeconds,
                 World.GetComponentData<ShipDesign>(Ship(World)).BurnSeconds, "Saved with its design");
         }

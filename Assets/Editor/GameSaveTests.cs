@@ -389,12 +389,12 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual(Balanced, ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).BurnSeconds);
             Assert.AreEqual(Balanced, Stored(game).Designs.Single().BurnSeconds);
             var copy = Load(Stored(game));
+            AssertBurn(copy, copy.ShipAt(1), Balanced, Balanced);
+            AssertBurn(copy, copy.ShipAt(2), Balanced, Balanced);
+            // Two are all there is room for.
+            copy.Manager.DestroyEntity(copy.ShipAt(2));
             copy.Cash = 10000;
-            var twin = copy.Buy(copy.ShipAt(1));
-            foreach (var ship in new[] { copy.ShipAt(1), copy.ShipAt(2), twin })
-            {
-                AssertBurn(copy, ship, Balanced, Balanced);
-            }
+            AssertBurn(copy, copy.Buy(copy.ShipAt(1)), Balanced, Balanced);
             AssertGoesOn(game);
         }
 
