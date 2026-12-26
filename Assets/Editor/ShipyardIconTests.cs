@@ -265,7 +265,8 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(text.Get("yard.resetNote"), _root.Q<Label>("ask-note").text);
                 Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("ask-cancel").text);
                 Assert.AreEqual(text.Get("yard.reset"), _root.Q<Button>("ask-yes").text);
-                AssertColour(new Color32(255, 148, 112, 255), _root.Q("ask-yes").resolvedStyle.backgroundColor, "Reset in coral");
+                AssertColour(PaletteTests.Named("button"), _root.Q("ask-yes").resolvedStyle.backgroundColor, "Undo brings it back");
+                AssertColour(PaletteTests.Named("take-sign"), _root.Q("ask-yes").resolvedStyle.unityBackgroundImageTintColor, "Reset takes away");
                 Assert.AreSame(_root.Q("ask-cancel"), _root.panel.focusController.focusedElement, "Enter keeps the design");
                 CheckFit(_root.Q("ask-box"), name);
                 cancel();
@@ -381,26 +382,25 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var tip = _root.Q<Label>("name-tip");
-            var cream = new Color32(255, 242, 204, 255);
-            var coral = new Color32(255, 148, 112, 255);
-            var grey = new Color32(179, 187, 216, 255);
+            var ink = PaletteTests.Named("button-ink");
+            var takes = PaletteTests.Named("take-sign");
             try
             {
                 foreach (var name in new[] { "blend", "remove", "undo" })
                 {
                     var icon = _root.Q<Button>(name);
                     Assert.IsFalse(icon.enabledInHierarchy, $"{name}: nothing to act on");
-                    Assert.LessOrEqual(icon.resolvedStyle.opacity, 0.4f, name);
-                    AssertColour(grey, icon.resolvedStyle.unityBackgroundImageTintColor, $"{name} is grey");
+                    Assert.Less(icon.resolvedStyle.opacity, 0.5f, name);
+                    AssertColour(name == "remove" ? takes : ink, icon.resolvedStyle.unityBackgroundImageTintColor, $"{name} only fades");
                 }
                 LoadMochi();
                 Tap("tank.standard");
-                yield return null;
-                yield return null;
+                // Set free, they brighten softly.
+                yield return Seconds(0.4f);
                 foreach (var (name, colour, picture) in new[]
                          {
-                             ("remove", coral, "trash-2"), ("undo", cream, "undo-2"),
-                             ("reset", coral, "eraser")
+                             ("remove", takes, "trash-2"), ("undo", ink, "undo-2"),
+                             ("reset", takes, "eraser")
                          })
                 {
                     var icon = _root.Q<Button>(name);
@@ -411,7 +411,7 @@ namespace SpaceJunkyard.Tests
                     AssertColour(colour, icon.resolvedStyle.unityBackgroundImageTintColor, name);
                     Assert.AreEqual(picture, icon.resolvedStyle.backgroundImage.texture?.name, name);
                 }
-                // Soft joins, on and off: the melted picture on teal, or the seam in cream.
+                // Soft joins, on and off: the melted picture on a chosen face, or the seam on a plain one.
                 var blend = _root.Q<Button>("blend");
                 Assert.IsTrue(blend.enabledInHierarchy);
                 Assert.AreEqual("", blend.text);
@@ -420,8 +420,8 @@ namespace SpaceJunkyard.Tests
                 {
                     var soft = blend.ClassListContains("active");
                     Assert.AreEqual(soft ? "joins-soft" : "joins-hard", blend.resolvedStyle.backgroundImage.texture?.name, $"soft {soft}");
-                    AssertColour(soft ? new Color32(17, 22, 52, 255) : cream, blend.resolvedStyle.unityBackgroundImageTintColor, $"soft {soft}");
-                    AssertColour(soft ? new Color32(137, 235, 222, 255) : new Color32(50, 64, 101, 255), blend.resolvedStyle.backgroundColor,
+                    AssertColour(soft ? PaletteTests.Named("chosen-ink") : ink, blend.resolvedStyle.unityBackgroundImageTintColor, $"soft {soft}");
+                    AssertColour(soft ? PaletteTests.Named("chosen") : PaletteTests.Named("button"), blend.resolvedStyle.backgroundColor,
                         $"soft {soft}");
                     Press("blend");
                     yield return null;

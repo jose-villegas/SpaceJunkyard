@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Tools.Camera
         public bool UseLerp { get => _useLerp; }
         public float LerpSpeed { get => _lerpSpeed; }
         public Vector3 TrackedPosition { get; set; }
+        // Still on its way to the ship.
+        internal bool Gliding => _useLerp && _currentLerpValue < 1;
 
         private void Start()
         {

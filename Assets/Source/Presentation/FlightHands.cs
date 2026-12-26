@@ -1,0 +1,436 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using PointerType = UnityEngine.UIElements.PointerType;
+
+namespace SpaceJunkyard.Presentation
+{
+    // One finger or the left button in open space turns the flight view, two fingers move and zoom it, and two taps bring the
+    // usual one back. The other buttons move, and the wheel and the plus and minus keys zoom.
+    internal sealed class FlightHands : IDisposable
+    {
+        // Each wheel notch, and each second a key is held down.
+        private const float Notch = 1.15f;
+        private const float PerSecond = 2.5f;
+        // How far two fingers on the controls may drift apart or together, in panel points, before they pinch. And how far
+        // two fingers in space may drift to one side before they move the view: a pinch alone keeps the ship in its place.
+        private const float Slop = 12;
+        // Fingers in space, and the mouse with its left button down.
+        private readonly Dictionary<int, Vector2> _fingers = new();
+        // Fingers on the controls. A finger landing in space takes them over, and their buttons let go unpressed.
+        private readonly Dictionary<int, Vector2> _others = new();
+        private readonly VisualElement[] _roots;
+        private readonly VisualElement _space;
+        private readonly Camera _camera;
+        private readonly FlightLook _look;
+        // How far apart two fingers on the controls were when the second landed.
+        private float _spread;
+        private Vector2 _pressed;
+        private bool _turning;
+        // There were two fingers since the first one landed. What is left of them does nothing.
+        private bool _pinched;
+        private Vector2 _drift;
+        private bool _moving;
+        // The mouse pointer that moves the view with the right or middle button, or -1.
+        private int _mover = -1;
+        private Vector2 _moved;
+        private DoubleTap _tap;
+        // The pointers that the devices last reported as down, one bit for each.
+        private int _down;
+
+        internal FlightHands(VisualElement root, Camera camera, FlightLook look, VisualElement[] others)
+        {
+            _roots = new List<VisualElement>(others) { root }.ToArray();
+            _space = root.Q("space");
+            _camera = camera;
+            _look = look;
+            foreach (var area in _roots)
+            {
+                area.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+                area.RegisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
+                area.RegisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
+            }
+            _space.RegisterCallback<PointerDownEvent>(Press);
+            _space.RegisterCallback<PointerMoveEvent>(Drag);
+            _space.RegisterCallback<PointerUpEvent>(Release);
+            _space.RegisterCallback<PointerCancelEvent>(Release);
+            _space.RegisterCallback<PointerCaptureOutEvent>(Lose);
+            _space.RegisterCallback<WheelEvent>(Scroll);
+        }
+
+        public void Dispose()
+        {
+            LetGo();
+            foreach (var area in _roots)
+            {
+                area.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+                area.UnregisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
+                area.UnregisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
+            }
+            _space.UnregisterCallback<PointerDownEvent>(Press);
+            _space.UnregisterCallback<PointerMoveEvent>(Drag);
+            _space.UnregisterCallback<PointerUpEvent>(Release);
+            _space.UnregisterCallback<PointerCancelEvent>(Release);
+            _space.UnregisterCallback<PointerCaptureOutEvent>(Lose);
+            _space.UnregisterCallback<WheelEvent>(Scroll);
+        }
+
+        // Whatever covers the flight takes the fingers too. It never hears of them again.
+        internal void LetGo()
+        {
+            _others.Clear();
+            _moving = false;
+            _drift = Vector2.zero;
+            while (_fingers.Count > 0)
+            {
+                var pointer = 0;
+                foreach (var finger in _fingers.Keys)
+                {
+                    pointer = finger;
+                    break;
+                }
+                Forget(pointer);
+                _space.ReleasePointer(pointer);
+            }
+            if (_mover >= 0)
+            {
+                _space.ReleasePointer(_mover);
+                _mover = -1;
+            }
+        }
+
+        internal void Update(float seconds)
+        {
+            DropLost();
+            FollowOthers();
+            Carry();
+            ReadKeys(seconds);
+        }
+
+        // The end of a touch or a press can get lost, for example while the game is out of focus. What was down and is not any
+        // more is let go here, or one finger would count as two from then on. A button keeps the end of a finger on it to itself,
+        // and a quick tap on one may be over before it was ever seen down, so those on the controls only have to be up.
+        private void DropLost()
+        {
+            for (var pointer = PointerId.mousePointerId; pointer < PointerId.touchPointerIdBase + PointerId.touchPointerCount; pointer++)
+            {
+                var bit = 1 << pointer;
+                if (IsDown(pointer))
+                {
+                    _down |= bit;
+                    continue;
+                }
+                Leave(pointer);
+                if ((_down & bit) != 0)
+                {
+                    _down &= ~bit;
+                    Drop(pointer);
+                }
+            }
+        }
+
+        private static bool IsDown(int pointer)
+        {
+            if (pointer == PointerId.mousePointerId)
+            {
+                var mouse = Mouse.current;
+                return mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
+            }
+            // The panel numbers fingers by their place on the touch screen.
+            var finger = pointer - PointerId.touchPointerIdBase;
+            var screen = Touchscreen.current;
+            return screen != null && finger < screen.touches.Count && screen.touches[finger].isInProgress;
+        }
+
+        private void Drop(int pointer)
+        {
+            if (_mover == pointer)
+            {
+                _mover = -1;
+                _space.ReleasePointer(pointer);
+            }
+            if (Forget(pointer))
+            {
+                _space.ReleasePointer(pointer);
+            }
+        }
+
+        private void ReadKeys(float seconds)
+        {
+            var keys = Keyboard.current;
+            if (keys == null || !_space.enabledInHierarchy)
+            {
+                return;
+            }
+            if (keys.homeKey.wasPressedThisFrame)
+            {
+                _look.Restore();
+            }
+            var closer = keys.equalsKey.isPressed || keys.numpadPlusKey.isPressed;
+            var further = keys.minusKey.isPressed || keys.numpadMinusKey.isPressed;
+            if (closer != further)
+            {
+                _look.Zoom(Mathf.Pow(PerSecond, closer ? -seconds : seconds));
+            }
+        }
+
+        private void Scroll(WheelEvent evt)
+        {
+            _look.Zoom(Mathf.Pow(Notch, Mathf.Clamp(evt.delta.y, -1, 1)));
+            evt.StopPropagation();
+        }
+
+        // Every finger passes here first, before any button sees it.
+        private void Land(PointerDownEvent evt)
+        {
+            if (evt.target == _space || evt.pointerType != PointerType.touch)
+            {
+                return;
+            }
+            if (_fingers.Count > 0)
+            {
+                // Beside a pinch, a finger joins it wherever it lands.
+                Hold(evt.pointerId, evt.position);
+                evt.StopPropagation();
+                return;
+            }
+            _others[evt.pointerId] = evt.position;
+            _spread = Spread();
+        }
+
+        // A button keeps the moves of a finger on it to itself too, so they are read from the screen.
+        private void FollowOthers()
+        {
+            for (var finger = 0; finger < PointerId.touchPointerCount && _others.Count > 0; finger++)
+            {
+                var pointer = PointerId.touchPointerIdBase + finger;
+                if (_others.TryGetValue(pointer, out var was))
+                {
+                    var place = Touchscreen.current.touches[finger].position.ReadValue();
+                    var now = RuntimePanelUtils.ScreenToPanel(_space.panel, new Vector2(place.x, Screen.height - place.y));
+                    // Not while it rests, or a panel that folds away under it would leave it in space.
+                    if (Vector2.Distance(was, now) > 0.1f)
+                    {
+                        Follow(pointer, now);
+                    }
+                }
+            }
+        }
+
+        private void Follow(int pointer, Vector2 now)
+        {
+            _others[pointer] = now;
+            // Two fingers on the controls that spread, close or carry one out into space make a pinch, before either
+            // button can let go.
+            if (_others.Count == 2 && (Mathf.Abs(Spread() - _spread) > Slop || _space.panel.Pick(now) == _space))
+            {
+                foreach (var other in _others)
+                {
+                    Hold(other.Key, other.Value);
+                }
+                _others.Clear();
+            }
+        }
+
+        // How far apart the fingers on the controls are, when there are two.
+        private float Spread()
+        {
+            if (_others.Count != 2)
+            {
+                return 0;
+            }
+            var first = Vector2.zero;
+            var spread = 0f;
+            var seen = false;
+            foreach (var other in _others)
+            {
+                if (seen)
+                {
+                    spread = (other.Value - first).magnitude;
+                }
+                first = other.Value;
+                seen = true;
+            }
+            return spread;
+        }
+
+        private void Lift(EventBase evt)
+        {
+            Leave(((IPointerEvent)evt).pointerId);
+        }
+
+        // Two that are left of three begin anew, however far apart they are.
+        private void Leave(int pointer)
+        {
+            if (_others.Remove(pointer))
+            {
+                _spread = Spread();
+            }
+        }
+
+        private void Press(PointerDownEvent evt)
+        {
+            if (evt.button is 1 or 2 && _fingers.Count == 0)
+            {
+                _mover = evt.pointerId;
+                _moved = evt.position;
+                _space.CapturePointer(evt.pointerId);
+            }
+            if (evt.button != 0)
+            {
+                return;
+            }
+            // It may have tapped a button earlier in this frame, and so may others that are up again.
+            Leave(evt.pointerId);
+            Hold(evt.pointerId, evt.position);
+            foreach (var other in _others)
+            {
+                if (IsDown(other.Key))
+                {
+                    Hold(other.Key, other.Value);
+                }
+            }
+            _others.Clear();
+        }
+
+        private void Hold(int pointer, Vector2 position)
+        {
+            _fingers[pointer] = position;
+            _pinched = _fingers.Count > 1;
+            _pressed = position;
+            Rest();
+            _space.CapturePointer(pointer);
+        }
+
+        // A finger came or went. Whatever they do next begins anew.
+        private void Rest()
+        {
+            Carry();
+            _turning = _moving = false;
+            _drift = Vector2.zero;
+            _look.LetGo();
+        }
+
+        private void Drag(PointerMoveEvent evt)
+        {
+            Vector2 now = evt.position;
+            if (evt.pointerId == _mover)
+            {
+                Move(now - _moved);
+                _moved = now;
+                return;
+            }
+            if (!_fingers.TryGetValue(evt.pointerId, out var was))
+            {
+                return;
+            }
+            _fingers[evt.pointerId] = now;
+            if (_fingers.Count == 2)
+            {
+                Pinch(evt.pointerId, was, now);
+            }
+            else if (!_pinched)
+            {
+                Turn(was, now);
+            }
+        }
+
+        private void Turn(Vector2 was, Vector2 now)
+        {
+            if (!_turning && Vector2.Distance(now, _pressed) > ViewHands.TapSlop)
+            {
+                _turning = true;
+                _look.Hold();
+            }
+            if (_turning)
+            {
+                _look.Turn(now - was);
+            }
+        }
+
+        private void Pinch(int pointer, Vector2 was, Vector2 now)
+        {
+            foreach (var finger in _fingers)
+            {
+                if (finger.Key == pointer)
+                {
+                    continue;
+                }
+                var spread = (now - finger.Value).magnitude;
+                var previous = (was - finger.Value).magnitude;
+                if (Mathf.Min(spread, previous) > 1)
+                {
+                    _look.Zoom(previous / spread);
+                }
+            }
+            // The point between the two goes half as far as one of them.
+            _drift += (now - was) / 2;
+        }
+
+        // Once a frame, when both fingers have been heard: they tell of their moves one after the other.
+        private void Carry()
+        {
+            if (_moving)
+            {
+                Move(_drift);
+                _drift = Vector2.zero;
+            }
+            else if (_drift.magnitude > Slop)
+            {
+                _moving = true;
+                _drift = Vector2.zero;
+            }
+        }
+
+        // Carries the view along with a pointer that moved this many points.
+        private void Move(Vector2 by)
+        {
+            var high = _space.panel.visualTree.layout.height;
+            var scale = 2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad) / high;
+            _look.Move(new Vector2(-by.x, by.y) * scale);
+        }
+
+        private void Release(EventBase evt)
+        {
+            var pointer = (IPointerEvent)evt;
+            if (pointer.pointerId == _mover)
+            {
+                _mover = -1;
+                _space.ReleasePointer(pointer.pointerId);
+                return;
+            }
+            var tapped = evt is PointerUpEvent && !_turning && !_pinched;
+            if (!Forget(pointer.pointerId))
+            {
+                return;
+            }
+            _space.ReleasePointer(pointer.pointerId);
+            if (tapped && _tap.Tap(pointer.position))
+            {
+                _look.Restore();
+            }
+        }
+
+        // The system took the finger, for example for a notification shade.
+        private void Lose(PointerCaptureOutEvent evt)
+        {
+            if (evt.pointerId == _mover)
+            {
+                _mover = -1;
+            }
+            Forget(evt.pointerId);
+        }
+
+        private bool Forget(int pointer)
+        {
+            if (!_fingers.Remove(pointer))
+            {
+                return false;
+            }
+            Rest();
+            return true;
+        }
+    }
+}

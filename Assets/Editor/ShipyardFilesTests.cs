@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(row.enabledInHierarchy, $"{name} does not open");
                 Assert.AreEqual(1, row.resolvedStyle.opacity, 0.01f, $"{name}: grey by its colours, still easy to read");
                 Assert.AreEqual(TextAnchor.MiddleLeft, _root.Q($"{name}-note").resolvedStyle.unityTextAlign, $"{name}: in line with Mochi");
-                AssertColour(new Color32(179, 187, 216, 255), _root.Q($"{name}-name").resolvedStyle.color, name);
+                AssertColour(PaletteTests.Named("text-quiet"), _root.Q($"{name}-name").resolvedStyle.color, name);
                 Assert.AreEqual("triangle-alert", row.Q(className: "mark").resolvedStyle.backgroundImage.texture?.name, name);
                 Tap(name);
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), $"{name}: the list stays");
@@ -57,6 +57,36 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { "design-saved", "design-kept-1", "design-kept-2", "design-kept-3", "design-kept-4" }, Files());
             Assert.IsNull(_root.Q("design-saved-delete"), "The only good save has no bin");
             Assert.AreEqual("Comet", _root.Q<Label>("design-kept-4-name").text);
+        }
+
+        // One that is in use still looks like a button, so its words lie on another ground than those of a broken one.
+        [UnityTest, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public IEnumerator EveryRowIsEasyToReadAlsoOfAFileInUse()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteBrokenShips();
+            using (new FileStream(CopyPath(3), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Press("open");
+                yield return null;
+                yield return null;
+                var busy = _root.Query<Label>(className: "design-note").Where(note => note.text == LocalizerHost.Current.Get("yard.notNow")).ToList();
+                Assert.AreEqual(1, busy.Count);
+                Assert.IsTrue(busy[0].enabledInHierarchy, "It may open a moment later");
+                foreach (var word in _root.Q("design-files").Query<Label>().ToList())
+                {
+                    VisualElement ground = word;
+                    while (ground.resolvedStyle.backgroundColor.a <= 0)
+                    {
+                        ground = ground.parent;
+                    }
+                    Assert.AreEqual(1, ground.resolvedStyle.backgroundColor.a, word.name);
+                    Assert.GreaterOrEqual(PaletteTests.Contrast(word.resolvedStyle.color, ground.resolvedStyle.backgroundColor), 4.5f, $"{word.name} on {ground.name}");
+                }
+                AssertColour(PaletteTests.Named("button"), busy[0].GetFirstAncestorOfType<Button>().resolvedStyle.backgroundColor, "A plain button");
+                AssertColour(PaletteTests.Named("button-ink-quiet"), busy[0].resolvedStyle.color, "Quiet, but for this ground");
+            }
         }
 
         [UnityTest]
