@@ -9,7 +9,7 @@ namespace SpaceJunkyard.Presentation.Editor
     {
         // Goes up when old games could misread a definition. Not the version of the bake, which is the importer's.
         internal const int CurrentVersion = 1;
-        // The Earth has 9 KB.
+        // The Earth has 13 KB.
         internal const int MostBytes = 32 * 1024;
         internal const int MostShapes = 256;
         internal const int MostLumps = 128;

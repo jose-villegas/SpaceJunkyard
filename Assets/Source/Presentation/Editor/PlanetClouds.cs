@@ -92,7 +92,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 var up = math.normalize(lump.Middle);
                 var rise = math.dot(off, up);
                 var next = math.length(off + up * (rise * (Flat - 1))) - lump.Radius;
-                way = PlanetHeight.Melt(way, next / Flat, Soft);
+                way = ClayField.Melt(way, next / Flat, Soft);
             }
             return way;
         }

@@ -111,16 +111,9 @@ namespace SpaceJunkyard.Presentation.Editor
                     middle = math.normalize(form.From + along * share) * Radius;
                 }
                 var next = math.distance(place, middle) - form.Radius;
-                way = form.Cuts ? -Melt(-way, next, form.Soft) : Melt(way, next, form.Soft);
+                way = form.Cuts ? -ClayField.Melt(-way, next, form.Soft) : ClayField.Melt(way, next, form.Soft);
             }
             return way;
-        }
-
-        // As in ClayField.
-        internal static float Melt(float a, float b, float soft)
-        {
-            var over = math.max(0, soft - math.abs(a - b));
-            return math.min(a, b) - over * over / math.max(4 * soft, 0.00001f);
         }
 
         // From 0 outside to 1 inside, over a rounded edge.

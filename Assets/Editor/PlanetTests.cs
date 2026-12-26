@@ -9,6 +9,7 @@ using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Tests
@@ -41,7 +42,7 @@ namespace SpaceJunkyard.Tests
             StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PlanetDefinition.Read(text)).Message);
         }
 
-        [TestCase("{\"Tag\":\"lake\",\"Place\":[0,0],\"Size\":9}", Cloud, "tag lake")]
+        [TestCase("{\"Tag\":\"lake\",\"Place\":[0,0],\"Size\":9}", Cloud, "Shapes[0]: This game does not know the tag lake")]
         [TestCase("{\"Tag\":\"continent\",\"Place\":[91,0],\"Size\":9}", Cloud, "latitude")]
         [TestCase("{\"Tag\":\"continent\",\"Place\":[0],\"Size\":9}", Cloud, "a latitude and a longitude")]
         [TestCase("{\"Tag\":\"continent\",\"Place\":[0,0]}", Cloud, "Size")]
@@ -49,9 +50,10 @@ namespace SpaceJunkyard.Tests
         [TestCase("{\"Tag\":\"continent\",\"Place\":[0,0],\"To\":[0,180],\"Size\":9}", Cloud, "ends of a long shape")]
         [TestCase("{\"Tag\":\"continent\",\"Place\":[0,0],\"Size\":9,\"High\":1}", Cloud, "Only a mountain")]
         [TestCase("{\"Tag\":\"continent\",\"Does\":\"cut\",\"Place\":[0,0],\"Size\":9}", Cloud, "can only be added")]
-        [TestCase(Land + ",{\"Tag\":\"mountain\",\"Place\":[0,0],\"Size\":2,\"High\":9}", Cloud, "High")]
+        [TestCase(Land + ",{\"Tag\":\"mountain\",\"Place\":[0,0],\"Size\":2,\"High\":9}", Cloud, "Shapes[1]: A High")]
         [TestCase("{\"Tag\":\"ice\",\"Place\":[90,0],\"Size\":9}", Cloud, "continent")]
-        [TestCase(Land, "", "Clouds")]
+        [TestCase(Land, "", "needs Clouds")]
+        [TestCase(Land, Cloud + ",{\"Place\":[0,0]}", "Clouds[1]: A Size")]
         public void APlanetThatCannotBeMadeIsRefusedAndLeavesNothingBehind(string shapes, string clouds, string reason)
         {
             var before = UnityEngine.Resources.FindObjectsOfTypeAll<BakedPlanet>().Length;
@@ -83,7 +85,66 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(PlanetBake.MapSize, earth.Map.width);
             Assert.Greater(earth.Map.mipmapCount, 1);
-            Assert.IsFalse(earth.Map.isReadable, "It would be in memory twice");
+            Assert.IsFalse(earth.Map.isReadable || earth.Ground.isReadable || earth.Clouds.isReadable, "They would be in memory twice");
+        }
+
+        // When this fails after a change of the bake, the version of the importer has to go up.
+        [Test]
+        public void WhatWasImportedIsWhatTheBakeMakesNow()
+        {
+            var (earth, fresh) = (AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth), Bake());
+            Assert.AreEqual(fresh.Highest, earth.Highest);
+            CollectionAssert.AreEqual(Drawn(fresh.Ground), Drawn(earth.Ground));
+            CollectionAssert.AreEqual(Drawn(fresh.Clouds), Drawn(earth.Clouds));
+            var (texels, _) = PlanetBake.Texels(EarthHeight());
+            const int size = PlanetBake.MapSize;
+            const int step = 16;
+            var full = Read(earth.Map, 0);
+            var small = Read(earth.Map, 4);
+            for (var side = 0; side < 6; side++)
+            {
+                var baked = texels.Skip(side * size * size).Take(size * size).ToArray();
+                Assert.IsTrue(baked.SequenceEqual(full[side]), $"Side {side}");
+                Assert.Greater(small[side].Distinct().Count(), 16, $"The small side {side} is empty");
+                foreach (var (column, row) in new[] { (4, 5), (11, 3), (6, 12) })
+                {
+                    var block = Enumerable.Range(0, step * step).Select(i => baked[(row * step + i / step) * size + column * step + i % step]);
+                    Assert.AreEqual(block.Average(texel => texel.r), small[side][row * size / step + column].r, 12, $"Side {side}, {column} {row}");
+                }
+            }
+
+            Color32[][] Read(Cubemap map, int level)
+            {
+                var request = AsyncGPUReadback.Request(map, level);
+                request.WaitForCompletion();
+                Assert.IsFalse(request.hasError);
+                Assert.AreEqual(6, request.layerCount);
+                return Enumerable.Range(0, 6).Select(side => request.GetData<Color32>(side).ToArray()).ToArray();
+            }
+
+            // From the graphics card, because the import keeps no other copy.
+            byte[] Drawn(Mesh mesh)
+            {
+                using var points = mesh.GetVertexBuffer(0);
+                using var corners = mesh.GetIndexBuffer();
+                var (some, others) = (new byte[points.count * points.stride], new byte[corners.count * corners.stride]);
+                points.GetData(some);
+                corners.GetData(others);
+                return some.Concat(others).ToArray();
+            }
+        }
+
+        // Typed in, so that another machine or a change nobody meant shows.
+        [TestCase(0, 60, 90, 213, 78, 7, 0)]
+        [TestCase(1, 190, 70, 18, 128, 8, 0)]
+        [TestCase(2, 100, 140, 59, 128, 169, 0)]
+        [TestCase(3, 150, 120, 11, 128, 227, 0)]
+        [TestCase(4, 70, 180, 144, 128, 9, 0)]
+        [TestCase(5, 200, 60, 34, 128, 9, 0)]
+        public void TheEarthIsTheSameOnEveryMachine(int side, int column, int row, int red, int green, int blue, int alpha)
+        {
+            var texel = PlanetBake.Texels(EarthHeight()).Texels[(side * PlanetBake.MapSize + row) * PlanetBake.MapSize + column];
+            Assert.AreEqual((red, green, blue, alpha), ((int)texel.r, (int)texel.g, (int)texel.b, (int)texel.a));
         }
 
         [TestCase(40, -100, "North America")]
@@ -126,10 +187,30 @@ namespace SpaceJunkyard.Tests
         public void NothingOnTheEarthReachesTheCamera()
         {
             var earth = Bake();
-            Assert.LessOrEqual(earth.Highest, FlightLook.Clear * earth.Radius - 0.15f);
+            Assert.LessOrEqual(earth.Highest, 18.85f);
+            Assert.AreEqual(18.85f, PlanetBake.MostHigh * earth.Radius, 0.001f);
+            Assert.Less(PlanetBake.MostHigh, FlightLook.Clear);
             Assert.Greater(earth.Highest, earth.Radius + 1, "It has mountains");
             var drawn = earth.Ground.vertices.Concat(earth.Clouds.vertices).Max(point => point.magnitude) * 2 * earth.Radius;
-            Assert.LessOrEqual(drawn, earth.Highest + 0.05f);
+            Assert.LessOrEqual(drawn, earth.Highest + 0.001f);
+        }
+
+        [Test]
+        public void APlanetThatReachesTheCameraIsRefused()
+        {
+            var definition = Definition();
+            definition.Look.LandHigh = 1;
+            StringAssert.Contains("or the camera could get into it", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+        }
+
+        // The coasts stay as fine as they are while the triangles shrink with the ball.
+        [TestCase(10)]
+        [TestCase(20)]
+        public void ABallTooSmallForItsCoastsIsRefused(double ball)
+        {
+            var definition = Definition();
+            definition.Ball = ball;
+            StringAssert.Contains("folds over itself", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
         }
 
         [Test]
@@ -154,50 +235,57 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Neighbours along the edges of the cube are as alike as neighbours inside a side.
-        [Test]
-        public void TheMapHasNoSeams()
+        // The edges of a cube map as graphics cards join its sides: L and R are the first and the last column, T and B the first
+        // and the last row. Turned edges run against each other.
+        [TestCase(0, 'L', 4, 'R', false)]
+        [TestCase(0, 'R', 5, 'L', false)]
+        [TestCase(1, 'R', 4, 'L', false)]
+        [TestCase(1, 'L', 5, 'R', false)]
+        [TestCase(0, 'T', 2, 'R', true)]
+        [TestCase(0, 'B', 3, 'R', false)]
+        [TestCase(1, 'T', 2, 'L', false)]
+        [TestCase(1, 'B', 3, 'L', true)]
+        [TestCase(4, 'T', 2, 'B', false)]
+        [TestCase(4, 'B', 3, 'T', false)]
+        [TestCase(5, 'T', 2, 'T', true)]
+        [TestCase(5, 'B', 3, 'B', true)]
+        public void TheMapHasNoSeam(int side, char edge, int other, char otherEdge, bool turned)
         {
-            const int size = PlanetBake.MapSize;
+            const int last = PlanetBake.MapSize - 1;
             var (texels, _) = PlanetBake.Texels(EarthHeight());
-            var rim = Enumerable.Range(0, texels.Length).Where(OnRim).Select(index => (Toward: Toward(index), Texel: texels[index])).ToArray();
-            var pairs = 0;
-            for (var i = 0; i < rim.Length; i++)
+            for (var i = 0; i <= last; i++)
             {
-                for (var j = i + 1; j < rim.Length; j++)
-                {
-                    if (math.distancesq(rim[i].Toward, rim[j].Toward) > 2.2f * 2.2f / (size * size))
-                    {
-                        continue;
-                    }
-                    pairs++;
-                    Assert.Less(math.abs(rim[i].Texel.r - rim[j].Texel.r), 32, $"{rim[i].Toward}");
-                }
-            }
-            Assert.Greater(pairs, 12 * size);
-
-            bool OnRim(int index)
-            {
-                var (column, row) = (index % size, index / size % size);
-                return column is 0 or size - 1 || row is 0 or size - 1;
+                var (one, two) = (Texel(side, edge, i), Texel(other, otherEdge, turned ? last - i : i));
+                Assert.Less(math.abs(one.r - two.r), 32, $"Land at {i}");
+                Assert.Less(math.abs(one.b - two.b), 32, $"Ice at {i}");
             }
 
-            float3 Toward(int index)
+            Color32 Texel(int face, char rim, int at)
             {
-                return PlanetGrid.Texel(index / (size * size), index % size, index / size % size, size);
+                var (column, row) = rim switch { 'L' => (0, at), 'R' => (last, at), 'T' => (at, 0), _ => (at, last) };
+                return texels[(face * PlanetBake.MapSize + row) * PlanetBake.MapSize + column];
             }
         }
 
-        // What the graphics card finds in a direction is what was baked for it.
-        [Test]
-        public void TheSidesOfTheMapLieWhereGraphicsCardsLookForThem()
+        // Where graphics cards look: the middle of a side, where its columns go and where its first row is.
+        [TestCase(0, "+x", "-z", "+y")]
+        [TestCase(1, "-x", "+z", "+y")]
+        [TestCase(2, "+y", "+x", "-z")]
+        [TestCase(3, "-y", "+x", "+z")]
+        [TestCase(4, "+z", "+x", "+y")]
+        [TestCase(5, "-z", "-x", "+y")]
+        public void TheSidesOfTheMapLieWhereGraphicsCardsLookForThem(int side, string middle, string right, string up)
         {
-            Assert.Greater(PlanetGrid.Texel(0, 0, 128, 256).z, 0.7f);
-            Assert.Greater(PlanetGrid.Texel(0, 128, 0, 256).y, 0.7f);
-            Assert.Greater(PlanetGrid.Texel(2, 128, 255, 256).z, 0.7f);
-            Assert.Greater(PlanetGrid.Texel(3, 128, 0, 256).z, 0.7f);
-            Assert.Greater(PlanetGrid.Texel(4, 255, 128, 256).x, 0.7f);
-            Assert.Less(PlanetGrid.Texel(5, 255, 128, 256).x, -0.7f);
+            Assert.Greater(Along(128, 128, middle), 0.99f);
+            Assert.Greater(Along(255, 128, right), 0.7f);
+            Assert.Less(Along(0, 128, right), -0.7f);
+            Assert.Greater(Along(128, 0, up), 0.7f);
+            Assert.Less(Along(128, 255, up), -0.7f);
+
+            float Along(int column, int row, string axis)
+            {
+                return PlanetGrid.Texel(side, column, row, 256)["xyz".IndexOf(axis[1])] * (axis[0] == '-' ? -1 : 1);
+            }
         }
 
         [Test]

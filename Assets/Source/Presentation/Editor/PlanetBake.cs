@@ -1,13 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using static SpaceJunkyard.Presentation.Editor.DefinitionChecks;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
@@ -21,6 +22,8 @@ namespace SpaceJunkyard.Presentation.Editor
         // How far a wood starts inside its edge in the map, so that the zero between wood and dry land has some width.
         internal const float Edge = 0.15f;
         internal const float MostMountain = 2;
+        // In radii, a little less than the camera keeps away. 18.85 for a Ball of 34.
+        internal const float MostHigh = FlightLook.Clear - 0.0112f;
         private const int Batch = 64;
 
         internal static BakedPlanet Bake(PlanetDefinition definition)
@@ -28,14 +31,14 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(!string.IsNullOrEmpty(definition.Id), "A planet needs an Id.");
             var radius = Within(definition.Ball, 10, 100, "Ball") / 2;
             var look = definition.Look ?? throw new FormatException("A planet needs a Look.");
-            var shapes = (definition.Shapes ?? Array.Empty<PlanetShape>()).ToLookup(shape => shape.Tag ?? "", shape => Form(shape, radius));
+            var forms = Each(definition.Shapes, "Shapes", shape => (shape.Tag, Form: Form(shape, radius)));
+            var shapes = forms.ToLookup(form => form.Tag, form => form.Form);
             foreach (var tag in shapes.Select(group => group.Key))
             {
-                Expect(tag is "continent" or "wood" or "dry" or "ice" or "mountain", $"This game does not know the tag {tag}.");
                 Expect(tag == "mountain" || !shapes[tag].First().Cuts, $"The first {tag} can only be added.");
             }
             Expect(shapes["continent"].Any(), "A planet needs a continent. Others do not work yet.");
-            var lumps = (definition.Clouds ?? Array.Empty<PlanetLump>()).Select(lump => Lump(lump, radius)).ToArray();
+            var lumps = Each(definition.Clouds, "Clouds", lump => Lump(lump, radius));
             Expect(lumps.Length > 0, "A planet needs Clouds. Others do not work yet.");
             var height = Height(look, radius);
             using var continents = Forms("continent");
@@ -44,12 +47,18 @@ namespace SpaceJunkyard.Presentation.Editor
             using var ices = Forms("ice");
             using var mountains = Forms("mountain");
             (height.Continents, height.Woods, height.DryLands, height.Ices, height.Mountains) = (continents, woods, dryLands, ices, mountains);
+            var ground = Ground(height);
+            var clouds = PlanetClouds.Make(lumps);
+            var (texels, highest) = Texels(height);
+            highest = math.max(radius + highest, ground.Points.Concat(clouds.Points).Max(math.length));
+            Expect(highest <= MostHigh * radius, $"The planet reaches {Say(highest / radius)} times its radius. {Say(MostHigh)} is the most, or the camera could get into it.");
             // Only now, because nobody would throw away the assets of a definition that was refused.
             var planet = ScriptableObject.CreateInstance<BakedPlanet>();
-            planet.Radius = radius;
-            (planet.Map, planet.Highest) = Map(height);
-            planet.Ground = Ground(height);
-            (planet.Clouds, planet.Highest) = Clouds(lumps, radius, planet.Highest);
+            (planet.Radius, planet.Highest) = (radius, highest);
+            planet.Map = Map(texels);
+            planet.Ground = Shape("Ground", radius, ground.Points, ground.Normals, ground.Corners);
+            planet.Ground.SetColors(ground.Colors);
+            planet.Clouds = Shape("Clouds", radius, clouds.Points, clouds.Normals, clouds.Corners);
             return planet;
 
             NativeArray<PlanetForm> Forms(string tag)
@@ -87,6 +96,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         internal static PlanetForm Form(PlanetShape shape, float radius)
         {
+            Expect(shape.Tag is "continent" or "wood" or "dry" or "ice" or "mountain", $"This game does not know the tag {shape.Tag}.");
             var mountain = shape.Tag == "mountain";
             var ends = shape.To is { Length: > 0 };
             Expect(shape.Does is null or "" or "cut", $"This game does not know what a shape does that says {shape.Does}.");
@@ -112,9 +122,8 @@ namespace SpaceJunkyard.Presentation.Editor
             };
         }
 
-        private static (Cubemap Map, float Highest) Map(PlanetHeight height)
+        private static Cubemap Map(Color32[] texels)
         {
-            var (texels, highest) = Texels(height);
             // Not compressed: the same for every platform, and four values that have nothing to do with each other compress badly.
             var map = new Cubemap(MapSize, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.MipChain)
             {
@@ -125,11 +134,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 map.SetPixelData(texels, 0, (CubemapFace)side, side * MapSize * MapSize);
             }
             map.Apply(true, false);
-            // The game never reads it back. Apply would throw the values away before the import has saved them.
-            using var saved = new SerializedObject(map);
-            saved.FindProperty("m_IsReadable").boolValue = false;
-            saved.ApplyModifiedPropertiesWithoutUndo();
-            return (map, height.Radius + highest);
+            return map;
         }
 
         // Side after side, row after row from the top.
@@ -141,7 +146,7 @@ namespace SpaceJunkyard.Presentation.Editor
             return (texels.ToArray(), heights.Max());
         }
 
-        private static Mesh Ground(PlanetHeight height)
+        private static (float3[] Points, float3[] Normals, int[] Corners, Color32[] Colors) Ground(PlanetHeight height)
         {
             var (directions, squares) = PlanetGrid.Make(Cells);
             using var places = new NativeArray<float3>(directions, Allocator.TempJob);
@@ -149,8 +154,14 @@ namespace SpaceJunkyard.Presentation.Editor
             new GroundJob { Height = height, Directions = places, Corners = corners, Cell = 0.5f * math.PI * height.Radius / Cells }
                 .Schedule(corners.Length, Batch).Complete();
             var made = corners.ToArray();
-            return Shape("Ground", height.Radius, made.Select(corner => corner.Place).ToArray(), made.Select(corner => corner.Normal).ToArray(),
-                squares.SelectMany(Halves).ToArray(), made.Select(corner => new Color32((byte)math.round(255 * corner.Open), 0, 0, 255)).ToArray());
+            var triangles = squares.SelectMany(Halves).ToArray();
+            for (var i = 0; i < triangles.Length; i += 3)
+            {
+                var (a, b, c) = (made[triangles[i]].Place, made[triangles[i + 1]].Place, made[triangles[i + 2]].Place);
+                Expect(math.dot(math.cross(b - a, c - a), a) > 0, "The ground folds over itself. A larger Ball or less Wobble helps.");
+            }
+            return (made.Select(corner => corner.Place).ToArray(), made.Select(corner => corner.Normal).ToArray(), triangles,
+                made.Select(corner => new Color32((byte)math.round(255 * corner.Open), 0, 0, 255)).ToArray());
 
             // Cut from corner to corner where they are more alike, so that a cut follows the coast instead of crossing it.
             int[] Halves(int4 square)
@@ -167,25 +178,14 @@ namespace SpaceJunkyard.Presentation.Editor
             }
         }
 
-        private static (Mesh Clouds, float Highest) Clouds(CloudLump[] lumps, float radius, float highest)
+        private static Mesh Shape(string name, float radius, IEnumerable<float3> points, IEnumerable<float3> normals, IEnumerable<int> corners)
         {
-            var (points, normals, corners) = PlanetClouds.Make(lumps);
-            return (Shape("Clouds", radius, points.ToArray(), normals.ToArray(), corners.ToArray()), math.max(highest, points.Max(math.length)));
-        }
-
-        private static Mesh Shape(string name, float radius, float3[] points, float3[] normals, int[] corners, Color32[] colors = null)
-        {
-            Expect(points.Length <= ushort.MaxValue, $"The {name} have more corners than a small mesh can.");
+            // The most lumps a definition may have, and the ground, have far fewer corners than such a mesh can.
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt16 };
             mesh.SetVertices(points.Select(point => (Vector3)(point / (2 * radius))).ToArray());
             mesh.SetNormals(normals.Select(normal => (Vector3)normal).ToArray());
-            if (colors != null)
-            {
-                mesh.SetColors(colors);
-            }
-            mesh.SetTriangles(corners, 0);
+            mesh.SetTriangles(corners.ToArray(), 0);
             mesh.RecalculateBounds();
-            mesh.UploadMeshData(false);
             return mesh;
         }
 
@@ -195,9 +195,9 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(place?.Length == 2, $"A {what} needs a latitude and a longitude.");
             Within(place[0], -90, 90, "latitude");
             Within(place[1], -180, 180, "longitude");
-            var (up, out_) = Turn(place[0]);
+            var (up, outward) = Turn(place[0]);
             var (side, ahead) = Turn(place[1]);
-            return math.normalize(new float3((float)(out_ * ahead), (float)up, (float)(out_ * side)));
+            return math.normalize(new float3((float)(outward * ahead), (float)up, (float)(outward * side)));
         }
 
         // Sine and cosine, summed up by hand: those of the system differ in the last digit from one machine to the next.
@@ -213,21 +213,6 @@ namespace SpaceJunkyard.Presentation.Editor
                 term *= -angle / (i + 2);
             }
             return (sine, cosine);
-        }
-
-        // Neither infinite nor NaN is within anything.
-        private static float Within(double number, double least, double most, string what)
-        {
-            Expect(number >= least && number <= most, FormattableString.Invariant($"A {what} is between {least:0.###} and {most:0.###}, not {number:0.###}."));
-            return (float)number;
-        }
-
-        private static void Expect(bool right, string otherwise)
-        {
-            if (!right)
-            {
-                throw new FormatException(otherwise);
-            }
         }
 
         private struct GroundCorner
