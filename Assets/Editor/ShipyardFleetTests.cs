@@ -211,7 +211,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(900, Cash(World));
         }
 
-        // The row with one ship and one more in all its states, and a refusal, on every phone, at every size and in every language.
+        // The row with one ship and one more in all its states, and a refusal, on every phone and at every size. What has words
+        // is there in every language.
         [UnityTest]
         public IEnumerator FleetControlsFitPhonesAtEverySize()
         {
@@ -252,7 +253,8 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
-                        foreach (var state in states)
+                        // Only a refusal has words, and only without one the ship's panel has its full height.
+                        foreach (var state in states.Where(state => language == text.Source || state is "again" or "refused"))
                         {
                             var dear = state.EndsWith("dear");
                             var possible = !dear && state != "no berth" && state != "buying";
@@ -284,7 +286,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * states.Length, checks);
+            Assert.AreEqual(FlightScreens().Count() * (2 * text.Set.All.Count + states.Length - 2), checks);
         }
 
         // However a ship is built, its picture on the tile for one more keeps clear of the edges, the price and the badge.
