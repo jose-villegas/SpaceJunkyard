@@ -271,7 +271,7 @@ namespace SpaceJunkyard.Presentation
         {
             _came = false;
             _measure.Pause();
-            if (_pushed && why != MessageEnd.Replaced)
+            if (_pushed && why != MessageEnd.Replaced && !_refusal.OffScreen)
             {
                 _pushed = false;
                 _map.GiveWay(false);

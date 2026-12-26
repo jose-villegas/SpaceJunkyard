@@ -295,6 +295,12 @@ namespace SpaceJunkyard.Tests
                 yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Icon, "No room in the other layout");
                 refusal.Leave(MessageEnd.Aside);
                 Assert.AreEqual(PanelSize.Open, SizeOf(map), "It was open there");
+
+                // Nothing changes its looks while the whole screen goes.
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                _flight.RemoveFromHierarchy();
+                Assert.AreEqual((false, PanelSize.Icon), (refusal.Shown, SizeOf(map)), "The screen went");
             }
             finally
             {
