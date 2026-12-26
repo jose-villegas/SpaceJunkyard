@@ -393,8 +393,8 @@ namespace SpaceJunkyard.Tests
             var looked = 0;
             foreach (var button in root.Query<Button>().ToList())
             {
-                // Bare in a row, a picture of a ship, or a design that does not open.
-                if (button.parent.name is "modes" or "speeds" or "sizes" ||
+                // Bare in a row or on a message, over a face of its own, a picture of a ship, or a design that does not open.
+                if (button.parent.name is "modes" or "speeds" or "sizes" || button.name == "pop-up-out" ||
                     button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice) || button.parent.ClassListContains("faulty"))
                 {
                     continue;

@@ -102,8 +102,8 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("panel-fade", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over")]
         [TestCase("groove", "text text-quiet sign warning info error-text")]
-        [TestCase("message", "text sign warning info error-text done")]
-        [TestCase("pop-up", "text text-quiet sign warning error-text")]
+        [TestCase("message", "text sign money over warning info error-text done")]
+        [TestCase("pop-up", "text text-quiet sign money over warning error-text")]
         [TestCase("tile", "text sign money over")]
         [TestCase("hollow", "text energy fuel cargo collect sunlight")]
         [TestCase("button", "button-ink button-ink-quiet text sign money over go-sign take-sign")]

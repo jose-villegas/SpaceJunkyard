@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\u98db\u8239", false), 1e-9, "A Chinese sign says as much as two letters");
             Assert.AreEqual(3.24, MessageTime.Seconds(MessageLevel.Info, "\uc6b0\uc8fc", false), 1e-9, "So does a Korean one");
             Assert.AreEqual(3.06, MessageTime.Seconds(MessageLevel.Info, "\U0001F680", false), 1e-9, "A pair of halves is one letter");
+            Assert.AreEqual(3.6, MessageTime.Seconds(MessageLevel.Info, "<money>Ten</money> words.", false), 1e-9, "Nobody reads the roles");
         }
 
         [Test]
