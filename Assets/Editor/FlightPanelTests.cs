@@ -171,7 +171,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // The sign gives the picture and the level the colour, whichever two come together.
+        // The sign gives the picture and the level the colour, whichever two come together. Only what is short has its own
+        // colour at every level, and shares its picture with another sign.
         [UnityTest]
         public IEnumerator EverySignHasItsPictureAtEveryLevel()
         {
@@ -181,20 +182,32 @@ namespace SpaceJunkyard.Tests
             _root.Q<SafeArea>().Add(badge);
             var look = badge.Q(className: "badge-sign").resolvedStyle;
             var colours = new HashSet<Color>();
+            var lacks = new Dictionary<BadgeSign, (string Colour, BadgeSign Like)>
+            {
+                [BadgeSign.Energy] = ("energy", BadgeSign.Empty), [BadgeSign.Empty] = ("energy", BadgeSign.Energy),
+                [BadgeSign.Fuel] = ("fuel", BadgeSign.Refueling)
+            };
             foreach (MessageLevel level in System.Enum.GetValues(typeof(MessageLevel)))
             {
                 badge.Show(level);
                 yield return LayoutSettles();
                 var colour = look.unityBackgroundImageTintColor;
                 Assert.IsTrue(colours.Add(colour), $"{level}: the colour of another level");
-                var pictures = new HashSet<Texture>();
+                var pictures = new Dictionary<BadgeSign, Texture>();
                 foreach (BadgeSign sign in System.Enum.GetValues(typeof(BadgeSign)))
                 {
                     badge.Show(level, sign);
                     yield return LayoutSettles();
-                    Assert.IsTrue(look.backgroundImage.texture != null && pictures.Add(look.backgroundImage.texture), $"{sign} at {level}: no picture of its own");
-                    Assert.AreEqual(colour, look.unityBackgroundImageTintColor, $"{sign} at {level}");
+                    var picture = look.backgroundImage.texture;
+                    Assert.IsNotNull(picture, $"{sign} at {level}: no picture");
+                    pictures.Add(sign, picture);
+                    AssertColour(lacks.TryGetValue(sign, out var lack) ? PaletteTests.Named(lack.Colour) : colour, look.unityBackgroundImageTintColor, $"{sign} at {level}");
                 }
+                foreach (var (sign, lack) in lacks)
+                {
+                    Assert.AreSame(pictures[lack.Like], pictures[sign], $"{sign} at {level}: the picture of {lack.Like}");
+                }
+                Assert.AreEqual(pictures.Count - 2, pictures.Values.Distinct().Count(), $"{level}: a picture for every other sign");
             }
             badge.RemoveFromHierarchy();
         }

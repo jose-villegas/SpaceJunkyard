@@ -310,7 +310,8 @@ namespace SpaceJunkyard.Tests
             SetSale(Ship(World));
             SetCash(2480);
             yield return Within(5, () => _flight.Q("again").enabledSelf);
-            yield return Within(5, () => _flight.Q("again").resolvedStyle.opacity > 0.99f);
+            // The button is bright at once, and its picture comes back softly.
+            yield return Within(5, () => _flight.Q("again-picture").resolvedStyle.opacity == 1);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;

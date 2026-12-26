@@ -60,6 +60,9 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             try
             {
+                // All that does not fit anywhere, and only then the verdict.
+                var misses = new List<string>();
+                var cards = 0;
                 Tap("tank.standard");
                 Press("turn");
                 foreach (var phone in Phones)
@@ -73,8 +76,8 @@ namespace SpaceJunkyard.Tests
                         foreach (var drawer in new[] { "tray", "design" })
                         {
                             yield return Open(drawer);
-                            CheckFingers(_root.Q("yard"), where + ", " + drawer);
-                            CheckRoom(where + ", " + drawer);
+                            Check(misses, () => CheckFingers(_root.Q("yard"), where + ", " + drawer));
+                            Check(misses, () => CheckRoom(where + ", " + drawer));
                             yield return CheckRings(where + ", " + drawer);
                         }
                     }
@@ -91,20 +94,23 @@ namespace SpaceJunkyard.Tests
                         var where = $"{language.Code}, {drawer}";
                         foreach (var row in new[] { "build", "history", "modes", "launch" })
                         {
-                            CheckFit(_root.Q(row), where);
+                            CheckFit(_root.Q(row), where, misses);
                         }
                         // A folded panel has nothing to read.
                         if (Shown(_root.Q("tray")))
                         {
-                            CheckCards(where);
+                            CheckCards(where, misses);
+                            cards++;
                         }
                         if (Shown(_root.Q("design")))
                         {
-                            CheckTiles(where);
+                            CheckTiles(where, misses);
                         }
-                        CheckRoom(where);
+                        Check(misses, () => CheckRoom(where));
                     }
                 }
+                Assert.GreaterOrEqual(cards, text.Set.All.Count);
+                AssertNone(misses);
             }
             finally
             {
@@ -1295,23 +1301,82 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(Bench().height * DpPerPoint, 130, $"{where}: bench {Bench()}");
         }
 
-        // Every card shows its number and price in full.
-        private void CheckCards(string where)
+        // Every card shows its number and price in full, clear of each other and of the picture.
+        private void CheckCards(string where, List<string> misses = null)
         {
             foreach (var card in _root.Q("modules").Children())
             {
                 foreach (var label in card.Query<Label>().ToList())
                 {
-                    Assert.LessOrEqual(label.worldBound.xMax, card.worldBound.xMax + 0.5f, $"{where}: {card.name} '{label.text}'");
-                    Assert.LessOrEqual(label.worldBound.yMax, card.worldBound.yMax + 0.5f, $"{where}: {card.name} '{label.text}'");
+                    Check(misses, () => Assert.LessOrEqual(label.worldBound.xMax, card.worldBound.xMax + 0.5f, $"{where}: {card.name} '{label.text}'"));
+                    Check(misses, () => Assert.LessOrEqual(label.worldBound.yMax, card.worldBound.yMax + 0.5f, $"{where}: {card.name} '{label.text}'"));
                     // The note about the hull wraps within its cell.
                     var wraps = label.resolvedStyle.whiteSpace == WhiteSpace.Normal;
                     var size = label.MeasureTextSize(label.text, label.contentRect.width,
                         wraps ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
-                    Assert.LessOrEqual(size.x, label.contentRect.width + 1, $"{where}: {card.name} '{label.text}'");
-                    Assert.LessOrEqual(size.y, label.contentRect.height + 1, $"{where}: {card.name} '{label.text}'");
+                    Check(misses, () => Assert.LessOrEqual(size.x, label.contentRect.width + 1, $"{where}: {card.name} '{label.text}'"));
+                    Check(misses, () => CheckHeight(label, size.y, 1, label.resolvedStyle.fontSize, $"{where}: {card.name} '{label.text}'"));
+                    if (wraps || label.parent != card)
+                    {
+                        continue;
+                    }
+                    Check(misses, () =>
+                    {
+                        var (top, bottom) = Letters(label, size.y, label.resolvedStyle.fontSize);
+                        var start = label.worldBound.yMin + label.contentRect.yMin;
+                        foreach (var other in new[] { card.Q("thumb"), card.Q("effect"), card.Q("price") }.Where(other => other != null && other != label && Shown(other)))
+                        {
+                            Assert.IsTrue(start + top >= other.worldBound.yMax || start + bottom <= other.worldBound.yMin,
+                                $"{where}: {card.name} '{label.text}' from {start + top} to {start + bottom} runs into {other.name} at {other.worldBound}");
+                        }
+                    });
                 }
             }
+        }
+
+        // The check itself: a price two points too large or two points too high is found, on small cards and large ones.
+        [UnityTest]
+        public IEnumerator Yard_APriceThatLeavesItsPlaceIsFound()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(100);
+                foreach (var (width, height, dpi) in new[] { (1334, 750, 326f), (1600, 900, 96f) })
+                {
+                    yield return UseScreen(width, height, dpi);
+                    var where = $"{width}x{height}";
+                    var price = _root.Q("modules").Q<Label>("price");
+                    var usual = price.resolvedStyle.fontSize;
+                    AssertNone(CardMisses(where));
+                    price.style.fontSize = usual + 2;
+                    yield return LayoutSettles();
+                    Assert.IsTrue(CardMisses(where).Any(miss => miss.Contains($"'{price.text}': its letters")), $"{where}: too large");
+                    var misses = new List<string>();
+                    CheckFit(_root.Q("tray"), where, misses);
+                    Assert.IsTrue(misses.Any(miss => miss.Contains($"'{price.text}': its letters")), $"{where}: too large for its panel");
+                    price.style.fontSize = StyleKeyword.Null;
+                    price.style.translate = new Translate(0, -2);
+                    yield return LayoutSettles();
+                    Assert.IsTrue(CardMisses(where).Any(miss => miss.Contains($"'{price.text}' from") && miss.Contains("runs into effect")), $"{where}: too high");
+                    price.style.translate = StyleKeyword.Null;
+                    yield return LayoutSettles();
+                    AssertNone(CardMisses(where));
+                }
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        private List<string> CardMisses(string where)
+        {
+            var misses = new List<string>();
+            CheckCards(where, misses);
+            return misses;
         }
 
         // The rings of the selected part lie on the bench, are big enough to tell apart and turn the part.
