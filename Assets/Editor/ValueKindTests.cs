@@ -11,7 +11,7 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
-    // A value has the colour of what it counts, its sign and its number alike, wherever it stands.
+    // A value has the colour of what it counts, its sign, its label and its number alike, wherever it stands.
     public partial class ShipyardTests
     {
         [UnityTest]
@@ -29,7 +29,8 @@ namespace SpaceJunkyard.Tests
             foreach (var (name, (sign, number)) in kinds)
             {
                 AssertKind(_root.Q(name), sign, number);
-                AssertColour(PaletteTests.Named("text-quiet"), _root.Q(name).Q(className: "caption").resolvedStyle.color, $"{name}: its words");
+                // Only the neutral ones tell the label from the number by its colour.
+                AssertColour(PaletteTests.Named(number is "text" or "collect" ? "text-quiet" : number), _root.Q(name).Q(className: "caption").resolvedStyle.color, $"{name}: its label");
             }
 
             // What is wrong comes before the kind, for as long as it is wrong.
@@ -39,6 +40,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreEqual("-$50", _root.Q<Label>("left").text);
             AssertKind(_root.Q("left-row"), "over", "over");
+            AssertColour(PaletteTests.Named("over"), _root.Q("left-row").Q(className: "caption").resolvedStyle.color, "Its label too");
             AssertKind(_root.Q("cost-row"), "money", "money");
             Press("undo");
             yield return null;
@@ -124,7 +126,7 @@ namespace SpaceJunkyard.Tests
             {
                 AssertColour(PaletteTests.Named(name), _flight.Q(number).resolvedStyle.color, $"{name}: the number");
                 AssertColour(PaletteTests.Named(bar), _flight.Q($"{name}-fill").resolvedStyle.backgroundColor, $"{name}: the bar");
-                AssertColour(PaletteTests.Named("text-quiet"), _flight.Q($"{name}-label").resolvedStyle.color, $"{name}: its word");
+                AssertColour(PaletteTests.Named(name), _flight.Q($"{name}-label").resolvedStyle.color, $"{name}: its label");
             }
             foreach (var (sign, colour) in new[]
                 {
@@ -151,6 +153,7 @@ namespace SpaceJunkyard.Tests
                 _flight.Q("energy").EnableInClassList("sunlit", sunlit);
                 yield return null;
                 AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-percent").resolvedStyle.color, $"sunlit {sunlit}: the number");
+                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-label").resolvedStyle.color, $"sunlit {sunlit}: the label");
                 AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-fill").resolvedStyle.backgroundColor, $"sunlit {sunlit}: the bar");
             }
         }

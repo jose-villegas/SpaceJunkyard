@@ -1,6 +1,7 @@
 /* The signs both screens share. Palette.uss comes before it. */
 
-/* A value has the colour of its kind, sign and number alike. The class stands on what holds both. */
+/* A value has the colour of its kind: sign, label and number alike. The class stands on what holds them, and label and number
+   take the colour from there, so no other sheet may give them one. */
 .effect {
     color: var(--text);
     -unity-background-image-tint-color: var(--text);
@@ -50,6 +51,10 @@
 }
 .kind-time .icon, .effect.kind-time {
     -unity-background-image-tint-color: var(--text);
+}
+/* Without a colour of its own, the label is the quiet one of the two. */
+.kind-collect .caption, .kind-time .caption {
+    color: var(--text-quiet);
 }
 
 /* A message: the icon of its level, then its words. */

@@ -58,6 +58,20 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // A later sheet with a colour for the row, the label or the number would hide that of the kind.
+        [Test]
+        public void OnlyTheSheetOfTheSignsColoursAValue()
+        {
+            foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Signs.uss"))
+            {
+                foreach (Match rule in Regex.Matches(Text(path), @"([^{}]+)\{([^{}]*)\}"))
+                {
+                    var names = Regex.IsMatch(rule.Groups[1].Value, @"\.(meter|spec|caption|value|percent)\b|#(fuel|energy|cargo)-(label|percent)\b|#cargo-count\b");
+                    Assert.IsFalse(names && Regex.IsMatch(rule.Groups[2].Value, @"(^|[\s;])color:"), $"{Path.GetFileName(path)}: {rule.Groups[1].Value.Trim()}");
+                }
+            }
+        }
+
         [Test]
         public void EveryScreenLoadsItFirst()
         {

@@ -307,7 +307,6 @@
 }
 #fuel-label, #energy-label, #cargo-label {
     flex-grow: 1;
-    color: var(--text-quiet);
 }
 .gauge {
     width: 56px;
