@@ -134,6 +134,7 @@ namespace SpaceJunkyard.Presentation
             row.AddToClassList("design-line");
             var open = new Button { name = name };
             open.AddToClassList("design-row");
+            open.AddToClassList(ButtonRole.Plain);
             open.clicked += () =>
             {
                 Close();
@@ -194,7 +195,7 @@ namespace SpaceJunkyard.Presentation
         {
             var bin = new Button { name = $"{name}-delete", tooltip = _text.Get("yard.delete") };
             bin.AddToClassList("glyph");
-            bin.AddToClassList("takes");
+            bin.AddToClassList(ButtonRole.TakeLight);
             bin.AddToClassList("bin");
             var written = Written(file, Moment);
             var time = file.Name != null && file.Kept ? written : null;

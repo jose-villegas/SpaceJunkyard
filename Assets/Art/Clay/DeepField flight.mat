@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: DeepField flight
-  m_Shader: {fileID: 4800000, guid: e2402f8a4d9b47b880f9b620438a0ea8, type: 3}
+  m_Shader: {fileID: 4800000, guid: b85a5f945d274be29f8639c598cd638b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -19,12 +19,12 @@ Material:
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
-  m_LockedProperties:
+  m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: de8f049eb0c14f7984510f84951df0f7, type: 3}
+        m_Texture: {fileID: 8900000, guid: de8f049eb0c14f7984510f84951df0f7, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []

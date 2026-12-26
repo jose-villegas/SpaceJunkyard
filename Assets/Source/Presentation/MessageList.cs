@@ -18,19 +18,25 @@ namespace SpaceJunkyard.Presentation
         // The most of the height of the screen that the lines take.
         private const float Share = 0.4f;
         private const long FadeMilliseconds = 200;
+        // Longer than one frame, and shorter than anyone needs to do something.
+        private const long AtOnceMilliseconds = 100;
 
         private readonly VisualElement _panel;
         private readonly SafeArea _area;
         private readonly IconToggle _toggle;
         private readonly PanelBadge _badge;
         private readonly ScrollView _rows;
+        private readonly VisualElement _stack;
         // The most important first.
         private readonly List<Line> _lines = new();
         private readonly IVisualElementScheduledItem _gone;
         private readonly IVisualElementScheduledItem _scroll;
+        private readonly IVisualElementScheduledItem _moveAgain;
         private Line _latest;
         private bool _tight;
         private bool _closed;
+        // What comes now belongs to what the panel just changed to.
+        private bool _atOnce;
 
         // A line came, by itself or because the player asked for it.
         internal event Action Came;
@@ -41,7 +47,7 @@ namespace SpaceJunkyard.Presentation
         internal float Least { get; private set; }
         internal float Wanted => Least > 0 ? Mathf.Max(Row, Mathf.Min(Most, Content - Gap)) + Below : 0;
 
-        // Only one line in sight, and the others scroll.
+        // Only one line in sight, and the others scroll. Without news that is the most important one.
         internal bool Tight
         {
             set
@@ -49,13 +55,17 @@ namespace SpaceJunkyard.Presentation
                 if (_tight != value)
                 {
                     _tight = value;
+                    if (value)
+                    {
+                        _latest ??= _lines.Find(line => line.Shown);
+                    }
                     Arrange();
                 }
             }
         }
 
         private float Most => Mathf.Max(Row, Share * _area.layout.height);
-        private float Content => _rows.contentContainer.layout.height;
+        private float Content => _stack.layout.height;
 
         internal MessageList(VisualElement panel)
         {
@@ -63,16 +73,20 @@ namespace SpaceJunkyard.Presentation
             _area = panel.GetFirstAncestorOfType<SafeArea>();
             _badge = panel.Q<PanelBadge>();
             _rows = panel.Q<ScrollView>();
+            _stack = _rows.Q("message-lines");
             _toggle = new IconToggle(panel, "Messages", PanelSize.Open) { Missing = () => _lines.Exists(line => line.Missing) };
             _gone = panel.schedule.Execute(() => _panel.style.display = DisplayStyle.None);
             _gone.Pause();
             _scroll = panel.schedule.Execute(ScrollToLatest);
             _scroll.Pause();
-            EdgeFades.Watch(_rows, false);
+            _moveAgain = panel.schedule.Execute(() => ComeAtOnce(false));
+            _moveAgain.Pause();
+            // Without soft edges: only the sky lies behind the lines, where a fade shows as a box.
+            _rows.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             _toggle.Tapped += Tap;
-            _area.CompactChanged += Tap;
+            _area.CompactChanged += Relayout;
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
-            _rows.contentContainer.RegisterCallback<GeometryChangedEvent>(Measure);
+            _stack.RegisterCallback<GeometryChangedEvent>(Measure);
             Follow();
             _panel.style.display = DisplayStyle.None;
         }
@@ -82,10 +96,11 @@ namespace SpaceJunkyard.Presentation
             _closed = true;
             _gone.Pause();
             _scroll.Pause();
+            _moveAgain.Pause();
             _toggle.Tapped -= Tap;
-            _area.CompactChanged -= Tap;
+            _area.CompactChanged -= Relayout;
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
-            _rows.contentContainer.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _stack.UnregisterCallback<GeometryChangedEvent>(Measure);
             _toggle.Dispose();
         }
 
@@ -95,11 +110,11 @@ namespace SpaceJunkyard.Presentation
         {
             var line = new Line(this, stays);
             _lines.Add(line);
-            _rows.Insert(0, line.Place);
+            _stack.Insert(0, line.Place);
             return line;
         }
 
-        // The panel shows something else now, so nothing travels.
+        // The panel shows something else now, so nothing travels: neither what leaves nor what there is to say instead.
         internal void Forget()
         {
             foreach (var line in _lines)
@@ -109,17 +124,36 @@ namespace SpaceJunkyard.Presentation
                     line.Forget();
                 }
             }
+            ComeAtOnce(true);
+            _moveAgain.ExecuteLater(AtOnceMilliseconds);
         }
 
-        // The icon opened or closed the list, or another layout has its own choice.
+        private void ComeAtOnce(bool atOnce)
+        {
+            _atOnce = atOnce;
+            _panel.EnableInClassList("at-once", atOnce);
+        }
+
+        // The player opened or closed the list.
         private void Tap()
+        {
+            Unfold(true);
+        }
+
+        // Another layout has its own choice.
+        private void Relayout()
+        {
+            Unfold(false);
+        }
+
+        private void Unfold(bool asked)
         {
             var open = _toggle.Size == PanelSize.Open;
             for (var i = _lines.Count - 1; i >= 0; i--)
             {
                 if (open)
                 {
-                    _lines[i].Return();
+                    _lines[i].Return(asked);
                 }
                 else
                 {
@@ -179,10 +213,12 @@ namespace SpaceJunkyard.Presentation
         private void Arrange()
         {
             var most = (_tight ? Row : Most) + Gap;
-            _rows.style.height = Mathf.Min(Content, most);
+            // Only the limit: the layout makes the list as high as its lines. A height taken from them here would move them by
+            // a part of a pixel, which rounds their height anew and asks for another one, without end.
+            _rows.style.maxHeight = most;
             // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
             var picking = Content > most + 0.5f ? PickingMode.Position : PickingMode.Ignore;
-            for (var part = _rows.contentContainer; part != _panel; part = part.hierarchy.parent)
+            for (var part = _stack; part != _panel; part = part.hierarchy.parent)
             {
                 part.pickingMode = picking;
             }
@@ -192,12 +228,18 @@ namespace SpaceJunkyard.Presentation
         // A new line comes into sight, unless a finger or the mouse is on the list.
         private void ScrollToLatest()
         {
+            // With all of them in sight, nothing is left of the way they scrolled while they came.
+            if (Content <= _rows.layout.height + 0.5f)
+            {
+                _rows.scrollOffset = Vector2.zero;
+            }
             if (_latest == null || _lines.Exists(line => line.Held))
             {
                 return;
             }
             _rows.ScrollTo(_latest.Place);
-            if (_latest.Place.layout.height >= Row)
+            // Its place has opened all the way.
+            if (_latest.Place.layout.height >= Row + (UiMotion.Reduced ? 0 : Gap) - 0.5f)
             {
                 _latest = null;
             }
@@ -211,6 +253,8 @@ namespace SpaceJunkyard.Presentation
             private readonly IVisualElementScheduledItem _over;
             private int _reason;
             private bool _news;
+            // It never came, because something else said it.
+            private bool _owed;
             private string _words;
             private string _value;
 
@@ -221,7 +265,11 @@ namespace SpaceJunkyard.Presentation
             internal bool Counts { get; private set; }
             internal bool Shown => _popUp.Shown;
             internal bool Held => _popUp.Held;
+            internal double SecondsLeft => _popUp.SecondsLeft;
             internal bool Missing => Counts && !Shown;
+
+            // Whether something else in sight says it now, for whoever has such a thing.
+            internal Func<bool> Elsewhere { private get; set; }
 
             internal Line(MessageList list, bool stays)
             {
@@ -234,9 +282,17 @@ namespace SpaceJunkyard.Presentation
                 _over.Pause();
             }
 
+            // It did not come for this reason, because something else said it.
+            internal bool IsQuiet(int reason)
+            {
+                return _owed && _reason == reason;
+            }
+
             // The same reason again only follows the language. News is over with its line. An answer to the player shows even
-            // while the list is closed.
-            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool answer = false)
+            // while the list is closed. A quiet one only counts on the icon: it comes when it is no longer quiet, or when the
+            // player taps the icon.
+            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool answer = false,
+                bool quiet = false)
             {
                 var known = _reason == reason;
                 (_reason, Level, _news) = (reason, level, news);
@@ -247,21 +303,37 @@ namespace SpaceJunkyard.Presentation
                         (_words, _value) = (words, value);
                         _popUp.Reword(words, value);
                     }
+                    if (_owed && !quiet)
+                    {
+                        _owed = false;
+                        Come(false);
+                    }
                     return;
                 }
                 (_words, _value) = (words, value);
                 Counts = true;
+                _owed = quiet;
+                if (quiet)
+                {
+                    // It may still show the reason before this one.
+                    _popUp.Leave(MessageEnd.Solved);
+                    _list.Follow();
+                    return;
+                }
+                Come(answer);
+            }
+
+            private void Come(bool answer)
+            {
                 if (answer)
                 {
                     _list._toggle.Answers = true;
                 }
-                if (_list._toggle.Chosen == PanelSize.Open || answer)
+                // In a closed list, only an answer shows. What it turns into is still the answer.
+                var said = (_list._toggle.Chosen == PanelSize.Open || answer || Shown) && Say();
+                if (!said && _news)
                 {
-                    Say();
-                }
-                else if (news)
-                {
-                    _over.ExecuteLater((long)(1000 * MessageTime.Seconds(level, words + value, false)));
+                    _over.ExecuteLater((long)(1000 * MessageTime.Seconds(Level, _words + _value, false)));
                 }
                 _list.Follow();
             }
@@ -272,7 +344,7 @@ namespace SpaceJunkyard.Presentation
                 if (_reason != 0)
                 {
                     _reason = 0;
-                    Counts = false;
+                    Counts = _owed = false;
                     _popUp.Leave(MessageEnd.Solved);
                     _list.Follow();
                 }
@@ -281,14 +353,14 @@ namespace SpaceJunkyard.Presentation
             internal void Forget()
             {
                 _reason = 0;
-                Counts = false;
+                Counts = _owed = false;
                 _popUp.Leave(MessageEnd.Aside, true);
                 _list.Follow();
             }
 
-            internal void Return()
+            internal void Return(bool asked)
             {
-                if (Missing)
+                if (Missing && (asked || !_owed && Elsewhere?.Invoke() != true))
                 {
                     Say();
                 }
@@ -299,18 +371,24 @@ namespace SpaceJunkyard.Presentation
                 _popUp.Leave(MessageEnd.Aside);
             }
 
-            private void Say()
+            // Refused by its pop-up, it only counts on the icon, and a tap asks again.
+            private bool Say()
             {
+                _owed = false;
+                if (!_popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce))
+                {
+                    return false;
+                }
                 _over.Pause();
-                _popUp.Show(Level, _words, value: _value);
                 Place.AddToClassList("taken");
                 _list._latest = this;
                 _list.Came?.Invoke();
+                return true;
             }
 
             private void Leave(MessageEnd why)
             {
-                if (why != MessageEnd.Replaced)
+                if (why != MessageEnd.Replaced && !_popUp.OffScreen)
                 {
                     Place.RemoveFromClassList("taken");
                     Expire();

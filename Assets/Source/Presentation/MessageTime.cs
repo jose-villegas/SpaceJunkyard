@@ -34,6 +34,8 @@ namespace SpaceJunkyard.Presentation
         // Until its reason is gone.
         internal bool Lasts { get; private set; }
         internal bool Over => !Lasts && _left <= 0;
+        // Of the time to read it, in seconds.
+        internal double Left => Math.Max(_left, 0);
 
         // How long a message stays that leaves by itself, in seconds.
         internal static double Seconds(MessageLevel level, string words, bool readAloud)

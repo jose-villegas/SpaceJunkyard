@@ -43,6 +43,7 @@ namespace SpaceJunkyard.Tests
 
             // The words leave, and their sign stays.
             yield return Arrive();
+            CheckSeen(Lines()[0], "It cannot save");
             Release();
             PassLines(20);
             Assert.AreEqual(("", "1"), (Said(), MessageCount));
@@ -176,11 +177,16 @@ namespace SpaceJunkyard.Tests
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                // A phone has no x, so the words have its room.
+                _flight.Query<PopUp>().ForEach(message => message.Closable = false);
                 yield return FailOnce(disk);
                 yield return Within(15, () => Said() == CannotSave);
                 yield return Arrive();
                 Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One line always has room");
                 SetSale(entity);
+                yield return Within(5, () => Lines().Count == 2);
+                yield return Arrive();
+                // The ship's panel has given way, so it no longer says these two itself.
                 yield return SetCharge(entity, 0);
                 yield return Within(5, () => Lines().Count == 3);
                 yield return Arrive();
@@ -205,9 +211,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(PanelSize.Line, SizeOf(ship), $"{where}: the ship gives way");
                 Assert.IsTrue(Shown(_root.Q("collect")) && Shown(_root.Q("sell")), where);
                 CheckLeftColumn(resources, rows, ship, where);
-                yield return CheckFades(rows, () => rows.scrollOffset.y, y => rows.scrollOffset = new Vector2(0, y),
-                    rows.contentViewport, rows.contentContainer, where);
-                Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), $"{where}: the worst");
+                yield return CheckScroll(rows, where);
 
                 // The player wants the ship. One line stays, and the others scroll.
                 SpaceJunkyardTests.Submit(_root.Q<Button>("ship-toggle"));
@@ -216,9 +220,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(PanelSize.Open, SizeOf(ship), where);
                 Assert.AreEqual(52, rows.layout.height, 0.6f, where);
                 CheckLeftColumn(resources, rows, ship, where);
-                yield return CheckFades(rows, () => rows.scrollOffset.y, y => rows.scrollOffset = new Vector2(0, y),
-                    rows.contentViewport, rows.contentContainer, where);
-                Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), $"{where}: the worst");
+                yield return CheckScroll(rows, where);
                 Assert.IsTrue(Lines().Take(3).All(line => !line.worldBound.Overlaps(ship.worldBound)), where);
             }
             finally
@@ -228,6 +230,43 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
             }
+        }
+
+        // The worst is in sight, and the others are a swipe away.
+        private IEnumerator CheckScroll(ScrollView rows, string where)
+        {
+            Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), $"{where}: the worst");
+            Assert.IsFalse(Shown(rows.verticalScroller), $"{where}: a scroll bar");
+            var bottom = rows.scrollOffset;
+            rows.scrollOffset = Vector2.zero;
+            yield return LayoutSettles();
+            Assert.IsTrue(Inside(rows.worldBound, Lines()[0].worldBound), $"{where}: the least");
+            rows.scrollOffset = bottom;
+            yield return LayoutSettles();
+        }
+
+        // A place without a line would be a hole in the list.
+        [UnityTest]
+        public IEnumerator ALineThatIsRefusedOnlyCountsUntilItIsAskedFor()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            yield return CloseShip();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            // The receipt, the battery, the saving and the order, from the top.
+            var line = _flight.Q("messages").Query<PopUp>().ToList()[1];
+            line.Show(MessageLevel.Warning, "Busy", true);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => MessageCount == "1");
+            Assert.AreEqual("Busy", Said());
+            Assert.IsFalse(line.parent.ClassListContains("taken"), "A place for nothing");
+            line.Leave(MessageEnd.Solved);
+            yield return LayoutSettles();
+            Assert.AreEqual(("", "1"), (Said(), MessageCount));
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual(Flat, Said());
+            Assert.IsTrue(line.parent.ClassListContains("taken"));
         }
 
         // The next try comes by itself, a few seconds later.

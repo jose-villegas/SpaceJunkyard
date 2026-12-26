@@ -397,7 +397,7 @@ namespace SpaceJunkyard.Tests
                 AssertReadable(_root.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor, panel, $"{ship.State}: its icon");
                 Assert.IsNotNull(_root.Q(className: "mark").resolvedStyle.backgroundImage.texture, $"{ship.State}: no icon before the message");
             }
-            Assert.AreEqual(3, faces.Count, "Green, red and the usual blue");
+            Assert.AreEqual(3, faces.Count, "Green, dry and the usual blue");
         }
 
         // One design of each state, with the amount it is over budget.

@@ -3,15 +3,17 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // One message: the icon of its level, then its words in the same colour, and an amount if there is one. Signs.uss gives it
-    // its look on every screen.
+    // One message: the icon of its level, then its words, and an amount if there is one. Signs.uss gives it its look and its
+    // colours on every screen.
     internal sealed class MessageRow : VisualElement
     {
-        // Words that are too long for one line wait, run to their end at this speed in points per second, wait and go back.
+        // Words that are too long for one line wait, run past their end at this speed in points per second, wait and go back.
         private const float Waits = 2;
         private const float Speed = 30;
         private const float WaitsAtEnd = 1.5f;
         private const float GoesBack = 0.3f;
+        // Between the last letter and the soft edge, in points.
+        private const float Air = 4;
         private const float Slack = 0.5f;
 
         private readonly RoleText _words = new();
@@ -21,6 +23,15 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _before;
         private readonly VisualElement _after;
         private float _ran;
+
+        private float Hidden => _words.layout.width - _window.layout.width;
+        // So far that the last letter stands clear of the soft edge.
+        private float Way => Hidden + _after.layout.width + Air;
+        // When the words have rested at their end and go back.
+        private float Rested => Waits + Way / Speed + WaitsAtEnd;
+        // The seconds until all of its words have been in sight, the last ones for a moment.
+        internal float Unseen => _window != null && Hidden > Slack ? Mathf.Max(0, Rested - _ran) : 0;
+        internal bool SeenWhole => Unseen <= 0;
 
         internal MessageRow(bool oneLine = false)
         {
@@ -37,6 +48,9 @@ namespace SpaceJunkyard.Presentation
                 _before = EdgeFades.Add(_window, "fade-left", EdgeFades.Edge.Left);
                 _after = EdgeFades.Add(_window, "fade-right", EdgeFades.Edge.Right);
                 _words.usageHints = UsageHints.DynamicTransform;
+                // The soft edges are there from the start, and also while somebody holds the message.
+                _window.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
+                _words.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
             }
             Add(_window ?? _words);
             _value.AddToClassList("value");
@@ -59,16 +73,16 @@ namespace SpaceJunkyard.Presentation
             Run(0);
         }
 
-        // Real seconds, for as long as nobody holds the message.
-        internal void Run(float seconds)
+        // Real seconds, for as long as nobody holds the message. If it leaves once they are read, they stay at their end.
+        internal void Run(float seconds, bool leaves = false)
         {
             if (_window == null)
             {
                 return;
             }
-            _ran += seconds;
-            var hidden = _words.layout.width - _window.layout.width;
-            var x = hidden > Slack ? -Along(_ran, hidden) : 0;
+            _ran = leaves && !SeenWhole ? Mathf.Min(_ran + seconds, Rested) : _ran + seconds;
+            var hidden = Hidden;
+            var x = hidden > Slack ? -Along(_ran, Way) : 0;
             _before.EnableInClassList("shown", x < -Slack);
             _after.EnableInClassList("shown", hidden + x > Slack);
             if (_words.style.translate.value.x.value != x)
@@ -78,12 +92,12 @@ namespace SpaceJunkyard.Presentation
         }
 
         // How far the words have run after this time.
-        internal static float Along(float seconds, float hidden)
+        private static float Along(float seconds, float way)
         {
-            var way = hidden / Speed;
-            var at = Mathf.Repeat(seconds, Waits + way + WaitsAtEnd + GoesBack);
-            var back = (at - Waits - way - WaitsAtEnd) / GoesBack;
-            return hidden * Mathf.Min(Mathf.Clamp01((at - Waits) / way), 1 - Mathf.Clamp01(back));
+            var runs = way / Speed;
+            var at = Mathf.Repeat(seconds, Waits + runs + WaitsAtEnd + GoesBack);
+            var back = (at - Waits - runs - WaitsAtEnd) / GoesBack;
+            return way * Mathf.Min(Mathf.Clamp01((at - Waits) / runs), 1 - Mathf.Clamp01(back));
         }
     }
 }

@@ -29,10 +29,18 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _picture;
         private readonly PanelBadge _offer;
         private readonly WaitingDots _buying;
+        private readonly IVisualElementScheduledItem _measure;
         private ILocalizer _text;
         private Refusal _reason;
         private bool _pictured;
         private bool _pushed;
+        // How far down the map went before it made room.
+        private float _mapBottom;
+        // The refusal has its own words and size, not those of the one before it.
+        private bool _came;
+        // The player opened the map after the refusal came.
+        private bool _mapLast;
+        private Entity _inView;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, IconToggle map)
         {
@@ -52,7 +60,16 @@ namespace SpaceJunkyard.Presentation
             _again.clicked += Buy;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
-            _refusal.RegisterCallback<GeometryChangedEvent>(MakeRoom);
+            _refusal.RegisterCallback<GeometryChangedEvent>(Measure);
+            _mapPanel.RegisterCallback<GeometryChangedEvent>(Measure);
+            _panel.RegisterCallback<GeometryChangedEvent>(Measure);
+            _measure = _refusal.schedule.Execute(() =>
+            {
+                _came = true;
+                MakeRoom();
+            });
+            _measure.Pause();
+            _refusal.Comes += PreferRefusal;
             _refusal.Left += GiveBack;
             _map.Tapped += PreferMap;
             Refresh();
@@ -63,6 +80,9 @@ namespace SpaceJunkyard.Presentation
             _again.clicked -= Buy;
             _bridge.FleetChanged -= Refresh;
             _bridge.Bought -= Answer;
+            _mapPanel.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _panel.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _refusal.Comes -= PreferRefusal;
             _refusal.Left -= GiveBack;
             _refusal.RemoveFromHierarchy();
             _map.Tapped -= PreferMap;
@@ -83,6 +103,12 @@ namespace SpaceJunkyard.Presentation
         private void Refresh()
         {
             var ships = _bridge.Fleet;
+            if (_inView != _bridge.Selected)
+            {
+                // The icon tells of other ships from now on.
+                _inView = _bridge.Selected;
+                _state.Meet();
+            }
             _panel.style.display = _bridge.FleetKnown ? DisplayStyle.Flex : DisplayStyle.None;
             _toggle.Value = $"{ships.Count}";
             while (_tiles.Count < ships.Count)
@@ -119,24 +145,33 @@ namespace SpaceJunkyard.Presentation
                 _state.Show(_bridge.CanBuyAgain ? MessageLevel.Info : null, BadgeSign.More);
                 return;
             }
-            var worst = MessageLevel.Info;
+            var (level, sign) = Worst(ships, _bridge.Selected);
+            _state.Show(level, sign);
+        }
+
+        // Of the ships out of view, in whatever order they come.
+        internal static (MessageLevel Level, BadgeSign Sign) Worst(IReadOnlyList<FleetShip> ships, Entity inView)
+        {
+            var (worst, sign) = (MessageLevel.Info, BadgeSign.Well);
             foreach (var ship in ships)
             {
-                if (ship.Ship != _bridge.Selected && ship.Level > worst)
+                // Of what runs low, energy comes first, and work that waits for it before a ship at rest.
+                if (ship.Ship != inView && (ship.Level > worst || ship.Level == worst &&
+                    (ship.Doing == BadgeSign.Energy || ship.Doing == BadgeSign.Empty && sign == BadgeSign.Fuel)))
                 {
-                    worst = ship.Level;
+                    (worst, sign) = (ship.Level, ship.Doing);
                 }
             }
-            _state.Show(worst, worst == MessageLevel.Info ? BadgeSign.Well : BadgeSign.Level);
+            return (worst, sign);
         }
 
         private void ShowOffer()
         {
             _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            _again.SetEnabled(_bridge.CanBuyAgain && !_bridge.Buying);
+            ButtonLock.Set(_again, _bridge.CanBuyAgain && !_bridge.Buying);
             _price.text = $"${_bridge.AgainPrice}";
-            _again.EnableInClassList("over", _bridge.AgainTooDear);
-            _price.EnableInClassList("buying", _bridge.Buying);
+            _again.EnableInClassList("buying", _bridge.Buying);
+            ButtonRole.Give(_again, _bridge.AgainTooDear && !_bridge.Buying ? ButtonRole.Refused : ButtonRole.Trade);
             _buying.Waiting = _bridge.Buying;
             if (_bridge.AgainTooDear && !_bridge.Buying)
             {
@@ -190,18 +225,52 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Whichever came last has the column, if there is no room for both.
-        private void MakeRoom(GeometryChangedEvent evt)
+        private void MakeRoom()
         {
-            var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
-            if (_refusal.Shown && top < _mapPanel.worldBound.yMax)
+            if (!_came)
             {
-                _pushed = true;
-                _map.GiveWay(true);
+                return;
             }
+            // Another layout opened it again, and there it may reach further down.
+            _pushed &= _map.Size != PanelSize.Open;
+            var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
+            var bottom = _pushed ? _mapBottom : _mapPanel.worldBound.yMax;
+            if (_pushed || !(top < bottom))
+            {
+                // A shorter one took the place of the one that needed the room.
+                if (_pushed && top >= bottom)
+                {
+                    _pushed = false;
+                    _map.GiveWay(false);
+                }
+                return;
+            }
+            if (_mapLast)
+            {
+                _refusal.Leave(MessageEnd.Aside);
+                return;
+            }
+            _pushed = true;
+            _mapBottom = bottom;
+            _map.GiveWay(true);
+        }
+
+        private void Measure(GeometryChangedEvent evt)
+        {
+            MakeRoom();
+        }
+
+        // One as large as the last comes without any change of its size, so it is measured once its words are laid out.
+        private void PreferRefusal()
+        {
+            _mapLast = false;
+            _measure.ExecuteLater(0);
         }
 
         private void GiveBack(MessageEnd why)
         {
+            _came = false;
+            _measure.Pause();
             if (_pushed && why != MessageEnd.Replaced)
             {
                 _pushed = false;
@@ -211,6 +280,7 @@ namespace SpaceJunkyard.Presentation
 
         private void PreferMap()
         {
+            _mapLast = _map.Size == PanelSize.Open;
             if (_pushed)
             {
                 _refusal.Leave(MessageEnd.Aside);
@@ -231,6 +301,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Button = new Button(() => choose(_ship));
                 Button.AddToClassList("tile");
+                Button.AddToClassList(ButtonRole.Choice);
                 _picture.AddToClassList("tile-picture");
                 _number.AddToClassList("tile-number");
                 Button.Add(_picture);

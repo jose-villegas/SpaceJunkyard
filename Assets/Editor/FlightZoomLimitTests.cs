@@ -15,7 +15,7 @@ using UnityEngine.TestTools;
 
 namespace SpaceJunkyard.Tests
 {
-    public partial class FlightZoomTests
+    public partial class FlightViewTests
     {
         // A frame on a busy machine, in which the wings open at once at 120x.
         private const float LongFrame = 0.25f;
