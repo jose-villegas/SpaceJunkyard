@@ -197,7 +197,7 @@ namespace SpaceJunkyard.Tests
             var before = parts.Select(Colours).ToList();
             ButtonLock.Set(root, false);
             yield return Seconds(0.4f);
-            Assert.AreEqual(0.85f, root.resolvedStyle.opacity, 0.01f, $"{where} dims as one");
+            Assert.AreEqual(PaletteTests.Covered, root.resolvedStyle.opacity, 0.01f, $"{where} dims as one");
             for (var i = 0; i < parts.Count; i++)
             {
                 AssertSame(before[i], Colours(parts[i]), $"{where}, covered: {parts[i].name}");
@@ -259,7 +259,8 @@ namespace SpaceJunkyard.Tests
                 // Pressed, the edge goes into the face.
                 Touch(0, button.worldBound.center, TouchPhase.Began);
                 yield return Pass(0.3f);
-                Assert.AreEqual(0, CornerPixels(button, "go-lip"), "Pressed");
+                // Where the face ends on the dark, two or three pixels of its smooth rim look like the edge.
+                Assert.Less(CornerPixels(button, "go-lip"), 6, "Pressed");
                 Touch(0, button.worldBound.center, TouchPhase.Canceled);
                 yield return Pass(0.6f);
                 Assert.Greater(CornerPixels(button, "go-lip"), 20, "Let go");

@@ -78,6 +78,9 @@
     /* Cannot be used now, for whatever reason: one flat grey for every kind of button. */
     --locked: rgb(79, 84, 108);
     --locked-ink: rgb(218, 221, 232);
+    /* What is left of a whole screen that is covered or busy. Grey buttons over bright clay are hard to read under it, which is
+       accepted, as nothing can be pressed then. */
+    --covered: 0.9;
     /* Around what the keys are on. */
     --focus: rgb(255, 184, 44);
     --tile: rgb(26, 35, 70);

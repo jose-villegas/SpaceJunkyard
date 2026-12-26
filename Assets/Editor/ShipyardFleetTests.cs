@@ -264,6 +264,7 @@ namespace SpaceJunkyard.Tests
                             picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
                             badge.Show(dear ? MessageLevel.Error : possible ? MessageLevel.Info : null, dear ? BadgeSign.Money : BadgeSign.More);
                             again.SetEnabled(possible);
+                            again.EnableInClassList(ButtonLock.Locked, !possible);
                             tip.text = text.Get("tip.refused");
                             tip.parent.style.display = state == "refused" ? DisplayStyle.Flex : DisplayStyle.None;
                             tip.parent.EnableInClassList("error", state == "refused");

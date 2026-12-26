@@ -93,7 +93,7 @@ namespace SpaceJunkyard.Tests
                     AssertAcrossTheMiddle(list, entries.Single(entry => entry.ClassListContains("selected")), where);
                     yield return CloseLanguages(menu);
                     yield return null;
-                    Assert.IsTrue(Seen(menu.Q("sheet")), $"{where}: Settings back");
+                    yield return Within(5, () => Seen(menu.Q("sheet")));
                     // Hidden, the pop-up has no size, which is no reason to lay its languages out again.
                     Assert.AreEqual(layout, (safe.ClassListContains("compact"), safe.ClassListContains("slim")), $"{where}: closing changed the layout");
                 }
@@ -293,7 +293,9 @@ namespace SpaceJunkyard.Tests
                 yield return Within(10, () => menu.Q<Button>("settings").enabledInHierarchy);
                 SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
                 yield return null;
-                Assert.IsTrue(Seen(menu.Q("sheet")) && menu.Q("sheet").enabledInHierarchy, "Settings shows and answers");
+                // It comes softly.
+                Assert.IsTrue(menu.Q("sheet").enabledInHierarchy, "Settings answers");
+                yield return Within(5, () => Seen(menu.Q("sheet")));
                 yield return OpenLanguages(menu);
                 AssertAcrossTheMiddle(menu.Q<ScrollView>("choices"), menu.Q<Button>("en"), "Opened again");
             }

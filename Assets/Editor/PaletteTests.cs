@@ -156,6 +156,22 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // A whole screen that is covered or busy lets through what lies behind it, and each word also its own button. Known and left out:
+        // "locked" over bright clay, about 3.4, as nothing can be pressed then. "take" is only an answer, on the panel of its question.
+        [TestCase(5, "button go trade take chosen locked")]
+        [TestCase(231, "button go trade chosen")]
+        public void WordsOnButtonsStayEasyToReadWhileTheScreenIsCovered(int behind, string faces)
+        {
+            Assert.Less(Covered, 1);
+            var back = ((Color)new Color32((byte)behind, (byte)behind, (byte)behind, 255)).linear;
+            foreach (var name in faces.Split(' '))
+            {
+                var face = Color.Lerp(back, ((Color)Named(name)).linear, Covered);
+                var word = Color.Lerp(face, ((Color)Named(name + "-ink")).linear, Covered);
+                Assert.GreaterOrEqual(Contrast(word.gamma, face.gamma), 4.5f, $"{name} over {behind}");
+            }
+        }
+
         // From 1, the same, to 21, black on white.
         internal static float Contrast(Color one, Color other)
         {
@@ -167,6 +183,10 @@ namespace SpaceJunkyard.Tests
         {
             return 0.2126f * color.linear.r + 0.7152f * color.linear.g + 0.0722f * color.linear.b;
         }
+
+        // How much of a covered screen is left.
+        internal static float Covered =>
+            float.Parse(Regex.Match(Text(Folder + "Palette.uss"), @"--covered: ([\d.]+);").Groups[1].Value, CultureInfo.InvariantCulture);
 
         // For tests of a screen, so that a new look needs no new tests.
         internal static Color32 Named(string name)

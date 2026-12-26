@@ -110,7 +110,7 @@
 }
 /* A whole screen that is covered or busy dims as one, and its buttons keep their look. */
 .unity-disabled {
-    opacity: 0.85;
+    opacity: var(--covered);
 }
 Button.unity-disabled {
     opacity: 1;
