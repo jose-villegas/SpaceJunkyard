@@ -82,9 +82,7 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(null);
+                LeaveFlightScreen(commands.panelSettings, null);
             }
         }
 

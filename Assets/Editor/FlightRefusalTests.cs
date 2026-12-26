@@ -57,33 +57,42 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(World);
             HoldBattery(ship);
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
             var phone = FlightScreens().Single(each => each.Name == "Pixel 9 Pro" && each.Size == 100);
-            yield return UseFlightScreen(phone, resources);
-            var sell = _flight.Q<Button>("sell");
-            yield return Within(5, () => Shown(sell) && !sell.enabledSelf);
-            yield return LayoutSettles();
-            var cargo = PulseOf("_cargoBeat");
-            var toast = _flight.Q<PopUp>("screen-toast");
-            var clicks = 0;
-            sell.clicked += () => clicks++;
+            var savedSize = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 100) : (int?)null;
+            try
+            {
+                yield return UseFlightScreen(phone, resources);
+                var sell = _flight.Q<Button>("sell");
+                yield return Within(5, () => Shown(sell) && !sell.enabledSelf);
+                yield return LayoutSettles();
+                var cargo = PulseOf("_cargoBeat");
+                var toast = _flight.Q<PopUp>("screen-toast");
+                var clicks = 0;
+                sell.clicked += () => clicks++;
 
-            TapRefusal(sell);
-            Assert.IsTrue(cargo.Moving);
-            Assert.IsFalse(toast.Shown, "a near cue suffices on the first tap");
-            TapRefusal(sell);
-            Assert.IsTrue(toast.Shown);
-            Assert.AreEqual("Collect cells before selling", toast.Q<RoleText>(className: "words").Words);
-            Assert.AreEqual(1, _flight.Query<PopUp>(name: "screen-toast").ToList().Count);
-            Assert.AreEqual(0, clicks);
-            Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending);
-            yield return Within(5, () => !cargo.Moving);
-            Assert.AreEqual(StyleKeyword.Null, _flight.Q("package").parent.style.scale.keyword);
+                TapRefusal(sell);
+                Assert.IsTrue(cargo.Moving);
+                Assert.IsFalse(toast.Shown, "a near cue suffices on the first tap");
+                TapRefusal(sell);
+                Assert.IsTrue(toast.Shown);
+                Assert.AreEqual("Collect cells before selling", toast.Q<RoleText>(className: "words").Words);
+                Assert.AreEqual(1, _flight.Query<PopUp>(name: "screen-toast").ToList().Count);
+                Assert.AreEqual(0, clicks);
+                Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending);
+                yield return Within(5, () => !cargo.Moving);
+                Assert.AreEqual(StyleKeyword.Null, _flight.Q("package").parent.style.scale.keyword);
 
-            toast.Leave(MessageEnd.SentAway, true);
-            yield return Fold(resources, "ship-toggle", PanelSize.Line);
-            TapRefusal(sell);
-            Assert.IsTrue(toast.Shown, "the cargo is hidden in the line");
-            Assert.IsFalse(cargo.Moving);
+                toast.Leave(MessageEnd.SentAway, true);
+                yield return Fold(resources, "ship-toggle", PanelSize.Line);
+                TapRefusal(sell);
+                Assert.IsTrue(toast.Shown, "the cargo is hidden in the line");
+                Assert.IsFalse(cargo.Moving);
+            }
+            finally
+            {
+                LeaveFlightScreen(settings, savedSize);
+            }
         }
 
         [UnityTest]
@@ -181,9 +190,10 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             _root = _flight;
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
             var screen = FlightScreens().Single(each => each.Name == "iPhone SE" && each.Size == 130);
             var text = (Localizer)LocalizerHost.Current;
-            var savedSize = Preferences.Store.GetInt(SizePreference, 100);
+            var savedSize = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 100) : (int?)null;
             var reduced = UiMotion.Reduced;
             try
             {
@@ -226,8 +236,8 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 text.Use(text.Set.Source);
-                UiSize.Choose(savedSize);
                 UiMotion.Reduced = reduced;
+                LeaveFlightScreen(settings, savedSize);
             }
         }
 

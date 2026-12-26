@@ -1084,6 +1084,16 @@ namespace SpaceJunkyard.Tests
             yield return LayoutSettles();
         }
 
+        private void LeaveFlightScreen(PanelSettings settings, int? saved)
+        {
+            settings.targetTexture = null;
+            if (Camera.main != null)
+            {
+                Camera.main.targetTexture = null;
+            }
+            LeavePhone(saved);
+        }
+
         // The fade at the top shows only while something is above, the one at the bottom only while something is below, as
         // far as the content truly reaches.
         private static IEnumerator CheckFades(VisualElement host, Func<float> offset, Action<float> scroll, VisualElement window,
