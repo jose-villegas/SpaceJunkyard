@@ -37,6 +37,8 @@ namespace SpaceJunkyard.Presentation
         private int _mover = -1;
         private Vector2 _moved;
         private DoubleTap _tap;
+        // The pointers that the devices last reported as down, one bit for each.
+        private int _down;
 
         internal FlightHands(VisualElement root, Camera camera, FlightLook look, VisualElement[] others)
         {
@@ -103,8 +105,55 @@ namespace SpaceJunkyard.Presentation
 
         internal void Update(float seconds)
         {
+            DropLost();
             Carry();
             ReadKeys(seconds);
+        }
+
+        // The end of a touch or a press can get lost, for example while the game is out of focus. What was down and is not any
+        // more is let go here, or one finger would count as two from then on.
+        private void DropLost()
+        {
+            for (var pointer = PointerId.mousePointerId; pointer < PointerId.touchPointerIdBase + PointerId.touchPointerCount; pointer++)
+            {
+                var bit = 1 << pointer;
+                if (IsDown(pointer))
+                {
+                    _down |= bit;
+                }
+                else if ((_down & bit) != 0)
+                {
+                    _down &= ~bit;
+                    Drop(pointer);
+                }
+            }
+        }
+
+        private static bool IsDown(int pointer)
+        {
+            if (pointer == PointerId.mousePointerId)
+            {
+                var mouse = Mouse.current;
+                return mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
+            }
+            // The panel numbers fingers by their place on the touch screen.
+            var finger = pointer - PointerId.touchPointerIdBase;
+            var screen = Touchscreen.current;
+            return screen != null && finger < screen.touches.Count && screen.touches[finger].isInProgress;
+        }
+
+        private void Drop(int pointer)
+        {
+            _others.Remove(pointer);
+            if (_mover == pointer)
+            {
+                _mover = -1;
+                _space.ReleasePointer(pointer);
+            }
+            if (Forget(pointer))
+            {
+                _space.ReleasePointer(pointer);
+            }
         }
 
         private void ReadKeys(float seconds)

@@ -8,6 +8,7 @@ using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using MouseButton = UnityEngine.InputSystem.LowLevel.MouseButton;
@@ -17,6 +18,8 @@ namespace SpaceJunkyard.Tests
 {
     public partial class FlightViewTests
     {
+        private const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
         private Vector3 Angles => _camera.transform.localEulerAngles;
 
         // Panel points for a drag on the screen.
@@ -169,6 +172,7 @@ namespace SpaceJunkyard.Tests
             yield return Landed();
             var ship = _tracker.TrackedEntity;
             yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("collect").enabledInHierarchy);
+            IgnoreThreeFingers();
             Time.timeScale = 0;
             yield return null;
             var opening = _camera.transform.localRotation;
@@ -232,6 +236,62 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Manager.GetComponentData<CollectRequest>(ship).Pending, "Collect was pressed");
         }
 
+        // The game hears nothing of the end of a touch or a press, as when it is out of focus just then.
+        [UnityTest]
+        public IEnumerator AnEndThatGetsLostLeavesNoFingerBehind()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            IgnoreThreeFingers();
+            Time.timeScale = 0;
+            yield return null;
+            var held = Fingers();
+            var module = Object.FindAnyObjectByType<InputSystemUIInputModule>();
+            var click = module.leftClick;
+            foreach (var count in new[] { 1, 2, 3 })
+            {
+                for (var finger = 0; finger < count; finger++)
+                {
+                    Touch(20 + finger, Free() + 50 * finger * Vector2.right, TouchPhase.Began);
+                    yield return null;
+                }
+                yield return null;
+                Assert.AreEqual(count, held.Count, "Fingers down");
+                module.leftClick = null;
+                for (var finger = 0; finger < count; finger++)
+                {
+                    Touch(20 + finger, Free() + 50 * finger * Vector2.right, TouchPhase.Ended);
+                }
+                yield return null;
+                yield return null;
+                Assert.AreEqual(0, held.Count, $"{count} lifted unheard");
+                yield return Refresh(module, click);
+                var yaw = Angles.y;
+                yield return Stroke(1, Free(), new Vector2(100, 0));
+                Assert.AreEqual(50 * Points, Mathf.DeltaAngle(yaw, Angles.y), 1, $"One finger turns after {count}");
+            }
+
+            // The mouse does not go on turning without its button.
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() + Vector2.up * 5 });
+            yield return null;
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() }.WithButton(MouseButton.Left));
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, held.Count, "The button down");
+            module.leftClick = null;
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() });
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, held.Count, "The button let go unheard");
+            var turn = _camera.transform.localRotation;
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() + Vector2.right * 80 });
+            yield return null;
+            yield return null;
+            Assert.Less(Turned(turn), 0.1f, "The mouse alone turned the view");
+            yield return Refresh(module, click);
+        }
+
         // At 120x around the planet, seen from the side.
         [UnityTest]
         public IEnumerator ThePlanetNeverHidesTheShipInFlight()
@@ -261,11 +321,10 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return Fly();
-            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var flight = (FlightCamera)typeof(SalvageHud).GetField("_flight", hidden)
+            var flight = (FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden)
                 .GetValue(Object.FindAnyObjectByType<SalvageHud>());
             var update = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), flight,
-                typeof(FlightCamera).GetMethod("Update", hidden));
+                typeof(FlightCamera).GetMethod("Update", Hidden));
             var look = flight.Look;
             void Turn()
             {
@@ -282,6 +341,34 @@ namespace SpaceJunkyard.Tests
                 Turn();
             }
             Assert.AreEqual(before, System.GC.GetAllocatedBytesForCurrentThread());
+        }
+
+        // Three fingers open the cheats, which a player's game does not have.
+        private static void IgnoreThreeFingers()
+        {
+            var input = GameCheats.Menu.GetType().GetField("_input", Hidden).GetValue(GameCheats.Menu);
+            var disconnect = input.GetType().GetField("_disconnect", Hidden);
+            ((System.Action)disconnect.GetValue(input))();
+            disconnect.SetValue(input, (System.Action)(() => { }));
+        }
+
+        // Those that the view counts.
+        private static ICollection Fingers()
+        {
+            var flight = typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());
+            var hands = typeof(FlightCamera).GetField("_hands", Hidden).GetValue(flight);
+            return (ICollection)typeof(FlightHands).GetField("_fingers", Hidden).GetValue(hands);
+        }
+
+        // Hears clicks again, and forgets the pointers it still takes for pressed.
+        private static IEnumerator Refresh(InputSystemUIInputModule module, InputActionReference click)
+        {
+            module.leftClick = click;
+            module.enabled = false;
+            yield return null;
+            module.enabled = true;
+            yield return null;
+            yield return null;
         }
 
         private float Turned(Quaternion from)
