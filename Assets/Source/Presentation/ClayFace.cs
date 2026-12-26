@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Presentation
         private FaceTone? _tone;
         private Color _face;
         private bool _pressed;
+        private Vector2 _stretch = Vector2.one;
 
         internal static SkinLight Skin { get; set; }
         internal Color? Colour => _kind != null ? _face : null;
@@ -41,6 +42,15 @@ namespace SpaceJunkyard.Presentation
                 GoFirst();
             }
             _pressed = pressed;
+        }
+
+        internal void Stretch(Vector2 scale)
+        {
+            if (_stretch != scale)
+            {
+                _stretch = scale;
+                _element.MarkDirtyRepaint();
+            }
         }
 
         private void Read()
@@ -87,7 +97,7 @@ namespace SpaceJunkyard.Presentation
             // The one place that decides how a face is drawn.
             if (_kind.Layers.Length > 0)
             {
-                FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint);
+                FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch);
             }
             DrawSign(context, size, style, _kind.Broad > 0);
             DrawEdge(context, size, corners, style);

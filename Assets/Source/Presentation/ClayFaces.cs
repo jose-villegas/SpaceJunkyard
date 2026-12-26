@@ -44,6 +44,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // How far the element is scaled just now. Only the middle of its clay follows: corners, light and shade keep their size.
+        internal static void Stretch(VisualElement element, Vector2 scale)
+        {
+            if (Faces.TryGetValue(element, out var clay))
+            {
+                clay.Stretch(scale);
+            }
+        }
+
         // The colour of its clay, if it has any.
         internal static Color? Colour(VisualElement element)
         {
