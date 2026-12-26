@@ -7,7 +7,8 @@
 }
 .panel {
     position: absolute;
-    background-color: var(--panel);
+    --kind: "panel";
+    --face: var(--panel);
     border-radius: var(--round-panel);
     padding: 12px;
     color: var(--text);
@@ -24,7 +25,6 @@ Button {
     margin: 0;
     padding: 0 8px;
     border-width: 0;
-    border-bottom-width: var(--lip);
     border-radius: var(--round-button);
 }
 #tag {
@@ -64,9 +64,16 @@ Button {
     flex-shrink: 1;
     margin: 6px 0;
 }
+/* It cuts at its edge, so the shadows of the cards need a little room. */
 #shelf {
     flex-grow: 1;
+    margin: 0 -5px;
+    padding: 0 5px;
     overflow: hidden;
+}
+#shelf > .fade {
+    left: 5px;
+    right: 5px;
 }
 #stock {
     flex-shrink: 0;
@@ -126,9 +133,6 @@ Button {
 .card #price.over {
     color: var(--over);
 }
-.card:hover #price.over {
-    color: var(--over-light);
-}
 #included {
     width: 92px;
     height: 106px;
@@ -179,6 +183,11 @@ Button.glyph {
     padding: 0;
     background-size: 26px 26px;
 }
+/* Pushed in, the sign lies a little lower and further away. */
+Button.glyph.active {
+    background-size: 24.7px 24.7px;
+    background-position-y: top 12.7px;
+}
 #build .glyph {
     margin-right: 6px;
 }
@@ -204,14 +213,14 @@ Button.glyph {
     flex-direction: row;
     flex-shrink: 0;
     padding: 2px;
-    border-radius: var(--round-strip);
-    background-color: var(--panel);
+    border-radius: var(--round-panel);
+    --kind: "groove";
+    --face: var(--groove);
     /* Of a bare sign. That of a covered one is the lump's. */
     color: var(--button-ink);
 }
 /* The lump under the chosen mode, which slides from one to the next. */
 #modes .choice-lump {
-    border-bottom-width: var(--lip);
     border-radius: var(--round-button);
 }
 #modes Button {
@@ -219,15 +228,15 @@ Button.glyph {
     flex-basis: 0;
     height: 48px;
     margin: 0 2px;
+    --kind: "none";
     background-color: rgba(0, 0, 0, 0);
-    border-color: rgba(0, 0, 0, 0);
     background-size: 28px 28px;
 }
 #modes Button:hover {
     background-color: var(--button);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
-#modes Button.active, #modes.sliding Button:hover {
+#modes Button.active:hover, #modes.sliding Button:hover {
     background-color: rgba(0, 0, 0, 0);
 }
 #place {
@@ -382,6 +391,7 @@ Button.glyph {
     flex-grow: 1;
     flex-basis: 0;
     height: 48px;
+    margin-bottom: 12px;
     font-size: 16px;
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
@@ -412,7 +422,7 @@ Button.glyph {
 #launch-mark, #launch-checking {
     position: absolute;
     left: 14px;
-    top: 11px;
+    top: 13px;
     width: 22px;
     height: 22px;
 }
@@ -464,7 +474,8 @@ Button.glyph {
     bottom: 0;
     padding: 12px;
     border-radius: var(--round-panel);
-    background-color: var(--pop-up);
+    --kind: "panel";
+    --face: var(--panel);
 }
 .choosing #designs {
     display: flex;
@@ -516,6 +527,10 @@ Button.glyph {
     margin: 0;
     padding: 4px 14px;
 }
+/* Two lines reach into the light. */
+.design-line .design-row {
+    --kind: "button-words";
+}
 .design-line .mark {
     width: 22px;
     height: 22px;
@@ -544,18 +559,13 @@ Button.glyph {
     margin-left: 6px;
     background-image: url("Lucide/trash-2.png");
 }
-/* It does not open: grey words on a flat dark card, with only the bin raised. */
 .design-line.faulty {
     border-radius: var(--round-button);
-    background-color: var(--groove);
 }
 .design-line.faulty .design-row {
     padding-right: 4px;
-    border-color: rgba(0, 0, 0, 0);
+    --kind: "none";
     background-color: rgba(0, 0, 0, 0);
-}
-.faulty .design-name, .faulty .design-time, .faulty .design-note {
-    color: var(--text-quiet);
 }
 .faulty .bin {
     margin: 0 6px 0 0;
@@ -583,7 +593,6 @@ Button.glyph {
     position: absolute;
     left: -47px;
     top: 16px;
-    border-width: 0;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
     background-image: url("Lucide/x.png");
@@ -607,8 +616,6 @@ Button.glyph {
     position: relative;
     width: 320px;
     padding: 18px;
-    /* Nothing of the yard shows through the question. */
-    background-color: var(--pop-up);
 }
 #ask-question {
     font-size: 19px;
@@ -627,6 +634,9 @@ Button.glyph {
     font-size: 16px;
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
+}
+#ask-cancel {
+    --kind: "button-words";
 }
 #ask-yes {
     margin-left: 8px;

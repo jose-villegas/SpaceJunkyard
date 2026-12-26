@@ -10,9 +10,6 @@ namespace SpaceJunkyard.Presentation
     // after everything else that listens on its root. Button.press-none is left out.
     internal sealed class ClayTouch : IDisposable
     {
-        // How much of its lower edge goes into the face.
-        private const float LipIn = 1;
-        private const float DryLipIn = 0.25f;
         // The one table of the feel, in points and seconds.
         internal static readonly PressFeel Soft = new()
         {
@@ -33,6 +30,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _root;
         private readonly Presses _presses;
         private readonly ButtonTaps _taps;
+        private readonly ClayFaces _faces;
         // Whether the last thing the player did was with a finger, not with a mouse or keys.
         private static bool _byFinger;
 
@@ -45,10 +43,10 @@ namespace SpaceJunkyard.Presentation
             _root.RegisterCallback<NavigationSubmitEvent>(Notice, TrickleDown.TrickleDown);
             _root.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(_root.customStyle);
+            _faces = new ClayFaces(root);
             _taps = new ButtonTaps(root, GameSound.Tap);
             _presses = new Presses(root, Soft, Dry);
             _presses.Pressed += Feel;
-            _presses.Moved += ShadeLip;
             _presses.Moved += Tell;
             Refused += _presses.Refuse;
             Closed += _presses.Refuse;
@@ -60,6 +58,7 @@ namespace SpaceJunkyard.Presentation
             Closed -= _presses.Refuse;
             _presses.Dispose();
             _taps.Dispose();
+            _faces.Dispose();
             _root.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
             _root.UnregisterCallback<PointerDownEvent>(Notice, TrickleDown.TrickleDown);
             _root.UnregisterCallback<KeyDownEvent>(Notice, TrickleDown.TrickleDown);
@@ -80,21 +79,6 @@ namespace SpaceJunkyard.Presentation
         internal static void CloseQuickly(VisualElement control)
         {
             Closed?.Invoke(control);
-        }
-
-        // The lower edge goes into the face as the clay is pressed flat. Its own colour is that of the upper edge, which has no
-        // width and is left alone here, so it stays right when the button changes its colours during the press.
-        internal static void ShadeLip(VisualElement clay, float level, bool enabled)
-        {
-            var style = clay.resolvedStyle;
-            var face = style.backgroundColor;
-            if (level <= 0 || style.borderBottomWidth <= 0 || face.a <= 0)
-            {
-                PaintLip(clay, StyleKeyword.Null);
-                return;
-            }
-            var share = Mathf.Clamp01(level) * (enabled ? LipIn : DryLipIn);
-            PaintLip(clay, Color.Lerp(style.borderTopColor, face, share));
         }
 
         private static void Paint(CustomStyleResolvedEvent evt)
@@ -127,19 +111,7 @@ namespace SpaceJunkyard.Presentation
         private static void Tell(VisualElement control, float level)
         {
             Gave?.Invoke(control, level);
-        }
-
-        private static void ShadeLip(VisualElement control, float level)
-        {
-            ShadeLip(control.Q(className: Presses.FaceClass) ?? control, level, control.enabledInHierarchy);
-        }
-
-        // Its round corners take the colours of the sides, even of sides without a width. A focus frame keeps its own.
-        private static void PaintLip(VisualElement control, StyleColor color)
-        {
-            control.style.borderBottomColor = color;
-            var framed = color.keyword != StyleKeyword.Null && control.resolvedStyle.borderLeftWidth > 0;
-            control.style.borderLeftColor = control.style.borderRightColor = framed ? StyleKeyword.Null : color;
+            ClayFaces.Press(control.Q(className: Presses.FaceClass) ?? control, level);
         }
     }
 }

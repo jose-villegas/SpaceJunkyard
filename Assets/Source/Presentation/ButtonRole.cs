@@ -29,12 +29,7 @@ namespace SpaceJunkyard.Presentation
         // Chosen, open or set, or no longer, as the class that the sheet knows for it.
         internal static void Mark(VisualElement button, string state, bool on)
         {
-            if (button.ClassListContains(state) != on)
-            {
-                button.EnableInClassList(state, on);
-                // For the corners of its lower edge: ButtonLock.
-                button.MarkDirtyRepaint();
-            }
+            button.EnableInClassList(state, on);
         }
 
         // In place of the one it had.
@@ -48,8 +43,6 @@ namespace SpaceJunkyard.Presentation
             {
                 button.EnableInClassList(each, each == role);
             }
-            // For the corners of its lower edge: ButtonLock.
-            button.MarkDirtyRepaint();
         }
     }
 }

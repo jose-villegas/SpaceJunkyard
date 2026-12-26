@@ -8,7 +8,8 @@
 }
 .panel {
     position: absolute;
-    background-color: var(--panel);
+    --kind: "panel";
+    --face: var(--panel);
     border-radius: var(--round-panel);
 }
 .row {
@@ -78,10 +79,6 @@
     border-width: 0;
     border-radius: var(--round-tile);
 }
-/* The ship in view. */
-.tile.chosen {
-    border-width: 2px;
-}
 .tile-picture {
     position: absolute;
     left: 4px;
@@ -89,11 +86,6 @@
     width: 36px;
     height: 36px;
     -unity-background-scale-mode: scale-to-fit;
-}
-/* The outline must not move what is inside. */
-.tile.chosen > .tile-picture {
-    left: 2px;
-    bottom: 2px;
 }
 .tile.unknown > .tile-picture {
     left: 12px;
@@ -105,10 +97,6 @@
 .choice.unknown > .tile-picture {
     -unity-background-image-tint-color: var(--sign);
 }
-.tile.unknown.chosen > .tile-picture {
-    left: 10px;
-    bottom: 14px;
-}
 .tile-number {
     position: absolute;
     left: 0;
@@ -119,14 +107,6 @@
     color: var(--text);
     font-size: 12px;
     -unity-text-align: lower-center;
-}
-.tile.chosen > .tile-number {
-    bottom: -1px;
-}
-/* In the same place as on every icon, whatever the outline. */
-.tile.chosen > .badge {
-    top: -5px;
-    right: -5px;
 }
 #again {
     align-items: center;
@@ -332,7 +312,6 @@
     margin: 0;
     border-radius: var(--round-button);
     border-width: 0;
-    border-bottom-width: var(--lip);
 }
 #selection-panel .fold-icon {
     height: 48px;
@@ -366,7 +345,7 @@
     width: 48px;
     height: 48px;
     margin-bottom: 6px;
-    background-color: var(--panel-clear);
+    --kind: "none";
     opacity: 0;
     transition: opacity 0.15s;
 }
@@ -416,7 +395,6 @@
     height: 34px;
     margin: -17px 0 0;
     border-radius: var(--round-close);
-    border-bottom-width: 0;
 }
 /* The messages of another ship are there with it. */
 #message-panel.at-once .message-place {
@@ -518,16 +496,17 @@
     height: 2px;
     background-color: var(--target);
 }
-/* A panel that shrinks to its icon. The icon keeps its corner; open, the panel is as wide as the others on its side. */
+/* A panel that shrinks to its icon, and then has no clay of its own. The icon keeps its corner; open, the panel is as wide as the
+   others on its side. */
 .panel.fold {
     width: 48px;
     height: 48px;
     border-radius: var(--round-fold);
-    background-color: var(--panel-clear);
+    --kind: "none";
 }
 .panel.fold.open {
     width: 276px;
-    background-color: var(--panel);
+    --kind: "panel";
 }
 /* At the left and at the bottom the icon stands in that corner of its panel, with its badge. */
 .fold.left > .fold-icon {
@@ -555,31 +534,26 @@
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: var(--lip);
     border-radius: var(--round-button);
+}
+/* Two pictures turn in it. What hides outside its edge would hide its shadow too. */
+.panel > .fold-icon {
+    overflow: visible;
 }
 .closed-face, .open-face {
     align-items: center;
     justify-content: center;
-}
-.closed-face {
-    background-color: var(--button);
-}
-.open-face {
-    background-color: var(--chosen);
-}
-/* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
-.fold-icon:active > .face {
-    background-color: rgba(0, 0, 0, 0);
 }
 .closed-face > .fold-picture {
     width: 22px;
     height: 22px;
     -unity-background-image-tint-color: var(--sign);
 }
+/* Pushed in, the sign lies a little lower and further away. */
 .open-face > .fold-picture {
-    width: 26px;
-    height: 26px;
+    width: 24.7px;
+    height: 24.7px;
+    top: 1px;
     -unity-background-image-tint-color: var(--chosen-ink);
 }
 .fold-sum {
@@ -603,6 +577,11 @@
     right: 18px;
     top: 18px;
 }
+/* Open, it is the floor under the speeds. */
+#simulation-panel.open {
+    --kind: "groove";
+    --face: var(--groove);
+}
 #simulation-panel .fold-picture {
     background-image: url("Lucide/timer.png");
 }
@@ -614,7 +593,6 @@
 }
 /* The lump under the chosen speed, which slides from one to the next. */
 #speeds .choice-lump {
-    border-bottom-width: var(--lip);
     border-radius: var(--round-speed);
 }
 #speeds Button {
@@ -628,22 +606,21 @@
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: var(--lip);
     border-radius: var(--round-speed);
-    border-color: var(--panel-clear);
-    background-color: var(--panel-clear);
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
     color: var(--sign);
 }
 #speeds Button.chosen {
     color: var(--chosen-ink);
 }
-/* Around the speed that the time goes on with, over the whole button and its lower edge. */
+/* Around the speed that the time goes on with, over the whole button. */
 .next-ring {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
-    bottom: -4px;
+    bottom: 0;
     border-width: 2px;
     border-radius: var(--round-tile);
     border-color: var(--sign);

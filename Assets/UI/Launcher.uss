@@ -35,9 +35,8 @@
     background-image: none;
     -unity-font-style: bold;
     font-size: 21px;
-    border-radius: var(--round-menu-button);
+    border-radius: var(--round-button);
     border-width: 0;
-    border-bottom-width: var(--lip-big);
     margin: 6px;
     height: 56px;
     min-width: 250px;
@@ -68,13 +67,14 @@
     font-size: 21px;
     height: 56px;
     min-width: 250px;
-    border-radius: var(--round-menu-button);
+    border-radius: var(--round-button);
 }
 #sheet {
     display: none;
     padding: 18px;
-    background-color: var(--panel);
-    border-radius: var(--round-sheet);
+    --kind: "panel";
+    --face: var(--panel);
+    border-radius: var(--round-panel);
     width: 600px;
     max-height: 92%;
 }
@@ -154,7 +154,7 @@
     left: 0;
     right: 0;
     height: 28px;
-    color: var(--panel-fade);
+    color: var(--panel);
     opacity: 0;
     transition: opacity 0.15s;
 }
@@ -167,17 +167,20 @@
 .fade.shown {
     opacity: 1;
 }
+/* Names of two lines reach into the light. */
 #choices Button {
+    --kind: "button-words";
     font-size: 18px;
     height: 50px;
     min-width: 150px;
 }
+#choices .selected {
+    --kind: "pushed";
+}
 /* Where the keys are. */
 #choices Button:focus {
-    border-top-width: 3px;
-    border-left-width: 3px;
-    border-right-width: 3px;
-    border-color: var(--focus-language);
+    border-width: 3px;
+    border-color: var(--focus);
 }
 #header, #volumes, #size, #languages {
     flex-shrink: 0;
@@ -196,6 +199,7 @@
 }
 /* Where the keys come back to once the languages close. */
 #menu #language-choice:focus {
+    border-width: 3px;
     border-color: var(--focus);
 }
 /* The languages in a pop-up over everything else, which dims; a tap on the dim closes it. */
@@ -213,8 +217,9 @@
     align-items: center;
 }
 #language-card, #question-card {
-    background-color: var(--pop-up);
-    border-radius: var(--round-sheet);
+    --kind: "panel";
+    --face: var(--panel);
+    border-radius: var(--round-panel);
 }
 #language-card {
     padding: 14px 12px;
@@ -278,6 +283,9 @@
     font-size: 18px;
     white-space: normal;
 }
+#question-answers .plain {
+    --kind: "button-words";
+}
 #language-popup #language-close {
     min-width: 120px;
     height: 50px;
@@ -296,19 +304,18 @@
     white-space: normal;
     color: var(--text);
 }
-/* A groove as round as its buttons and the rim they leave free. */
 #sizes {
     flex-grow: 1;
     flex-direction: row;
-    border-radius: var(--round-tray);
-    background-color: var(--groove-sizes);
+    border-radius: var(--round-panel);
+    --kind: "groove";
+    --face: var(--groove);
     /* Of bare words. That of covered ones is the lump's. */
     color: var(--button-ink);
 }
 /* The lump under the chosen size, which slides from one to the next. */
 #sizes .choice-lump {
-    border-bottom-width: var(--lip-big);
-    border-radius: var(--round-menu-button);
+    border-radius: var(--round-button);
 }
 #sizes Button {
     flex-grow: 1;
@@ -316,8 +323,8 @@
     min-width: 0;
     height: 50px;
     font-size: 18px;
+    --kind: "none";
     background-color: rgba(0, 0, 0, 0);
-    border-color: rgba(0, 0, 0, 0);
 }
 #sizes Button:hover {
     background-color: var(--button-light);

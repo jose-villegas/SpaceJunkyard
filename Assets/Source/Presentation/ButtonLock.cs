@@ -10,7 +10,7 @@ namespace SpaceJunkyard.Presentation
         // Unity's own class for it goes while the screen around the button is locked too.
         internal const string Locked = "locked";
         private const string Changing = "locking";
-        // As long as in the sheet. Any longer, and the corners of the lower edge show the old colour beside the new one.
+        // As long as in the sheet.
         private const long Milliseconds = 150;
         // One for each element, begun anew by every change, or the first would end the second.
         private static readonly ConditionalWeakTable<VisualElement, IVisualElementScheduledItem> Ends = new();
@@ -29,18 +29,10 @@ namespace SpaceJunkyard.Presentation
             }
             if (!Ends.TryGetValue(element, out var end))
             {
-                end = element.schedule.Execute(() => End(element));
+                end = element.schedule.Execute(() => element.RemoveFromClassList(Changing));
                 Ends.Add(element, end);
             }
             end.ExecuteLater(Milliseconds);
-        }
-
-        // Once an element has changed its colours softly, Unity no longer draws it anew for another colour. It only passes on
-        // those of the edges that have a width, and the round corners of the lower edge take theirs from the sides.
-        private static void End(VisualElement element)
-        {
-            element.RemoveFromClassList(Changing);
-            element.MarkDirtyRepaint();
         }
     }
 }

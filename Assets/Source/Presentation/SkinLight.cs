@@ -28,7 +28,9 @@ namespace SpaceJunkyard.Presentation
     {
         None,
         Tone,
-        Own
+        Own,
+        // From one colour through the face to another, as on what is pushed in.
+        Through
     }
 
     // One soft edge, in points. Offset, blur and spread mean what they do in a box-shadow of CSS.
@@ -51,8 +53,8 @@ namespace SpaceJunkyard.Presentation
         public string Name;
         // The one on top comes first.
         public LightLayer[] Layers = Array.Empty<LightLayer>();
-        // Takes the broad light of the tone.
-        public bool Broad;
+        // How much of the broad light of the tone it takes.
+        [Range(0, 1)] public float Broad;
         public FaceShade Shade;
         public Color ShadeOwn;
         // How far across the face the shade begins.
@@ -61,6 +63,8 @@ namespace SpaceJunkyard.Presentation
         public float Angle;
         // Light above and dark below, as on a roll.
         public bool Roll;
+        // Where the way through the face ends.
+        public Color End;
     }
 
     // Clay of one colour in the light. A style sheet names it with --tone, by what the face is for: two roles may share a face and
@@ -98,8 +102,6 @@ namespace SpaceJunkyard.Presentation
     [CreateAssetMenu(menuName = "SpaceJunkyard/Skin light")]
     internal sealed class SkinLight : ScriptableObject
     {
-        // 0 draws nothing at all.
-        [Range(0, 1)] public float Strength = 1;
         public FaceKind[] Kinds = Array.Empty<FaceKind>();
         public FaceTone[] Tones = Array.Empty<FaceTone>();
 

@@ -265,7 +265,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(RoleText.Bare(text.Get("yard.resetNote")), _root.Q<RoleText>("ask-note").Words);
                 Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("ask-cancel").text);
                 Assert.AreEqual(text.Get("yard.reset"), _root.Q<Button>("ask-yes").text);
-                AssertColour(PaletteTests.Named("button"), _root.Q("ask-yes").resolvedStyle.backgroundColor, "Undo brings it back");
+                AssertColour(PaletteTests.Named("button"), PaletteTests.Face(_root.Q("ask-yes")), "Undo brings it back");
                 AssertColour(PaletteTests.Named("take-sign"), _root.Q("ask-yes").resolvedStyle.unityBackgroundImageTintColor, "Reset takes away");
                 Assert.AreSame(_root.Q("ask-cancel"), _root.panel.focusController.focusedElement, "Enter keeps the design");
                 CheckFit(_root.Q("ask-box"), name);
@@ -390,7 +390,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var icon = _root.Q<Button>(name);
                     Assert.IsFalse(icon.enabledInHierarchy, $"{name}: nothing to act on");
-                    AssertColour(PaletteTests.Named("locked"), icon.resolvedStyle.backgroundColor, name);
+                    AssertColour(PaletteTests.Named("locked"), PaletteTests.Face(icon), name);
                     AssertColour(PaletteTests.Named("locked-ink"), icon.resolvedStyle.unityBackgroundImageTintColor, name);
                 }
                 LoadMochi();
@@ -421,7 +421,7 @@ namespace SpaceJunkyard.Tests
                     var soft = blend.ClassListContains("active");
                     Assert.AreEqual(soft ? "joins-soft" : "joins-hard", blend.resolvedStyle.backgroundImage.texture?.name, $"soft {soft}");
                     AssertColour(soft ? PaletteTests.Named("chosen-ink") : ink, blend.resolvedStyle.unityBackgroundImageTintColor, $"soft {soft}");
-                    AssertColour(soft ? PaletteTests.Named("chosen") : PaletteTests.Named("button"), blend.resolvedStyle.backgroundColor,
+                    AssertColour(soft ? PaletteTests.Named("chosen") : PaletteTests.Named("button"), PaletteTests.Face(blend),
                         $"soft {soft}");
                     Press("blend");
                     yield return null;

@@ -229,6 +229,7 @@
     padding: 0;
     border-width: 0;
     border-radius: var(--round-close);
+    --kind: "none";
     background-color: var(--close-clear);
     background-image: url("Lucide/x.png");
     background-size: 20px 20px;
@@ -363,7 +364,7 @@
     left: 0;
     right: 0;
     height: 28px;
-    color: var(--panel-fade);
+    color: var(--panel);
     opacity: 0;
     transition: opacity 0.15s;
 }

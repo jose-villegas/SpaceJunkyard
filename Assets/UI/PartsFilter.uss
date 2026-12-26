@@ -1,5 +1,6 @@
+/* With its tab it is one shape, drawn by TraySurface. */
 #tray {
-    background-color: transparent;
+    --kind: "none";
 }
 #tray-surface {
     position: absolute;
@@ -16,8 +17,8 @@
     width: 44px;
     height: 44px;
     padding: 0;
-    border-width: 0;
-    background-color: transparent;
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
     justify-content: center;
     align-items: flex-start;
 }
@@ -25,18 +26,26 @@
     width: 24px;
     height: 38px;
     border-radius: var(--round-filter);
-    background-color: var(--button);
-    border-bottom-width: var(--lip);
-    border-color: var(--button-lip);
+    --kind: "button";
+    --tone: "button";
+    --face: var(--button);
     align-items: center;
     justify-content: center;
 }
 #parts-filter:hover #filter-face {
-    background-color: var(--button-light);
+    --face: var(--button-light);
 }
-#parts-filter.active #filter-face {
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
+/* Open, but every part is shown. */
+.filtering #parts-filter #filter-face {
+    --kind: "groove";
+    --face: var(--groove);
+}
+.filtering #filter-face .filter-icon {
+    -unity-background-image-tint-color: var(--sign);
+}
+.filtering #parts-filter.active #filter-face, #parts-filter.active #filter-face {
+    --kind: "pushed";
+    --face: var(--chosen);
 }
 #filter-dot, #filter-dot > VisualElement {
     position: absolute;
@@ -94,6 +103,7 @@
     justify-content: center;
 }
 .filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus #filter-face {
+    border-width: 2px;
     border-color: var(--focus);
 }
 .filter-choice Label {
@@ -117,6 +127,6 @@
 .filter-icon.filter-rocket {
     background-image: url("Lucide/rocket.png");
 }
-.active .filter-icon {
+.active .filter-icon, .filtering .active #filter-face .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
 }

@@ -17,19 +17,13 @@ namespace SpaceJunkyard.Tests
         // Between a groove and the lump or tile in it, above and below.
         private const float Groove = 2;
 
-        [Test]
-        public void TheClayOnlySetsNamesOfThePalette()
-        {
-            CollectionAssert.IsSubsetOf(Values("Skins/Clay.uss", ":root", ".compact", ".compact.slim").Keys, Values("Palette.uss", ":root").Keys);
-        }
-
         [TestCase(":root")]
         [TestCase(":root", ".compact")]
         [TestCase(":root", ".compact", ".compact.slim")]
         public void WordsKeepClearOfTheRoundCornerOfAPanel(params string[] layout)
         {
-            var clay = Clay(layout);
-            Assert.GreaterOrEqual(Room(clay["--round-panel"], 0, clay["--room-ship-side"], clay["--room-ship-top"] + OverCapitals), 7.8f);
+            var values = Values(layout);
+            Assert.GreaterOrEqual(Room(values["--round-panel"], 0, values["--room-ship-side"], values["--room-ship-top"] + OverCapitals), 7.8f);
         }
 
         [TestCase(":root")]
@@ -37,10 +31,10 @@ namespace SpaceJunkyard.Tests
         [TestCase(":root", ".compact", ".compact.slim")]
         public void WhatLiesInACornerRunsAlongWithIt(params string[] layout)
         {
-            var clay = Clay(layout);
-            Assert.GreaterOrEqual(Room(clay["--round-panel"], clay["--round-tile"], clay["--room-fleet"], Groove), 1.8f, "First ship of the fleet");
+            var values = Values(layout);
+            Assert.GreaterOrEqual(Room(values["--round-panel"], values["--round-tile"], values["--room-fleet"], Groove), 1.8f, "First ship of the fleet");
             // It lies two or three from the side, by layout.
-            Assert.GreaterOrEqual(Room(clay["--round-panel"], clay["--round-speed"], 2, Groove), 1.8f, "Speed that is on");
+            Assert.GreaterOrEqual(Room(values["--round-panel"], values["--round-speed"], 2, Groove), 1.8f, "Speed that is on");
         }
 
         // The shortest way from the round corner of a panel to something with this corner of its own, which starts so far from both sides.
@@ -51,20 +45,10 @@ namespace SpaceJunkyard.Tests
             return Mathf.Min(Mathf.Min(side, top), panel - own - new Vector2(across, down).magnitude);
         }
 
-        // Later rules win, and those of the clay over all of the palette.
-        private static Dictionary<string, float> Clay(string[] layout)
+        // Later rules win.
+        private static Dictionary<string, float> Values(string[] rules)
         {
-            var values = Values("Palette.uss", layout);
-            foreach (var (name, value) in Values("Skins/Clay.uss", layout))
-            {
-                values[name] = value;
-            }
-            return values;
-        }
-
-        private static Dictionary<string, float> Values(string sheet, params string[] rules)
-        {
-            var text = Regex.Replace(File.ReadAllText($"Assets/UI/{sheet}"), @"/\*.*?\*/", "", RegexOptions.Singleline);
+            var text = Regex.Replace(File.ReadAllText("Assets/UI/Palette.uss"), @"/\*.*?\*/", "", RegexOptions.Singleline);
             var values = new Dictionary<string, float>();
             foreach (var body in rules.Select(rule => Regex.Match(text, $@"^{Regex.Escape(rule)} \{{(.*?)^\}}", RegexOptions.Multiline | RegexOptions.Singleline)))
             {

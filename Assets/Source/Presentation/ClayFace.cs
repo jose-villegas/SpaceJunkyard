@@ -1,0 +1,145 @@
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Presentation
+{
+    // The clay of one element. Its sheet names the kind, the tone and the colour of the face, and leaves its own background clear, so
+    // that each pixel is drawn once. Without a kind it draws nothing.
+    internal sealed class ClayFace
+    {
+        // Between the clay and the frame of what the keys are on, in points.
+        private const float FrameGap = 2;
+
+        private static readonly CustomStyleProperty<string> KindName = new("--kind");
+        private static readonly CustomStyleProperty<string> ToneName = new("--tone");
+        private static readonly CustomStyleProperty<Color> FaceName = new("--face");
+
+        private readonly VisualElement _element;
+        private readonly Action<MeshGenerationContext> _draw;
+        private FaceKind _kind;
+        private FaceTone? _tone;
+        private Color _face;
+        private bool _pressed;
+
+        internal static SkinLight Skin { get; set; }
+        internal Color? Colour => _kind != null ? _face : null;
+
+        internal ClayFace(VisualElement element)
+        {
+            _element = element;
+            _draw = Draw;
+            element.RegisterCallback<CustomStyleResolvedEvent>(_ => Read());
+            Read();
+        }
+
+        // A press puts its hollow before all that the element draws, which would be under the clay.
+        internal void Press(bool pressed)
+        {
+            if (pressed && !_pressed && _kind != null)
+            {
+                GoFirst();
+            }
+            _pressed = pressed;
+        }
+
+        private void Read()
+        {
+            var style = _element.customStyle;
+            var face = default(Color);
+            var kind = style.TryGetValue(KindName, out var kindName) && style.TryGetValue(FaceName, out face) ? Skin.Find(kindName) : null;
+            var tone = kind != null && style.TryGetValue(ToneName, out var toneName) ? Skin.Tone(toneName) : null;
+            if (kind == _kind && tone?.Name == _tone?.Name && face == _face)
+            {
+                return;
+            }
+            var before = _kind;
+            (_kind, _tone, _face) = (kind, tone, face);
+            if (kind == null)
+            {
+                _element.generateVisualContent -= _draw;
+            }
+            else if (before == null)
+            {
+                GoFirst();
+            }
+            _element.MarkDirtyRepaint();
+        }
+
+        // Words are drawn the same way, after it.
+        private void GoFirst()
+        {
+            _element.generateVisualContent -= _draw;
+            _element.generateVisualContent = _draw + _element.generateVisualContent;
+        }
+
+        private void Draw(MeshGenerationContext context)
+        {
+            var size = _element.layout.size;
+            if (!(size.x > 0 && size.y > 0))
+            {
+                return;
+            }
+            var style = _element.resolvedStyle;
+            var most = Mathf.Min(size.x, size.y) / 2;
+            var corners = Vector4.Min(Vector4.one * most, new Vector4(style.borderTopLeftRadius, style.borderTopRightRadius,
+                style.borderBottomRightRadius, style.borderBottomLeftRadius));
+            // The one place that decides how a face is drawn.
+            FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint);
+            DrawSign(context, size, style);
+            DrawEdge(context, size, corners, style);
+        }
+
+        // Unity draws an element's own picture with its background, so below the clay. It comes once more on top.
+        private static void DrawSign(MeshGenerationContext context, Vector2 size, IResolvedStyle style)
+        {
+            var background = style.backgroundImage;
+            var picture = background.texture != null ? background.texture : background.sprite != null ? background.sprite.texture : null;
+            if (picture == null || style.unityBackgroundImageTintColor.a <= 0)
+            {
+                return;
+            }
+            var wanted = style.backgroundSize;
+            var fixedSize = wanted.sizeType == BackgroundSizeType.Length && wanted.x.unit == LengthUnit.Pixel && wanted.x.value > 0;
+            var side = fixedSize ? wanted.x.value : Mathf.Min(size.x, size.y);
+            var extent = new Vector2(picture.width, picture.height) * (side / Mathf.Max(picture.width, picture.height));
+            var room = size - extent;
+            var at = new Vector2(Place(style.backgroundPositionX, room.x), Place(style.backgroundPositionY, room.y));
+            FacePictures.Stamp(context, picture, new Rect(at, extent), new Rect(0, 0, 1, 1), style.unityBackgroundImageTintColor);
+        }
+
+        // Its edge is the frame of what the keys are on, and lies around the clay, where it shows on every colour.
+        private static void DrawEdge(MeshGenerationContext context, Vector2 size, Vector4 corners, IResolvedStyle style)
+        {
+            var width = style.borderLeftWidth;
+            if (width <= 0 || style.borderLeftColor.a <= 0)
+            {
+                return;
+            }
+            var away = FrameGap + width / 2;
+            var (left, top, right, bottom) = (-away, -away, size.x + away, size.y + away);
+            var round = corners + Vector4.one * away;
+            var painter = context.painter2D;
+            painter.lineWidth = width;
+            painter.strokeColor = style.borderLeftColor;
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(left + round.x, top));
+            painter.ArcTo(new Vector2(right, top), new Vector2(right, bottom), round.y);
+            painter.ArcTo(new Vector2(right, bottom), new Vector2(left, bottom), round.z);
+            painter.ArcTo(new Vector2(left, bottom), new Vector2(left, top), round.w);
+            painter.ArcTo(new Vector2(left, top), new Vector2(right, top), round.x);
+            painter.ClosePath();
+            painter.Stroke();
+        }
+
+        private static float Place(BackgroundPosition position, float room)
+        {
+            return position.keyword switch
+            {
+                BackgroundPositionKeyword.Left or BackgroundPositionKeyword.Top => position.offset.value,
+                BackgroundPositionKeyword.Right or BackgroundPositionKeyword.Bottom => room - position.offset.value,
+                _ => room / 2
+            };
+        }
+    }
+}

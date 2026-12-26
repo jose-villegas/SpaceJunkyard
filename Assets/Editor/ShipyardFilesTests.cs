@@ -77,14 +77,14 @@ namespace SpaceJunkyard.Tests
                 foreach (var word in _root.Q("design-files").Query<Label>().ToList())
                 {
                     VisualElement ground = word;
-                    while (ground.resolvedStyle.backgroundColor.a <= 0)
+                    while (PaletteTests.Face(ground).a <= 0)
                     {
                         ground = ground.parent;
                     }
-                    Assert.AreEqual(1, ground.resolvedStyle.backgroundColor.a, word.name);
-                    Assert.GreaterOrEqual(PaletteTests.Contrast(word.resolvedStyle.color, ground.resolvedStyle.backgroundColor), 4.5f, $"{word.name} on {ground.name}");
+                    Assert.AreEqual(1, PaletteTests.Face(ground).a, word.name);
+                    Assert.GreaterOrEqual(PaletteTests.Contrast(word.resolvedStyle.color, PaletteTests.Face(ground)), 4.5f, $"{word.name} on {ground.name}");
                 }
-                AssertColour(PaletteTests.Named("button"), busy[0].GetFirstAncestorOfType<Button>().resolvedStyle.backgroundColor, "A plain button");
+                AssertColour(PaletteTests.Named("button"), PaletteTests.Face(busy[0].GetFirstAncestorOfType<Button>()), "A plain button");
                 AssertColour(PaletteTests.Named("button-ink-quiet"), busy[0].resolvedStyle.color, "Quiet, but for this ground");
             }
         }
@@ -104,7 +104,7 @@ namespace SpaceJunkyard.Tests
                 Press("design-kept-2-delete");
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("ask")));
-                Assert.AreEqual(1, _root.Q("ask-box").resolvedStyle.backgroundColor.a, 0.001f, "No row shows through the question");
+                Assert.AreEqual(1, PaletteTests.Face(_root.Q("ask-box")).a, 0.001f, "No row shows through the question");
                 Assert.AreEqual("Delete Tug <b>boat</b>?", _root.Q<Label>("ask-question").text);
                 Assert.IsFalse(_root.Q<Label>("ask-question").enableRichText, "The name is only ever text");
                 Assert.AreEqual("2026-12-01 14:05\nA newer version of the game could still open it. You cannot undo this.",

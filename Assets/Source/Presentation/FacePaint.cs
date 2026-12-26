@@ -9,6 +9,8 @@ namespace SpaceJunkyard.Presentation
     {
         // A blurred edge ends this many times its blur to each side.
         private const float Reach = 1.35f;
+        // Where a shade that runs through the face has its very colour, as a share of the way.
+        private const float Middle = 0.46f;
         // Shadows are blended by the game, in linear light, so they are fitted to what mostly lies behind them.
         private static readonly Color Behind = new(0.24f, 0.27f, 0.42f);
 
@@ -16,27 +18,29 @@ namespace SpaceJunkyard.Presentation
         private readonly FaceTone? _tone;
         private readonly Color _face, _rim, _light, _shade;
         private readonly Vector2 _size;
-        private readonly float _pixel, _strength;
+        private readonly float _pixel;
 
         // Without a tone only the skin's own layers show. The size is in points, and so is a pixel.
-        internal FacePaint(SkinLight skin, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, float pixel)
+        internal FacePaint(FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, float pixel)
         {
-            (_kind, _tone, _face, _rim, _size, _pixel, _strength) = (kind, tone?.On(face), face, rim, size, pixel, skin.Strength);
-            _light = Color.Lerp(face, kind.Broad && _tone is { } lit ? lit.Light : face, _strength);
-            _shade = Color.Lerp(face, kind.Shade == FaceShade.Own ? kind.ShadeOwn : kind.Shade == FaceShade.Tone && _tone is { } dark ? dark.Shade : face, _strength);
+            (_kind, _tone, _face, _rim, _size, _pixel) = (kind, tone?.On(face), face, rim, size, pixel);
+            _light = _tone is { } lit ? Color.Lerp(face, lit.Light, kind.Broad) : face;
+            _shade = kind.Shade == FaceShade.Own ? kind.ShadeOwn : kind.Shade == FaceShade.Tone && _tone is { } dark ? dark.Shade : face;
         }
 
         // The colour at a point, in points from the upper left. Depth is the way to the edge and out the direction straight to it.
         internal Color Inside(Vector2 at, float depth, Vector2 way)
         {
             var (bright, dark) = Broad(at);
-            var color = Color.Lerp(Color.Lerp(_face, _shade, dark), _light, bright);
+            var color = _kind.Shade == FaceShade.Through
+                ? dark < Middle ? Color.Lerp(_kind.ShadeOwn, _face, dark / Middle) : Color.Lerp(_face, _kind.End, (dark - Middle) / (1 - Middle))
+                : Color.Lerp(Color.Lerp(_face, _shade, dark), _light, bright);
             for (var i = _kind.Layers.Length - 1; i >= 0; i--)
             {
                 var layer = _kind.Layers[i];
                 if (layer.Part is LightPart.Inside or LightPart.Ring && Colour(layer) is { } over)
                 {
-                    color = Color.Lerp(color, over, layer.Strength * _strength * Share(layer, depth, way));
+                    color = Color.Lerp(color, over, layer.Strength * Share(layer, depth, way));
                 }
             }
             color.a = 1;
@@ -52,7 +56,7 @@ namespace SpaceJunkyard.Presentation
                 var layer = _kind.Layers[i];
                 if (layer.Part is LightPart.Outside or LightPart.OutsideRing && Colour(layer) is { } over)
                 {
-                    var alpha = InLinear(over, layer.Strength * _strength) * Share(layer, distance, way);
+                    var alpha = InLinear(over, layer.Strength) * Share(layer, distance, way);
                     var shadow = over.linear * alpha;
                     shadow.a = alpha;
                     sum = shadow + sum * (1 - alpha);

@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using SpaceJunkyard.Presentation;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
@@ -44,7 +46,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.IsEmpty(used.Except(names), "Without a value");
             var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
             var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
-            // What the skin alone says of a surface, and only while its look is on.
+            // What a sheet says of its surfaces.
             read.ExceptWith(new[] { "--kind", "--tone", "--face" });
             CollectionAssert.IsEmpty(read.Except(names), "Read by code, but without a value");
             CollectionAssert.IsEmpty(names.Except(used).Except(read), "Used nowhere");
@@ -167,6 +169,12 @@ namespace SpaceJunkyard.Tests
                 var word = Color.Lerp(face, ((Color)Named(name + "-ink")).linear, Covered);
                 Assert.GreaterOrEqual(Contrast(word.gamma, face.gamma), 4.5f, $"{name} over {behind}");
             }
+        }
+
+        // The colour a surface is seen in: that of its clay, or else its background.
+        internal static Color Face(VisualElement element)
+        {
+            return ClayFaces.Colour(element) ?? element.resolvedStyle.backgroundColor;
         }
 
         // From 1, the same, to 21, black on white.

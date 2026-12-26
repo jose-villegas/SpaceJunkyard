@@ -1,84 +1,98 @@
 /* The colours of every button, by what its tap does: ButtonRole.cs says which is which. No sheet of a screen gives a button
-   a face, a lip, an ink or a colour for its sign, but for buttons that lie bare in a row or carry pictures. */
+   a face, an ink or a colour for its sign, but for buttons that lie bare in a row or carry pictures.
+
+   What can be pressed is raised, what is on is pushed in, and what cannot be used now is flat and grey. The kind, the tone and the
+   colour of the face are drawn by ClayFace.cs, over a background that stays clear. In a row of choices its own sheet leaves the
+   buttons bare, and a flat lump lies under the chosen one. */
 
 /* Nothing is won or lost. */
 .plain, .choice, .sign-go, .sign-take {
-    background-color: var(--button);
-    border-color: var(--button-lip);
+    --kind: "button";
+    --tone: "button";
+    --face: var(--button);
+    background-color: rgba(0, 0, 0, 0);
     color: var(--button-ink);
     -unity-background-image-tint-color: var(--button-ink);
 }
 .plain:hover, .choice:hover, .sign-go:hover, .sign-take:hover {
-    background-color: var(--button-light);
+    --face: var(--button-light);
 }
 /* It can still be taken back, or a question comes first: only the sign has a colour. */
 .sign-go {
     -unity-background-image-tint-color: var(--go-sign);
 }
 .sign-take {
-    border-color: var(--take-sign-lip);
+    --kind: "button-take";
+    --tone: "take-sign";
     -unity-background-image-tint-color: var(--take-sign);
-}
-.sign-take:hover {
-    -unity-background-image-tint-color: var(--take-sign-light);
 }
 /* It happens now, and Undo does not bring it back: the whole face. */
 .does-go {
-    background-color: var(--go);
-    border-color: var(--go-lip);
+    --kind: "button";
+    --tone: "go";
+    --face: var(--go);
+    background-color: rgba(0, 0, 0, 0);
     color: var(--go-ink);
     -unity-background-image-tint-color: var(--go-ink);
 }
 .does-go:hover {
-    background-color: var(--go-light);
+    --face: var(--go-light);
 }
 .does-go > .sign {
     -unity-background-image-tint-color: var(--go-ink);
 }
 .does-trade {
-    background-color: var(--trade);
-    border-color: var(--trade-lip);
+    --kind: "button";
+    --tone: "trade";
+    --face: var(--trade);
+    background-color: rgba(0, 0, 0, 0);
     color: var(--trade-ink);
     -unity-background-image-tint-color: var(--trade-ink);
 }
 .does-trade:hover {
-    background-color: var(--trade-light);
+    --face: var(--trade-light);
 }
 .does-take {
-    background-color: var(--take);
-    border-color: var(--take-lip);
+    --kind: "button";
+    --tone: "take";
+    --face: var(--take);
+    background-color: rgba(0, 0, 0, 0);
     color: var(--take-ink);
     -unity-background-image-tint-color: var(--take-ink);
 }
 .does-take:hover {
-    background-color: var(--take-light);
+    --face: var(--take-light);
 }
 /* The one that is on, and the icon of an open panel. */
 .choice.active, .choice.chosen, .choice.selected, .open > .choice {
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
+    --kind: "pushed";
+    --face: var(--chosen);
     color: var(--chosen-ink);
     -unity-background-image-tint-color: var(--chosen-ink);
 }
 /* The lump under the chosen one of a row. The sheet of its screen gives it its shape. */
 .choice-lump {
     background-color: var(--chosen);
-    border-color: var(--chosen-lip);
     color: var(--chosen-ink);
 }
 /* A ship to look at. Its picture lies on a darker face, and a ring marks the one in view. */
 .choice.tile {
-    background-color: var(--tile);
+    --kind: "tile";
+    --face: var(--tile);
 }
 .choice.tile.chosen {
-    background-color: var(--tile-chosen);
+    --kind: "tile-chosen";
+    --face: var(--tile-chosen);
     border-color: var(--tile-ring);
+}
+.does-trade.tile {
+    --kind: "tile-buy";
 }
 /* It cannot be used now: one flat grey, whatever it does. Launch and the ship tile are refused, and a tap says why. The other
    buttons are locked one by one: ButtonLock.cs. */
 .refused, Button.locked:disabled {
+    --kind: "none";
     background-color: var(--locked);
-    border-color: var(--locked);
     color: var(--locked-ink);
     -unity-background-image-tint-color: var(--locked-ink);
 }
@@ -87,6 +101,19 @@
 }
 .refused > .tile-picture, .locked > .tile-picture {
     opacity: 0.5;
+}
+/* It is on, and stays so. */
+.choice.active.locked:disabled, .choice.chosen.locked:disabled, .choice.selected.locked:disabled, .open > .choice.locked:disabled {
+    --kind: "pushed-locked";
+    --face: var(--locked);
+    background-color: rgba(0, 0, 0, 0);
+}
+/* A design that does not open lies flat. Only its bin can be pressed. */
+.faulty {
+    background-color: var(--locked);
+}
+.faulty .design-name, .faulty .design-time, .faulty .design-note {
+    color: var(--locked-ink);
 }
 /* The picture of a ship has its own colours. Only the sign in its place takes one. */
 .does-trade.unknown > .tile-picture {
@@ -98,8 +125,8 @@
 }
 /* On its way, which the dots say, it is as bright as before. */
 .does-trade.buying:disabled {
-    background-color: var(--trade);
-    border-color: var(--trade-lip);
+    --kind: "tile-buy";
+    background-color: rgba(0, 0, 0, 0);
     color: var(--trade-ink);
 }
 .does-trade.buying > .tile-picture {
@@ -122,8 +149,9 @@ Button.unity-disabled {
 .does-trade .dot {
     background-color: var(--trade-ink);
 }
-/* While something is locked or set free, and only then: ButtonLock.cs. */
+/* While something is locked or set free, and only then: ButtonLock.cs. The face changes at once, as there is no half-way between
+   raised and flat. */
 .locking, .locking > .tile-picture {
-    transition-property: opacity, background-color, border-color, color, -unity-background-image-tint-color;
+    transition-property: opacity, color, -unity-background-image-tint-color;
     transition-duration: 0.15s;
 }

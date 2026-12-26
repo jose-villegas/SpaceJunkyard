@@ -228,10 +228,10 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // As drawn, not as the style has it: its round corners have to follow the lower edge between them, each time it locks,
-        // opens, is pressed and changes its role.
+        // As drawn, not as the style has it: raised in the colour of its role or flat and grey, each time it locks, opens and changes
+        // its role.
         [UnityTest]
-        public IEnumerator TheCornersOfAButtonFollowItsLowerEdge()
+        public IEnumerator AButtonIsDrawnAsItsRoleAndItsLockSay()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -244,30 +244,19 @@ namespace SpaceJunkyard.Tests
                 var button = _root.Q<Button>("launch");
                 ButtonRole.Give(button, ButtonRole.Go);
                 yield return Seconds(0.3f);
-                Assert.Greater(CornerPixels(button, "go-lip"), 20, "The corners of an open button");
+                Assert.Greater(DrawnPixels(button, "go"), 0.9f, "Open");
                 for (var turn = 0; turn < 3; turn++)
                 {
                     ButtonLock.Set(button, false);
                     yield return Seconds(0.5f);
-                    Assert.AreEqual(0, CornerPixels(button, "go-lip"), $"Locked, turn {turn}");
-                    Assert.Greater(CornerPixels(button, "locked"), 20, $"Locked, turn {turn}");
+                    Assert.Greater(DrawnPixels(button, "locked"), 0.9f, $"Locked, turn {turn}");
                     ButtonLock.Set(button, true);
                     yield return Seconds(0.5f);
-                    Assert.Greater(CornerPixels(button, "go-lip"), 20, $"Open again, turn {turn}");
-                    Assert.AreEqual(0, CornerPixels(button, "locked"), $"Open again, turn {turn}");
+                    Assert.Greater(DrawnPixels(button, "go"), 0.9f, $"Open again, turn {turn}");
                 }
-                // Pressed, the edge goes into the face.
-                Touch(0, button.worldBound.center, TouchPhase.Began);
-                yield return Pass(0.3f);
-                // Where the face ends on the dark, two or three pixels of its smooth rim look like the edge.
-                Assert.Less(CornerPixels(button, "go-lip"), 6, "Pressed");
-                Touch(0, button.worldBound.center, TouchPhase.Canceled);
-                yield return Pass(0.6f);
-                Assert.Greater(CornerPixels(button, "go-lip"), 20, "Let go");
                 ButtonRole.Give(button, ButtonRole.Trade);
                 yield return Seconds(0.3f);
-                Assert.Greater(CornerPixels(button, "trade-lip"), 20, "Another role");
-                Assert.AreEqual(0, CornerPixels(button, "go-lip"), "Another role");
+                Assert.Greater(DrawnPixels(button, "trade"), 0.9f, "Another role");
             }
             finally
             {
@@ -277,7 +266,7 @@ namespace SpaceJunkyard.Tests
 
         // The last berth goes while a ship is being bought. The tile was locked before and stays so, and only its look changes.
         [UnityTest]
-        public IEnumerator TheCornersOfTheTileTurnGreyWithoutABerth()
+        public IEnumerator TheTileIsDrawnGreyWithoutABerth()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -292,22 +281,21 @@ namespace SpaceJunkyard.Tests
                 var tile = _root.Q<Button>("again");
                 yield return Within(5, () => tile.enabledSelf);
                 yield return Seconds(0.5f);
-                Assert.Greater(CornerPixels(tile, "trade"), 20, "For sale");
+                Assert.Greater(DrawnPixels(tile, "trade"), 0.9f, "For sale");
                 var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
                 var ledger = world.GetExistingSystem<LedgerSystem>();
                 world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = false;
                 PressFlight("again");
                 yield return Within(5, () => tile.ClassListContains("buying"));
                 yield return Seconds(0.8f);
-                Assert.Greater(CornerPixels(tile, "trade"), 20, "On its way");
+                Assert.Greater(DrawnPixels(tile, "trade"), 0.9f, "On its way");
                 using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
                 World.RemoveComponent<ShipBuilder>(builders);
                 world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
                 yield return Within(5, () => !tile.ClassListContains("buying") && !tile.enabledSelf);
                 yield return Seconds(0.5f);
                 Assert.IsFalse(tile.ClassListContains(ButtonRole.Refused), "The money is there");
-                Assert.AreEqual(0, CornerPixels(tile, "trade"), "No berth");
-                Assert.Greater(CornerPixels(tile, "locked"), 20, "No berth");
+                Assert.Greater(DrawnPixels(tile, "locked"), 0.9f, "No berth");
             }
             finally
             {
@@ -317,26 +305,23 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // How many pixels in the lower corners on both sides have about this colour. A picture is read from its lower edge up.
-        private int CornerPixels(VisualElement button, string name)
+        // The share of pixels in a small piece of the face, left of the middle of its lower half, that have about this colour. Light and
+        // shade move it a little. A picture is read from its lower edge up.
+        private float DrawnPixels(VisualElement button, string name)
         {
+            const int side = 6;
             var colour = PaletteTests.Named(name);
             var scale = _screen.width / _root.panel.visualTree.layout.width;
             var area = button.worldBound;
-            var corner = Mathf.RoundToInt(button.resolvedStyle.borderBottomLeftRadius * scale);
-            var picture = new Texture2D(corner, corner, TextureFormat.RGB24, false);
+            var picture = new Texture2D(side, side, TextureFormat.RGB24, false);
             var active = RenderTexture.active;
             RenderTexture.active = _screen;
-            var count = 0;
-            foreach (var left in new[] { area.xMin * scale, area.xMax * scale - corner })
-            {
-                picture.ReadPixels(new Rect(Mathf.Round(left), _screen.height - Mathf.Round(area.yMax * scale), corner, corner), 0, 0);
-                count += picture.GetPixels32().Count(pixel =>
-                    Mathf.Abs(pixel.r - colour.r) + Mathf.Abs(pixel.g - colour.g) + Mathf.Abs(pixel.b - colour.b) < 40);
-            }
+            picture.ReadPixels(new Rect(Mathf.Round((area.xMin + 5) * scale), _screen.height - Mathf.Round((area.yMin + 0.6f * area.height) * scale), side, side), 0, 0);
             RenderTexture.active = active;
+            var share = picture.GetPixels32().Count(pixel =>
+                Mathf.Abs(pixel.r - colour.r) + Mathf.Abs(pixel.g - colour.g) + Mathf.Abs(pixel.b - colour.b) < 90) / (float)(side * side);
             UnityEngine.Object.Destroy(picture);
-            return count;
+            return share;
         }
 
         private static void AssertSame(Color[] before, Color[] after, string where)
@@ -379,7 +364,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            foreach (var (part, changes) in new[] { (_root, "opacity"), (_root.Q("launch"), "background-color") })
+            foreach (var (part, changes) in new[] { (_root, "opacity"), (_root.Q("launch"), "color") })
             {
                 foreach (var enabled in new[] { false, true })
                 {
@@ -423,7 +408,7 @@ namespace SpaceJunkyard.Tests
         private static Color[] Colours(VisualElement part)
         {
             var style = part.resolvedStyle;
-            return new[] { style.backgroundColor, style.color, style.unityBackgroundImageTintColor };
+            return new[] { PaletteTests.Face(part), style.color, style.unityBackgroundImageTintColor };
         }
 
         // Save has its sign, and its word has room beside it, on a phone too.
@@ -490,18 +475,12 @@ namespace SpaceJunkyard.Tests
             {
                 var name = Look(button);
                 var style = button.resolvedStyle;
-                AssertColour(PaletteTests.Named(name), style.backgroundColor, $"{where}: the face of {button.name}");
+                AssertColour(PaletteTests.Named(name), PaletteTests.Face(button), $"{where}: the face of {button.name}");
                 AssertColour(PaletteTests.Named(name + "-ink"), style.color, $"{where}: the words of {button.name}");
                 Assert.Greater(style.opacity, 0.99f, $"{where}: {button.name} fades");
                 if (name == "locked")
                 {
                     AssertColour(PaletteTests.Named("locked-ink"), style.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");
-                }
-                // Neither pressed nor marked for the keys. Grey is flat.
-                if (button.style.borderBottomColor.keyword == StyleKeyword.Null && button.focusController?.focusedElement != button)
-                {
-                    var lip = name == "locked" ? name : name == "button" && button.ClassListContains(ButtonRole.TakeLight) ? "take-sign-lip" : name + "-lip";
-                    AssertColour(PaletteTests.Named(lip), style.borderBottomColor, $"{where}: the lip of {button.name}");
                 }
             }
         }

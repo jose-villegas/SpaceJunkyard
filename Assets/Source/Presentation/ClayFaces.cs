@@ -1,0 +1,69 @@
+using System;
+using System.Runtime.CompilerServices;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Presentation
+{
+    // Lets every surface of a screen draw the kind of clay that its sheet names. One for each screen.
+    internal sealed class ClayFaces : IDisposable
+    {
+        private static readonly ConditionalWeakTable<VisualElement, ClayFace> Faces = new();
+
+        private readonly VisualElement _root;
+        private bool _dressed;
+
+        internal ClayFaces(VisualElement root)
+        {
+            _root = root;
+            _root.RegisterCallback<CustomStyleResolvedEvent>(Begin);
+            Begin();
+        }
+
+        public void Dispose()
+        {
+            _root.UnregisterCallback<CustomStyleResolvedEvent>(Begin);
+        }
+
+        // For what comes to a screen later on, once it is in its place.
+        internal static void Dress(VisualElement top)
+        {
+            // Without the light of a palette the screen itself is still to come, with all that is in it.
+            if (ClayFace.Skin != null)
+            {
+                top.Query<VisualElement>().ForEach(element => Faces.GetValue(element, each => new ClayFace(each)));
+            }
+        }
+
+        // How far in a control is. Its hollow lies on the clay, not below it.
+        internal static void Press(VisualElement face, float level)
+        {
+            if (Faces.TryGetValue(face, out var clay))
+            {
+                clay.Press(level > 0);
+            }
+        }
+
+        // The colour of its clay, if it has any.
+        internal static Color? Colour(VisualElement element)
+        {
+            return Faces.TryGetValue(element, out var clay) ? clay.Colour : null;
+        }
+
+        private void Begin(CustomStyleResolvedEvent evt)
+        {
+            Begin();
+        }
+
+        private void Begin()
+        {
+            var skin = SkinLight.Of(_root);
+            if (skin != null && !_dressed)
+            {
+                _dressed = true;
+                ClayFace.Skin = skin;
+                Dress(_root);
+            }
+        }
+    }
+}

@@ -108,6 +108,7 @@ namespace SpaceJunkyard.Presentation
                 entries.Add(button);
             }
             _carousel.SetEntries(entries);
+            ClayFaces.Dress(_choices);
             MarkSelection();
             CloseSettings();
             EnterCheats();

@@ -320,7 +320,6 @@ namespace SpaceJunkyard.Presentation
             {
                 _lump.style.scale = control.style.scale;
                 _lump.style.transformOrigin = control.style.transformOrigin;
-                ClayTouch.ShadeLip(_lump, level, control.enabledInHierarchy);
             }
         }
 
@@ -333,7 +332,6 @@ namespace SpaceJunkyard.Presentation
             _held = None;
             _lump.style.scale = StyleKeyword.Null;
             _lump.style.transformOrigin = StyleKeyword.Null;
-            ClayTouch.ShadeLip(_lump, 0, true);
         }
     }
 }

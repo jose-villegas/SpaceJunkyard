@@ -202,14 +202,12 @@ namespace SpaceJunkyard.Tests
             yield return PressesRest();
             AssertFocusOnFilter("filter-holds");
             AssertFilterTab(face, true);
-            Assert.AreEqual(face.resolvedStyle.backgroundColor, holds.resolvedStyle.backgroundColor);
+            Assert.AreEqual(PaletteTests.Face(face), PaletteTests.Face(holds));
             Assert.AreEqual(focus, (Color32)holds.resolvedStyle.borderBottomColor);
-            ClayTouchTests.AssertCorners(_root);
             Press("filter-holds");
             yield return null;
             yield return PressesRest();
             Assert.AreEqual(focus, (Color32)face.resolvedStyle.borderBottomColor);
-            ClayTouchTests.AssertCorners(_root);
             Point(EventType.MouseDown, tab.worldBound.center);
             Point(EventType.MouseUp, tab.worldBound.center);
             yield return null;
@@ -526,7 +524,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(center.y, icon.worldBound.center.y, pixel);
                 return;
             }
-            Assert.AreEqual(PaletteTests.Named("chosen"), (Color32)face.resolvedStyle.backgroundColor);
+            Assert.AreEqual(PaletteTests.Named("chosen"), (Color32)PaletteTests.Face(face));
             Assert.AreEqual(PaletteTests.Named("chosen-ink"), (Color32)dot.resolvedStyle.backgroundColor);
             Assert.AreEqual(PaletteTests.Named("text"), (Color32)dot[0].resolvedStyle.backgroundColor);
             Assert.AreEqual(center.x, dot.worldBound.center.x, pixel);

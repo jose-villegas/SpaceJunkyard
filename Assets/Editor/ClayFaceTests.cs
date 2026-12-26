@@ -1,0 +1,52 @@
+using System;
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    public partial class ShipyardTests
+    {
+        [UnityTest]
+        public IEnumerator Yard_ItsSurfacesAreClay()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Within(60, () => _yard.Settled);
+            yield return AssertClay(_root, "undo", "open", "design", "designs", "ask-box");
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_ItsSurfacesAreClay()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            yield return AssertClay(_flight, "refit");
+        }
+
+        private static IEnumerator AssertClay(VisualElement root, params string[] surfaces)
+        {
+            yield return Seconds(0.5f);
+            foreach (var name in surfaces)
+            {
+                var surface = root.Q(name);
+                Assert.IsNotNull(ClayFaces.Colour(surface), name);
+                Assert.AreEqual(0, surface.resolvedStyle.backgroundColor.a, $"{name} is drawn once");
+            }
+            Assert.Greater(FacePictures.Count, 0);
+            // A press puts its hollow first, which would be under the clay.
+            var pressed = root.Q(surfaces[0]);
+            Action<MeshGenerationContext> hollow = _ => { };
+            pressed.generateVisualContent = hollow + pressed.generateVisualContent;
+            ClayFaces.Press(pressed, 0.5f);
+            Assert.AreEqual(1, Array.IndexOf(pressed.generateVisualContent.GetInvocationList(), hollow), "On the clay");
+            pressed.generateVisualContent -= hollow;
+            ClayFaces.Press(pressed, 0);
+        }
+    }
+}

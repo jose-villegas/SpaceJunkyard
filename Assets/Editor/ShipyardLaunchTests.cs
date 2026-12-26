@@ -375,7 +375,7 @@ namespace SpaceJunkyard.Tests
                 Judge(ship);
                 yield return null;
                 yield return null;
-                var face = launch.resolvedStyle.backgroundColor;
+                var face = PaletteTests.Face(launch);
                 faces.Add(face);
                 AssertReadable(launch.resolvedStyle.color, face, $"{ship.State}: the word");
                 if (ship.Checking)
