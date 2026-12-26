@@ -18,6 +18,9 @@ namespace SpaceJunkyard.Presentation
         // glide round the planet can last up to 2.5.
         private const float RestoreSeconds = 0.25f;
         private const float GlideSeconds = 1;
+        // A move that ends with the ship this close to the middle, in points on the glass, goes on to it in so many seconds.
+        private const float SettlePoints = 24;
+        private const float SettleSeconds = 0.2f;
         // As near as the camera may come to the planet's centre: in its radii, and this far above the ground. That is room for
         // the highest clouds and for the corners of what the camera cuts off before it.
         private const float ClearRadii = 1.15f;
@@ -199,13 +202,41 @@ namespace SpaceJunkyard.Presentation
             _turnedFrom = new Vector2(Mathf.DeltaAngle(_openYaw, _yaw), Tilt - _openTilt);
             _turning = 1;
             _drag = Vector2.zero;
+            _returning = ReturnSeconds;
             Centre(RestoreSeconds);
         }
 
         // An offset says something about one ship, and nothing about the next.
         internal void Centre()
         {
+            _returning = ReturnSeconds;
             Centre(GlideSeconds);
+        }
+
+        // The hands let go after a move. A point is this large, as a tangent.
+        internal void Settle(float point)
+        {
+            var seen = Quaternion.Inverse(Rotation) * _aside;
+            var closer = 1 - seen.z;
+            if (new Vector2(seen.x, seen.y).magnitude >= SettlePoints * point * closer)
+            {
+                return;
+            }
+            // What an older move left along the view, before a turn, becomes distance, as far as the zoom goes. That looks the
+            // same.
+            var part = Mathf.Clamp(closer * _zoom, _near, _far) / _zoom;
+            _aside = Rotation * new Vector3(seen.x, seen.y, part - closer) / part;
+            (_goal, _zoom, Distance) = (part * _goal, part * _zoom, part * Distance);
+            Centre(SettleSeconds);
+        }
+
+        // Hands take hold of the view again.
+        internal void Stay()
+        {
+            if (_centringSeconds == SettleSeconds)
+            {
+                _centring = 0;
+            }
         }
 
         // The distance that a flight begins with and that is chosen since carries over to a refitted or another ship.
@@ -280,7 +311,6 @@ namespace SpaceJunkyard.Presentation
         {
             _centredFrom = _aside;
             _centringSeconds = seconds;
-            _returning = ReturnSeconds;
             _centring = _aside == Vector3.zero ? 0 : 1;
         }
 

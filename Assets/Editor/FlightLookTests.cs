@@ -630,6 +630,88 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Lowest * Vector3.right, CameraTracker.Outside(Lowest * Vector3.right, Planet), "A ship's own place");
         }
 
+        // On a screen 800 points high.
+        [Test]
+        public void AMoveThatEndsNearTheMiddleGoesOnToIt([Values(10, 23, 25, 60)] int points, [Values(0, 40, 130)] int turned,
+            [Values] bool reduced)
+        {
+            UiMotion.Reduced = reduced;
+            // An older move, and then a turn.
+            _look.Move(new Vector2(turned > 0 ? 0.3f : 0, 0));
+            Turn(new Vector2(2 * turned, 0), 30);
+            _look.Move(Shows() * (-Depth() / _look.Distance));
+            _look.Move(new Vector2(0.6f, 0.8f) * (points * Point * Depth() / _look.Distance));
+            var (rotation, depth, shows) = (_look.Rotation, Depth(), Shows());
+            _look.Settle(Point);
+            Assert.AreEqual(depth, Depth(), 1e-3f, "It looks closer");
+            Assert.Less(Vector2.Distance(shows, Shows()), 1e-4f, "A jump");
+            Step();
+            Assert.AreEqual(reduced && points < 24, Shows().magnitude < 1e-4f, "At once only with less motion");
+            var last = Shows();
+            for (var i = 0; i < 12; i++)
+            {
+                Step();
+                Assert.Less(Vector2.Distance(last, Shows()), 0.2f * points * Point, "A jump");
+                last = Shows();
+            }
+            Assert.AreEqual(points < 24 ? 0 : shows.magnitude, Shows().magnitude, 1e-4f);
+            Assert.AreEqual(depth, Depth(), 1e-3f, "The zoom stays");
+            Assert.Less(Quaternion.Angle(rotation, _look.Rotation), 0.01f, "The angle stays");
+            Turn(new Vector2(100, 0), 30);
+            Assert.IsTrue(points > 24 || Shows().magnitude < 1e-4f, "A turn takes it away again");
+        }
+
+        // The rest of an older move along the view would ask for more zoom than there is.
+        [Test]
+        public void AtTheZoomLimitsTheWayToTheMiddleNeverLeaps([Values] bool closest, [Values(-130, 130)] int turned, [Values(-0.3f, 0.3f)] float aside)
+        {
+            _look.Zoom(closest ? 0.01f : 100);
+            Run(2);
+            _look.Move(new Vector2(aside, 0));
+            Turn(new Vector2(2 * turned, 0), 30);
+            _look.Move(Shows() * (-Depth() / _look.Distance));
+            var last = Depth();
+            _look.Settle(Point);
+            Assert.AreEqual(last, Depth(), 1e-3f * last, "At once");
+            for (var i = 0; i < 30; i++)
+            {
+                Step();
+                Assert.AreEqual(1, Depth() / last, 0.05f, $"A leap in frame {i}");
+                last = Depth();
+            }
+            Assert.Less(Shows().magnitude, 1e-4f);
+            Assert.That(_look.Distance, Is.InRange(4f, 180f));
+        }
+
+        [Test]
+        public void HandsStopTheWayToTheMiddle()
+        {
+            _look.Move(new Vector2(20 * Point, 0));
+            _look.Settle(Point);
+            Run(0.1f);
+            var shows = Shows();
+            Assert.That(shows.magnitude, Is.InRange(5 * Point, 15 * Point));
+            _look.Stay();
+            Run(0.5f);
+            Assert.Less(Vector2.Distance(shows, Shows()), 1e-5f);
+            // The way to another ship goes on under a finger.
+            _look.Centre();
+            _look.Stay();
+            Run(1.1f);
+            Assert.Less(Shows().magnitude, 1e-5f);
+        }
+
+        private const float Point = 2 * 0.57735f / 800;
+
+        private float Depth() => Vector3.Dot(_look.Rotation * Vector3.back, _look.Place);
+
+        // Where the camera is beside the ship, as a tangent.
+        private Vector2 Shows()
+        {
+            var place = Quaternion.Inverse(_look.Rotation) * _look.Place;
+            return new Vector2(place.x, place.y) / -place.z;
+        }
+
         // What one finger does while the other goes this way, in shares of it, across and along the line between them.
         [Test]
         public void APinchOnlyZooms([Values(0, -0.43f, 0.35f)] float alongOther, [Values(0, 0.5f, -0.5f)] float across,

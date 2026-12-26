@@ -354,6 +354,87 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator AMoveThatEndsNearTheMiddleSettlesThere()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            Time.timeScale = 0;
+            yield return null;
+            float Off() => Vector2.Scale(Seen(ship), new Vector2(Screen.width, Screen.height)).magnitude * Points;
+            IEnumerator MoveBy(float points)
+            {
+                Touch(2, Free(), TouchPhase.Began);
+                Touch(3, Free() + 100 * Vector2.right, TouchPhase.Began);
+                yield return null;
+                for (var step = 1; step <= 10; step++)
+                {
+                    Touch(2, Free() + step * points / 10 / Points * Vector2.up, TouchPhase.Moved);
+                    Touch(3, Free() + 100 * Vector2.right + step * points / 10 / Points * Vector2.up, TouchPhase.Moved);
+                    yield return null;
+                }
+                yield return Wait(0.5f);
+                Assert.AreEqual(Mathf.Abs(points), Off(), 1, "It pulls under the fingers");
+                Touch(2, Free() + points / Points * Vector2.up, TouchPhase.Ended);
+                yield return Wait(0.3f);
+                Assert.AreEqual(Mathf.Abs(points), Off(), 1, "It pulls under one of them");
+                Touch(3, Free() + 100 * Vector2.right + points / Points * Vector2.up, TouchPhase.Ended);
+            }
+            yield return MoveBy(20);
+            yield return Wait(0.5f);
+            Assert.Less(Off(), 0.1f);
+            Assert.AreEqual(34, Distance, 0.01f);
+            // So quick that all of the way is still to catch up when the fingers are gone.
+            foreach (var frames in new[] { 1, 2 })
+            {
+                yield return Flick(20, frames);
+                yield return Wait(1);
+                Assert.Less(Off(), 0.1f, $"In {frames} frames");
+            }
+            yield return MoveBy(30);
+            yield return Wait(0.5f);
+            Assert.AreEqual(30, Off(), 1, "Too far away");
+            yield return Tap(4, Free());
+            yield return Tap(4, Free());
+            yield return Wait(0.5f);
+
+            // A pinch and a turn take over from where it is, and leave it there.
+            foreach (var pinches in new[] { true, false })
+            {
+                yield return MoveBy(20);
+                yield return Wait(0.05f);
+                Touch(5, Free(), TouchPhase.Began);
+                if (pinches)
+                {
+                    Touch(6, Free() + 100 * Vector2.right, TouchPhase.Began);
+                }
+                yield return null;
+                var off = Off();
+                Assert.That(off, Is.InRange(0.5f, 19.5f), "Not on its way");
+                for (var step = 1; step <= 10; step++)
+                {
+                    Touch(pinches ? 6 : 5, Free() + (pinches ? 100 + 10 * step : -10 * step) * Vector2.right, TouchPhase.Moved);
+                    yield return null;
+                }
+                Touch(5, Free() - (pinches ? 0 : 100) * Vector2.right, TouchPhase.Ended);
+                if (pinches)
+                {
+                    Touch(6, Free() + 200 * Vector2.right, TouchPhase.Ended);
+                }
+                yield return Wait(0.5f);
+                Assert.AreEqual(off, Off(), pinches ? 0.5f : 2, pinches ? "After a pinch" : "After a turn");
+                yield return Tap(4, Free());
+                yield return Tap(4, Free());
+                yield return Wait(0.5f);
+            }
+
+            yield return MouseDrag(MouseButton.Right, new Vector2(15 / Points, 0));
+            yield return Wait(0.5f);
+            Assert.Less(Off(), 0.1f, "The mouse");
+        }
+
+        [UnityTest]
         public IEnumerator NothingOfAMoveGoesToAnotherShipOrTheUsualView()
         {
             yield return new EnterPlayMode();

@@ -41,7 +41,10 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _moved;
         private Vector2 _late;
 
+        // The view still has to catch up.
+        internal bool Late => _late != Vector2.zero;
         internal bool Zooming => _zooming;
+        internal bool Moving => _moving;
 
         // Whenever a finger comes or goes. Unless two are left, nothing follows.
         internal void Begin(Dictionary<int, Vector2> fingers, float zoom)

@@ -31,6 +31,8 @@ namespace SpaceJunkyard.Presentation
         // There were two fingers since the first one landed. What is left of them does nothing.
         private bool _pinched;
         private TwoFingers _two;
+        // The last thing the hands did was a move.
+        private bool _settles;
         // The mouse pointer that moves the view with the right or middle button, or -1.
         private int _mover = -1;
         private Vector2 _moved;
@@ -102,6 +104,7 @@ namespace SpaceJunkyard.Presentation
         internal void Drop()
         {
             _two.CatchUp(float.PositiveInfinity);
+            _settles = false;
         }
 
         internal void Update(float seconds)
@@ -110,6 +113,11 @@ namespace SpaceJunkyard.Presentation
             FollowOthers();
             Follow();
             Move(_two.CatchUp(seconds));
+            if (_settles && _fingers.Count == 0 && _mover < 0 && !_two.Late)
+            {
+                _settles = false;
+                _look.Settle(PointSize());
+            }
             ReadKeys(seconds);
         }
 
@@ -279,6 +287,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (evt.button is 1 or 2 && _fingers.Count == 0)
             {
+                TakeHold();
                 _mover = evt.pointerId;
                 _moved = evt.position;
                 _space.CapturePointer(evt.pointerId);
@@ -304,11 +313,18 @@ namespace SpaceJunkyard.Presentation
         {
             Follow();
             Drop();
+            TakeHold();
             _fingers[pointer] = position;
             _pinched = _fingers.Count > 1;
             _pressed = position;
             Rest();
             _space.CapturePointer(pointer);
+        }
+
+        private void TakeHold()
+        {
+            _settles = false;
+            _look.Stay();
         }
 
         // A finger came or went. Whatever they do next begins anew.
@@ -323,6 +339,7 @@ namespace SpaceJunkyard.Presentation
             Vector2 now = evt.position;
             if (evt.pointerId == _mover)
             {
+                _settles |= now != _moved;
                 Move(now - _moved);
                 _moved = now;
                 return;
@@ -355,6 +372,7 @@ namespace SpaceJunkyard.Presentation
         private void Follow()
         {
             var move = _look.Follow(ref _two, _fingers);
+            _settles |= _two.Moving;
             Move(move);
         }
 
@@ -365,9 +383,13 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var high = _space.panel.visualTree.layout.height;
-            var scale = 2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad) / high;
-            _look.Move(new Vector2(-by.x, by.y) * scale);
+            _look.Move(new Vector2(-by.x, by.y) * PointSize());
+        }
+
+        // As a tangent of the angle from the middle of the view.
+        private float PointSize()
+        {
+            return 2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad) / _space.panel.visualTree.layout.height;
         }
 
         private void Release(EventBase evt)
