@@ -406,11 +406,11 @@ namespace SpaceJunkyard.Tests
             {
                 var first = Time.realtimeSinceStartup;
                 ButtonLock.Set(_root, false);
-                yield return Seconds(0.15f);
+                yield return Seconds(0.1f);
                 var second = Time.realtimeSinceStartup;
                 ButtonLock.Set(_root, true);
-                yield return Seconds(first + 0.3f - second);
-                if (second - first < 0.24f && Time.realtimeSinceStartup - second < 0.22f)
+                yield return Seconds(first + 0.2f - second);
+                if (second - first < 0.14f && Time.realtimeSinceStartup - second < 0.13f)
                 {
                     seen = true;
                     Assert.IsTrue(_root.ClassListContains("locking"), "Cut short by the first");

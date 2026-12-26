@@ -10,8 +10,8 @@ namespace SpaceJunkyard.Presentation
         // Unity's own class for it goes while the screen around the button is locked too.
         internal const string Locked = "locked";
         private const string Changing = "locking";
-        // The sheet takes 0.15 s, and the first frames can be long.
-        private const long Milliseconds = 250;
+        // As long as in the sheet. Any longer, and the corners of the lower edge show the old colour beside the new one.
+        private const long Milliseconds = 150;
         // One for each element, begun anew by every change, or the first would end the second.
         private static readonly ConditionalWeakTable<VisualElement, IVisualElementScheduledItem> Ends = new();
 
