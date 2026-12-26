@@ -94,6 +94,20 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(dark.Offset is { x: > 0, y: > 0 });
         }
 
+        // Light all around would read as an outline.
+        [TestCase("groove")]
+        public void AHollowHasLightOnItsLowerRimOnly(string name)
+        {
+            var size = new Vector2(120, 48);
+            var paint = new FacePaint(Skin.Find(name), null, PaletteTests.Named("groove"), Color.clear, size, 1 / 3f);
+            Assert.Less(AtTheRim(new Vector2(60, 0), Vector2.down), 0, "Above");
+            Assert.LessOrEqual(AtTheRim(new Vector2(0, 24), Vector2.left), 0.001f, "Left");
+            Assert.LessOrEqual(AtTheRim(new Vector2(120, 24), Vector2.right), 0.001f, "Right");
+            Assert.Greater(AtTheRim(new Vector2(60, 48), Vector2.up), 0.05f, "Below");
+
+            float AtTheRim(Vector2 at, Vector2 way) => paint.Inside(at, 0.2f, way).grayscale - paint.Inside(at, 24, way).grayscale;
+        }
+
         // What is on lies deeper: dark at its upper left, light at its lower right, and nothing outside its edge.
         [TestCase("pushed", "chosen")]
         [TestCase("pushed-locked", "locked")]

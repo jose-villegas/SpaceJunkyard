@@ -682,6 +682,10 @@ Button.glyph.active {
     border-radius: var(--round-panel);
     padding: 8px;
 }
+/* The soft end of its lists stays clear of the rim. */
+.compact #design {
+    padding: 8px 9px 11px 8px;
+}
 .compact .side {
     top: 8px;
     bottom: 8px;

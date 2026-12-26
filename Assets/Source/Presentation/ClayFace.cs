@@ -85,13 +85,17 @@ namespace SpaceJunkyard.Presentation
             var corners = Vector4.Min(Vector4.one * most, new Vector4(style.borderTopLeftRadius, style.borderTopRightRadius,
                 style.borderBottomRightRadius, style.borderBottomLeftRadius));
             // The one place that decides how a face is drawn.
-            FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint);
-            DrawSign(context, size, style);
+            if (_kind.Layers.Length > 0)
+            {
+                FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint);
+            }
+            DrawSign(context, size, style, _kind.Broad > 0);
             DrawEdge(context, size, corners, style);
         }
 
-        // Unity draws an element's own picture with its background, so below the clay. It comes once more on top.
-        private static void DrawSign(MeshGenerationContext context, Vector2 size, IResolvedStyle style)
+        // Unity draws an element's own picture with its background, so below the clay. It comes once more on top. On what is raised it
+        // is pressed in: below a light sign lies its shade, below a dark one its light.
+        private static void DrawSign(MeshGenerationContext context, Vector2 size, IResolvedStyle style, bool pressedIn)
         {
             var background = style.backgroundImage;
             var picture = background.texture != null ? background.texture : background.sprite != null ? background.sprite.texture : null;
@@ -105,7 +109,15 @@ namespace SpaceJunkyard.Presentation
             var extent = new Vector2(picture.width, picture.height) * (side / Mathf.Max(picture.width, picture.height));
             var room = size - extent;
             var at = new Vector2(Place(style.backgroundPositionX, room.x), Place(style.backgroundPositionY, room.y));
-            FacePictures.Stamp(context, picture, new Rect(at, extent), new Rect(0, 0, 1, 1), style.unityBackgroundImageTintColor);
+            var ink = style.unityBackgroundImageTintColor;
+            var whole = new Rect(0, 0, 1, 1);
+            if (pressedIn)
+            {
+                var light = ink.grayscale > 0.4f;
+                var under = light ? new Color(0.03f, 0.03f, 0.16f, 0.5f * ink.a) : new Color(1, 1, 1, 0.4f * ink.a);
+                FacePictures.Stamp(context, picture, new Rect(at + (light ? new Vector2(0.6f, 1.6f) : new Vector2(0, 1)), extent), whole, under);
+            }
+            FacePictures.Stamp(context, picture, new Rect(at, extent), whole, ink);
         }
 
         // Its edge is the frame of what the keys are on, and lies around the clay, where it shows on every colour.

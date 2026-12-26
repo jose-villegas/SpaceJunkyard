@@ -45,6 +45,7 @@ namespace SpaceJunkyard.Presentation
         private Button[] _sizes;
         private ChoiceRow _size;
         private ClayTouch _touch;
+        private KeysInUse _keysInUse;
         private float _nextPreview;
         private IDisposable _language;
 
@@ -83,6 +84,7 @@ namespace SpaceJunkyard.Presentation
             _ambience = ShowVolume("ambience", GameSound.Ambience, ChangeAmbience);
             // The pop-up lies over the menu, not in it.
             _touch = new ClayTouch(root);
+            _keysInUse = new KeysInUse(root);
             _play.clicked += Play;
             EnterQuestion(root);
             EnterGame();
@@ -132,6 +134,7 @@ namespace SpaceJunkyard.Presentation
             }
             _language.Dispose();
             _touch.Dispose();
+            _keysInUse.Dispose();
             _effects.UnregisterValueChangedCallback(ChangeEffects);
             _ambience.UnregisterValueChangedCallback(ChangeAmbience);
             _menu.UnregisterCallback<GeometryChangedEvent>(FrameShip);

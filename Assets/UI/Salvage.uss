@@ -39,6 +39,13 @@
 #resources-panel .fold-value {
     color: var(--money);
 }
+/* The widest number needs the round button where it is wider. */
+#resources-panel .closed-face .fold-value {
+    bottom: 3px;
+}
+#resources-panel .closed-face > .fold-picture {
+    bottom: 2px;
+}
 #cash {
     height: 100%;
     margin: 0;
@@ -606,6 +613,8 @@
     width: 22px;
     height: 22px;
     -unity-background-image-tint-color: var(--sign);
+    --kind: "sign";
+    --face: var(--button);
 }
 /* Pushed in, the sign lies a little lower and further away. */
 .open-face > .fold-picture {
@@ -853,14 +862,14 @@
     padding-right: 36px;
 }
 .compact.slim #resources-panel.open {
-    width: 152px;
+    width: 157px;
 }
 .compact.slim #messages {
     width: 152px;
 }
 /* Room for a million. */
 .compact.slim #cash {
-    padding: 0 2px 0 53px;
+    padding: 0 8px 0 53px;
 }
 .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge, .compact.slim #orbit-key, .compact.slim #light-key {

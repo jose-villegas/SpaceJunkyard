@@ -129,7 +129,7 @@
 .volume #unity-dragger {
     background-color: var(--knob);
 }
-.volume SliderInt:focus #unity-dragger {
+.with-keys .volume SliderInt:focus #unity-dragger {
     background-color: var(--focus);
 }
 #heading {
@@ -184,7 +184,7 @@
     --kind: "pushed-locked";
 }
 /* Where the keys are. */
-#choices Button:focus {
+.with-keys #choices Button:focus {
     border-width: 3px;
     border-color: var(--focus);
 }
@@ -204,7 +204,7 @@
     font-size: 18px;
 }
 /* Where the keys come back to once the languages close. */
-#menu #language-choice:focus {
+.with-keys #menu #language-choice:focus {
     border-width: 3px;
     border-color: var(--focus);
 }
@@ -228,6 +228,7 @@
     border-radius: var(--round-panel);
 }
 #language-card {
+    /* The soft end of the list stays clear of the rim. */
     padding: 14px 12px;
     width: 86%;
     max-width: 880px;
@@ -442,7 +443,7 @@
 #language-safe.compact #language-card {
     width: 94%;
     max-height: 94%;
-    padding: 6px;
+    padding: 6px 9px 11px 6px;
 }
 #language-safe.compact #choices Button {
     height: 48px;
