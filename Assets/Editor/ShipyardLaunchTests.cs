@@ -164,20 +164,38 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenRichYard(2000);
             OpenDesign(ShipBlueprintTests.Mochi());
+            Assert.AreEqual("-", _root.Q<Label>("burn").text, "Not known yet");
             yield return Settle();
             Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
             var usual = _root.Q<Label>("burn").text;
 
-            SelectPart("drive.booster");
-            Press("remove");
-            Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds, "The old one until the next is known");
-            yield return Settle();
-            AssertShown("wrong", "error", "No balanced push");
-            Assert.AreEqual("-", _root.Q<Label>("burn").text);
-            Press("launch");
-            Assert.AreEqual(0, Launches());
-            SelectPart("hold.standard");
-            Press("remove");
+            try
+            {
+                HoldCheck(true);
+                SelectPart("drive.booster");
+                Press("remove");
+                Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds, "The old one until the next is known");
+                Assert.AreEqual(usual, _root.Q<Label>("burn").text, "Although the ship is lighter");
+                yield return Within(5, () => Look() == "checking");
+                Assert.AreEqual(usual, _root.Q<Label>("burn").text);
+                Gate.Set();
+                yield return Settle();
+                AssertShown("wrong", "error", "No balanced push");
+                Assert.AreEqual("-", _root.Q<Label>("burn").text);
+                Press("launch");
+                Assert.AreEqual(0, Launches());
+
+                HoldCheck(true);
+                SelectPart("hold.standard");
+                Press("remove");
+                Assert.IsTrue(_yard.Checking);
+                AssertShown("unfinished", "warning", "Missing: Hold");
+                Assert.AreEqual("-", _root.Q<Label>("burn").text);
+            }
+            finally
+            {
+                Gate.Set();
+            }
             yield return Settle();
             AssertShown("unfinished", "warning", "Missing: Hold");
             Press("undo");
@@ -242,12 +260,16 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             Press("launch");
             Assert.IsTrue(_yard.Checking);
-            while (_yard.Checking)
+            yield return Within(60, () =>
             {
+                if (!_yard.Checking)
+                {
+                    return true;
+                }
                 Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
                 Assert.AreEqual(0, Launches());
-                yield return null;
-            }
+                return false;
+            });
             yield return Within(10, () => Launches() == 1);
             Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
             yield return EnterOrbit();
@@ -262,10 +284,15 @@ namespace SpaceJunkyard.Tests
         private static float Balanced(ShipBlueprint ship)
         {
             var job = new ShipBalanceJob(ship, ShipBlueprintTests.Catalog());
-            job.Execute();
-            var seconds = job.Result.BurnSeconds;
-            job.Dispose(default);
-            return seconds;
+            try
+            {
+                job.Execute();
+                return job.Result.BurnSeconds;
+            }
+            finally
+            {
+                job.Dispose(default);
+            }
         }
 
         // The last verdict stays for a moment while the next is worked out. It never lets a ship go.

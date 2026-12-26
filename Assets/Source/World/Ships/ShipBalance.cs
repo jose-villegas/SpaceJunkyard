@@ -44,7 +44,7 @@ namespace SpaceJunkyard.World.Ships
         // Fastest is the burn of the strongest engine alone. The search gives up between two directions once stop holds
         // anything but zero, and its answer is then worth nothing.
         internal static ShipBalance Find(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double fastest,
-            Span<double> throttles, Span<int> stop = default)
+            Span<double> throttles, Span<int> stop)
         {
             var search = new Search(engines, centres, throttles, stackalloc double3[64]);
             for (var i = 0; i < 6 && !Stopped(stop); i++)
@@ -71,7 +71,7 @@ namespace SpaceJunkyard.World.Ships
 
         private static bool Stopped(Span<int> stop)
         {
-            return !stop.IsEmpty && Volatile.Read(ref stop[0]) != 0;
+            return Volatile.Read(ref stop[0]) != 0;
         }
 
         // Evenly spread: a spiral from top to bottom by the golden angle, then a ring.

@@ -208,6 +208,8 @@ namespace SpaceJunkyard.Tests
 
             // Same berth, same sale. Only the shape changes.
             yield return OpenBay();
+            yield return Settle();
+            CheckSavedBurnTime(ship);
             var place = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position;
             var hold = At(place);
             Drag(hold, hold + Vector2.left * 12);
@@ -378,6 +380,35 @@ namespace SpaceJunkyard.Tests
         private static bool MoneyAnswers()
         {
             return GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle").enabledInHierarchy;
+        }
+
+        // A refit begins with the time that the ship was balanced to, and with none if that is not known.
+        private void CheckSavedBurnTime(Entity ship)
+        {
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var design = World.GetComponentData<ShipDesign>(ship);
+            Assert.AreEqual(8, design.BurnSeconds);
+            var burn = _root.Q<Label>("burn");
+            var usual = burn.text;
+            var hud = Hidden<ShipyardHud>("_hud");
+            Assert.AreEqual(9, Begin(9).Specs.BurnSeconds);
+            Assert.AreNotEqual("-", burn.text);
+            Assert.AreNotEqual(usual, burn.text);
+            Begin(0);
+            Assert.AreEqual("-", burn.text);
+            Begin(design.BurnSeconds);
+            Assert.AreEqual(usual, burn.text);
+
+            ShipDraft Begin(float seconds)
+            {
+                var saved = design;
+                saved.BurnSeconds = seconds;
+                World.SetComponentData(ship, saved);
+                var draft = (ShipDraft)typeof(Shipyard).GetMethod("StartDraft", hidden).Invoke(_yard, null);
+                hud.ForgetVerdict();
+                hud.Show(draft, ShipInspection.Of(draft.Specs, Hidden<YardBudget>("_budget")), -1, false);
+                return draft;
+            }
         }
 
         private IEnumerator OpenBay()

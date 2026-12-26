@@ -110,18 +110,24 @@ namespace SpaceJunkyard.Tests
             var catalog = ShipBlueprintTests.Catalog();
             var throttles = new double[ShipBlueprint.MaxParts];
             var job = new ShipBalanceJob(ship, catalog);
-            Assert.AreEqual(127, job.Engines);
-            var first = job.Find(throttles);
-            Assert.Greater(first.Push, 60);
-            var again = new double[ShipBlueprint.MaxParts];
-            var second = default(ShipBalance);
-            Assert.That(() => { second = job.Find(again); }, Is.Not.AllocatingGCMemory());
-            Assert.AreEqual((first.Forward, first.Push, first.BurnSeconds), (second.Forward, second.Push, second.BurnSeconds));
-            CollectionAssert.AreEqual(throttles, again);
+            try
+            {
+                Assert.AreEqual(127, job.Engines);
+                var first = job.Find(throttles);
+                Assert.Greater(first.Push, 60);
+                var again = new double[ShipBlueprint.MaxParts];
+                var second = default(ShipBalance);
+                Assert.That(() => { second = job.Find(again); }, Is.Not.AllocatingGCMemory());
+                Assert.AreEqual((first.Forward, first.Push, first.BurnSeconds), (second.Forward, second.Push, second.BurnSeconds));
+                CollectionAssert.AreEqual(throttles, again);
 
-            job.Stop();
-            Assert.IsFalse(job.Find(again).Flies, "Stopped");
-            job.Dispose(default);
+                job.Stop();
+                Assert.IsFalse(job.Find(again).Flies, "Stopped");
+            }
+            finally
+            {
+                job.Dispose(default);
+            }
         }
 
         // Two of the three engines nearly face each other, so only a narrow range of directions has a balanced push.
@@ -286,9 +292,14 @@ namespace SpaceJunkyard.Tests
         {
             var job = new ShipBalanceJob(ship, ShipBlueprintTests.Catalog());
             throttles = new double[job.Engines];
-            var balance = job.Find(throttles);
-            job.Dispose(default);
-            return balance;
+            try
+            {
+                return job.Find(throttles);
+            }
+            finally
+            {
+                job.Dispose(default);
+            }
         }
 
         private static void AssertBalance(ShipBlueprint ship, double3 forward, double push, params double[] throttles)

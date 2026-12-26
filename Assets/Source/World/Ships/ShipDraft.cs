@@ -32,6 +32,7 @@ namespace SpaceJunkyard.World.Ships
         internal ShipBlueprint Blueprint { get; private set; }
         // With the last balance. A design that never had one counts every engine at full.
         internal ShipSpecs Specs { get; private set; }
+        internal bool Balanced => _balanced != null;
         // Goes up with every edit, so work done for an older design can be told apart.
         internal int Revision { get; private set; }
         internal bool CanUndo => _history.Count > 0;
@@ -57,9 +58,11 @@ namespace SpaceJunkyard.World.Ships
             _named = true;
         }
 
-        internal ShipDraft(ShipCatalog catalog, ShipBlueprint start)
+        // Burn seconds are from an earlier balance of the same design, zero if there was none.
+        internal ShipDraft(ShipCatalog catalog, ShipBlueprint start, float burnSeconds = 0)
         {
             _catalog = catalog;
+            _balanced = burnSeconds > 0 ? burnSeconds : null;
             _start = JsonUtility.ToJson(start);
             Blueprint = start;
             Derive();

@@ -82,6 +82,9 @@ namespace SpaceJunkyard.Tests
         {
             var draft = new ShipDraft(ShipBlueprintTests.Catalog(), ShipBlueprintTests.Mochi());
             Assert.AreEqual(8, draft.Specs.BurnSeconds, "Every engine at full until the first balance");
+            Assert.IsFalse(draft.Balanced);
+            var known = new ShipDraft(ShipBlueprintTests.Catalog(), ShipBlueprintTests.Mochi(), 9);
+            Assert.AreEqual((9f, true), (known.Specs.BurnSeconds, known.Balanced), "Worked out before");
             draft.Balance(new ShipBalance { BurnSeconds = 10 });
             Assert.AreEqual(10, draft.Specs.BurnSeconds);
             Assert.IsTrue(draft.TryAdd("drive.booster", Vector3.up));

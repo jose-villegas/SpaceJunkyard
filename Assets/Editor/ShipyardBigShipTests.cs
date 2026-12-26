@@ -108,7 +108,7 @@ namespace SpaceJunkyard.Tests
             design.Parts[3].Join = ClayJoin.Hard;
             OpenDesign(design);
             AssertSpecs("$2150", "$850", "64", "7");
-            Assert.AreEqual("8.61 s", _root.Q<Label>("burn").text);
+            Assert.AreEqual("-", _root.Q<Label>("burn").text, "Not before its engines are balanced");
             Press("save");
             StartOver();
             OpenSaved();
@@ -116,6 +116,8 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             _specs = _yard.Draft.Specs;
             Assert.AreEqual(16 / 5.75f, _specs.BurnSeconds, 0.02f, "The upper boosters throttle down a little");
+            Assert.AreEqual(System.FormattableString.Invariant($"{Mathf.Round((float)_specs.FullBurnSeconds * 100) / 100} s"),
+                _root.Q<Label>("burn").text);
             Press("launch");
             yield return EnterFlight();
             var ship = Ship(World);
