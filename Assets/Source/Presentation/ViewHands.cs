@@ -7,7 +7,7 @@ namespace SpaceJunkyard.Presentation
     {
         // A finger that stays within this many points only tapped.
         internal const float TapSlop = 4;
-        private const float DegreesPerPoint = 0.5f;
+        internal const float DegreesPerPoint = 0.5f;
 
         internal static void Turn(ref float yaw, ref float pitch, Vector2 by)
         {

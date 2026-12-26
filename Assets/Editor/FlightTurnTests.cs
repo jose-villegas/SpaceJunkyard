@@ -194,6 +194,40 @@ namespace SpaceJunkyard.Tests
             Assert.Less(OffCentre(ship), 0.01f);
         }
 
+        // At 120x the ship itself brings the planet, after the finger let go in the middle of the slide.
+        [UnityTest]
+        public IEnumerator AFingerThatLetsGoInTheSlideLeavesTheShipInSight()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var look = ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
+            yield return Stroke(1, Free(), new Vector2(0, 100));
+            Assert.Less(look.Tilt, 30);
+            Bridge.RequestSpeed(120);
+            var end = Time.realtimeSinceStartup + 20;
+            while (look.Distance > 25 && Time.realtimeSinceStartup < end)
+            {
+                look.Turn(new Vector2(-4, 0));
+                yield return null;
+            }
+            Assert.Less(look.Distance, 25, "The planet never came");
+            var (turn, last, nearest) = (look.Rotation, look.Distance, look.Distance);
+            for (end = Time.realtimeSinceStartup + 10; Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                var (planet, place) = (Bridge.PlanetFromShip, look.Place);
+                Assert.Less(Mathf.Abs(Mathf.Log(look.Distance / last)), 5.5f * Time.unscaledDeltaTime + 0.001f, "A jerk");
+                Assert.Less(Quaternion.Angle(turn, look.Rotation), 0.1f, "Turned without a finger");
+                Assert.Greater(Vector3.Distance(planet, place), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
+                var along = Mathf.Clamp01(Vector3.Dot(planet, place) / place.sqrMagnitude);
+                Assert.Greater(Vector3.Distance(planet, along * place), Bridge.PlanetRadius, "The ship is hidden");
+                (last, nearest) = (look.Distance, Mathf.Min(nearest, look.Distance));
+            }
+            Assert.Less(nearest, 12, "The ship never brought the planet");
+            Assert.Less(last, 12, "It went away without a finger");
+        }
+
         // From ship to ship on their orbit, and never into the planet.
         private IEnumerator Round(int frames)
         {
@@ -201,7 +235,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return null;
                 Assert.AreEqual(26, Vector3.Distance(_tracker.HomePosition, _camera.transform.parent.position), 0.1f, $"Off the way in frame {i}");
-                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, "In the planet");
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
             }
         }
 
@@ -228,7 +262,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return null;
                 Assert.Less(Vector3.Distance(from, rig.position - _tracker.HomePosition), 0.05f, "Left behind");
-                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, "In the planet");
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
             }
             Assert.Greater(Vector3.Distance(planet, _tracker.HomePosition), 60, "The planet stands still");
             selection.SetSingleton(new ShipSelection { Ship = ship });
@@ -246,7 +280,7 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < 120; i++)
             {
                 yield return null;
-                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, $"In the planet in frame {i}");
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, $"In the planet in frame {i}");
             }
         }
 
