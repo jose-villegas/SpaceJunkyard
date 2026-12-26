@@ -574,7 +574,7 @@ namespace SpaceJunkyard.Tests
             var size = _root.panel.visualTree.layout.size;
             var low = new Vector2(float.MaxValue, float.MaxValue);
             var high = new Vector2(float.MinValue, float.MinValue);
-            foreach (var corner in FlightZoomTests.Corners(ship))
+            foreach (var corner in FlightViewTests.Corners(ship))
             {
                 var view = camera.WorldToViewportPoint(corner);
                 var point = new Vector2(view.x, 1 - view.y) * size;

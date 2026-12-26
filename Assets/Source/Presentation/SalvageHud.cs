@@ -16,7 +16,6 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
-        [SerializeField, Tooltip("Hangs behind the ship at every zoom.")] private Transform _backdrop;
         private TimeControls _time;
         private SalvageHudSystem _bridge;
         private VisualElement _selection;
@@ -56,7 +55,7 @@ namespace SpaceJunkyard.Presentation
         private int _charge;
         private bool _powered;
         private OrbitMap _map;
-        private FlightZoom _zoom;
+        private FlightCamera _flight;
         private System.IDisposable _language;
         private ILocalizer _text;
         private string _message;
@@ -111,8 +110,8 @@ namespace SpaceJunkyard.Presentation
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
-            _zoom = new FlightZoom(commands, _camera, _backdrop, _bridge, resources);
-            // After the zoom, which keeps a pinch from pressing buttons.
+            _flight = new FlightCamera(commands, _camera, _bridge, resources);
+            // After the view, whose hands keep a pinch from pressing buttons.
             _touch = new ClayTouch(commands);
             _moneyTouch = new ClayTouch(resources);
             GameSound.StartAmbience();
@@ -123,7 +122,7 @@ namespace SpaceJunkyard.Presentation
         {
             LeaveCheats();
             _language.Dispose();
-            _zoom.Dispose();
+            _flight.Dispose();
             _touch.Dispose();
             _moneyTouch.Dispose();
             _sounds.Dispose();
@@ -286,7 +285,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (!enabled)
             {
-                _zoom.LetGo();
+                _flight.LetGo();
             }
             GetComponent<UIDocument>().rootVisualElement.SetEnabled(enabled);
             _resources.rootVisualElement.SetEnabled(enabled);
