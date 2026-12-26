@@ -353,7 +353,7 @@ namespace SpaceJunkyard.Tests
                         SpaceJunkyardTests.Submit(menu.panel.visualTree.Q<Button>("language-close"));
                     }
                     yield return Seconds(0.4f);
-                    AssertColour(PaletteTests.Named("chosen"), sizes.Q(className: "choice-lump").resolvedStyle.backgroundColor, $"The lump, closed {close}");
+                    AssertColour(PaletteTests.Named("chosen"), PaletteTests.Face(sizes.Q(className: "choice-lump")), $"The lump, closed {close}");
                     AssertColour(PaletteTests.Named("chosen-ink"),
                         sizes.Query<Button>().ToList().Single(button => button.ClassListContains("selected")).resolvedStyle.color, $"The word on it, closed {close}");
                 }

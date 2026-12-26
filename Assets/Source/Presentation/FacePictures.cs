@@ -45,7 +45,7 @@ namespace SpaceJunkyard.Presentation
 
         private static readonly Dictionary<(FaceKind, string, Color, Color, Vector2Int, Vector4, float), Picture> Known = new();
         private static readonly List<Texture2D> Pages = new();
-        private static readonly int[] ToX = new int[4], ToY = new int[4], FromX = new int[4], FromY = new int[4];
+        private static readonly float[] ToX = new float[4], ToY = new float[4], FromX = new float[4], FromY = new float[4];
         private static int _x, _y, _high;
 
         internal static int Count => Known.Count;
@@ -66,8 +66,10 @@ namespace SpaceJunkyard.Presentation
             Known.Clear();
         }
 
-        // Size and corners in points, and how many pixels a point has.
-        internal static void Draw(MeshGenerationContext context, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale)
+        // Size and corners in points, and how many pixels a point has. While the element itself is stretched, the same picture is laid
+        // out for the size that is seen, so nothing new is worked out on the way.
+        internal static void Draw(MeshGenerationContext context, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale,
+            Vector2 stretch)
         {
             var wide = Mathf.Max(1, Mathf.RoundToInt(size.x * scale));
             var high = Mathf.Max(1, Mathf.RoundToInt(size.y * scale));
@@ -85,8 +87,13 @@ namespace SpaceJunkyard.Presentation
                 Known[key] = picture;
             }
             var room = picture.Room;
-            Cut(ToX, -room.Left, across, wide - across, wide + room.Right);
-            Cut(ToY, -room.Top, down, high - down, high + room.Bottom);
+            if (stretch != Vector2.one)
+            {
+                // The rim keeps its width, as far as there is a middle to give way.
+                (across, down) = (Mathf.Min(keep, held.x / 2 - 1), Mathf.Min(keep, held.y / 2 - 1));
+            }
+            Cut(ToX, room.Left, across, wide, room.Right, stretch.x);
+            Cut(ToY, room.Top, down, high, room.Bottom, stretch.y);
             Cut(FromX, 0, room.Left + across, room.Left + held.x - across, picture.At.width);
             Cut(FromY, 0, room.Top + down, room.Top + held.y - down, picture.At.height);
             var (columnStep, rowStep) = (across > 0 ? 1 : 3, down > 0 ? 1 : 3);
@@ -124,7 +131,15 @@ namespace SpaceJunkyard.Presentation
             mesh.SetNextVertex(new Vertex { position = new Vector3(x, y, Vertex.nearZ), tint = tint, uv = new Vector2(u, 1 - v) });
         }
 
-        private static void Cut(int[] cuts, int first, int second, int third, int last)
+        // In the element's own pixels, which are as much larger or smaller on the screen as it is stretched.
+        private static void Cut(float[] cuts, int before, int kept, int size, int after, float stretch)
+        {
+            var seen = size * stretch;
+            var rim = Mathf.Min(kept, seen / 2 - 1);
+            Cut(cuts, -before / stretch, rim / stretch, (seen - rim) / stretch, (seen + after) / stretch);
+        }
+
+        private static void Cut(float[] cuts, float first, float second, float third, float last)
         {
             (cuts[0], cuts[1], cuts[2], cuts[3]) = (first, second, third, last);
         }

@@ -76,7 +76,8 @@
 }
 /* The lump under the chosen one of a row. The sheet of its screen gives it its shape. */
 .choice-lump {
-    background-color: var(--chosen);
+    --kind: "pushed";
+    --face: var(--chosen);
     color: var(--chosen-ink);
 }
 /* A ship to look at. Its picture lies on a darker face, and a ring marks the one in view. */

@@ -27,6 +27,16 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             yield return AssertClay(_flight, "ship-toggle", "ship-state", "fuel-fill", "energy-fill", "cargo-fill");
+            // Pushed in like the round button that is on. On its way it uses the one picture it has.
+            var lump = _flight.Q("speeds").Q(className: "choice-lump");
+            Assert.AreEqual(PaletteTests.Named("chosen"), (Color32)ClayFaces.Colour(lump).Value);
+            yield return OpenTime();
+            PressFlight("speed-1");
+            yield return Seconds(0.5f);
+            var pictures = FacePictures.Count;
+            PressFlight("speed-20");
+            yield return Seconds(0.5f);
+            Assert.AreEqual(pictures, FacePictures.Count, "Pictures made for the slide");
             // It comes to the row later than the screen.
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
