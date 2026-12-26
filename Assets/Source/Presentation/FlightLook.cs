@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Presentation
         // in each second. The finger turns the view less where that would be more.
         private const float PerDegree = 0.05f;
         private const float PerSecond = 5.4f;
-        // The same without a finger, where the planet makes the camera draw back. Any slower, and it comes close to the ground.
+        // The same without a finger, where the planet makes the camera draw back. More only where it would be too late.
         private const float Calm = 3.3f;
         // It begins and ends with this share of that, and has all of it after so much of the way.
         private const float Least = 0.2f;
@@ -281,7 +281,7 @@ namespace SpaceJunkyard.Presentation
             _slope = _clear > 0 ? Gentlest() : 0;
             var dragged = _drag != Vector2.zero;
             Drag(seconds);
-            Follow(seconds, Mathf.Abs(Mathf.Log(_zoom / zoom)), dragged);
+            Follow(seconds, Mathf.Abs(Mathf.Log(_zoom / zoom)), dragged, Calmly(seconds, angle, radius));
             GoRound(angle);
         }
 
@@ -404,7 +404,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Brings the camera to where it belongs, but no faster than it may slide. A zoom is as fast as it is.
-        private void Follow(float seconds, float zoomed, bool dragged)
+        private void Follow(float seconds, float zoomed, bool dragged, float calmly)
         {
             if (_clear == 0 || Angle >= _openTilt)
             {
@@ -423,9 +423,23 @@ namespace SpaceJunkyard.Presentation
             var left = Mathf.Log(to / Distance);
             // Once at the ship, only the player's hands take it away again. The next ship to come by would bring it back.
             var waits = left > 1e-5f && _side <= 0 && !dragged && _returning <= 0;
-            var rate = dragged || _returning > 0 || _side < 0 ? PerSecond : Calm;
-            var most = zoomed + (waits ? 0 : rate * seconds);
+            var slide = dragged || _returning > 0 || _side < 0 ? PerSecond * seconds : calmly;
+            var most = zoomed + (waits ? 0 : slide);
             Distance = Mathf.Abs(left) > most ? Distance * Mathf.Exp(Mathf.Clamp(left, -most, most)) : to;
+        }
+
+        // How much the distance may change in this step without a finger. The camera has to be far enough from the planet once
+        // that hides the ship. If the planet comes on as fast as since the last step, that is an even share of what is left.
+        private float Calmly(float seconds, float angle, float radius)
+        {
+            var (calm, closer) = (Calm * seconds, angle - Angle);
+            if (_clear == 0 || closer <= 0)
+            {
+                return calm;
+            }
+            var hides = Mathf.Asin(radius / _planet.magnitude) * Mathf.Rad2Deg;
+            var left = Mathf.Log(Whole(Mathf.Min(Angle, hides)) / Distance);
+            return Mathf.Clamp(left * closer / (Mathf.Max(0, Angle - hides) + closer), calm, PerSecond * seconds);
         }
 
         // The zoom, or as much of it as there is room for before the planet.
@@ -443,11 +457,17 @@ namespace SpaceJunkyard.Presentation
         // The zoom, or far enough beyond the planet to see it whole. It is there once the planet touches the way to the ship.
         private float Beyond()
         {
-            var angle = Mathf.Min(Angle, Edge) * Mathf.Deg2Rad;
-            var (along, aside) = (_planet.magnitude * Mathf.Cos(angle), _planet.magnitude * Mathf.Sin(angle));
-            var whole = (along + Mathf.Sqrt(_whole * _whole - aside * aside)) / Way.magnitude;
+            var whole = Whole(Mathf.Min(Angle, Edge));
             var share = Mathf.SmoothStep(0, 1, (_openTilt - Angle) / Mathf.Max(1, _openTilt - Edge));
             return _zoom * Mathf.Exp(share * Mathf.Max(0, Mathf.Log(whole / _zoom)));
+        }
+
+        // The distance beyond the planet from which it shows whole, at this angle.
+        private float Whole(float degrees)
+        {
+            var angle = degrees * Mathf.Deg2Rad;
+            var (along, aside) = (_planet.magnitude * Mathf.Cos(angle), _planet.magnitude * Mathf.Sin(angle));
+            return (along + Mathf.Sqrt(_whole * _whole - aside * aside)) / Way.magnitude;
         }
 
         // A line from the ship that goes through the planet enters and leaves it equally far, on the scale of a zoom, from the

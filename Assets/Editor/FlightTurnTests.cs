@@ -203,6 +203,8 @@ namespace SpaceJunkyard.Tests
             yield return Landed();
             var look = ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
             var end = Time.realtimeSinceStartup + 20;
+            yield return Stroke(1, Free(), new Vector2(0, 100));
+            Assert.Less(look.Tilt, 55, "The finger does not turn it");
             // A longer way where the planet is there already.
             while (look.Tilt > 25 && Time.realtimeSinceStartup < end)
             {

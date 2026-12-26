@@ -816,32 +816,40 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(149, _look.Distance, 0.01f);
         }
 
-        // At 120x and close, while the ship brings the planet round.
+        // At 120x the ship brings the planet round. From every zoom and angle that hands can choose.
         [Test]
-        public void WithoutAFingerTheCameraDrawsBackCalmly([Values(Lowest, 26)] float orbit, [Values(-10, 0, 10, 25)] int tilt, [Values(30, 60, 120)] int rate)
+        public void WithoutAFingerTheCameraDrawsBackCalmlyAndFarEnough([Values(Lowest, 24, 26)] float orbit, [Values(30, 60, 120)] int rate)
         {
-            _look.Limit(3, 180, true);
-            _look.Zoom(18 / 34f);
-            _planet = 1000 * Vector3.up;
-            Turn(new Vector2(0, 2 * (tilt - 60)), 60);
-            Run(4);
             var speed = 45 * Mathf.Pow(26 / orbit, 1.5f);
             var hidden = 0;
-            for (var angle = 0f; angle < 1080; angle += speed / rate)
+            for (var tilt = -85; tilt < 60; tilt += 12)
             {
-                _planet = Quaternion.Euler(0, angle, 0) * (orbit * Vector3.forward);
-                var last = _look.Distance;
-                _look.Step(1f / rate, _planet, Planet);
-                if (angle < 360)
+                for (var zoom = 3f; zoom < 56; zoom *= 1.1f)
                 {
-                    continue;
-                }
-                Assert.Less(Mathf.Abs(Mathf.Log(_look.Distance / last)), 3.31f / rate, $"A tug at {angle}");
-                var along = Mathf.Clamp01(Vector3.Dot(_planet, _look.Place) / _look.Place.sqrMagnitude);
-                if (Vector3.Distance(_planet, along * _look.Place) < Planet)
-                {
-                    hidden++;
-                    Assert.Greater(Vector3.Distance(_planet, _look.Place), Planet + 10.9f, $"Close to the ground at {angle}");
+                    _look = new FlightLook(60, 0, 34);
+                    _look.Limit(2.7f, 180, true);
+                    _look.Zoom(zoom / 34);
+                    _planet = 1000 * Vector3.up;
+                    Turn(new Vector2(0, 2 * (tilt - 60)), 60);
+                    Run(3);
+                    for (var angle = 180f; angle < 900; angle += speed / rate)
+                    {
+                        _planet = Quaternion.Euler(0, angle, 0) * (orbit * Vector3.forward);
+                        var last = _look.Distance;
+                        _look.Step(1f / rate, _planet, Planet);
+                        if (angle < 500)
+                        {
+                            continue;
+                        }
+                        var most = orbit < 24 ? 4.7f : 3.5f;
+                        Assert.Less(Mathf.Abs(Mathf.Log(_look.Distance / last)) * rate, most, $"A tug at {angle}, tilt {tilt}, zoom {zoom}");
+                        var along = Mathf.Clamp01(Vector3.Dot(_planet, _look.Place) / _look.Place.sqrMagnitude);
+                        if (Vector3.Distance(_planet, along * _look.Place) < Planet)
+                        {
+                            hidden++;
+                            Assert.Greater(Vector3.Distance(_planet, _look.Place), Planet + 10.95f, $"Close to the ground at {angle}, tilt {tilt}, zoom {zoom}");
+                        }
+                    }
                 }
             }
             Assert.Greater(hidden, 0);
