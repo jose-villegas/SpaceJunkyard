@@ -171,6 +171,25 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The same for what stands on a panel, over the whitest clay of a ship. Only the first line reaches the usual 4.5. The rest is
+        // the known exception, so that nothing gets weaker unseen: nothing can be pressed then, the question or list in front has all its
+        // contrast, and stronger colours here would change every screen that is not covered.
+        [TestCase("text sunlight warning", 4.5f)]
+        [TestCase("sign info", 4.3f, TestName = "Covered, below 4.5: signs in turquoise")]
+        [TestCase("text-quiet money over", 3.6f, TestName = "Covered, below 4.5: quiet words and gold")]
+        [TestCase("cargo done", 3.3f, TestName = "Covered, below 4.5: cargo and what is done")]
+        [TestCase("energy weight error-text", 2.4f, TestName = "Covered, below 4.5: energy, weight and red words")]
+        [TestCase("fuel shadow", 2.2f, TestName = "Covered, below 4.5: fuel and shadow")]
+        public void WhatStandsOnAPanelWhileTheScreenIsCovered(string words, float least)
+        {
+            var back = ((Color)new Color32(231, 231, 231, 255)).linear;
+            var panel = Color.Lerp(back, ((Color)Named("panel")).linear, Covered);
+            foreach (var word in words.Split(' '))
+            {
+                Assert.GreaterOrEqual(Contrast(Color.Lerp(panel, ((Color)Named(word)).linear, Covered).gamma, panel.gamma), least, word);
+            }
+        }
+
         // The colour a surface is seen in: that of its clay, or else its background.
         internal static Color Face(VisualElement element)
         {

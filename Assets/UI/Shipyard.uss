@@ -57,7 +57,7 @@ Button {
 }
 /* Snug, so that every language's figures, reasons, Open and Save fit a desktop without sliding. */
 #design {
-    padding: 10px;
+    padding: 10px 10px 11px;
 }
 #tray, #design {
     position: relative;
