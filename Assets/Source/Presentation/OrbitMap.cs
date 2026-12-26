@@ -114,6 +114,11 @@ namespace SpaceJunkyard.Presentation
             _resizeRadii = true;
         }
 
+        internal void RefreshReader()
+        {
+            _reader.Refresh();
+        }
+
         internal void Folded(in OrbitTransfer flight, bool justFolded)
         {
             Follow(flight, _trip.Radius);

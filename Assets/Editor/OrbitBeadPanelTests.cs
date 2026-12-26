@@ -5,6 +5,7 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Saves;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -147,33 +148,43 @@ namespace SpaceJunkyard.Tests
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             yield return Within(60, () => bridge.CanCollect && Shown(_root.Q("ap-value")));
             yield return LayoutSettles();
-            var ship = bridge.Selected;
-            var orbit = World.GetComponentData<Orbiter>(ship);
-            var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
-            var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass);
-            flight.Advance(ref orbit, mass, flight.UntilBurn + 4);
             var mark = _root.Q("ap");
             var row = _root.Q("ap-value");
             var fading = false;
             mark.RegisterCallback<TransitionStartEvent>(_ => fading = true);
+            mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
             var capture = Time.captureDeltaTime;
+            // Hold the scene switch until both animations are running, even on a slow first load.
+            var load = SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Single);
+            load.allowSceneActivation = false;
             try
             {
+                yield return Within(60, () => load.progress >= 0.9f);
                 Time.captureDeltaTime = 0.02f;
+                var ship = bridge.Selected;
+                var orbit = World.GetComponentData<Orbiter>(ship);
+                var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+                var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass);
+                flight.Advance(ref orbit, mass, flight.UntilBurn + 4);
                 World.SetComponentData(ship, orbit);
                 World.SetComponentData(ship, flight);
                 yield return Within(5, () => fading);
                 Assert.IsTrue(row.Query<Label>().Where(label => label.style.position.value == Position.Absolute &&
                     label.style.display.value == DisplayStyle.Flex).ToList().Count > 0, "Old digits still turning");
-                GameObject.Find("Commands").GetComponent<SalvageHud>().enabled = false;
+                load.allowSceneActivation = true;
+                yield return Within(60, () => load.isDone);
                 Assert.IsNull(mark.panel);
                 Assert.IsNull(row.panel);
             }
             finally
             {
+                if (!load.isDone)
+                {
+                    load.allowSceneActivation = true;
+                }
                 Time.captureDeltaTime = capture;
             }
-            yield return OpenYard();
+            yield return EnterYard();
             yield return Seconds(0.3f);
             LogAssert.NoUnexpectedReceived();
         }
@@ -234,6 +245,10 @@ namespace SpaceJunkyard.Tests
                 {
                     yield return CheckVisibleDigits(folded, icon);
                 }
+                else
+                {
+                    yield return CheckLongCarry(folded, flight => map.Folded(flight, false));
+                }
                 panel.AddToClassList("open");
                 icon.Q(className: "open-face").style.display = DisplayStyle.Flex;
                 map.Translate(LocalizerHost.Current);
@@ -244,9 +259,33 @@ namespace SpaceJunkyard.Tests
                 {
                     yield return CheckVisibleDigits(panel.Q("map-clock"), null);
                 }
+                else
+                {
+                    yield return CheckLongCarry(panel.Q("map-clock"),
+                        flight => map.Show(new Orbiter(44), flight, default, false, exposure, true));
+                }
                 yield return CheckGrowingRadius(panel.Q("pe-value"), map, exposure, trip);
             }
             map.Folded(default, false);
+        }
+
+        private static IEnumerator CheckLongCarry(VisualElement clock, System.Action<OrbitTransfer> show)
+        {
+            var fields = new[] { "thousands", "whole", "separator", "fraction" };
+            var leading = clock.Q<Label>(className: "thousands");
+            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 5 }));
+            yield return Seconds(0.25f);
+            Assert.AreEqual("1000:00", Figures(clock));
+            var before = System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound);
+            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 6 }));
+            Assert.AreEqual("999:59", Figures(clock));
+            Assert.AreEqual("", leading.text, "The old one rolls out in its own empty column");
+            Assert.IsTrue(clock.ClassListContains("long"));
+            yield return LayoutSettles();
+            Assert.IsTrue(Shown(leading));
+            CollectionAssert.AreEqual(before, System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound));
+            yield return Seconds(0.25f);
+            CollectionAssert.AreEqual(before, System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound));
         }
 
         private static IEnumerator CheckGrowingRadius(VisualElement low, OrbitMap map, OrbitExposure exposure, OrbitTransfer trip)

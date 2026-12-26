@@ -29,7 +29,7 @@ namespace SpaceJunkyard.Presentation
             _radii.RegisterCallback<GeometryChangedEvent>(Layout);
             _panel.RegisterCallback<DetachFromPanelEvent>(Detach);
             AssistiveSupport.screenReaderStatusChanged += Listen;
-            Listen(AssistiveSupport.isScreenReaderEnabled);
+            Refresh();
         }
 
         public void Dispose()
@@ -39,6 +39,11 @@ namespace SpaceJunkyard.Presentation
             _radii.UnregisterCallback<GeometryChangedEvent>(Layout);
             _panel.UnregisterCallback<DetachFromPanelEvent>(Detach);
             Stop();
+        }
+
+        internal void Refresh()
+        {
+            Listen(AssistiveSupport.isScreenReaderEnabled);
         }
 
         internal void ArrivalChanged()
@@ -109,7 +114,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Layout(GeometryChangedEvent evt)
         {
-            Listen(AssistiveSupport.isScreenReaderEnabled);
+            Refresh();
         }
 
         private void Detach(DetachFromPanelEvent evt)
@@ -119,7 +124,8 @@ namespace SpaceJunkyard.Presentation
 
         private void Listen(bool enabled)
         {
-            if (!enabled || _panel.panel == null || !(_panel.layout.height > 0) || _panel.resolvedStyle.display == DisplayStyle.None)
+            if (!enabled || !_panel.enabledInHierarchy || _panel.panel == null ||
+                !(_panel.layout.height > 0) || _panel.resolvedStyle.display == DisplayStyle.None)
             {
                 Stop();
                 return;

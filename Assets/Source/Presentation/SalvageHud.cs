@@ -304,6 +304,7 @@ namespace SpaceJunkyard.Presentation
             }
             ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);
             ButtonLock.Set(_resources.rootVisualElement, enabled);
+            _map.RefreshReader();
         }
 
         private void SetFlightVisible(bool visible)

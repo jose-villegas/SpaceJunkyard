@@ -557,6 +557,36 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator TheReaderLeavesTheMapDuringRefitAndReturnsWithFlight()
+        {
+            yield return new EnterPlayMode();
+            var previous = AssistiveSupport.screenReaderStatusOverride;
+            try
+            {
+                AssistiveSupport.screenReaderStatusOverride = AssistiveSupport.ScreenReaderStatusOverride.ForceEnabled;
+                yield return LaunchMochi();
+                yield return Sell(Ship(World), 10);
+                yield return Within(5, () => AssistiveSupport.activeHierarchy != null);
+                var state = AssistiveSupport.activeHierarchy.rootNodes[0].state;
+                yield return OpenBay();
+                Assert.IsNull(AssistiveSupport.activeHierarchy, "The flight is still loaded under the refit");
+                Press("cancel");
+                yield return LeaveBay();
+                yield return Within(5, () => AssistiveSupport.activeHierarchy != null);
+                var restored = AssistiveSupport.activeHierarchy.rootNodes[0];
+                Assert.AreEqual(AccessibilityRole.Button, restored.role);
+                Assert.AreEqual(LocalizerHost.Current.Get("hud.orbit"), restored.label);
+                Assert.AreEqual(state, restored.state);
+                Assert.IsTrue(Field<System.Func<bool>>(restored, "invoked")());
+                yield return Within(5, () => restored.state != state);
+            }
+            finally
+            {
+                AssistiveSupport.screenReaderStatusOverride = previous;
+            }
+        }
+
         private IEnumerator ReadAndToggleMap(int seconds, MapEnds ends)
         {
             var text = (Localizer)LocalizerHost.Current;
