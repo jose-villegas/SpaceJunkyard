@@ -7,11 +7,13 @@ namespace SpaceJunkyard.Presentation
     // colours on every screen.
     internal sealed class MessageRow : VisualElement
     {
-        // Words that are too long for one line wait, run to their end at this speed in points per second, wait and go back.
+        // Words that are too long for one line wait, run past their end at this speed in points per second, wait and go back.
         private const float Waits = 2;
         private const float Speed = 30;
         private const float WaitsAtEnd = 1.5f;
         private const float GoesBack = 0.3f;
+        // Between the last letter and the soft edge, in points.
+        private const float Air = 4;
         private const float Slack = 0.5f;
 
         private readonly RoleText _words = new();
@@ -23,8 +25,10 @@ namespace SpaceJunkyard.Presentation
         private float _ran;
 
         private float Hidden => _words.layout.width - _window.layout.width;
+        // So far that the last letter stands clear of the soft edge.
+        private float Way => Hidden + _after.layout.width + Air;
         // All of its words have been in sight, the last ones for a moment.
-        internal bool SeenWhole => _window == null || !(Hidden > Slack) || _ran >= Waits + Hidden / Speed + WaitsAtEnd;
+        internal bool SeenWhole => _window == null || !(Hidden > Slack) || _ran >= Waits + Way / Speed + WaitsAtEnd;
 
         internal MessageRow(bool oneLine = false)
         {
@@ -75,7 +79,7 @@ namespace SpaceJunkyard.Presentation
             }
             _ran += seconds;
             var hidden = Hidden;
-            var x = hidden > Slack ? -Along(_ran, hidden) : 0;
+            var x = hidden > Slack ? -Along(_ran, Way) : 0;
             _before.EnableInClassList("shown", x < -Slack);
             _after.EnableInClassList("shown", hidden + x > Slack);
             if (_words.style.translate.value.x.value != x)
@@ -85,12 +89,12 @@ namespace SpaceJunkyard.Presentation
         }
 
         // How far the words have run after this time.
-        internal static float Along(float seconds, float hidden)
+        private static float Along(float seconds, float way)
         {
-            var way = hidden / Speed;
-            var at = Mathf.Repeat(seconds, Waits + way + WaitsAtEnd + GoesBack);
-            var back = (at - Waits - way - WaitsAtEnd) / GoesBack;
-            return hidden * Mathf.Min(Mathf.Clamp01((at - Waits) / way), 1 - Mathf.Clamp01(back));
+            var runs = way / Speed;
+            var at = Mathf.Repeat(seconds, Waits + runs + WaitsAtEnd + GoesBack);
+            var back = (at - Waits - runs - WaitsAtEnd) / GoesBack;
+            return way * Mathf.Min(Mathf.Clamp01((at - Waits) / runs), 1 - Mathf.Clamp01(back));
         }
     }
 }

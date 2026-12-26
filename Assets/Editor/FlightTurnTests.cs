@@ -374,6 +374,10 @@ namespace SpaceJunkyard.Tests
             order.Phase = CollectionPhase.NoFuelRoute;
             order.NextAction = double.MaxValue;
             Manager.SetComponentData(ship, order);
+            // The open panel says it, so the message has to be asked for.
+            var icon = _hud.Q<Button>("message-toggle");
+            yield return SpaceJunkyardTests.AwaitChange(() => icon.worldBound.width > 0);
+            SpaceJunkyardTests.Submit(icon);
             PopUp line = null;
             yield return SpaceJunkyardTests.AwaitChange(() =>
                 (line = _hud.Q("messages").Query<PopUp>().Where(each => each.Shown).First()) != null);

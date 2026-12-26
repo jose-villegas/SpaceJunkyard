@@ -335,6 +335,8 @@ namespace SpaceJunkyard.Tests
             _flight = _root;
             HoldBattery(tracker.TrackedEntity);
             SetPhase(tracker.TrackedEntity, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Shown(MessageIcon) && MessageCount == "1");
+            SpaceJunkyardTests.Submit(MessageIcon);
             yield return Within(5, () => Lines().Count == 1);
             yield return Arrive();
             var messages = 0;
@@ -474,6 +476,13 @@ namespace SpaceJunkyard.Tests
                 camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
             yield return null;
             yield return null;
+            if (why is "hud.noFuelRoute" or "hud.noBuyer" or "hud.noEnergy")
+            {
+                yield return Within(5, () => _flight.Q("message-panel").ClassListContains("here"));
+                Assert.AreEqual("", Said(), "The state line says it");
+                SpaceJunkyardTests.Submit(MessageIcon);
+                Assert.AreEqual(RoleText.Bare(text.Get(why)), Said(), "Asked for");
+            }
             foreach (var language in text.Set.All)
             {
                 text.Use(language);

@@ -7,7 +7,7 @@ using UnityEngine;
 namespace SpaceJunkyard.Presentation
 {
     // What there is to say about the ship in view: why its order is stuck, that its battery is empty, and what a habitat
-    // paid. The list decides how it is shown.
+    // paid. The list decides how it is shown. What the state line on the ship's panel already says only counts on the icon.
     internal sealed class ShipMessages : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
@@ -18,6 +18,9 @@ namespace SpaceJunkyard.Presentation
         private Entity _ship;
         private Entity _ordered;
         private int _sale;
+        // The key of what the state line says, or null while it is out of sight.
+        private string _said;
+        private bool _stale;
         // The last sale of a ship in view, and until when it is news.
         private (Entity Ship, int Number, double Until) _receipt;
 
@@ -51,7 +54,30 @@ namespace SpaceJunkyard.Presentation
             _ordered = _bridge.Selected;
         }
 
+        // Something about the ship is new. It shows once the state line is up to date as well.
         internal void Refresh()
+        {
+            _stale = true;
+        }
+
+        // Every frame, with what the state line says now.
+        internal void Follow(string said)
+        {
+            if (_stale || said != _said)
+            {
+                _stale = false;
+                _said = said;
+                Show();
+            }
+        }
+
+        // With the state line out of sight, what it said before is no news.
+        private bool IsSaid(MessageList.Line line, int reason, string key)
+        {
+            return _said == key || _said == null && line.IsQuiet(reason);
+        }
+
+        private void Show()
         {
             var sale = _bridge.Sale;
             if (_ship != _bridge.Selected)
@@ -85,7 +111,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (_bridge.EnergyPercent == 0)
             {
-                _empty.Tell(1, MessageLevel.Warning, _text.Get("hud.noEnergy"));
+                _empty.Tell(1, MessageLevel.Warning, _text.Get("hud.noEnergy"), quiet: IsSaid(_empty, 1, "hud.noEnergy"));
             }
             else
             {
@@ -94,8 +120,9 @@ namespace SpaceJunkyard.Presentation
             var phase = _bridge.Phase;
             if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
             {
-                _stuck.Tell((int)phase, MessageLevel.Error, _text.Get(phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute"),
-                    answer: _ordered == _ship);
+                var key = phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute";
+                _stuck.Tell((int)phase, MessageLevel.Error, _text.Get(key), answer: _ordered == _ship,
+                    quiet: IsSaid(_stuck, (int)phase, key));
             }
             else
             {

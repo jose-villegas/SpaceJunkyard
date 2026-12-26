@@ -84,7 +84,7 @@ namespace SpaceJunkyard.Presentation
             // Without soft edges: only the sky lies behind the lines, where a fade shows as a box.
             _rows.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             _toggle.Tapped += Tap;
-            _area.CompactChanged += Tap;
+            _area.CompactChanged += Relayout;
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
             _stack.RegisterCallback<GeometryChangedEvent>(Measure);
             Follow();
@@ -98,7 +98,7 @@ namespace SpaceJunkyard.Presentation
             _scroll.Pause();
             _moveAgain.Pause();
             _toggle.Tapped -= Tap;
-            _area.CompactChanged -= Tap;
+            _area.CompactChanged -= Relayout;
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
             _stack.UnregisterCallback<GeometryChangedEvent>(Measure);
             _toggle.Dispose();
@@ -130,15 +130,26 @@ namespace SpaceJunkyard.Presentation
             _panel.EnableInClassList("at-once", atOnce);
         }
 
-        // The icon opened or closed the list, or another layout has its own choice.
+        // The player opened or closed the list.
         private void Tap()
+        {
+            Unfold(true);
+        }
+
+        // Another layout has its own choice.
+        private void Relayout()
+        {
+            Unfold(false);
+        }
+
+        private void Unfold(bool asked)
         {
             var open = _toggle.Size == PanelSize.Open;
             for (var i = _lines.Count - 1; i >= 0; i--)
             {
                 if (open)
                 {
-                    _lines[i].Return();
+                    _lines[i].Return(asked);
                 }
                 else
                 {
@@ -236,6 +247,10 @@ namespace SpaceJunkyard.Presentation
             private readonly IVisualElementScheduledItem _over;
             private int _reason;
             private bool _news;
+            // Something else in sight says it now.
+            private bool _quiet;
+            // It never came, because something else said it.
+            private bool _owed;
             private string _words;
             private string _value;
 
@@ -260,12 +275,20 @@ namespace SpaceJunkyard.Presentation
                 _over.Pause();
             }
 
+            // It did not come for this reason, because something else said it.
+            internal bool IsQuiet(int reason)
+            {
+                return _owed && _reason == reason;
+            }
+
             // The same reason again only follows the language. News is over with its line. An answer to the player shows even
-            // while the list is closed.
-            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool answer = false)
+            // while the list is closed. A quiet one only counts on the icon: it comes when it is no longer quiet, or when the
+            // player taps the icon.
+            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool answer = false,
+                bool quiet = false)
             {
                 var known = _reason == reason;
-                (_reason, Level, _news) = (reason, level, news);
+                (_reason, Level, _news, _quiet) = (reason, level, news, quiet);
                 if (known)
                 {
                     if ((_words, _value) != (words, value))
@@ -273,10 +296,28 @@ namespace SpaceJunkyard.Presentation
                         (_words, _value) = (words, value);
                         _popUp.Reword(words, value);
                     }
+                    if (_owed && !quiet)
+                    {
+                        _owed = false;
+                        Come(false);
+                    }
                     return;
                 }
                 (_words, _value) = (words, value);
                 Counts = true;
+                _owed = quiet;
+                if (quiet)
+                {
+                    // It may still show the reason before this one.
+                    _popUp.Leave(MessageEnd.Solved);
+                    _list.Follow();
+                    return;
+                }
+                Come(answer);
+            }
+
+            private void Come(bool answer)
+            {
                 if (answer)
                 {
                     _list._toggle.Answers = true;
@@ -286,9 +327,9 @@ namespace SpaceJunkyard.Presentation
                 {
                     Say();
                 }
-                else if (news)
+                else if (_news)
                 {
-                    _over.ExecuteLater((long)(1000 * MessageTime.Seconds(level, words + value, false)));
+                    _over.ExecuteLater((long)(1000 * MessageTime.Seconds(Level, _words + _value, false)));
                 }
                 _list.Follow();
             }
@@ -299,7 +340,7 @@ namespace SpaceJunkyard.Presentation
                 if (_reason != 0)
                 {
                     _reason = 0;
-                    Counts = false;
+                    Counts = _owed = false;
                     _popUp.Leave(MessageEnd.Solved);
                     _list.Follow();
                 }
@@ -308,14 +349,14 @@ namespace SpaceJunkyard.Presentation
             internal void Forget()
             {
                 _reason = 0;
-                Counts = false;
+                Counts = _owed = false;
                 _popUp.Leave(MessageEnd.Aside, true);
                 _list.Follow();
             }
 
-            internal void Return()
+            internal void Return(bool asked)
             {
-                if (Missing)
+                if (Missing && (asked || !_quiet))
                 {
                     Say();
                 }
@@ -329,6 +370,7 @@ namespace SpaceJunkyard.Presentation
             private void Say()
             {
                 _over.Pause();
+                _owed = false;
                 _popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce);
                 Place.AddToClassList("taken");
                 _list._latest = this;

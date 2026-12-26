@@ -215,6 +215,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            // Another layout opened it again, and there it may reach further down.
+            _pushed &= _map.Size != PanelSize.Open;
             var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
             var bottom = _pushed ? _mapBottom : _mapPanel.worldBound.yMax;
             if (_pushed || !(top < bottom))

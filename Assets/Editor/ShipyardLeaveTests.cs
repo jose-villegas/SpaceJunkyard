@@ -247,7 +247,7 @@ namespace SpaceJunkyard.Tests
             SetBattery(ship, 0, 0);
             yield return Within(5, () => !_flight.Q("refit").enabledSelf);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
-            Assert.AreEqual("No energy", Said());
+            Assert.AreEqual(("No energy", "", "1"), (_flight.Q<Label>("status").text, Said(), MessageCount), "Said once");
             SetBattery(ship, 180, 2);
             yield return Within(5, () => _flight.Q("refit").enabledSelf);
             Assert.IsTrue(_flight.Q("collect").enabledSelf);

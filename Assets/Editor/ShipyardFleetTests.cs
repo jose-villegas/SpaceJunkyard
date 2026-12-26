@@ -263,6 +263,15 @@ namespace SpaceJunkyard.Tests
                 yield return Within(2, () => SizeOf(map) == PanelSize.Open);
                 yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Open, "Room again");
                 Assert.IsFalse(refusal.worldBound.Overlaps(map.worldBound), "Room for both again");
+
+                // Another layout opens its own map while the refusal still shows.
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return UseFlightScreen(smallest, resources);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Icon, "No room in the other layout");
+                refusal.Leave(MessageEnd.Aside);
+                Assert.AreEqual(PanelSize.Open, SizeOf(map), "It was open there");
             }
             finally
             {
