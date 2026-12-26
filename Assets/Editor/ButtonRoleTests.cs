@@ -447,6 +447,10 @@ namespace SpaceJunkyard.Tests
                 })
             {
                 Assert.IsTrue(menu.Q(name).ClassListContains(role), $"{where}: {name} is {role}");
+                // A game that nobody could read cannot go on. Everything else can be pressed.
+                var locked = name == "continue" && lose == ButtonRole.Plain;
+                Assert.AreEqual(!locked, menu.Q(name).enabledSelf, $"{where}: {name} is open");
+                Assert.AreEqual(!locked, menu.Q(name).enabledInHierarchy, $"{where}: {name} is open, with all it lies in");
             }
         }
 

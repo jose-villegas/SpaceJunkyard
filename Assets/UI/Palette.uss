@@ -84,8 +84,8 @@
        screen and one light ink can be read on all of them. */
     --go-locked: rgb(62, 103, 62);
     --go-locked-lip: rgb(26, 62, 46);
-    --trade-locked: rgb(120, 92, 55);
-    --trade-locked-lip: rgb(88, 50, 44);
+    --trade-locked: rgb(142, 100, 22);
+    --trade-locked-lip: rgb(98, 60, 18);
     --take-locked: rgb(86, 24, 43);
     --take-locked-lip: rgb(54, 15, 35);
     --chosen-locked: rgb(67, 112, 118);
