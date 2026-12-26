@@ -232,7 +232,7 @@ namespace SpaceJunkyard.Presentation
             _popup.style.display = DisplayStyle.Flex;
             // Keys stay in the pop-up, and Settings doesn't show through around it. Clear rather than hidden, so that the
             // language button can take the keys back the moment the pop-up closes.
-            _sheet.SetEnabled(false);
+            ButtonLock.Set(_sheet, false);
             _sheet.style.opacity = 0;
             ForgetKeys();
             _keys = _popup.panel.visualTree;
@@ -252,7 +252,7 @@ namespace SpaceJunkyard.Presentation
             _open = false;
             ForgetKeys();
             _popup.style.display = DisplayStyle.None;
-            _sheet.SetEnabled(true);
+            ButtonLock.Set(_sheet, true);
             _sheet.style.opacity = StyleKeyword.Null;
             _choice.Focus();
         }

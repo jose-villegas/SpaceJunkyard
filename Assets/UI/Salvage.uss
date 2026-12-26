@@ -321,8 +321,8 @@
     flex-shrink: 0;
     -unity-text-align: middle-right;
 }
-/* As it is locked and set free again. The lump goes with the signs on it. */
-Button, .choice-lump {
+/* As it is locked and set free again. */
+Button {
     transition: opacity 0.15s;
 }
 #selection-panel Button {

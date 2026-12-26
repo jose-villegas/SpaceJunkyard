@@ -249,6 +249,34 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Settings locks behind the languages. As they close, the lump and the words on it brighten together.
+        [UnityTest]
+        public IEnumerator Settings_TheSizesComeBackAtOnePace()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                yield return OpenLanguages(menu);
+                yield return Seconds(0.4f);
+                var sizes = menu.Q("sizes");
+                var lump = sizes.Q(className: "choice-lump");
+                var word = sizes.Query<Button>().ToList().Single(button => button.ClassListContains("selected"));
+                AssertColour(PaletteTests.Named("chosen-locked"), lump.resolvedStyle.backgroundColor, "Behind the languages");
+                SpaceJunkyardTests.Submit(menu.panel.visualTree.Q<Button>("language-close"));
+                yield return null;
+                foreach (var part in new[] { lump, word })
+                {
+                    Assert.IsTrue(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == "color"), part.name);
+                    Assert.AreEqual(0.15f, part.resolvedStyle.transitionDuration.First().value, 0.001f, part.name);
+                }
+                yield return Seconds(0.4f);
+                AssertColour(PaletteTests.Named("chosen"), lump.resolvedStyle.backgroundColor, "The lump");
+                AssertColour(PaletteTests.Named("chosen-ink"), word.resolvedStyle.color, "The word on it");
+            }
+        }
+
         // Softly while something locks or opens, and only then, or the mouse and a press would be followed late.
         [UnityTest]
         public IEnumerator ALockIsSoftAndLeavesNothingBehind()
