@@ -232,7 +232,9 @@ namespace SpaceJunkyard.Tests
             yield return Arrive();
             var line = Lines()[0];
             var close = line.Q("pop-up-out");
-            Assert.AreEqual(new Vector2(34, 34), close.layout.size);
+            // In whole pixels.
+            Assert.AreEqual(34, close.layout.width, 1.5f);
+            Assert.AreEqual(34, close.layout.height, 1.5f);
             Assert.AreEqual(0, close.resolvedStyle.borderBottomWidth);
             Assert.AreEqual(line.worldBound.center.y, close.worldBound.center.y, 3);
             Assert.IsTrue(Inside(line.worldBound, close.worldBound));

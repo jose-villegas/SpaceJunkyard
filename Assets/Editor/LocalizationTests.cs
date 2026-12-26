@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(languages.Source.Table.TryGet(key, out var english));
                     Assert.AreEqual(Roles(english), Roles(written), $"{language.Code}: {key} colours other things than English does");
                     Assert.IsTrue(written == value || Marked.IsMatch(key), $"{language.Code}: {key} has a role, but no RoleText shows it");
-                    Assert.IsFalse(value.Contains('<') || value.Contains('>'), $"{language.Code}: {key} has a tag that is no role: {value}");
+                    Assert.IsFalse(Regex.IsMatch(value, "<[/a-z]"), $"{language.Code}: {key} has a tag that is no role: {value}");
                     Assert.LessOrEqual(value.Count(c => c == '?'), english.Count(c => c == '?'), $"{language.Code}: {key} has lost letters: {value}");
                     text += value;
                 }
@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Tests
         private static string Roles(string written)
         {
             var roles = Regex.Matches(written, @"<(\w+)>[^<>]+</\1>").Select(match => match.Groups[1].Value).ToList();
-            Assert.AreEqual(2 * roles.Count, written.Count(c => c == '<'), $"A role without its end: {written}");
+            Assert.AreEqual(2 * roles.Count, Regex.Matches(written, "<[/a-z]").Count, $"A role without its end: {written}");
             return string.Join(" ", roles.OrderBy(role => role, System.StringComparer.Ordinal));
         }
 

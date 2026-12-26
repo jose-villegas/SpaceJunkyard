@@ -60,7 +60,9 @@
             <SpaceJunkyard.Presentation.PanelBadge name="ship-state" />
             <!-- About this ship, on top of its panel in every size. -->
             <ui:VisualElement name="message-panel" class="panel fold left low" picking-mode="Ignore">
-                <ui:ScrollView name="messages" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped" />
+                <ui:ScrollView name="messages" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
+                    <ui:VisualElement name="message-lines" picking-mode="Ignore" />
+                </ui:ScrollView>
                 <ui:Button name="message-toggle" class="fold-icon drum">
                     <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                         <ui:VisualElement class="fold-picture" picking-mode="Ignore" />

@@ -24,6 +24,7 @@ namespace SpaceJunkyard.Presentation
         private readonly IconToggle _toggle;
         private readonly PanelBadge _badge;
         private readonly ScrollView _rows;
+        private readonly VisualElement _stack;
         // The most important first.
         private readonly List<Line> _lines = new();
         private readonly IVisualElementScheduledItem _gone;
@@ -55,7 +56,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         private float Most => Mathf.Max(Row, Share * _area.layout.height);
-        private float Content => _rows.contentContainer.layout.height;
+        private float Content => _stack.layout.height;
 
         internal MessageList(VisualElement panel)
         {
@@ -63,6 +64,7 @@ namespace SpaceJunkyard.Presentation
             _area = panel.GetFirstAncestorOfType<SafeArea>();
             _badge = panel.Q<PanelBadge>();
             _rows = panel.Q<ScrollView>();
+            _stack = _rows.Q("message-lines");
             _toggle = new IconToggle(panel, "Messages", PanelSize.Open) { Missing = () => _lines.Exists(line => line.Missing) };
             _gone = panel.schedule.Execute(() => _panel.style.display = DisplayStyle.None);
             _gone.Pause();
@@ -72,7 +74,7 @@ namespace SpaceJunkyard.Presentation
             _toggle.Tapped += Tap;
             _area.CompactChanged += Tap;
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
-            _rows.contentContainer.RegisterCallback<GeometryChangedEvent>(Measure);
+            _stack.RegisterCallback<GeometryChangedEvent>(Measure);
             Follow();
             _panel.style.display = DisplayStyle.None;
         }
@@ -85,7 +87,7 @@ namespace SpaceJunkyard.Presentation
             _toggle.Tapped -= Tap;
             _area.CompactChanged -= Tap;
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
-            _rows.contentContainer.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _stack.UnregisterCallback<GeometryChangedEvent>(Measure);
             _toggle.Dispose();
         }
 
@@ -94,7 +96,7 @@ namespace SpaceJunkyard.Presentation
         {
             var line = new Line(this);
             _lines.Add(line);
-            _rows.Insert(0, line.Place);
+            _stack.Insert(0, line.Place);
             return line;
         }
 
@@ -178,7 +180,7 @@ namespace SpaceJunkyard.Presentation
             _rows.style.height = Mathf.Min(Content, most);
             // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
             var picking = Content > most + 0.5f ? PickingMode.Position : PickingMode.Ignore;
-            for (var part = _rows.contentContainer; part != _panel; part = part.hierarchy.parent)
+            for (var part = _stack; part != _panel; part = part.hierarchy.parent)
             {
                 part.pickingMode = picking;
             }

@@ -383,6 +383,10 @@
     bottom: 0;
     width: 222px;
 }
+/* As high as its lines. The box around it shrinks to what the list shows of them. */
+#message-lines {
+    flex-shrink: 0;
+}
 /* A place that opens and closes moves the lines above it. */
 .message-place {
     flex-shrink: 0;
@@ -425,7 +429,11 @@
     position: relative;
     height: auto;
 }
+#message-panel.still .window {
+    height: auto;
+}
 #message-panel.still .window > .words {
+    position: relative;
     flex-shrink: 1;
     white-space: normal;
 }

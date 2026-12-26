@@ -105,6 +105,8 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             HoldBattery(Ship(World));
             SetSale(Ship(World));
+            // Something to say all the time.
+            SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
             SetCash(2480);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
@@ -208,6 +210,8 @@ namespace SpaceJunkyard.Tests
             {
                 var holder = badge.parent;
                 var at = $"{where}, {holder.name}";
+                // The messages open and close by themselves.
+                var own = holder.name == "message-panel" ? SizeOf(holder) : size;
                 if (!Shown(badge))
                 {
                     Assert.AreEqual(PanelSize.Icon, size, $"{at}: a badge that this test never sees");
@@ -215,7 +219,7 @@ namespace SpaceJunkyard.Tests
                 }
                 // A panel has its badge on its icon, of which one face shows.
                 var icon = holder.ClassListContains("fold") ? holder.Q<Button>(className: "fold-icon") : holder;
-                var face = holder == icon ? holder : icon.Q(className: size == PanelSize.Icon ? "closed-face" : "open-face");
+                var face = holder == icon ? holder : icon.Q(className: own == PanelSize.Icon ? "closed-face" : "open-face");
                 Assert.AreEqual(icon.worldBound.xMax + 3, badge.worldBound.xMax, 1, $"{at}: the one place of a badge");
                 Assert.AreEqual(icon.worldBound.yMin - 3, badge.worldBound.yMin, 1, $"{at}: the one place of a badge");
                 // It hangs over the corner, and over nothing else there is to press.

@@ -473,7 +473,8 @@ namespace SpaceJunkyard.Tests
             var at = fleet.worldBound;
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, at), $"{where}: {at}");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: {at} covers the ship at {ship}");
-            Assert.LessOrEqual(at.width, panels[1].worldBound.width, $"{where}: wider than its column");
+            // The open map gives way to a refusal, which is as wide as the column.
+            Assert.LessOrEqual(at.width, (refused ? _root.Q("refusal") : panels[1]).worldBound.width, $"{where}: wider than its column");
             foreach (var other in refused ? panels.Append(_root.Q("refusal")) : panels)
             {
                 Assert.IsFalse(at.Overlaps(other.worldBound), $"{where}: {at} covers {other.name} at {other.worldBound}");
