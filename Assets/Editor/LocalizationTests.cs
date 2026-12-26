@@ -1,9 +1,12 @@
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
 
 namespace SpaceJunkyard.Tests
 {
@@ -42,7 +45,9 @@ namespace SpaceJunkyard.Tests
                     Assert.LessOrEqual(value.Count(c => c == '?'), english.Count(c => c == '?'), $"{language.Code}: {key} has lost letters: {value}");
                     text += value;
                 }
-                var missing = text.Distinct().Where(c => !font.HasCharacter(c));
+                // Asked for a character, the font itself also answers with the fonts of this computer.
+                Assert.AreEqual(FontEngineError.Success, FontEngine.LoadFontFace(File.ReadAllBytes(AssetDatabase.GetAssetPath(font))), font.name);
+                var missing = text.Distinct().Where(c => !FontEngine.TryGetGlyphIndex(c, out var glyph) || glyph == 0);
                 CollectionAssert.IsEmpty(missing, language.Code);
             }
         }
