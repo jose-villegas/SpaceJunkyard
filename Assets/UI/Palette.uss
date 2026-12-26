@@ -1,6 +1,9 @@
 /* The look of the UI by name: colours, corners and lips. A name says what a thing is, never its colour. Every screen loads
    this sheet first, no other one has values of its own, and code reads the names on the root of its screen. */
 :root {
+    /* How light falls on every surface. */
+    --light: url("Skins/Clay.asset");
+
     /* Light enough to read on a dark panel. */
     --error-text: rgb(255, 122, 130);
     --warning: rgb(255, 226, 104);

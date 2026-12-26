@@ -1,0 +1,426 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34ce4055105d22a09656ead4e496827b, type: 3}
+  m_Name: Test
+  m_EditorClassIdentifier: 
+  Strength: 1
+  Kinds:
+  - Name: panel
+    Layers:
+    - Part: 0
+      Offset: {x: 2, y: 3}
+      Blur: 3.5
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.5
+      Shines: 0
+    - Part: 0
+      Offset: {x: -2.5, y: -5}
+      Blur: 6
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.65
+      Shines: 0
+    - Part: 2
+      Offset: {x: 1.5, y: 6}
+      Blur: 11
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.52
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: panel-marked
+    Layers:
+    - Part: 0
+      Offset: {x: -4, y: 0}
+      Blur: 1
+      Spread: 0
+      Colour: 2
+      Own: {r: 0, g: 0, b: 0, a: 1}
+      Strength: 1
+      Shines: 0
+    - Part: 0
+      Offset: {x: 2, y: 3}
+      Blur: 3.5
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.5
+      Shines: 0
+    - Part: 0
+      Offset: {x: -2.5, y: -5}
+      Blur: 6
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.65
+      Shines: 0
+    - Part: 2
+      Offset: {x: 1.5, y: 6}
+      Blur: 11
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.52
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: groove
+    Layers:
+    - Part: 0
+      Offset: {x: -1, y: -3}
+      Blur: 6
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.75
+      Shines: 0
+    - Part: 1
+      Offset: {x: 0, y: 0}
+      Blur: 0.5
+      Spread: 1.5
+      Colour: 2
+      Own: {r: 0, g: 0, b: 0, a: 1}
+      Strength: 1
+      Shines: 0
+    - Part: 0
+      Offset: {x: -1, y: -1.5}
+      Blur: 1.5
+      Spread: 1
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.35
+      Shines: 0
+    - Part: 2
+      Offset: {x: -1.5, y: -5}
+      Blur: 10
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.48
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0.1254902, g: 0.1490196, b: 0.3529412, a: 1}
+    Shade: 1
+    ShadeFrom: 0
+    Angle: 350
+    Roll: 0
+  - Name: bar
+    Layers:
+    - Part: 0
+      Offset: {x: -1, y: -1.5}
+      Blur: 2.5
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 1
+      Shines: 0
+    - Part: 3
+      Offset: {x: 0, y: 0}
+      Blur: 0.5
+      Spread: 1
+      Colour: 2
+      Own: {r: 0, g: 0, b: 0, a: 1}
+      Strength: 1
+      Shines: 0
+    - Part: 2
+      Offset: {x: 0, y: -1.5}
+      Blur: 0.5
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.3
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: field
+    Layers:
+    - Part: 0
+      Offset: {x: -1, y: -3}
+      Blur: 5
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 1
+      Shines: 0
+    - Part: 1
+      Offset: {x: 0, y: 0}
+      Blur: 0.5
+      Spread: 1
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 1
+      Shines: 0
+    - Part: 2
+      Offset: {x: 0, y: -1.5}
+      Blur: 0.5
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.3
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: button
+    Layers:
+    - Part: 0
+      Offset: {x: -3, y: -4}
+      Blur: 4
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 1.15
+      Shines: 1
+    - Part: 0
+      Offset: {x: 3, y: 8}
+      Blur: 9
+      Spread: 0
+      Colour: 1
+      Own: {r: 0, g: 0, b: 0, a: 1}
+      Strength: 0.9
+      Shines: 0
+    - Part: 2
+      Offset: {x: -2, y: -5}
+      Blur: 7
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.55
+      Shines: 0
+    Broad: 0.5
+    BroadShines: 1
+    ShadeColour: 1
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0.5
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: button-take
+    Layers:
+    - Part: 0
+      Offset: {x: -3, y: -4}
+      Blur: 4
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 1.15
+      Shines: 1
+    - Part: 0
+      Offset: {x: 3, y: 8}
+      Blur: 9
+      Spread: 0
+      Colour: 1
+      Own: {r: 0, g: 0, b: 0, a: 1}
+      Strength: 0.9
+      Shines: 0
+    - Part: 2
+      Offset: {x: -2, y: -5}
+      Blur: 7
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.55
+      Shines: 0
+    Broad: 0.1
+    BroadShines: 0
+    ShadeColour: 1
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0.7
+    ShadeFrom: 0.3
+    Angle: 342
+    Roll: 0
+  - Name: dry
+    Layers:
+    - Part: 1
+      Offset: {x: 0, y: 0}
+      Blur: 0.5
+      Spread: 1
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.55
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: tile
+    Layers:
+    - Part: 0
+      Offset: {x: -1, y: -3}
+      Blur: 5
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.7
+      Shines: 0
+    - Part: 2
+      Offset: {x: 0, y: -1}
+      Blur: 0.5
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.28
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: tile-chosen
+    Layers:
+    - Part: 1
+      Offset: {x: 0, y: 0}
+      Blur: 0.5
+      Spread: 2.5
+      Colour: 2
+      Own: {r: 0, g: 0, b: 0, a: 1}
+      Strength: 1
+      Shines: 0
+    - Part: 0
+      Offset: {x: -3, y: -6}
+      Blur: 4
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.45
+      Shines: 0
+    - Part: 0
+      Offset: {x: 3, y: 7}
+      Blur: 7
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.55
+      Shines: 0
+    - Part: 2
+      Offset: {x: -2, y: -4}
+      Blur: 6
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.55
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0.2470588, g: 0.372549, b: 0.6823529, a: 1}
+    Shade: 1
+    ShadeFrom: 0
+    Angle: 340
+    Roll: 0
+  - Name: tile-buy
+    Layers:
+    - Part: 0
+      Offset: {x: -3, y: -4}
+      Blur: 4
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 1.15
+      Shines: 1
+    - Part: 0
+      Offset: {x: 3, y: 8}
+      Blur: 9
+      Spread: 0
+      Colour: 1
+      Own: {r: 0, g: 0, b: 0, a: 1}
+      Strength: 0.9
+      Shines: 0
+    - Part: 2
+      Offset: {x: -2, y: -5}
+      Blur: 7
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.55
+      Shines: 0
+    Broad: 0.5
+    BroadShines: 1
+    ShadeColour: 1
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: badge
+    Layers:
+    - Part: 0
+      Offset: {x: -1, y: -1.5}
+      Blur: 1.5
+      Spread: 0
+      Colour: 0
+      Own: {r: 0, g: 1, b: 0, a: 1}
+      Strength: 0.5
+      Shines: 0
+    - Part: 2
+      Offset: {x: 0, y: -1.5}
+      Blur: 3
+      Spread: 0
+      Colour: 0
+      Own: {r: 1, g: 0, b: 0, a: 1}
+      Strength: 0.6
+      Shines: 0
+    Broad: 0
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    Shade: 0
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 0
+  - Name: fill
+    Layers: []
+    Broad: 0.55
+    BroadShines: 0
+    ShadeColour: 0
+    ShadeOwn: {r: 0.2352941, g: 0.03921569, b: 0.1568627, a: 1}
+    Shade: 0.32
+    ShadeFrom: 0.42
+    Angle: 342
+    Roll: 1
