@@ -82,7 +82,7 @@
     color: var(--locked-ink);
     -unity-background-image-tint-color: var(--locked-ink);
 }
-.refused > .sign {
+.refused > .sign, .locked > .sign {
     -unity-background-image-tint-color: var(--locked-ink);
 }
 .refused > .tile-picture, .locked > .tile-picture {

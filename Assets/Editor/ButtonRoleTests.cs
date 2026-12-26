@@ -8,6 +8,7 @@ using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
+using Unity.Entities;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -228,7 +229,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // As drawn, not as the style has it: its round corners have to follow the lower edge between them, each time it locks,
-        // opens and changes its role.
+        // opens, is pressed and changes its role.
         [UnityTest]
         public IEnumerator TheCornersOfAButtonFollowItsLowerEdge()
         {
@@ -255,6 +256,13 @@ namespace SpaceJunkyard.Tests
                     Assert.Greater(CornerPixels(button, "go-lip"), 20, $"Open again, turn {turn}");
                     Assert.AreEqual(0, CornerPixels(button, "locked"), $"Open again, turn {turn}");
                 }
+                // Pressed, the edge goes into the face.
+                Touch(0, button.worldBound.center, TouchPhase.Began);
+                yield return Pass(0.3f);
+                Assert.AreEqual(0, CornerPixels(button, "go-lip"), "Pressed");
+                Touch(0, button.worldBound.center, TouchPhase.Canceled);
+                yield return Pass(0.6f);
+                Assert.Greater(CornerPixels(button, "go-lip"), 20, "Let go");
                 ButtonRole.Give(button, ButtonRole.Trade);
                 yield return Seconds(0.3f);
                 Assert.Greater(CornerPixels(button, "trade-lip"), 20, "Another role");
@@ -263,6 +271,48 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 LeavePhone(saved);
+            }
+        }
+
+        // The last berth goes while a ship is being bought. The tile was locked before and stays so, and only its look changes.
+        [UnityTest]
+        public IEnumerator TheCornersOfTheTileTurnGreyWithoutABerth()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            SetSale(Ship(World));
+            SetCash(2000);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            try
+            {
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                var tile = _root.Q<Button>("again");
+                yield return Within(5, () => tile.enabledSelf);
+                yield return Seconds(0.5f);
+                Assert.Greater(CornerPixels(tile, "trade"), 20, "For sale");
+                var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+                var ledger = world.GetExistingSystem<LedgerSystem>();
+                world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = false;
+                PressFlight("again");
+                yield return Within(5, () => tile.ClassListContains("buying"));
+                yield return Seconds(0.8f);
+                Assert.Greater(CornerPixels(tile, "trade"), 20, "On its way");
+                using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
+                World.RemoveComponent<ShipBuilder>(builders);
+                world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
+                yield return Within(5, () => !tile.ClassListContains("buying") && !tile.enabledSelf);
+                yield return Seconds(0.5f);
+                Assert.IsFalse(tile.ClassListContains(ButtonRole.Refused), "The money is there");
+                Assert.AreEqual(0, CornerPixels(tile, "trade"), "No berth");
+                Assert.Greater(CornerPixels(tile, "locked"), 20, "No berth");
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
             }
         }
 
