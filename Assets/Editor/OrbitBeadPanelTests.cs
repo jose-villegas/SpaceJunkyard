@@ -4,7 +4,8 @@ using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
-using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Spacing;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -43,39 +44,54 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(56, tracks.layout.height, 1);
                 Assert.AreEqual(206, panel.layout.width, 1);
                 Assert.AreEqual(120, panel.layout.height, 1);
-                var flight = new OrbitTransfer(new SavedFlight { Duration = 7924.2, HalfBurn = 4 });
+                var trip = MapTrip(7924.2);
+                var prediction = new TripPrediction();
                 var exposure = new OrbitExposure();
                 exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
                 foreach (var language in text.Languages)
                 {
                     text.Use(language);
                     map.Translate(text);
-                    map.Show(new Orbiter(144), flight, default, false, exposure, true);
+                    prediction.Update(trip);
+                    map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
                     yield return null;
                     yield return null;
                     CheckFit(panel, language.Code);
                     var pe = text.Format("map.pe", "p", 144.0);
                     var ap = text.Format("map.ap", "a", 144.0);
                     Assert.AreEqual($"{pe} · {ap}", map.RadiiName);
-                    Assert.AreEqual(text.Format("map.arrival", "m", 132, "s", 5), map.ArrivalName);
+                    Assert.AreEqual(text.Format("map.arrival", "m", 132, "s", 5), map.FoldedName);
                     Assert.AreEqual(text.Get("hud.orbit"), map.ToggleName);
-                    Assert.AreEqual(map.ArrivalName, map.FoldedName);
+                    StringAssert.EndsWith(map.FoldedName, map.ArrivalName);
+                    StringAssert.StartsWith(text.Get("yard.burn"), map.ArrivalName);
                     Assert.AreEqual("132:05", Figures(panel.Q("map-clock")));
                     Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
                     Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
+                    Assert.IsTrue(Shown(panel.Q("map-burn")));
+                    Assert.IsTrue(Shown(panel.Q("map-clock").Q(className: "prefix")));
+                    CheckMapTimes(panel);
                     var number = 144.0.ToString("0.0", language.Culture);
                     Assert.AreEqual(number, Figures(panel.Q("pe-value")));
                     Assert.AreEqual(number, Figures(panel.Q("ap-value")));
                 }
-                yield return CheckChangingMap(panel, map, exposure);
+                yield return CheckChangingMap(panel, map, exposure, prediction);
                 yield return CheckReopening(panel);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
-                var braking = new OrbitTransfer(new SavedFlight { Duration = 10, Elapsed = 11, HalfBurn = 4 });
-                map.Show(new Orbiter(92), braking, default, false, exposure, true);
+                var braking = MapTrip(-1);
+                prediction.Update(braking);
+                map.Show(braking.Orbit, braking.Flight, prediction, exposure, true);
                 Assert.IsFalse(panel.Q("arrival").ClassListContains("flying"), "The meeting has passed, though the engine is still on");
-                Assert.AreEqual(text.Get("hud.orbit"), map.ArrivalName);
+                Assert.AreEqual("0:03", Figures(panel.Q("map-burn")));
+                Assert.AreEqual(text.Get("yard.burn") + " 0:03", map.ArrivalName);
                 Assert.AreEqual("", map.FoldedName);
+                var preparation = TripPredictionTests.Plan(44, 44);
+                prediction.Update(preparation);
+                map.Show(preparation.Orbit, preparation.Flight, prediction, exposure, true);
+                yield return LayoutSettles();
+                Assert.IsFalse(prediction.Bars);
+                Assert.IsTrue(Shown(panel.Q("map-burn")));
+                Assert.AreEqual("0:08", Figures(panel.Q("map-burn")));
             }
             finally
             {
@@ -94,15 +110,17 @@ namespace SpaceJunkyard.Tests
             yield return FlyWithOrbit();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             yield return Within(60, () => bridge.CanCollect);
+            Assert.IsTrue(bridge.RequestCollection());
+            yield return Within(10, () => bridge.Trip.Approaching);
             bridge.RequestPause(true);
             yield return Within(5, () => bridge.Paused);
             var ship = bridge.Selected;
             var orbit = World.GetComponentData<Orbiter>(ship);
             var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
-            var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass, preparation: 6500);
-            flight.Advance(ref orbit, mass, flight.UntilArrival - 5999.5);
-            World.SetComponentData(ship, orbit);
-            World.SetComponentData(ship, flight);
+            var anchor = World.GetComponentData<Collector>(ship).Target;
+            var target = World.GetComponentData<GarbagePatch>(anchor).PocketOrbit(World.GetComponentData<Orbiter>(anchor));
+            var flight = OrbitTransfer.Plan(orbit, target, mass, preparation: 6500);
+            AdvanceToMeeting(bridge, flight, 5999.5);
             var clock = _root.Q("map-clock");
             yield return Within(5, () => Shown(clock) && Figures(clock) == "100:00");
             yield return LayoutSettles();
@@ -219,7 +237,7 @@ namespace SpaceJunkyard.Tests
         {
             var shape = exposure.Path;
             var ship = new Orbiter(92);
-            var flight = new OrbitTransfer(new SavedFlight { Duration = 59 });
+            var trip = new TripPrediction();
             foreach (var (ends, pe) in new[]
                 {
                     (new MapEnds(shape.Low, null), true),
@@ -228,7 +246,7 @@ namespace SpaceJunkyard.Tests
                 })
             {
                 exposure.Begin(shape, default, 0, ends);
-                map.Show(ship, flight, default, false, exposure, true);
+                map.Show(ship, default, trip, exposure, true);
                 yield return null;
                 yield return null;
                 Assert.AreEqual(pe, panel.Q("pe").ClassListContains("shown"));
@@ -242,14 +260,14 @@ namespace SpaceJunkyard.Tests
             exposure.Begin(new OrbitShape(-92, 2), default, 0);
             Assert.AreEqual(92, exposure.Path.Low);
             Assert.Less(exposure.Path.High, 0);
-            map.Show(ship, flight, default, false, exposure, true);
+            map.Show(ship, default, trip, exposure, true);
             yield return LayoutSettles();
             Assert.IsTrue(Shown(panel.Q("pe-value")));
             Assert.IsFalse(Shown(panel.Q("ap-value")));
             Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
             Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
             exposure.Begin(shape, default, 0, new MapEnds(92, null));
-            map.Show(ship, flight, default, false, exposure, true);
+            map.Show(ship, default, trip, exposure, true);
             Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
         }
 
@@ -300,9 +318,10 @@ namespace SpaceJunkyard.Tests
             {
                 panel.RemoveFromClassList("open");
                 icon.Q(className: "open-face").style.display = DisplayStyle.None;
-                map.Folded(default, false);
-                var trip = new OrbitTransfer(new SavedFlight { Duration = seconds });
-                map.Folded(trip, true);
+                var trip = MapTrip(seconds - 0.5);
+                var prediction = new TripPrediction();
+                prediction.Update(trip);
+                map.Folded(prediction, true);
                 yield return LayoutSettles();
                 Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", Figures(folded));
                 Assert.IsTrue(Inside(icon.worldBound, folded.worldBound));
@@ -312,13 +331,14 @@ namespace SpaceJunkyard.Tests
                 }
                 else
                 {
-                    yield return CheckLongCarry(folded, flight => map.Folded(flight, false));
+                    yield return CheckLongCarry(folded, trip, prediction, _ => map.Folded(prediction, false));
                 }
                 panel.AddToClassList("open");
                 icon.Q(className: "open-face").style.display = DisplayStyle.Flex;
                 map.Translate(LocalizerHost.Current);
                 exposure.Begin(new OrbitShape(44), default, 0);
-                map.Show(new Orbiter(44), trip, default, false, exposure, true);
+                prediction.Update(trip);
+                map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
                 yield return LayoutSettles();
                 if (seconds < 6000)
                 {
@@ -326,23 +346,43 @@ namespace SpaceJunkyard.Tests
                 }
                 else
                 {
-                    yield return CheckLongCarry(panel.Q("map-clock"),
-                        flight => map.Show(new Orbiter(44), flight, default, false, exposure, true));
+                    CheckMapTimes(panel);
+                    Assert.IsFalse(Shown(panel.Q("map-clock").Q(className: "prefix")));
+                    Assert.IsTrue(Shown(panel.Q("map-clock").Q(className: "numbered")));
+                    yield return CheckLongCarry(panel.Q("map-clock"), trip, prediction,
+                        step => map.Show(step.Orbit, step.Flight, prediction, exposure, true));
+                    CheckMapTimes(panel);
                 }
-                yield return CheckGrowingRadius(panel.Q("pe-value"), map, exposure, trip);
+                yield return CheckGrowingRadius(panel.Q("pe-value"), map, exposure, trip, prediction);
             }
-            map.Folded(default, false);
+            map.Folded(new TripPrediction(), false);
         }
 
-        private static IEnumerator CheckLongCarry(VisualElement clock, System.Action<OrbitTransfer> show)
+        private static void CheckMapTimes(VisualElement panel)
+        {
+            var burn = panel.Q("map-burn").worldBound;
+            var clock = panel.Q("map-clock").worldBound;
+            Assert.IsTrue(Inside(panel.worldBound, burn));
+            Assert.Less(burn.xMax, clock.xMin);
+            Assert.Less(clock.xMax, panel.Q("orbit-toggle").worldBound.xMin);
+        }
+
+        private static IEnumerator CheckLongCarry(VisualElement clock, TripSnapshot trip, TripPrediction prediction,
+            System.Action<TripSnapshot> show)
         {
             var fields = new[] { "thousands", "whole", "separator", "fraction" };
             var leading = clock.Q<Label>(className: "thousands");
-            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 5 }));
+            TripPredictionTests.Step(ref trip, 5);
+            prediction.Update(trip);
+            Assert.IsFalse(prediction.Changed);
+            show(trip);
             yield return Seconds(0.25f);
             Assert.AreEqual("1000:00", Figures(clock));
             var before = System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound);
-            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 6 }));
+            TripPredictionTests.Step(ref trip, 1);
+            prediction.Update(trip);
+            Assert.IsFalse(prediction.Changed);
+            show(trip);
             Assert.AreEqual("999:59", Figures(clock));
             Assert.AreEqual("", leading.text, "The old one rolls out in its own empty column");
             Assert.IsTrue(clock.ClassListContains("long"));
@@ -353,7 +393,8 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(before, System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound));
         }
 
-        private static IEnumerator CheckGrowingRadius(VisualElement low, OrbitMap map, OrbitExposure exposure, OrbitTransfer trip)
+        private static IEnumerator CheckGrowingRadius(VisualElement low, OrbitMap map, OrbitExposure exposure,
+            TripSnapshot trip, TripPrediction prediction)
         {
             yield return CheckVisibleDigits(low, null);
             var whole = low.Q(className: "whole");
@@ -361,7 +402,8 @@ namespace SpaceJunkyard.Tests
             foreach (var (radius, extra) in new[] { (99.9, 0), (100.0, 1), (99.9, 1) })
             {
                 exposure.Begin(new OrbitShape(radius), default, 0);
-                map.Show(new Orbiter(radius), trip, default, false, exposure, true);
+                prediction.Update(trip);
+                map.Show(new Orbiter(radius), trip.Flight, prediction, exposure, true);
                 yield return LayoutSettles();
                 Assert.AreEqual(two + extra * 6.6f, whole.layout.width, 1);
             }
@@ -391,7 +433,7 @@ namespace SpaceJunkyard.Tests
                 else
                 {
                     // Nunito's tabular digits advance by 0.6 em. Ignore the atlas padding around the ink.
-                    var gap = start - first.resolvedStyle.fontSize * 0.3f - number.Q(className: "bead").worldBound.xMax;
+                    var gap = start - first.resolvedStyle.fontSize * 0.3f - number.Q(className: "numbered").worldBound.xMax;
                     Assert.AreEqual(5, gap, 1, Figures(number));
                 }
             }
@@ -419,6 +461,13 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        private static TripSnapshot MapTrip(double remaining)
+        {
+            var trip = TripPredictionTests.Plan(26, 44, 1.48, 8, 61000);
+            TripPredictionTests.Step(ref trip, trip.Flight.UntilArrival - remaining);
+            return trip;
+        }
+
         private static string Figures(VisualElement label)
         {
             var prefix = label.ClassListContains("extended") ? label.Q<Label>(className: "millions").text : "";
@@ -430,7 +479,8 @@ namespace SpaceJunkyard.Tests
                 label.Q<Label>(className: "fraction").text;
         }
 
-        private static IEnumerator CheckChangingMap(VisualElement panel, OrbitMap map, OrbitExposure exposure)
+        private static IEnumerator CheckChangingMap(VisualElement panel, OrbitMap map, OrbitExposure exposure,
+            TripPrediction prediction)
         {
             var pe = panel.Q("pe-value").Q<Label>(className: "bead");
             var ap = panel.Q("ap-value").Q<Label>(className: "bead");
@@ -439,8 +489,10 @@ namespace SpaceJunkyard.Tests
             var colon = panel.Q("map-clock").Q(className: "separator").worldBound;
             var height = panel.layout.height;
             exposure.Begin(new OrbitShape(115, 0.2), default, 0);
-            var shorter = new OrbitTransfer(new SavedFlight { Duration = 59 });
-            map.Show(new Orbiter(92), shorter, default, false, exposure, true);
+            var shorter = MapTrip(59);
+            prediction.Update(shorter);
+            Assert.IsFalse(prediction.Changed);
+            map.Show(shorter.Orbit, shorter.Flight, prediction, exposure, true);
             yield return null;
             yield return null;
             Assert.AreEqual(before, (pe.worldBound, ap.worldBound), "Only the digits roll");

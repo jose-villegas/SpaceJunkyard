@@ -6,6 +6,38 @@
     top: 0;
     bottom: 0;
 }
+#space > .floating-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 21px;
+    border-radius: var(--round-tag);
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+#space > .floating-label.shown {
+    opacity: 1;
+}
+#space > .floating-label.tail {
+    background-color: var(--panel);
+}
+#space > .floating-label.clock .fraction {
+    width: 16px;
+}
+#space .floating-label .bead {
+    width: 26px;
+}
+#space .floating-label .bead.symbol {
+    width: 21px;
+}
+.floating-label > .unity-label.prefix {
+    display: none;
+    margin-right: 1px;
+}
+.floating-label.paired > .unity-label.prefix {
+    display: flex;
+}
 .panel {
     position: absolute;
     background-color: var(--panel);
@@ -504,13 +536,22 @@ Button {
     font-size: 16px;
     -unity-text-align: middle-right;
 }
-#arrival.flying > #arrival-time, #arrival > #map-clock {
+#map-times {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    transform-origin: 100% 50%;
+}
+#arrival.flying > #arrival-time, #arrival.burn > #arrival-time, #arrival #map-clock, #arrival #map-burn {
     display: none;
 }
-#arrival.flying > #map-clock {
+#arrival.flying #map-clock, #arrival.burn #map-burn {
     display: flex;
 }
-#map-clock .fraction {
+#map-burn {
+    margin-right: 5px;
+}
+#arrival .fraction {
     width: 17px;
 }
 #tracks {
@@ -848,8 +889,13 @@ Button {
 .compact #orbit-panel .three-places {
     width: 22px;
 }
-.compact #map-clock .fraction {
+.compact #arrival .fraction {
     width: 16px;
+}
+/* If both waits take four places, give up the target sign first, then the flame. Keep the clock. */
+.compact #arrival.burn #map-clock.long > .prefix,
+.compact #map-times.long-wait #map-burn > .bead {
+    display: none;
 }
 .compact #orbit-panel .floating-label {
     font-size: 12px;
@@ -960,8 +1006,11 @@ Button {
 .compact.narrow #orbit-panel .three-places, #orbit-panel #folded-clock .three-places {
     width: 20px;
 }
-.compact.narrow #map-clock .fraction {
-    width: 15px;
+.compact.narrow #arrival {
+    padding: 0 50px 0 4px;
+}
+.compact.narrow #arrival .fraction {
+    width: 14px;
 }
 .compact.narrow #orbit-panel .floating-label {
     font-size: 11px;

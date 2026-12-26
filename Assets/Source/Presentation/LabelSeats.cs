@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation
         internal LabelSign Sign;
         // Seconds or tenths, so the caller need not format text to find it a place.
         internal int? Number;
+        internal int Places;
     }
 
     internal struct LabelSeat
@@ -27,10 +28,20 @@ namespace SpaceJunkyard.Presentation
         internal LabelSign First;
         internal LabelSign Second;
         internal int? Number;
+        internal int Places;
         internal Vector2 Mark;
         internal float Radius;
         internal float Scale;
         internal LabelBox Box;
+
+        internal readonly LabelNumber Kind
+        {
+            get
+            {
+                var sign = Second == LabelSign.None ? First : Second;
+                return sign == LabelSign.Timer || sign == LabelSign.Flame ? LabelNumber.Seconds : LabelNumber.Tenths;
+            }
+        }
 
         internal static float BeadWidth(LabelSign sign)
         {
@@ -46,15 +57,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (Number.HasValue)
             {
-                var sign = Second == LabelSign.None ? First : Second;
-                var time = sign == LabelSign.Timer || sign == LabelSign.Flame;
-                var whole = Number.Value / (time ? 60 : 10);
-                // Fixed cells: 8 per digit, 4 for the separator, 12 for the ends of the tail.
-                width += 16 + 8 * (time ? 3 : 2);
-                for (; whole >= 10; whole /= 10)
-                {
-                    width += 8;
-                }
+                // Reserve the tail through carries, even when the clock joins another sign.
+                width += 16 + 8 * (Places + (Kind == LabelNumber.Seconds ? 2 : 1));
             }
             return new Vector2(width, 21) * Scale;
         }
@@ -86,7 +90,7 @@ namespace SpaceJunkyard.Presentation
             new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
             new(1, -1), new(-1, -1), new(1, 1), new(-1, 1)
         };
-        private static readonly float[] Steps = { 0, 15, 34, 56 };
+        private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144 };
         private readonly Mark[] _marks;
         private readonly LabelSeat[] _seats;
         private Hold[] _last;
@@ -123,7 +127,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < _total && _count < limit; i++)
             {
                 ref var mark = ref _marks[i];
-                if (mark.Visible && !mark.Joined && Choose(view, ref mark.Seat, mark.Candidate.Outward, now))
+                if (mark.Visible && !mark.Joined && Choose(view, ref mark, now))
                 {
                     _seats[_count++] = mark.Seat;
                 }
@@ -160,6 +164,11 @@ namespace SpaceJunkyard.Presentation
                 {
                     Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number
                 };
+                if (item.Number is int value)
+                {
+                    var parts = LabelDigits.Split(value, seat.Kind);
+                    seat.Places = LabelDigits.Reserve(item.Places, parts.Thousands, parts.Whole);
+                }
                 if (mark.Visible)
                 {
                     seat.Scale = view.Scale(item.Point.Z);
@@ -216,6 +225,7 @@ namespace SpaceJunkyard.Presentation
                 ref var seat = ref _marks[target].Seat;
                 seat.Second = LabelSign.Timer;
                 seat.Number = meeting.Seat.Number;
+                seat.Places = meeting.Seat.Places;
                 meeting.Joined = true;
             }
             if (meeting.Visible)
@@ -251,8 +261,11 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private bool Choose(LabelView view, ref LabelSeat seat, Vector2 outward, double now)
+        private bool Choose(LabelView view, ref Mark mark, double now)
         {
+            ref var seat = ref mark.Seat;
+            var outward = mark.Candidate.Outward;
+            var essential = mark.Candidate.MayPoint || mark.Candidate.Sign == LabelSign.Timer;
             if (outward.LengthSquared() > 0)
             {
                 outward = Vector2.Normalize(outward);
@@ -263,6 +276,11 @@ namespace SpaceJunkyard.Presentation
             var score = float.PositiveInfinity;
             foreach (var extra in Steps)
             {
+                // Only reach around a wide panel if the target or its clock would otherwise disappear.
+                if (extra > 56 && (best >= 0 || !essential))
+                {
+                    break;
+                }
                 var reach = size / 2 + new Vector2(seat.Radius + Gap + 1 + extra);
                 for (var side = 0; side < Sides.Length; side++)
                 {
@@ -276,12 +294,44 @@ namespace SpaceJunkyard.Presentation
                     }
                 }
             }
+            if (best < 0 && essential)
+            {
+                best = BesidePanel(view, ref seat, size);
+            }
             if (best < 0)
             {
                 return false;
             }
             Follow(view, ref seat, best, hold, now);
             return true;
+        }
+
+        // A wide panel can leave only a narrow strip between the ship and the edge of the screen.
+        private int BesidePanel(LabelView view, ref LabelSeat seat, Vector2 size)
+        {
+            var best = -1;
+            var distance = float.PositiveInfinity;
+            for (var side = 0; side < 4; side++)
+            {
+                var axis = Sides[side];
+                var across = new Vector2(axis.Y, axis.X);
+                for (var offset = -64; offset <= 64; offset += 16)
+                {
+                    for (var step = 32; step <= 208; step += 16)
+                    {
+                        var box = Clamp(view.Sky, seat.Mark + axis * step + across * offset, size);
+                        var cost = Vector2.DistanceSquared(seat.Mark, box.Center);
+                        if (cost < distance && Free(view, box))
+                        {
+                            distance = cost;
+                            best = side;
+                            seat.Box = box;
+                            break;
+                        }
+                    }
+                }
+            }
+            return best;
         }
 
         private static LabelBox Clamp(LabelBox sky, Vector2 point, Vector2 size)

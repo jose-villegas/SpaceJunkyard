@@ -1,0 +1,376 @@
+using System;
+using Shared.Localization;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.UIElements;
+using V2 = System.Numerics.Vector2;
+using V3 = System.Numerics.Vector3;
+
+namespace SpaceJunkyard.Presentation
+{
+    // The flight camera has just moved. Project from the centre of the current leg, in panel points.
+    internal sealed class SpaceMarks : IDisposable
+    {
+        private const int Target = 0;
+        private const int Clock = 1;
+        private const int Burn = 2;
+        private const int Low = 3;
+        private const int High = 4;
+        private const int Capacity = 5;
+        private readonly VisualElement _space;
+        private readonly SafeArea _area;
+        private readonly VisualElement[] _panels;
+        private readonly LabelBox[] _occupied;
+        private readonly LabelBox[] _ship = new LabelBox[1];
+        private readonly FloatingLabel[] _labels = new FloatingLabel[Capacity];
+        private readonly LabelSeats _places = new(Capacity);
+        private readonly LabelCandidate[] _candidates = new LabelCandidate[Capacity];
+        private readonly LabelSeat[] _seats = new LabelSeat[Capacity];
+        private readonly int[] _columns = new int[Capacity];
+        private readonly SalvageHudSystem _bridge;
+        private readonly Camera _camera;
+        private (V3, float)[] _balls = new (V3, float)[4];
+        private V3 _center;
+        private Quaternion _turn;
+        private int _count;
+        private int _blocked;
+        private int _shown;
+        private Vector2 _target;
+        private Vector2 _vessel;
+        private float _radius;
+        private float _focal;
+        private float _clearance;
+        private bool _visible;
+        private bool _pair;
+        private Vector2 _here;
+        private Vector2 _there;
+        private Vector2 _shipWay;
+        private Vector2 _targetWay;
+
+        internal SpaceMarks(VisualElement root, VisualElement[] others, Camera camera, SalvageHudSystem bridge)
+        {
+            _bridge = bridge;
+            _camera = camera;
+            _space = root.Q("space");
+            _area = root.Q<SafeArea>();
+            var panels = root.Query(className: "panel").ToList();
+            foreach (var other in others)
+            {
+                panels.AddRange(other.Query(className: "panel").ToList());
+            }
+            _panels = panels.ToArray();
+            _occupied = new LabelBox[_panels.Length];
+            for (var i = 0; i < Capacity; i++)
+            {
+                _labels[i] = new FloatingLabel(_space, $"orbit-sign-{i}", "", true, true);
+            }
+            _space.generateVisualContent += Draw;
+        }
+
+        public void Dispose()
+        {
+            _space.generateVisualContent -= Draw;
+            foreach (var label in _labels)
+            {
+                label.Dispose();
+            }
+        }
+
+        internal void Project(Vector3 centerFromCamera)
+        {
+            var trip = _bridge.Trip;
+            if (_space.panel == null)
+            {
+                return;
+            }
+            if (!trip.Active || _bridge.Colors == null || !(_space.layout.height > 0))
+            {
+                Clear();
+                return;
+            }
+            if (trip.Changed)
+            {
+                _places.Reset();
+                Array.Clear(_columns, 0, _columns.Length);
+            }
+            var view = View(centerFromCamera);
+            Candidates(view, trip);
+            var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, Time.unscaledTimeAsDouble);
+            if (_pair && (!ClearOfLabels(seats, _here) || !ClearOfLabels(seats, _there)))
+            {
+                _pair = false;
+            }
+            Show(seats, trip.Changed);
+            _space.MarkDirtyRepaint();
+        }
+
+        private LabelView View(Vector3 centerFromCamera)
+        {
+            _turn = Quaternion.Inverse(_camera.transform.localRotation);
+            _center = CameraPoint(centerFromCamera);
+            _focal = _space.layout.height / (2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad));
+            var ship = Local(_bridge.Trip.Ship.Local);
+            var middle = Pair(_space.contentRect.center);
+            var position = middle + new V2(ship.X, ship.Y) * (_focal / Mathf.Max(0.001f, ship.Z));
+            _vessel = Point(position);
+            _clearance = Mathf.Max(6, _bridge.ShipRadius * _focal / Mathf.Max(0.001f, ship.Z - _bridge.ShipRadius));
+            _ship[0] = new LabelBox(position, new V2(_clearance * 2));
+            var bodies = _bridge.Exposure.Bodies;
+            if (bodies.Count > _balls.Length)
+            {
+                Array.Resize(ref _balls, bodies.Count);
+            }
+            for (var i = 0; i < bodies.Count; i++)
+            {
+                _balls[i] = (Local(bodies[i].xyz), bodies[i].w);
+            }
+            _blocked = Panels();
+            return new LabelView(Box(_area), middle, _focal, Mathf.Max(_center.Z, 0.001f),
+                _occupied.AsSpan(0, _blocked), _ship, _balls.AsSpan(0, bodies.Count));
+        }
+
+        private int Panels()
+        {
+            var count = 0;
+            foreach (var panel in _panels)
+            {
+                if (panel.panel != null && panel.resolvedStyle.display != DisplayStyle.None && panel.layout.width > 0)
+                {
+                    _occupied[count++] = Box(panel);
+                }
+            }
+            return count;
+        }
+
+        private LabelBox Box(VisualElement element)
+        {
+            var rect = element.worldBound;
+            return new LabelBox(Pair(_space.WorldToLocal(rect.center)), Pair(rect.size));
+        }
+
+        private void Candidates(LabelView view, TripPrediction trip)
+        {
+            _count = 0;
+            var target = Local(trip.Target.Local);
+            _radius = trip.Phase == TripPhase.Arrived ? Mathf.Max(12, _clearance + 4) : 14 * view.Scale(target.Z);
+            _visible = view.Visible(target, out var point, out _);
+            _target = Point(point);
+            Add(view, Target, trip.TargetSign, target, _radius);
+            if (trip.Approaching)
+            {
+                var meeting = Local(trip.Meeting.Local);
+                var ring = Mathf.Clamp(view.Scale(meeting.Z) * 9, 8, 10);
+                _bridge.SizeRing(ring * Mathf.Max(0.01f, meeting.Z) / _focal);
+                Add(view, Clock, LabelSign.Timer, meeting, ring, Seconds(trip.UntilMeeting));
+            }
+            if (trip.UntilBurn > 0)
+            {
+                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), 7, Seconds(trip.UntilBurn));
+            }
+            else if (trip.ToCutoff > 0)
+            {
+                Add(view, Burn, LabelSign.Flame, Local(trip.Ship.Local), _clearance, Seconds(trip.ToCutoff));
+            }
+            else
+            {
+                _columns[Burn] = 0;
+            }
+            Apsides(view, trip);
+            _pair = trip.Approaching && (trip.Bars || trip.Phase != TripPhase.Waiting) &&
+                Direction(view, trip.ShipMark, trip.ShipHeading, out _here, out _shipWay) &&
+                Direction(view, trip.TargetMark, trip.TargetHeading, out _there, out _targetWay) &&
+                Vector2.Distance(_here, _there) > 16;
+        }
+
+        private void Apsides(LabelView view, TripPrediction trip)
+        {
+            var shape = _bridge.Exposure.Path;
+            var ends = _bridge.Exposure.Ends;
+            if (!(shape.High > 0) || !math.isfinite(shape.High) || !ends.MarkLow && !ends.MarkHigh)
+            {
+                return;
+            }
+            var (pe, ap) = MapApsis.Ends(shape);
+            var burning = trip.Phase == TripPhase.Burn || trip.Phase == TripPhase.SecondBurn;
+            if (ends.MarkLow)
+            {
+                Add(view, Low, LabelSign.Pe, Local(new float3(pe.x, 0, -pe.y)), 2, burning ? ends.Low : null);
+            }
+            if (ends.MarkHigh)
+            {
+                Add(view, High, LabelSign.Ap, Local(new float3(ap.x, 0, -ap.y)), 2, burning ? ends.High : null);
+            }
+        }
+
+        private void Add(LabelView view, int key, LabelSign sign, V3 point, float radius, int? number = null)
+        {
+            _candidates[_count++] = new LabelCandidate
+            {
+                Key = key, Rank = key, Sign = sign, Point = point, Radius = radius, Number = number,
+                Places = _columns[key],
+                Outward = view.Project(point) - view.Project(_center), MayPoint = key == Target
+            };
+        }
+
+        private bool Direction(LabelView view, TripPoint marker, double heading, out Vector2 at, out Vector2 forward)
+        {
+            var place = Local(marker.Local);
+            var visible = view.Visible(place, out var pixel, out _);
+            at = Point(pixel);
+            math.sincos(heading, out var sin, out var cos);
+            var step = CameraPoint(new Vector3((float)cos, 0, -(float)sin));
+            forward = Point(view.Project(place + step) - pixel).normalized;
+            var meeting = Local(_bridge.Trip.Meeting.Local);
+            return visible && view.Clear(new LabelBox(pixel, new V2(14)), 2) &&
+                (meeting.Z <= 0 || V2.Distance(pixel, view.Project(meeting)) > 18) &&
+                (!_visible || Vector2.Distance(at, _target) > _radius + 7);
+        }
+
+        private bool ClearOfLabels(ReadOnlySpan<LabelSeat> seats, Vector2 at)
+        {
+            var box = new LabelBox(Pair(at), new V2(18));
+            foreach (var seat in seats)
+            {
+                if (seat.Box.Overlaps(box))
+                {
+                    return false;
+                }
+            }
+            return !_places.Pointer.HasValue || V2.Distance(_places.Pointer.Value.Point, box.Center) > LabelPointer.Radius + 9;
+        }
+
+        private void Show(ReadOnlySpan<LabelSeat> seats, bool changed)
+        {
+            var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
+            var shown = 0;
+            foreach (var seat in seats)
+            {
+                var bit = 1 << seat.Key;
+                var label = _labels[seat.Key];
+                _seats[seat.Key] = seat;
+                if (seat.Number.HasValue)
+                {
+                    _columns[seat.Second == LabelSign.Timer ? Clock : seat.Key] = seat.Places;
+                }
+                label.Follow(seat, separator, changed || (_shown & bit) == 0);
+                shown |= bit;
+            }
+            Reveal(shown);
+        }
+
+        private void Reveal(int shown)
+        {
+            var changed = shown ^ _shown;
+            for (var i = 0; i < Capacity; i++)
+            {
+                if ((changed & (1 << i)) != 0)
+                {
+                    _labels[i].EnableInClassList("shown", (shown & (1 << i)) != 0);
+                }
+            }
+            _shown = shown;
+        }
+
+        private void Clear()
+        {
+            if (_shown == 0 && !_visible && !_places.Pointer.HasValue && !_pair)
+            {
+                return;
+            }
+            _visible = _pair = false;
+            _places.Reset();
+            Reveal(0);
+            _space.MarkDirtyRepaint();
+        }
+
+        private void Draw(MeshGenerationContext context)
+        {
+            var colors = _bridge.Colors;
+            if (colors == null || !_bridge.Trip.Active)
+            {
+                return;
+            }
+            var pen = context.painter2D;
+            var trip = _bridge.Trip;
+            Leaders(pen, colors);
+            if (_visible)
+            {
+                OrbitMarks.Corners(pen, colors, _target, _radius, _vessel, _clearance,
+                    trip.Phase == TripPhase.Arrived, trip.Goal != TripGoal.Pocket);
+            }
+            else if (_places.Pointer is LabelPointer pointer)
+            {
+                OrbitMarks.Pointer(pen, colors, pointer);
+            }
+            if (_pair)
+            {
+                var size = trip.Bars ? 6 : 4;
+                OrbitMarks.Direction(pen, colors, _here, _shipWay, trip.Bars, size);
+                OrbitMarks.Direction(pen, colors, _there, _targetWay, trip.Bars, size);
+            }
+        }
+
+        private void Leaders(Painter2D pen, OrbitColors colors)
+        {
+            for (var key = 0; key < Capacity; key++)
+            {
+                if ((_shown & (1 << key)) == 0)
+                {
+                    continue;
+                }
+                var seat = _seats[key];
+                var start = Point(seat.Box.Center);
+                start.x += LabelSeat.BeadWidth(seat.First) * seat.Scale / 2 - seat.Box.Half.X;
+                var end = Point(seat.Mark);
+                var delta = start - end;
+                var stop = end + delta.normalized * seat.Radius;
+                if (ClearLine(key, Pair(start), Pair(stop)))
+                {
+                    _labels[key].Point(pen, start, stop, colors, seat.Scale);
+                }
+                if ((key == Low || key == High) && Vector2.Distance(end, _vessel) > _clearance + 2)
+                {
+                    OrbitMarks.Dot(pen, end, 2, colors.Target);
+                }
+            }
+        }
+
+        private bool ClearLine(int key, V2 start, V2 end)
+        {
+            if (_ship[0].Crosses(start, end, 1))
+            {
+                return false;
+            }
+            for (var i = 0; i < _blocked; i++)
+            {
+                if (_occupied[i].Crosses(start, end, 1))
+                {
+                    return false;
+                }
+            }
+            for (var i = 0; i < Capacity; i++)
+            {
+                if (i != key && (_shown & (1 << i)) != 0 && _seats[i].Box.Crosses(start, end, 1))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private V3 Local(float3 local)
+        {
+            return _center + CameraPoint(local);
+        }
+
+        private V3 CameraPoint(Vector3 vector)
+        {
+            var v = _turn * vector;
+            return new V3(v.x, -v.y, v.z);
+        }
+
+        private static int Seconds(double seconds) => (int)Math.Ceiling(seconds);
+        private static Vector2 Point(V2 point) => new(point.X, point.Y);
+        private static V2 Pair(Vector2 point) => new(point.x, point.y);
+    }
+}

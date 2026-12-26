@@ -144,8 +144,8 @@
     --focus-language: rgb(255, 242, 204);
 
     /* In space, a little see-through. */
-    --orbit-line: rgba(110, 240, 240, 0.86);
-    --target-line: rgba(255, 184, 44, 0.95);
+    --orbit-line: rgba(255, 234, 112, 0.86);
+    --target-line: rgba(255, 244, 214, 0.95);
 
     /* Corners. */
     --round-panel: 22px;

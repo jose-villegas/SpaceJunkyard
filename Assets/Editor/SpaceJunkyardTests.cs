@@ -304,7 +304,8 @@ namespace SpaceJunkyard.Tests
             var mapClock = details.Q("map-clock");
             yield return AwaitChange(() => details.ClassListContains("open") && mapClock.layout.width > 0);
             Assert.AreEqual(DisplayStyle.Flex, details.Q("target-key").resolvedStyle.display);
-            Assert.AreEqual(FloatingLabel.Timer, mapClock.Q<Label>(className: "bead").text);
+            Assert.AreEqual("<font=\"Signs\">\uE2B5</font>", mapClock.Q<Label>(className: "prefix").text);
+            Assert.AreEqual(FloatingLabel.Timer, mapClock.Query<Label>(className: "bead").Last().text);
             Assert.That(mapClock.Q<Label>(className: "whole").text, Does.Match(@"^\d+$"));
             Assert.AreEqual(":", mapClock.Q<Label>(className: "separator").text);
             Assert.That(mapClock.Q<Label>(className: "fraction").text, Does.Match(@"^\d{2}$"));
@@ -628,12 +629,14 @@ namespace SpaceJunkyard.Tests
             var properties = new MaterialPropertyBlock();
             current.GetPropertyBlock(properties);
             Assert.AreEqual(1f, properties.GetFloat("_Dashed"));
-            var cyan = properties.GetColor("_Tint");
-            Assert.Greater(cyan.b, cyan.r);
+            var orbit = properties.GetColor("_Tint");
+            orbit.a = 1;
+            Assert.AreEqual(PaletteTests.Named("orbit"), (Color32)orbit);
             target.GetPropertyBlock(properties);
             Assert.AreEqual(0f, properties.GetFloat("_Dashed"));
-            var amber = properties.GetColor("_Tint");
-            Assert.Greater(amber.r, amber.b);
+            var destination = properties.GetColor("_Tint");
+            destination.a = 1;
+            Assert.AreEqual(PaletteTests.Named("target"), (Color32)destination);
         }
 
         internal static void Submit(Button button)

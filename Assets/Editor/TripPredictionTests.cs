@@ -204,6 +204,26 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ANewParkingOrbitResetsTheRadiusColumnsOnlyOnce()
+        {
+            var trip = Plan();
+            trip.Anchor = Entity.Null;
+            trip.Destination = default;
+            trip.Flight = default;
+            var view = new TripPrediction();
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.None, view.Phase);
+            trip.Orbit.UpdateAngle(default, trip.Mass, 1);
+            view.Update(trip);
+            Assert.IsFalse(view.Changed);
+            trip.Orbit = new Orbiter(101);
+            view.Update(trip);
+            Assert.IsTrue(view.Changed);
+            view.Update(trip);
+            Assert.IsFalse(view.Changed);
+        }
+
+        [Test]
         public void PausedSelectionBodyAndBerthChangesReplaceTheTripImmediately()
         {
             var trip = Plan();
@@ -281,23 +301,76 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void SixHundredMovingFramesReuseBothPathsWithoutAllocating()
+        public void AShadowBeyondTheParkingOrbitStillFallsOnThePlannedRoute()
         {
             var trip = Plan();
             var view = new TripPrediction();
             view.Update(trip);
+            var exposure = new OrbitExposure();
+            var sun = new float3(0, 1000, 0);
+            exposure.Begin(trip.Flight.Shape, sun, 1100);
+            exposure.Include(default, 9);
+            exposure.Include(view.Meeting.Local * 0.99f + sun * 0.01f, 4);
+            exposure.Sample(view);
+            Assert.AreEqual(2, exposure.Bodies.Count);
+            Assert.That(exposure.Light, Is.All.EqualTo(byte.MaxValue));
+            Assert.AreEqual(0, exposure.Planned[0]);
+            Assert.AreEqual(byte.MaxValue, exposure.Planned[OrbitExposure.Samples - 1]);
+            Assert.AreEqual(view.Meeting.Local, exposure.Route[0]);
+            var first = exposure.TripRevision;
+            exposure.Begin(trip.Flight.Shape, sun, 1100);
+            exposure.Sample(view);
+            Assert.Greater(exposure.TripRevision, first);
+            Assert.That(exposure.Planned, Is.All.EqualTo(byte.MaxValue));
+            Assert.AreEqual(0, exposure.Bodies.Count);
+        }
+
+        [TestCase(26, 44)]
+        [TestCase(44, 26)]
+        [TestCase(44, 44)]
+        public void AfterTheWaitTheLitPathShortensFromTheShipEnd(double from, double to)
+        {
+            var trip = Plan(from, to);
+            var view = new TripPrediction();
+            var exposure = new OrbitExposure();
+            Step(ref trip, trip.Flight.UntilBurn);
+            var length = float.PositiveInfinity;
+            var step = trip.Flight.UntilArrival / 100;
+            for (var i = 0; i < 100; i++)
+            {
+                view.Update(trip);
+                exposure.Begin(trip.Flight.Shape, default, 0);
+                exposure.Sample(view);
+                Assert.Less(exposure.Length, length);
+                length = exposure.Length;
+                Assert.Less(math.distance(view.Ship.Local, exposure.Route[OrbitExposure.Samples - 1]), Tolerance);
+                Assert.Less(math.distance(view.Meeting.Local, exposure.Route[0]), Tolerance);
+                Step(ref trip, step);
+            }
+        }
+
+        [Test]
+        public void SixHundredMovingFramesReuseBothPathsWithoutAllocating()
+        {
+            var trip = Plan();
+            var view = new TripPrediction();
+            var exposure = new OrbitExposure();
+            view.Update(trip);
+            SampleSun(exposure, view, trip);
             var step = trip.Flight.Remaining / 601;
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 600; i++)
             {
                 Step(ref trip, step);
                 view.Update(trip);
+                SampleSun(exposure, view, trip);
             }
             var made = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.AreEqual(0, made);
         }
 
-        private static TripSnapshot Plan(double from = 26, double to = 44, double gap = 1.48, double burn = 8)
+        internal static TripSnapshot Plan(double from = 26, double to = 44, double gap = 1.48, double burn = 8,
+            double preparation = 8)
         {
             var ship = new Orbiter(from, 6.1);
             var goal = new Orbiter(to, 6.1 + gap);
@@ -305,14 +378,22 @@ namespace SpaceJunkyard.Tests
             {
                 Ship = new Entity { Index = 1, Version = 1 }, Body = Body, Mass = Mass, Orbit = ship,
                 Anchor = new Entity { Index = 2, Version = 1 }, TargetBody = Body, Goal = TripGoal.Depot,
-                Destination = goal, Flight = OrbitTransfer.Plan(ship, goal, Mass, burn, 8)
+                Destination = goal, Flight = OrbitTransfer.Plan(ship, goal, Mass, burn, preparation)
             };
         }
 
-        private static void Step(ref TripSnapshot trip, double seconds)
+        internal static void Step(ref TripSnapshot trip, double seconds)
         {
             trip.Flight.Advance(ref trip.Orbit, trip.Mass, seconds);
             trip.Destination.UpdateAngle(default, trip.Mass, seconds);
+        }
+
+        private static void SampleSun(OrbitExposure exposure, TripPrediction view, in TripSnapshot trip)
+        {
+            exposure.Begin(trip.Flight.Shape, new float3(0, 0, 1000), 1100);
+            exposure.Include(default, 9);
+            exposure.Include(new float3(16, 0, 45), 2);
+            exposure.Sample(view);
         }
 
         private static void CheckLost(TripPrediction view, TripSnapshot trip)

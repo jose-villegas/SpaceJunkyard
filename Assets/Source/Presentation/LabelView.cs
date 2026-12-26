@@ -25,6 +25,20 @@ namespace SpaceJunkyard.Presentation
             var reach = Vector2.Abs(Center - other.Center) + other.Half;
             return reach.X <= Half.X && reach.Y <= Half.Y;
         }
+
+        internal bool Crosses(Vector2 start, Vector2 end, float gap)
+        {
+            // Separate on either box axis, then the segment's normal. This also handles a point.
+            var half = (end - start) * 0.5f;
+            var delta = Vector2.Abs(start + half - Center);
+            var radius = Half + new Vector2(gap);
+            if (delta.X > radius.X + Math.Abs(half.X) || delta.Y > radius.Y + Math.Abs(half.Y))
+            {
+                return false;
+            }
+            var normal = new Vector2(-half.Y, half.X);
+            return Math.Abs(Vector2.Dot(start - Center, normal)) <= Vector2.Dot(radius, Vector2.Abs(normal));
+        }
     }
 
     internal readonly struct LabelPointer
@@ -99,7 +113,8 @@ namespace SpaceJunkyard.Presentation
             var reach = Sky.Half - new Vector2(LabelPointer.Radius);
             var limit = Vector2.Abs(reach / direction);
             // A side panel can be the edge of the free sky. Stay on the ray back towards the middle.
-            for (var distance = Math.Min(limit.X, limit.Y); distance > 0; distance -= 6)
+            var edge = Math.Min(limit.X, limit.Y);
+            for (var distance = edge; distance > 0; distance -= 6)
             {
                 var at = Sky.Center + direction * distance;
                 if (FitsPointer(at))
@@ -107,7 +122,36 @@ namespace SpaceJunkyard.Presentation
                     return new LabelPointer(at, direction, blocker >= 0);
                 }
             }
-            return null;
+            // The ship can fill the gap on this ray. Slide to the nearest free corner on the same side.
+            var nearest = float.PositiveInfinity;
+            var where = default(Vector2);
+            var aim = Sky.Center + direction * edge;
+            FindEdge(_panels, direction, aim, ref nearest, ref where);
+            FindEdge(_protected, direction, aim, ref nearest, ref where);
+            if (float.IsPositiveInfinity(nearest))
+            {
+                return null;
+            }
+            return new LabelPointer(where, point.Z > 0 ? Unit(mark - where) : direction, blocker >= 0);
+        }
+
+        private void FindEdge(ReadOnlySpan<LabelBox> boxes, Vector2 direction, Vector2 aim,
+            ref float nearest, ref Vector2 where)
+        {
+            foreach (var box in boxes)
+            {
+                var half = box.Half + new Vector2(LabelPointer.Radius + 7);
+                for (var i = 0; i < 4; i++)
+                {
+                    var corner = box.Center + new Vector2((i & 1) == 0 ? half.X : -half.X, i < 2 ? half.Y : -half.Y);
+                    var cost = Vector2.DistanceSquared(corner, aim);
+                    if (cost < nearest && Vector2.Dot(corner - Sky.Center, direction) > 0 && FitsPointer(corner))
+                    {
+                        nearest = cost;
+                        where = corner;
+                    }
+                }
+            }
         }
 
         private static bool ClearOf(LabelBox box, ReadOnlySpan<LabelBox> others, float gap)
@@ -127,7 +171,7 @@ namespace SpaceJunkyard.Presentation
             return direction.LengthSquared() > 0 ? Vector2.Normalize(direction) : Vector2.UnitX;
         }
 
-        private Vector2 Project(Vector3 point)
+        internal Vector2 Project(Vector3 point)
         {
             return _center + new Vector2(point.X, point.Y) * (_focal / Math.Max(0.0001f, point.Z));
         }

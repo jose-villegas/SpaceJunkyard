@@ -110,11 +110,13 @@ namespace SpaceJunkyard.Presentation
 
         internal int LiveIndex { get; private set; }
         internal int Count { get; private set; }
+        internal float Reach { get; private set; }
         internal TripPoint this[int index] => index == LiveIndex ? _live : _samples[index < LiveIndex ? index : index - 1];
 
         internal void Clear()
         {
             Count = LiveIndex = _length = 0;
+            Reach = 0;
         }
 
         internal void Trace(in TripSnapshot trip, bool ship)
@@ -140,6 +142,10 @@ namespace SpaceJunkyard.Presentation
                 Arc(trip, ship, math.max(0, circular - _period), ship ? Waiting : Segments);
             }
             LiveIndex = _length;
+            for (var i = 0; i < _length; i++)
+            {
+                Reach = math.max(Reach, math.length(_samples[i].Local));
+            }
         }
 
         internal void Trim(TripPoint live)
@@ -184,6 +190,16 @@ namespace SpaceJunkyard.Presentation
         internal TripPath ShipPath { get; } = new();
         internal TripPath TargetPath { get; } = new();
         internal TripPhase Phase { get; private set; }
+        internal TripGoal Goal => _last.Goal;
+        internal LabelSign TargetSign => Goal switch
+        {
+            TripGoal.Depot => LabelSign.Fuel,
+            TripGoal.Buyer => LabelSign.Coins,
+            _ => LabelSign.Magnet
+        };
+        internal bool Active => Phase != TripPhase.None && Phase != TripPhase.Lost;
+        internal bool Approaching => UntilMeeting > 0;
+        internal double TargetRadius => Active ? _last.Destination.Radius : 0;
         // A replacement may already be in either burn this frame.
         internal bool Changed { get; private set; }
         internal TripPoint Ship { get; private set; }
@@ -204,14 +220,13 @@ namespace SpaceJunkyard.Presentation
             Changed = Replaced(trip, phase);
             Phase = phase;
             _last = trip;
-            var active = phase != TripPhase.None && phase != TripPhase.Lost;
             var flight = trip.Flight;
-            UntilMeeting = active ? math.max(0, flight.UntilArrival) : 0;
+            UntilMeeting = Active ? math.max(0, flight.UntilArrival) : 0;
             UntilBurn = phase == TripPhase.Waiting ? flight.UntilBurn : 0;
             ToCutoff = phase == TripPhase.SecondBurn && UntilMeeting == 0 ? flight.Remaining : 0;
             Bars = UntilBurn > 0 && !flight.Phasing;
             Ship = new TripPoint(trip.Body, trip.Orbit, UntilMeeting);
-            Target = active ? new TripPoint(trip.TargetBody, trip.Destination, UntilMeeting) : default;
+            Target = Active ? new TripPoint(trip.TargetBody, trip.Destination, UntilMeeting) : default;
             if (UntilMeeting <= 0)
             {
                 ShipPath.Clear();
@@ -245,8 +260,11 @@ namespace SpaceJunkyard.Presentation
             {
                 return true;
             }
-            return trip.Flight.Remaining > 0 && (trip.Flight.Remaining > _last.Flight.Remaining ||
-                !trip.Flight.SamePlan(_last.Flight));
+            if (trip.Flight.Remaining <= 0)
+            {
+                return phase == TripPhase.None && trip.Orbit.Radius != _last.Orbit.Radius;
+            }
+            return trip.Flight.Remaining > _last.Flight.Remaining || !trip.Flight.SamePlan(_last.Flight);
         }
     }
 }

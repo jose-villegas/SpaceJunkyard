@@ -18,6 +18,18 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ALeaderSkipsTheShipAndDoesNotCutThroughAControl()
+        {
+            var ship = new LabelBox(Center, new Vector2(30, 20));
+            Assert.IsTrue(ship.Crosses(Center, Center, 1));
+            Assert.IsTrue(ship.Crosses(Center - new Vector2(0, 40), Center + new Vector2(0, 40), 1));
+            Assert.IsTrue(ship.Crosses(Center + new Vector2(-30, 11), Center + new Vector2(30, 11), 1));
+            Assert.IsFalse(ship.Crosses(Center + new Vector2(-30, 12), Center + new Vector2(30, 12), 1));
+            Assert.IsFalse(ship.Crosses(Center + new Vector2(-40, 4), Center + new Vector2(0, 20), 1));
+            Assert.IsTrue(ship.Crosses(Center + new Vector2(-40, 0), Center + new Vector2(0, 16), 1));
+        }
+
+        [Test]
         public void NearestOfTwoBallsHidesOnlyMarksBeyondItsNearSurface()
         {
             var view = View(balls: new[] { (new Vector3(0, 0, 7), 2f), (new Vector3(0, 0, 4), 1f) });
@@ -116,6 +128,24 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AClockKeepsItsColumnsAcrossACarryWhenJoiningAndLeavingTheTarget()
+        {
+            var labels = new[] { At(0, LabelSign.Magnet, -120, true), At(1, LabelSign.Timer, 30, number: 60000) };
+            var clock = _places.Place(View(), labels, 4, 0)[1];
+            Assert.AreEqual(4, clock.Places);
+            labels[1].Places = clock.Places;
+            labels[1].Number = 59999;
+            labels[0].Point.X = labels[1].Point.X;
+            var joined = _places.Place(View(), labels, 4, 0.1)[0];
+            Assert.AreEqual(4, joined.Places);
+            Assert.AreEqual(LabelNumber.Seconds, joined.Kind);
+            Assert.AreEqual(clock.Size().X + LabelSeat.BeadWidth(LabelSign.Magnet) + 1, joined.Size().X);
+            labels[0] = At(0, LabelSign.Magnet, -120, true);
+            labels[1].Places = joined.Places;
+            Assert.AreEqual(clock.Size(), _places.Place(View(), labels, 4, 0.2)[1].Size());
+        }
+
+        [Test]
         public void IgnitionTakesNearbyLettersAndKeepsItsOwnTime()
         {
             var labels = new[] { At(0, LabelSign.Flame, 100, number: 12), At(1, LabelSign.Pe, 99, number: 264) };
@@ -155,6 +185,72 @@ namespace SpaceJunkyard.Tests
             var safe = _places.Place(View(protect: new[] { ship }), labels, 4, 1.13)[0];
             Assert.IsFalse(ship.Overlaps(safe.Box, 6));
             Assert.Greater(safe.Box.Center.X, Center.X);
+        }
+
+        [Test]
+        public void APanelAgainstTheShipLetsThePointerSlideAlongItsEdgeWithTheClock()
+        {
+            var panel = new LabelBox(new Vector2(464, 160), new Vector2(272, 160));
+            var ship = new LabelBox(Center, new Vector2(22));
+            var view = View(new[] { panel }, new[] { ship });
+            var target = At(0, LabelSign.Magnet, 400, true);
+            var seats = _places.Place(view, new[] { target, At(1, LabelSign.Timer, 330, number: 61) }, 4, 0);
+            Assert.IsTrue(_places.Pointer.HasValue);
+            var pointer = _places.Pointer.Value;
+            Assert.IsTrue(view.Clear(new LabelBox(pointer.Point, new Vector2(LabelPointer.Radius * 2)), 6));
+            Assert.Greater(pointer.Direction.X, 0);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
+            Assert.IsTrue(view.Clear(seats[0].Box, 6));
+        }
+
+        [Test]
+        public void AClockBelowTheShipPanelCanStandBesideIt()
+        {
+            var sky = new LabelBox(new Vector2(246, 138.5f), new Vector2(492, 277));
+            var panel = new LabelBox(new Vector2(111, 209), new Vector2(206, 120));
+            var view = new LabelView(sky, sky.Center, 240, 48, new[] { panel }, default, default);
+            var target = At(0, LabelSign.Magnet, 0, true);
+            target.Point = new Vector3(-4.33f, 5.25f, 9.29f);
+            target.Radius *= view.Scale(target.Point.Z);
+            var seats = _places.Place(view, new[] { target, At(1, LabelSign.Timer, -400, number: 689) }, 4, 0);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Magnet, seats[0].First);
+            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
+            Assert.IsTrue(view.Clear(seats[0].Box, 6));
+            Assert.Greater(seats[0].Box.Center.X, panel.Center.X + panel.Half.X);
+        }
+
+        [Test]
+        public void AClockSqueezedAboveTheMapFindsTheGapNextToIt()
+        {
+            var sky = new LabelBox(new Vector2(246, 138.5f), new Vector2(492, 277));
+            var panels = new[]
+            {
+                new LabelBox(new Vector2(84, 31), new Vector2(152, 48)),
+                new LabelBox(new Vector2(111, 209), new Vector2(206, 120)),
+                new LabelBox(new Vector2(379, 31), new Vector2(206, 48)),
+                new LabelBox(new Vector2(381, 122), new Vector2(206, 120))
+            };
+            var ship = new LabelBox(sky.Center, new Vector2(22));
+            var view = new LabelView(sky, sky.Center, 240, 29, panels, new[] { ship }, default);
+            var target = At(0, LabelSign.Fuel, 0, true);
+            target.Point = new Vector3(-5.44f, 0.12f, 33.96f);
+            target.Outward = new Vector2(-320, -150);
+            target.Radius = 12;
+            var clock = At(1, LabelSign.Timer, 0, number: 323);
+            clock.Point = new Vector3(25.77f, -23.02f, 40.17f);
+            clock.Radius = 9;
+            var ap = clock;
+            ap.Key = 2;
+            ap.Sign = LabelSign.Ap;
+            ap.Number = null;
+            ap.Radius = 2;
+            var seats = _places.Place(view, new[] { target, clock, ap }, 4, 0);
+            Assert.AreEqual(2, seats.Length);
+            Assert.AreEqual(LabelSign.Timer, seats[1].Second);
+            Assert.IsTrue(view.Clear(seats[1].Box, 6));
+            Assert.IsFalse(seats[0].Box.Overlaps(seats[1].Box, 6));
         }
 
         [Test]

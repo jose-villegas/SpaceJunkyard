@@ -16,44 +16,120 @@ namespace SpaceJunkyard.Presentation
     internal sealed class FloatingLabel : VisualElement, IDisposable
     {
         internal const string Timer = "<font=\"Signs\">\uE1E0</font>";
+        private readonly Label _prefix;
         private readonly Label _bead;
         private readonly Label _separator;
         private readonly DigitGroup _whole;
+        private readonly Label _fractionLabel;
         private readonly NumberDrum _fraction;
         private DigitGroup _thousands;
         private DigitGroup _millions;
         private int _columns;
         private int _last = -1;
+        private LabelSign _first;
+        private LabelSign _second;
+        private bool _numbered;
 
-        internal FloatingLabel(VisualElement parent, string id, string sign, bool numbered = false)
+        internal FloatingLabel(VisualElement parent, string id, string sign, bool numbered = false, bool variable = false)
         {
             name = id;
             pickingMode = PickingMode.Ignore;
             usageHints = UsageHints.DynamicTransform;
             AddToClassList("floating-label");
+            if (variable)
+            {
+                _prefix = Part("prefix");
+                _prefix.AddToClassList("bead");
+            }
             if (sign != null)
             {
                 _bead = Part("bead", sign);
                 _bead.EnableInClassList("symbol", sign == Timer);
                 _bead.EnableInClassList("numbered", numbered);
             }
+            if (variable)
+            {
+                _bead.generateVisualContent += Flame;
+            }
             if (numbered)
             {
                 _whole = new DigitGroup("whole");
                 Add(_whole);
                 _separator = Part("separator");
-                _fraction = new NumberDrum(Part("fraction"));
+                _fractionLabel = Part("fraction");
+                _fraction = new NumberDrum(_fractionLabel);
+                _numbered = true;
             }
             parent.Add(this);
         }
 
         public void Dispose()
         {
+            if (_prefix != null)
+            {
+                _bead.generateVisualContent -= Flame;
+            }
             _millions?.Dispose();
             _thousands?.Dispose();
             _whole?.Dispose();
             _fraction?.Dispose();
             RemoveFromHierarchy();
+        }
+
+        internal void Signs(LabelSign first, LabelSign second, bool number)
+        {
+            if (_first != first || _second != second)
+            {
+                _first = first;
+                _second = second;
+                EnableInClassList("paired", second != LabelSign.None);
+                if (second != LabelSign.None)
+                {
+                    Sign(_prefix, first);
+                }
+                Sign(_bead, second == LabelSign.None ? first : second);
+                _bead.MarkDirtyRepaint();
+            }
+            if (_numbered != number)
+            {
+                _numbered = number;
+                _bead.EnableInClassList("numbered", number);
+                _whole.style.display = _separator.style.display = _fractionLabel.style.display =
+                    number ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!number)
+                {
+                    _millions?.Show("", 0);
+                    _thousands?.Show("", 0);
+                    _whole.Show("", 0);
+                    _fraction.Show("", 0);
+                    EnableInClassList("long", false);
+                    EnableInClassList("extended", false);
+                    _columns = 0;
+                }
+            }
+            EnableInClassList("tail", number);
+        }
+
+        internal void Follow(in LabelSeat seat, string separator, bool snap)
+        {
+            var changed = _first != seat.First || _second != seat.Second || _numbered != seat.Number.HasValue;
+            if (changed)
+            {
+                Signs(seat.First, seat.Second, seat.Number.HasValue);
+            }
+            if (seat.Number is int value)
+            {
+                var places = seat.Places;
+                Show(value, seat.Kind, ref places, snap || changed, separator);
+            }
+            var box = seat.Box;
+            var width = Mathf.Round(box.Half.X * 2 / seat.Scale);
+            if (style.width.value.value != width)
+            {
+                style.width = width;
+            }
+            style.translate = new Translate(box.Center.X - width / 2, box.Center.Y - 10.5f);
+            style.scale = new Scale(new Vector3(seat.Scale, seat.Scale, 1));
         }
 
         internal void Show(int value, LabelNumber kind, ref int places, bool snap, string decimalSeparator = ".")
@@ -65,6 +141,7 @@ namespace SpaceJunkyard.Presentation
             }
             var direction = snap || _last < 0 || UiMotion.Reduced ? 0 : value.CompareTo(_last);
             _last = value;
+            EnableInClassList("clock", kind == LabelNumber.Seconds);
             var parts = LabelDigits.Split(value, kind);
             places = LabelDigits.Reserve(places, parts.Thousands, parts.Whole);
             if (_columns != places)
@@ -85,7 +162,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The caller paints this behind the objects the line might cross.
-        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors)
+        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1)
         {
             var face = _bead.resolvedStyle.backgroundColor;
             pen.BeginPath();
@@ -99,14 +176,52 @@ namespace SpaceJunkyard.Presentation
             pen.Stroke();
 
             var direction = (mark - centre).normalized;
-            var side = new Vector2(-direction.y, direction.x) * 6;
+            var side = new Vector2(-direction.y, direction.x) * (6 * scale);
             pen.BeginPath();
             pen.MoveTo(centre + side);
-            pen.LineTo(centre + direction * (layout.height * 0.81f));
+            pen.LineTo(centre + direction * (_bead.layout.height * 0.81f * scale));
             pen.LineTo(centre - side);
             pen.ClosePath();
             pen.fillColor = colors.BeadTip;
             pen.Fill();
+        }
+
+        private static void Sign(Label label, LabelSign sign)
+        {
+            label.EnableInClassList("symbol", sign != LabelSign.Pe && sign != LabelSign.Ap);
+            label.text = sign switch
+            {
+                LabelSign.Magnet => "<font=\"Signs\">\uE2B5</font>",
+                LabelSign.Fuel => "<font=\"Signs\">\uE2AF</font>",
+                LabelSign.Coins => "<font=\"Signs\">\uE097</font>",
+                LabelSign.Pe => "Pe",
+                LabelSign.Ap => "Ap",
+                LabelSign.Timer => Timer,
+                _ => ""
+            };
+        }
+
+        // The flame shares the sign font's 24 point grid, stroke and rounded joins.
+        private void Flame(MeshGenerationContext context)
+        {
+            if ((_second == LabelSign.None ? _first : _second) != LabelSign.Flame)
+            {
+                return;
+            }
+            var pen = context.painter2D;
+            var unit = _bead.layout.height * 0.7f / 24;
+            var origin = _bead.contentRect.center - Vector2.one * (12 * unit);
+            pen.strokeColor = _bead.resolvedStyle.color;
+            pen.lineJoin = LineJoin.Round;
+            pen.lineWidth = 2.5f * unit;
+            pen.BeginPath();
+            pen.MoveTo(origin + new Vector2(8, 2) * unit);
+            pen.BezierCurveTo(origin + new Vector2(17, 7) * unit, origin + new Vector2(21, 12) * unit, origin + new Vector2(19, 17) * unit);
+            pen.BezierCurveTo(origin + new Vector2(16, 26) * unit, origin + new Vector2(1, 21) * unit, origin + new Vector2(6, 11) * unit);
+            pen.LineTo(origin + new Vector2(9, 14) * unit);
+            pen.QuadraticCurveTo(origin + new Vector2(12, 10) * unit, origin + new Vector2(8, 2) * unit);
+            pen.ClosePath();
+            pen.Stroke();
         }
 
         private Label Part(string kind, string words = "")
@@ -138,7 +253,7 @@ namespace SpaceJunkyard.Presentation
         private DigitGroup MoreDigits(string group)
         {
             var label = new DigitGroup(group);
-            Insert(_bead == null ? 0 : 1, label);
+            Insert(IndexOf(_thousands ?? _whole), label);
             return label;
         }
 
