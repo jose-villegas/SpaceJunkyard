@@ -78,7 +78,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(old == null, "The old clay is released");
             Assert.AreEqual(250, Cash(World));
             AssertRegistered(clay);
-            yield return Within(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
+            yield return TestClock.Trip(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
                 World.GetComponentData<SolarAim>(ship).Deployment == 1);
             yield return null;
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Mochi"), clay);

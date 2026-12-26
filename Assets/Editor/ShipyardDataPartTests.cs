@@ -60,11 +60,11 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             var ship = Ship(World);
             PressFlight("speed-120");
-            yield return Within(60, () => _flight.Q("collect").enabledSelf);
+            yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
             PressFlight("collect");
-            yield return Within(60, () => Stretch(ship) > 4.99f);
+            yield return TestClock.Trip(60, () => Stretch(ship) > 4.99f);
             CheckFlame(ship, engine);
-            yield return Within(120, () => World.GetComponentData<ShipCargo>(ship).Count > 0 &&
+            yield return TestClock.Trip(120, () => World.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
 
             yield return Sell(ship, 24);

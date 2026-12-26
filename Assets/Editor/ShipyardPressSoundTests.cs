@@ -238,7 +238,7 @@ namespace SpaceJunkyard.Tests
             yield return Retry(ship);
             yield return Hear("a retry without a buyer");
             OpenBuyers(true);
-            yield return Within(10, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
+            yield return TestClock.Trip(10, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
             yield return null;
             Assert.AreEqual(0, Count("Tap") + Count("Refuse"), "A retry that works out is no press");
             if (speed == 1)
@@ -246,7 +246,7 @@ namespace SpaceJunkyard.Tests
                 yield break;
             }
             OpenBuyers(false);
-            yield return Within(120, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
+            yield return TestClock.Trip(120, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
             yield return null;
             yield return null;
             Assert.AreEqual((0, 1), (Count("Tap"), Count("Refuse")), "The buyer left during the trip");
@@ -562,7 +562,7 @@ namespace SpaceJunkyard.Tests
         private static IEnumerator Retry(Entity ship)
         {
             var next = World.GetComponentData<Collector>(ship).NextAction;
-            yield return Within(15, () => World.GetComponentData<Collector>(ship).NextAction > next);
+            yield return TestClock.Trip(15, () => World.GetComponentData<Collector>(ship).NextAction > next);
         }
 
         private static void OpenBuyers(bool open)
