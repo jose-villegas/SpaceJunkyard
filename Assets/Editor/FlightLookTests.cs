@@ -325,6 +325,36 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(_look.Distance, 5.3f, "Closer than the ship allows");
         }
 
+        // The planet hides the ship already, and rests or hardly moves. The camera has all the time to go round.
+        [Test]
+        public void BehindThePlanetTheCameraDrawsBackWithoutALeap([Values(4.5f, 5.4f, 6.5f, 7.8f)] float near, [Values(0, 0.375f)] float speed,
+            [Values(30, 60, 120)] int rate)
+        {
+            for (var tilt = 0; tilt <= 30; tilt += 5)
+            {
+                for (var aside = -25; aside <= 25; aside += 5)
+                {
+                    Open();
+                    _look.Limit(2.7f, 180, true);
+                    _planet = Quaternion.Euler(0, aside, 0) * (Lowest * Vector3.back);
+                    Turn(new Vector2(0, 2 * (tilt - 60) - 40), 90);
+                    Run(1);
+                    _look.Limit(near, 180, true);
+                    var (began, last) = (false, 0f);
+                    for (var i = 0; i < 2 * rate; i++)
+                    {
+                        _planet = Quaternion.Euler(0, aside + speed * i / rate, 0) * (Lowest * Vector3.back);
+                        var distance = _look.Distance;
+                        _look.Step(1f / rate, _planet, Planet);
+                        var now = Mathf.Log(_look.Distance / distance) * rate;
+                        // It is under way from its second frame on.
+                        Assert.Less(now, began ? last + 1 : 5.5f, $"A leap in frame {i}, tilt {tilt}, planet {aside} aside");
+                        (began, last) = (began || now > 1, now);
+                    }
+                }
+            }
+        }
+
         // The planet swings aside while the camera begins to go round it.
         [Test]
         public void OnTheWayToALargeShipTheCameraDoesNotLeap([Values(0, 10, 30)] int tilt, [Values(9, 34)] int zoom, [Values] bool low,

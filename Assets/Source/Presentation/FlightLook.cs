@@ -464,11 +464,12 @@ namespace SpaceJunkyard.Presentation
         private float Calmly(float seconds, float angle, float radius)
         {
             var (calm, closer) = (Calm * seconds, angle - Angle);
-            if (_clear == 0 || closer <= 0)
+            var hides = Mathf.Asin(radius / _planet.magnitude) * Mathf.Rad2Deg;
+            // Once it hides the ship there is no hurry any more.
+            if (_clear == 0 || closer <= 0 || angle <= hides)
             {
                 return calm;
             }
-            var hides = Mathf.Asin(radius / _planet.magnitude) * Mathf.Rad2Deg;
             var left = Mathf.Log(Whole(Mathf.Min(Angle, hides)) / Distance);
             return Mathf.Clamp(left * closer / (Mathf.Max(0, Angle - hides) + closer), calm, Hurry * seconds);
         }
