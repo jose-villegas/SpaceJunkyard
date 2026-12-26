@@ -694,6 +694,22 @@ namespace SpaceJunkyard.Tests
                 line.Pass(step);
             }
             Assert.Greater(clear, 1, $"{where}: {words.layout.width} points of words in {window.layout.width}, read to their end");
+            if (runs)
+            {
+                CheckNumberIsClear(line, where);
+            }
+        }
+
+        // Where the words rest at their end, which is also where they are when the line leaves.
+        private static void CheckNumberIsClear(PopUp line, string where)
+        {
+            var words = line.Q<RoleText>(className: "words");
+            var number = words.MeasureTextSize("24", 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+            var right = words.layout.width + words.style.translate.value.x.value;
+            var (from, to) = (line.Q("fade-left").layout.xMax, line.Q("fade-right").layout.xMin);
+            Assert.Greater(number, 8, where);
+            Assert.IsTrue(right - number >= from && right <= to,
+                $"{where}: the number from {right - number} to {right} is not clear of the soft edges at {from} and {to}");
         }
 
         private static IEnumerator CheckReadToItsEnd(PopUp line, string where)
@@ -717,6 +733,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
             }
             Assert.Greater(clear, 1, $"{where}: the last letter stands clear of the soft edge");
+            CheckNumberIsClear(line, where);
         }
 
         // As a line it does not show its state, so every trouble comes as a message.

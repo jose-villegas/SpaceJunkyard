@@ -266,11 +266,13 @@
 .fade-bottom {
     bottom: 0;
 }
-/* Beside words that run on one line, in the colour of the pop-up. */
+/* Beside words that run on one line, in the colour of the pop-up. Narrower in a small window, so that a number stands clear
+   between them. */
 .fade-left, .fade-right {
     top: 0;
     bottom: 0;
-    width: 16px;
+    width: 20%;
+    max-width: 16px;
     height: auto;
     color: rgb(42, 53, 98);
 }
