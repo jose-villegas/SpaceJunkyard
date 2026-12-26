@@ -67,10 +67,10 @@ namespace SpaceJunkyard.Tests
                 yield return null;
             }
             Touch(3, Free() + new Vector2(200, 50), TouchPhase.Ended);
-            yield return null;
+            yield return Wait(0.5f);
             var seen = Seen(ship);
-            Assert.That(seen.x * Screen.width, Is.InRange(65f, 101f), "To the right with the fingers");
-            Assert.That(seen.y * Screen.height, Is.InRange(30f, 51f), "Up with the fingers");
+            Assert.AreEqual(100, seen.x * Screen.width, 2, "To the right with the fingers");
+            Assert.AreEqual(50, seen.y * Screen.height, 2, "Up with the fingers");
             Touch(2, Free() + new Vector2(-200, 50), TouchPhase.Moved);
             yield return null;
             Touch(2, Free() + new Vector2(-200, 50), TouchPhase.Ended);
@@ -102,6 +102,16 @@ namespace SpaceJunkyard.Tests
             yield return Wait(0.5f);
             Assert.Less(Turned(opening), 0.1f, "Home");
             Assert.Less(OffCentre(ship), 0.002f);
+
+            // So does a panel that asks for it.
+            yield return MouseDrag(MouseButton.Left, new Vector2(-80, 0));
+            yield return MouseDrag(MouseButton.Right, new Vector2(-80, 0));
+            Assert.Greater(Turned(opening), 5);
+            ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Restore();
+            yield return Wait(0.5f);
+            Assert.Less(Turned(opening), 0.1f, "From outside");
+            Assert.Less(OffCentre(ship), 0.002f);
+            Assert.AreEqual(scale, Bridge.ViewScale, 1e-4f, "The zoom stays");
 
             Assert.AreEqual((clock, place), (Clock().ElapsedTime, Manager.GetComponentData<Orbiter>(ship).CurrentAngle), "The world moved");
             Assert.AreEqual(0, _sounds);
@@ -141,7 +151,7 @@ namespace SpaceJunkyard.Tests
             Assert.Less(OffCentre(other), 0.01f, "Another ship is in the middle");
         }
 
-        // The camera glides through the planet and must not be thrown over it.
+        // The camera glides round the planet.
         [UnityTest]
         public IEnumerator AShipAcrossThePlanetSeenFromCloseKeepsTheAngle()
         {
@@ -157,11 +167,487 @@ namespace SpaceJunkyard.Tests
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return new WaitUntil(() => Bridge.Selected == other);
-            yield return null;
+            yield return Round(100);
             yield return Landed();
             yield return Wait(0.5f);
             Assert.AreEqual(60, Angles.x, 0.1f);
             Assert.Less(OffCentre(other), 0.01f);
+
+            // And back while the planet goes 2 units around the sun in each long frame.
+            Bridge.RequestSpeed(120);
+            Time.captureDeltaTime = 0.1f;
+            try
+            {
+                yield return null;
+                yield return null;
+                var planet = _tracker.HomePosition;
+                yield return null;
+                Assert.Greater(Vector3.Distance(planet, _tracker.HomePosition), 1, "The planet stands still");
+                selection.SetSingleton(new ShipSelection { Ship = ship });
+                yield return new WaitUntil(() => Bridge.Selected == ship);
+                yield return Round(90);
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0;
+            }
+            Assert.Less(OffCentre(ship), 0.01f);
+        }
+
+        // The kept angle would show only the planet.
+        [UnityTest]
+        public IEnumerator AShipBehindThePlanetIsShownInTheUsualView()
+        {
+            yield return new EnterPlayMode();
+            yield return LookAway();
+            var other = Across();
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return new WaitUntil(() => Bridge.Selected == other);
+            yield return Round(100);
+            yield return Landed();
+            yield return Wait(0.5f);
+            Assert.AreEqual(60, Angles.x, 0.1f);
+            Assert.Less(OffCentre(other), 0.01f);
+            var (planet, place) = (Bridge.PlanetFromShip, Look.Place);
+            var along = Mathf.Clamp01(Vector3.Dot(planet, place) / place.sqrMagnitude);
+            Assert.Greater(Vector3.Distance(planet, along * place), Bridge.PlanetRadius, "The ship is hidden");
+        }
+
+        // One finger turns the view while the ship is chosen, or two begin a pinch on the way to it.
+        [UnityTest]
+        public IEnumerator HandsKeepTheViewFromTurningToAHiddenShip([Values] bool pinch)
+        {
+            yield return new EnterPlayMode();
+            yield return LookAway();
+            var other = Across();
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            Time.captureDeltaTime = 1 / 60f;
+            try
+            {
+                if (!pinch)
+                {
+                    Touch(1, Free(), TouchPhase.Began);
+                    yield return null;
+                    Touch(1, Free() + 40 * Vector2.up, TouchPhase.Moved);
+                    yield return null;
+                }
+                selection.SetSingleton(new ShipSelection { Ship = other });
+                yield return new WaitUntil(() => Bridge.Selected == other);
+                yield return null;
+                yield return null;
+                if (pinch)
+                {
+                    Touch(1, Free(), TouchPhase.Began);
+                    Touch(2, Free() + 100 * Vector2.right, TouchPhase.Began);
+                    yield return null;
+                    yield return null;
+                }
+                var tilt = Look.Tilt;
+                Assert.Less(tilt, 45, "Turned already");
+                for (var i = 1; i <= 60; i++)
+                {
+                    Touch(1, Free() + (pinch ? 2 * i * Vector2.left : (40 + i) * Vector2.up), TouchPhase.Moved);
+                    yield return null;
+                    Assert.Less(Look.Tilt, tilt + 0.1f, "Turned against the hands");
+                }
+                Assert.AreEqual(pinch, ((TwoFingers)typeof(FlightHands).GetField("_two", Hidden).GetValue(Hands)).Zooming, "A pinch");
+                Touch(1, Free() + (pinch ? 120 * Vector2.left : 100 * Vector2.up), TouchPhase.Ended);
+                if (pinch)
+                {
+                    Touch(2, Free() + 100 * Vector2.right, TouchPhase.Ended);
+                }
+                for (var i = 0; i < 60; i++)
+                {
+                    yield return null;
+                }
+                Assert.Less(Look.Tilt, tilt + 0.1f, "Turned after the hands let go");
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0;
+            }
+        }
+
+        // The next ship is not measured yet when it is chosen, and the finger is up by then.
+        [UnityTest]
+        public IEnumerator ATurnThatEndsAsAHiddenShipIsChosenKeepsTheView()
+        {
+            yield return new EnterPlayMode();
+            yield return LookAway();
+            var other = Across();
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            Touch(1, Free(), TouchPhase.Began);
+            yield return null;
+            Touch(1, Free() + 40 * Vector2.up, TouchPhase.Moved);
+            yield return null;
+            Assert.IsTrue(Hands.Busy, "The finger does not turn it");
+            Measure(false);
+            float tilt;
+            try
+            {
+                selection.SetSingleton(new ShipSelection { Ship = other });
+                yield return null;
+                Assert.AreEqual((other, 0f, true), (Bridge.Selected, Bridge.ShipRadius, Hands.Busy), "Not held at the choice");
+                tilt = Look.Tilt;
+                Touch(1, Free() + 40 * Vector2.up, TouchPhase.Ended);
+                yield return null;
+                Assert.AreEqual((other, 0f, false), (Bridge.Selected, Bridge.ShipRadius, Hands.Busy), "Not let go before the size is known");
+            }
+            finally
+            {
+                Measure(true);
+            }
+            yield return null;
+            yield return Landed();
+            yield return Wait(0.5f);
+            Assert.Greater(Bridge.ShipRadius, 0);
+            Assert.AreEqual(tilt, Look.Tilt, 0.5f, "Turned against the hands");
+        }
+
+        private static void Measure(bool on)
+        {
+            var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+            world.Unmanaged.ResolveSystemStateRef(world.GetExistingSystem<ShipExtentSystem>()).Enabled = on;
+        }
+
+        private static FlightCamera Flight => (FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden)
+            .GetValue(Object.FindAnyObjectByType<SalvageHud>());
+        private static FlightLook Look => Flight.Look;
+        private static FlightHands Hands => (FlightHands)typeof(FlightCamera).GetField("_hands", Hidden).GetValue(Flight);
+
+        // Low, and away from the planet.
+        private IEnumerator LookAway()
+        {
+            yield return Fly();
+            yield return Landed();
+            var end = Time.realtimeSinceStartup + 20;
+            while (Vector3.Angle(Look.Place, Bridge.PlanetFromShip) < 118 && Time.realtimeSinceStartup < end)
+            {
+                Look.Turn(new Vector2(4, 0));
+                yield return null;
+            }
+            while (Look.Tilt > 5 && Time.realtimeSinceStartup < end)
+            {
+                Look.Turn(new Vector2(0, -4));
+                yield return null;
+            }
+            Assert.Greater(Vector3.Angle(Look.Place, Bridge.PlanetFromShip), 150, "Not away from the planet");
+        }
+
+        // Another ship on the other side of the planet.
+        private Entity Across()
+        {
+            var other = Copy(_tracker.TrackedEntity, Entity.Null);
+            Manager.SetComponentData(other, new Orbiter(26, Manager.GetComponentData<Orbiter>(_tracker.TrackedEntity).CurrentAngle + Mathf.PI));
+            return other;
+        }
+
+        // At 120x the ship itself brings the planet, after the finger let go in the middle of the slide.
+        [UnityTest]
+        public IEnumerator AFingerThatLetsGoInTheSlideLeavesTheShipInSight()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var look = ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
+            var end = Time.realtimeSinceStartup + 20;
+            yield return Stroke(1, Free(), new Vector2(0, 100));
+            Assert.Less(look.Tilt, 55, "The finger does not turn it");
+            // A longer way where the planet is there already.
+            while (look.Tilt > 25 && Time.realtimeSinceStartup < end)
+            {
+                look.Turn(new Vector2(0, -4));
+                yield return null;
+            }
+            Assert.Less(look.Tilt, 30);
+            Bridge.RequestSpeed(120);
+            // Towards the planet as it comes. Behind one that leaves, the camera would stay halfway, and the next round hides
+            // the ship.
+            var began = Bridge.PlanetFromShip;
+            yield return Wait(0.2f);
+            var way = Mathf.Sign(Vector3.SignedAngle(began, Bridge.PlanetFromShip, Vector3.up));
+            end = Time.realtimeSinceStartup + 20;
+            bool Slides() => look.Distance < 25 && Vector3.Angle(look.Place, Bridge.PlanetFromShip) < 50;
+            while (!Slides() && Time.realtimeSinceStartup < end)
+            {
+                look.Turn(new Vector2(-4 * way, 0));
+                yield return null;
+            }
+            Assert.IsTrue(Slides(), "The planet never came");
+            var (turn, last, nearest) = (look.Rotation, look.Distance, look.Distance);
+            for (end = Time.realtimeSinceStartup + 10; Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                var (planet, place) = (Bridge.PlanetFromShip, look.Place);
+                Assert.Less(Mathf.Abs(Mathf.Log(look.Distance / last)), 5.5f * Time.unscaledDeltaTime + 0.001f, "A jerk");
+                Assert.Less(Quaternion.Angle(turn, look.Rotation), 0.1f, "Turned without a finger");
+                Assert.Greater(Vector3.Distance(planet, place), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
+                var along = Mathf.Clamp01(Vector3.Dot(planet, place) / place.sqrMagnitude);
+                Assert.Greater(Vector3.Distance(planet, along * place), Bridge.PlanetRadius, "The ship is hidden");
+                (last, nearest) = (look.Distance, Mathf.Min(nearest, look.Distance));
+            }
+            Assert.Less(nearest, 12, "The ship never brought the planet");
+            Assert.Less(last, 12, "It went away without a finger");
+        }
+
+        // From ship to ship on their orbit, and never into the planet.
+        private IEnumerator Round(int frames)
+        {
+            for (var i = 0; i < frames; i++)
+            {
+                yield return null;
+                Assert.AreEqual(26, Vector3.Distance(_tracker.HomePosition, _camera.transform.parent.position), 0.1f, $"Off the way in frame {i}");
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
+            }
+        }
+
+        // At 120x. The planet takes the camera along while there is no ship, so it neither leaves it nor runs over it.
+        [UnityTest]
+        public IEnumerator WithoutAShipTheCameraStaysWithThePlanet()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            yield return Pinch(Free(), 0.08f, 0.3f, 8);
+            yield return Resting(Bridge);
+            Assert.Less(Distance, 12);
+            var rig = _camera.transform.parent;
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            Bridge.RequestSpeed(120);
+            selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
+            yield return null;
+            yield return null;
+            var (from, planet) = (rig.position - _tracker.HomePosition, _tracker.HomePosition);
+            var end = Time.realtimeSinceStartup + 20;
+            while (Vector3.Distance(planet, _tracker.HomePosition) < 60 && Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+                Assert.Less(Vector3.Distance(from, rig.position - _tracker.HomePosition), 0.05f, "Left behind");
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
+            }
+            Assert.Greater(Vector3.Distance(planet, _tracker.HomePosition), 60, "The planet stands still");
+            selection.SetSingleton(new ShipSelection { Ship = ship });
+            yield return new WaitUntil(() => Bridge.Selected == ship);
+            yield return Round(120);
+            yield return Landed();
+            Assert.Less(OffCentre(ship), 0.01f);
+
+            // Even when it finds itself inside.
+            selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
+            yield return null;
+            yield return null;
+            rig.position = _tracker.HomePosition + Vector3.up;
+            selection.SetSingleton(new ShipSelection { Ship = ship });
+            for (var i = 0; i < 120; i++)
+            {
+                yield return null;
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, $"In the planet in frame {i}");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator APinchWithAThumbThatRestsLeavesTheShipWhereItIs()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            Time.timeScale = 0;
+            yield return null;
+            // Off the middle, or a zoom could not take it anywhere. One finger begins a little late.
+            var (left, right) = (Free() + Vector2.left * 60, Free() + Vector2.right * 60);
+            Touch(2, left, TouchPhase.Began);
+            Touch(3, right, TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 10; step++)
+            {
+                Touch(2, left + Mathf.Max(0, 8 * step - 8) * Vector2.right, TouchPhase.Moved);
+                Touch(3, right + 8 * step * Vector2.right, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(2, left + 72 * Vector2.right, TouchPhase.Ended);
+            Touch(3, right + 80 * Vector2.right, TouchPhase.Ended);
+            yield return Wait(0.5f);
+            Assert.Greater(Seen(ship).x * Screen.width, 60, "The fingers moved it");
+            // The ship is off the middle, so the straight way to it is longer than the way into the view.
+            var ahead = _camera.transform.InverseTransformPoint(_camera.transform.parent.position).z;
+            Assert.AreEqual(34, ahead, 0.05f, "A move does not zoom");
+
+            foreach (var way in new[] { 1, -1 })
+            {
+                var seen = Seen(ship);
+                var thumb = Free() + 0.4f * Screen.height * Vector2.left;
+                var (from, to) = way > 0 ? (0.8f, 0.15f) : (0.15f, 0.8f);
+                Touch(4, thumb, TouchPhase.Began);
+                Touch(5, thumb + from * Screen.height * Vector2.right, TouchPhase.Began);
+                yield return null;
+                for (var step = 1; step <= 40; step++)
+                {
+                    Touch(5, thumb + Mathf.Lerp(from, to, step / 40f) * Screen.height * Vector2.right, TouchPhase.Moved);
+                    yield return null;
+                    var off = Vector2.Scale(Seen(ship) - seen, new Vector2(Screen.width, Screen.height)) * Points;
+                    Assert.Less(off.magnitude, 1, $"The ship left its place in step {step}");
+                }
+                Touch(4, thumb, TouchPhase.Ended);
+                Touch(5, thumb + to * Screen.height * Vector2.right, TouchPhase.Ended);
+                yield return Wait(0.5f);
+                Assert.That(Distance, way > 0 ? Is.GreaterThan(100) : Is.LessThan(60), "Out, and in again");
+            }
+
+            // As near as it goes, one finger begins far too early. What looks like a pinch until then leaves nothing behind.
+            for (var i = 0; i < 40; i++)
+            {
+                yield return Wheel(Free(), 1);
+            }
+            yield return Wait(1);
+            float Ahead() => _camera.transform.InverseTransformPoint(_camera.transform.parent.position).z;
+            var near = Ahead();
+            Assert.Less(near, 6, "Not as near as it goes");
+            Touch(2, left, TouchPhase.Began);
+            Touch(3, right, TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 10; step++)
+            {
+                Touch(3, right + 8 * step * Vector2.right, TouchPhase.Moved);
+                Touch(2, left + Mathf.Max(0, 8 * step - 14) * Vector2.right, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(2, left + 66 * Vector2.right, TouchPhase.Ended);
+            Touch(3, right + 80 * Vector2.right, TouchPhase.Ended);
+            yield return Wait(0.5f);
+            Assert.AreEqual(near, Ahead(), 0.001f * near, "A move at the limit does not zoom");
+        }
+
+        [UnityTest]
+        public IEnumerator AMoveThatEndsNearTheMiddleSettlesThere()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            Time.timeScale = 0;
+            yield return null;
+            float Off() => Vector2.Scale(Seen(ship), new Vector2(Screen.width, Screen.height)).magnitude * Points;
+            IEnumerator MoveBy(float points)
+            {
+                Touch(2, Free(), TouchPhase.Began);
+                Touch(3, Free() + 100 * Vector2.right, TouchPhase.Began);
+                yield return null;
+                for (var step = 1; step <= 10; step++)
+                {
+                    Touch(2, Free() + step * points / 10 / Points * Vector2.up, TouchPhase.Moved);
+                    Touch(3, Free() + 100 * Vector2.right + step * points / 10 / Points * Vector2.up, TouchPhase.Moved);
+                    yield return null;
+                }
+                yield return Wait(0.5f);
+                Assert.AreEqual(Mathf.Abs(points), Off(), 1, "It pulls under the fingers");
+                Touch(2, Free() + points / Points * Vector2.up, TouchPhase.Ended);
+                yield return Wait(0.3f);
+                Assert.AreEqual(Mathf.Abs(points), Off(), 1, "It pulls under one of them");
+                Touch(3, Free() + 100 * Vector2.right + points / Points * Vector2.up, TouchPhase.Ended);
+            }
+            yield return MoveBy(20);
+            yield return Wait(0.5f);
+            Assert.Less(Off(), 0.1f);
+            Assert.AreEqual(34, Distance, 0.01f);
+            // So quick that all of the way is still to catch up when the fingers are gone.
+            foreach (var frames in new[] { 1, 2 })
+            {
+                yield return Flick(20, frames);
+                yield return Wait(1);
+                Assert.Less(Off(), 0.1f, $"In {frames} frames");
+            }
+            yield return MoveBy(30);
+            yield return Wait(0.5f);
+            Assert.AreEqual(30, Off(), 1, "Too far away");
+            yield return Tap(4, Free());
+            yield return Tap(4, Free());
+            yield return Wait(0.5f);
+
+            // A pinch and a turn take over from where it is, and leave it there.
+            foreach (var pinches in new[] { true, false })
+            {
+                yield return MoveBy(20);
+                yield return Wait(0.05f);
+                Touch(5, Free(), TouchPhase.Began);
+                if (pinches)
+                {
+                    Touch(6, Free() + 100 * Vector2.right, TouchPhase.Began);
+                }
+                yield return null;
+                var off = Off();
+                Assert.That(off, Is.InRange(0.5f, 19.5f), "Not on its way");
+                for (var step = 1; step <= 10; step++)
+                {
+                    Touch(pinches ? 6 : 5, Free() + (pinches ? 100 + 10 * step : -10 * step) * Vector2.right, TouchPhase.Moved);
+                    yield return null;
+                }
+                Touch(5, Free() - (pinches ? 0 : 100) * Vector2.right, TouchPhase.Ended);
+                if (pinches)
+                {
+                    Touch(6, Free() + 200 * Vector2.right, TouchPhase.Ended);
+                }
+                yield return Wait(0.5f);
+                Assert.AreEqual(off, Off(), pinches ? 0.5f : 2, pinches ? "After a pinch" : "After a turn");
+                yield return Tap(4, Free());
+                yield return Tap(4, Free());
+                yield return Wait(0.5f);
+            }
+
+            yield return MouseDrag(MouseButton.Right, new Vector2(15 / Points, 0));
+            yield return Wait(0.5f);
+            Assert.Less(Off(), 0.1f, "The mouse");
+        }
+
+        [UnityTest]
+        public IEnumerator NothingOfAMoveGoesToAnotherShipOrTheUsualView()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            var other = Copy(ship, Entity.Null);
+            Manager.SetComponentData(other, new Orbiter(26, 1));
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            yield return Flick(60, 1);
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return new WaitUntil(() => Bridge.Selected == other);
+            yield return null;
+            yield return Landed();
+            yield return Wait(1);
+            Assert.Less(OffCentre(other), 0.01f, "Another ship is in the middle");
+
+            yield return Flick(60, 1);
+            var hud = Object.FindAnyObjectByType<SalvageHud>();
+            ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(hud)).Restore();
+            yield return Wait(1);
+            Assert.Less(OffCentre(other), 0.01f, "The usual view is in the middle");
+
+            yield return Flick(60, 1);
+            yield return TapKey(Key.Home);
+            yield return Wait(1);
+            Assert.Less(OffCentre(other), 0.01f, "And with the key");
+        }
+
+        // Two fingers go up this many panel points in so few frames and lift.
+        private IEnumerator Flick(float points, int frames)
+        {
+            var (one, other) = (Free(), Free() + 100 * Vector2.right);
+            Touch(2, one, TouchPhase.Began);
+            Touch(3, other, TouchPhase.Began);
+            yield return null;
+            var way = points / Points * Vector2.up;
+            for (var frame = 1; frame <= frames; frame++)
+            {
+                Touch(2, one + way * frame / frames, TouchPhase.Moved);
+                Touch(3, other + way * frame / frames, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(2, one + way, TouchPhase.Ended);
+            Touch(3, other + way, TouchPhase.Ended);
+            yield return null;
         }
 
         [UnityTest]
@@ -535,26 +1021,26 @@ namespace SpaceJunkyard.Tests
 
         // At 120x around the planet, seen from the side.
         [UnityTest]
-        public IEnumerator ThePlanetNeverHidesTheShipInFlight()
+        public IEnumerator ThePlanetMovesTheCameraAndNotTheAngle()
         {
             yield return new EnterPlayMode();
             yield return Fly();
             yield return Landed();
-            var ship = _tracker.TrackedEntity;
             yield return Stroke(1, Free(), new Vector2(0, 100 / Points));
+            var turn = _camera.transform.localRotation;
             Assert.Less(Angles.x, 50, "Lower");
             Bridge.RequestSpeed(120);
             var end = Time.realtimeSinceStartup + 10;
+            var farthest = 0f;
             while (Time.realtimeSinceStartup < end)
             {
                 yield return null;
                 Assert.Greater(Bridge.PlanetRadius, 0);
-                var from = (Vector3)Manager.GetComponentData<LocalToWorld>(ship).Position;
-                var eye = _camera.transform.position - from;
-                var planet = Bridge.PlanetFromShip;
-                var gap = Vector3.Distance(planet, eye * Mathf.Clamp01(Vector3.Dot(planet, eye) / eye.sqrMagnitude));
-                Assert.Greater(gap, 1.03f * Bridge.PlanetRadius, "The planet is in the way");
+                Assert.Greater(Vector3.Distance(Bridge.PlanetFromShip, _camera.transform.localPosition), 1.08f * Bridge.PlanetRadius, "In the planet");
+                Assert.Less(Turned(turn), 0.1f, "The planet took the angle");
+                farthest = Mathf.Max(farthest, Distance);
             }
+            Assert.Greater(farthest, 36, "Out beside the planet");
         }
 
         [UnityTest]
@@ -572,7 +1058,6 @@ namespace SpaceJunkyard.Tests
                 look.Hold();
                 look.Turn(new Vector2(3, -1));
                 look.Move(new Vector2(0.01f, 0));
-                look.LetGo();
                 update();
             }
             Turn();

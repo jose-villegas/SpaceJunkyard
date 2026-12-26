@@ -1,0 +1,92 @@
+using System;
+using System.Threading;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
+using Unity.Mathematics;
+
+namespace SpaceJunkyard.World.Ships
+{
+    // The balance of a design, worked out away from the main thread. Everything it needs is copied out of the design first,
+    // so the design may change meanwhile.
+    [BurstCompile]
+    internal struct ShipBalanceJob : IJob
+    {
+        private const int Loads = 4;
+
+        [ReadOnly] private NativeArray<Engine> _engines;
+        [ReadOnly] private NativeArray<double3> _centres;
+        private NativeReference<ShipBalance> _result;
+        // The main thread writes it while the job runs.
+        [NativeDisableContainerSafetyRestriction] private NativeArray<int> _stop;
+        // The burn of the strongest engine alone.
+        private double _fastest;
+
+        internal ShipBalance Result => _result.Value;
+        // In the order of the design.
+        internal int Engines { get; private set; }
+
+        // Expects a design that TryDerive accepts. A hard one can keep a phone busy for many frames, so the memory has to last.
+        internal ShipBalanceJob(ShipBlueprint blueprint, ShipCatalog catalog)
+        {
+            _engines = new NativeArray<Engine>(ShipBlueprint.MaxParts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _centres = new NativeArray<double3>(Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _result = new NativeReference<ShipBalance>(Allocator.Persistent);
+            _stop = new NativeArray<int>(1, Allocator.Persistent);
+            _fastest = double.MaxValue;
+            Engines = 0;
+            var mass = CentreOfMass.Of(blueprint, catalog);
+            for (var i = 0; i < Loads; i++)
+            {
+                _centres[i] = mass.Filled(i / 2, i % 2);
+            }
+            Collect(blueprint, catalog);
+        }
+
+        // The result is worth nothing after this.
+        internal void Stop()
+        {
+            Volatile.Write(ref _stop.AsSpan()[0], 1);
+        }
+
+        internal void Dispose(JobHandle after)
+        {
+            _engines.Dispose(after);
+            _centres.Dispose(after);
+            _result.Dispose(after);
+            _stop.Dispose(after);
+        }
+
+        public void Execute()
+        {
+            _result.Value = Find(stackalloc double[Engines]);
+        }
+
+        // Fills the throttles of all engines.
+        internal readonly ShipBalance Find(Span<double> throttles)
+        {
+            return ShipBalance.Find(_engines.AsReadOnlySpan()[..Engines], _centres.AsReadOnlySpan(), _fastest, throttles, _stop.AsSpan());
+        }
+
+        private void Collect(ShipBlueprint blueprint, ShipCatalog catalog)
+        {
+            foreach (var part in blueprint.Parts)
+            {
+                if (catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
+                {
+                    _fastest = math.min(_fastest, module.BurnSeconds);
+                    // The flame leaves along the part's own x, so the push goes the other way.
+                    var way = -math.mul((quaternion)part.Rotation, math.right());
+                    _engines[Engines++] = new Engine { Place = (float3)part.Position, Push = math.normalize((double3)way) / module.BurnSeconds };
+                }
+            }
+            for (var i = 0; i < Engines; i++)
+            {
+                var engine = _engines[i];
+                engine.Push *= _fastest;
+                _engines[i] = engine;
+            }
+        }
+    }
+}

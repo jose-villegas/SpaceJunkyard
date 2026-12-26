@@ -407,12 +407,16 @@ namespace SpaceJunkyard.Tests
             return result.ToString();
         }
 
-        internal Entity Launch()
+        internal Entity Launch(float burnSeconds = 0)
         {
             var design = ShipBlueprintTests.Mochi();
             var specs = ShipBlueprintTests.Derive(design);
+            if (burnSeconds > 0)
+            {
+                specs.Balance(burnSeconds);
+            }
             var request = ShipLaunch.Request(_manager, new ShipLaunch { Name = ShipName.From("Mochi"), Specs = specs, Funds = 1000 });
-            ShipDesign.Store(_manager, request, design, specs.Price);
+            ShipDesign.Store(_manager, request, design, specs.Price, burnSeconds: burnSeconds);
             return Deliver(request);
         }
 

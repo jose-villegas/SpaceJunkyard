@@ -41,21 +41,21 @@ namespace SpaceJunkyard.Tests
             AssertJoin(false);
             Assert.AreEqual(ClayJoin.Hard, Part(1).Join);
             Press("blend");
-            foreach (var id in new[] { DataParts.Tank, "solar.wings", "collector.scoop", DataParts.Hold })
+            foreach (var id in new[] { DataParts.Engine, DataParts.Tank, "solar.wings", "collector.scoop", DataParts.Hold })
             {
                 Press(id);
             }
-            AssertSpecs("$675", "$325", "24", "3");
+            AssertSpecs("$800", "$200", "24", "3");
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
 
             var loose = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
-            loose.Parts[2].Position = new Vector3(-0.2f, -2, 0);
+            loose.Parts[3].Position = new Vector3(-0.2f, -2, 0);
             var inspection = ShipLaunchTests.Inspect(loose);
             Assert.AreEqual(1, inspection.Loose.Count);
-            Assert.IsTrue(inspection.Loose.Contains(2), "The check knows how far the tank reaches");
+            Assert.IsTrue(inspection.Loose.Contains(3), "The check knows how far the tank reaches");
 
-            var engine = Part(1);
+            var engines = new[] { Part(1), Part(2) };
             Press("launch");
             yield return EnterFlight();
             var ship = Ship(World);
@@ -63,7 +63,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(60, () => _flight.Q("collect").enabledSelf);
             PressFlight("collect");
             yield return Within(60, () => Stretch(ship) > 4.99f);
-            CheckFlame(ship, engine);
+            CheckFlames(ship, engines);
             yield return Within(120, () => World.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
 
@@ -77,23 +77,27 @@ namespace SpaceJunkyard.Tests
             yield return null;
             var refitted = ShipDesign.Read(World, ship, "Test");
             Assert.AreEqual(2, refitted.Parts.Count(part => part.Id == DataParts.Tank));
-            CheckFlame(ship, refitted.Parts.Find(part => part.Id == DataParts.Engine));
+            CheckFlames(ship, refitted.Parts.Where(part => part.Id == DataParts.Engine).ToArray());
         }
 
-        // How long the only flame is, 1 as it is modelled.
+        // How long the first flame is, 1 as it is modelled.
         private static float Stretch(Entity ship)
         {
             return World.GetComponentData<PostTransformMatrix>(World.GetBuffer<ExhaustPlume>(ship)[0].Flame).Value.c0.x;
         }
 
         // The place where the plume is modelled to leave a nozzle is at the part's own, however long the flame is.
-        private static void CheckFlame(Entity ship, ShipPart engine)
+        private static void CheckFlames(Entity ship, ShipPart[] engines)
         {
             var plumes = World.GetBuffer<ExhaustPlume>(ship);
-            Assert.AreEqual(1, plumes.Length);
-            var flame = plumes[0].Flame;
-            var pose = math.mul(World.GetComponentData<LocalTransform>(flame).ToMatrix(), World.GetComponentData<PostTransformMatrix>(flame).Value);
-            AssertNear(engine.Position + engine.Rotation * Vector3.right * DataParts.Nozzle, math.transform(pose, new float3(1.05f, 0, 0)));
+            Assert.AreEqual((2, 2), (engines.Length, plumes.Length));
+            for (var i = 0; i < engines.Length; i++)
+            {
+                var (engine, flame) = (engines[i], plumes[i].Flame);
+                var pose = math.mul(World.GetComponentData<LocalTransform>(flame).ToMatrix(),
+                    World.GetComponentData<PostTransformMatrix>(flame).Value);
+                AssertNear(engine.Position + engine.Rotation * Vector3.right * DataParts.Nozzle, math.transform(pose, new float3(1.05f, 0, 0)));
+            }
         }
     }
 }
