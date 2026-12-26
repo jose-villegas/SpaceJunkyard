@@ -1,0 +1,205 @@
+using System;
+using System.Numerics;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+
+namespace SpaceJunkyard.Tests
+{
+    public class LabelSeatsTests
+    {
+        private static readonly Vector2 Center = new(300, 160);
+        private static readonly LabelBox Sky = new(Center, Center * 2);
+        private readonly LabelSeats _places = new(10);
+
+        [SetUp]
+        public void Start()
+        {
+            _places.Reset();
+        }
+
+        [Test]
+        public void NearestOfTwoBallsHidesOnlyMarksBeyondItsNearSurface()
+        {
+            var view = View(balls: new[] { (new Vector3(0, 0, 7), 2f), (new Vector3(0, 0, 4), 1f) });
+            Assert.IsTrue(view.Visible(new Vector3(0, 0, 2), out _, out _));
+            Assert.IsFalse(view.Visible(new Vector3(0, 0, 10), out _, out var hit));
+            Assert.AreEqual(1, hit);
+            Assert.IsFalse(view.Visible(new Vector3(2.8f, 0, 10), out _, out hit));
+            Assert.AreEqual(0, hit);
+            Assert.IsTrue(view.Visible(new Vector3(3.2f, 0, 10), out _, out _));
+        }
+
+        [Test]
+        public void TenCandidatesCompeteForFourPlacesInRankOrder()
+        {
+            var labels = new LabelCandidate[10];
+            for (var i = 0; i < labels.Length; i++)
+            {
+                labels[i] = At(9 - i, LabelSign.Ap, -240 + i * 50);
+            }
+            var seats = _places.Place(View(), labels, 4, 0);
+            Assert.AreEqual(4, seats.Length);
+            for (var i = 0; i < seats.Length; i++)
+            {
+                Assert.AreEqual(i, seats[i].Key);
+                for (var j = 0; j < i; j++)
+                {
+                    Assert.IsFalse(seats[i].Box.Overlaps(seats[j].Box, 6));
+                }
+            }
+        }
+
+        [Test]
+        public void HiddenClockTravelsWithTheOnlyPointerAtTheNearerLimb()
+        {
+            var view = View(balls: new[] { (new Vector3(0, 0, 6), 2f), (new Vector3(0, 0, 3), 0.6f) });
+            var seats = _places.Place(view, new[]
+            {
+                At(3, LabelSign.Coins, 500, true), At(2, LabelSign.Timer, -15, number: 125),
+                At(0, LabelSign.Fuel, 10, true), At(1, LabelSign.Flame, 25), At(4, LabelSign.Pe, -20)
+            }, 4, 0);
+            Assert.AreEqual(1, seats.Length);
+            var pointer = _places.Pointer.Value;
+            Assert.IsTrue(pointer.Slashed);
+            Assert.AreEqual(-1, pointer.Direction.X);
+            Assert.That(pointer.Point.X - Center.X, Is.InRange(40, 41));
+            Assert.AreEqual(pointer.Point, seats[0].Mark);
+            Assert.AreEqual(LabelSign.Fuel, seats[0].First);
+            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
+            Assert.AreEqual(125, seats[0].Number);
+            Assert.AreEqual(1, seats[0].Scale);
+        }
+
+        [TestCase(400, 10)]
+        [TestCase(250, 10)]
+        [TestCase(100, -10)]
+        public void EdgeStopsAtPanelAndUsesTheTrueDirectionEvenBehindTheCamera(int x, int depth)
+        {
+            var panel = new LabelBox(new Vector2(525, 160), new Vector2(150, 320));
+            var view = View(new[] { panel });
+            var target = At(1, LabelSign.Magnet, x, true);
+            target.Point.Z = depth;
+            var seats = _places.Place(view, new[] { target, At(2, LabelSign.Timer, 220, number: 8) }, 4, 0);
+            var pointer = _places.Pointer.Value;
+            Assert.IsFalse(pointer.Slashed);
+            Assert.That(pointer.Point.X, Is.InRange(424, 430));
+            Assert.AreEqual(Vector2.UnitX, pointer.Direction);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
+            Assert.IsFalse(seats[0].Box.Overlaps(panel, 6));
+            Assert.IsTrue(Sky.Fits(seats[0].Box));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MeetingTakesTheNearbyLettersUntilInsideTheCorners(bool low)
+        {
+            var letters = low ? LabelSign.Pe : LabelSign.Ap;
+            var labels = new[]
+            {
+                At(0, LabelSign.Fuel, -100, true), At(1, LabelSign.Timer, 30, number: 90),
+                At(2, letters, 39, number: 1440)
+            };
+            var seats = _places.Place(View(), labels, 4, 0);
+            Assert.AreEqual(2, seats.Length);
+            Assert.AreEqual(letters, seats[1].First);
+            Assert.AreEqual(LabelSign.Timer, seats[1].Second);
+            Assert.AreEqual(90, seats[1].Number);
+            labels[0] = At(0, LabelSign.Fuel, 42, true);
+            seats = _places.Place(View(), labels, 4, 0.1);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Fuel, seats[0].First);
+            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
+            Assert.AreEqual(90, seats[0].Number);
+            labels[2] = At(2, letters, 55);
+            Assert.AreEqual(2, _places.Place(View(), labels, 4, 0.2).Length);
+        }
+
+        [Test]
+        public void IgnitionTakesNearbyLettersAndKeepsItsOwnTime()
+        {
+            var labels = new[] { At(0, LabelSign.Flame, 100, number: 12), At(1, LabelSign.Pe, 99, number: 264) };
+            var seats = _places.Place(View(), labels, 4, 0);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Pe, seats[0].First);
+            Assert.AreEqual(LabelSign.Flame, seats[0].Second);
+            Assert.AreEqual(12, seats[0].Number);
+        }
+
+        [Test]
+        public void MarksScaleWithDepthButStayLegible()
+        {
+            var labels = new[] { At(0, LabelSign.Flame, -10), At(1, LabelSign.Ap, 200) };
+            labels[0].Point.Z = 1;
+            labels[1].Point.Z = 40;
+            var seats = _places.Place(View(), labels, 4, 0);
+            Assert.AreEqual(16, seats[0].Scale * 13, 0.001);
+            Assert.AreEqual(11, seats[1].Scale * 13, 0.001);
+        }
+
+        [Test]
+        public void SideHoldsForARealSecondAcrossReorderingAndGivesWayToTheShip()
+        {
+            var labels = new[] { At(1, LabelSign.Fuel, 0, true), At(2, LabelSign.Ap, 200) };
+            var seat = _places.Place(View(), labels, 4, 0)[0];
+            Assert.Greater(seat.Box.Center.X, Center.X);
+            labels[0].Outward = -Vector2.UnitX;
+            Array.Reverse(labels);
+            var held = _places.Place(View(), labels, 4, 0.99)[0];
+            Assert.AreEqual(seat.Box.Center, held.Box.Center);
+            var switched = _places.Place(View(), labels, 4, 1.01)[0];
+            Assert.AreEqual(held.Box.Center, switched.Box.Center);
+            var moved = _places.Place(View(), labels, 4, 1.12)[0];
+            Assert.Less(moved.Box.Center.X, Center.X);
+            var ship = new LabelBox(Center - new Vector2(60, 0), new Vector2(120, 300));
+            var safe = _places.Place(View(protect: new[] { ship }), labels, 4, 1.13)[0];
+            Assert.IsFalse(ship.Overlaps(safe.Box, 6));
+            Assert.Greater(safe.Box.Center.X, Center.X);
+        }
+
+        [Test]
+        public void NoRoomLeavesNoSeatAndNoStalePointer()
+        {
+            var labels = new[] { At(0, LabelSign.Magnet, 400, true) };
+            Assert.AreEqual(1, _places.Place(View(), labels, 4, 0).Length);
+            Assert.AreEqual(0, _places.Place(View(new[] { Sky }), labels, 4, 1).Length);
+            Assert.IsNull(_places.Pointer);
+        }
+
+        [Test]
+        public void MovingLabelsAllocateNothingInSixHundredFrames()
+        {
+            var labels = new[]
+            {
+                At(0, LabelSign.Magnet, 0, true), At(1, LabelSign.Timer, 50, number: 600),
+                At(2, LabelSign.Ap, 50), At(3, LabelSign.Pe, -150)
+            };
+            var view = View();
+            _places.Place(view, labels, 4, 0);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 600; i++)
+            {
+                labels[0].Point.X = (i - 300) / 8f;
+                labels[1].Number = 600 - i;
+                _places.Place(view, labels, 4, i / 60.0);
+            }
+            var made = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.AreEqual(0, made);
+        }
+
+        private static LabelView View(LabelBox[] panels = null, LabelBox[] protect = null,
+            (Vector3, float)[] balls = null)
+        {
+            return new LabelView(Sky, Center, 100, 10, panels, protect, balls);
+        }
+
+        private static LabelCandidate At(int key, LabelSign sign, int x, bool pointer = false, int? number = null)
+        {
+            return new LabelCandidate
+            {
+                Key = key, Rank = key, Point = new Vector3(x / 10f, 0, 10), Sign = sign,
+                Outward = Vector2.UnitX, Radius = pointer ? 14 : 4, MayPoint = pointer, Number = number
+            };
+        }
+    }
+}
