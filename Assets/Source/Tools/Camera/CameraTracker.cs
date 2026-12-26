@@ -9,6 +9,8 @@ namespace SpaceJunkyard.Tools.Camera
         private const float TunedRate = 60;
         // After a longer frame the camera arrives a little later instead of jumping ahead.
         private const float LongestFrame = 2 / TunedRate;
+        // In radii of the planet, below the lowest orbit.
+        private const float Lowest = 1.3f;
 
         [SerializeField] private bool _useLerp;
         [SerializeField] private float _lerpSpeed = 1f;
@@ -22,6 +24,7 @@ namespace SpaceJunkyard.Tools.Camera
         public bool UseLerp { get => _useLerp; }
         public float LerpSpeed { get => _lerpSpeed; }
         public Vector3 TrackedPosition { get; set; }
+        internal Vector3 FromHome => transform.position - _homePosition;
         // Still on its way to the ship.
         internal bool Gliding => _useLerp && _currentLerpValue < 1;
 
@@ -33,33 +36,29 @@ namespace SpaceJunkyard.Tools.Camera
 
         private void LateUpdate()
         {
-            // Entities publishes this frame's ship transform after MonoBehaviour.Update.
+            // Entities publishes this frame's transforms after MonoBehaviour.Update.
+            var home = _trackerSystem.HomePosition;
+            // The planet moves too, and takes the camera along, also when there is no ship to follow.
+            var from = Outside(_trackerSystem.Home == _home ? FromHome : transform.position - home, _trackerSystem.HomeRadius);
+            (_home, _homePosition) = (_trackerSystem.Home, home);
             if (_trackerSystem.TrackedEntity == Entity.Null)
             {
-                // The planet goes on alone, so its old place says nothing about the next ship's.
-                _home = Entity.Null;
+                transform.position = home + from;
                 return;
             }
             Vector3 target = _trackerSystem.TrackedTransform.Position;
-            var home = _trackerSystem.HomePosition;
-            if (Gliding)
+            if (Gliding && _home == Entity.Null)
             {
-                if (_trackerSystem.Home == Entity.Null)
-                {
-                    target = Vector3.Lerp(transform.position, target, Glide(ref _currentLerpValue, Time.deltaTime, _lerpSpeed));
-                }
-                else
-                {
-                    // The planet moves too, and takes the camera along.
-                    var from = transform.position - (_trackerSystem.Home == _home ? _homePosition : home);
-                    if (_currentLerpValue == 0)
-                    {
-                        _pace = _lerpSpeed * Pace(from, target - home);
-                    }
-                    target = home + Round(from, target - home, ref _currentLerpValue, Time.deltaTime, _pace);
-                }
+                target = Vector3.Lerp(transform.position, target, Glide(ref _currentLerpValue, Time.deltaTime, _lerpSpeed));
             }
-            (_home, _homePosition) = (_trackerSystem.Home, home);
+            else if (Gliding)
+            {
+                if (_currentLerpValue == 0)
+                {
+                    _pace = _lerpSpeed * Pace(from, target - home);
+                }
+                target = home + Round(from, target - home, ref _currentLerpValue, Time.deltaTime, _pace);
+            }
             transform.position = target;
         }
 
@@ -69,6 +68,12 @@ namespace SpaceJunkyard.Tools.Camera
             {
                 _trackerSystem.OnTrackedEntityChanged -= OnTrackedEntityChanged;
             }
+        }
+
+        // A camera that finds itself in the planet, as after loading, starts from above it.
+        internal static Vector3 Outside(Vector3 from, float radius)
+        {
+            return from.magnitude < Lowest * radius ? Lowest * radius * (from == Vector3.zero ? Vector3.right : from.normalized) : from;
         }
 
         // The way to another ship goes round the planet, not through. Both are seen from the planet's centre.

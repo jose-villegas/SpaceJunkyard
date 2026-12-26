@@ -180,9 +180,9 @@ namespace SpaceJunkyard.Tests
             {
                 yield return null;
                 yield return null;
-                var planet = Bridge.Planet;
+                var planet = _tracker.HomePosition;
                 yield return null;
-                Assert.Greater(Vector3.Distance(planet, Bridge.Planet), 1, "The planet stands still");
+                Assert.Greater(Vector3.Distance(planet, _tracker.HomePosition), 1, "The planet stands still");
                 selection.SetSingleton(new ShipSelection { Ship = ship });
                 yield return new WaitUntil(() => Bridge.Selected == ship);
                 yield return Round(90);
@@ -200,41 +200,54 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < frames; i++)
             {
                 yield return null;
-                Assert.AreEqual(26, Vector3.Distance(Bridge.Planet, _camera.transform.parent.position), 0.1f, $"Off the way in frame {i}");
-                Assert.Greater(Vector3.Distance(Bridge.Planet, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, "In the planet");
+                Assert.AreEqual(26, Vector3.Distance(_tracker.HomePosition, _camera.transform.parent.position), 0.1f, $"Off the way in frame {i}");
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, "In the planet");
             }
         }
 
-        // The planet leaves the camera behind while there is no ship, and must not pull it after itself all at once.
+        // At 120x. The planet takes the camera along while there is no ship, so it neither leaves it nor runs over it.
         [UnityTest]
-        public IEnumerator AShipChosenAfterNoneIsReachedWithoutAJump()
+        public IEnumerator WithoutAShipTheCameraStaysWithThePlanet()
         {
             yield return new EnterPlayMode();
             yield return Fly();
             yield return Landed();
             var ship = _tracker.TrackedEntity;
-            var planet = Manager.GetComponentData<OrbiterPoint>(ship).Body;
-            Vector3 Centre() => Manager.GetComponentData<LocalToWorld>(planet).Position;
+            yield return Pinch(Free(), 0.08f, 0.3f, 8);
+            yield return Resting(Bridge);
+            Assert.Less(Distance, 12);
             var rig = _camera.transform.parent;
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             Bridge.RequestSpeed(120);
             selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
             yield return null;
             yield return null;
-            var (at, centre) = (rig.position, Centre());
+            var (from, planet) = (rig.position - _tracker.HomePosition, _tracker.HomePosition);
             var end = Time.realtimeSinceStartup + 20;
-            while (Vector3.Distance(centre, Centre()) < 40 && Time.realtimeSinceStartup < end)
+            while (Vector3.Distance(planet, _tracker.HomePosition) < 60 && Time.realtimeSinceStartup < end)
             {
                 yield return null;
+                Assert.Less(Vector3.Distance(from, rig.position - _tracker.HomePosition), 0.05f, "Left behind");
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, "In the planet");
             }
-            Assert.Greater(Vector3.Distance(centre, Centre()), 40, "The planet stands still");
-            Assert.Less(Vector3.Distance(at, rig.position), 0.01f, "Nobody to follow");
+            Assert.Greater(Vector3.Distance(planet, _tracker.HomePosition), 60, "The planet stands still");
             selection.SetSingleton(new ShipSelection { Ship = ship });
-            yield return null;
-            Assert.Less(Vector3.Distance(at, rig.position), 15, "A jump");
             yield return new WaitUntil(() => Bridge.Selected == ship);
+            yield return Round(120);
             yield return Landed();
             Assert.Less(OffCentre(ship), 0.01f);
+
+            // Even when it finds itself inside.
+            selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
+            yield return null;
+            yield return null;
+            rig.position = _tracker.HomePosition + Vector3.up;
+            selection.SetSingleton(new ShipSelection { Ship = ship });
+            for (var i = 0; i < 120; i++)
+            {
+                yield return null;
+                Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, $"In the planet in frame {i}");
+            }
         }
 
         [UnityTest]

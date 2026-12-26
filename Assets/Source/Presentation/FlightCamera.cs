@@ -67,9 +67,9 @@ namespace SpaceJunkyard.Presentation
             {
                 Frame(ship);
             }
-            // The rig is where the ship was a frame ago, or still on its way to another one.
+            // Otherwise the rig is on its way to another ship, or rides along with the planet.
             var there = ship != Entity.Null && !_rig.Gliding;
-            Look.Step(seconds, there ? _bridge.PlanetFromShip : _bridge.Planet - _rig.transform.position, _bridge.PlanetRadius);
+            Look.Step(seconds, there ? _bridge.PlanetFromShip : -_rig.FromHome, _bridge.PlanetRadius);
             Show();
         }
 

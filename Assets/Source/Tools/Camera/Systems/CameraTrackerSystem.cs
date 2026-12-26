@@ -1,4 +1,5 @@
 using System;
+using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
@@ -13,9 +14,10 @@ namespace SpaceJunkyard.Tools.Camera
     {
         private Entity _trackedEntity;
         public LocalToWorld TrackedTransform { get; private set; }
-        // What the ship goes round, and where that is.
+        // What the ship goes round, or the last one went round, and where that is now.
         internal Entity Home { get; private set; }
         internal Vector3 HomePosition { get; private set; }
+        internal float HomeRadius { get; private set; }
         public Entity TrackedEntity { get => _trackedEntity; private set => _trackedEntity = value; }
 
         public event EventHandler<Entity> OnTrackedEntityChanged;
@@ -47,9 +49,14 @@ namespace SpaceJunkyard.Tools.Camera
             {
                 TrackedTransform = SystemAPI.GetComponent<LocalToWorld>(currentEntity);
                 SystemAPI.TryGetComponent<OrbiterPoint>(currentEntity, out var point);
-                var found = SystemAPI.TryGetComponent<LocalToWorld>(point.Body, out var home);
-                (Home, HomePosition) = found ? (point.Body, home.Position) : (Entity.Null, default);
+                Home = point.Body;
             }
+            if (!SystemAPI.TryGetComponent<LocalToWorld>(Home, out var home))
+            {
+                Home = Entity.Null;
+            }
+            HomePosition = home.Position;
+            HomeRadius = SystemAPI.TryGetComponent<ShadowCaster>(Home, out var body) ? body.Radius : 0;
         }
     }
 }

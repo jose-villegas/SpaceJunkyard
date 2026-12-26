@@ -232,6 +232,27 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ACameraInThePlanetStartsFromAboveIt([Values(0, 0.01f, 9, 17, 19, 22)] float from, [Values(4, 9, 17, 34)] int distance)
+        {
+            var random = new System.Random(5);
+            for (var i = 0; i < 200; i++)
+            {
+                Open();
+                var way = Quaternion.Euler(360 * (float)random.NextDouble(), 360 * (float)random.NextDouble(), 0) * Vector3.forward;
+                _look.Turn(new Vector2(0, -300 * (float)random.NextDouble()));
+                _look.Zoom(distance / 34f);
+                var (rig, to, ease) = (CameraTracker.Outside(from * way, Planet), 26 * Vector3.forward, 0f);
+                while (ease < 1)
+                {
+                    rig = CameraTracker.Round(rig, to, ref ease, Frame, 1);
+                    _look.Step(Frame, -rig, Planet);
+                    Assert.Greater(Vector3.Distance(-rig, _look.Place), Clear, $"View {i}");
+                }
+            }
+            Assert.AreEqual(Lowest * Vector3.right, CameraTracker.Outside(Lowest * Vector3.right, Planet), "A ship's own place");
+        }
+
+        [Test]
         public void ZoomKeepsTheShipWhereItIsOnTheScreen()
         {
             _look.Move(new Vector2(0.1f, 0.2f));
