@@ -54,7 +54,7 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Buttons.uss"))
             {
-                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|refused)(-[a-z-]+)?\)", Text(path), path);
+                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|locked)(-[a-z-]+)?\)", Text(path), path);
             }
         }
 
@@ -118,12 +118,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("trade-light", "trade-ink")]
         [TestCase("take", "take-ink")]
         [TestCase("take-light", "take-ink")]
-        [TestCase("go-locked", "locked-ink")]
-        [TestCase("trade-locked", "locked-ink")]
-        [TestCase("take-locked", "locked-ink")]
-        [TestCase("chosen-locked", "locked-ink")]
-        [TestCase("refused", "refused-ink warning over")]
-        [TestCase("refused-light", "refused-ink warning over-light")]
+        [TestCase("locked", "locked-ink")]
         public void WordsAreEasyToRead(string ground, string words)
         {
             foreach (var word in words.Split(' '))
@@ -132,20 +127,17 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Dimmer than open, and still a colour beside the dry face of what is refused.
+        // No button that can be pressed is as grey as one that cannot.
+        [TestCase("button")]
         [TestCase("go")]
         [TestCase("trade")]
         [TestCase("take")]
         [TestCase("chosen")]
-        public void LockedIsNeitherOpenNorRefused(string face)
+        public void WhatIsLockedIsGrey(string face)
         {
-            var locked = Named(face + "-locked");
-            Assert.Less(Light(locked), Light(Named(face)) / 2, "Dimmer than open");
-            Assert.GreaterOrEqual(Contrast(locked, Named("refused")), 1.25f, "Beside refused");
-            Color.RGBToHSV(locked, out var hue, out var strength, out _);
-            Color.RGBToHSV(Named(face), out var before, out _, out _);
-            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(hue * 360, before * 360)), 20, "The same colour");
-            Assert.Greater(strength, 0.35f, "Not grey");
+            Color.RGBToHSV(Named("locked"), out _, out var locked, out _);
+            Color.RGBToHSV(Named(face), out _, out var open, out _);
+            Assert.Less(locked + 0.1f, open);
         }
 
         // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.
@@ -164,6 +156,22 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // A whole screen that is covered or busy lets through what lies behind it, and each word also its own button. Known and left out:
+        // "locked" over bright clay, about 3.4, as nothing can be pressed then. "take" is only an answer, on the panel of its question.
+        [TestCase(5, "button go trade take chosen locked")]
+        [TestCase(231, "button go trade chosen")]
+        public void WordsOnButtonsStayEasyToReadWhileTheScreenIsCovered(int behind, string faces)
+        {
+            Assert.Less(Covered, 1);
+            var back = ((Color)new Color32((byte)behind, (byte)behind, (byte)behind, 255)).linear;
+            foreach (var name in faces.Split(' '))
+            {
+                var face = Color.Lerp(back, ((Color)Named(name)).linear, Covered);
+                var word = Color.Lerp(face, ((Color)Named(name + "-ink")).linear, Covered);
+                Assert.GreaterOrEqual(Contrast(word.gamma, face.gamma), 4.5f, $"{name} over {behind}");
+            }
+        }
+
         // From 1, the same, to 21, black on white.
         internal static float Contrast(Color one, Color other)
         {
@@ -175,6 +183,10 @@ namespace SpaceJunkyard.Tests
         {
             return 0.2126f * color.linear.r + 0.7152f * color.linear.g + 0.0722f * color.linear.b;
         }
+
+        // How much of a covered screen is left.
+        internal static float Covered =>
+            float.Parse(Regex.Match(Text(Folder + "Palette.uss"), @"--covered: ([\d.]+);").Groups[1].Value, CultureInfo.InvariantCulture);
 
         // For tests of a screen, so that a new look needs no new tests.
         internal static Color32 Named(string name)

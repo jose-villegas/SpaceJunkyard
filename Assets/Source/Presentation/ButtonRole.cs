@@ -26,13 +26,30 @@ namespace SpaceJunkyard.Presentation
 
         internal static readonly IReadOnlyList<string> All = new[] { Go, GoLight, Trade, Take, TakeLight, Plain, Refused, Choice };
 
+        // Chosen, open or set, or no longer, as the class that the sheet knows for it.
+        internal static void Mark(VisualElement button, string state, bool on)
+        {
+            if (button.ClassListContains(state) != on)
+            {
+                button.EnableInClassList(state, on);
+                // For the corners of its lower edge: ButtonLock.
+                button.MarkDirtyRepaint();
+            }
+        }
+
         // In place of the one it had.
         internal static void Give(Button button, string role)
         {
+            if (button.ClassListContains(role))
+            {
+                return;
+            }
             foreach (var each in All)
             {
                 button.EnableInClassList(each, each == role);
             }
+            // For the corners of its lower edge: ButtonLock.
+            button.MarkDirtyRepaint();
         }
     }
 }

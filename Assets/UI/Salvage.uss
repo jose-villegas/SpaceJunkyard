@@ -135,10 +135,6 @@
     padding-left: var(--room-price);
     padding-right: var(--room-price);
 }
-/* The badge and the price say why it is refused. */
-#again.refused {
-    opacity: 1;
-}
 /* The ship it builds, smaller than the ones there are. A photo leaves a rim, so at most about 21 units of a ship show. */
 #again > #again-picture {
     position: relative;
@@ -157,13 +153,6 @@
     margin: 0;
     padding: 0;
     font-size: 13px;
-}
-#again.refused > #again-picture {
-    opacity: 0.5;
-}
-/* It is the money that is missing, not a free berth. */
-#again.refused > #again-price {
-    color: var(--over);
 }
 #again-buying {
     position: absolute;
@@ -337,10 +326,6 @@
     width: 50px;
     flex-shrink: 0;
     -unity-text-align: middle-right;
-}
-/* As it is locked and set free again. */
-Button {
-    transition: opacity 0.15s;
 }
 #selection-panel Button {
     height: 44px;
@@ -583,9 +568,6 @@ Button {
 .open-face {
     background-color: var(--chosen);
 }
-.open-face:disabled {
-    background-color: var(--chosen-locked);
-}
 /* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
 .fold-icon:active > .face {
     background-color: rgba(0, 0, 0, 0);
@@ -599,12 +581,6 @@ Button {
     width: 26px;
     height: 26px;
     -unity-background-image-tint-color: var(--chosen-ink);
-}
-.open-face:disabled > .fold-picture {
-    -unity-background-image-tint-color: var(--locked-ink);
-}
-.open-face:disabled > .fold-value {
-    color: var(--locked-ink);
 }
 .fold-sum {
     flex-direction: row;
@@ -660,9 +636,6 @@ Button {
 }
 #speeds Button.chosen {
     color: var(--chosen-ink);
-}
-#speeds Button.chosen:disabled {
-    color: var(--locked-ink);
 }
 /* Around the speed that the time goes on with, over the whole button and its lower edge. */
 .next-ring {
