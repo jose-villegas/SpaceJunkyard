@@ -22,6 +22,8 @@ namespace SpaceJunkyard.Presentation
         // The key of what the state line said last, or null while it was out of sight.
         private string _said;
         private bool _stale;
+        // Its battery is empty and stops it. FleetShip.Empty has the rule, for the badge and the state line as well.
+        private bool _stopped;
         // The last sale of a ship in view, and until when it is news.
         private (Entity Ship, int Number, double Until) _receipt;
 
@@ -63,13 +65,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Every frame, once the state line is up to date.
-        internal void Follow()
+        internal void Follow(bool stopped)
         {
             var said = _stateLine();
-            if (_stale || said != _said)
+            if (_stale || said != _said || stopped != _stopped)
             {
                 _stale = false;
                 _said = said;
+                _stopped = stopped;
                 Show();
             }
         }
@@ -138,7 +141,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _paid.End();
             }
-            if (_bridge.EnergyPercent == 0)
+            if (_stopped)
             {
                 _empty.Tell(1, MessageLevel.Warning, _text.Get("hud.noEnergy"), quiet: IsSaid(_empty, 1, "hud.noEnergy"));
             }

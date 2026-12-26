@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
@@ -272,6 +273,43 @@ namespace SpaceJunkyard.Tests
             SetPhase(ship, CollectionPhase.NoFuelRoute);
             yield return Within(5, () => status.text == Stuck);
             yield return Holds(() => Said() == "", "Seen before");
+        }
+
+        // Its second burn may take the last energy, and it arrives all the same. Badge, state line and message agree.
+        [UnityTest]
+        public IEnumerator AnEmptyShipSaysSoOnlyOnceItStands()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            yield return CloseShip();
+            var ship = Ship(World);
+            var panel = _flight.Q("message-panel");
+            var badge = _flight.Q("ship-state");
+            var status = _flight.Q<Label>("status");
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            HoldBattery(ship);
+            var orbit = World.GetComponentData<Orbiter>(ship);
+            var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+            var ahead = new Orbiter(orbit.Radius, orbit.CurrentAngle + 1);
+            World.SetComponentData(ship, OrbitTransfer.Plan(orbit, ahead, mass));
+            yield return Within(5, () => World.GetComponentData<ShipEnergy>(ship).Kept > 0);
+            var energy = World.GetComponentData<ShipEnergy>(ship);
+            energy.Remaining = energy.Kept = 0;
+            World.SetComponentData(ship, energy);
+            yield return Within(5, () => bridge.EnergyPercent == 0);
+            yield return Holds(() => !Shown(panel) && Said() == "" && status.text != Flat && !Says(badge, "warning", "empty"), "It goes on");
+            Assert.AreEqual(0, bridge.EnergyPercent);
+            Assert.Greater(World.GetComponentData<OrbitTransfer>(ship).Remaining, 0, "Still under way");
+
+            World.SetComponentData(ship, default(OrbitTransfer));
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Said() == Flat);
+            Assert.AreEqual((Flat, "1"), (status.text, MessageCount));
+            Assert.IsTrue(Says(badge, "warning", "empty"));
+
+            // A trip whose first burn is still ahead needs the energy that is not there.
+            World.SetComponentData(ship, OrbitTransfer.Plan(orbit, ahead, mass, preparation: 1000));
+            yield return Holds(() => status.text == Flat && MessageCount == "1" && Says(badge, "warning", "empty"), "It waits for its first burn");
         }
 
         [UnityTest]

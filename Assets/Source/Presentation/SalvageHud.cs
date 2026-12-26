@@ -372,7 +372,7 @@ namespace SpaceJunkyard.Presentation
                 _status.EnableInClassList(OutOfEnergy, trouble == OutOfEnergy);
                 _status.EnableInClassList(Stuck, trouble == Stuck);
             }
-            _messages.Follow();
+            _messages.Follow(empty);
             // It stays when the panel is closed.
             _state.Show(level, doing);
             var open = _orbit.Size == PanelSize.Open;
