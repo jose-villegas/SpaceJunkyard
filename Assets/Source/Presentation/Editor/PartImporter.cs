@@ -1,37 +1,21 @@
-using System;
-using System.IO;
 using UnityEditor.AssetImporters;
+using UnityEngine;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // Bakes a part definition when it is imported, so the game never reads one while it plays. The version goes up with the bake,
-    // and when BakedPart changes, its name and place included: otherwise old imports stay.
+    // The version goes up with the bake, and when BakedPart changes, its name and place included: otherwise old imports stay.
     [ScriptedImporter(4, "part")]
-    internal sealed class PartImporter : ScriptedImporter
+    internal sealed class PartImporter : DefinitionImporter
     {
-        public override void OnImportAsset(AssetImportContext context)
+        private protected override string What => "part";
+
+        private protected override int MostBytes => PartDefinition.MostBytes;
+
+        private protected override Object[] Bake(string text, string file)
         {
-            try
-            {
-                if (new FileInfo(context.assetPath).Length > PartDefinition.MostBytes)
-                {
-                    throw new FormatException($"The part definition is longer than {PartDefinition.MostBytes / 1024} KB.");
-                }
-                var definition = PartDefinition.Read(File.ReadAllText(context.assetPath));
-                var file = Path.GetFileNameWithoutExtension(context.assetPath);
-                if (definition.Id != file)
-                {
-                    throw new FormatException($"The Id {definition.Id} is not the name of the file. Saves and pictures go by both.");
-                }
-                var part = PartBake.Bake(definition);
-                part.name = definition.Id;
-                context.AddObjectToAsset("part", part);
-                context.SetMainObject(part);
-            }
-            catch (FormatException e)
-            {
-                context.LogImportError($"{context.assetPath}: {e.Message}");
-            }
+            var definition = PartDefinition.Read(text);
+            ExpectId(definition.Id, file);
+            return new Object[] { PartBake.Bake(definition) };
         }
     }
 }

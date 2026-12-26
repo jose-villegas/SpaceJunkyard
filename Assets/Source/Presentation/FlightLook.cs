@@ -15,7 +15,7 @@ namespace SpaceJunkyard.Presentation
         private const float RestoreSeconds = 0.25f;
         private const float GlideSeconds = 1;
         // In radii of the planet. The clouds reach up to 1.08.
-        private const float Clear = 1.12f;
+        internal const float Clear = 1.12f;
         // Degrees a second over the planet, so that it only takes a moment to cross from above to below.
         private const float ClimbSpeed = 600;
         // For another ship, whose climb is mostly over before the camera gets there.
