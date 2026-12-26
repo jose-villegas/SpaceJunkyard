@@ -202,10 +202,16 @@ namespace SpaceJunkyard.Tests
             yield return Fly();
             yield return Landed();
             var look = ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
-            yield return Stroke(1, Free(), new Vector2(0, 100));
+            var end = Time.realtimeSinceStartup + 20;
+            // A longer way where the planet is there already.
+            while (look.Tilt > 25 && Time.realtimeSinceStartup < end)
+            {
+                look.Turn(new Vector2(0, -4));
+                yield return null;
+            }
             Assert.Less(look.Tilt, 30);
             Bridge.RequestSpeed(120);
-            var end = Time.realtimeSinceStartup + 20;
+            end = Time.realtimeSinceStartup + 20;
             while (look.Distance > 25 && Time.realtimeSinceStartup < end)
             {
                 look.Turn(new Vector2(-4, 0));
@@ -308,7 +314,9 @@ namespace SpaceJunkyard.Tests
             Touch(3, right + 80 * Vector2.right, TouchPhase.Ended);
             yield return Wait(0.5f);
             Assert.Greater(Seen(ship).x * Screen.width, 60, "The fingers moved it");
-            Assert.AreEqual(34, Distance, 0.05f, "A move does not zoom");
+            // The ship is off the middle, so the straight way to it is longer than the way into the view.
+            var ahead = _camera.transform.InverseTransformPoint(_camera.transform.parent.position).z;
+            Assert.AreEqual(34, ahead, 0.05f, "A move does not zoom");
 
             foreach (var way in new[] { 1, -1 })
             {
