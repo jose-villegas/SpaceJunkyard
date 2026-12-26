@@ -146,6 +146,13 @@ namespace SpaceJunkyard.Presentation
             _aside = Vector3.ClampMagnitude(_aside + Rotation * by, Aside);
         }
 
+        // The distance that was asked for last.
+        internal float Goal
+        {
+            get => _goal;
+            set => _goal = value;
+        }
+
         // Whatever is in view keeps its place on the screen.
         internal void Zoom(float factor)
         {

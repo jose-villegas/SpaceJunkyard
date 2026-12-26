@@ -67,10 +67,10 @@ namespace SpaceJunkyard.Tests
                 yield return null;
             }
             Touch(3, Free() + new Vector2(200, 50), TouchPhase.Ended);
-            yield return null;
+            yield return Wait(0.5f);
             var seen = Seen(ship);
-            Assert.That(seen.x * Screen.width, Is.InRange(65f, 101f), "To the right with the fingers");
-            Assert.That(seen.y * Screen.height, Is.InRange(30f, 51f), "Up with the fingers");
+            Assert.AreEqual(100, seen.x * Screen.width, 2, "To the right with the fingers");
+            Assert.AreEqual(50, seen.y * Screen.height, 2, "Up with the fingers");
             Touch(2, Free() + new Vector2(-200, 50), TouchPhase.Moved);
             yield return null;
             Touch(2, Free() + new Vector2(-200, 50), TouchPhase.Ended);
@@ -282,6 +282,75 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, $"In the planet in frame {i}");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator APinchWithAThumbThatRestsLeavesTheShipWhereItIs()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            Time.timeScale = 0;
+            yield return null;
+            // Off the middle, or a zoom could not take it anywhere. One finger begins a little late.
+            var (left, right) = (Free() + Vector2.left * 60, Free() + Vector2.right * 60);
+            Touch(2, left, TouchPhase.Began);
+            Touch(3, right, TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 10; step++)
+            {
+                Touch(2, left + Mathf.Max(0, 8 * step - 8) * Vector2.right, TouchPhase.Moved);
+                Touch(3, right + 8 * step * Vector2.right, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(2, left + 72 * Vector2.right, TouchPhase.Ended);
+            Touch(3, right + 80 * Vector2.right, TouchPhase.Ended);
+            yield return Wait(0.5f);
+            Assert.Greater(Seen(ship).x * Screen.width, 60, "The fingers moved it");
+            Assert.AreEqual(34, Distance, 0.05f, "A move does not zoom");
+
+            foreach (var way in new[] { 1, -1 })
+            {
+                var seen = Seen(ship);
+                var thumb = Free() + 0.4f * Screen.height * Vector2.left;
+                var (from, to) = way > 0 ? (0.8f, 0.15f) : (0.15f, 0.8f);
+                Touch(4, thumb, TouchPhase.Began);
+                Touch(5, thumb + from * Screen.height * Vector2.right, TouchPhase.Began);
+                yield return null;
+                for (var step = 1; step <= 40; step++)
+                {
+                    Touch(5, thumb + Mathf.Lerp(from, to, step / 40f) * Screen.height * Vector2.right, TouchPhase.Moved);
+                    yield return null;
+                    var off = Vector2.Scale(Seen(ship) - seen, new Vector2(Screen.width, Screen.height)) * Points;
+                    Assert.Less(off.magnitude, 1, $"The ship left its place in step {step}");
+                }
+                Touch(4, thumb, TouchPhase.Ended);
+                Touch(5, thumb + to * Screen.height * Vector2.right, TouchPhase.Ended);
+                yield return Wait(0.5f);
+                Assert.That(Distance, way > 0 ? Is.GreaterThan(100) : Is.LessThan(60), "Out, and in again");
+            }
+
+            // As near as it goes, one finger begins far too early. What looks like a pinch until then leaves nothing behind.
+            for (var i = 0; i < 40; i++)
+            {
+                yield return Wheel(Free(), -1);
+            }
+            yield return Wait(1);
+            var near = Distance;
+            Touch(2, left, TouchPhase.Began);
+            Touch(3, right, TouchPhase.Began);
+            yield return null;
+            for (var step = 1; step <= 10; step++)
+            {
+                Touch(3, right + 8 * step * Vector2.right, TouchPhase.Moved);
+                Touch(2, left + Mathf.Max(0, 8 * step - 14) * Vector2.right, TouchPhase.Moved);
+                yield return null;
+            }
+            Touch(2, left + 66 * Vector2.right, TouchPhase.Ended);
+            Touch(3, right + 80 * Vector2.right, TouchPhase.Ended);
+            yield return Wait(0.5f);
+            Assert.AreEqual(near, Distance, 0.001f * near, "A move at the limit does not zoom");
         }
 
         [UnityTest]

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -13,6 +14,84 @@ namespace SpaceJunkyard.Presentation
         {
             yaw += by.x * DegreesPerPoint;
             pitch = Mathf.Clamp(pitch + by.y * DegreesPerPoint, -YardView.Steepest, YardView.Steepest);
+        }
+    }
+
+    // Two fingers either zoom or move, whichever they do more of, until one of them lifts.
+    internal struct TwoFingers
+    {
+        // This many points further apart or closer together, and it is a zoom.
+        private const float Zooms = 24;
+        // This many points to one side for the point between them, and it is a move. A thumb that rests takes that point half
+        // as far as the other finger goes, so the way to the side has to be this much longer than the way apart.
+        private const float Moves = 12;
+        private const float Longer = 1.5f;
+        // How quickly the view catches up with the way before that was known.
+        private const float Catch = 16;
+
+        // The zoom of the view when they began.
+        internal float From { get; private set; }
+        private Vector2 _between;
+        private float _apart;
+        private float _zoomed;
+        private bool _zooming;
+        private bool _moving;
+        private Vector2 _moved;
+        private Vector2 _late;
+
+        // Whenever a finger comes or goes. Unless two are left, nothing follows.
+        internal void Begin(Dictionary<int, Vector2> fingers, float zoom)
+        {
+            (_between, _apart) = Measure(fingers);
+            (From, _zoomed, _zooming, _moving) = (zoom, 1, false, false);
+        }
+
+        // The zoom now, and by how much it and the place changed since the last time. It zooms at once, and goes back to where
+        // it began if it is a move. A view at its limit went only part of the way there, so the change alone will not do.
+        internal (float Zoom, float Change, Vector2 Move) Follow(Dictionary<int, Vector2> fingers)
+        {
+            if (fingers.Count != 2)
+            {
+                return (From, 1, Vector2.zero);
+            }
+            var (between, apart) = Measure(fingers);
+            var aside = between - _between;
+            var spread = Mathf.Abs(apart - _apart);
+            var slides = aside.magnitude > Longer * spread;
+            if (!_zooming && !_moving)
+            {
+                _zooming = spread >= Zooms;
+                _moving = !_zooming && slides && aside.magnitude >= Moves;
+                if (_moving)
+                {
+                    (_moved, _late) = (aside, _late + aside);
+                }
+            }
+            var zoom = _zooming || !_moving && !slides ? _apart / apart : 1;
+            var step = (From * zoom, zoom / _zoomed, _moving ? aside - _moved : Vector2.zero);
+            (_zoomed, _moved) = (zoom, aside);
+            return step;
+        }
+
+        private static (Vector2 Between, float Apart) Measure(Dictionary<int, Vector2> fingers)
+        {
+            if (fingers.Count != 2)
+            {
+                return default;
+            }
+            using var each = fingers.Values.GetEnumerator();
+            each.MoveNext();
+            var one = each.Current;
+            each.MoveNext();
+            return ((one + each.Current) / 2, Mathf.Max(1, Vector2.Distance(one, each.Current)));
+        }
+
+        // What is still to move, softly, also after the fingers are gone.
+        internal Vector2 CatchUp(float seconds)
+        {
+            var step = _late.magnitude < 0.5f ? _late : (1 - Mathf.Exp(-Catch * seconds)) * _late;
+            _late -= step;
+            return step;
         }
     }
 

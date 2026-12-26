@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Tools.Camera;
@@ -553,6 +554,71 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(Lowest * Vector3.right, CameraTracker.Outside(Lowest * Vector3.right, Planet), "A ship's own place");
         }
+
+        // What one finger does while the other goes this way, in shares of it, across and along the line between them.
+        [Test]
+        public void APinchOnlyZooms([Values(0, -0.43f, 0.35f)] float alongOther, [Values(0, 0.5f, -0.5f)] float across,
+            [Values(1, -1)] int way, [Values(1, 5, 15)] int speed)
+        {
+            var (one, other) = (Vector2.zero, new Vector2(150, 0));
+            var (zoom, moved) = Slide(one, other, way * new Vector2(alongOther, 0), way * new Vector2(1, across), speed, 0);
+            Assert.AreEqual(0, moved.magnitude, "It moved the ship");
+            Assert.AreEqual(150 / (other + 90 * way * new Vector2(1, across) - 90 * way * new Vector2(alongOther, 0)).magnitude, zoom, 0.001f);
+        }
+
+        [Test]
+        public void APinchZoomsAtOnceAndNeverTurnsIntoAMove()
+        {
+            var two = new TwoFingers();
+            var finger = new Vector2(150, 0);
+            two.Begin(Both(Vector2.zero, finger), 34);
+            Assert.Less(two.Follow(Both(Vector2.zero, finger + new Vector2(5, 0))).Zoom, 0.98f * 34, "Dead under the fingers");
+            two.Follow(Both(Vector2.zero, finger + new Vector2(30, 0)));
+            var aside = new Vector2(0, 200);
+            Assert.AreEqual(0, two.Follow(Both(aside, finger + new Vector2(30, 0) + aside)).Move.magnitude);
+            Assert.AreEqual(0, two.CatchUp(Frame).magnitude);
+        }
+
+        // Not quite parallel, one a little faster, and the other a little late.
+        [Test]
+        public void TwoFingersThatGoTheSameWayOnlyMove([Values(0, 45, 90, 180)] int way, [Values(0, 15, 30)] int apart,
+            [Values(1, 1.2f)] float faster, [Values(0, 10)] int late)
+        {
+            Vector2 Way(float degrees) => new(Mathf.Cos(degrees * Mathf.Deg2Rad), Mathf.Sin(degrees * Mathf.Deg2Rad));
+            var (a, b) = (Way(way - apart / 2f), faster * Way(way + apart / 2f));
+            var (zoom, moved) = Slide(Vector2.zero, new Vector2(150, 0), a, b, 5, late);
+            Assert.AreEqual(1, zoom, 1e-4f, "It zoomed");
+            Assert.Less(Vector2.Distance((90 * b + (90 - late) * a) / 2, moved), 0.01f, "Some of the way is lost");
+        }
+
+        // Both go on for 90 points, or a little less for the first when it begins late. Then they lift.
+        private static (float Zoom, Vector2 Moved) Slide(Vector2 one, Vector2 other, Vector2 a, Vector2 b, int speed, int late)
+        {
+            var two = new TwoFingers();
+            two.Begin(Both(one, other), 1);
+            var (zoom, moved) = (1f, Vector2.zero);
+            void Move(Vector2 by)
+            {
+                Assert.Less(by.magnitude, 2.5f * speed + 4, "A jump");
+                moved += by;
+            }
+            for (var gone = speed; gone <= 90; gone += speed)
+            {
+                var (now, change, by) = two.Follow(Both(one + Mathf.Max(0, gone - late) * a, other + gone * b));
+                zoom *= change;
+                Assert.AreEqual(now, zoom, 1e-4f);
+                Move(by + two.CatchUp(Frame));
+            }
+            two.Begin(Both(one, other), 1);
+            for (var i = 0; i < 60; i++)
+            {
+                Move(two.CatchUp(Frame));
+            }
+            Assert.AreEqual(0, two.CatchUp(Frame).magnitude, "It never comes to rest");
+            return (zoom, moved);
+        }
+
+        private static Dictionary<int, Vector2> Both(Vector2 one, Vector2 other) => new() { [1] = one, [2] = other };
 
         [Test]
         public void ZoomKeepsTheShipWhereItIsOnTheScreen()
