@@ -22,6 +22,10 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _after;
         private float _ran;
 
+        private float Hidden => _words.layout.width - _window.layout.width;
+        // All of its words have been in sight, the last ones for a moment.
+        internal bool SeenWhole => _window == null || !(Hidden > Slack) || _ran >= Waits + Hidden / Speed + WaitsAtEnd;
+
         internal MessageRow(bool oneLine = false)
         {
             AddToClassList("message");
@@ -70,7 +74,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _ran += seconds;
-            var hidden = _words.layout.width - _window.layout.width;
+            var hidden = Hidden;
             var x = hidden > Slack ? -Along(_ran, hidden) : 0;
             _before.EnableInClassList("shown", x < -Slack);
             _after.EnableInClassList("shown", hidden + x > Slack);

@@ -365,6 +365,40 @@ namespace SpaceJunkyard.Tests
             line.RemoveFromHierarchy();
         }
 
+        [UnityTest]
+        public IEnumerator ALongLineStaysUntilItsEndWasSeen()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var line = new PopUp(true) { OnlySideways = true, style = { position = Position.Absolute, left = Length.Percent(40), top = Length.Percent(40), width = 150 } };
+            _root.Q("yard").Add(line);
+            const string text = "Far too many words for a line this short";
+            line.Show(MessageLevel.Info, text);
+            yield return LayoutSettles();
+            var words = line.Q(className: "words");
+            var hidden = words.layout.width - line.Q(className: "window").layout.width;
+            Assert.Greater(2 + hidden / 30, MessageTime.Seconds(MessageLevel.Info, text, false), "Its time alone is too short");
+            void Pass(float seconds)
+            {
+                for (; seconds > 0; seconds -= 0.02f)
+                {
+                    line.Pass(Mathf.Min(seconds, 0.02f));
+                }
+            }
+
+            for (var passed = 0f; passed < 30 && words.style.translate.value.x.value > -hidden + 0.5f; passed += 0.02f)
+            {
+                Assert.IsTrue(line.Shown, "Gone before its end was seen");
+                Pass(0.02f);
+            }
+            Pass(1);
+            Assert.IsTrue(line.Shown, "A moment for its end");
+            Assert.AreEqual(-hidden, words.style.translate.value.x.value, 0.5f);
+            Pass(1);
+            Assert.IsFalse(line.Shown, "Then it leaves");
+            line.RemoveFromHierarchy();
+        }
+
         // A text names the role of a word, and the style sheet gives it its colour.
         [UnityTest]
         public IEnumerator TheWordThatMattersHasTheColourOfItsRole()

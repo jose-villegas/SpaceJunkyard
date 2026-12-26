@@ -235,17 +235,20 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             Travel(Mathf.Clamp((float)seconds, 0, LongestFrame));
-            if (Shown && _stage != Stage.MakingRoom && !Kept)
+            if (Shown && _stage != Stage.MakingRoom && !Kept && !Held)
             {
-                _time.Pass(seconds);
-                if (!Held)
-                {
-                    _row.Run(Mathf.Clamp((float)seconds, 0, LongestFrame));
-                }
-                if (_time.Over)
-                {
-                    Leave(MessageEnd.Over);
-                }
+                Stand(seconds);
+            }
+        }
+
+        private void Stand(double seconds)
+        {
+            _time.Pass(seconds);
+            _row.Run(Mathf.Clamp((float)seconds, 0, LongestFrame));
+            // Words that run may need longer than it takes to read them.
+            if (_time.Over && _row.SeenWhole)
+            {
+                Leave(MessageEnd.Over);
             }
         }
 
