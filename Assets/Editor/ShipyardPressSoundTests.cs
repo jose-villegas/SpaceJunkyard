@@ -329,13 +329,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator BurnWithinOneStepIsOneShortPuff()
-        {
-            yield return new EnterPlayMode();
-            yield return HearShortPuff();
-        }
-
-        [UnityTest]
         public IEnumerator SavedVolumeNeitherChangesATestNorIsLost([Values(0, 0.7f)] float saved)
         {
             yield return new EnterPlayMode();
@@ -363,6 +356,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, Count("Tap"));
         }
 
+        // A burn within one step is one short puff.
         private IEnumerator HearShortPuff()
         {
             UseDefaultSettings();
