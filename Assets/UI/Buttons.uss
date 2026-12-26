@@ -38,6 +38,10 @@
 .does-go:hover {
     --face: var(--go-light);
 }
+.does-go > .sign, .does-trade > .sign, .does-take > .sign {
+    --kind: "sign";
+    --face: var(--button);
+}
 .does-go > .sign {
     -unity-background-image-tint-color: var(--go-ink);
 }
@@ -97,6 +101,7 @@
     -unity-background-image-tint-color: var(--locked-ink);
 }
 .refused > .sign, .locked > .sign {
+    --kind: "none";
     -unity-background-image-tint-color: var(--locked-ink);
 }
 .refused > .tile-picture, .locked > .tile-picture {

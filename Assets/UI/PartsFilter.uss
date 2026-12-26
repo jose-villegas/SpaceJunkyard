@@ -41,6 +41,7 @@
     --face: var(--groove);
 }
 .filtering #filter-face .filter-icon {
+    color: var(--sign);
     -unity-background-image-tint-color: var(--sign);
 }
 .filtering #parts-filter.active #filter-face, #parts-filter.active #filter-face {

@@ -51,17 +51,10 @@ MonoBehaviour:
       Colour: 0
       Own: {r: 0.01568627, g: 0.01960784, b: 0.1019608, a: 1}
       Strength: 0.75
-    - Part: 1
-      Offset: {x: 0, y: 0}
-      Blur: 0.5
-      Spread: 1.5
-      Colour: 0
-      Own: {r: 0.2313726, g: 0.2666667, b: 0.5372549, a: 1}
-      Strength: 1
     - Part: 0
-      Offset: {x: 1, y: 1.5}
-      Blur: 1.5
-      Spread: 1
+      Offset: {x: 0, y: -2.5}
+      Blur: 1
+      Spread: -1.4
       Colour: 0
       Own: {r: 0.7137255, g: 0.7529412, b: 1, a: 1}
       Strength: 0.35
@@ -192,6 +185,14 @@ MonoBehaviour:
     Shade: 1
     ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
     ShadeFrom: 0.3
+    Angle: 162
+    Roll: 0
+  - Name: sign
+    Layers: []
+    Broad: 1
+    Shade: 0
+    ShadeOwn: {r: 0, g: 0, b: 0, a: 1}
+    ShadeFrom: 0.42
     Angle: 162
     Roll: 0
   - Name: dry

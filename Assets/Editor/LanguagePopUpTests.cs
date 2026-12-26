@@ -371,6 +371,32 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The choice has the focus either way, so that keys go on from it.
+        [UnityTest]
+        public IEnumerator OnlyKeysShowAFrameAroundTheLanguage()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                yield return OpenLanguages(menu);
+                var choice = (VisualElement)menu.panel.focusController.focusedElement;
+                Assert.Greater(choice.resolvedStyle.borderLeftWidth, 0, "Opened with the keys");
+                using (var down = PointerDownEvent.GetPooled())
+                {
+                    down.target = menu.Q("language-title");
+                    menu.SendEvent(down);
+                }
+                yield return null;
+                yield return null;
+                choice.Focus();
+                yield return null;
+                Assert.AreSame(choice, menu.panel.focusController.focusedElement);
+                Assert.AreEqual(0, choice.resolvedStyle.borderLeftWidth, "After a finger");
+            }
+        }
+
         private static IEnumerator OpenLanguages(VisualElement menu)
         {
             SpaceJunkyardTests.Submit(menu.Q<Button>("language-choice"));
