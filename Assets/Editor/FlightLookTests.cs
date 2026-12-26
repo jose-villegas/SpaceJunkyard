@@ -324,6 +324,63 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(_look.Distance, 5.3f, "Closer than the ship allows");
         }
 
+        // At 120x the planet passes the line to the ship while the camera goes round.
+        [Test]
+        public void TheCameraGoesRoundOnOneSide([Values(-20, -11, -5, 0)] int begins, [Values(0, 1, 4)] int beside, [Values(1, -1)] int way)
+        {
+            _look.Limit(3.5f, 180, true);
+            _planet = Quaternion.Euler(beside, way * -30, 0) * (Lowest * Vector3.back);
+            Turn(new Vector2(0, -120), 90);
+            Run(1);
+            Assert.Less(_look.Distance, 12, "Not at the ship");
+            for (var angle = -30f; angle < 50; angle += 45 * Frame)
+            {
+                if (angle >= begins)
+                {
+                    _look.Limit(5.4f, 180, true);
+                }
+                var last = _look.Place;
+                _planet = Quaternion.Euler(beside, way * angle, 0) * (Lowest * Vector3.back);
+                Step();
+                Assert.Greater(Vector3.Distance(_planet, _look.Place), Clear);
+                Assert.Less(Vector3.Distance(last, _look.Place), 6, $"A jump at {angle}");
+            }
+            Assert.Greater(_look.Distance, 30, "Beyond the planet");
+        }
+
+        // The planet holds the camera at the ship or beyond, and then it is gone. A pinch comes in one piece or in many.
+        [Test]
+        public void APinchFromAViewThatThePlanetHoldsStartsThere([Values(18, 34)] int zoom, [Values] bool behind, [Values(5, 39)] int angle,
+            [Values(0.5f, 0.9f, 1.1f, 1.6f)] float by, [Values(1, 30)] int pieces)
+        {
+            _look.Zoom(zoom / 34f);
+            Run(1);
+            _planet = Quaternion.Euler(0, behind ? 70 : angle, 0) * (26 * (behind ? Vector3.forward : Vector3.back));
+            Turn(new Vector2(0, -120), 90);
+            for (var degrees = 70; behind && degrees <= 180 - angle; degrees++)
+            {
+                _planet = Quaternion.Euler(0, degrees, 0) * (26 * Vector3.forward);
+                Step();
+            }
+            Run(1);
+            var shown = _look.Distance;
+            Assert.Greater(Mathf.Abs(Mathf.Log(shown / zoom)), 0.05f, "The planet holds nothing");
+            for (var i = 0; i < pieces; i++)
+            {
+                _look.Zoom(Mathf.Pow(by, 1f / pieces));
+                Step();
+            }
+            _planet = 1000 * Vector3.right;
+            Run(2);
+            if (!behind)
+            {
+                // At the ship it waits for a finger.
+                Assert.That(_look.Distance, Is.InRange(Mathf.Min(1, by) * shown - 0.01f, Mathf.Max(4, by * shown) + 0.01f));
+                Turn(new Vector2(4, 0), 30);
+            }
+            Assert.AreEqual(Mathf.Max(4, by * shown), _look.Distance, 0.01f * shown);
+        }
+
         // A pinch starts from what shows, also where the planet holds the camera.
         [Test]
         public void APinchStartsFromWhatShows([Values] bool behind)
@@ -405,7 +462,7 @@ namespace SpaceJunkyard.Tests
                 Run(1);
                 Turn(new Vector2(0, -110), 60);
             }
-            _look.Zoom((closer ? 9 : 34) / (closer ? 34 : _look.Distance));
+            _look.Zoom((closer ? 9 : 34) / _look.Distance);
             Run(1);
             Assert.AreEqual(closer, _look.Distance > 26, "Still on its side");
             var before = _look.Distance;

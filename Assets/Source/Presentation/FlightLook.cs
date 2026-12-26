@@ -40,6 +40,8 @@ namespace SpaceJunkyard.Presentation
         private const int MostStrides = 8;
         // Long enough for a glide to any ship.
         private const float ReturnSeconds = 3;
+        // A zoom that rests for so many seconds is over.
+        private const float Pause = 0.3f;
         // How softly the camera meets the planet, on the scale of a zoom.
         private const float Soft = 0.06f;
 
@@ -51,8 +53,13 @@ namespace SpaceJunkyard.Presentation
         private float _zoom;
         // The camera is beyond the planet with 1, before it with -1, and it is nowhere near with 0.
         private float _side;
+        // The side of the planet that it goes round on, from the planet's centre. It keeps to that one, wherever the planet moves
+        // meanwhile. Zero when it is not on its way.
+        private Vector3 _round;
         // How far the fingers dragged since the last step.
         private Vector2 _drag;
+        // While this lasts, the next zoom goes on from the last one.
+        private float _zooming;
         // While this lasts, the camera goes back to the chosen zoom by itself.
         private float _returning;
         private Vector3 _planet;
@@ -83,15 +90,13 @@ namespace SpaceJunkyard.Presentation
         {
             get
             {
-                var room = _clear > 0 && Angle < Edge ? Through(Angle * Mathf.Deg2Rad) : 0;
-                var past = Mathf.Log(Distance / Touch);
-                if (Mathf.Abs(past) >= room)
+                if (!Passes(out var room, out var past) || _round == Vector3.zero)
                 {
                     return Way * Distance;
                 }
-                var before = Way * (Touch * Mathf.Exp(-room)) - _planet;
-                var beyond = Way * (Touch * Mathf.Exp(room)) - _planet;
-                return _planet + Vector3.Slerp(before, beyond, 0.5f + past / (2 * room));
+                var over = _clear * _round;
+                var end = Way * (Touch * Mathf.Exp(past < 0 ? -room : room)) - _planet;
+                return _planet + Vector3.Slerp(over, end, Mathf.Abs(past) / room);
             }
         }
         // The same from a distance of one.
@@ -144,12 +149,12 @@ namespace SpaceJunkyard.Presentation
         // Whatever is in view keeps its place on the screen.
         internal void Zoom(float factor)
         {
-            // It goes on from what shows, where the planet holds the camera elsewhere than the zoom.
-            var held = Mathf.Log(Distance / _zoom);
-            if (_side <= 0 ? held < -Soft : held > Soft && factor > 1 && Distance * Way.magnitude > Far * Farthest)
+            // A pinch begins from what shows, though the planet may hold the camera elsewhere than the zoom.
+            if (_zooming <= 0 && Mathf.Abs(Mathf.Log(Distance / _zoom)) > 0.001f)
             {
                 _goal = _zoom = Distance;
             }
+            _zooming = Pause;
             _goal *= factor;
         }
 
@@ -193,6 +198,7 @@ namespace SpaceJunkyard.Presentation
                 _aside = Left(ref _centring, seconds / _centringSeconds) * _centredFrom;
             }
             _returning = Mathf.Max(0, _returning - seconds);
+            _zooming -= seconds;
             _planet = planet;
             var clear = Mathf.Max(ClearRadii * radius, radius + ClearHeight);
             _clear = radius > 0 && planet.magnitude > clear ? clear : 0;
@@ -207,6 +213,18 @@ namespace SpaceJunkyard.Presentation
             var dragged = _drag != Vector2.zero;
             Drag(seconds);
             Follow(seconds, Mathf.Abs(Mathf.Log(_zoom / zoom)), dragged);
+            // The nearest side at first, or over the top if the planet is right in the middle.
+            var round = !Passes(out _, out _) ? Vector3.zero : _round != Vector3.zero ? _round : 0.001f * (Rotation * Vector3.up) - _planet;
+            _round = Vector3.ProjectOnPlane(round, Way).normalized;
+        }
+
+        // Whether the camera is on its way past the planet: how far from the middle of that way it begins and ends, and how far
+        // from there the camera is.
+        private bool Passes(out float room, out float past)
+        {
+            room = _clear > 0 && Angle < Edge ? Through(Angle * Mathf.Deg2Rad) : 0;
+            past = _clear > 0 ? Mathf.Log(Distance / Touch) : 0;
+            return Mathf.Abs(past) < room;
         }
 
         private void Centre(float seconds)
