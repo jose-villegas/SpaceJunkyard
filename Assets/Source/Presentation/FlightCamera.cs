@@ -52,6 +52,11 @@ namespace SpaceJunkyard.Presentation
             _hands.LetGo();
         }
 
+        internal void Cover(bool covered)
+        {
+            _hands.Covered = covered;
+        }
+
         private void Update()
         {
             var seconds = Time.unscaledDeltaTime;

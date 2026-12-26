@@ -447,7 +447,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => _flight.Q("again").enabledSelf);
             CheckMoney(true);
             var offer = int.Parse(_flight.Q<Label>("again-price").text[1..]);
-            PressFlight("again");
+            yield return BuyAnother();
             yield return Within(10, () => Ship(World) != first);
             var second = Ship(World);
             yield return CheckBerths(first, second);

@@ -10,16 +10,28 @@ namespace SpaceJunkyard.Presentation
     {
         private readonly VisualElement _dim;
         private readonly Button _cancel;
+        // How long it takes no answer once it is there, and how long it takes to fade away, in seconds.
+        private readonly float _settles;
+        private readonly float _fades;
         // Where Cancel and Escape arrive once a tap beside the answers has taken the keys away.
         private VisualElement _keys;
         private Focusable _asked;
+        private double _answersFrom;
+        // The last press came before that.
+        private bool _early;
+
+        internal event Action Closed;
 
         internal bool IsOpen { get; private set; }
 
-        internal QuestionBox(VisualElement dim, Button cancel)
+        internal QuestionBox(VisualElement dim, Button cancel, float settles = 0, float fades = 0)
         {
             _dim = dim;
             _cancel = cancel;
+            _settles = settles;
+            _fades = fades;
+            _dim.RegisterCallback<PointerDownEvent>(Wait, TrickleDown.TrickleDown);
+            _dim.RegisterCallback<NavigationSubmitEvent>(Wait, TrickleDown.TrickleDown);
             _cancel.clicked += Close;
             _dim.RegisterCallback<ClickEvent>(CloseOnDim);
             _dim.RegisterCallback<NavigationMoveEvent>(MoveWithin, TrickleDown.TrickleDown);
@@ -31,6 +43,8 @@ namespace SpaceJunkyard.Presentation
         {
             Close();
             _cancel.clicked -= Close;
+            _dim.UnregisterCallback<PointerDownEvent>(Wait, TrickleDown.TrickleDown);
+            _dim.UnregisterCallback<NavigationSubmitEvent>(Wait, TrickleDown.TrickleDown);
             _dim.UnregisterCallback<ClickEvent>(CloseOnDim);
             _dim.UnregisterCallback<NavigationMoveEvent>(MoveWithin, TrickleDown.TrickleDown);
         }
@@ -43,6 +57,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             IsOpen = true;
+            Settle();
             _keys = _dim.panel.visualTree;
             _asked = _dim.panel.focusController.focusedElement;
             _keys.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
@@ -52,6 +67,12 @@ namespace SpaceJunkyard.Presentation
             // Fades in once it is laid out.
             _dim.schedule.Execute(() => _dim.EnableInClassList("seen", IsOpen));
             _cancel.Focus();
+        }
+
+        // Takes no answer for a moment, in real time.
+        internal void Settle()
+        {
+            _answersFrom = Time.realtimeSinceStartupAsDouble + _settles;
         }
 
         // After an answer that did not work.
@@ -69,10 +90,28 @@ namespace SpaceJunkyard.Presentation
             IsOpen = false;
             _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
             _keys.UnregisterCallback<KeyDownEvent>(CloseOnEscape);
-            _dim.RemoveFromClassList("open");
             _dim.RemoveFromClassList("seen");
+            if (_fades > 0)
+            {
+                _dim.schedule.Execute(() => _dim.EnableInClassList("open", IsOpen)).ExecuteLater((long)(1000 * _fades));
+            }
+            else
+            {
+                _dim.RemoveFromClassList("open");
+            }
             _keys.UnregisterCallback<FocusInEvent>(KeepKeys);
             _asked?.Focus();
+            Closed?.Invoke();
+        }
+
+        // Neither before it has settled nor on its way out.
+        private void Wait(EventBase evt)
+        {
+            _early = !IsOpen || Time.realtimeSinceStartupAsDouble < _answersFrom;
+            if (_early)
+            {
+                evt.StopImmediatePropagation();
+            }
         }
 
         // From answer to answer, and nowhere else. Tab goes round.
@@ -104,7 +143,7 @@ namespace SpaceJunkyard.Presentation
 
         private void CloseOnDim(ClickEvent evt)
         {
-            if (evt.target == _dim)
+            if (evt.target == _dim && !_early)
             {
                 Close();
             }

@@ -83,17 +83,19 @@ namespace SpaceJunkyard.World.Ships
         // Mochi, Mochi 2, Mochi 3. Long names give way so that the number always shows.
         internal static string Number(string name, int number)
         {
-            var space = name.LastIndexOf(' ');
-            if (space > 0 && int.TryParse(name[(space + 1)..], out _))
-            {
-                name = name[..space];
-            }
+            name = Unnumbered(name);
             var suffix = $" {number}";
             while (Encoding.UTF8.GetByteCount(name + suffix) > FixedString64Bytes.UTF8MaxLengthInBytes)
             {
                 name = name[..^(name.Length > 1 && char.IsLowSurrogate(name[^1]) ? 2 : 1)];
             }
             return name + suffix;
+        }
+
+        internal static string Unnumbered(string name)
+        {
+            var space = name.LastIndexOf(' ');
+            return space > 0 && int.TryParse(name[(space + 1)..], out _) ? name[..space] : name;
         }
 
         private static Entity Add(EntityManager manager, ShipLaunch launch)

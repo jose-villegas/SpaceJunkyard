@@ -106,7 +106,7 @@ namespace SpaceJunkyard.Presentation
             _map = new OrbitMap(_orbitPanel);
             commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(commands.customStyle);
-            _fleet = new FleetControls(commands, _bridge, _orbit);
+            _fleet = new FleetControls(commands, resources, _bridge, _orbit);
             _language = GameLanguage.Watch(Translate);
             _collect.clicked += Collect;
             _sell.clicked += Sell;
@@ -122,6 +122,7 @@ namespace SpaceJunkyard.Presentation
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
             _flight = new FlightCamera(commands, _camera, _bridge, resources);
+            _fleet.Covers += _flight.Cover;
             // After the view, whose hands keep a pinch from pressing buttons.
             _touch = new ClayTouch(commands);
             _moneyTouch = new ClayTouch(resources);
@@ -133,6 +134,7 @@ namespace SpaceJunkyard.Presentation
         {
             LeaveCheats();
             _language.Dispose();
+            _fleet.Covers -= _flight.Cover;
             _flight.Dispose();
             _touch.Dispose();
             _moneyTouch.Dispose();

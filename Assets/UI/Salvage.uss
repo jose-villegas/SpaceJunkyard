@@ -46,7 +46,7 @@
     font-size: 21px;
     -unity-text-align: middle-left;
 }
-/* As narrow as its ships. */
+/* FleetList.cs gives it the width of as many pictures as fit beside the ship's panel, and the height of its rows. */
 #fleet-panel {
     display: none;
     right: 18px;
@@ -54,10 +54,26 @@
 }
 #fleet-panel.open {
     width: auto;
+    height: auto;
+}
+/* The badges of the first row reach over the edge of the panel. */
+#fleet-list {
+    height: 50px;
+    margin-top: -2px;
+    transition: height 0.17s;
+}
+/* Its soft edges end at the round corners of the panel. */
+#fleet-list.scrolls {
+    border-radius: var(--round-fold);
+    overflow: hidden;
+}
+#fleet-list.at-once {
+    transition-duration: 0s;
 }
 #fleet-row {
-    height: 48px;
-    padding: 0 50px 0 2px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 4px 48px 0 2px;
 }
 #fleet-toggle .fold-picture {
     background-image: url("Lucide/layout-grid.png");
@@ -72,10 +88,13 @@
     flex-shrink: 0;
     min-width: 44px;
     height: 44px;
-    margin: 0 2px 0 0;
+    margin: 0 2px 2px 0;
     padding: 0;
     border-width: 0;
     border-radius: var(--round-tile);
+}
+#fleet-row > .tile {
+    width: 44px;
 }
 /* The ship in view. */
 .tile.chosen {
@@ -130,7 +149,7 @@
 #again {
     align-items: center;
     justify-content: flex-start;
-    padding: 0 4px;
+    padding: 0;
 }
 /* The badge and the price say why it is refused. */
 #again.refused {
@@ -158,8 +177,8 @@
 #again.refused > #again-picture {
     opacity: 0.5;
 }
-/* It is the money that is missing, not a free berth. */
-#again.refused > #again-price {
+/* It is the money that is missing, not a free berth or a place in the fleet. */
+#again.dear > #again-price {
     color: var(--over);
 }
 #again-buying {

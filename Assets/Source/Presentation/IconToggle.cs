@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation
         private readonly Button _icon;
         private readonly List<Label> _values;
         private readonly IconDrum _faces;
+        // Only for a number that rolls.
+        private List<NumberDrum> _drums;
         private bool _givesWay;
         private bool _answers;
 
@@ -99,6 +101,7 @@ namespace SpaceJunkyard.Presentation
             _icon.clicked -= Tap;
             _area.CompactChanged -= Restore;
             _faces.Dispose();
+            _drums?.ForEach(drum => drum.Dispose());
         }
 
         // Smaller for as long as a neighbour needs the room. The choice stays, and a tap brings the panel back.
@@ -108,6 +111,16 @@ namespace SpaceJunkyard.Presentation
             {
                 _givesWay = givesWay;
                 Show(!UiMotion.Reduced);
+            }
+        }
+
+        // The same number, whose changed digits roll. Without a direction it is there at once.
+        internal void Roll(string value, int direction)
+        {
+            _drums ??= _values.ConvertAll(label => new NumberDrum(label));
+            foreach (var drum in _drums)
+            {
+                drum.Show(value, UiMotion.Reduced ? 0 : direction);
             }
         }
 

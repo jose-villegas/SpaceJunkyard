@@ -496,14 +496,16 @@ namespace SpaceJunkyard.Presentation
         private (int Price, bool Possible, bool TooDear) PriceAgain(Entity selected, int ships)
         {
             if (!SystemAPI.HasComponent<ShipDesign>(selected) || !SystemAPI.TryGetSingleton<ShipSlip>(out var slip) ||
-                ships >= slip.MostShips || !ClayShipSystem.TryGetClay(EntityManager, selected, out _))
+                !ClayShipSystem.TryGetClay(EntityManager, selected, out _))
             {
                 return default;
             }
             var price = SystemAPI.GetComponent<ShipDesign>(selected).Price;
             var free = _berths.TryNearest(EntityManager, selected, out var berth);
             price += free ? berth.Fee : 0;
-            return (price, free && Cash >= price, Cash < price);
+            // No money would help a full fleet.
+            var full = ships >= slip.MostShips;
+            return (price, free && !full && Cash >= price, !full && Cash < price);
         }
 
         // The answer may take a while. A ship that arrived has used up its request.

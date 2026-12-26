@@ -85,15 +85,17 @@
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="fleet-panel" class="panel fold low">
-            <!-- A tile for each ship, then the one more. -->
-            <ui:VisualElement name="fleet-row" class="row fold-body">
-                <ui:Button name="again" class="does-trade tile">
-                    <ui:VisualElement name="again-picture" class="tile-picture" picking-mode="Ignore" />
-                    <ui:Label name="again-price" picking-mode="Ignore" />
-                    <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
-                    <SpaceJunkyard.Presentation.PanelBadge name="again-state" />
-                </ui:Button>
-            </ui:VisualElement>
+            <!-- The one more, then a tile for each ship. -->
+            <ui:ScrollView name="fleet-list" class="fold-body" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
+                <ui:VisualElement name="fleet-row" class="row">
+                    <ui:Button name="again" class="does-trade tile">
+                        <ui:VisualElement name="again-picture" class="tile-picture" picking-mode="Ignore" />
+                        <ui:Label name="again-price" picking-mode="Ignore" />
+                        <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
+                        <SpaceJunkyard.Presentation.PanelBadge name="again-state" />
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:ScrollView>
             <ui:Button name="fleet-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />

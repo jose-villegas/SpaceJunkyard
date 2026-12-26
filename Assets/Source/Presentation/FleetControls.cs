@@ -9,13 +9,13 @@ using Application = UnityEngine.Device.Application;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The player's ships in a row, always in the order they were bought. A tap on one shows it. After the last stands one
-    // more like the ship in view, with its picture and price. Its badge tells whether it can be had, and why a purchase came to
-    // nothing shows on top of the row.
+    // One more like the ship in view, with its picture and price, and then the player's ships, always in the order they were
+    // bought. A tap on one shows it. The first tile stays in its place when nothing can be bought, and asks before it buys. Why
+    // a purchase came to nothing shows on top of the list.
     internal sealed class FleetControls : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
-        // Fills the column above the fleet on a small screen.
+        // It is where a long list or a refusal wants to be on a small screen.
         private readonly IconToggle _map;
         private readonly VisualElement _mapPanel;
         private readonly PopUp _refusal = new() { name = "refusal", Edge = Vector2.right, Closable = !Application.isMobilePlatform };
@@ -23,6 +23,8 @@ namespace SpaceJunkyard.Presentation
         private readonly IconToggle _toggle;
         private readonly PanelBadge _state;
         private readonly VisualElement _row;
+        private readonly FleetList _list;
+        private readonly BuyQuestion _question;
         private readonly List<Tile> _tiles = new();
         private readonly Button _again;
         private readonly Label _price;
@@ -38,11 +40,20 @@ namespace SpaceJunkyard.Presentation
         private float _mapBottom;
         // The refusal has its own words and size, not those of the one before it.
         private bool _came;
-        // The player opened the map after the refusal came.
+        // The player opened the map after the refusal came or the list was opened.
         private bool _mapLast;
+        private int _count;
         private Entity _inView;
 
-        internal FleetControls(VisualElement root, SalvageHudSystem bridge, IconToggle map)
+        // As long as the question before buying covers the flight.
+        internal event Action<bool> Covers
+        {
+            add => _question.Covers += value;
+            remove => _question.Covers -= value;
+        }
+
+        // The question lies in the document on top, or the money would stay bright.
+        internal FleetControls(VisualElement root, VisualElement top, SalvageHudSystem bridge, IconToggle map)
         {
             _bridge = bridge;
             _map = map;
@@ -52,12 +63,17 @@ namespace SpaceJunkyard.Presentation
             _toggle = new IconToggle(_panel, "Fleet", PanelSize.Open);
             _state = _panel.Q<PanelBadge>("fleet-state");
             _row = _panel.Q("fleet-row");
+            _list = new FleetList(_panel);
+            _question = new BuyQuestion(top, bridge);
             _again = _row.Q<Button>("again");
             _price = _again.Q<Label>("again-price");
             _picture = _again.Q("again-picture");
             _offer = _again.Q<PanelBadge>("again-state");
             _buying = _again.Q<WaitingDots>("again-buying");
+            _list.Watch(_again);
             _again.clicked += Buy;
+            _toggle.Tapped += PreferList;
+            _list.Changed += MakeRoom;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
             _refusal.RegisterCallback<GeometryChangedEvent>(Measure);
@@ -77,6 +93,10 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
+            _question.Dispose();
+            _list.Changed -= MakeRoom;
+            _list.Dispose();
+            _toggle.Tapped -= PreferList;
             _again.clicked -= Buy;
             _bridge.FleetChanged -= Refresh;
             _bridge.Bought -= Answer;
@@ -97,6 +117,7 @@ namespace SpaceJunkyard.Presentation
         {
             _text = text;
             _again.tooltip = text.Get("hud.again");
+            _question.Translate(text);
             _refusal.Reword(Why());
         }
 
@@ -110,12 +131,15 @@ namespace SpaceJunkyard.Presentation
                 _state.Meet();
             }
             _panel.style.display = _bridge.FleetKnown ? DisplayStyle.Flex : DisplayStyle.None;
-            _toggle.Value = $"{ships.Count}";
+            _toggle.Roll($"{ships.Count}", _count > 0 ? ships.Count.CompareTo(_count) : 0);
+            _count = ships.Count;
+            _list.Fit(ships.Count + 1);
             while (_tiles.Count < ships.Count)
             {
-                var tile = new Tile(_bridge.ShowShip);
-                _row.Insert(_tiles.Count, tile.Button);
+                var tile = new Tile(ShowShip);
+                _list.Watch(tile.Button);
                 _tiles.Add(tile);
+                _row.Insert(_tiles.Count, tile.Button);
             }
             for (var i = 0; i < _tiles.Count; i++)
             {
@@ -167,19 +191,21 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowOffer()
         {
-            _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            var dear = _bridge.AgainTooDear && !_bridge.Buying;
             ButtonLock.Set(_again, _bridge.CanBuyAgain && !_bridge.Buying);
-            _price.text = $"${_bridge.AgainPrice}";
+            // A ship without a design has none.
+            _price.text = _bridge.AgainPrice > 0 ? $"${_bridge.AgainPrice}" : "";
             _again.EnableInClassList("buying", _bridge.Buying);
-            ButtonRole.Give(_again, _bridge.AgainTooDear && !_bridge.Buying ? ButtonRole.Refused : ButtonRole.Trade);
+            _again.EnableInClassList("dear", dear);
+            ButtonRole.Give(_again, _bridge.CanBuyAgain || _bridge.Buying ? ButtonRole.Trade : ButtonRole.Refused);
             _buying.Waiting = _bridge.Buying;
-            if (_bridge.AgainTooDear && !_bridge.Buying)
+            if (dear)
             {
                 _offer.Show(MessageLevel.Error, BadgeSign.Money);
             }
             else
             {
-                // Without a free berth there is none to be had either.
+                // Without a free berth or with a full fleet there is none to be had either.
                 _offer.Show(_again.enabledSelf ? MessageLevel.Info : null, BadgeSign.More);
             }
         }
@@ -194,8 +220,18 @@ namespace SpaceJunkyard.Presentation
 
         private void Buy()
         {
-            // The last berth may be gone, which is known at once.
-            GameSound.Press(_bridge.BuyAgain);
+            if (_list.Meant)
+            {
+                _question.Ask();
+            }
+        }
+
+        private void ShowShip(Entity ship)
+        {
+            if (_list.Meant)
+            {
+                _bridge.ShowShip(ship);
+            }
         }
 
         private void Answer(Refusal reason)
@@ -224,20 +260,17 @@ namespace SpaceJunkyard.Presentation
             });
         }
 
-        // Whichever came last has the column, if there is no room for both.
+        // Whichever came last has the column, if there is no room for all.
         private void MakeRoom()
         {
-            if (!_came)
-            {
-                return;
-            }
             // Another layout opened it again, and there it may reach further down.
             _pushed &= _map.Size != PanelSize.Open;
-            var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
+            var list = _panel.worldBound.yMax - (_toggle.Size == PanelSize.Open ? _list.Height : _panel.layout.height);
+            var top = _came ? list - _refusal.resolvedStyle.marginBottom - _refusal.layout.height : list;
             var bottom = _pushed ? _mapBottom : _mapPanel.worldBound.yMax;
             if (_pushed || !(top < bottom))
             {
-                // A shorter one took the place of the one that needed the room.
+                // A shorter one took the place of what needed the room, or nothing did.
                 if (_pushed && top >= bottom)
                 {
                     _pushed = false;
@@ -248,6 +281,7 @@ namespace SpaceJunkyard.Presentation
             if (_mapLast)
             {
                 _refusal.Leave(MessageEnd.Aside);
+                _toggle.GiveWay(list < bottom);
                 return;
             }
             _pushed = true;
@@ -273,18 +307,32 @@ namespace SpaceJunkyard.Presentation
             _measure.Pause();
             if (_pushed && why != MessageEnd.Replaced)
             {
-                _pushed = false;
-                _map.GiveWay(false);
+                MakeRoom();
             }
         }
 
         private void PreferMap()
         {
             _mapLast = _map.Size == PanelSize.Open;
+            if (!_mapLast)
+            {
+                _toggle.GiveWay(false);
+            }
             if (_pushed)
             {
                 _refusal.Leave(MessageEnd.Aside);
             }
+        }
+
+        // It opens at the ship in view.
+        private void PreferList()
+        {
+            if (_toggle.Size == PanelSize.Open)
+            {
+                _mapLast = false;
+                _list.Reveal(_tiles.Find(tile => tile.Button.ClassListContains("chosen"))?.Button);
+            }
+            MakeRoom();
         }
 
         // A ship's picture with its sign. Without a picture, a rocket and the ship's number.
