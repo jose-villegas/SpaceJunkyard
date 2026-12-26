@@ -24,7 +24,7 @@ namespace SpaceJunkyard.Tests
         internal static IEnumerator Trip(float seconds, Func<bool> done, float step = Step,
             [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
-            Hold(step, Application.targetFrameRate);
+            Hold(step);
             var began = Time.realtimeSinceStartup;
             var first = Time.frameCount;
             var (frame, drawn) = (first, began);
@@ -53,12 +53,12 @@ namespace SpaceJunkyard.Tests
 
         // The framework drops a test that logs an error, takes too long or is cancelled, without its finally. So this also
         // ends with the Play Mode and with the run, whoever is left to say so.
-        internal static void Hold(float step, int rate)
+        internal static void Hold(float step, int? rate = null)
         {
             Release();
             _usual = (Time.captureDeltaTime, Application.targetFrameRate);
             Time.captureDeltaTime = step;
-            Application.targetFrameRate = rate;
+            Application.targetFrameRate = rate ?? _usual.Value.Rate;
             EditorApplication.playModeStateChanged += Watch;
             EditorApplication.update += Watch;
         }

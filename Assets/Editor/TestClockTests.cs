@@ -43,6 +43,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Time.realtimeSinceStartupAsDouble - real, Time.unscaledTimeAsDouble - shown, 0.1,
                 "Presses and tips keep the real pace");
 
+            Assert.AreEqual(0, Time.captureDeltaTime, "The trip gave the clock back itself");
             var after = 0.0;
             yield return FlyInRealTime(ship, found => after = found);
             Assert.AreEqual(pace, after, Math.Abs(pace) * 0.001, "Real time goes on as before the trip");
@@ -98,6 +99,15 @@ namespace SpaceJunkyard.Tests
             Drop();
             yield return TestClock.Trip(1, () => true);
             Assert.AreEqual(usual, (Time.captureDeltaTime, Application.targetFrameRate), "The next trip takes nothing over");
+
+            TestClock.Hold(0, 60);
+            var during = 0;
+            yield return TestClock.Trip(1, () =>
+            {
+                during = Application.targetFrameRate;
+                return true;
+            });
+            Assert.AreEqual(usual.targetFrameRate, during, "Nor a frame rate left behind");
 
             TestClock.Hold(0, 60);
             Assert.AreEqual(60, Application.targetFrameRate);
