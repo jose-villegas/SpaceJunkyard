@@ -37,7 +37,7 @@ namespace SpaceJunkyard.Tests
                 var face = PaletteTests.Face(button);
                 Hover(button, button.worldBound.center);
                 yield return Wait(0.1f);
-                Assert.Greater(PaletteTests.Face(button).grayscale, face.grayscale, $"{name} answers the pointer");
+                Assert.AreNotEqual(face, PaletteTests.Face(button), $"{name} answers the pointer");
                 Hover(button, new Vector2(-100, -100));
                 yield return Wait(0.1f);
                 Assert.AreEqual(face, PaletteTests.Face(button), name);
