@@ -34,6 +34,106 @@
     -unity-background-image-tint-color: var(--error-text);
 }
 
+/* A message that pops up, on its own piece of clay. Whoever shows it says where and how wide. */
+.pop-up {
+    flex-direction: row;
+    align-items: center;
+    min-height: 52px;
+    padding: 8px 18px 8px 15px;
+    border-radius: 20px;
+    border-bottom-width: 4px;
+    border-bottom-color: rgb(20, 27, 64);
+    background-color: rgb(42, 53, 98);
+    color: rgb(255, 242, 204);
+    font-size: 17px;
+}
+.compact .pop-up {
+    min-height: 46px;
+    padding: 7px 14px 7px 12px;
+    border-radius: 16px;
+    font-size: 14px;
+}
+.pop-up .message {
+    flex-grow: 1;
+    flex-shrink: 1;
+    align-items: center;
+    margin: 0;
+}
+.pop-up .words {
+    margin: 0;
+    padding: 0;
+}
+.pop-up .tick {
+    width: 16px;
+    height: 16px;
+    background-image: url("Lucide/check.png");
+    -unity-background-image-tint-color: var(--ready);
+    opacity: 0;
+}
+/* Only on the way there: the next message starts without a trace of it. */
+.pop-up.done .mark {
+    -unity-background-image-tint-color: rgba(126, 214, 98, 0);
+    transition: -unity-background-image-tint-color 0.15s;
+}
+.pop-up.done .tick {
+    opacity: 1;
+    transition: opacity 0.15s;
+}
+/* What stays waits to be pushed away. */
+.pop-up .handle {
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 30px;
+    height: 3px;
+    margin-left: -15px;
+    border-radius: 2px;
+    background-color: var(--error-text);
+    opacity: 0.6;
+    display: none;
+}
+.pop-up.lasts .handle {
+    display: flex;
+}
+.pop-up.done .handle {
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+/* Its room is always there, so nothing jumps when the mouse shows it. */
+.pop-up.closable {
+    padding-right: 48px;
+}
+.pop-up .out {
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    width: 34px;
+    height: 34px;
+    margin: -17px 0 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 10px;
+    background-color: rgba(67, 80, 137, 0);
+    background-image: url("Lucide/x.png");
+    background-size: 20px 20px;
+    -unity-background-image-tint-color: rgb(255, 242, 204);
+    opacity: 0;
+    transition: opacity 0.15s, background-color 0.15s;
+    display: none;
+}
+.pop-up.closable .out {
+    display: flex;
+}
+.pop-up.closable.mouse .out {
+    opacity: 1;
+}
+.pop-up .out:hover {
+    background-color: rgb(67, 80, 137);
+}
+.pop-up.closable.done .out {
+    opacity: 0;
+}
+
 /* On the top right corner of an icon. The same dark plate for every level; only the sign has a colour. */
 .badge {
     position: absolute;

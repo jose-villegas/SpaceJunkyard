@@ -71,6 +71,7 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _keepEnd;
         private readonly EdgeFades _trayFades;
         private readonly PartsFilter _filter;
+        private readonly ChoiceRow _tools;
         private readonly Label _tag;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
@@ -101,6 +102,8 @@ namespace SpaceJunkyard.Presentation
         // What came of the last press, until the next edit.
         private (Func<string> Words, MessageLevel Level)? _notice;
         private string _tagged;
+        // How big the name was last laid out, or zero before the first time.
+        private Vector2 _tagSize;
         // The question over the yard, or the last one.
         private YardQuestion _question;
         // The pointer whose release is activating a card or an icon, or keys.
@@ -147,8 +150,11 @@ namespace SpaceJunkyard.Presentation
                 return Rect.MinMaxRect(xMin, top, xMax, bottom);
             }
         }
+        // It sticks out of the tray, over the bench.
+        internal Rect FilterButton => Shown(_tray) ? _filter.Handle : Rect.zero;
         internal bool Asking => _ask.ClassListContains("shown");
 
+        internal event Action TagMeasured;
         internal event Action<string> Tapped;
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
@@ -209,6 +215,7 @@ namespace SpaceJunkyard.Presentation
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _tag = root.Q<Label>("tag");
+            _tag.RegisterCallback<GeometryChangedEvent>(MeasureTag);
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
             _tipEnd.Pause();
@@ -218,6 +225,7 @@ namespace SpaceJunkyard.Presentation
                 tool.RegisterCallback<PointerEnterEvent>(_ => ShowTip(tool));
                 tool.RegisterCallback<FocusEvent>(_ => ShowTip(tool));
             }
+            _tools = new ChoiceRow(root.Q("modes"), Tools.Select(name => root.Q<Button>(name)));
             _nameTip = root.Q<Label>("name-tip");
             _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
             _nameEnd.Pause();
@@ -293,6 +301,7 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _language.Dispose();
+            _tools.Dispose();
             _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
             _keys.UnregisterCallback<KeyDownEvent>(CloseOnEscape);
             _name.UnregisterValueChangedCallback(ReadName);
@@ -364,6 +373,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q(name).EnableInClassList("active", name == tool);
             }
+            _tools.Choose(Array.IndexOf(Tools, tool));
         }
 
         // The field reports a name only once it loses focus.
@@ -503,7 +513,9 @@ namespace SpaceJunkyard.Presentation
             _designs.Show(mochi, files);
         }
 
-        internal void ShowTag(string id, Vector2 position)
+        // How big the name is, for the yard to find it a place, or nothing yet. A new text is laid out later in the same
+        // frame, and if it is not as big as the last one, TagMeasured says so.
+        internal bool ShowTag(string id, out Vector2 size)
         {
             if (_tagged != id)
             {
@@ -511,6 +523,21 @@ namespace SpaceJunkyard.Presentation
                 _tag.text = ModuleName(id);
                 _tag.style.display = DisplayStyle.Flex;
             }
+            size = _tagSize;
+            return size != Vector2.zero;
+        }
+
+        private void MeasureTag(GeometryChangedEvent evt)
+        {
+            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize))
+            {
+                _tagSize = evt.newRect.size;
+                TagMeasured?.Invoke();
+            }
+        }
+
+        internal void PlaceTag(Vector2 position)
+        {
             _tag.style.left = position.x;
             _tag.style.top = position.y;
         }

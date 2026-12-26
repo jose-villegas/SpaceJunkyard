@@ -573,10 +573,20 @@
 #speeds {
     height: 100%;
     margin: 0 51px 0 3px;
+    /* Of a bare sign. That of a covered one is the lump's. */
+    color: rgb(137, 235, 222);
+}
+/* The lump under the chosen speed, which slides from one to the next. */
+#speeds .choice-lump {
+    border-bottom-width: 4px;
+    border-radius: 14px;
+    border-color: rgb(51, 151, 151);
+    background-color: rgb(137, 235, 222);
+    color: rgb(17, 22, 52);
 }
 #speeds Button {
     flex-grow: 1;
-    /* More than the outline of a button takes, or the one that has it gets wider than the others. */
+    /* Not by its words, so that all are equally wide. */
     flex-basis: 8px;
     flex-direction: column;
     align-items: center;
@@ -592,15 +602,30 @@
     color: rgb(137, 235, 222);
 }
 #speeds Button.chosen {
-    border-color: rgb(51, 151, 151);
-    background-color: rgb(137, 235, 222);
     color: rgb(17, 22, 52);
 }
-/* The padding keeps its sign level with the others. */
-#speeds Button.next {
-    padding-bottom: 4px;
+/* Around the speed that the time goes on with, over the whole button and its lower edge. */
+.next-ring {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: -4px;
     border-width: 2px;
+    border-radius: 14px;
     border-color: rgb(137, 235, 222);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.next > .next-ring {
+    opacity: 1;
+}
+/* It never lies across the lump: it comes once the lump has left, and is gone when the lump arrives. No fade goes on
+   below, or its rest would show once the lump has passed. */
+.under-lump > .next-ring {
+    opacity: 0;
+    visibility: hidden;
+    transition-property: none;
 }
 #speeds .time-sign {
     height: 16px;
