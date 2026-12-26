@@ -541,9 +541,10 @@ namespace SpaceJunkyard.Tests
                 };
             }
 
+            // Flat in its third direction, but as wide there as it is round, or no point would be deeper than the edge.
             private static float Round(float3 p, float length, float radius, float edge)
             {
-                return ClayPiece.RoundedBlock(new float3(p.x, math.length(p.yz), 0), new float3(length, radius, 0), edge);
+                return ClayPiece.RoundedBlock(new float3(p.x, math.length(p.yz), 0), new float3(length, radius, radius), edge);
             }
 
             private static float BeamDistance(float3 p)
