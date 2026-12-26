@@ -269,7 +269,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // The next ship is measured a frame after it is chosen, and the finger is up by then.
+        // The next ship is not measured yet when it is chosen, and the finger is up by then.
         [UnityTest]
         public IEnumerator ATurnThatEndsAsAHiddenShipIsChosenKeepsTheView()
         {
@@ -282,16 +282,33 @@ namespace SpaceJunkyard.Tests
             Touch(1, Free() + 40 * Vector2.up, TouchPhase.Moved);
             yield return null;
             Assert.IsTrue(Hands.Busy, "The finger does not turn it");
-            selection.SetSingleton(new ShipSelection { Ship = other });
-            Touch(1, Free() + 40 * Vector2.up, TouchPhase.Ended);
-            yield return null;
-            Assert.AreEqual((other, 0f, false), (Bridge.Selected, Bridge.ShipRadius, Hands.Busy), "Not between the choice and the size");
-            var tilt = Look.Tilt;
+            Measure(false);
+            float tilt;
+            try
+            {
+                selection.SetSingleton(new ShipSelection { Ship = other });
+                yield return null;
+                Assert.AreEqual((other, 0f, true), (Bridge.Selected, Bridge.ShipRadius, Hands.Busy), "Not held at the choice");
+                tilt = Look.Tilt;
+                Touch(1, Free() + 40 * Vector2.up, TouchPhase.Ended);
+                yield return null;
+                Assert.AreEqual((other, 0f, false), (Bridge.Selected, Bridge.ShipRadius, Hands.Busy), "Not let go before the size is known");
+            }
+            finally
+            {
+                Measure(true);
+            }
             yield return null;
             yield return Landed();
             yield return Wait(0.5f);
             Assert.Greater(Bridge.ShipRadius, 0);
             Assert.AreEqual(tilt, Look.Tilt, 0.5f, "Turned against the hands");
+        }
+
+        private static void Measure(bool on)
+        {
+            var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+            world.Unmanaged.ResolveSystemStateRef(world.GetExistingSystem<ShipExtentSystem>()).Enabled = on;
         }
 
         private static FlightCamera Flight => (FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden)
