@@ -156,6 +156,7 @@ namespace SpaceJunkyard.Presentation
             var icon = new FilterIcon();
             icon.Show(kind);
             button.AddToClassList("filter-choice");
+            button.AddToClassList(ButtonRole.Choice);
             button.Add(icon);
             button.Add(new Label { pickingMode = PickingMode.Ignore });
             Action select = () => Select(button, kind);

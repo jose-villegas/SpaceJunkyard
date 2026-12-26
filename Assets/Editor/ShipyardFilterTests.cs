@@ -245,8 +245,8 @@ namespace SpaceJunkyard.Tests
 
         private static void AssertMarked(VisualElement button, bool marked, string when = "")
         {
-            var gold = new Color32(255, 198, 93, 255);
-            Assert.AreEqual(marked, gold.Equals((Color32)button.resolvedStyle.borderBottomColor), $"{button.name} {when}");
+            var focus = PaletteTests.Named("focus");
+            Assert.AreEqual(marked, focus.Equals((Color32)button.resolvedStyle.borderBottomColor), $"{button.name} {when}");
         }
 
         [UnityTest]
@@ -557,7 +557,7 @@ namespace SpaceJunkyard.Tests
             var set = kind != PartKind.None;
             Assert.AreEqual(set, button.ClassListContains("active"));
             Assert.IsFalse(button.ClassListContains("open"));
-            AssertColour(set ? new Color32(137, 235, 222, 255) : new Color32(50, 64, 101, 255), button.resolvedStyle.backgroundColor, $"{kind}");
+            AssertColour(PaletteTests.Named(set ? "chosen" : "button"), button.resolvedStyle.backgroundColor, $"{kind}");
             var icon = button.Q<FilterIcon>();
             var choice = set ? _root.Q("filter-" + kind.ToString().ToLowerInvariant()).Q<FilterIcon>() : null;
             CollectionAssert.AreEquivalent(set ? choice.GetClasses() : new[] { "filter-icon" }, icon.GetClasses().Where(name => name != "filter-funnel"));

@@ -15,12 +15,12 @@
 }
 /* Pressed in for as long as the choices are open, whether it is set or not. */
 #parts-filter.open {
-    background-color: rgb(29, 36, 72);
-    border-color: rgb(29, 36, 72);
+    background-color: var(--groove);
+    border-color: var(--groove);
 }
 #parts-filter.open.active {
-    background-color: rgb(51, 151, 151);
-    border-color: rgb(51, 151, 151);
+    background-color: var(--chosen-lip);
+    border-color: var(--chosen-lip);
 }
 /* On its own, so that it stays clear of the lower edge, which gives way under a finger. */
 #filter-ring {
@@ -30,8 +30,8 @@
     top: 0;
     bottom: -4px;
     border-width: 2px;
-    border-radius: 16px;
-    border-color: rgb(137, 235, 222);
+    border-radius: var(--round-button);
+    border-color: var(--chosen);
     opacity: 0;
     transition-property: opacity;
     transition-duration: 0.15s;
@@ -62,12 +62,12 @@
 .filter-choice {
     height: 48px;
     padding: 0;
-    border-radius: 13px;
+    border-radius: var(--round-filter-choice);
     align-items: center;
     justify-content: center;
 }
 .filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus {
-    border-color: rgb(255, 198, 93);
+    border-color: var(--focus);
 }
 .filter-choice Label {
     width: 100%;
@@ -85,11 +85,14 @@
     width: 20px;
     height: 20px;
     flex-shrink: 0;
-    -unity-background-image-tint-color: rgb(255, 242, 204);
+    -unity-background-image-tint-color: var(--button-ink);
 }
 .filter-icon.filter-rocket {
     background-image: url("Lucide/rocket.png");
 }
 .active .filter-icon {
-    -unity-background-image-tint-color: rgb(17, 22, 52);
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+.active:disabled .filter-icon {
+    -unity-background-image-tint-color: var(--locked-ink);
 }

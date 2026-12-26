@@ -22,6 +22,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
@@ -200,7 +201,7 @@ namespace SpaceJunkyard.Tests
             Tap("hold.large");
             AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("$50 over budget", Status());
-            Assert.IsTrue(_root.Q("left").ClassListContains("over"));
+            Assert.IsTrue(_root.Q("left-row").ClassListContains("over"));
             var name = _root.Q<TextField>("ship-name");
             name.value = "  Heavy Mochi ";
             Assert.AreEqual("Heavy Mochi", name.value);
@@ -251,6 +252,9 @@ namespace SpaceJunkyard.Tests
             var previous = text.Language;
             try
             {
+                // All that does not fit anywhere, and only then the verdict.
+                var misses = new List<string>();
+                var languages = 0;
                 foreach (var shape in new[] { new Vector2Int(1600, 900), new Vector2Int(1600, 720) })
                 {
                     var screen = new RenderTexture(shape.x, shape.y, 24);
@@ -259,6 +263,7 @@ namespace SpaceJunkyard.Tests
                         yield return UsePhone(screen);
                         foreach (var language in text.Set.All)
                         {
+                            languages++;
                             text.Use(language);
                             // The bare hull lists every missing part; wings add a charge to the sunlight tile.
                             foreach (var winged in new[] { false, true })
@@ -273,14 +278,15 @@ namespace SpaceJunkyard.Tests
                                 var where = $"{language.Code} at {shape}{(winged ? " with wings" : "")}";
                                 foreach (var panel in new[] { "tray", "design", "build", "history", "modes", "launch" })
                                 {
-                                    CheckFit(_root.Q(panel), where);
+                                    CheckFit(_root.Q(panel), where, misses);
                                 }
-                                CheckTiles(where);
-                                Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("design").worldBound.xMin, where);
-                                Assert.LessOrEqual(_root.Q("modes").worldBound.xMax, _root.Q("tray").worldBound.xMax + 0.5f, where);
-                                Assert.GreaterOrEqual(_root.Q("launch").worldBound.xMin, _root.Q("design").worldBound.xMin - 0.5f, where);
+                                CheckTiles(where, misses);
+                                CheckCards(where, misses);
+                                Check(misses, () => Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("design").worldBound.xMin, where));
+                                Check(misses, () => Assert.LessOrEqual(_root.Q("modes").worldBound.xMax, _root.Q("tray").worldBound.xMax + 0.5f, where));
+                                Check(misses, () => Assert.GreaterOrEqual(_root.Q("launch").worldBound.xMin, _root.Q("design").worldBound.xMin - 0.5f, where));
                             }
-                            yield return CheckNames(language.Code);
+                            yield return CheckNames(language.Code, misses);
                             Press("undo");
                         }
                     }
@@ -289,6 +295,8 @@ namespace SpaceJunkyard.Tests
                         PutPhoneAway(screen);
                     }
                 }
+                Assert.AreEqual(2 * text.Set.All.Count, languages);
+                AssertNone(misses);
                 text.Use(text.Source);
                 yield return null;
                 Tap("drive.booster");
@@ -758,7 +766,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Every number, old value and caption of the design panel stays inside its own tile.
-        private void CheckTiles(string where)
+        private void CheckTiles(string where, List<string> misses = null)
         {
             foreach (var tile in _root.Q("design").Query(className: "spec").ToList())
             {
@@ -766,45 +774,117 @@ namespace SpaceJunkyard.Tests
                 foreach (var label in tile.Query<Label>().ToList().Where(item => item.resolvedStyle.display != DisplayStyle.None &&
                     item.resolvedStyle.position != Position.Absolute))
                 {
-                    Assert.LessOrEqual(label.worldBound.xMax, tile.worldBound.xMax + 0.5f, $"{where}: {tile.name} '{label.text}'");
-                    Assert.GreaterOrEqual(label.worldBound.xMin, tile.worldBound.xMin - 0.5f, $"{where}: {tile.name} '{label.text}'");
-                    Assert.LessOrEqual(label.worldBound.yMax, tile.worldBound.yMax + 0.5f, $"{where}: {tile.name} '{label.text}'");
+                    Check(misses, () => Assert.LessOrEqual(label.worldBound.xMax, tile.worldBound.xMax + 0.5f, $"{where}: {tile.name} '{label.text}'"));
+                    Check(misses, () => Assert.GreaterOrEqual(label.worldBound.xMin, tile.worldBound.xMin - 0.5f, $"{where}: {tile.name} '{label.text}'"));
+                    Check(misses, () => Assert.LessOrEqual(label.worldBound.yMax, tile.worldBound.yMax + 0.5f, $"{where}: {tile.name} '{label.text}'"));
                 }
             }
         }
 
         // Every part fits in the tray, and its name fits on the screen beside the tray.
-        private IEnumerator CheckNames(string where)
+        private IEnumerator CheckNames(string where, List<string> misses)
         {
             var tray = _root.Q("tray").worldBound;
             var screen = _root.panel.visualTree.worldBound;
             var tip = _root.Q<Label>("name-tip");
             foreach (var item in Cards())
             {
-                Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
-                    $"{where}: {item.name} is cut off");
+                Check(misses, () => Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
+                    $"{where}: {item.name} is cut off"));
                 Point(EventType.MouseMove, item.Q("thumb").worldBound.center);
                 yield return null;
-                Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}");
-                Assert.GreaterOrEqual(tip.worldBound.xMin, screen.xMin, $"{where}: {tip.text}");
-                Assert.LessOrEqual(tip.worldBound.xMax, screen.xMax, $"{where}: {tip.text}");
-                Assert.IsFalse(tip.worldBound.Overlaps(tray), $"{where}: {tip.text} covers the tray");
+                Check(misses, () => Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}"));
+                Check(misses, () => Assert.GreaterOrEqual(tip.worldBound.xMin, screen.xMin, $"{where}: {tip.text}"));
+                Check(misses, () => Assert.LessOrEqual(tip.worldBound.xMax, screen.xMax, $"{where}: {tip.text}"));
+                Check(misses, () => Assert.IsFalse(tip.worldBound.Overlaps(tray), $"{where}: {tip.text} covers the tray"));
             }
             Point(EventType.MouseMove, screen.center);
         }
 
-        private static void CheckFit(VisualElement panel, string language)
+        // Fails at once, or notes what is wrong and goes on. Written down right away, should the test end before its verdict.
+        private static void Check(List<string> misses, Action check)
+        {
+            if (misses == null)
+            {
+                check();
+                return;
+            }
+            try
+            {
+                check();
+            }
+            catch (AssertionException miss)
+            {
+                misses.Add(string.Join(" ", miss.Message.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)));
+                TestContext.WriteLine(misses[^1]);
+            }
+        }
+
+        private static void AssertNone(List<string> misses)
+        {
+            Assert.AreEqual(0, misses.Count, string.Join("\n", misses));
+        }
+
+        // The text fits with the air around it. Where a box is lower than its one line on purpose, the letters themselves fit
+        // the whole box, with its padding.
+        private static void CheckHeight(TextElement label, float line, float spare, float size, string where)
+        {
+            var room = label.contentRect.height;
+            if (line <= room + spare)
+            {
+                return;
+            }
+            Assert.IsTrue(OneLine(label), $"{where}: {line} high in a box of {room}");
+            var (top, bottom) = Letters(label, line, size);
+            var start = label.contentRect.yMin - label.resolvedStyle.borderTopWidth;
+            var box = label.layout.height - label.resolvedStyle.borderTopWidth - label.resolvedStyle.borderBottomWidth;
+            Assert.IsTrue(start + top >= 0 && start + bottom <= box, $"{where}: its letters go from {start + top} to {start + bottom} in a box of {box}");
+        }
+
+        private static bool OneLine(TextElement label)
+        {
+            return label.resolvedStyle.whiteSpace is WhiteSpace.NoWrap or WhiteSpace.Pre && !label.text.Contains('\n');
+        }
+
+        // From where to where the letters of a single line reach, below the top of the room for them.
+        private static (float Top, float Bottom) Letters(TextElement label, float line, float size)
+        {
+            const int Points = 100;
+            var style = label.resolvedStyle;
+            var font = style.unityFontDefinition.font;
+            Assert.IsNotNull(font, $"{label.name}: no font");
+            Assert.AreEqual(FontEngineError.Success, FontEngine.LoadFontFace(font, Points), font.name);
+            var ascent = FontEngine.GetFaceInfo().ascentLine;
+            var (high, low) = (float.MinValue, float.MaxValue);
+            foreach (var letter in label.text.Where(letter => !char.IsWhiteSpace(letter)))
+            {
+                Assert.IsTrue(FontEngine.TryGetGlyphWithUnicodeValue(letter, GlyphLoadFlags.LOAD_NO_BITMAP | GlyphLoadFlags.LOAD_NO_HINTING, out var glyph),
+                    $"{label.name}: '{letter}' is not in {font.name}");
+                high = Mathf.Max(high, glyph.metrics.horizontalBearingY);
+                low = Mathf.Min(low, glyph.metrics.horizontalBearingY - glyph.metrics.height);
+            }
+            var air = label.contentRect.height - line;
+            var top = style.unityTextAlign switch
+            {
+                TextAnchor.UpperLeft or TextAnchor.UpperCenter or TextAnchor.UpperRight => 0,
+                TextAnchor.MiddleLeft or TextAnchor.MiddleCenter or TextAnchor.MiddleRight => air / 2,
+                _ => air
+            };
+            return (top + (ascent - high) * size / Points, top + (ascent - low) * size / Points);
+        }
+
+        private static void CheckFit(VisualElement panel, string language, List<string> misses = null)
         {
             var screen = panel.panel.visualTree.worldBound;
-            Assert.LessOrEqual(panel.worldBound.xMax, screen.xMax, language);
-            Assert.LessOrEqual(panel.worldBound.yMax, screen.yMax, language);
+            Check(misses, () => Assert.LessOrEqual(panel.worldBound.xMax, screen.xMax, language));
+            Check(misses, () => Assert.LessOrEqual(panel.worldBound.yMax, screen.yMax, language));
             foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item))
                          .ToList())
             {
                 var where = $"{language}: {label.name} '{label.text}'";
-                Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where);
-                Assert.LessOrEqual(label.worldBound.xMax, panel.worldBound.xMax + 1, where);
-                Assert.LessOrEqual(label.worldBound.yMax, panel.worldBound.yMax + 1, where);
+                Check(misses, () => Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where));
+                Check(misses, () => Assert.LessOrEqual(label.worldBound.xMax, panel.worldBound.xMax + 1, where));
+                Check(misses, () => Assert.LessOrEqual(label.worldBound.yMax, panel.worldBound.yMax + 1, where));
                 var room = label.contentRect;
                 var wraps = label.resolvedStyle.whiteSpace == WhiteSpace.Normal;
                 var size = label.MeasureTextSize(label.text, room.width,
@@ -813,8 +893,8 @@ namespace SpaceJunkyard.Tests
                 // Single-line buttons may shrink from 15 to 11 points, and so may what a ship is doing.
                 var shrink = label is Button ? 11f / 15
                     : label.name == "status" && panel.name == "selection-panel" ? 11 / label.resolvedStyle.fontSize : 1;
-                Assert.LessOrEqual(size.x * shrink, room.width + 1, where);
-                Assert.LessOrEqual(size.y * shrink, room.height + 2, where);
+                Check(misses, () => Assert.LessOrEqual(size.x * shrink, room.width + 1, where));
+                Check(misses, () => CheckHeight(label, size.y * shrink, 2, label.resolvedStyle.fontSize * shrink, where));
             }
         }
 
