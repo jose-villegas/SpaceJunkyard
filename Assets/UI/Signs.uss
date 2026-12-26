@@ -340,6 +340,65 @@
     bottom: 0;
 }
 
+/* One face for a sign beside a point and the same sign beside a number. */
+.floating-label {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    font-size: 13px;
+    -unity-font-definition: url("Nunito-ExtraBold.ttf");
+    -unity-text-align: middle-center;
+    color: var(--text);
+}
+.floating-label > .unity-label {
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.floating-label > .bead {
+    width: 28px;
+    height: 21px;
+    border-radius: var(--round-tag);
+    background-color: var(--text);
+    color: var(--bead-ink);
+}
+.floating-label > .bead.symbol {
+    width: 21px;
+    font-size: 14px;
+}
+.floating-label > .whole, .floating-label > .thousands, .floating-label > .millions {
+    height: 19px;
+    -unity-text-align: middle-right;
+}
+/* Nunito's digits advance by 0.6 of the font size. Round up once per group. */
+.floating-label > .one-place {
+    width: 8px;
+}
+.floating-label > .two-places {
+    width: 16px;
+}
+.floating-label > .three-places {
+    width: 24px;
+}
+.floating-label > .separator {
+    width: 5px;
+    height: 19px;
+}
+.floating-label > .fraction {
+    width: 9px;
+    height: 19px;
+}
+.floating-label > .thousands, .floating-label > .millions {
+    display: none;
+}
+.floating-label.long > .thousands, .floating-label.extended > .millions {
+    display: flex;
+}
+.floating-label > .unity-label.numbered {
+    margin-right: 5px;
+}
+
 /* The game is working on it. */
 .waiting-dots {
     opacity: 0;

@@ -66,6 +66,8 @@ namespace SpaceJunkyard.World.Saves
     internal sealed class SavedDesign
     {
         public int Number;
+        // See ShipDesign. Zero, as in a save from before this field, means not known.
+        public float BurnSeconds;
         public ShipBlueprint Blueprint = new();
     }
 

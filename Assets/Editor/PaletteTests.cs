@@ -96,6 +96,7 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("ChoiceRow")]
         [TestCase("ClayTouch")]
+        [TestCase("FloatingLabel")]
         [TestCase("OrbitGuide")]
         [TestCase("OrbitMap")]
         [TestCase("SalvageHud")]
@@ -115,6 +116,7 @@ namespace SpaceJunkyard.Tests
         // Under the mouse.
         [TestCase("button-light", "button-ink button-ink-quiet text sign money over")]
         [TestCase("label", "label-ink")]
+        [TestCase("text", "bead-ink")]
         [TestCase("chosen", "chosen-ink")]
         [TestCase("go", "go-ink")]
         [TestCase("go-light", "go-ink")]

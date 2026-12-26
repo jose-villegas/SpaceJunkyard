@@ -92,6 +92,8 @@ namespace SpaceJunkyard.Presentation
         private YardBudget _budget;
         private ILocalizer _text;
         private ShipSpecs _specs;
+        // The burn time with full tanks and holds, as last worked out. Zero without a push, null if not known yet.
+        private double? _burn;
         // About the design on the bench, and what Launch and the messages show, which may still be about the one before.
         private YardVerdict _latest;
         private YardVerdict? _shown;
@@ -413,9 +415,12 @@ namespace SpaceJunkyard.Presentation
             var soft = draft.IsSoft(selected);
             Allow("blend", soft != null);
             ButtonRole.Mark(_root.Q("blend"), "active", soft == true);
-            if (!inspection.Checking || _shown is not { Inspection: { Checking: false } })
+            // What is missing is known at once, and ends an error about the balance. Loose parts and blocked wings would come and go.
+            var known = inspection.Missing != ShipNeeds.None && _shown is { Inspection: var shown } &&
+                (shown.Unbalanced || !shown.WingsBlocked && shown.Loose.IsEmpty);
+            if (known || !inspection.Checking || _shown is not { Inspection: { Checking: false } })
             {
-                Judge(draft.Blueprint, inspection);
+                Judge(draft, inspection);
                 return;
             }
             _latest.Note(draft.Blueprint, inspection);
@@ -434,9 +439,16 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Updates the verdict on the design. A notice stays until the next edit.
-        internal void Judge(ShipBlueprint blueprint, in ShipInspection inspection)
+        internal void Judge(ShipDraft draft, in ShipInspection inspection)
         {
-            _latest.Note(blueprint, inspection);
+            // Only the balance is new.
+            _specs = draft.Specs;
+            // The old time stays until the check ends, whatever the ship weighs meanwhile. Without an engine there is none.
+            if (_burn == null && draft.Balanced || !inspection.Checking || (inspection.Missing & ShipNeeds.Drive) != 0)
+            {
+                _burn = _specs.BurnSeconds > 0 ? _specs.FullBurnSeconds : 0;
+            }
+            _latest.Note(draft.Blueprint, inspection);
             ShowLatest();
         }
 
@@ -444,6 +456,7 @@ namespace SpaceJunkyard.Presentation
         internal void ForgetVerdict()
         {
             _shown = null;
+            _burn = null;
         }
 
         // What is known so far, without waiting for more.
@@ -1144,7 +1157,7 @@ namespace SpaceJunkyard.Presentation
         {
             _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
             _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
-            _root.Q<Label>("burn").text = _specs.BurnSeconds > 0 ? Seconds((float)_specs.FullBurnSeconds) : "-";
+            _root.Q<Label>("burn").text = _burn > 0 ? Seconds((float)_burn) : "-";
             _root.Q<Label>("weight").text = Weight();
             ShowGains();
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
