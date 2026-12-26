@@ -890,8 +890,8 @@ namespace SpaceJunkyard.Tests
                 var size = label.MeasureTextSize(label.text, room.width,
                     wraps ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined, 0,
                     VisualElement.MeasureMode.Undefined);
-                // Single-line buttons may shrink from 15 to 11 points, and so may what a ship is doing.
-                var shrink = label is Button ? 11f / 15
+                // Single-line buttons may shrink from 15 to 11 points, and so may what a ship is doing. A word below its sign keeps its size.
+                var shrink = label is Button && !label.ClassListContains("sign-above") ? 11f / 15
                     : label.name == "status" && panel.name == "selection-panel" ? 11 / label.resolvedStyle.fontSize : 1;
                 Check(misses, () => Assert.LessOrEqual(size.x * shrink, room.width + 1, where));
                 Check(misses, () => CheckHeight(label, size.y * shrink, 2, label.resolvedStyle.fontSize * shrink, where));
