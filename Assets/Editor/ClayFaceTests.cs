@@ -26,7 +26,10 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
-            yield return AssertClay(_flight, "refit");
+            yield return AssertClay(_flight, "ship-toggle");
+            // It comes to the row later than the screen.
+            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
+            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
         }
 
         private static IEnumerator AssertClay(VisualElement root, params string[] surfaces)

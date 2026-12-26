@@ -133,10 +133,10 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A picture needs less than a word.
+        // A sign is large, bold and has a shape of its own, so 3 is enough, as WCAG 1.4.11 asks for pictures. Words are thin and need 4.5.
         [TestCase("button", "sign money go-sign take-sign")]
         [TestCase("button-light", "sign go-sign take-sign")]
-        public void SignsAreEasyToSee(string ground, string signs)
+        public void SignsNeedLessContrastThanWords(string ground, string signs)
         {
             foreach (var sign in signs.Split(' '))
             {

@@ -115,6 +115,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var tile = new Tile(_bridge.ShowShip);
                 _row.Insert(_tiles.Count, tile.Button);
+                ClayFaces.Dress(tile.Button);
                 _tiles.Add(tile);
             }
             for (var i = 0; i < _tiles.Count; i++)

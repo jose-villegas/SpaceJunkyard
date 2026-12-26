@@ -155,6 +155,10 @@ namespace SpaceJunkyard.Presentation
         private static Color32 Pixel(in FacePaint paint, bool broad, Vector2 at, Vector2Int size, Vector4 corners, float scale)
         {
             var (distance, way) = Edge(at, size, corners);
+            if (Joined(corners, at.x < size.x / 2f) && (at.x < 0 || at.x > size.x))
+            {
+                return default;
+            }
             // Colour times alpha, first the shadow and then the face over it.
             var sum = distance > -1 ? paint.Outside(Mathf.Max(0, distance / scale), way) : Color.clear;
             var cover = Mathf.Clamp01(0.5f - distance);
@@ -185,6 +189,14 @@ namespace SpaceJunkyard.Presentation
             return new Color(color.r + grain, color.g + grain, color.b + grain);
         }
 
+        // A side with two square corners, opposite round ones, lies against something else, such as a tab on its panel. The clay
+        // goes on there: no edge, no light and no shadow.
+        private static bool Joined(Vector4 corners, bool left)
+        {
+            var (here, there) = left ? (corners.x + corners.w, corners.y + corners.z) : (corners.y + corners.z, corners.x + corners.w);
+            return here <= 0 && there > 0;
+        }
+
         // How far outside the edge a pixel lies, negative inside, and the direction straight out.
         private static (float Distance, Vector2 Way) Edge(Vector2 at, Vector2Int size, Vector4 corners)
         {
@@ -193,6 +205,10 @@ namespace SpaceJunkyard.Presentation
             var way = new Vector2(isLeft ? -1 : 1, isTop ? -1 : 1);
             // From the middle of the corner's circle, positive towards the corner.
             var from = new Vector2(isLeft ? radius - at.x : at.x - size.x + radius, isTop ? radius - at.y : at.y - size.y + radius);
+            if (Joined(corners, isLeft))
+            {
+                from.x = float.NegativeInfinity;
+            }
             if (from.x > 0 && from.y > 0)
             {
                 var length = Mathf.Max(0.0001f, from.magnitude);

@@ -177,6 +177,12 @@
 #choices .selected {
     --kind: "pushed";
 }
+#choices Button.locked, #question-answers .plain.locked {
+    --kind: "none";
+}
+#choices Button.selected.locked {
+    --kind: "pushed-locked";
+}
 /* Where the keys are. */
 #choices Button:focus {
     border-width: 3px;
