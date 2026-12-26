@@ -257,6 +257,12 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Named(), "Let go");
         }
 
+        // How much of a name may lie on the outline of its part: as good as nothing, only its edge where Join and Remove take
+        // the one side with room, and more where the part itself leaves no room.
+        private const float Clear = 0.02f;
+        private const float EdgeOnly = 0.06f;
+        private const float Crowded = 0.2f;
+
         // What is wrong with where the name stands, or null.
         private string TagFault(int part, string tool)
         {
@@ -277,13 +283,18 @@ namespace SpaceJunkyard.Tests
             }
             var outline = Outline(Part(part));
             // Solar wings can leave no room on a small phone. Even then most of the name is off them. Arrows point down below.
-            var tight = Mathf.Max(bench.xMax - outline.xMax, outline.xMin - bench.xMin) < tag.width + 12 &&
-                Mathf.Max(tool == "offset" ? 0 : bench.yMax - outline.yMax, outline.yMin - bench.yMin) < tag.height + 12;
+            var level = Mathf.Max(tool == "offset" ? 0 : bench.yMax - outline.yMax, outline.yMin - bench.yMin) < tag.height + 12;
+            var tight = level && Mathf.Max(bench.xMax - outline.xMax, outline.xMin - bench.xMin) < tag.width + 12;
+            // A name beside the part stands level with its top. Join and Remove take that place where they reach down to it.
+            var top = Mathf.Max(outline.yMin, bench.yMin + 6);
+            var from = actions.width > 0 && actions.yMin < top + tag.height && actions.yMax > top ? actions.xMax : bench.xMin;
+            var taken = level && Mathf.Max(bench.xMax - outline.xMax, outline.xMin - from) < tag.width + 12;
+            var limit = tight ? Crowded : taken ? EdgeOnly : Clear;
             var shared = Mathf.Max(Mathf.Min(tag.xMax, outline.xMax) - Mathf.Max(tag.xMin, outline.xMin), 0) *
                 Mathf.Max(Mathf.Min(tag.yMax, outline.yMax) - Mathf.Max(tag.yMin, outline.yMin), 0) / (tag.width * tag.height);
-            if (shared > (tight ? 0.2f : 0.02f))
+            if (shared > limit)
             {
-                return $"{tag} covers the part at {outline} by {shared}, tight {tight}";
+                return $"{tag} covers the part at {outline} by {shared}, over {limit}, beside {actions} in {bench}";
             }
             var handles = tool == "place" ? Enumerable.Empty<Vector2>()
                 : tool == "offset" ? Enumerable.Range(0, 3).SelectMany(axis => Enumerable.Range(3, 9)
