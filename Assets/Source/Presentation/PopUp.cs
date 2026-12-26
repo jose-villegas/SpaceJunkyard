@@ -329,7 +329,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            if (FlightHands.IsDown(_finger))
+            if (ViewHands.IsDown(_finger))
             {
                 _felt = true;
             }

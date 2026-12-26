@@ -327,6 +327,21 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator ASwipeSendsAMessageAwayAndLeavesTheViewAlone()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            PopUp line = null;
+            yield return ShowMessage(shown => line = shown);
+            var turn = _camera.transform.localRotation;
+            yield return Stroke(1, Middle(line), 90 / Points * Vector2.left);
+            Assert.IsFalse(line.Shown, "Sent away");
+            Assert.Less(Turned(turn), 0.1f, "The swipe turned the view");
+            Assert.AreEqual(0, Fingers().Count + Fingers("_others").Count, "The finger is up");
+        }
+
+        [UnityTest]
         public IEnumerator AMessageIsNotHeldByAFingerWhoseEndGotLost()
         {
             yield return new EnterPlayMode();

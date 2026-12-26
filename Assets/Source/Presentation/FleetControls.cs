@@ -29,10 +29,13 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _picture;
         private readonly PanelBadge _offer;
         private readonly WaitingDots _buying;
+        private readonly IVisualElementScheduledItem _measure;
         private ILocalizer _text;
         private Refusal _reason;
         private bool _pictured;
         private bool _pushed;
+        // The refusal has its own words and size, not those of the one before it.
+        private bool _came;
         // The player opened the map after the refusal came.
         private bool _mapLast;
 
@@ -56,6 +59,12 @@ namespace SpaceJunkyard.Presentation
             _bridge.Bought += Answer;
             _refusal.RegisterCallback<GeometryChangedEvent>(Measure);
             _mapPanel.RegisterCallback<GeometryChangedEvent>(Measure);
+            _measure = _refusal.schedule.Execute(() =>
+            {
+                _came = true;
+                MakeRoom();
+            });
+            _measure.Pause();
             _refusal.Comes += PreferRefusal;
             _refusal.Left += GiveBack;
             _map.Tapped += PreferMap;
@@ -199,7 +208,7 @@ namespace SpaceJunkyard.Presentation
         private void MakeRoom()
         {
             var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
-            if (!_refusal.Shown || !(top < _mapPanel.worldBound.yMax))
+            if (!_came || !(top < _mapPanel.worldBound.yMax))
             {
                 return;
             }
@@ -217,15 +226,17 @@ namespace SpaceJunkyard.Presentation
             MakeRoom();
         }
 
-        // One as large as the last may come without any change of its size.
+        // One as large as the last comes without any change of its size, so it is measured once its words are laid out.
         private void PreferRefusal()
         {
             _mapLast = false;
-            MakeRoom();
+            _measure.ExecuteLater(0);
         }
 
         private void GiveBack(MessageEnd why)
         {
+            _came = false;
+            _measure.Pause();
             if (_pushed && why != MessageEnd.Replaced)
             {
                 _pushed = false;

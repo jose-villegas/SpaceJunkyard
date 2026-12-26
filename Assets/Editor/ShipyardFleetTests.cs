@@ -234,6 +234,22 @@ namespace SpaceJunkyard.Tests
                 yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
                 yield return Seconds(0.5f);
                 Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Once more");
+
+                // On a larger phone a short one has room beside the open map, also right after a long one.
+                refusal.Leave(MessageEnd.Aside, true);
+                yield return UseFlightScreen(FlightScreens().First(screen => screen.Name == "iPhone 15" && screen.Size == 100), resources);
+                yield return Fold(resources, "orbit-toggle", PanelSize.Open);
+                refusal.Show(MessageLevel.Error, string.Concat(Enumerable.Repeat("money ", 80)));
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.3f);
+                refusal.Leave(MessageEnd.Aside);
+                refusal.Show(MessageLevel.Error, "No");
+                for (var end = Time.realtimeSinceStartup + 0.8f; Time.realtimeSinceStartup < end;)
+                {
+                    yield return null;
+                    Assert.AreEqual(PanelSize.Open, SizeOf(map), "Folded for the words before");
+                }
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Room for both");
             }
             finally
             {

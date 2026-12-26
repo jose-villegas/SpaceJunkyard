@@ -1,4 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Palette.uss" />
     <Style src="Salvage.uss" />
     <SpaceJunkyard.Presentation.SafeArea>
         <ui:VisualElement name="resources-panel" class="panel fold left gold" picking-mode="Ignore">

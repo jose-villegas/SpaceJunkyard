@@ -98,6 +98,23 @@ namespace SpaceJunkyard.Tests
 
         // Open and closed, on every screen: what an icon shows stands in its middle. So does the picture under every badge
         // there is, clear of it. A badge added later fails here until it shows.
+        // The money at the top has a document of its own, which needs the palette too.
+        [UnityTest]
+        public IEnumerator MoneyIsGoldOnEveryPanel()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var closed = resources.Q(className: "closed-face");
+            var gold = (Color)new Color32(255, 198, 93, 255);
+            Assert.AreEqual(gold, resources.Q("cash").resolvedStyle.color, "The money");
+            Assert.AreEqual(gold, closed.Q(className: "fold-picture").resolvedStyle.unityBackgroundImageTintColor, "The coins on the closed panel");
+            Assert.AreEqual(gold, closed.Q(className: "fold-value").resolvedStyle.color, "The money on the closed panel");
+            SetCash(2480);
+            yield return Within(5, () => !_flight.Q("again").ClassListContains("over"));
+            Assert.AreEqual(gold, _flight.Q("again-price").resolvedStyle.color, "The price of one more");
+        }
+
         [UnityTest]
         public IEnumerator EveryPictureIsInTheMiddleAndClearOfItsBadge()
         {
