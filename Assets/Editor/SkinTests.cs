@@ -96,6 +96,9 @@ namespace SpaceJunkyard.Tests
 
         // Light all around would read as an outline.
         [TestCase("groove")]
+        [TestCase("hollow")]
+        [TestCase("bar")]
+        [TestCase("field")]
         public void AHollowHasLightOnItsLowerRimOnly(string name)
         {
             var size = new Vector2(120, 48);
@@ -103,7 +106,9 @@ namespace SpaceJunkyard.Tests
             Assert.Less(AtTheRim(new Vector2(60, 0), Vector2.down), 0, "Above");
             Assert.LessOrEqual(AtTheRim(new Vector2(0, 24), Vector2.left), 0.001f, "Left");
             Assert.LessOrEqual(AtTheRim(new Vector2(120, 24), Vector2.right), 0.001f, "Right");
-            Assert.Greater(AtTheRim(new Vector2(60, 48), Vector2.up), 0.05f, "Below");
+            // The lower rim of a bar and a field is the panel around it.
+            var below = paint.Outside(0.3f, Vector2.up).a > 0.1f || AtTheRim(new Vector2(60, 48), Vector2.up) > 0.05f;
+            Assert.IsTrue(below, "Below");
 
             float AtTheRim(Vector2 at, Vector2 way) => paint.Inside(at, 0.2f, way).grayscale - paint.Inside(at, 24, way).grayscale;
         }
