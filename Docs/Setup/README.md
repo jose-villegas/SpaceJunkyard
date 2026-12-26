@@ -9,7 +9,6 @@ flowchart LR
     Yard -->|Launch| Game["SampleScene → Collect"]
     Project --> Study["ClayStudy"]
     Project --> Build["ClayWorkshop"]
-    Project --> Render["ClayProjection"]
 ```
 
 Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in Hub. Allow network access for the first package import. Open [Launcher](../../Assets/Scenes/Launcher.unity) and enter Play Mode.

@@ -70,6 +70,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public OrbitShape Shape { get; private set; }
         public double Speed { get; private set; }
         public double BurnDeltaV { get; private set; }
+        // Of the burn under way, whenever it began.
+        internal double Impulse => !Burning ? 0 : Circularizing ? _impulses.y : _impulses.x;
         public double TotalDeltaV => math.csum(math.abs(_impulses));
         public double Heading { get; private set; }
         public Orbiter Arrival => _arrival;
@@ -158,7 +160,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 _arrival = target,
                 _sweep = sweep
             };
-            plan._impulses = new double2(plan.Impulse(false, mass), plan.Impulse(true, mass));
+            plan._impulses = new double2(plan.FindImpulse(false, mass), plan.FindImpulse(true, mass));
             return plan;
         }
 
@@ -243,7 +245,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return math.clamp(burnSeconds * 0.5, 0, duration * 0.02);
         }
 
-        private readonly double Impulse(bool arrival, double mass)
+        private readonly double FindImpulse(bool arrival, double mass)
         {
             // Vis-viva in the same distance and time units as Orbiter.Period.
             var point = arrival ? _arrival : new Orbiter(_axis * (1 - _eccentricity));

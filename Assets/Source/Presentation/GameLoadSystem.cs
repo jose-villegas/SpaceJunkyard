@@ -1,0 +1,99 @@
+using System;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
+using Unity.Collections;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace SpaceJunkyard.Presentation
+{
+    // Puts a stored game into the flight once its scene is there, before anything in it moves.
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
+    [UpdateAfter(typeof(GameInitializer))]
+    [UpdateBefore(typeof(LedgerSystem))]
+    internal partial class GameLoadSystem : SystemBase
+    {
+        private FleetClay _coming;
+        private ShipCatalog _catalog;
+
+        // The last game did not make it into the flight. Until the next one is on its way.
+        internal bool Failed { get; private set; }
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<ComingGame>();
+        }
+
+        protected override void OnUpdate()
+        {
+            if (_coming == null || !GameRestore.IsReady(EntityManager))
+            {
+                return;
+            }
+            var coming = _coming;
+            _coming = null;
+            try
+            {
+                GameRestore.Apply(EntityManager, coming.Save, _catalog,
+                    design => ShipClay.FlightReach(ShipClay.Build(design)));
+                World.GetExistingSystemManaged<ClayShipSystem>().ForgetPictures();
+                Dress(coming);
+                Cancel();
+            }
+            catch (Exception problem)
+            {
+                // Still on its way as far as the others know: no ship comes in its place, and nothing is saved over it.
+                Debug.LogException(problem);
+                Failed = true;
+                SceneManager.LoadSceneAsync(0);
+            }
+            finally
+            {
+                coming.Dispose();
+            }
+        }
+
+        protected override void OnDestroy()
+        {
+            _coming?.Dispose();
+        }
+
+        // Only once the clay is ready. It belongs to this system from here on. Open the flight right after.
+        internal void Await(FleetClay coming, ShipCatalog catalog)
+        {
+            Cancel();
+            _coming = coming;
+            _catalog = catalog;
+            EntityManager.CreateSingleton<ComingGame>();
+        }
+
+        // A new game takes the place of one that is still on its way.
+        internal void Cancel()
+        {
+            Failed = false;
+            _coming?.Dispose();
+            _coming = null;
+            using var waiting = EntityManager.CreateEntityQuery(typeof(ComingGame));
+            EntityManager.DestroyEntity(waiting);
+        }
+
+        private void Dress(FleetClay clay)
+        {
+            using var query = EntityManager.CreateEntityQuery(typeof(ShipNumber), typeof(ShipDesign));
+            using var ships = query.ToEntityArray(Allocator.Temp);
+            foreach (var ship in ships)
+            {
+                var design = EntityManager.GetComponentData<ShipDesign>(ship).Number;
+                ClayShipSystem.Fit(EntityManager, ship, clay.Copy(design), clay.TakePicture(design));
+                if (EntityManager.HasComponent<EngineExhaust>(ship))
+                {
+                    var exhaust = EntityManager.GetComponentData<EngineExhaust>(ship);
+                    exhaust.Relight(EntityManager.GetComponentData<OrbitTransfer>(ship));
+                    EntityManager.SetComponentData(ship, exhaust);
+                }
+            }
+        }
+    }
+}

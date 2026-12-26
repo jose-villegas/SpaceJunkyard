@@ -2,15 +2,12 @@ using System;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using Unity.Mathematics;
-using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Tests
 {
     // Each part has a look of its own, cut into the same box as before.
     public class PartShapeTests
     {
-        private const int Side = 64;
         private static readonly ClayShape[] Shapes = (ClayShape[])Enum.GetValues(typeof(ClayShape));
 
         // Half sizes along each part's own axes, unchanged since designs were first saved. Booster, tank, collector, hold
@@ -127,61 +124,6 @@ namespace SpaceJunkyard.Tests
                     var inside = point + math.mul(sides, random.NextFloat3(-1, 1));
                     Assert.LessOrEqual(piece.Nearest(point, sides), piece.Distance(inside) + 1e-5f, $"{shape} at {inside}");
                 }
-            }
-        }
-
-        // The projected clay draws every shape from the same distances as the mesh.
-        [Test]
-        public void TheGpuMeasuresEveryShapeLikeTheCpu()
-        {
-            var shader = Shader.Find("Hidden/SpaceJunkyard/Brush Distance Probe");
-            Assert.IsNotNull(shader);
-            Assert.IsTrue(shader.isSupported);
-            var points = new float4[Side * Side];
-            var random = new Unity.Mathematics.Random(5);
-            for (var i = 0; i < points.Length; i++)
-            {
-                var shape = Shapes[i % Shapes.Length];
-                var size = Piece(shape).Size();
-                points[i] = new float4(random.NextFloat3(-1.2f * size, 1.2f * size), (int)shape + 8 * i);
-            }
-            var input = new Texture2D(Side, Side, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point };
-            var output = new RenderTexture(Side, Side, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
-            var read = new Texture2D(Side, Side, TextureFormat.RGBAFloat, false, true);
-            var material = new Material(shader);
-            var commands = new CommandBuffer();
-            var active = RenderTexture.active;
-            try
-            {
-                input.SetPixelData(points, 0);
-                input.Apply(false);
-                material.SetTexture("_Points", input);
-                commands.SetRenderTarget(output);
-                commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
-                Graphics.ExecuteCommandBuffer(commands);
-                RenderTexture.active = output;
-                read.ReadPixels(new Rect(0, 0, Side, Side), 0, 0, false);
-                var measured = read.GetPixelData<float4>(0);
-                var seen = new bool[points.Length];
-                for (var i = 0; i < measured.Length; i++)
-                {
-                    var index = (int)measured[i].x / 8;
-                    var point = points[index];
-                    seen[index] = true;
-                    var expected = Piece((ClayShape)((int)point.w % 8)).Distance(point.xyz);
-                    Assert.AreEqual(expected, measured[i].w, 1e-4f, $"{(ClayShape)((int)point.w % 8)} at {point.xyz}");
-                }
-                CollectionAssert.DoesNotContain(seen, false, "Every point was measured");
-            }
-            finally
-            {
-                RenderTexture.active = active;
-                commands.Release();
-                UnityEngine.Object.DestroyImmediate(material);
-                UnityEngine.Object.DestroyImmediate(read);
-                output.Release();
-                UnityEngine.Object.DestroyImmediate(output);
-                UnityEngine.Object.DestroyImmediate(input);
             }
         }
 

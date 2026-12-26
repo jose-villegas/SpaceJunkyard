@@ -6,6 +6,17 @@
 @fonts = latin
 
 menu.play = Jugar
+menu.continue = Continuar
+menu.newGame = Nueva partida
+menu.saveFirst = ¿Guardar antes?
+menu.saveLoses = Se reemplazará el guardado automático.
+menu.save = Guardar
+menu.cancel = Cancelar
+menu.dontSave = No guardar
+menu.notLoaded = No se pudo cargar
+menu.staysStored = La partida guardada se conserva. Puede que la nueva no se guarde automáticamente.
+menu.notSaved = No se guardó
+menu.savesFull = Los {n} espacios para tus partidas están ocupados.
 menu.settings = Configuración
 menu.effects = Efectos
 menu.ambience = Ambiente

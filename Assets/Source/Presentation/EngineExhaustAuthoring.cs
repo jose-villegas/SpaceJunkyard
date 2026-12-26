@@ -38,6 +38,13 @@ namespace SpaceJunkyard.Presentation
         public float Duration;
         public float Remaining;
         public bool Retrograde;
+
+        // A loaded ship may be in the middle of a burn, whose ignition nobody saw.
+        internal void Relight(OrbitTransfer flight)
+        {
+            Remaining = flight.Burning ? Duration : 0;
+            Retrograde = flight.Impulse < 0;
+        }
     }
 
     // Flames that stretch from one nozzle position along their own X axis.
