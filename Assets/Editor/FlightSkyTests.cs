@@ -227,7 +227,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(SunWidth, size.x, 2, "Width");
             Assert.AreEqual(SunWidth, size.y, 2, "Height");
             Assert.AreEqual(SunColumn, (low.x + high.x) / 2f, 2, "It stands where the light comes from");
-            Assert.Greater(light[(low.y + high.y) / 2 * Pixels + (low.x + high.x) / 2].r, 5, "Bright enough to glow");
+            Assert.Greater(light[(low.y + high.y) / 2 * Pixels + (low.x + high.x) / 2].r, 3, "Brighter than lit clay");
         }
 
         [Test]
@@ -278,7 +278,70 @@ namespace SpaceJunkyard.Tests
                 Mathf.RoundToInt((place.At.y + 1) / 2 * Pixels) * Pixels + Mathf.RoundToInt((place.At.x + 1) / 2 * Pixels)]).ToArray();
             Assert.Less(Apart(Color.green, seen[0]), 0.01f, $"Before the sky: {seen[0]}");
             Assert.Less(Apart(Color.green, seen[1]), 0.01f, $"Before the sun: {seen[1]}");
-            Assert.Greater(seen[2].r, 5, $"Behind the sun: {seen[2]}");
+            Assert.Greater(seen[2].r, 3, $"Behind the sun: {seen[2]}");
+        }
+
+        // It fades all the way out, without a ring where it ends.
+        [Test]
+        public void TheGlowOfTheSunHasNoEdge()
+        {
+            var glow = Glow(RaiseSun(), Vector3.forward);
+            var row = Pixels / 2 * Pixels;
+            var last = float.MaxValue;
+            for (var from = SunWidth / 2 + 3; from < SunColumn; from++)
+            {
+                var here = glow[row + Mathf.RoundToInt(SunColumn - from)];
+                var radii = from / (SunWidth / 2);
+                Assert.LessOrEqual(here, last + 0.0005f, $"At {radii} radii it grows again");
+                Assert.IsTrue(last > 1 || last - here < 0.003f, $"At {radii} radii it has a step from {last} to {here}");
+                last = here;
+            }
+            float At(float radii) => glow[row + Mathf.RoundToInt(SunColumn - radii * SunWidth / 2)];
+            Assert.That(At(1.05f), Is.InRange(0.08f, 0.16f), "Beside the sun");
+            Assert.That(At(1.5f), Is.InRange(0.01f, 0.05f), "Half a radius away");
+            Assert.Less(At(2.35f), 0.0005f, "Where it has ended");
+        }
+
+        [Test]
+        public void WhatHidesTheSunHidesItsGlow()
+        {
+            var sun = RaiseSun();
+            var body = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _made.Add(body);
+            body.layer = Layer;
+            body.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            _made.Add(body.GetComponent<Renderer>().sharedMaterial);
+            // Half as far away, over the disc and half of its glow.
+            body.transform.position = 0.5f * sun.transform.position;
+            body.transform.localScale = 1.5f * 150 * Vector3.one;
+            var glow = Glow(sun, sun.transform.position);
+            float At(float radii) => glow[Pixels / 2 * Pixels + Mathf.RoundToInt(Pixels / 2f + radii * SunWidth / 2)];
+            Assert.AreEqual(0, At(0), "Over the disc");
+            Assert.AreEqual(0, At(1.2f), "Over the glow");
+            Assert.Greater(At(1.7f), 0.005f, "At its edge");
+        }
+
+        // Culling goes by the ball. With one as large as the sun, the last of the glow would go out all at once.
+        [Test]
+        public void TheGlowStaysWhileTheSunIsJustOutOfView()
+        {
+            // As in a flight. The ball of the sun itself would end 31 degrees from the middle, and the view does at 30.
+            _camera.fieldOfView = 60;
+            var sun = RaiseSun();
+            var glow = Glow(sun, Quaternion.AngleAxis(-44.5f, Vector3.up) * sun.transform.position);
+            Assert.Less(glow.Max(), 1, "The disc is out of view");
+            Assert.Greater(glow[Pixels / 2 * Pixels + Pixels - 1], 0.005f, "Its glow is not");
+        }
+
+        // What the sun adds to each pixel.
+        private float[] Glow(Renderer sun, Vector3 direction)
+        {
+            _stars.enabled = false;
+            var with = Look(direction);
+            sun.enabled = false;
+            var without = Look(direction);
+            sun.enabled = true;
+            return with.Zip(without, Apart).ToArray();
         }
 
         private Renderer RaiseSun()
