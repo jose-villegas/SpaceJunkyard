@@ -211,10 +211,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The view goes to another ship, with the planet there, and keeps its angle. If that would leave the ship behind the
-        // planet, it turns to the usual one.
-        internal void Arrive(Vector3 planet, float radius)
+        // planet, it turns to the usual one, but never against hands that hold the view.
+        internal void Arrive(Vector3 planet, float radius, bool held)
         {
-            if (Shows(planet, radius))
+            if (held || Shows(planet, radius))
             {
                 Centre();
             }
@@ -232,8 +232,9 @@ namespace SpaceJunkyard.Presentation
             {
                 return true;
             }
-            // The planet is in the way, unless the camera stays before it.
-            return planet.magnitude - clear >= _near && (_side < 0 || _zoom * _zoom < planet.sqrMagnitude - clear * clear);
+            // The planet is in the way, unless the camera is before it or near enough to come there.
+            var distance = Mathf.Max(Distance, _goal);
+            return planet.magnitude - clear >= _near && (_side < 0 || distance * distance < planet.sqrMagnitude - clear * clear);
         }
 
         private static float Clearance(float radius) => Mathf.Max(ClearRadii * radius, radius + ClearHeight);

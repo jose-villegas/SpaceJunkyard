@@ -199,24 +199,8 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AShipBehindThePlanetIsShownInTheUsualView()
         {
             yield return new EnterPlayMode();
-            yield return Fly();
-            yield return Landed();
-            var ship = _tracker.TrackedEntity;
-            var look = ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
-            var end = Time.realtimeSinceStartup + 20;
-            while (Vector3.Angle(look.Place, Bridge.PlanetFromShip) < 115 && Time.realtimeSinceStartup < end)
-            {
-                look.Turn(new Vector2(4, 0));
-                yield return null;
-            }
-            while (look.Tilt > 5 && Time.realtimeSinceStartup < end)
-            {
-                look.Turn(new Vector2(0, -4));
-                yield return null;
-            }
-            Assert.Greater(Vector3.Angle(look.Place, Bridge.PlanetFromShip), 150, "Not away from the planet");
-            var other = Copy(ship, Entity.Null);
-            Manager.SetComponentData(other, new Orbiter(26, Manager.GetComponentData<Orbiter>(ship).CurrentAngle + Mathf.PI));
+            yield return LookAway();
+            var other = Across();
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return new WaitUntil(() => Bridge.Selected == other);
@@ -225,9 +209,93 @@ namespace SpaceJunkyard.Tests
             yield return Wait(0.5f);
             Assert.AreEqual(60, Angles.x, 0.1f);
             Assert.Less(OffCentre(other), 0.01f);
-            var (planet, place) = (Bridge.PlanetFromShip, look.Place);
+            var (planet, place) = (Bridge.PlanetFromShip, Look.Place);
             var along = Mathf.Clamp01(Vector3.Dot(planet, place) / place.sqrMagnitude);
             Assert.Greater(Vector3.Distance(planet, along * place), Bridge.PlanetRadius, "The ship is hidden");
+        }
+
+        // One finger turns the view while the ship is chosen, or two begin a pinch on the way to it.
+        [UnityTest]
+        public IEnumerator HandsKeepTheViewFromTurningToAHiddenShip([Values] bool pinch)
+        {
+            yield return new EnterPlayMode();
+            yield return LookAway();
+            var other = Across();
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            Time.captureDeltaTime = 1 / 60f;
+            try
+            {
+                if (!pinch)
+                {
+                    Touch(1, Free(), TouchPhase.Began);
+                    yield return null;
+                    Touch(1, Free() + 40 * Vector2.up, TouchPhase.Moved);
+                    yield return null;
+                }
+                selection.SetSingleton(new ShipSelection { Ship = other });
+                yield return new WaitUntil(() => Bridge.Selected == other);
+                yield return null;
+                yield return null;
+                if (pinch)
+                {
+                    Touch(1, Free(), TouchPhase.Began);
+                    Touch(2, Free() + 100 * Vector2.right, TouchPhase.Began);
+                    yield return null;
+                    yield return null;
+                }
+                var tilt = Look.Tilt;
+                Assert.Less(tilt, 45, "Turned already");
+                for (var i = 1; i <= 60; i++)
+                {
+                    Touch(1, Free() + (pinch ? -i : 40 + i) * Vector2.up, TouchPhase.Moved);
+                    yield return null;
+                    Assert.Less(Look.Tilt, tilt + 0.1f, "Turned against the hands");
+                }
+                Touch(1, Free() + (pinch ? -60 : 100) * Vector2.up, TouchPhase.Ended);
+                if (pinch)
+                {
+                    Touch(2, Free() + 100 * Vector2.right, TouchPhase.Ended);
+                }
+                for (var i = 0; i < 60; i++)
+                {
+                    yield return null;
+                }
+                Assert.Less(Look.Tilt, tilt + 0.1f, "Turned after the hands let go");
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0;
+            }
+        }
+
+        private static FlightLook Look => ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden)
+            .GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
+
+        // Low, and away from the planet.
+        private IEnumerator LookAway()
+        {
+            yield return Fly();
+            yield return Landed();
+            var end = Time.realtimeSinceStartup + 20;
+            while (Vector3.Angle(Look.Place, Bridge.PlanetFromShip) < 118 && Time.realtimeSinceStartup < end)
+            {
+                Look.Turn(new Vector2(4, 0));
+                yield return null;
+            }
+            while (Look.Tilt > 5 && Time.realtimeSinceStartup < end)
+            {
+                Look.Turn(new Vector2(0, -4));
+                yield return null;
+            }
+            Assert.Greater(Vector3.Angle(Look.Place, Bridge.PlanetFromShip), 150, "Not away from the planet");
+        }
+
+        // Another ship on the other side of the planet.
+        private Entity Across()
+        {
+            var other = Copy(_tracker.TrackedEntity, Entity.Null);
+            Manager.SetComponentData(other, new Orbiter(26, Manager.GetComponentData<Orbiter>(_tracker.TrackedEntity).CurrentAngle + Mathf.PI));
+            return other;
         }
 
         // At 120x the ship itself brings the planet, after the finger let go in the middle of the slide.

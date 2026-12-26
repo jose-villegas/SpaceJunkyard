@@ -85,7 +85,7 @@ namespace SpaceJunkyard.Presentation
                 if (_followed != Entity.Null)
                 {
                     _hands.Drop();
-                    Look.Arrive(_bridge.PlanetFromShip, _bridge.PlanetRadius);
+                    Look.Arrive(_bridge.PlanetFromShip, _bridge.PlanetRadius, _hands.Busy);
                 }
                 _followed = ship;
             }

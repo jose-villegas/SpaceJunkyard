@@ -40,6 +40,9 @@ namespace SpaceJunkyard.Presentation
         // The pointers that the devices last reported as down, one bit for each.
         private int _down;
 
+        // A turn or a pinch is going on.
+        internal bool Busy => _turning || _fingers.Count > 1;
+
         internal FlightHands(VisualElement root, Camera camera, FlightLook look, VisualElement[] others)
         {
             _roots = new List<VisualElement>(others) { root }.ToArray();
@@ -316,6 +319,10 @@ namespace SpaceJunkyard.Presentation
             TakeHold();
             _fingers[pointer] = position;
             _pinched = _fingers.Count > 1;
+            if (_pinched)
+            {
+                _look.Hold();
+            }
             _pressed = position;
             Rest();
             _space.CapturePointer(pointer);

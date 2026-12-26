@@ -377,7 +377,7 @@ namespace SpaceJunkyard.Tests
                             var (from, to, ease) = (-_planet, Quaternion.Euler(0, apart, 0) * (orbit * Vector3.forward), 0f);
                             var pace = CameraTracker.Pace(from, to);
                             _look.Limit(near, 180, true);
-                            _look.Arrive(-to, Planet);
+                            _look.Arrive(-to, Planet, false);
                             while (ease < 1)
                             {
                                 from = CameraTracker.Round(from, to, ref ease, Frame, pace);
@@ -401,6 +401,68 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(turned, 0);
         }
 
+        // A pinch asks for a place before the planet, and the camera is still beyond it. Hands that hold the view keep it.
+        [Test]
+        public void AFlightFromBeyondThePlanetEndsWithTheShipInViewUnlessHandsHoldIt([Values(30, 60, 120)] int rate, [Values] bool held)
+        {
+            _look.Limit(2.7f, 180, true);
+            _planet = 1000 * Vector3.up;
+            _look.Zoom(45 / 34f);
+            Turn(new Vector2(0, -110), 90);
+            for (var i = 0; i < 300; i++)
+            {
+                _planet = Quaternion.Euler(0, Mathf.Min(160, i), 0) * (44 * Vector3.forward);
+                Step();
+            }
+            Assert.Less(Seen(), Planet, "The planet hides nothing");
+            _look.Zoom(9 / _look.Distance);
+            Run(1);
+            Assert.Less(Seen(), Planet, "The camera is not beyond the planet any more");
+            var kept = _look.Rotation;
+            var (from, to, ease) = (-_planet, Quaternion.Euler(0, 40, 0) * -_planet, 0f);
+            var pace = CameraTracker.Pace(from, to);
+            _look.Arrive(-to, Planet, held);
+            for (var i = 0; i < 3 * rate; i++)
+            {
+                from = ease < 1 ? CameraTracker.Round(from, to, ref ease, 1f / rate, pace) : to;
+                _planet = -from;
+                _look.Step(1f / rate, _planet, Planet);
+            }
+            if (held)
+            {
+                Assert.Less(Quaternion.Angle(kept, _look.Rotation), 0.1f, "Turned against the hands");
+            }
+            else
+            {
+                Assert.Greater(Seen(), Planet, "The ship is hidden");
+            }
+        }
+
+        // The camera is close enough to stay before the planet, but on its way out.
+        [Test]
+        public void AFlightWhileTheViewZoomsOutEndsWithTheShipInView()
+        {
+            _look.Limit(2.7f, 180, true);
+            _look.Zoom(5 / 34f);
+            Turn(new Vector2(0, -110), 90);
+            Run(1);
+            _look.Zoom(9);
+            Step();
+            Assert.Less(_look.Distance, 17);
+            var (from, to, ease) = (-_planet, _planet, 0f);
+            var pace = CameraTracker.Pace(from, to);
+            _look.Arrive(-to, Planet, false);
+            while (ease < 1)
+            {
+                from = CameraTracker.Round(from, to, ref ease, Frame, pace);
+                _planet = -from;
+                Step();
+            }
+            _planet = -to;
+            Run(2);
+            Assert.Greater(Seen(), Planet, "The ship is hidden");
+        }
+
         // The camera is before the planet already, and stays there.
         [Test]
         public void AFlightToAShipCloseByKeepsTheAngleBeforeThePlanet([Values(Lowest, 26)] float orbit)
@@ -412,7 +474,7 @@ namespace SpaceJunkyard.Tests
             Assert.Less(_look.Distance, 12, "Not at the ship");
             var kept = _look.Rotation;
             var (from, to, ease) = (-_planet, Quaternion.Euler(0, 10, 0) * -_planet, 0f);
-            _look.Arrive(-to, Planet);
+            _look.Arrive(-to, Planet, false);
             while (ease < 1)
             {
                 from = CameraTracker.Round(from, to, ref ease, Frame, 1);
