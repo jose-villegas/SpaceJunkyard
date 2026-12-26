@@ -98,7 +98,8 @@
 .filter-choice {
     flex-shrink: 0;
     height: 48px;
-    padding: 0;
+    /* Below the letters a line is empty, which would push the pair up. */
+    padding: 3.5px 0 0;
     border-radius: var(--round-filter-choice);
     align-items: center;
     justify-content: center;
