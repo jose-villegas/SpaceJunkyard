@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
@@ -152,6 +153,7 @@ namespace SpaceJunkyard.Tests
             var mark = _root.Q("ap");
             var row = _root.Q("ap-value");
             var capture = Time.captureDeltaTime;
+            var failures = new List<string>();
             // Hold the scene switch until both animations are running, even on a slow first load.
             var load = SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Single);
             load.allowSceneActivation = false;
@@ -164,7 +166,11 @@ namespace SpaceJunkyard.Tests
                 mark.RegisterCallback<TransitionStartEvent>(_ =>
                 {
                     fading = true;
-                    load.allowSceneActivation = true;
+                    if (!load.allowSceneActivation)
+                    {
+                        Application.logMessageReceived += RecordFailure;
+                        load.allowSceneActivation = true;
+                    }
                 });
                 mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
                 mark.RegisterCallback<DetachFromPanelEvent>(_ => caughtBoth = fading && Rolling(row));
@@ -180,18 +186,27 @@ namespace SpaceJunkyard.Tests
                 Assert.IsNull(mark.panel);
                 Assert.IsNull(row.panel);
                 Assert.IsTrue(caughtBoth, "The scene must detach during both the fade and the roll");
+                yield return EnterYard();
+                yield return Seconds(0.3f);
+                Assert.IsEmpty(failures, string.Join("\n", failures));
             }
             finally
             {
+                Application.logMessageReceived -= RecordFailure;
                 if (!load.isDone)
                 {
                     load.allowSceneActivation = true;
                 }
                 Time.captureDeltaTime = capture;
             }
-            yield return EnterYard();
-            yield return Seconds(0.3f);
-            LogAssert.NoUnexpectedReceived();
+
+            void RecordFailure(string message, string stack, LogType type)
+            {
+                if (type is LogType.Error or LogType.Exception or LogType.Assert)
+                {
+                    failures.Add($"{message}\n{stack}");
+                }
+            }
         }
 
         private static bool Rolling(VisualElement row)
