@@ -101,6 +101,29 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Stuck, Said());
         }
 
+        // A line that says it is shown can still be cut off by the list around it, and then nobody sees it.
+        [UnityTest]
+        public IEnumerator EveryLineIsSeenOnTheScreen()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Lines().Count == 1);
+            yield return Arrive();
+            CheckSeen(Lines()[0], "one line");
+            SetSale(ship);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Lines().Count == 3);
+            yield return Arrive();
+            foreach (var line in Lines())
+            {
+                CheckSeen(line, "three lines");
+            }
+        }
+
         [UnityTest]
         public IEnumerator ARefusedOrderSaysWhyThoughTheListIsClosed()
         {
@@ -417,11 +440,31 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Inside everything that cuts it off: the list, and for its words the window they run in.
+        private void CheckSeen(PopUp line, string where)
+        {
+            var list = _flight.Q<ScrollView>("messages").contentViewport.worldBound;
+            var words = line.Q<RoleText>(className: "words");
+            var window = line.Q(className: "window").worldBound;
+            Assert.Greater(list.height, 40, $"{where}: the list is closed");
+            Assert.IsTrue(Inside(list, line.worldBound), $"{where}: the list at {list} cuts off '{words.Words}' at {line.worldBound}");
+            Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, list), $"{where}: the list at {list} leaves the screen");
+            Assert.IsTrue(Inside(line.worldBound, window), $"{where}: the words of '{words.Words}' leave their line");
+            Assert.GreaterOrEqual(window.height, words.resolvedStyle.fontSize * 1.2f, $"{where}: '{words.Words}' is cut above or below");
+            Assert.Greater(words.worldBound.width, 10, $"{where}: no words");
+            Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
+            Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
+            for (VisualElement part = words; part != null; part = part.parent)
+            {
+                Assert.IsTrue(Shown(part) && part.resolvedStyle.opacity > 0.9f, $"{where}: {part.name} hides '{words.Words}'");
+            }
+        }
+
         // A line of the ship: as far as the column goes, beside its icon, and clear of everything else.
         private void CheckLine(PopUp line, Rect ship, VisualElement[] panels, string where)
         {
             var at = line.worldBound;
-            Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, at), $"{where}: the message at {at} leaves the screen");
+            CheckSeen(line, where);
             Assert.AreEqual(panels[0].worldBound.xMax, at.xMax, 0.6f, $"{where}: as far as the column goes");
             Assert.LessOrEqual(at.yMax, panels[0].worldBound.yMin, $"{where}: on the ship's panel");
             Assert.LessOrEqual(MessageIcon.worldBound.xMax, at.xMin, $"{where}: on its icon");
