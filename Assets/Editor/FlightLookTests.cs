@@ -148,31 +148,49 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(tilt, _look.Tilt, 0.1f, "All the way round");
         }
 
+        // 15 degrees down, half a degree or 12 up, and 15 down again: more than 20 in all, or less.
         [Test]
-        public void OnlyOnePullInOneGoCrossesThePlanet([Values(1, 4)] int up)
+        public void WhatGoesBackUpIsTakenOffThePull([Values(1, 24)] int up)
         {
-            _planet = 26 * Vector3.back;
-            Drag(new Vector2(0, -26), false);
-            Assert.Greater(_look.Tilt, 46.9f, "At the planet");
-            Drag(Vector2.zero, false);
-            // 15 degrees, a little back, and 15 again.
-            foreach (var points in new[] { -30, up, -30 })
+            RestAbove();
+            Zigzag(30, 0, -1);
+            // So far to the side that the raised tilt does not become the chosen one.
+            Zigzag(up, 1.2f, 1);
+            Zigzag(30, 0, -1);
+            Assert.AreEqual(up == 1 ? -1 : 1, Mathf.Sign(_look.Tilt), $"At {_look.Tilt}");
+        }
+
+        [Test]
+        public void ATremblingPullCrossesThePlanet()
+        {
+            RestAbove();
+            var pulled = 0f;
+            for (var i = 1; _look.Tilt > 40; i++)
             {
-                for (var point = 0; point < Mathf.Abs(points); point++)
-                {
-                    _look.Turn(new Vector2(0, Mathf.Sign(points)));
-                    Step();
-                }
-            }
-            Run(0.5f);
-            Assert.Greater(_look.Tilt, 40, "It went up in between");
-            for (var point = 0; point < 20; point++)
-            {
-                _look.Turn(new Vector2(0, -1));
+                var by = i % 8 == 0 ? 0.2f : -2;
+                pulled -= by / 2;
+                Assert.Less(pulled, 22, "It never crosses");
+                _look.Turn(new Vector2(0, by));
                 Step();
             }
+            Assert.Greater(pulled, 19.9f, "Too early");
             Run(0.5f);
-            Assert.Less(_look.Tilt, -40, "Pulled on");
+            Assert.Less(_look.Tilt, -40);
+        }
+
+        [Test]
+        public void OnlyAFingerThatGoesMoreUpThanSidewaysTakesTheRaisedTilt([Values] bool more)
+        {
+            var held = RestAbove();
+            Zigzag(30, more ? 1 : 1.2f, more ? 1.2f : 1);
+            if (more)
+            {
+                Assert.Greater(_look.Tilt, held + 5, "It follows the finger up");
+            }
+            else
+            {
+                Assert.AreEqual(held, _look.Tilt, 1, "Still the planet's");
+            }
         }
 
         [Test]
@@ -366,6 +384,27 @@ namespace SpaceJunkyard.Tests
                 _look.LetGo();
             }
             Run(0.3f, sight);
+        }
+
+        // The planet comes in the way of a finger that rests at 10 degrees. Returns the tilt it raises the view to.
+        private float RestAbove()
+        {
+            Drag(new Vector2(0, -100), false);
+            _planet = 26 * Vector3.back;
+            Run(1);
+            Assert.Greater(_look.Tilt, 40);
+            return _look.Tilt;
+        }
+
+        // Left and right by turns, so that the view does not turn away from the planet.
+        private void Zigzag(int steps, float sideways, float up)
+        {
+            for (var i = 0; i < steps; i++)
+            {
+                _look.Turn(new Vector2(i % 2 == 0 ? sideways : -sideways, up));
+                Step();
+            }
+            Run(0.5f);
         }
 
         // As the camera's rig does it. Both places are those of the planet, seen from the ships.

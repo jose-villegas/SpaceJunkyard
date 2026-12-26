@@ -115,20 +115,17 @@ namespace SpaceJunkyard.Presentation
             }
             var pull = side * (was - _tilt);
             _lifted = Mathf.Max(0, _lifted - pull - Mathf.Abs(_yaw - yaw));
+            // A finger that trembles still pulls.
+            _pulled = Mathf.Max(0, _pulled + pull);
             if (pull > 0)
             {
-                _pulled += pull;
                 // Until that is enough, the chosen tilt stays on this side too.
                 _tilt = _pulled > Pull ? -Tilt : side * Mathf.Max(0.01f, side * _tilt);
             }
-            else if (pull < 0)
+            else if (pull < 0 && _lifted > Wobble)
             {
-                _pulled = 0;
-                if (_lifted > Wobble)
-                {
-                    // Away from the planet it follows the finger at once.
-                    _tilt = Mathf.Clamp(Tilt + _tilt - was, -YardView.Steepest, YardView.Steepest);
-                }
+                // Away from the planet it follows the finger at once.
+                _tilt = Mathf.Clamp(Tilt + _tilt - was, -YardView.Steepest, YardView.Steepest);
             }
         }
 
