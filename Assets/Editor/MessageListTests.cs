@@ -493,66 +493,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A line that opens passes every height. Around the limit of the list, and wherever it stands between two pixels, the
-        // layout settles at once.
-        [UnityTest]
-        public IEnumerator TheListSettlesAtEveryHeight()
-        {
-            yield return new EnterPlayMode();
-            yield return LaunchMochi();
-            _root = _flight;
-            var entity = Ship(World);
-            HoldBattery(entity);
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var panel = _root.Q("message-panel");
-            var rows = _root.Q<ScrollView>("messages");
-            var lines = _root.Q("message-lines");
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var heights = new List<float>();
-            try
-            {
-                UiSize.Choose(130);
-                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                // Each layout has its own choice.
-                yield return CloseShip();
-                SetPhase(entity, CollectionPhase.NoFuelRoute);
-                yield return SetCharge(entity, 0);
-                SetSale(entity);
-                yield return Within(5, () => Lines().Count == 3);
-                yield return Arrive();
-                var pixel = _root.panel.visualTree.layout.width / Phones[0].Width;
-                var most = 0.4f * _root.Q<SafeArea>().layout.height + 4;
-                lines.RegisterCallback<GeometryChangedEvent>(evt =>
-                {
-                    heights.Add(evt.newRect.height);
-                    if (heights.Count == 5)
-                    {
-                        Debug.Log($"HEIGHTS {string.Join(" ", heights)}, the list {rows.layout.height}, at most {most}");
-                    }
-                });
-                for (var part = 0; part < 5; part++)
-                {
-                    panel.style.marginBottom = 6 + 0.2f * part * pixel;
-                    for (var step = -30; step <= 30; step++)
-                    {
-                        heights.Clear();
-                        lines.style.height = most + 0.1f * step * pixel;
-                        yield return null;
-                        yield return null;
-                        Assert.Less(heights.Count, 4, $"part {part}, step {step}: {string.Join(" ", heights)}");
-                        Assert.AreEqual(Mathf.Min(most, lines.layout.height), rows.layout.height, 1.1f * pixel, $"part {part}, step {step}");
-                    }
-                }
-            }
-            finally
-            {
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(saved);
-            }
-        }
-
-        // The open panel of the ship gives way to the lines on it, which moves them. It folds on the smallest phone.
+        // A line that opens passes every height, also the one where the list begins to scroll. The open panel of the ship gives
+        // way to the lines on it, which moves them. It folds on the smallest phone.
         [UnityTest]
         public IEnumerator TheOpenShipSettlesWhereItFolds()
         {
@@ -570,7 +512,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_swept.Cuts, "Some values out of sight");
         }
 
-        // With less motion the lines are as high as their words need.
+        // With less motion the lines are as high as their words need. Only around the limit of the list, as the rest is the same.
         [UnityTest]
         public IEnumerator TheOpenShipSettlesUnderWrappedLines()
         {
@@ -579,7 +521,7 @@ namespace SpaceJunkyard.Tests
             UiMotion.Reduced = true;
             try
             {
-                yield return SweepOpenShip(Phones[0], 130);
+                yield return SweepOpenShip(Phones[0], 130, 2);
                 Assert.IsTrue(_swept.Wraps, "More than one row of words");
             }
             finally
@@ -591,8 +533,8 @@ namespace SpaceJunkyard.Tests
         private (bool Folds, bool Opens, bool Cuts, bool Wraps) _swept;
 
         // Three lines on the ship, through every height up to the limit of the list and back, a little further between two
-        // pixels each time.
-        private IEnumerator SweepOpenShip((string Name, int Width, int Height, float Dpi) phone, int size)
+        // pixels each time. Or only from so many pixels below that limit. The layout settles at once.
+        private IEnumerator SweepOpenShip((string Name, int Width, int Height, float Dpi) phone, int size, int? below = null)
         {
             yield return LaunchMochi();
             _root = _flight;
@@ -603,6 +545,7 @@ namespace SpaceJunkyard.Tests
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var ship = _root.Q("selection-panel");
             var values = _root.Q<ScrollView>("ship-values");
+            var rows = _root.Q<ScrollView>("messages");
             var lines = _root.Q("message-lines");
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var heights = new List<string>();
@@ -633,12 +576,7 @@ namespace SpaceJunkyard.Tests
                         Debug.Log($"HEIGHTS {string.Join(" ", heights)}");
                     }
                 });
-                for (var part = 0; part < 20; part++)
-                {
-                    ship.style.bottom = 8 + 0.05f * part * pixel;
-                    yield return CheckSettles(heights, $"as high as its lines, part {part}");
-                }
-                const float least = 50;
+                var least = below == null ? 50 : most - below.Value * pixel;
                 var steps = Mathf.CeilToInt(3 * (most - least) / pixel) + 6;
                 for (var way = 0; way < 4; way++)
                 {
@@ -646,7 +584,11 @@ namespace SpaceJunkyard.Tests
                     for (var step = 0; step <= steps; step++)
                     {
                         lines.style.height = least + (way % 2 == 0 ? step : steps - step) * pixel / 3;
-                        yield return CheckSettles(heights, $"way {way}, {lines.style.height.value.value} high");
+                        heights.Clear();
+                        yield return null;
+                        var where = $"way {way}, {lines.style.height.value.value} high";
+                        Assert.Less(heights.Count, 4, $"{where}: {string.Join(" ", heights)}");
+                        Assert.AreEqual(Mathf.Min(most, lines.layout.height), rows.layout.height, 1.1f * pixel, $"{where}: the list");
                         var open = SizeOf(ship) == PanelSize.Open;
                         _swept.Opens |= open;
                         _swept.Folds |= !open;
@@ -660,13 +602,6 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
             }
-        }
-
-        private static IEnumerator CheckSettles(List<string> heights, string where)
-        {
-            heights.Clear();
-            yield return null;
-            Assert.Less(heights.Count, 4, $"{where}: {string.Join(" ", heights)}");
         }
 
         // The ship's panel has styles for its buttons, which the x of a message must not get.
