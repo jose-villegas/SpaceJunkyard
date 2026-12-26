@@ -167,7 +167,6 @@ namespace SpaceJunkyard.Tests
                     load.allowSceneActivation = true;
                 });
                 mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
-                mark.RegisterCallback<TransitionCancelEvent>(_ => fading = false);
                 mark.RegisterCallback<DetachFromPanelEvent>(_ => caughtBoth = fading && Rolling(row));
                 var ship = bridge.Selected;
                 var orbit = World.GetComponentData<Orbiter>(ship);
