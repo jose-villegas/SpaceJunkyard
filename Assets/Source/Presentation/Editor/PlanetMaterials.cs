@@ -1,4 +1,3 @@
-using System;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
@@ -9,21 +8,20 @@ namespace SpaceJunkyard.Presentation.Editor
     internal static class PlanetMaterials
     {
         internal const string ShaderPath = "Assets/Art/Clay/Planet.shader";
-        private const string ImpressionsPath = "Assets/Art/Clay/Impressions.png";
+        internal const string ImpressionsPath = "Assets/Art/Clay/Impressions.png";
         // Fingerprints as large against the planet as on the drawings: one tile is about eleven units of the world.
         private const float TilesPerUnit = 0.09f;
 
-        internal static (Material Ground, Material Clouds) Make(PlanetColors colors, BakedPlanet planet, AssetImportContext context)
+        // What the materials are made of. Both may be imported in the same run and have to be finished first.
+        internal static (Shader Shader, Texture2D Impressions) Find(AssetImportContext context)
         {
-            // Both may be imported in the same run, and the materials need them finished.
             context.DependsOnArtifact(ShaderPath);
             context.DependsOnArtifact(ImpressionsPath);
-            var shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
-            var impressions = AssetDatabase.LoadAssetAtPath<Texture2D>(ImpressionsPath);
-            if (shader == null || impressions == null)
-            {
-                throw new FormatException("The shader of the planets or the fingerprints are missing.");
-            }
+            return (AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath), AssetDatabase.LoadAssetAtPath<Texture2D>(ImpressionsPath));
+        }
+
+        internal static (Material Ground, Material Clouds) Make(PlanetColors colors, BakedPlanet planet, Shader shader, Texture2D impressions)
+        {
             return (Paint("Ground material", false), Paint("Clouds material", true));
 
             Material Paint(string name, bool clouds)

@@ -64,8 +64,6 @@ Shader "SpaceJunkyard/Planet"
             #pragma fragment PlanetFragment
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #pragma shader_feature_local _CLOUDS
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -102,6 +100,8 @@ Shader "SpaceJunkyard/Planet"
                 #if !defined(_CLOUDS)
                     // Only read when the map is not.
                     half4 paint : TEXCOORD4;
+                    // How much of the sun reaches this place past whatever stands before it, on the night side too.
+                    half unblocked : TEXCOORD5;
                 #endif
             };
 
@@ -120,7 +120,9 @@ Shader "SpaceJunkyard/Planet"
                     o.normalOS.w = 0.55 + 0.45 * saturate((2 * length(input.positionOS.xyz) - 1.012) / 0.047);
                 #else
                     o.normalOS.w = input.color.r;
+                    o.unblocked = saturate(SunExposure(o.positionWS, float4(_SolarLight.xyz, min(_SolarLight.w, 1)), _SolarOccluder).w);
                     o.paint = 0;
+                    UNITY_BRANCH
                     if (_PlanetOff.x > 0)
                     {
                         half sea;
@@ -140,6 +142,7 @@ Shader "SpaceJunkyard/Planet"
                 #else
                     half4 paint = input.paint;
                     float edge = max(0.02, 0.7 * length(fwidth(input.positionWS)));
+                    UNITY_BRANCH
                     if (_PlanetOff.x <= 0)
                     {
                         half sea;
@@ -151,11 +154,12 @@ Shader "SpaceJunkyard/Planet"
                 half4 color = ShadeClay(input.positionOS, normal, input.positionWS, input.positionCS.xy, half4(paint.rgb, input.normalOS.w),
                     half2(paint.a, 0), input.solar);
                 #if !defined(_CLOUDS)
-                    if (_PlanetOff.z < 1 && _SolarLight.w > 0)
+                    UNITY_BRANCH
+                    if (_PlanetOff.z < 1)
                     {
                         float3 toward = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(input.positionWS));
                         float3 sun = TransformWorldToObjectDir(input.solar.xyz);
-                        color.rgb += (1 - _PlanetOff.z) * PlanetAir(2 * input.positionOS, toward, sun);
+                        color.rgb += (1 - _PlanetOff.z) * input.unblocked * PlanetAir(2 * input.positionOS, toward, sun);
                     }
                 #endif
                 return color;

@@ -2,7 +2,8 @@
 #define SPACE_JUNKYARD_PLANET_PAINT
 
 // What is switched off, so that nothing set means all on: x the map in every pixel, y the water, z the air. Values between
-// fade water and air. The game sets it in PlanetEffects.
+// fade water and air. The game sets it in PlanetEffects. Every question about it is a UNITY_BRANCH: without that a compiler
+// may work out both answers, and what is switched off costs as much as before.
 float4 _PlanetOff;
 
 TEXTURECUBE(_Map);
@@ -31,6 +32,7 @@ half4 PlanetPaint(float4 packed, float edge, out half sea)
 
     half3 water = lerp(_Shallow.rgb, _Sea.rgb, Inside(deep - 0.8, edge));
     half glaze = 1 - _PlanetOff.y;
+    UNITY_BRANCH
     if (glaze > 0)
     {
         // A shelf, then the deep, and a pale line where the glaze runs thin over the coast. Cold water is paler.

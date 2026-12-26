@@ -17,11 +17,20 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             var definition = PlanetDefinition.Read(text);
             ExpectId(definition.Id, file);
+            var (shader, impressions) = PlanetMaterials.Find(context);
+            return Make(definition, shader, impressions);
+        }
+
+        internal static Object[] Make(PlanetDefinition definition, Shader shader, Texture2D impressions)
+        {
+            // First, because nobody would throw away what is baked if this stopped the import after it.
+            DefinitionChecks.Expect(shader != null, $"The shader of the planets is missing: {PlanetMaterials.ShaderPath}.");
+            DefinitionChecks.Expect(impressions != null, $"The fingerprints are missing: {PlanetMaterials.ImpressionsPath}.");
             var planet = PlanetBake.Bake(definition);
             Seal(planet.Ground);
             Seal(planet.Clouds);
             Seal(planet.Map);
-            (planet.GroundMaterial, planet.CloudsMaterial) = PlanetMaterials.Make(definition.Colors, planet, context);
+            (planet.GroundMaterial, planet.CloudsMaterial) = PlanetMaterials.Make(definition.Colors, planet, shader, impressions);
             return new Object[] { planet, planet.Ground, planet.Clouds, planet.Map, planet.GroundMaterial, planet.CloudsMaterial };
         }
 

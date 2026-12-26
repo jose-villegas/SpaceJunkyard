@@ -171,19 +171,21 @@ namespace SpaceJunkyard.Presentation.Editor
             var (directions, squares) = PlanetGrid.Make(Cells);
             using var places = new NativeArray<float3>(directions, Allocator.TempJob);
             using var corners = new NativeArray<GroundCorner>(directions.Length, Allocator.TempJob);
-            var job = new GroundJob { Height = height, Directions = places, Corners = corners, Cell = 0.5f * math.PI * height.Radius / Cells };
+            using var still = new NativeArray<bool>(directions.Length, Allocator.TempJob);
+            var job = new GroundJob { Height = height, Directions = places, Still = still, Corners = corners, Cell = 0.5f * math.PI * height.Radius / Cells };
             job.Schedule(corners.Length, Batch).Complete();
             var made = corners.ToArray();
             var triangles = squares.SelectMany(Halves).ToArray();
             // Where corners moved onto a coast a triangle can fold over. Back where they came from none can, because the ground
             // only rises straight up.
-            var back = new HashSet<int>();
-            while (Folded().Where(back.Add).ToArray() is { Length: > 0 } folded)
+            while (Folded().Where(corner => !job.Still[corner]).ToArray() is { Length: > 0 } folded)
             {
                 foreach (var corner in folded)
                 {
-                    made[corner] = job.Corner(directions[corner]);
+                    job.Still[corner] = true;
                 }
+                job.Schedule(corners.Length, Batch).Complete();
+                made = corners.ToArray();
                 triangles = squares.SelectMany(Halves).ToArray();
             }
             return (made.Select(corner => corner.Place).ToArray(), made.Select(corner => corner.Normal).ToArray(), triangles,
@@ -291,22 +293,20 @@ namespace SpaceJunkyard.Presentation.Editor
 
             public PlanetHeight Height;
             [ReadOnly] public NativeArray<float3> Directions;
+            // Corners that may not move onto a coast.
+            [ReadOnly] public NativeArray<bool> Still;
             [WriteOnly] public NativeArray<GroundCorner> Corners;
             // How far apart the corners are.
             public float Cell;
 
             public void Execute(int index)
             {
-                Corners[index] = Corner(Snap(Directions[index]));
-            }
-
-            public GroundCorner Corner(float3 direction)
-            {
+                var direction = Still[index] ? Directions[index] : Snap(Directions[index]);
                 var (x, y) = Across(direction);
                 var height = Height.At(direction).Height;
                 var step = Nudge / Height.Radius;
                 var normal = math.cross(Place(direction + x * step) - Place(direction - x * step), Place(direction + y * step) - Place(direction - y * step));
-                return new GroundCorner { Place = direction * (Height.Radius + height), Normal = math.normalize(normal), Open = Open(direction, x, y, height) };
+                Corners[index] = new GroundCorner { Place = direction * (Height.Radius + height), Normal = math.normalize(normal), Open = Open(direction, x, y, height) };
             }
 
             // Corners close to a coast or to the edge of the ice move onto it. Between them the edge would be a saw.

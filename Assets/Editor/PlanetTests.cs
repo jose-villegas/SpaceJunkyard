@@ -14,6 +14,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Tests
@@ -39,6 +40,7 @@ namespace SpaceJunkyard.Tests
             _made.Clear();
             _forms.ForEach(forms => forms.Dispose());
             _forms.Clear();
+            PlanetEffects.Current = PlanetEffects.All;
         }
 
         [TestCase("{\"Version\":2,\"Rings\":1}", "planet definitions of version 1, not 2")]
@@ -110,10 +112,13 @@ namespace SpaceJunkyard.Tests
             try
             {
                 var body = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-                    .Single(each => each.name == "Earth").Find("Body");
+                    .FirstOrDefault(each => each.name == "Earth")?.Find("Body");
+                Assert.IsTrue(body != null, "The world has no Earth with a Body");
                 Assert.AreEqual(17, body.lossyScale.x / 2, 0.001f);
                 var ground = body.Find("Display");
+                Assert.IsTrue(ground != null, "The Body of the Earth has no Display");
                 var clouds = ground.Find("Clouds");
+                Assert.IsTrue(clouds != null, "The Display of the Earth has no Clouds. The world still shows an older planet");
                 Assert.AreEqual(ground.position, clouds.position, "Only what stands in the middle gets the day line of a planet");
                 Assert.AreSame(earth.Ground, ground.GetComponent<MeshFilter>().sharedMesh);
                 Assert.AreSame(earth.GroundMaterial, ground.GetComponent<MeshRenderer>().sharedMaterial);
@@ -131,27 +136,82 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AnImportWithoutShaderOrFingerprintsLeavesNothingBehind()
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(PlanetMaterials.ShaderPath);
+            var before = Count();
+            for (var i = 0; i < 3; i++)
+            {
+                StringAssert.Contains("shader", Assert.Throws<FormatException>(() => PlanetImporter.Make(Definition(), null, null)).Message);
+                StringAssert.Contains("fingerprints", Assert.Throws<FormatException>(() => PlanetImporter.Make(Definition(), shader, null)).Message);
+            }
+            Assert.AreEqual(before, Count());
+
+            (int, int, int) Count()
+            {
+                return (UnityEngine.Resources.FindObjectsOfTypeAll<BakedPlanet>().Length, UnityEngine.Resources.FindObjectsOfTypeAll<Mesh>().Length,
+                    UnityEngine.Resources.FindObjectsOfTypeAll<Cubemap>().Length);
+            }
+        }
+
+        // Drawn, because only a picture shows on which side of the map the graphics card looks.
+        [Test]
+        public void TheEarthIsDrawnWithItsLandSeaAndIceInPlace()
+        {
+            using var view = new View();
+            view.Draw(10, -20);
+            var (sahara, atlantic, congo) = (view.At(22, 5), view.At(25, -42), view.At(-2, 20));
+            Assert.Greater(sahara.r, sahara.b + 0.1f, $"The Sahara {sahara}");
+            Assert.Greater(atlantic.b, atlantic.r + 0.1f, $"The Atlantic {atlantic}");
+            Assert.Greater(congo.g, congo.b, $"The Congo {congo}");
+            Assert.Greater(sahara.r, congo.r + 0.1f, "Sand is not a wood");
+            view.Draw(10, 160);
+            var (australia, pacific) = (view.At(-25, 134), view.At(5, 175));
+            Assert.Greater(australia.r, australia.b + 0.1f, $"Australia {australia}");
+            Assert.Greater(pacific.b, pacific.r + 0.1f, $"The Pacific {pacific}");
+            view.Draw(-60, 0);
+            var antarctica = view.At(-85, 0);
+            Assert.Greater(Mathf.Min(antarctica.r, antarctica.g, antarctica.b), atlantic.r + 0.2f, $"Antarctica {antarctica}");
+        }
+
+        [Test]
         public void EveryEffectHasASwitchOfItsOwn()
         {
-            try
+            using var view = new View();
+            var all = view.Draw(10, -20);
+            var land = view.Pixel(22, 5);
+            var sea = view.Pixel(25, -42);
+            var map = Without((ref PlanetEffects effects) => effects.Map = false);
+            Assert.Greater(Changed(all, map), 100, "Coasts");
+            var water = Without((ref PlanetEffects effects) => effects.Water = false);
+            Assert.Greater(Off(all[sea], water[sea]), 0.02f, "Water changes the sea");
+            Assert.Less(Off(all[land], water[land]), 0.01f, "Water leaves the land alone");
+            var air = Without((ref PlanetEffects effects) => effects.Air = false);
+            Assert.Greater(Changed(all, air), 100, "Air");
+            Assert.Less(Off(all[land], air[land]), 0.03f, "Air is thin in the middle");
+            Assert.AreEqual(0, Changed(all, view.Draw(10, -20)), "All of it back");
+
+            Color[] Without(Change change)
             {
                 var effects = PlanetEffects.All;
+                change(ref effects);
                 PlanetEffects.Current = effects;
-                Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_PlanetOff"));
-                effects.Map = false;
-                PlanetEffects.Current = effects;
-                Assert.AreEqual(new Vector4(1, 0, 0, 0), Shader.GetGlobalVector("_PlanetOff"));
-                (effects.Map, effects.Water) = (true, false);
-                PlanetEffects.Current = effects;
-                Assert.AreEqual(new Vector4(0, 1, 0, 0), Shader.GetGlobalVector("_PlanetOff"));
-                (effects.Water, effects.Air) = (true, false);
-                PlanetEffects.Current = effects;
-                Assert.AreEqual(new Vector4(0, 0, 1, 0), Shader.GetGlobalVector("_PlanetOff"));
-            }
-            finally
-            {
+                var drawn = view.Draw(10, -20);
                 PlanetEffects.Current = PlanetEffects.All;
+                return drawn;
             }
+        }
+
+        // The air is lit by the sun and by nothing else.
+        [Test]
+        public void InTheShadowOfAMoonTheAirIsDark()
+        {
+            using var view = new View();
+            var lit = view.Draw(10, -20);
+            var dark = view.Draw(10, -20, true);
+            PlanetEffects.Current = new PlanetEffects { Map = true, Water = true };
+            Assert.Greater(Changed(lit, view.Draw(10, -20)), 100);
+            Assert.AreEqual(0, Changed(dark, view.Draw(10, -20, true)));
         }
 
         [Test]
@@ -437,6 +497,99 @@ namespace SpaceJunkyard.Tests
                 var forms = definition.Shapes.Where(shape => shape.Tag == tag).Select(shape => PlanetBake.Form(shape, radius)).ToArray();
                 _forms.Add(new NativeArray<PlanetForm>(forms, Allocator.TempJob));
                 return _forms[^1];
+            }
+        }
+
+        private delegate void Change(ref PlanetEffects effects);
+
+        private static float Off(Color one, Color other)
+        {
+            return Mathf.Max(Mathf.Abs(one.r - other.r), Mathf.Abs(one.g - other.g), Mathf.Abs(one.b - other.b));
+        }
+
+        private static int Changed(Color[] one, Color[] other)
+        {
+            return one.Zip(other, Off).Count(off => off > 0.02f);
+        }
+
+        // The ground of the imported Earth on a stage of its own, with the sun behind the camera.
+        private sealed class View : IDisposable
+        {
+            private const int Size = 200;
+
+            private readonly Scene _stage = EditorSceneManager.NewPreviewScene();
+            private readonly RenderTexture _target = new(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            private readonly Texture2D _picture = new(Size, Size, TextureFormat.RGBA32, false);
+            private readonly Camera _eye;
+            private readonly Light _sun;
+            private readonly MaterialPropertyBlock _light = new();
+            private readonly MeshRenderer _ground;
+            private Color[] _drawn;
+
+            public View()
+            {
+                var earth = AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth);
+                _eye = Stand<Camera>();
+                (_eye.scene, _eye.targetTexture, _eye.fieldOfView) = (_stage, _target, 40);
+                (_eye.clearFlags, _eye.backgroundColor) = (CameraClearFlags.SolidColor, Color.black);
+                _sun = Stand<Light>();
+                (_sun.type, _sun.intensity) = (LightType.Directional, 2);
+                _ground = Stand<MeshRenderer>();
+                _ground.sharedMaterial = earth.GroundMaterial;
+                _ground.gameObject.AddComponent<MeshFilter>().sharedMesh = earth.Ground;
+                _ground.transform.localScale = 34 * Vector3.one;
+            }
+
+            public void Dispose()
+            {
+                _eye.targetTexture = null;
+                EditorSceneManager.ClosePreviewScene(_stage);
+                Object.DestroyImmediate(_target);
+                Object.DestroyImmediate(_picture);
+            }
+
+            // Seen from above this place.
+            internal Color[] Draw(double latitude, double longitude, bool blocked = false)
+            {
+                var toward = Toward(latitude, longitude);
+                _eye.transform.SetPositionAndRotation(60 * toward, Quaternion.LookRotation(-toward));
+                _sun.transform.rotation = Quaternion.LookRotation(-toward);
+                Vector4 sun = 600 * toward;
+                sun.w = 2;
+                Vector4 moon = 100 * toward;
+                moon.w = blocked ? 40 : 0;
+                _light.SetVector("_SolarLight", sun);
+                _light.SetVector("_SolarOccluder", moon);
+                _ground.SetPropertyBlock(_light);
+                _eye.Render();
+                var before = RenderTexture.active;
+                RenderTexture.active = _target;
+                _picture.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+                RenderTexture.active = before;
+                return _drawn = _picture.GetPixels();
+            }
+
+            internal int Pixel(double latitude, double longitude)
+            {
+                var point = _eye.WorldToScreenPoint(17 * Toward(latitude, longitude));
+                return (int)point.y * Size + (int)point.x;
+            }
+
+            internal Color At(double latitude, double longitude)
+            {
+                return _drawn[Pixel(latitude, longitude)];
+            }
+
+            private static Vector3 Toward(double latitude, double longitude)
+            {
+                return PlanetBake.Direction(new[] { latitude, longitude }, "Place");
+            }
+
+            private T Stand<T>() where T : Component
+            {
+                var stand = new GameObject(typeof(T).Name);
+                SceneManager.MoveGameObjectToScene(stand, _stage);
+                return stand.AddComponent<T>();
             }
         }
 
