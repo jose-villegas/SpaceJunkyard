@@ -214,7 +214,7 @@ namespace SpaceJunkyard.Tests
             _look.Turn(new Vector2(0, 2 * (tilt - 60)));
             _look.Zoom(distance / 34f);
             Run(1);
-            var (from, to, ease, seconds) = (-_planet, Quaternion.Euler(0, apart, 0) * -_planet, 0f, 0f);
+            var (from, to, ease, seconds) = (-_planet, apart == 180 ? _planet : Quaternion.Euler(0, apart, 0) * -_planet, 0f, 0f);
             var pace = CameraTracker.Pace(from, to);
             while (ease < 1)
             {

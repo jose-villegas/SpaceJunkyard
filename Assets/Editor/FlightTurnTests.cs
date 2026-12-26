@@ -103,6 +103,16 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Turned(opening), 0.1f, "Home");
             Assert.Less(OffCentre(ship), 0.002f);
 
+            // So does a panel that asks for it.
+            yield return MouseDrag(MouseButton.Left, new Vector2(-80, 0));
+            yield return MouseDrag(MouseButton.Right, new Vector2(-80, 0));
+            Assert.Greater(Turned(opening), 5);
+            ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Restore();
+            yield return Wait(0.5f);
+            Assert.Less(Turned(opening), 0.1f, "From outside");
+            Assert.Less(OffCentre(ship), 0.002f);
+            Assert.AreEqual(scale, Bridge.ViewScale, 1e-4f, "The zoom stays");
+
             Assert.AreEqual((clock, place), (Clock().ElapsedTime, Manager.GetComponentData<Orbiter>(ship).CurrentAngle), "The world moved");
             Assert.AreEqual(0, _sounds);
             Assert.IsFalse(Manager.GetComponentData<CollectRequest>(ship).Pending);
@@ -191,8 +201,40 @@ namespace SpaceJunkyard.Tests
             {
                 yield return null;
                 Assert.AreEqual(26, Vector3.Distance(Bridge.Planet, _camera.transform.parent.position), 0.1f, $"Off the way in frame {i}");
-                Assert.Greater(Vector3.Distance(Bridge.Planet, _camera.transform.position), 1.1f * Bridge.PlanetRadius, "In the planet");
+                Assert.Greater(Vector3.Distance(Bridge.Planet, _camera.transform.position), 1.12f * Bridge.PlanetRadius - 0.05f, "In the planet");
             }
+        }
+
+        // The planet leaves the camera behind while there is no ship, and must not pull it after itself all at once.
+        [UnityTest]
+        public IEnumerator AShipChosenAfterNoneIsReachedWithoutAJump()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            var planet = Manager.GetComponentData<OrbiterPoint>(ship).Body;
+            Vector3 Centre() => Manager.GetComponentData<LocalToWorld>(planet).Position;
+            var rig = _camera.transform.parent;
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            Bridge.RequestSpeed(120);
+            selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
+            yield return null;
+            yield return null;
+            var (at, centre) = (rig.position, Centre());
+            var end = Time.realtimeSinceStartup + 20;
+            while (Vector3.Distance(centre, Centre()) < 40 && Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+            }
+            Assert.Greater(Vector3.Distance(centre, Centre()), 40, "The planet stands still");
+            Assert.Less(Vector3.Distance(at, rig.position), 0.01f, "Nobody to follow");
+            selection.SetSingleton(new ShipSelection { Ship = ship });
+            yield return null;
+            Assert.Less(Vector3.Distance(at, rig.position), 15, "A jump");
+            yield return new WaitUntil(() => Bridge.Selected == ship);
+            yield return Landed();
+            Assert.Less(OffCentre(ship), 0.01f);
         }
 
         [UnityTest]

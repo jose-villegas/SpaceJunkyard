@@ -12,7 +12,8 @@ namespace SpaceJunkyard.Presentation
         // The point looked at may be this far from the one followed, as a share of the distance. From any side that one
         // stays in view.
         private const float Aside = 0.4f;
-        // Seconds back to the usual angle, and to the middle for another ship, which is as long as the camera takes to it.
+        // Seconds back to the usual angle, and to the middle for another ship. The camera is almost there by then, though its
+        // glide round the planet can last up to 2.5.
         private const float RestoreSeconds = 0.25f;
         private const float GlideSeconds = 1;
         // In radii of the planet. The clouds reach up to 1.08.

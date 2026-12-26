@@ -36,6 +36,8 @@ namespace SpaceJunkyard.Tools.Camera
             // Entities publishes this frame's ship transform after MonoBehaviour.Update.
             if (_trackerSystem.TrackedEntity == Entity.Null)
             {
+                // The planet goes on alone, so its old place says nothing about the next ship's.
+                _home = Entity.Null;
                 return;
             }
             Vector3 target = _trackerSystem.TrackedTransform.Position;

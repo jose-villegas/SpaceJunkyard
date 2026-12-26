@@ -47,6 +47,12 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // As two taps in open space do.
+        internal void Restore()
+        {
+            Look.Restore();
+        }
+
         internal void LetGo()
         {
             _hands.LetGo();
