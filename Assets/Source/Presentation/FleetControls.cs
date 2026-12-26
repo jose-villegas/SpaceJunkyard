@@ -33,6 +33,8 @@ namespace SpaceJunkyard.Presentation
         private Refusal _reason;
         private bool _pictured;
         private bool _pushed;
+        // The player opened the map after the refusal came.
+        private bool _mapLast;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, IconToggle map)
         {
@@ -52,7 +54,9 @@ namespace SpaceJunkyard.Presentation
             _again.clicked += Buy;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
-            _refusal.RegisterCallback<GeometryChangedEvent>(MakeRoom);
+            _refusal.RegisterCallback<GeometryChangedEvent>(Measure);
+            _mapPanel.RegisterCallback<GeometryChangedEvent>(Measure);
+            _refusal.Comes += PreferRefusal;
             _refusal.Left += GiveBack;
             _map.Tapped += PreferMap;
             Refresh();
@@ -63,6 +67,8 @@ namespace SpaceJunkyard.Presentation
             _again.clicked -= Buy;
             _bridge.FleetChanged -= Refresh;
             _bridge.Bought -= Answer;
+            _mapPanel.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _refusal.Comes -= PreferRefusal;
             _refusal.Left -= GiveBack;
             _refusal.RemoveFromHierarchy();
             _map.Tapped -= PreferMap;
@@ -190,14 +196,32 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Whichever came last has the column, if there is no room for both.
-        private void MakeRoom(GeometryChangedEvent evt)
+        private void MakeRoom()
         {
             var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
-            if (_refusal.Shown && top < _mapPanel.worldBound.yMax)
+            if (!_refusal.Shown || !(top < _mapPanel.worldBound.yMax))
             {
-                _pushed = true;
-                _map.GiveWay(true);
+                return;
             }
+            if (_mapLast)
+            {
+                _refusal.Leave(MessageEnd.Aside);
+                return;
+            }
+            _pushed = true;
+            _map.GiveWay(true);
+        }
+
+        private void Measure(GeometryChangedEvent evt)
+        {
+            MakeRoom();
+        }
+
+        // One as large as the last may come without any change of its size.
+        private void PreferRefusal()
+        {
+            _mapLast = false;
+            MakeRoom();
         }
 
         private void GiveBack(MessageEnd why)
@@ -211,6 +235,7 @@ namespace SpaceJunkyard.Presentation
 
         private void PreferMap()
         {
+            _mapLast = _map.Size == PanelSize.Open;
             if (_pushed)
             {
                 _refusal.Leave(MessageEnd.Aside);

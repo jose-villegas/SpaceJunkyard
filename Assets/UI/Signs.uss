@@ -2,7 +2,7 @@
 
 /* The colours of the words that carry a meaning, by role. RoleText.cs lists the roles. */
 .role-text {
-    --word-money: rgb(255, 198, 93);
+    --word-money: var(--money);
     --word-over: var(--over);
     --word-fault: var(--error-text);
 }
@@ -55,7 +55,7 @@
     white-space: nowrap;
     margin: 0 0 0 8px;
     padding: 0;
-    color: rgb(255, 198, 93);
+    color: var(--money);
 }
 .warning .words {
     color: var(--warning);

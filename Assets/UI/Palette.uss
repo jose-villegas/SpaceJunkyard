@@ -12,6 +12,8 @@
     --error-text: rgb(255, 128, 128);
     --warning: rgb(255, 213, 122);
     --info: rgb(137, 235, 222);
+    /* Gold, for what is paid and what there is to spend. */
+    --money: rgb(255, 198, 93);
     /* More than the player can pay. */
     --over: rgb(255, 148, 112);
     --over-light: rgb(255, 184, 158);

@@ -192,6 +192,57 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(900, Cash(World));
         }
 
+        // On a small phone they share a column, and whichever came last has it.
+        [UnityTest]
+        public IEnumerator ARefusalAndTheMapNeverCoverEachOther()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var refusal = _root.Q<PopUp>("refusal");
+            var map = _root.Q("orbit-panel");
+            var words = LocalizerHost.Current.Get("tip.refused");
+            HoldBattery(Ship(World));
+            refusal.Closable = false;
+            try
+            {
+                var smallest = FlightScreens().Where(screen => screen.Cutout == 0).OrderBy(screen => screen.Height / screen.Dpi / screen.Size).First();
+                yield return UseFlightScreen(smallest, resources);
+                yield return Fold(resources, "orbit-toggle", PanelSize.Icon);
+                refusal.Show(MessageLevel.Error, words);
+                yield return LayoutSettles();
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Beside the closed map");
+
+                SpaceJunkyardTests.Submit(Icon(resources, "orbit-toggle"));
+                yield return Within(2, () => !refusal.Shown);
+                yield return Seconds(0.3f);
+                yield return LayoutSettles();
+                Assert.AreEqual((PanelSize.Open, false), (SizeOf(map), Shown(refusal)), "The map came last");
+
+                refusal.Show(MessageLevel.Error, words);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return LayoutSettles();
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "The refusal came last");
+
+                // The same words again before the last ones are gone, so nothing changes its size.
+                refusal.Leave(MessageEnd.Aside);
+                Assert.AreEqual(PanelSize.Open, SizeOf(map), "It has its place back");
+                refusal.Show(MessageLevel.Error, words);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.5f);
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Once more");
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
         // The row with one ship and one more in all its states, and a refusal, on every phone, at every size and in every language.
         [UnityTest]
         public IEnumerator FleetControlsFitPhonesAtEverySize()

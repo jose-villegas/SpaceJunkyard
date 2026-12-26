@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
@@ -150,6 +151,12 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Said() == Stuck);
             Assert.AreEqual(PanelSize.Open, SizeOf(panel));
             yield return LayoutSettles();
+
+            // The next try fails for another reason, which takes the place of the first.
+            SetPhase(ship, CollectionPhase.NoBuyer);
+            yield return Within(3, () => Said() == "No buyer");
+            Assert.AreEqual("1", MessageCount);
+            yield return LayoutSettles();
             PassLines(20);
             Assert.AreEqual(("", "1", PanelSize.Icon), (Said(), MessageCount, SizeOf(panel)), "Closed again");
         }
@@ -172,6 +179,49 @@ namespace SpaceJunkyard.Tests
             Assert.IsEmpty(_flight.Q("messages").Query<PopUp>().Where(line => line.Running).ToList(), "At once");
             selection.SetSingleton(new ShipSelection { Ship = ship });
             yield return Within(5, () => Said() == Stuck);
+            for (var frame = 0; frame < 4; frame++)
+            {
+                yield return null;
+            }
+            var line = Lines()[0];
+            Assert.AreEqual((0f, 1f), (line.resolvedStyle.translate.x, line.resolvedStyle.opacity), "There with its ship");
+            Assert.AreEqual(52, line.parent.layout.height, 1, "Its place is open");
+        }
+
+        // News comes back with its ship while it is new, but not once somebody has sent it away.
+        [UnityTest]
+        public IEnumerator AReceiptThatWasSentAwayStaysAway()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var other = AddShip(ship);
+            HoldBattery(other);
+            using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+            IEnumerator Visit()
+            {
+                selection.SetSingleton(new ShipSelection { Ship = other });
+                yield return Within(5, () => Said() == "");
+                selection.SetSingleton(new ShipSelection { Ship = ship });
+                for (var frame = 0; frame < 6; frame++)
+                {
+                    yield return null;
+                }
+            }
+
+            SetSale(ship);
+            yield return Within(5, () => Said() == Sold);
+            yield return Visit();
+            Assert.AreEqual(Sold, Said(), "Still new");
+            var at = Lines()[0].worldBound.center;
+            Touch(0, at, TouchPhase.Began);
+            Touch(0, at - new Vector2(80, 0), TouchPhase.Moved);
+            Touch(0, at - new Vector2(80, 0), TouchPhase.Ended);
+            Assert.AreEqual("", Said());
+            yield return Visit();
+            Assert.AreEqual("", Said(), "Read already");
         }
 
         // On a small phone the list and the ship share little height: whichever came last has it.
@@ -400,6 +450,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("-$70", words.Words, "Nobody reads the coin");
             Assert.AreEqual(bare.x + 1.25f * size, words.layout.width, 1.5f, "As wide as the coin and its gap, not as its tag");
             Assert.AreEqual(bare.y, words.layout.height, 0.6f, "The line gets no higher");
+
+            // Also among the letters of other fonts.
+            var text = (Localizer)LocalizerHost.Current;
+            words.style.whiteSpace = WhiteSpace.NoWrap;
+            foreach (var code in new[] { "zh-Hans", "zh-Hant", "ja", "ko" })
+            {
+                text.Use(text.Set.Find(code));
+                var sold = text.Format("tip.paid", "n", 7);
+                words.Say($"{sold} <money>+$70</money>");
+                yield return LayoutSettles();
+                (bare, size) = (words.layout.size, words.resolvedStyle.fontSize);
+                words.Say($"{sold} <money><coins/>+$70</money>");
+                yield return LayoutSettles();
+                Assert.AreEqual(bare.x + 1.25f * size, words.layout.width, 1.5f, code);
+                Assert.AreEqual(bare.y, words.layout.height, 0.6f, $"{code}: the line gets no higher");
+            }
+            text.Use(text.Source);
             words.RemoveFromHierarchy();
         }
 

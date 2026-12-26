@@ -30,6 +30,8 @@ namespace SpaceJunkyard.Presentation
             _stuck = list.Add();
             _empty = list.Add();
             _paid = list.Add();
+            // Read and sent away, it does not come back with its ship.
+            _paid.SentAway += () => _receipt = default;
         }
 
         public void Dispose()

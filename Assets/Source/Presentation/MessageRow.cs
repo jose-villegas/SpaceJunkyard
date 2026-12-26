@@ -3,8 +3,8 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // One message: the icon of its level, then its words in the same colour, and an amount if there is one. Signs.uss gives it
-    // its look on every screen.
+    // One message: the icon of its level, then its words, and an amount if there is one. Signs.uss gives it its look and its
+    // colours on every screen.
     internal sealed class MessageRow : VisualElement
     {
         // Words that are too long for one line wait, run to their end at this speed in points per second, wait and go back.

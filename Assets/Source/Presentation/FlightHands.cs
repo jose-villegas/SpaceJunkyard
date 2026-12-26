@@ -131,7 +131,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private static bool IsDown(int pointer)
+        internal static bool IsDown(int pointer)
         {
             if (pointer == PointerId.mousePointerId)
             {

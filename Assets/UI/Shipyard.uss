@@ -121,7 +121,7 @@ Button.active {
 }
 .card #price {
     font-size: 15px;
-    color: rgb(255, 198, 93);
+    color: var(--money);
 }
 .card #price.over {
     color: var(--over);

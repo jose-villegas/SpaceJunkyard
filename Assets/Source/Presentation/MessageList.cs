@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Presentation
         // The most of the height of the screen that the lines take.
         private const float Share = 0.4f;
         private const long FadeMilliseconds = 200;
+        // Longer than one frame, and shorter than anyone needs to do something.
+        private const long AtOnceMilliseconds = 100;
 
         private readonly VisualElement _panel;
         private readonly SafeArea _area;
@@ -29,9 +31,12 @@ namespace SpaceJunkyard.Presentation
         private readonly List<Line> _lines = new();
         private readonly IVisualElementScheduledItem _gone;
         private readonly IVisualElementScheduledItem _scroll;
+        private readonly IVisualElementScheduledItem _moveAgain;
         private Line _latest;
         private bool _tight;
         private bool _closed;
+        // What comes now belongs to what the panel just changed to.
+        private bool _atOnce;
 
         // A line came, by itself or because the player asked for it.
         internal event Action Came;
@@ -74,6 +79,8 @@ namespace SpaceJunkyard.Presentation
             _gone.Pause();
             _scroll = panel.schedule.Execute(ScrollToLatest);
             _scroll.Pause();
+            _moveAgain = panel.schedule.Execute(() => ComeAtOnce(false));
+            _moveAgain.Pause();
             // Without soft edges: only the sky lies behind the lines, where a fade shows as a box.
             _rows.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             _toggle.Tapped += Tap;
@@ -89,6 +96,7 @@ namespace SpaceJunkyard.Presentation
             _closed = true;
             _gone.Pause();
             _scroll.Pause();
+            _moveAgain.Pause();
             _toggle.Tapped -= Tap;
             _area.CompactChanged -= Tap;
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
@@ -105,13 +113,21 @@ namespace SpaceJunkyard.Presentation
             return line;
         }
 
-        // The panel shows something else now, so nothing travels.
+        // The panel shows something else now, so nothing travels: neither what leaves nor what there is to say instead.
         internal void Forget()
         {
             foreach (var line in _lines)
             {
                 line.Forget();
             }
+            ComeAtOnce(true);
+            _moveAgain.ExecuteLater(AtOnceMilliseconds);
+        }
+
+        private void ComeAtOnce(bool atOnce)
+        {
+            _atOnce = atOnce;
+            _panel.EnableInClassList("at-once", atOnce);
         }
 
         // The icon opened or closed the list, or another layout has its own choice.
@@ -231,6 +247,9 @@ namespace SpaceJunkyard.Presentation
             internal bool Held => _popUp.Held;
             internal bool Missing => Counts && !Shown;
 
+            // By a finger or the mouse.
+            internal event Action SentAway;
+
             internal Line(MessageList list)
             {
                 _list = list;
@@ -262,7 +281,8 @@ namespace SpaceJunkyard.Presentation
                 {
                     _list._toggle.Answers = true;
                 }
-                if (_list._toggle.Chosen == PanelSize.Open || answer)
+                // In a closed list, only an answer shows. What it turns into is still the answer.
+                if (_list._toggle.Chosen == PanelSize.Open || answer || Shown)
                 {
                     Say();
                 }
@@ -309,7 +329,7 @@ namespace SpaceJunkyard.Presentation
             private void Say()
             {
                 _over.Pause();
-                _popUp.Show(Level, _words, value: _value);
+                _popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce);
                 Place.AddToClassList("taken");
                 _list._latest = this;
                 _list.Came?.Invoke();
@@ -321,6 +341,10 @@ namespace SpaceJunkyard.Presentation
                 {
                     Place.RemoveFromClassList("taken");
                     Expire();
+                }
+                if (why == MessageEnd.SentAway)
+                {
+                    SentAway?.Invoke();
                 }
             }
 

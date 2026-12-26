@@ -43,6 +43,7 @@ namespace SpaceJunkyard.Presentation
         // Shown as soon as the one before it is out of sight.
         private (MessageLevel Level, string Words, string Value) _next;
         private bool _replacing;
+        private bool _atOnce;
 
         // The way it is on, from where to where, and how much of it can be seen at both ends.
         private (Vector2 At, float Seen) _from;
@@ -54,6 +55,8 @@ namespace SpaceJunkyard.Presentation
         private int _finger = -1;
         // Landed while another was on the message.
         private int _second = -1;
+        // The touch screen has reported the finger as down, so it can also tell when it is not any more.
+        private bool _felt;
         private Pull _pull;
         private bool _aside;
         private Vector2 _landed;
@@ -150,8 +153,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Says whether it is shown: only an error takes the place of one that stays until its reason is gone, and none can
-        // come in between while one takes the place of another.
-        internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false, string value = "")
+        // come in between while one takes the place of another. At once, it does not travel to its place.
+        internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false, string value = "",
+            bool atOnce = false)
         {
             if (_replacing || Lasts && level != MessageLevel.Error)
             {
@@ -167,6 +171,7 @@ namespace SpaceJunkyard.Presentation
                 _replacing = false;
             }
             _next = (level, words, value);
+            _atOnce = atOnce;
             Kept = false;
             _time.Start(level, words + value, readAloud, stays);
             if (_stage == Stage.Ticked)
@@ -218,8 +223,16 @@ namespace SpaceJunkyard.Presentation
                 {
                     return;
                 }
-                Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
-                Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
+                if (_atOnce)
+                {
+                    Put((Vector2.zero, 1));
+                    _stage = Stage.Standing;
+                }
+                else
+                {
+                    Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
+                    Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
+                }
             }
             Travel(Mathf.Clamp((float)seconds, 0, LongestFrame));
             if (Shown && _stage != Stage.MakingRoom && !Kept)
@@ -305,7 +318,25 @@ namespace SpaceJunkyard.Presentation
             var now = Time.realtimeSinceStartupAsDouble;
             var passed = now - _last;
             _last = now;
+            DropLost();
             Pass(passed);
+        }
+
+        // The end of a touch can get lost, for example while the game is out of focus. The message must not wait for it.
+        private void DropLost()
+        {
+            if (_finger < 0)
+            {
+                return;
+            }
+            if (FlightHands.IsDown(_finger))
+            {
+                _felt = true;
+            }
+            else if (_felt)
+            {
+                Lose(_finger);
+            }
         }
 
         private void Travel(float seconds)
@@ -400,6 +431,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _finger = evt.pointerId;
+            _felt = false;
             _pull = Pull.Unclear;
             _landed = _position = evt.position;
             _speed = 0;

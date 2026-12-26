@@ -33,10 +33,10 @@
     background-image: url("Lucide/coins.png");
 }
 #resources-panel .closed-face > .fold-picture {
-    -unity-background-image-tint-color: rgb(255, 198, 93);
+    -unity-background-image-tint-color: var(--money);
 }
 #resources-panel .fold-value {
-    color: rgb(255, 198, 93);
+    color: var(--money);
 }
 #resources-panel.open > .fold-icon {
     background-color: rgb(255, 198, 93);
@@ -46,7 +46,7 @@
     height: 100%;
     margin: 0;
     padding: 0 8px 0 56px;
-    color: rgb(255, 198, 93);
+    color: var(--money);
     font-size: 21px;
     -unity-text-align: middle-left;
 }
@@ -158,7 +158,7 @@
 #again-price {
     margin: 0;
     padding: 0;
-    color: rgb(255, 198, 93);
+    color: var(--money);
     font-size: 13px;
 }
 #again:disabled > #again-picture {
@@ -416,6 +416,10 @@
     margin: -17px 0 0;
     border-radius: 10px;
     border-bottom-width: 0;
+}
+/* The messages of another ship are there with it. */
+#message-panel.at-once .message-place {
+    transition-duration: 0s;
 }
 /* With less motion the words wrap, and a line is as high as they need. */
 #message-panel.still .message-place {

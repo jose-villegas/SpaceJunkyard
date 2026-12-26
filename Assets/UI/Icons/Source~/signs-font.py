@@ -1,5 +1,9 @@
-# The signs of the game as letters of one small font, cut from Lucide's own font.
-# make_signs.py <lucide-static package> <Assets/UI/Lucide> <out.ttf> <sheet.png>
+# The signs of the game as letters of one small font, cut from Lucide's own font: Lucide 1.94.0, made with fontTools 4.66.1.
+# signs-font.py <lucide-static package> <Assets/UI/Lucide> <out.ttf> <sheet.png>
+#
+# Resources/Fonts & Materials/Signs.asset comes from Signs.ttf in the editor: FontAsset.CreateFontAsset with size 36, padding 4,
+# SDFAA, an atlas of 256 x 256 and AtlasPopulationMode.Dynamic, which the panels need. Then TryAddCharacters with every code this
+# script prints, and m_ClearDynamicDataOnBuild off, so that nothing is added while the game runs.
 import json, pathlib, sys
 from fontTools import subset
 from fontTools.ttLib import TTFont

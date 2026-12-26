@@ -292,6 +292,81 @@ namespace SpaceJunkyard.Tests
             yield return Refresh(module, click);
         }
 
+        // A swipe that a second finger joins from space is a pinch from then on, and the message goes back to its place.
+        [UnityTest]
+        public IEnumerator ASwipeOnAMessageBecomesAPinchWithASecondFinger()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            PopUp line = null;
+            yield return ShowMessage(shown => line = shown);
+            var still = Distance;
+            var from = Middle(line);
+            var aside = from + 30 / Points * Vector2.left;
+            Touch(1, from, TouchPhase.Began);
+            yield return null;
+            Touch(1, aside, TouchPhase.Moved);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(line.Held, "It follows the finger");
+            Assert.Less(line.resolvedStyle.translate.x, -10);
+            Assert.AreEqual(0, Fingers().Count, "Nothing for the view yet");
+            Touch(2, Free(), TouchPhase.Began);
+            yield return null;
+            yield return null;
+            Assert.AreEqual((false, 2), (line.Held, Fingers().Count), "Both are for the view");
+            yield return Slide(2, Free(), 60 / Points * Vector2.right);
+            Touch(1, aside, TouchPhase.Ended);
+            Touch(2, Free() + 60 / Points * Vector2.right, TouchPhase.Ended);
+            yield return Wait(0.4f);
+            yield return Settled();
+            Assert.AreNotEqual(still, Distance, "It zooms");
+            Assert.AreEqual((true, 0f), (line.Shown, line.resolvedStyle.translate.x), "Back in its place");
+            Assert.AreEqual(0, Fingers().Count + Fingers("_others").Count, "All fingers are up");
+        }
+
+        [UnityTest]
+        public IEnumerator AMessageIsNotHeldByAFingerWhoseEndGotLost()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            PopUp line = null;
+            yield return ShowMessage(shown => line = shown);
+            var module = Object.FindAnyObjectByType<InputSystemUIInputModule>();
+            var click = module.leftClick;
+            var at = Middle(line);
+            Touch(1, at, TouchPhase.Began);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(line.Held);
+            module.leftClick = null;
+            Touch(1, at, TouchPhase.Ended);
+            for (var frame = 0; frame < 4; frame++)
+            {
+                yield return null;
+            }
+            Assert.AreEqual((false, true), (line.Held, line.Shown), "Its time goes on");
+            yield return Refresh(module, click);
+        }
+
+        // Why the ship in view is stuck, in its place and there to stay.
+        private IEnumerator ShowMessage(System.Action<PopUp> shown)
+        {
+            var ship = _tracker.TrackedEntity;
+            var order = Manager.GetComponentData<Collector>(ship);
+            order.Phase = CollectionPhase.NoFuelRoute;
+            order.NextAction = double.MaxValue;
+            Manager.SetComponentData(ship, order);
+            PopUp line = null;
+            yield return SpaceJunkyardTests.AwaitChange(() =>
+                (line = _hud.Q("messages").Query<PopUp>().Where(each => each.Shown).First()) != null);
+            line.Kept = true;
+            yield return Wait(0.6f);
+            shown(line);
+        }
+
         // As when a frame takes long. The button hears it, and the next finger in space must not start from there.
         [UnityTest]
         public IEnumerator ATapWithinOneFrameLeavesNoFingerBehind()
