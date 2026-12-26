@@ -480,6 +480,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return Within(5, () => _flight.Q("message-panel").ClassListContains("here"));
                 Assert.AreEqual("", Said(), "The state line says it");
+                yield return LinesAreGone();
                 SpaceJunkyardTests.Submit(MessageIcon);
                 Assert.AreEqual(RoleText.Bare(text.Get(why)), Said(), "Asked for");
             }

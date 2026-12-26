@@ -206,6 +206,9 @@ namespace SpaceJunkyard.Tests
             var map = _root.Q("orbit-panel");
             var words = LocalizerHost.Current.Get("tip.refused");
             HoldBattery(Ship(World));
+            // The fleet is there from the first sale on, and the refusal stands on it.
+            SetSale(Ship(World));
+            yield return Within(5, () => Shown(_root.Q("fleet-panel")));
             refusal.Closable = false;
             try
             {
@@ -214,6 +217,7 @@ namespace SpaceJunkyard.Tests
                 yield return Fold(resources, "orbit-toggle", PanelSize.Icon);
                 refusal.Show(MessageLevel.Error, words);
                 yield return LayoutSettles();
+                Assert.Greater(refusal.worldBound.height, 20, "Something to measure");
                 Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Beside the closed map");
 
                 SpaceJunkyardTests.Submit(Icon(resources, "orbit-toggle"));
@@ -248,6 +252,7 @@ namespace SpaceJunkyard.Tests
                 yield return Fold(resources, "orbit-toggle", PanelSize.Open);
                 refusal.Show(MessageLevel.Error, "No");
                 yield return Holds(() => SizeOf(map) == PanelSize.Open, "No room for a short one alone");
+                Assert.Greater(refusal.worldBound.height, 20, "Something to measure on the large one");
                 var tall = string.Concat(Enumerable.Repeat("money ", 120));
                 refusal.Show(MessageLevel.Error, tall);
                 yield return Within(2, () => SizeOf(map) == PanelSize.Icon);

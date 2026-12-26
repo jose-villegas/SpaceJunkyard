@@ -624,6 +624,7 @@ namespace SpaceJunkyard.Tests
                 {
                     text.Use(language);
                     yield return LayoutSettles();
+                    yield return LinesAreGone();
                     var order = World.GetComponentData<Collector>(ship);
                     order.LastSale = new CargoSale { Number = ++sales, Cells = 24, Paid = 240 };
                     World.SetComponentData(ship, order);
@@ -867,6 +868,12 @@ namespace SpaceJunkyard.Tests
         {
             var refusal = _flight.Q<PopUp>("refusal");
             return refusal.Shown ? refusal.Q<RoleText>(className: "words").Words : "";
+        }
+
+        // A line on its way out keeps its words, also while the next one already waits for its place.
+        private IEnumerator LinesAreGone()
+        {
+            yield return Within(5, () => _flight.Q("messages").Query<PopUp>().ToList().All(line => !line.Running));
         }
 
         // Every line in its place, and there to stay.
