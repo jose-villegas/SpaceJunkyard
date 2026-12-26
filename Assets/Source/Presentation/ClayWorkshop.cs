@@ -51,13 +51,13 @@ namespace SpaceJunkyard.Presentation
         {
             _hud = GetComponent<UIDocument>().rootVisualElement;
             _status = _hud.Q<Label>("status");
-            if (Shipyard.Mobile)
+            if (!Quality.YardEdges.Value)
             {
                 _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
-                if (Application.isMobilePlatform || Touchscreen.current != null)
-                {
-                    ShowTouchControls();
-                }
+            }
+            if (Quality.Phone && (Application.isMobilePlatform || Touchscreen.current != null))
+            {
+                ShowTouchControls();
             }
             ResetLayout();
         }

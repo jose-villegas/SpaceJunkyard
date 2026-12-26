@@ -25,7 +25,9 @@ namespace SpaceJunkyard.Tests
                 yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                     new LoadSceneParameters(LoadSceneMode.Single));
                 yield return EnterYard();
-                Assert.IsTrue(_camera.GetComponent<UniversalAdditionalCameraData>().renderPostProcessing);
+                var look = _camera.GetComponent<UniversalAdditionalCameraData>();
+                Assert.IsTrue(look.renderPostProcessing);
+                Assert.AreEqual(AntialiasingMode.None, look.antialiasing);
 
                 // Nothing but light of 1, as white paper in full light.
                 _camera.clearFlags = CameraClearFlags.SolidColor;
