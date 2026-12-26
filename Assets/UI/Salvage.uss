@@ -8,8 +8,8 @@
 }
 .panel {
     position: absolute;
-    background-color: rgba(17, 22, 52, 0.94);
-    border-radius: 22px;
+    background-color: var(--panel);
+    border-radius: var(--round-panel);
 }
 .row {
     flex-direction: row;
@@ -19,7 +19,7 @@
     width: 21px;
     height: 21px;
     margin-right: 6px;
-    -unity-background-image-tint-color: rgb(137, 235, 222);
+    -unity-background-image-tint-color: var(--sign);
 }
 /* Beside the corner, which belongs to the menu, and up to the edge of its column. */
 #resources-panel {
@@ -33,20 +33,16 @@
     background-image: url("Lucide/coins.png");
 }
 #resources-panel .closed-face > .fold-picture {
-    -unity-background-image-tint-color: rgb(255, 198, 93);
+    -unity-background-image-tint-color: var(--money);
 }
 #resources-panel .fold-value {
-    color: rgb(255, 198, 93);
-}
-#resources-panel.open > .fold-icon {
-    background-color: rgb(255, 198, 93);
-    border-color: rgb(184, 96, 59);
+    color: var(--money);
 }
 #cash {
     height: 100%;
     margin: 0;
     padding: 0 8px 0 56px;
-    color: rgb(255, 198, 93);
+    color: var(--money);
     font-size: 21px;
     -unity-text-align: middle-left;
 }
@@ -70,7 +66,7 @@
     height: 20px;
 }
 .open-face > .fold-value {
-    color: rgb(17, 22, 52);
+    color: var(--chosen-ink);
 }
 .tile {
     flex-shrink: 0;
@@ -79,14 +75,11 @@
     margin: 0 2px 0 0;
     padding: 0;
     border-width: 0;
-    border-radius: 14px;
-    background-color: rgb(26, 35, 70);
+    border-radius: var(--round-tile);
 }
 /* The ship in view. */
 .tile.chosen {
     border-width: 2px;
-    border-color: rgb(137, 235, 222);
-    background-color: rgb(36, 64, 106);
 }
 .tile-picture {
     position: absolute;
@@ -107,7 +100,9 @@
     width: 20px;
     height: 20px;
     background-image: url("Lucide/rocket.png");
-    -unity-background-image-tint-color: rgb(137, 235, 222);
+}
+.choice.unknown > .tile-picture {
+    -unity-background-image-tint-color: var(--sign);
 }
 .tile.unknown.chosen > .tile-picture {
     left: 10px;
@@ -120,7 +115,7 @@
     bottom: 1px;
     margin: 0;
     padding: 0;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     font-size: 12px;
     -unity-text-align: lower-center;
 }
@@ -137,8 +132,8 @@
     justify-content: flex-start;
     padding: 0 4px;
 }
-#again:disabled {
-    background-color: rgb(53, 62, 96);
+/* The badge and the price say why it is refused. */
+#again.refused {
     opacity: 1;
 }
 /* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 21 units show. */
@@ -158,22 +153,14 @@
 #again-price {
     margin: 0;
     padding: 0;
-    color: rgb(255, 198, 93);
     font-size: 13px;
 }
-#again:disabled > #again-picture {
+#again.refused > #again-picture {
     opacity: 0.5;
 }
-#again:disabled > #again-price {
-    color: rgb(179, 187, 216);
-}
 /* It is the money that is missing, not a free berth. */
-#again.over:disabled > #again-price {
+#again.refused > #again-price {
     color: var(--over);
-}
-/* The dots take the place of the price, which keeps its width. */
-#again:disabled > #again-price.buying {
-    color: rgba(179, 187, 216, 0);
 }
 #again-buying {
     position: absolute;
@@ -220,16 +207,24 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 20px;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     margin: 0;
 }
 #status {
     font-size: 15px;
-    color: rgb(137, 235, 222);
+    color: var(--sign);
     margin: 0;
     /* The longest words for what the ship is doing have to shrink. */
     white-space: nowrap;
     -unity-text-auto-size: best-fit 11px 15px;
+    transition: color 0.15s;
+}
+/* What stops the ship, in the colour of its badge. */
+#status.kind-energy {
+    color: var(--energy);
+}
+#status.stuck {
+    color: var(--error-text);
 }
 #ship-values {
     flex-shrink: 0;
@@ -239,7 +234,6 @@
 }
 .meter {
     margin: 4px 3px 0;
-    color: rgb(255, 242, 204);
     font-size: 15px;
 }
 .meter .unity-label {
@@ -253,23 +247,45 @@
     width: 17px;
     height: 17px;
     margin-right: 2px;
-    -unity-background-image-tint-color: rgb(255, 242, 204);
 }
 #tank {
     background-image: url("Lucide/fuel.png");
 }
-#energy {
-    color: rgb(180, 193, 255);
-}
-#cargo {
-    color: rgb(255, 193, 169);
-}
 #package {
     background-image: url("Lucide/package.png");
-    -unity-background-image-tint-color: rgb(255, 193, 169);
+}
+#fuel-fill {
+    background-color: var(--fuel-bar);
+}
+#fuel-fill > .beat {
+    background-color: var(--fuel-beat);
+}
+#tank > .beat {
+    background-image: url("Lucide/fuel.png");
+    -unity-background-image-tint-color: var(--fuel-beat);
+}
+#energy-fill > .beat {
+    background-color: var(--energy-beat);
+}
+#eclipse > .beat {
+    background-image: url("Lucide/eclipse.png");
+    -unity-background-image-tint-color: var(--shadow-beat);
+}
+.fill > .beat {
+    border-radius: var(--round-bar);
+}
+/* At the right end of the bar, which is nearly empty then. */
+.meter > .low-mark {
+    display: none;
+    top: 50%;
+    right: 58px;
+    margin-top: -8px;
+}
+.low-still > .low-mark {
+    display: flex;
 }
 #cargo-fill {
-    background-color: rgb(255, 148, 112);
+    background-color: var(--cargo);
 }
 .drum {
     overflow: hidden;
@@ -283,14 +299,11 @@
 }
 #eclipse {
     background-image: url("Lucide/eclipse.png");
-    -unity-background-image-tint-color: rgb(180, 193, 255);
-}
-#energy.sunlit {
-    color: rgb(255, 213, 122);
+    -unity-background-image-tint-color: var(--shadow);
 }
 #sun {
     background-image: url("Lucide/sun.png");
-    -unity-background-image-tint-color: rgb(255, 213, 122);
+    -unity-background-image-tint-color: var(--sunlight);
 }
 #fuel-label, #energy-label, #cargo-label {
     flex-grow: 1;
@@ -300,30 +313,31 @@
     flex-shrink: 0;
     height: 9px;
     margin: 0 7px;
-    border-radius: 5px;
-    background-color: rgb(62, 70, 105);
+    border-radius: var(--round-bar);
+    background-color: var(--bar);
 }
 .fill {
     height: 100%;
-    border-radius: 5px;
+    border-radius: var(--round-bar);
 }
 #energy-fill {
-    background-color: rgb(161, 177, 255);
-}
-#energy.sunlit #energy-fill {
-    background-color: rgb(255, 207, 100);
+    background-color: var(--energy);
 }
 .percent {
     width: 50px;
     flex-shrink: 0;
     -unity-text-align: middle-right;
 }
+/* As it is locked and set free again. */
+Button {
+    transition: opacity 0.15s;
+}
 #selection-panel Button {
     height: 44px;
     margin: 0;
-    border-radius: 16px;
+    border-radius: var(--round-button);
     border-width: 0;
-    border-bottom-width: 4px;
+    border-bottom-width: var(--lip);
 }
 #selection-panel .fold-icon {
     height: 48px;
@@ -333,29 +347,16 @@
     flex-basis: 0;
     min-width: 0;
     padding: 0 6px;
-    background-color: rgb(255, 190, 84);
-    color: rgb(36, 27, 55);
-    border-color: rgb(184, 96, 59);
     font-size: 17px;
     -unity-text-auto-size: best-fit 11px 17px;
     white-space: nowrap;
 }
 #selection-panel #sell {
     margin-left: 6px;
-    background-color: rgb(137, 235, 222);
-    border-color: rgb(51, 151, 151);
 }
 #selection-panel #refit {
     display: none;
     margin-left: 6px;
-    background-color: rgb(255, 148, 112);
-    border-color: rgb(176, 78, 66);
-}
-#selection-panel #collect:disabled, #selection-panel #sell:disabled, #selection-panel #refit:disabled {
-    background-color: rgb(53, 62, 96);
-    border-color: rgb(34, 41, 72);
-    color: rgb(179, 187, 216);
-    opacity: 1;
 }
 /* As wide as its column, also above the closed icon. */
 #tip {
@@ -366,9 +367,9 @@
     bottom: 100%;
     margin-bottom: 6px;
     padding: 8px 14px;
-    border-radius: 16px;
-    background-color: rgba(17, 22, 52, 0.94);
-    color: rgb(255, 242, 204);
+    border-radius: var(--round-tip);
+    background-color: var(--panel);
+    color: var(--text);
     font-size: 15px;
 }
 /* It gave its room to the ship. */
@@ -377,7 +378,7 @@
 }
 #tip.paid {
     border-left-width: 4px;
-    border-left-color: rgb(255, 198, 93);
+    border-left-color: var(--money);
 }
 #tip.error {
     color: var(--error-text);
@@ -406,12 +407,12 @@
     margin: 0 0 0 10px;
     padding: 0;
     font-size: 22px;
-    color: rgb(255, 198, 93);
+    color: var(--money);
 }
 #orbit-panel {
     top: 72px;
     right: 18px;
-    color: rgb(137, 235, 222);
+    color: var(--text);
     font-size: 14px;
     -unity-text-align: middle-center;
 }
@@ -421,11 +422,17 @@
 #orbit-panel .fold-picture {
     background-image: url("Lucide/orbit.png");
 }
+/* Closed, it tells the time of arrival, which has no colour of its own. */
+#orbit-panel .fold-value {
+    color: var(--text);
+}
+#orbit-panel .closed-face > .fold-picture {
+    -unity-background-image-tint-color: var(--text);
+}
 #arrival-time {
     height: 48px;
     margin: 0;
     padding: 0 56px 0 8px;
-    color: rgb(255, 193, 91);
     font-size: 16px;
     -unity-text-align: middle-right;
 }
@@ -437,7 +444,7 @@
     margin: 6px 12px 0;
     padding-top: 6px;
     border-top-width: 1px;
-    border-top-color: rgb(62, 70, 105);
+    border-top-color: var(--line);
     justify-content: center;
 }
 #light-key {
@@ -451,38 +458,35 @@
 }
 #sun-icon {
     background-image: url("Lucide/sun.png");
-    -unity-background-image-tint-color: rgb(110, 239, 239);
+    -unity-background-image-tint-color: var(--sunlight);
 }
 #shadow-icon {
     margin-left: 14px;
     background-image: url("Lucide/eclipse.png");
-    -unity-background-image-tint-color: rgb(161, 177, 255);
+    -unity-background-image-tint-color: var(--shadow);
 }
 #shadow-key {
-    color: rgb(161, 177, 255);
+    color: var(--shadow);
 }
-#current, #sun-key {
-    color: rgb(110, 239, 239);
+#sun-key {
+    color: var(--sunlight);
 }
 #target-line {
     margin: 0 5px 0 14px;
     width: 22px;
     height: 2px;
-    background-color: rgb(255, 193, 91);
-}
-#target {
-    color: rgb(255, 193, 91);
+    background-color: var(--target);
 }
 /* A panel that shrinks to its icon. The icon keeps its corner; open, the panel is as wide as the others on its side. */
 .panel.fold {
     width: 48px;
     height: 48px;
-    border-radius: 16px;
-    background-color: rgba(17, 22, 52, 0);
+    border-radius: var(--round-fold);
+    background-color: var(--panel-clear);
 }
 .panel.fold.open {
     width: 276px;
-    background-color: rgba(17, 22, 52, 0.94);
+    background-color: var(--panel);
 }
 /* At the left and at the bottom the icon stands in that corner of its panel, with its badge. */
 .fold.left > .fold-icon {
@@ -510,27 +514,21 @@
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: 4px;
-    border-radius: 16px;
-    background-color: rgb(50, 64, 101);
-    border-color: rgb(29, 38, 72);
-}
-.open > .fold-icon {
-    background-color: rgb(137, 235, 222);
-    border-color: rgb(51, 151, 151);
+    border-bottom-width: var(--lip);
+    border-radius: var(--round-button);
 }
 .closed-face, .open-face {
     align-items: center;
     justify-content: center;
 }
 .closed-face {
-    background-color: rgb(50, 64, 101);
+    background-color: var(--button);
 }
 .open-face {
-    background-color: rgb(137, 235, 222);
+    background-color: var(--chosen);
 }
-.gold .open-face {
-    background-color: rgb(255, 198, 93);
+.open-face:disabled {
+    background-color: var(--chosen-locked);
 }
 /* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
 .fold-icon:active > .face {
@@ -539,22 +537,28 @@
 .closed-face > .fold-picture {
     width: 22px;
     height: 22px;
-    -unity-background-image-tint-color: rgb(137, 235, 222);
+    -unity-background-image-tint-color: var(--sign);
 }
 .open-face > .fold-picture {
     width: 26px;
     height: 26px;
-    -unity-background-image-tint-color: rgb(17, 22, 52);
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+.open-face:disabled > .fold-picture {
+    -unity-background-image-tint-color: var(--locked-ink);
+}
+.open-face:disabled > .fold-value {
+    color: var(--locked-ink);
 }
 .fold-sum {
     flex-direction: row;
     align-items: center;
-    color: rgb(137, 235, 222);
+    color: var(--sign);
 }
 .fold-value {
     margin: 0;
     padding: 0;
-    color: rgb(137, 235, 222);
+    color: var(--sign);
     font-size: 11px;
 }
 .fold-body {
@@ -574,15 +578,12 @@
     height: 100%;
     margin: 0 51px 0 3px;
     /* Of a bare sign. That of a covered one is the lump's. */
-    color: rgb(137, 235, 222);
+    color: var(--sign);
 }
 /* The lump under the chosen speed, which slides from one to the next. */
 #speeds .choice-lump {
-    border-bottom-width: 4px;
-    border-radius: 14px;
-    border-color: rgb(51, 151, 151);
-    background-color: rgb(137, 235, 222);
-    color: rgb(17, 22, 52);
+    border-bottom-width: var(--lip);
+    border-radius: var(--round-tile);
 }
 #speeds Button {
     flex-grow: 1;
@@ -595,14 +596,17 @@
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: 4px;
-    border-radius: 14px;
-    border-color: rgba(17, 22, 52, 0);
-    background-color: rgba(17, 22, 52, 0);
-    color: rgb(137, 235, 222);
+    border-bottom-width: var(--lip);
+    border-radius: var(--round-tile);
+    border-color: var(--panel-clear);
+    background-color: var(--panel-clear);
+    color: var(--sign);
 }
 #speeds Button.chosen {
-    color: rgb(17, 22, 52);
+    color: var(--chosen-ink);
+}
+#speeds Button.chosen:disabled {
+    color: var(--locked-ink);
 }
 /* Around the speed that the time goes on with, over the whole button and its lower edge. */
 .next-ring {
@@ -612,8 +616,8 @@
     top: 0;
     bottom: -4px;
     border-width: 2px;
-    border-radius: 14px;
-    border-color: rgb(137, 235, 222);
+    border-radius: var(--round-tile);
+    border-color: var(--sign);
     opacity: 0;
     transition: opacity 0.15s;
 }
@@ -658,9 +662,6 @@
 }
 
 /* Phones, and larger UI sizes: everything takes less room. */
-.compact .panel {
-    border-radius: 16px;
-}
 .compact .unity-label {
     margin: 0;
     padding: 0;
@@ -701,6 +702,9 @@
 }
 .compact .percent {
     width: 42px;
+}
+.compact .meter > .low-mark {
+    right: 48px;
 }
 .compact #selection-panel #collect, .compact #selection-panel #sell, .compact #selection-panel #refit {
     font-size: 15px;
@@ -780,6 +784,13 @@
 .compact.slim .percent {
     width: auto;
     margin-left: 3px;
+}
+/* Without a bar, at the corner of the sign. */
+.compact.slim .meter > .low-mark {
+    top: -6px;
+    left: 9px;
+    right: auto;
+    margin-top: 0;
 }
 .compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
     padding: 0 3px;

@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace SpaceJunkyard.Tests
+{
+    // The look of the UI stands in Palette.uss alone, so that it can change in one go. Not covered: the cheats in Assets/UI/Cheats,
+    // which players never see, and the colours inside ClayWorkshop.uxml.
+    public class PaletteTests
+    {
+        private const string Folder = "Assets/UI/";
+
+        private static IEnumerable<string> Sheets => Directory.GetFiles(Folder, "*.uss").Where(path => Path.GetFileName(path) != "Palette.uss");
+
+        [Test]
+        public void NoOtherSheetHasAColourACornerOrALipOfItsOwn()
+        {
+            var found = new List<string>();
+            foreach (var path in Sheets)
+            {
+                foreach (Match line in Regex.Matches(Text(path), @"^\s*([\w-]+):([^;{}]*);", RegexOptions.Multiline))
+                {
+                    var (name, value) = (line.Groups[1].Value, line.Groups[2].Value);
+                    var shape = name.EndsWith("-radius") || name == "border-bottom-width";
+                    // Nothing at all is no colour, and half of any size is a circle.
+                    if (Regex.IsMatch(value.Replace("rgba(0, 0, 0, 0)", ""), "#[0-9a-fA-F]{3}|rgba?\\(") || shape && Regex.IsMatch(value, "[1-9][0-9.]*px"))
+                    {
+                        found.Add($"{Path.GetFileName(path)}: {line.Value.Trim()}");
+                    }
+                }
+            }
+            CollectionAssert.IsEmpty(found);
+        }
+
+        [Test]
+        public void EveryNameIsThereAndUsed()
+        {
+            var names = Regex.Matches(Text(Folder + "Palette.uss"), @"^\s*(--[\w-]+):", RegexOptions.Multiline).Select(name => name.Groups[1].Value).ToHashSet();
+            var used = Sheets.SelectMany(path => Regex.Matches(Text(path), @"var\((--[\w-]+)\)").Select(name => name.Groups[1].Value)).ToHashSet();
+            CollectionAssert.IsEmpty(used.Except(names), "Without a value");
+            var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
+            var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
+            CollectionAssert.IsEmpty(read.Except(names), "Read by code, but without a value");
+            CollectionAssert.IsEmpty(names.Except(used).Except(read), "Used nowhere");
+        }
+
+        // What a tap does has the same colours on every screen.
+        [Test]
+        public void OnlyTheSheetOfTheButtonsHasTheirColours()
+        {
+            foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Buttons.uss"))
+            {
+                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|refused)(-[a-z-]+)?\)", Text(path), path);
+            }
+        }
+
+        // A later sheet with a colour for the row, the label or the number would hide that of the kind.
+        [Test]
+        public void OnlyTheSheetOfTheSignsColoursAValue()
+        {
+            foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Signs.uss"))
+            {
+                foreach (Match rule in Regex.Matches(Text(path), @"([^{}]+)\{([^{}]*)\}"))
+                {
+                    var names = Regex.IsMatch(rule.Groups[1].Value, @"\.(meter|spec|caption|value|percent)\b|#(fuel|energy|cargo)-(label|percent)\b|#cargo-count\b");
+                    Assert.IsFalse(names && Regex.IsMatch(rule.Groups[2].Value, @"(^|[\s;])color:"), $"{Path.GetFileName(path)}: {rule.Groups[1].Value.Trim()}");
+                }
+            }
+        }
+
+        [Test]
+        public void EveryScreenLoadsItFirst()
+        {
+            foreach (var path in Directory.GetFiles(Folder, "*.uxml"))
+            {
+                var sheets = Regex.Matches(File.ReadAllText(path), "<Style src=\"([^\"]+)\"").Select(sheet => sheet.Groups[1].Value).ToArray();
+                Assert.IsTrue(sheets.Length == 0 || sheets[0] == "Palette.uss", path);
+            }
+        }
+
+        // Names do not work in the layout itself. The workshop is a bench for clay and no screen of the game.
+        [Test]
+        public void NoScreenHasColoursInItsLayout()
+        {
+            var found = Directory.GetFiles(Folder, "*.uxml").Where(path => Regex.IsMatch(File.ReadAllText(path), "style=\"[^\"]*(rgba?\\(|#[0-9a-fA-F]{3})"));
+            CollectionAssert.AreEqual(new[] { "ClayWorkshop.uxml" }, found.Select(Path.GetFileName));
+        }
+
+        [TestCase("ChoiceRow")]
+        [TestCase("ClayTouch")]
+        [TestCase("OrbitGuide")]
+        [TestCase("OrbitMap")]
+        [TestCase("SalvageHud")]
+        public void CodeThatPaintsReadsTheNames(string file)
+        {
+            StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
+        }
+
+        [TestCase("panel-fade", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over")]
+        [TestCase("groove", "text text-quiet sign warning info error-text")]
+        [TestCase("message", "text sign warning info error-text done")]
+        [TestCase("pop-up", "text text-quiet sign warning error-text")]
+        [TestCase("tile", "text sign money over")]
+        [TestCase("hollow", "text energy fuel cargo collect sunlight")]
+        [TestCase("button", "button-ink button-ink-quiet text sign money over go-sign take-sign")]
+        // Under the mouse, where "over" gets lighter too.
+        [TestCase("button-light", "button-ink button-ink-quiet text sign money over-light go-sign take-sign-light")]
+        [TestCase("label", "label-ink")]
+        [TestCase("groove-sizes", "button-ink")]
+        [TestCase("chosen", "chosen-ink")]
+        [TestCase("go", "go-ink")]
+        [TestCase("go-light", "go-ink")]
+        [TestCase("trade", "trade-ink")]
+        [TestCase("trade-light", "trade-ink")]
+        [TestCase("take", "take-ink")]
+        [TestCase("take-light", "take-ink")]
+        [TestCase("go-locked", "locked-ink")]
+        [TestCase("trade-locked", "locked-ink")]
+        [TestCase("take-locked", "locked-ink")]
+        [TestCase("chosen-locked", "locked-ink")]
+        [TestCase("refused", "refused-ink warning over")]
+        [TestCase("refused-light", "refused-ink warning over-light")]
+        public void WordsAreEasyToRead(string ground, string words)
+        {
+            foreach (var word in words.Split(' '))
+            {
+                Assert.GreaterOrEqual(Contrast(Named(word), Named(ground)), 4.5f, $"{word} on {ground}");
+            }
+        }
+
+        // Dimmer than open, and still a colour beside the dry face of what is refused.
+        [TestCase("go")]
+        [TestCase("trade")]
+        [TestCase("take")]
+        [TestCase("chosen")]
+        public void LockedIsNeitherOpenNorRefused(string face)
+        {
+            var locked = Named(face + "-locked");
+            Assert.Less(Light(locked), Light(Named(face)) / 2, "Dimmer than open");
+            Assert.GreaterOrEqual(Contrast(locked, Named("refused")), 1.25f, "Beside refused");
+            Color.RGBToHSV(locked, out var hue, out var strength, out _);
+            Color.RGBToHSV(Named(face), out var before, out _, out _);
+            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(hue * 360, before * 360)), 20, "The same colour");
+            Assert.Greater(strength, 0.35f, "Not grey");
+        }
+
+        // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.
+        [TestCase("panel", "text text-quiet sign money energy fuel cargo weight collect sunlight shadow orbit target warning info error-text over")]
+        [TestCase("tag", "tag-ink")]
+        public void WordsAreEasyToReadOverBrightClay(string ground, string words)
+        {
+            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{ground}: rgba\((\d+), (\d+), (\d+), ([\d.]+)\);");
+            Assert.IsTrue(value.Success, ground);
+            var parts = Enumerable.Range(1, 4).Select(part => float.Parse(value.Groups[part].Value, CultureInfo.InvariantCulture)).ToArray();
+            var clay = new Color32(231, 231, 231, 255);
+            var seen = Color.Lerp(((Color)clay).linear, new Color(parts[0] / 255, parts[1] / 255, parts[2] / 255).linear, parts[3]).gamma;
+            foreach (var word in words.Split(' '))
+            {
+                Assert.GreaterOrEqual(Contrast(Named(word), seen), 4.5f, $"{word} on {ground}");
+            }
+        }
+
+        // From 1, the same, to 21, black on white.
+        internal static float Contrast(Color one, Color other)
+        {
+            var (first, second) = (Light(one), Light(other));
+            return (Mathf.Max(first, second) + 0.05f) / (Mathf.Min(first, second) + 0.05f);
+        }
+
+        private static float Light(Color color)
+        {
+            return 0.2126f * color.linear.r + 0.7152f * color.linear.g + 0.0722f * color.linear.b;
+        }
+
+        // For tests of a screen, so that a new look needs no new tests.
+        internal static Color32 Named(string name)
+        {
+            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{name}: rgb\((\d+), (\d+), (\d+)\);");
+            Assert.IsTrue(value.Success, name);
+            return new Color32(byte.Parse(value.Groups[1].Value), byte.Parse(value.Groups[2].Value), byte.Parse(value.Groups[3].Value), 255);
+        }
+
+        private static string Text(string path)
+        {
+            return Regex.Replace(File.ReadAllText(path), @"/\*.*?\*/", "", RegexOptions.Singleline);
+        }
+    }
+}

@@ -124,7 +124,7 @@ namespace SpaceJunkyard.Tests
                             yield return Fold(resources, name, size);
                             yield return CheckIcon(Icon(resources, name), size, $"{screen.Item1} at {screen.Item6}%, {name} {size}");
                         }
-                        _root.Q("again").EnableInClassList("over", true);
+                        ButtonRole.Give(_root.Q<Button>("again"), ButtonRole.Refused);
                         _root.Q<PanelBadge>("again-state").Show(MessageLevel.Error, BadgeSign.Money);
                         yield return LayoutSettles();
                         CheckBadges(size, $"{screen.Item1} at {screen.Item6}%, {size}");
@@ -171,7 +171,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // The sign gives the picture and the level the colour, whichever two come together.
+        // The sign gives the picture and the level the colour, whichever two come together. Only what is short has its own
+        // colour at every level, and shares its picture with another sign.
         [UnityTest]
         public IEnumerator EverySignHasItsPictureAtEveryLevel()
         {
@@ -181,20 +182,32 @@ namespace SpaceJunkyard.Tests
             _root.Q<SafeArea>().Add(badge);
             var look = badge.Q(className: "badge-sign").resolvedStyle;
             var colours = new HashSet<Color>();
+            var lacks = new Dictionary<BadgeSign, (string Colour, BadgeSign Like)>
+            {
+                [BadgeSign.Energy] = ("energy", BadgeSign.Empty), [BadgeSign.Empty] = ("energy", BadgeSign.Energy),
+                [BadgeSign.Fuel] = ("fuel", BadgeSign.Refueling)
+            };
             foreach (MessageLevel level in System.Enum.GetValues(typeof(MessageLevel)))
             {
                 badge.Show(level);
                 yield return LayoutSettles();
                 var colour = look.unityBackgroundImageTintColor;
                 Assert.IsTrue(colours.Add(colour), $"{level}: the colour of another level");
-                var pictures = new HashSet<Texture>();
+                var pictures = new Dictionary<BadgeSign, Texture>();
                 foreach (BadgeSign sign in System.Enum.GetValues(typeof(BadgeSign)))
                 {
                     badge.Show(level, sign);
                     yield return LayoutSettles();
-                    Assert.IsTrue(look.backgroundImage.texture != null && pictures.Add(look.backgroundImage.texture), $"{sign} at {level}: no picture of its own");
-                    Assert.AreEqual(colour, look.unityBackgroundImageTintColor, $"{sign} at {level}");
+                    var picture = look.backgroundImage.texture;
+                    Assert.IsNotNull(picture, $"{sign} at {level}: no picture");
+                    pictures.Add(sign, picture);
+                    AssertColour(lacks.TryGetValue(sign, out var lack) ? PaletteTests.Named(lack.Colour) : colour, look.unityBackgroundImageTintColor, $"{sign} at {level}");
                 }
+                foreach (var (sign, lack) in lacks)
+                {
+                    Assert.AreSame(pictures[lack.Like], pictures[sign], $"{sign} at {level}: the picture of {lack.Like}");
+                }
+                Assert.AreEqual(pictures.Count - 2, pictures.Values.Distinct().Count(), $"{level}: a picture for every other sign");
             }
             badge.RemoveFromHierarchy();
         }
@@ -420,9 +433,23 @@ namespace SpaceJunkyard.Tests
                 yield return SetCharge(ship, charge);
                 Assert.IsTrue(Says(badge, "error"), $"At {charge:P0}");
             }
+            // It takes no order until it has charged a little. Nothing waits for that, so the sign keeps still.
             SetPhase(ship, CollectionPhase.Idle);
-            yield return Within(5, () => Says(badge, "warning"));
+            yield return Within(5, () => Says(badge, "warning", "empty"));
+            AssertColour(PaletteTests.Named("energy"), badge.Q(className: "badge-sign").resolvedStyle.unityBackgroundImageTintColor, "Empty");
+            Assert.IsFalse(((PanelBadge)badge).Moving, "No work waits");
+            Assert.IsFalse(_flight.Q("collect").enabledSelf);
+            yield return SetCharge(ship, 0.005);
+            yield return Within(5, () => Says(badge, "info", "idle"));
+            Assert.IsTrue(_flight.Q("collect").enabledSelf, "Gone as soon as it takes orders");
+            // Energy first, which stops the work at once.
+            SetFuel(ship, 0.1);
+            Work(ship);
+            yield return Within(5, () => Says(badge, "warning", "energy"));
             yield return SetCharge(ship, 0.9);
+            yield return Within(5, () => Says(badge, "warning", "fuel"));
+            SetFuel(ship, 1);
+            SetPhase(ship, CollectionPhase.Idle);
             yield return Within(5, () => Says(badge, "info", "idle"));
             // Too little for the burns of an order, however full the battery looks.
             var energy = World.GetComponentData<ShipEnergy>(ship);
@@ -435,14 +462,14 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual("", Tip(), "Nobody is told what to do next");
             SetPhase(ship, CollectionPhase.Searching);
-            yield return Within(5, () => Says(badge, "warning") && Tip() == "");
+            yield return Within(5, () => Says(badge, "warning", "energy") && Tip() == "");
             Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
             _root = _flight;
             foreach (var size in new[] { PanelSize.Line, PanelSize.Icon, PanelSize.Open })
             {
                 yield return Fold(null, "ship-toggle", size);
-                Assert.IsTrue(Shown(badge) && Says(badge, "warning"), $"{size}: why does it stay?");
+                Assert.IsTrue(Shown(badge) && Says(badge, "warning", "energy"), $"{size}: why does it stay?");
                 Assert.AreEqual("", Tip(), $"{size}: said once");
             }
             SetPhase(ship, CollectionPhase.Idle);

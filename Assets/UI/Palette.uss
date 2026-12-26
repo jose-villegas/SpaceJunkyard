@@ -1,19 +1,187 @@
-/* Colours that mean something, by name. A style sheet can use them wherever this one is loaded before it. */
+/* The look of the UI by name: colours, corners and lips. A name says what a thing is, never its colour. Every screen loads
+   this sheet first, no other one has values of its own, and code reads the names on the root of its screen. */
 :root {
-    --ready: rgb(126, 214, 98);
-    --ready-light: rgb(150, 228, 124);
-    --ready-lip: rgb(46, 124, 62);
-    /* Dark, for words and icons on the light ones. */
-    --ready-ink: rgb(36, 27, 55);
-    --error: rgb(196, 38, 44);
-    --error-light: rgb(208, 46, 52);
-    --error-lip: rgb(108, 18, 38);
     /* Light enough to read on a dark panel. */
-    --error-text: rgb(255, 128, 128);
-    --warning: rgb(255, 213, 122);
-    --info: rgb(137, 235, 222);
+    --error-text: rgb(255, 122, 130);
+    --warning: rgb(255, 226, 104);
+    --info: rgb(84, 240, 216);
     /* More than the player can pay. */
     --over: rgb(255, 148, 112);
     --over-light: rgb(255, 184, 158);
-    --over-lip: rgb(140, 62, 58);
+
+    /* Panels and what lies in them. */
+    --panel: rgba(9, 12, 32, 0.965);
+    /* The same colour, not there yet. */
+    --panel-clear: rgba(9, 12, 32, 0);
+    /* Where a list goes on out of sight. The colour behind the list. */
+    --panel-fade: rgb(9, 12, 32);
+    /* Lists, questions and tooltips let nothing through. */
+    --pop-up: rgb(9, 12, 32);
+    --tag: rgba(9, 12, 32, 0.94);
+    --tag-ink: rgb(255, 184, 44);
+    /* The floor of a field or a sunken box. */
+    --groove: rgb(18, 24, 50);
+    /* Behind the sizes in Settings. */
+    --groove-sizes: rgb(49, 62, 103);
+    --groove-rim: rgb(44, 52, 88);
+    /* Under what a part adds, on its card. */
+    --hollow: rgb(18, 24, 50);
+    --field-focus: rgb(84, 240, 216);
+    --cursor: rgb(255, 184, 44);
+    --bar: rgb(44, 52, 88);
+    --line: rgb(44, 52, 88);
+    --badge: rgb(9, 12, 32);
+    /* Over everything behind a question. */
+    --dim: rgba(8, 10, 28, 0.55);
+    /* Darker behind the languages and the question of the menu, which cover all of it. */
+    --dim-languages: rgba(4, 7, 22, 0.72);
+    /* A message that pops up, its lower edge and its x under the mouse. */
+    --message: rgb(36, 46, 82);
+    --message-lip: rgb(18, 24, 50);
+    --close-light: rgb(67, 80, 137);
+    --close-clear: rgba(67, 80, 137, 0);
+    /* The tick of what is done. */
+    --done: rgb(126, 214, 98);
+    --done-clear: rgba(126, 214, 98, 0);
+
+    /* Buttons. A lip is the lower edge, light the face under the mouse, ink what stands on it. */
+    --button: rgb(50, 64, 101);
+    --button-light: rgb(62, 78, 120);
+    --button-lip: rgb(29, 38, 72);
+    --button-ink: rgb(255, 242, 204);
+    --button-ink-quiet: rgb(184, 192, 221);
+    --chosen: rgb(137, 235, 222);
+    --chosen-lip: rgb(51, 151, 151);
+    --chosen-ink: rgb(17, 22, 52);
+    /* Goes on, or keeps. */
+    --go: rgb(126, 214, 98);
+    --go-light: rgb(150, 228, 124);
+    --go-lip: rgb(46, 124, 62);
+    --go-ink: rgb(36, 27, 55);
+    /* The sign of one that keeps, beside a stronger step. */
+    --go-sign: rgb(168, 240, 140);
+    /* Moves money. */
+    --trade: rgb(255, 190, 84);
+    --trade-light: rgb(255, 208, 112);
+    --trade-lip: rgb(184, 96, 59);
+    --trade-ink: rgb(36, 27, 55);
+    --trade-ink-clear: rgba(36, 27, 55, 0);
+    /* Takes away for good. */
+    --take: rgb(179, 38, 56);
+    --take-light: rgb(196, 48, 68);
+    --take-lip: rgb(108, 18, 38);
+    --take-ink: rgb(255, 242, 204);
+    /* The sign of one that takes away what comes back, or asks first. */
+    --take-sign: rgb(255, 148, 112);
+    --take-sign-light: rgb(255, 184, 158);
+    --take-sign-lip: rgb(168, 58, 80);
+    /* Does not work now, and a tap says why. Dry and flat. */
+    --refused: rgb(53, 62, 96);
+    --refused-light: rgb(57, 67, 102);
+    --refused-lip: rgb(34, 41, 72);
+    --refused-ink: rgb(255, 244, 214);
+    /* Locked: the coloured faces at 0.45 over the dark, letting nothing through, so that they look the same on every
+       screen and one light ink can be read on all of them. */
+    --go-locked: rgb(62, 103, 62);
+    --go-locked-lip: rgb(26, 62, 46);
+    --trade-locked: rgb(142, 100, 22);
+    --trade-locked-lip: rgb(98, 60, 18);
+    --take-locked: rgb(86, 24, 43);
+    --take-locked-lip: rgb(54, 15, 35);
+    --chosen-locked: rgb(67, 112, 118);
+    --chosen-locked-lip: rgb(28, 75, 86);
+    --locked-ink: rgb(255, 242, 204);
+    /* Around what the keys are on. */
+    --focus: rgb(255, 184, 44);
+    --tile: rgb(26, 35, 70);
+    --tile-chosen: rgb(36, 64, 106);
+    --tile-ring: rgb(137, 235, 222);
+
+    /* Words and signs. */
+    --text: rgb(255, 244, 214);
+    --text-quiet: rgb(154, 164, 200);
+    --sign: rgb(84, 240, 216);
+    /* A small plate with words. */
+    --label: rgb(84, 240, 216);
+    --label-ink: rgb(20, 16, 34);
+    /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
+       has the colour of its sign, but for fuel, which is darker over a larger face. */
+    --money: rgb(255, 184, 44);
+    --energy: rgb(132, 177, 255);
+    --fuel: rgb(217, 138, 71);
+    --fuel-bar: rgb(201, 118, 47);
+    --cargo: rgb(216, 191, 152);
+    --weight: rgb(197, 140, 255);
+    --collect: rgb(255, 244, 214);
+    /* The sun itself, never a number, and its lit part of the orbit. */
+    --sunlight: rgb(255, 234, 112);
+    --shadow: rgb(142, 155, 216);
+    --orbit: rgb(255, 234, 112);
+    --target: rgb(255, 244, 214);
+    /* At the top of a beat, when it runs low. Brighter, never paler, or one kind would look like another. */
+    --fuel-beat: rgb(238, 140, 58);
+    --energy-beat: rgb(138, 196, 255);
+    --shadow-beat: rgb(157, 174, 255);
+    --map-planet: rgb(65, 125, 195);
+    --map-rim: rgb(12, 17, 43);
+    --map-ship: rgb(255, 255, 255);
+
+    /* The hollow under a finger. Stronger dark and weaker light than on paper, as the game blends in linear light. */
+    --dent-dark: rgba(14, 12, 40, 0.62);
+    --dent-light: rgba(255, 248, 226, 0.17);
+
+    /* The menu. */
+    --knob: rgb(84, 240, 216);
+    --title: rgb(255, 242, 204);
+    --title-accent: rgb(255, 196, 72);
+    --title-outline: rgb(72, 32, 63);
+    --title-shadow: rgb(151, 66, 57);
+
+    /* Around the language the keys are on. */
+    --focus-language: rgb(255, 242, 204);
+
+    /* In space, a little see-through. */
+    --orbit-line: rgba(110, 240, 240, 0.86);
+    --target-line: rgba(255, 184, 44, 0.95);
+
+    /* Corners. */
+    --round-panel: 22px;
+    --round-strip: 21px;
+    --round-sheet: 32px;
+    /* A panel that folds into its icon. */
+    --round-fold: 16px;
+    --round-tip: 16px;
+    --round-message: 20px;
+    --round-close: 10px;
+    --round-handle: 2px;
+    --round-button: 16px;
+    --round-card: 16px;
+    --round-menu-button: 22px;
+    --round-big: 28px;
+    --round-tile: 14px;
+    /* A groove as round as its buttons and the rim they leave free. */
+    --round-tray: 28px;
+    --round-field: 14px;
+    --round-tag: 12px;
+    --round-label: 10px;
+    --round-hollow: 10px;
+    --round-plate: 8px;
+    --round-bar: 5px;
+    --round-bar-menu: 6px;
+    --round-knob: 16px;
+    --round-filter: 12px;
+    --round-filter-choice: 13px;
+    --round-filter-list: 15px;
+
+    /* Height of the lower edge. */
+    --lip: 4px;
+    --lip-big: 5px;
+}
+/* Phones, and larger UI sizes. */
+.compact {
+    --round-panel: 16px;
+    --round-strip: 18px;
+    --round-sheet: 22px;
+    --round-message: 16px;
+    --round-tray: 26px;
 }

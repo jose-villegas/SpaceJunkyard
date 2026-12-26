@@ -439,7 +439,7 @@ namespace SpaceJunkyard.Tests
             // Without a sale there is no fleet to buy for.
             SetSale(first);
             yield return Within(5, () => Shown(_flight.Q("again")) &&
-                _flight.Q("again").ClassListContains("over") == (from == "Flight"));
+                _flight.Q("again").ClassListContains(ButtonRole.Refused) == (from == "Flight"));
             CheckMoney(from != "Flight");
             yield return SwitchMoney(from == "Flight", "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price + GameCheats.Plenty);
@@ -464,8 +464,9 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(GameCheats.Rich);
 
             // The fleet tells of a cheat like of anything else.
+            Work(first);
             FlightCheats.SetEnergy(World, first, 0);
-            yield return Within(5, () => ShipTiles().Count == 2 && Says(Sign(0), "warning") && Says(_flight.Q("fleet-state"), "warning"));
+            yield return Within(5, () => ShipTiles().Count == 2 && Says(Sign(0), "warning", "energy") && Says(_flight.Q("fleet-state"), "warning", "energy"));
         }
 
         // A pinned reading shows whole between the ship, the map and the fleet, on every screen.
