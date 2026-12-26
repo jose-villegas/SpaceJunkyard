@@ -188,7 +188,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(count - 1, Count());
         }
 
-        // What was under the finger is gone with the first tap. The second one does not reach what comes to light.
+        // What was under the finger is gone with the first tap. A second one there does not reach what comes to light, but one
+        // somewhere else is meant.
         [UnityTest]
         public IEnumerator ADoubleTapGoesNoFurtherThanTheFirst()
         {
@@ -204,23 +205,31 @@ namespace SpaceJunkyard.Tests
             yield return Rested();
             Press("parts-filter");
             yield return Rested();
+            var count = Count();
+            Tap("filter-tanks");
+            yield return null;
+            Assert.AreEqual(0, reached);
+            Tap("tank.standard");
+            Assert.AreEqual(count + 1, Count(), "Another place counts at once");
+            yield return Rested();
+            Press("parts-filter");
+            yield return Rested();
+            reached = 0;
             foreach (var (name, taken) in new[] { ("filter-tanks", 0), ("remove", 1) })
             {
                 var left = Count() - taken;
                 var place = _root.Q(name).worldBound.center;
-                for (var tap = 0; tap < 3; tap++)
-                {
-                    Tap(place);
-                    yield return null;
-                }
+                Tap(place);
+                yield return null;
+                Tap(place + Vector2.one * 5);
                 Assert.AreEqual(left, Count(), name);
                 Assert.AreEqual(0, reached, name);
                 yield return Rested();
                 Tap(place);
                 Assert.AreEqual(1, reached, $"{name}: later it is a tap like any other");
-                reached = 0;
                 Hold(1);
                 yield return Rested();
+                reached = 0;
             }
         }
 
@@ -249,6 +258,14 @@ namespace SpaceJunkyard.Tests
                         Assert.IsTrue(Shown(options));
                     }
                 }
+                // In the middle of a motion too, everything ends where it belongs.
+                Press("parts-filter");
+                yield return null;
+                text.Use(text.Source);
+                UiSize.Choose(115);
+                yield return Rested();
+                AssertStill(shelf, slot, options);
+                Assert.IsFalse(Shown(options));
             }
             finally
             {

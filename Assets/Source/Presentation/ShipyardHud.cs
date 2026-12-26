@@ -28,8 +28,9 @@ namespace SpaceJunkyard.Presentation
         private const float SlideSlop = 8;
         // How far a badge stands over the corner of a button.
         private const float BadgeRim = 3;
-        // Seconds in which a second tap still belongs to the first.
+        // A tap within so many seconds of another one, and so many points of its place, only repeats it.
         private const float DoubleTap = 0.3f;
+        private const float SameSpot = 24;
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
         // The style of Launch in each state.
@@ -122,8 +123,9 @@ namespace SpaceJunkyard.Presentation
         private bool _compact;
         // A part is chosen that something can be done with.
         private bool _chosen;
-        // Where a tap has just taken away what was under it, and until when no tap goes through to what is there now.
-        private (Rect Place, float Until) _spent;
+        // Where the last tap landed, and until when a repeat of it goes nowhere, as it took away what was there.
+        private Vector2 _tapped;
+        private float _spent;
         // How far the tray has slid up, in points.
         private float _slid;
         // A launch keeps the verdict in view.
@@ -294,7 +296,7 @@ namespace SpaceJunkyard.Presentation
             _keys.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
             _keys.RegisterCallback<KeyDownEvent>(CloseOnEscape);
             // Before anything else hears it.
-            root.RegisterCallback<PointerDownEvent>(StopDoubleTap, TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerDownEvent>(StopRepeat, TrickleDown.TrickleDown);
             root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
             root.RegisterCallback<FocusInEvent>(evt =>
             {
@@ -326,22 +328,19 @@ namespace SpaceJunkyard.Presentation
             _filter = new PartsFilter(root, _cards, (button, pressed) =>
             {
                 NameOnRequest(button);
-                Connect(button, () =>
-                {
-                    pressed();
-                    // Just used, it needs no name.
-                    HideNames();
-                });
+                Connect(button, pressed);
             }, () =>
             {
                 // A dismissal over a card consumes the next press before the shelf can start a new stroke.
                 _strokes.Clear();
                 _designs.Close();
+                HideNames();
+                _spent = 0;
             }, () =>
             {
                 Slide(-_slid);
                 Spend(root.Q("filter-options").worldBound);
-            });
+            }, HideNames);
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -782,6 +781,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            _spent = 0;
             if (!show)
             {
                 if (!_chosen)
@@ -804,20 +804,23 @@ namespace SpaceJunkyard.Presentation
             _growth.Go(show ? 1 : 0, show ? UiMotion.Middle : UiMotion.Short);
         }
 
-        private void Spend(Rect place)
+        // Something goes that was here. If the last tap was on it, that tap has done its work.
+        private void Spend(Rect gone)
         {
-            _spent = (place, Time.realtimeSinceStartup + DoubleTap);
+            _spent = gone.Contains(_tapped) ? Time.realtimeSinceStartup + DoubleTap : 0;
         }
 
-        private void StopDoubleTap(PointerDownEvent evt)
+        private void StopRepeat(PointerDownEvent evt)
         {
-            if (Time.realtimeSinceStartup < _spent.Until && _spent.Place.Contains(evt.position))
+            if (Time.realtimeSinceStartup < _spent && Vector2.Distance(evt.position, _tapped) < SameSpot)
             {
-                Spend(_spent.Place);
                 _strokes.Remove(evt.pointerId);
                 evt.StopImmediatePropagation();
                 _root.focusController.IgnoreEvent(evt);
+                return;
             }
+            _tapped = evt.position;
+            _spent = 0;
         }
 
         // Out of the edge of the panel and back into it.

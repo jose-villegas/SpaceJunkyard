@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Tests
                 (new ShipModule { Id = "unrelated", Kind = PartKind.Holds }, new Button()),
                 (new ShipModule { Id = "other", Kind = PartKind.Holds }, new Button())
             };
-            _ = new PartsFilter(root, cards, (_, _) => { }, () => { }, () => { });
+            _ = new PartsFilter(root, cards, (_, _) => { }, () => { }, () => { }, () => { });
             var options = root.Query<Button>(className: "filter-choice").ToList();
             CollectionAssert.AreEqual(new[] { "filter-holds" }, options.Select(option => option.name));
         }
@@ -99,7 +99,7 @@ namespace SpaceJunkyard.Tests
             sample.style.height = 337;
             sample.Q("design").style.display = DisplayStyle.None;
             var cards = Enumerable.Range(1, 7).Select(i => (new ShipModule { Kind = (PartKind)i }, new Button())).ToArray();
-            _ = new PartsFilter(sample, cards, (button, pressed) => button.clicked += pressed, () => { }, () => { });
+            _ = new PartsFilter(sample, cards, (button, pressed) => button.clicked += pressed, () => { }, () => { }, () => { });
             _root.Add(sample);
             try
             {
@@ -267,6 +267,12 @@ namespace SpaceJunkyard.Tests
             yield return Rested();
             Assert.IsTrue(Shown(options));
             AssertFocusOnFilter(names[0]);
+            // Whatever closes it takes the name of the button away.
+            _root.Q("name-tip").AddToClassList("shown");
+            Key(KeyCode.Escape);
+            Assert.IsFalse(_root.Q("name-tip").ClassListContains("shown"));
+            Press("parts-filter");
+            yield return Rested();
             Drag(options.worldBound.center, options.worldBound.center + Vector2.down * 120);
             Assert.AreEqual(1, Count());
             _root.Q(names[0]).Focus();

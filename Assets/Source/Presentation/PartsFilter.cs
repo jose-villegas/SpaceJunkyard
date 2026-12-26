@@ -36,6 +36,7 @@ namespace SpaceJunkyard.Presentation
         private readonly Glide _fresh;
         private readonly Action _beforeOpen;
         private readonly Action _chosen;
+        private readonly Action _closed;
         private ILocalizer _text;
         private Button _first;
         // The kind the list shows, or null for all of them.
@@ -53,7 +54,8 @@ namespace SpaceJunkyard.Presentation
 
         // The way a button of the yard is pressed, and named for whoever asks, is up to the yard.
         internal PartsFilter(VisualElement root, IReadOnlyList<(ShipModule Module, Button Card)> cards,
-            Action<Button, Action> connect, Action beforeOpen, Action chosen)
+            Action<Button, Action> connect, Action beforeOpen, Action chosen,
+            Action closed)
         {
             _panel = root.Q("parts");
             _tray = root.Q("tray");
@@ -65,6 +67,7 @@ namespace SpaceJunkyard.Presentation
             _cards = cards;
             _beforeOpen = beforeOpen;
             _chosen = chosen;
+            _closed = closed;
             _growth = new Glide(_panel, Grow);
             _sign = new Glide(_panel, share =>
             {
@@ -126,6 +129,7 @@ namespace SpaceJunkyard.Presentation
             LetPick(false);
             _shelf.style.marginTop = 0;
             _growth.Go(0, UiMotion.Short);
+            _closed();
             if (returnFocus && _handle.focusController.focusedElement != _handle)
             {
                 _returned = true;
@@ -264,7 +268,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (_options.Contains(target) || target == _options)
             {
-                // Drawn small on its way, a choice still counts for all of its place.
+                // Drawn small on its way, a choice still counts for all of its place. It counts at once, as no button follows
+                // this finger.
                 var place = _options.contentContainer.WorldToLocal(evt.position);
                 var under = _growth.Running && !_buttons.Exists(button => button == target || button.Contains(target))
                     ? _slots.FindIndex(slot => slot.layout.Contains(place)) : -1;
@@ -272,6 +277,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     End(evt);
                     _picks[under]();
+                    GameSound.Tap();
                 }
                 return;
             }
@@ -347,12 +353,17 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // On its way out a choice can no longer be pressed.
+        // On its way out a choice can no longer be pressed, and the cards under it can.
         private void LetPick(bool pick)
         {
+            var mode = pick ? PickingMode.Position : PickingMode.Ignore;
             foreach (var button in _buttons)
             {
-                button.pickingMode = pick ? PickingMode.Position : PickingMode.Ignore;
+                button.pickingMode = mode;
+            }
+            for (var window = _options.contentContainer; window != _tray; window = window.hierarchy.parent)
+            {
+                window.pickingMode = mode;
             }
         }
 
