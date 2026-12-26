@@ -209,7 +209,9 @@ namespace SpaceJunkyard.Presentation
         private void Arrange()
         {
             var most = (_tight ? Row : Most) + Gap;
-            _rows.style.height = Mathf.Min(Content, most);
+            // Only the limit: the layout makes the list as high as its lines. A height taken from them here would move them by
+            // a part of a pixel, which rounds their height anew and asks for another one, without end.
+            _rows.style.maxHeight = most;
             // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
             var picking = Content > most + 0.5f ? PickingMode.Position : PickingMode.Ignore;
             for (var part = _stack; part != _panel; part = part.hierarchy.parent)

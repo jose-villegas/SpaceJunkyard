@@ -493,6 +493,63 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // A line that opens passes every height. Around the limit of the list, and wherever it stands between two pixels, the
+        // layout settles at once.
+        [UnityTest]
+        public IEnumerator TheListSettlesAtEveryHeight()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            yield return CloseShip();
+            var entity = Ship(World);
+            HoldBattery(entity);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var panel = _root.Q("message-panel");
+            var rows = _root.Q<ScrollView>("messages");
+            var lines = _root.Q("message-lines");
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var heights = new List<float>();
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return SetCharge(entity, 0);
+                SetSale(entity);
+                yield return Within(5, () => Lines().Count == 3);
+                yield return Arrive();
+                var pixel = _root.panel.visualTree.layout.width / Phones[0].Width;
+                var most = 0.4f * _root.Q<SafeArea>().layout.height + 4;
+                lines.RegisterCallback<GeometryChangedEvent>(evt =>
+                {
+                    heights.Add(evt.newRect.height);
+                    if (heights.Count == 5)
+                    {
+                        Debug.Log($"HEIGHTS {string.Join(" ", heights)}, the list {rows.layout.height}, at most {most}");
+                    }
+                });
+                for (var part = 0; part < 5; part++)
+                {
+                    panel.style.marginBottom = 6 + 0.2f * part * pixel;
+                    for (var step = -30; step <= 30; step++)
+                    {
+                        heights.Clear();
+                        lines.style.height = most + 0.1f * step * pixel;
+                        yield return null;
+                        yield return null;
+                        Assert.Less(heights.Count, 4, $"part {part}, step {step}: {string.Join(" ", heights)}");
+                        Assert.AreEqual(Mathf.Min(most, lines.layout.height), rows.layout.height, 1.1f * pixel, $"part {part}, step {step}");
+                    }
+                }
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
         // The ship's panel has styles for its buttons, which the x of a message must not get.
         [UnityTest]
         public IEnumerator TheMouseClosesALineOnTheShip()
