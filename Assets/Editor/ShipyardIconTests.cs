@@ -995,8 +995,8 @@ namespace SpaceJunkyard.Tests
             Press("ask-yes");
         }
 
-        // The name of an icon shows under it, on the screen, lined up with the icon's outer edge. Beside the panel of parts it
-        // shows to the right of the icon, level with it.
+        // The name of an icon shows under it, on the screen, lined up with the icon's outer edge. That of Join or Remove
+        // is clear of both of them and of the panels.
         private void CheckGlyphName(string name, string where)
         {
             var tip = _root.Q<Label>("name-tip");
@@ -1007,8 +1007,11 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inside(screen, tip.worldBound), $"{where}: {tip.worldBound} on {screen}");
             if (_root.Q("actions").Contains(_root.Q(name)))
             {
-                Assert.GreaterOrEqual(tip.worldBound.xMin, icon.xMax, $"{where}: beside the icon");
-                Assert.AreEqual(icon.center.y, tip.worldBound.center.y, 1, $"{where}: level with the icon");
+                Assert.IsTrue(tip.worldBound.xMin >= icon.xMax || tip.worldBound.yMin >= icon.yMax, $"{where}: beside or under the icon");
+                foreach (var other in new[] { "blend", "remove", "tray", "tray-toggle", "design", "history", "modes" }.Select(id => _root.Q(id)).Where(Shown))
+                {
+                    Assert.IsFalse(tip.worldBound.Overlaps(other.worldBound), $"{where}: {tip.worldBound} on {other.name} at {other.worldBound}");
+                }
                 return;
             }
             Assert.GreaterOrEqual(tip.worldBound.yMin, icon.yMax, $"{where}: under the icon");

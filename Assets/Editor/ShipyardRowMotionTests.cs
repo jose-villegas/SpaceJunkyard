@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -72,10 +73,17 @@ namespace SpaceJunkyard.Tests
                 AssertStill(shelf, slot, options);
                 Assert.AreEqual(closed, shelf.layout);
 
+                var bottom = shelf.worldBound.yMax;
                 Press("parts-filter");
+                for (var i = 0; i < 12; i++)
+                {
+                    yield return null;
+                    Assert.GreaterOrEqual(shelf.worldBound.yMax, bottom - Rounding(), "Cards down to the end of the panel");
+                }
                 yield return Rested();
                 AssertStill(shelf, slot, options);
-                Assert.AreEqual(open, shelf.layout);
+                Assert.AreEqual(open.position, shelf.layout.position);
+                Assert.AreEqual(bottom, shelf.worldBound.yMax, Rounding());
                 Press("filter-tanks");
                 CollectionAssert.AreEqual(new[] { "tank.standard" }, Cards().Where(card => card.style.display != DisplayStyle.None)
                     .Select(card => card.name), "The choice counts at once");
@@ -125,10 +133,95 @@ namespace SpaceJunkyard.Tests
             Hold(-1);
             yield return null;
             Assert.AreNotSame(_root.Q("remove"), _root.panel.Pick(place));
+            Assert.IsFalse(_root.Q("remove").focusable || _root.Q("blend").focusable, "And for the keys");
             Assert.AreEqual(Rect.zero, Hidden<ShipyardHud>("_hud").Actions);
             yield return Rested();
             Assert.IsFalse(Shown(actions));
             Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
+        }
+
+        // On the small phone they come in place of the cards. A finger may be quicker than they grow.
+        [UnityTest]
+        public IEnumerator AChoiceCanBeTappedBeforeItHasGrown([Values(false, true)] bool reduced)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiMotion.Reduced = reduced;
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Open("tray");
+                Press("parts-filter");
+                yield return null;
+                yield return null;
+                Assert.AreNotEqual(StyleKeyword.Null, _root.Q("filter-options").style.opacity.keyword, "On their way");
+                Tap(Box(_root.Q("filter-tanks").parent).max - Vector2.one * 4);
+                yield return Rested();
+                AssertFilterButton(PartKind.Tanks);
+                Assert.AreEqual(1, Count());
+            }
+            finally
+            {
+                UiMotion.Reduced = false;
+                LeavePhone(saved);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ATapOnRemoveOnlyClosesTheFilter()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            Hold(1);
+            yield return Rested();
+            var count = Count();
+            Press("parts-filter");
+            yield return Rested();
+            Tap("remove");
+            yield return Rested();
+            Assert.IsFalse(Shown(_root.Q("filter-options")));
+            Assert.AreEqual(count, Count());
+            Tap("remove");
+            Assert.AreEqual(count - 1, Count());
+        }
+
+        // What was under the finger is gone with the first tap. The second one does not reach what comes to light.
+        [UnityTest]
+        public IEnumerator ADoubleTapGoesNoFurtherThanTheFirst()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            var reached = 0;
+            foreach (var name in new[] { "space", "shelf" })
+            {
+                _root.Q(name).RegisterCallback<PointerDownEvent>(_ => reached++, TrickleDown.TrickleDown);
+            }
+            Hold(1);
+            yield return Rested();
+            Press("parts-filter");
+            yield return Rested();
+            foreach (var (name, taken) in new[] { ("filter-tanks", 0), ("remove", 1) })
+            {
+                var left = Count() - taken;
+                var place = _root.Q(name).worldBound.center;
+                for (var tap = 0; tap < 3; tap++)
+                {
+                    Tap(place);
+                    yield return null;
+                }
+                Assert.AreEqual(left, Count(), name);
+                Assert.AreEqual(0, reached, name);
+                yield return Rested();
+                Tap(place);
+                Assert.AreEqual(1, reached, $"{name}: later it is a tap like any other");
+                reached = 0;
+                Hold(1);
+                yield return Rested();
+            }
         }
 
         [UnityTest]

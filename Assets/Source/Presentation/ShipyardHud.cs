@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation
         private const float SlideSlop = 8;
         // How far a badge stands over the corner of a button.
         private const float BadgeRim = 3;
+        // Seconds in which a second tap still belongs to the first.
+        private const float DoubleTap = 0.3f;
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
         // The style of Launch in each state.
@@ -120,6 +122,8 @@ namespace SpaceJunkyard.Presentation
         private bool _compact;
         // A part is chosen that something can be done with.
         private bool _chosen;
+        // Where a tap has just taken away what was under it, and until when no tap goes through to what is there now.
+        private (Rect Place, float Until) _spent;
         // How far the tray has slid up, in points.
         private float _slid;
         // A launch keeps the verdict in view.
@@ -289,6 +293,8 @@ namespace SpaceJunkyard.Presentation
             _keys = root.panel.visualTree;
             _keys.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
             _keys.RegisterCallback<KeyDownEvent>(CloseOnEscape);
+            // Before anything else hears it.
+            root.RegisterCallback<PointerDownEvent>(StopDoubleTap, TrickleDown.TrickleDown);
             root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
             root.RegisterCallback<FocusInEvent>(evt =>
             {
@@ -320,14 +326,22 @@ namespace SpaceJunkyard.Presentation
             _filter = new PartsFilter(root, _cards, (button, pressed) =>
             {
                 NameOnRequest(button);
-                Connect(button, pressed);
+                Connect(button, () =>
+                {
+                    pressed();
+                    // Just used, it needs no name.
+                    HideNames();
+                });
             }, () =>
             {
                 // A dismissal over a card consumes the next press before the shelf can start a new stroke.
                 _strokes.Clear();
                 _designs.Close();
-                HideNames();
-            }, () => Slide(-_slid));
+            }, () =>
+            {
+                Slide(-_slid);
+                Spend(root.Q("filter-options").worldBound);
+            });
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -451,7 +465,10 @@ namespace SpaceJunkyard.Presentation
             Allow("remove", selected >= 0);
             var soft = draft.IsSoft(selected);
             Allow("blend", soft != null);
-            _root.Q("blend").EnableInClassList("active", soft == true);
+            if (_chosen || !_growth.Running)
+            {
+                _root.Q("blend").EnableInClassList("active", soft == true);
+            }
             if (_chosen)
             {
                 // It turns only where it was in sight, and goes with the sign it had.
@@ -767,6 +784,10 @@ namespace SpaceJunkyard.Presentation
             }
             if (!show)
             {
+                if (!_chosen)
+                {
+                    Spend(Actions);
+                }
                 _actions.Query<Button>().ForEach(LetGo);
                 if (_root.focusController?.focusedElement is VisualElement focused && _actions.Contains(focused))
                 {
@@ -774,9 +795,29 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             _actions.EnableInClassList("shown", show);
-            // On their way out they can no longer be pressed.
-            _actions.Query<Button>().ForEach(button => button.pickingMode = show ? PickingMode.Position : PickingMode.Ignore);
+            // On their way out neither a finger nor the keys can press them.
+            _actions.Query<Button>().ForEach(button =>
+            {
+                button.pickingMode = show ? PickingMode.Position : PickingMode.Ignore;
+                button.focusable = show;
+            });
             _growth.Go(show ? 1 : 0, show ? UiMotion.Middle : UiMotion.Short);
+        }
+
+        private void Spend(Rect place)
+        {
+            _spent = (place, Time.realtimeSinceStartup + DoubleTap);
+        }
+
+        private void StopDoubleTap(PointerDownEvent evt)
+        {
+            if (Time.realtimeSinceStartup < _spent.Until && _spent.Place.Contains(evt.position))
+            {
+                Spend(_spent.Place);
+                _strokes.Remove(evt.pointerId);
+                evt.StopImmediatePropagation();
+                _root.focusController.IgnoreEvent(evt);
+            }
         }
 
         // Out of the edge of the panel and back into it.
@@ -786,6 +827,11 @@ namespace SpaceJunkyard.Presentation
             _actions.EnableInClassList("leaving", !rests && !_actions.ClassListContains("shown"));
             _actions.style.scale = rests || UiMotion.Reduced ? StyleKeyword.Null : UiMotion.Grown(share);
             _actions.style.opacity = rests ? StyleKeyword.Null : UiMotion.Seen(share);
+            if (rests && !_chosen)
+            {
+                // Out of sight, so that the next part does not begin with it.
+                _root.Q("blend").RemoveFromClassList("active");
+            }
         }
 
         private void PullOut(Button card, string id, PointerMoveEvent evt)
@@ -1075,18 +1121,39 @@ namespace SpaceJunkyard.Presentation
             _nameEnd.ExecuteLater(NameShown);
         }
 
-        // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right. Beside
-        // those of the chosen part, where it covers neither.
+        // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right.
         private void ShowGlyphName(Button button)
         {
             if (_actions.Contains(button))
             {
-                ShowNameAt(button.tooltip, new Vector2(Actions.xMax + 7, button.worldBound.center.y));
+                NameAction(button);
                 return;
             }
-            var left = button.worldBound.center.x < _yard.worldBound.center.x;
-            var at = _nameTip.parent.WorldToLocal(new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax,
-                button.worldBound.yMax + 8));
+            ShowNameUnder(button, button.worldBound.yMax, button.worldBound.center.x < _yard.worldBound.center.x);
+        }
+
+        // Beside those of the chosen part, where it covers neither. Where the other panel or its icons leave it no room, under
+        // both of them, on the side that is free.
+        private void NameAction(Button button)
+        {
+            var place = new Vector2(Actions.xMax + 7, button.worldBound.center.y);
+            var history = _root.Q("history").worldBound;
+            var end = button.worldBound.yMin < history.yMax ? Mathf.Min(Bench.xMax, history.xMin) : Bench.xMax;
+            var width = _nameTip.MeasureTextSize(button.tooltip, 0, VisualElement.MeasureMode.Undefined, 0,
+                VisualElement.MeasureMode.Undefined).x + _nameTip.resolvedStyle.paddingLeft + _nameTip.resolvedStyle.paddingRight;
+            if (place.x + width <= end)
+            {
+                ShowNameAt(button.tooltip, place);
+            }
+            else
+            {
+                ShowNameUnder(button, Actions.yMax, IsOpen("tray"));
+            }
+        }
+
+        private void ShowNameUnder(Button button, float bottom, bool left)
+        {
+            var at = _nameTip.parent.WorldToLocal(new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax, bottom + 8));
             _nameTip.text = button.tooltip;
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;

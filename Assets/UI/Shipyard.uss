@@ -253,6 +253,13 @@ Button.glyph {
 #actions.leaving .glyph:disabled {
     opacity: 1;
 }
+#actions.leaving > #blend.active:disabled {
+    background-color: var(--chosen);
+    border-color: var(--chosen-lip);
+}
+#actions.leaving > #blend.active:disabled > #join-sign > #joins-soft {
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
 #blend {
     margin-bottom: 6px;
 }

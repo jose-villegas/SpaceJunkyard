@@ -188,6 +188,16 @@ namespace SpaceJunkyard.Tests
                             }
                             CheckFingers(_root.Q("actions"), where);
                         }
+                        Hold(1);
+                        yield return Rested();
+                        foreach (var id in new[] { "blend", "remove" })
+                        {
+                            _root.Q(id).Focus();
+                            yield return null;
+                            yield return null;
+                            CheckGlyphName(id, where);
+                        }
+                        _root.Q("space").Focus();
                     }
                 }
             }
@@ -348,10 +358,12 @@ namespace SpaceJunkyard.Tests
         }
 
         // Until what comes, goes or slides on the panels is where it belongs.
-        private static IEnumerator Rested()
+        private IEnumerator Rested()
         {
             yield return null;
             yield return Linger(UiMotion.Long + 0.1f);
+            // Slow frames make a motion longer.
+            yield return Within(5, () => new[] { "filter-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
             yield return null;
         }
     }

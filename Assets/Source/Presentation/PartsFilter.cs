@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _tray;
         private readonly VisualElement _shelf;
         private readonly VisualElement _included;
+        private readonly VisualElement _actions;
         private readonly IReadOnlyList<(ShipModule Module, Button Card)> _cards;
         private readonly Button _handle;
         private readonly FilterIcon _icon = new();
@@ -27,12 +28,14 @@ namespace SpaceJunkyard.Presentation
         private readonly List<Button> _buttons = new();
         // Around the buttons. These grow, and leave the size of the buttons to a press.
         private readonly List<VisualElement> _slots = new();
+        // What a tap on each does.
+        private readonly List<Action> _picks = new();
         // How far the choices are open, the new sign is there, and the cards of a new choice are.
         private readonly Glide _growth;
         private readonly Glide _sign;
         private readonly Glide _fresh;
         private readonly Action _beforeOpen;
-        private readonly Action _resetScroll;
+        private readonly Action _chosen;
         private ILocalizer _text;
         private Button _first;
         // The kind the list shows, or null for all of them.
@@ -50,17 +53,18 @@ namespace SpaceJunkyard.Presentation
 
         // The way a button of the yard is pressed, and named for whoever asks, is up to the yard.
         internal PartsFilter(VisualElement root, IReadOnlyList<(ShipModule Module, Button Card)> cards,
-            Action<Button, Action> connect, Action beforeOpen, Action resetScroll)
+            Action<Button, Action> connect, Action beforeOpen, Action chosen)
         {
             _panel = root.Q("parts");
             _tray = root.Q("tray");
             _shelf = root.Q("shelf");
             _included = root.Q("included");
+            _actions = root.Q("actions");
             _handle = root.Q<Button>("parts-filter");
             _options = root.Q<ScrollView>("filter-options");
             _cards = cards;
             _beforeOpen = beforeOpen;
-            _resetScroll = resetScroll;
+            _chosen = chosen;
             _growth = new Glide(_panel, Grow);
             _sign = new Glide(_panel, share =>
             {
@@ -160,7 +164,9 @@ namespace SpaceJunkyard.Presentation
             button.Add(icon);
             button.Add(new Label { pickingMode = PickingMode.Ignore });
             Action select = () => Select(button, kind);
-            button.clicked += () => GameSound.Press(select);
+            Action pick = () => GameSound.Press(select);
+            button.clicked += pick;
+            _picks.Add(pick);
             var slot = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
             slot.AddToClassList("filter-slot");
             slot.Add(button);
@@ -197,7 +203,7 @@ namespace SpaceJunkyard.Presentation
                     _first ??= card;
                 }
             }
-            _resetScroll();
+            _chosen();
             _fresh.Restart(UiMotion.Short);
             Close(true);
         }
@@ -252,18 +258,35 @@ namespace SpaceJunkyard.Presentation
         private void Outside(PointerDownEvent evt)
         {
             _panel.RemoveFromClassList("filter-navigation");
-            if (!IsOpen || evt.target is not VisualElement target || _handle.Contains(target) || target == _handle ||
-                _options.Contains(target) || target == _options)
+            if (!IsOpen || evt.target is not VisualElement target || _handle.Contains(target) || target == _handle)
             {
                 return;
             }
-            Close(true);
-            // A press that dismisses the options over a card or the ship ends here.
-            if (target.name == "space" || target == _panel || target == _tray || _tray.Contains(target))
+            if (_options.Contains(target) || target == _options)
             {
-                evt.StopPropagation();
-                _tray.focusController.IgnoreEvent(evt);
+                // Drawn small on its way, a choice still counts for all of its place.
+                var place = _options.contentContainer.WorldToLocal(evt.position);
+                var under = _growth.Running && !_buttons.Exists(button => button == target || button.Contains(target))
+                    ? _slots.FindIndex(slot => slot.layout.Contains(place)) : -1;
+                if (under >= 0)
+                {
+                    End(evt);
+                    _picks[under]();
+                }
+                return;
             }
+            Close(true);
+            // A press that dismisses the options over a card, the ship or what can be done with a part ends here.
+            if (target.name == "space" || target == _panel || target == _tray || _tray.Contains(target) || _actions.Contains(target))
+            {
+                End(evt);
+            }
+        }
+
+        private void End(PointerDownEvent evt)
+        {
+            evt.StopPropagation();
+            _tray.focusController.IgnoreEvent(evt);
         }
 
         private void Arrange()
@@ -312,6 +335,8 @@ namespace SpaceJunkyard.Presentation
             }
             var place = IsOpen && !_covers ? _room : 0;
             _shelf.style.translate = travels ? new Translate(0, share * _room - place) : StyleKeyword.Null;
+            // Drawn higher than it lies, it would end too early. So it reaches further down, and the tray cuts it off.
+            _shelf.style.marginBottom = travels && place > 0 ? FilterGrid.End - place : StyleKeyword.Null;
             // Where they make way altogether.
             _shelf.style.opacity = rests || !_covers ? StyleKeyword.Null : 1 - share;
             _tray.EnableInClassList("covered", _covers && IsOpen && rests);
@@ -379,7 +404,7 @@ namespace SpaceJunkyard.Presentation
         private const int Side = 6;
         // Between the choices and the cards, and between the cards and the end of the panel.
         private const int Below = 6;
-        private const int End = 4;
+        internal const int End = 4;
         // Less than this of the cards is no use to anyone.
         private const int LeastCards = 40;
 
