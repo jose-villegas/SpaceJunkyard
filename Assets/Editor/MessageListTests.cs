@@ -70,7 +70,8 @@ namespace SpaceJunkyard.Tests
             yield return Arrive();
             // To the pixel, which is 1.7 points in the small window of a test.
             Assert.AreEqual(above, Lines()[0].worldBound.y, 2);
-            var at = Lines()[1].worldBound.center;
+            var (at, under) = (Lines()[1].worldBound.center, Lines()[1].worldBound.y);
+            var pixel = 1 / Lines()[1].scaledPixelsPerPoint;
             Touch(0, at, TouchPhase.Began);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Moved);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Ended);
@@ -79,7 +80,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.Less(Lines()[0].worldBound.y, place + 45, "It moves, it does not jump");
-            yield return Within(2, () => Lines()[0].worldBound.y > place + 51);
+            yield return Within(2, () => Mathf.Abs(Lines()[0].worldBound.y - under) < pixel);
             SpaceJunkyardTests.Submit(MessageIcon);
             Assert.AreEqual($"{Flat} | {Stuck}", Said());
 
