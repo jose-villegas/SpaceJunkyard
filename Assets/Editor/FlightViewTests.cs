@@ -378,6 +378,29 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, _sounds, "A pinch makes no sound");
             Assert.AreNotEqual(still, Distance, "Fingers that move apart pinch");
 
+            // Not even when the finger lifts while it is still on that button.
+            still = Distance;
+            var key = _hud.Q("speed-120").worldBound;
+            Touch(9, rest, TouchPhase.Began);
+            yield return null;
+            Touch(11, fastest, TouchPhase.Began);
+            yield return null;
+            var aside = Vector2.zero;
+            for (var step = 1; step <= 4; step++)
+            {
+                aside = new Vector2(-3 * step, 0);
+                Touch(11, fastest + aside, TouchPhase.Moved);
+                yield return null;
+            }
+            Assert.Less(-aside.x * _hud.panel.visualTree.layout.width / Screen.width, key.width / 2, "It has left the button");
+            Touch(11, fastest + aside, TouchPhase.Ended);
+            yield return null;
+            Touch(9, rest, TouchPhase.Ended);
+            yield return Settled();
+            Assert.AreEqual(20, Clock().RequestedSpeed, "The pinch pressed 120x as it ended on it");
+            Assert.AreEqual(0, _sounds, "A pinch that ends on a button makes no sound");
+            Assert.AreNotEqual(still, Distance, "Fingers that move together pinch");
+
             // A held key moves the view every frame, without leaving anything for the garbage collector.
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
             var zoom = typeof(SalvageHud).GetField("_flight", hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());

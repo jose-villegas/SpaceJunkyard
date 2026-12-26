@@ -292,6 +292,44 @@ namespace SpaceJunkyard.Tests
             yield return Refresh(module, click);
         }
 
+        // A panel that scrolls keeps the moves of its finger to itself, as a button does.
+        [UnityTest]
+        public IEnumerator AFingerOnAScrollingPanelStillPinches()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var values = _hud.Q<ScrollView>("ship-values");
+            values.style.maxHeight = 30;
+            yield return SpaceJunkyardTests.AwaitChange(() => values.verticalScroller.highValue > 0);
+            yield return Tap(3, Middle(_hud.Q("time-toggle")));
+            yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("speed-120").worldBound.width > 0);
+            yield return Settled();
+            var still = Distance;
+            var rest = Middle(values);
+            Touch(1, rest, TouchPhase.Began);
+            yield return null;
+            yield return Slide(1, rest, 30 * Vector2.up);
+            Assert.Greater(values.scrollOffset.y, 0, "One finger scrolls");
+            rest += 30 * Vector2.up;
+
+            yield return Tap(2, Middle(_hud.Q("speed-20")));
+            yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 20);
+            Assert.AreEqual(still, Distance, 0.001f, "A finger that scrolled and a tap are no pinch");
+
+            var fastest = Middle(_hud.Q("speed-120"));
+            Touch(2, fastest, TouchPhase.Began);
+            yield return null;
+            yield return Slide(1, rest, 60 * Vector2.up);
+            Touch(2, fastest, TouchPhase.Ended);
+            yield return null;
+            Touch(1, rest + 60 * Vector2.up, TouchPhase.Ended);
+            yield return Settled();
+            Assert.AreNotEqual(still, Distance, "The finger on the panel makes a pinch");
+            Assert.AreEqual(20, Clock().RequestedSpeed, "The pinch pressed 120x");
+            Assert.AreEqual(0, Fingers("_others").Count + Fingers().Count, "All fingers are up");
+        }
+
         // At 120x around the planet, seen from the side.
         [UnityTest]
         public IEnumerator ThePlanetNeverHidesTheShipInFlight()
