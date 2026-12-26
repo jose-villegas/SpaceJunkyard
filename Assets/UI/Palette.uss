@@ -7,76 +7,78 @@
     /* Light enough to read on a dark panel. */
     --error-text: rgb(255, 122, 130);
     --warning: rgb(255, 226, 104);
-    --info: rgb(84, 240, 216);
+    --info: rgb(111, 240, 220);
     /* More than the player can pay. */
-    --over: rgb(255, 148, 112);
-    --over-light: rgb(255, 184, 158);
+    --over: rgb(255, 187, 165);
+    --over-light: rgb(255, 187, 165);
 
     /* Panels and what lies in them. */
-    --panel: rgba(9, 12, 32, 0.965);
+    --panel: rgb(38, 45, 102);
     /* The same colour, not there yet. */
-    --panel-clear: rgba(9, 12, 32, 0);
+    --panel-clear: rgba(38, 45, 102, 0);
     /* Where a list goes on out of sight. The colour behind the list. */
-    --panel-fade: rgb(9, 12, 32);
+    --panel-fade: rgb(38, 45, 102);
     /* Lists, questions and tooltips let nothing through. */
-    --pop-up: rgb(9, 12, 32);
-    --tag: rgba(9, 12, 32, 0.94);
+    --pop-up: rgb(38, 45, 102);
+    --tag: rgb(38, 45, 102);
     --tag-ink: rgb(255, 184, 44);
     /* The floor of a field or a sunken box. */
-    --groove: rgb(18, 24, 50);
+    --groove: rgb(23, 28, 71);
     /* Behind the sizes in Settings. */
-    --groove-sizes: rgb(49, 62, 103);
-    --groove-rim: rgb(44, 52, 88);
+    --groove-sizes: rgb(23, 28, 71);
+    /* What the player writes, and the notes about a design. */
+    --field: rgb(26, 32, 80);
+    --groove-rim: rgb(17, 22, 60);
     /* Under what a part adds, on its card. */
-    --hollow: rgb(18, 24, 50);
-    --field-focus: rgb(84, 240, 216);
+    --hollow: rgb(32, 38, 90);
+    --field-focus: rgb(111, 240, 220);
     --cursor: rgb(255, 184, 44);
-    --bar: rgb(44, 52, 88);
-    --line: rgb(44, 52, 88);
-    --badge: rgb(9, 12, 32);
+    --bar: rgb(20, 25, 68);
+    --line: rgb(61, 71, 136);
+    --badge: rgb(17, 22, 58);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
     /* Darker behind the languages and the question of the menu, which cover all of it. */
     --dim-languages: rgba(4, 7, 22, 0.72);
     /* A message that pops up, its lower edge and its x under the mouse. */
-    --message: rgb(36, 46, 82);
+    --message: rgb(38, 45, 102);
     --message-lip: rgb(18, 24, 50);
-    --close-light: rgb(67, 80, 137);
-    --close-clear: rgba(67, 80, 137, 0);
+    --close-light: rgb(67, 80, 154);
+    --close-clear: rgba(67, 80, 154, 0);
     /* The tick of what is done. */
     --done: rgb(126, 214, 98);
     --done-clear: rgba(126, 214, 98, 0);
 
     /* Buttons. A lip is the lower edge, light the face under the mouse, ink what stands on it. */
-    --button: rgb(50, 64, 101);
-    --button-light: rgb(62, 78, 120);
-    --button-lip: rgb(29, 38, 72);
-    --button-ink: rgb(255, 242, 204);
-    --button-ink-quiet: rgb(184, 192, 221);
-    --chosen: rgb(137, 235, 222);
-    --chosen-lip: rgb(51, 151, 151);
-    --chosen-ink: rgb(17, 22, 52);
+    --button: rgb(67, 80, 154);
+    --button-light: rgb(60, 72, 140);
+    --button-lip: rgb(28, 36, 87);
+    --button-ink: rgb(255, 244, 214);
+    --button-ink-quiet: rgb(219, 225, 246);
+    --chosen: rgb(92, 233, 211);
+    --chosen-lip: rgb(18, 138, 136);
+    --chosen-ink: rgb(20, 16, 34);
     /* Goes on, or keeps. */
-    --go: rgb(126, 214, 98);
-    --go-light: rgb(150, 228, 124);
-    --go-lip: rgb(46, 124, 62);
-    --go-ink: rgb(36, 27, 55);
+    --go: rgb(134, 221, 104);
+    --go-light: rgb(152, 230, 124);
+    --go-lip: rgb(44, 128, 64);
+    --go-ink: rgb(20, 16, 34);
     /* The sign of one that keeps, beside a stronger step. */
     --go-sign: rgb(168, 240, 140);
     /* Moves money. */
-    --trade: rgb(255, 190, 84);
-    --trade-light: rgb(255, 208, 112);
-    --trade-lip: rgb(184, 96, 59);
-    --trade-ink: rgb(36, 27, 55);
-    --trade-ink-clear: rgba(36, 27, 55, 0);
+    --trade: rgb(255, 188, 60);
+    --trade-light: rgb(255, 201, 92);
+    --trade-lip: rgb(192, 88, 31);
+    --trade-ink: rgb(20, 16, 34);
+    --trade-ink-clear: rgba(20, 16, 34, 0);
     /* Takes away for good. */
     --take: rgb(179, 38, 56);
     --take-light: rgb(196, 48, 68);
-    --take-lip: rgb(108, 18, 38);
+    --take-lip: rgb(90, 14, 42);
     --take-ink: rgb(255, 242, 204);
     /* The sign of one that takes away what comes back, or asks first. */
-    --take-sign: rgb(255, 148, 112);
-    --take-sign-light: rgb(255, 184, 158);
+    --take-sign: rgb(255, 179, 154);
+    --take-sign-light: rgb(255, 179, 154);
     --take-sign-lip: rgb(168, 58, 80);
     /* Cannot be used now, for whatever reason: one flat grey for every kind of button. */
     --locked: rgb(79, 84, 108);
@@ -85,21 +87,21 @@
        accepted, as nothing can be pressed then. */
     --covered: 0.9;
     /* Around what the keys are on. */
-    --focus: rgb(255, 184, 44);
-    --tile: rgb(26, 35, 70);
-    --tile-chosen: rgb(36, 64, 106);
-    --tile-ring: rgb(137, 235, 222);
+    --focus: rgb(255, 244, 214);
+    --tile: rgb(26, 32, 80);
+    --tile-chosen: rgb(111, 147, 220);
+    --tile-ring: rgb(111, 240, 220);
 
     /* Words and signs. */
     --text: rgb(255, 244, 214);
-    --text-quiet: rgb(154, 164, 200);
-    --sign: rgb(84, 240, 216);
+    --text-quiet: rgb(192, 200, 234);
+    --sign: rgb(111, 240, 220);
     /* A small plate with words. */
     --label: rgb(84, 240, 216);
     --label-ink: rgb(20, 16, 34);
     /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
        has the colour of its sign, but for fuel, which is darker over a larger face. */
-    --money: rgb(255, 184, 44);
+    --money: rgb(255, 193, 77);
     --energy: rgb(132, 177, 255);
     --fuel: rgb(217, 138, 71);
     --fuel-bar: rgb(201, 118, 47);
@@ -131,7 +133,7 @@
     --title-shadow: rgb(151, 66, 57);
 
     /* Around the language the keys are on. */
-    --focus-language: rgb(255, 242, 204);
+    --focus-language: rgb(255, 244, 214);
 
     /* In space, a little see-through. */
     --orbit-line: rgba(110, 240, 240, 0.86);

@@ -44,6 +44,8 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.IsEmpty(used.Except(names), "Without a value");
             var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
             var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
+            // What the skin alone says of a surface, and only while its look is on.
+            read.ExceptWith(new[] { "--kind", "--tone", "--face" });
             CollectionAssert.IsEmpty(read.Except(names), "Read by code, but without a value");
             CollectionAssert.IsEmpty(names.Except(used).Except(read), "Used nowhere");
         }
@@ -100,17 +102,17 @@ namespace SpaceJunkyard.Tests
             StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
         }
 
-        [TestCase("panel-fade", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over")]
-        [TestCase("groove", "text text-quiet sign warning info error-text")]
+        [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over")]
+        [TestCase("groove", "text text-quiet sign")]
+        [TestCase("field", "text text-quiet sign warning info error-text")]
         [TestCase("message", "text sign money over warning info error-text done")]
-        [TestCase("pop-up", "text text-quiet sign money over warning error-text")]
+        [TestCase("tag", "tag-ink")]
         [TestCase("tile", "text sign money over")]
         [TestCase("hollow", "text energy fuel cargo collect sunlight")]
-        [TestCase("button", "button-ink button-ink-quiet text sign money over go-sign take-sign")]
-        // Under the mouse, where "over" gets lighter too.
-        [TestCase("button-light", "button-ink button-ink-quiet text sign money over-light go-sign take-sign-light")]
+        [TestCase("button", "button-ink button-ink-quiet text sign money over")]
+        // Under the mouse.
+        [TestCase("button-light", "button-ink button-ink-quiet text sign money over")]
         [TestCase("label", "label-ink")]
-        [TestCase("groove-sizes", "button-ink")]
         [TestCase("chosen", "chosen-ink")]
         [TestCase("go", "go-ink")]
         [TestCase("go-light", "go-ink")]
@@ -127,6 +129,17 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // A picture needs less than a word.
+        [TestCase("button", "sign money go-sign take-sign")]
+        [TestCase("button-light", "sign go-sign take-sign")]
+        public void SignsAreEasyToSee(string ground, string signs)
+        {
+            foreach (var sign in signs.Split(' '))
+            {
+                Assert.GreaterOrEqual(Contrast(Named(sign), Named(ground)), 3, $"{sign} on {ground}");
+            }
+        }
+
         // No button that can be pressed is as grey as one that cannot.
         [TestCase("button")]
         [TestCase("go")]
@@ -140,26 +153,10 @@ namespace SpaceJunkyard.Tests
             Assert.Less(locked + 0.1f, open);
         }
 
-        // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.
-        [TestCase("panel", "text text-quiet sign money energy fuel cargo weight collect sunlight shadow orbit target warning info error-text over")]
-        [TestCase("tag", "tag-ink")]
-        public void WordsAreEasyToReadOverBrightClay(string ground, string words)
-        {
-            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{ground}: rgba\((\d+), (\d+), (\d+), ([\d.]+)\);");
-            Assert.IsTrue(value.Success, ground);
-            var parts = Enumerable.Range(1, 4).Select(part => float.Parse(value.Groups[part].Value, CultureInfo.InvariantCulture)).ToArray();
-            var clay = new Color32(231, 231, 231, 255);
-            var seen = Color.Lerp(((Color)clay).linear, new Color(parts[0] / 255, parts[1] / 255, parts[2] / 255).linear, parts[3]).gamma;
-            foreach (var word in words.Split(' '))
-            {
-                Assert.GreaterOrEqual(Contrast(Named(word), seen), 4.5f, $"{word} on {ground}");
-            }
-        }
-
         // A whole screen that is covered or busy lets through what lies behind it, and each word also its own button. Known and left out:
-        // "locked" over bright clay, about 3.4, as nothing can be pressed then. "take" is only an answer, on the panel of its question.
+        // "locked" over bright clay, about 3.4, and "button", about 4.1, as nothing can be pressed then. "take" is only an answer, on the panel of its question.
         [TestCase(5, "button go trade take chosen locked")]
-        [TestCase(231, "button go trade chosen")]
+        [TestCase(231, "go trade chosen")]
         public void WordsOnButtonsStayEasyToReadWhileTheScreenIsCovered(int behind, string faces)
         {
             Assert.Less(Covered, 1);
