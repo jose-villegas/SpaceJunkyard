@@ -382,6 +382,30 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Mathf.Max(4, by * shown), _look.Distance, 0.01f * shown);
         }
 
+        // Above the planet's edge the farthest place is nearer than straight beyond it.
+        [Test]
+        public void EachPinchBeyondThePlanetStartsFromWhatShows([Values(0, 15, 25, 35)] int tilt, [Values(18, 34)] int zoom, [Values(0, 39)] int angle)
+        {
+            _look.Zoom(zoom / 34f);
+            Run(1);
+            _planet = 26 * Vector3.forward;
+            Turn(new Vector2(0, 2 * (tilt - 60)), 60);
+            for (var degrees = 0; degrees <= 180 - angle; degrees++)
+            {
+                _planet = Quaternion.Euler(0, degrees, 0) * (26 * Vector3.forward);
+                Step();
+            }
+            Run(1);
+            for (var pinch = 0; pinch < 4; pinch++)
+            {
+                var shown = _look.Distance;
+                Assert.Greater(shown, 1.02f * zoom, "The planet holds nothing");
+                _look.Zoom(1.1f);
+                Run(1);
+                Assert.AreEqual(1.1f * shown, _look.Distance, 0.01f * shown, $"Pinch {pinch}");
+            }
+        }
+
         // A pinch starts from what shows, also where the planet holds the camera.
         [Test]
         public void APinchStartsFromWhatShows([Values] bool behind)
