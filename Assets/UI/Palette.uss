@@ -15,13 +15,10 @@
     --panel: rgb(38, 45, 102);
     /* Tooltips. */
     --pop-up: rgb(38, 45, 102);
-    --tag: rgb(38, 45, 102);
-    --tag-ink: rgb(255, 184, 44);
     /* The floor under a row of choices. */
     --groove: rgb(23, 28, 71);
     /* What the player writes, and the notes about a design. */
     --field: rgb(26, 32, 80);
-    --groove-rim: rgb(17, 22, 60);
     /* Under what a part adds, on its card. */
     --hollow: rgb(32, 38, 90);
     --field-focus: rgb(111, 240, 220);
@@ -33,10 +30,7 @@
     --dim: rgba(8, 10, 28, 0.55);
     /* Darker behind the languages and the question of the menu, which cover all of it. */
     --dim-languages: rgba(4, 7, 22, 0.72);
-    /* A message that pops up, its lower edge and its x under the mouse. */
-    --message: rgb(38, 45, 102);
-    --message-lip: rgb(18, 24, 50);
-    --close-light: rgb(67, 80, 154);
+    /* The x of a message, not there yet. */
     --close-clear: rgba(67, 80, 154, 0);
     /* The tick of what is done. */
     --done: rgb(126, 214, 98);
@@ -82,9 +76,6 @@
     --text: rgb(255, 244, 214);
     --text-quiet: rgb(192, 200, 234);
     --sign: rgb(111, 240, 220);
-    /* A small plate with words. */
-    --label: rgb(84, 240, 216);
-    --label-ink: rgb(20, 16, 34);
     /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
        has the colour of its sign, but for fuel, which is darker over a larger face. */
     --money: rgb(255, 193, 77);
@@ -126,9 +117,6 @@
     --round-panel: 22px;
     /* A panel that folds into its icon. */
     --round-fold: 22px;
-    /* A message in the list of a ship. */
-    --round-message-line: 16px;
-    --round-message: 20px;
     --round-close: 10px;
     --round-handle: 2px;
     --round-button: 22px;
@@ -137,9 +125,10 @@
     --round-tile: 17px;
     /* The speed that is on, in the corner of its panel. */
     --round-speed: 20px;
-    --round-field: 14px;
-    --round-tag: 12px;
-    --round-label: 10px;
+    --round-field: 20px;
+    /* What is wrong with a design. */
+    --round-notes: 16px;
+    --round-tag: 14px;
     --round-hollow: 10px;
     --round-plate: 8px;
     --round-bar: 5px;
@@ -160,13 +149,9 @@
     --room-fleet: 4px;
     /* Beside the price of the next ship. */
     --room-price: 9px;
-
-    /* Height of the lower edge of a message. */
-    --lip: 4px;
 }
 /* Phones, and larger UI sizes. */
 .compact {
-    --round-message: 16px;
 
     --room-ship-top: 7px;
     --room-ship-bottom: 3px;

@@ -74,8 +74,8 @@ namespace SpaceJunkyard.Presentation
             var plain = kind.Broad <= 0 && kind.Shade == FaceShade.None;
             var deepest = new FacePaint(kind, tone, face, rim, size, 1 / scale).Deepest();
             var keep = Mathf.CeilToInt(Mathf.Max(deepest, Mathf.Max(Mathf.Max(corners.x, corners.y), Mathf.Max(corners.z, corners.w))) * scale) + 1;
-            // Zero: not stretched this way.
-            var across = plain && wide > 2 * keep + 2 ? keep : 0;
+            // Zero: not stretched this way. The light of a roll is the same all along it, and a bar changes its length all the time.
+            var across = (plain || kind.Roll) && wide > 2 * keep + 2 ? keep : 0;
             var down = plain && high > 2 * keep + 2 ? keep : 0;
             var held = new Vector2Int(across > 0 ? 2 * keep + 2 : wide, down > 0 ? 2 * keep + 2 : high);
             var key = (kind, tone?.Name, face, rim, held, corners, scale);

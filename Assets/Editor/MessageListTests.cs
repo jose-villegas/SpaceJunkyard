@@ -714,7 +714,7 @@ namespace SpaceJunkyard.Tests
             Pass(1);
             Assert.AreEqual(0, At(), "Time to begin reading");
             Assert.AreEqual((false, true), Soft(), "More to come");
-            var (edge, clay) = (line.Q("fade-right"), line.resolvedStyle.backgroundColor);
+            var (edge, clay) = (line.Q("fade-right"), PaletteTests.Face(line));
             Assert.AreEqual(clay, edge.resolvedStyle.color, "It fades into the clay");
             Assert.AreEqual((window.worldBound.xMax, window.worldBound.height), (edge.worldBound.xMax, edge.worldBound.height));
             Pass(1.5f);

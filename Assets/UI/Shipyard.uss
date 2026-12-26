@@ -33,8 +33,9 @@ Button {
     translate: -50% -50%;
     padding: 3px 10px;
     border-radius: var(--round-tag);
-    background-color: var(--tag);
-    color: var(--tag-ink);
+    --kind: "panel";
+    --face: var(--pop-up);
+    color: var(--sign);
     font-size: 14px;
 }
 /* Two side columns with the ship alone between them: building on the left, the whole design on the right. A row of
@@ -118,7 +119,8 @@ Button {
 .card #effect.hollow {
     padding: 0 4px 0 23px;
     border-radius: var(--round-hollow);
-    background-color: var(--hollow);
+    --kind: "hollow";
+    --face: var(--hollow);
     background-position-x: left 4px;
 }
 /* The point below the words is for the Japanese, Korean and Chinese fonts, whose "$" reaches lower. */
@@ -146,7 +148,8 @@ Button {
     position: absolute;
     padding: 4px 12px;
     border-radius: var(--round-tag);
-    background-color: var(--pop-up);
+    --kind: "panel";
+    --face: var(--pop-up);
     color: var(--sign);
     font-size: 15px;
     white-space: nowrap;
@@ -256,7 +259,8 @@ Button.glyph.active {
     translate: 10px 50%;
     padding: 4px 12px;
     border-radius: var(--round-tag);
-    background-color: var(--pop-up);
+    --kind: "panel";
+    --face: var(--pop-up);
     color: var(--sign);
     font-size: 15px;
     white-space: nowrap;
@@ -274,13 +278,16 @@ Button.glyph.active {
 #ship-name {
     height: 44px;
     margin: 0 0 6px;
+    border-radius: var(--round-field);
+    --kind: "field";
+    --face: var(--field);
 }
 #ship-name .unity-base-text-field__input {
     padding: 0 12px;
     border-width: 2px;
     border-radius: var(--round-field);
-    border-color: var(--groove-rim);
-    background-color: var(--field);
+    border-color: rgba(0, 0, 0, 0);
+    background-color: rgba(0, 0, 0, 0);
     color: var(--text);
     font-size: 19px;
     --unity-cursor-color: var(--cursor);
@@ -375,8 +382,9 @@ Button.glyph.active {
     min-height: 84px;
     margin: 4px 0 6px;
     padding: 4px 10px;
-    border-radius: var(--round-field);
-    background-color: var(--field);
+    border-radius: var(--round-notes);
+    --kind: "field";
+    --face: var(--field);
     font-size: 14px;
     justify-content: center;
 }
@@ -574,9 +582,10 @@ Button.glyph.active {
     flex-shrink: 0;
     margin-left: 8px;
     padding: 2px 10px;
-    border-radius: var(--round-label);
-    background-color: var(--label);
-    color: var(--label-ink);
+    border-radius: var(--round-hollow);
+    --kind: "badge";
+    --face: var(--badge);
+    color: var(--sign);
     font-size: 13px;
 }
 #designs-cancel {

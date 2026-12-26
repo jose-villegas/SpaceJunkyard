@@ -19,7 +19,7 @@ namespace SpaceJunkyard.Tests
         private static IEnumerable<string> Sheets => Directory.GetFiles(Folder, "*.uss").Where(path => Path.GetFileName(path) != "Palette.uss");
 
         [Test]
-        public void NoOtherSheetHasAColourACornerOrALipOfItsOwn()
+        public void NoOtherSheetHasAColourOrACornerOfItsOwn()
         {
             var found = new List<string>();
             foreach (var path in Sheets)
@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Tests
                 foreach (Match line in Regex.Matches(Text(path), @"^\s*([\w-]+):([^;{}]*);", RegexOptions.Multiline))
                 {
                     var (name, value) = (line.Groups[1].Value, line.Groups[2].Value);
-                    var shape = name.EndsWith("-radius") || name == "border-bottom-width";
+                    var shape = name.EndsWith("-radius");
                     // Nothing at all is no colour, and half of any size is a circle.
                     if (Regex.IsMatch(value.Replace("rgba(0, 0, 0, 0)", ""), "#[0-9a-fA-F]{3}|rgba?\\(") || shape && Regex.IsMatch(value, "[1-9][0-9.]*px"))
                     {
@@ -104,17 +104,15 @@ namespace SpaceJunkyard.Tests
             StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
         }
 
-        [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over")]
+        [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]
         [TestCase("groove", "text text-quiet sign")]
         [TestCase("field", "text text-quiet sign warning info error-text")]
-        [TestCase("message", "text sign money over warning info error-text done")]
-        [TestCase("tag", "tag-ink")]
         [TestCase("tile", "text sign money over")]
         [TestCase("hollow", "text energy fuel cargo collect sunlight")]
         [TestCase("button", "button-ink button-ink-quiet text sign money over")]
         // Under the mouse.
         [TestCase("button-light", "button-ink button-ink-quiet text sign money over")]
-        [TestCase("label", "label-ink")]
+        [TestCase("badge", "sign")]
         [TestCase("chosen", "chosen-ink")]
         [TestCase("go", "go-ink")]
         [TestCase("go-light", "go-ink")]
@@ -131,10 +129,10 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A picture needs less than a word.
+        // A sign is large, bold and has a shape of its own, so 3 is enough, as WCAG 1.4.11 asks for pictures. Words are thin and need 4.5.
         [TestCase("button", "sign money go-sign take-sign")]
         [TestCase("button-light", "sign go-sign take-sign")]
-        public void SignsAreEasyToSee(string ground, string signs)
+        public void SignsNeedLessContrastThanWords(string ground, string signs)
         {
             foreach (var sign in signs.Split(' '))
             {

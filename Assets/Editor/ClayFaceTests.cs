@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
-            yield return AssertClay(_root, "undo", "open", "design", "designs", "ask-box");
+            yield return AssertClay(_root, "undo", "open", "design", "designs", "ask-box", "status", "ship-name", "tag", "name-tip", "tool-tip", "design-built-in");
         }
 
         [UnityTest]
@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
-            yield return AssertClay(_flight, "refit");
+            yield return AssertClay(_flight, "refit", "ship-state", "fuel-fill", "energy-fill", "cargo-fill");
         }
 
         private static IEnumerator AssertClay(VisualElement root, params string[] surfaces)

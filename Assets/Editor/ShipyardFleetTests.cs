@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
             var coins = _flight.Q("again-state");
             var struck = coins.Q(className: "badge-sign").resolvedStyle;
             Assert.IsNotNull(struck.backgroundImage.texture, "Coins struck through");
-            AssertReadable(struck.unityBackgroundImageTintColor, coins.resolvedStyle.backgroundColor, "The coins");
+            AssertReadable(struck.unityBackgroundImageTintColor, PaletteTests.Face(coins), "The coins");
             CollectionAssert.AreEqual(new[] { "Mochi" }, ShipTiles().Select(tile => tile.tooltip));
             Assert.IsFalse(Shown(state), "One ship, and no way to a second");
             SetCash(850);
@@ -105,7 +105,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(16, badge.layout.height, 1);
             Assert.AreEqual(12, sign.layout.width, 1.6f);
             Assert.IsNotNull(sign.resolvedStyle.backgroundImage.texture, "The warning has a sign");
-            AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
+            AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, PaletteTests.Face(badge), "The badge");
 
             // At rest it still takes no orders, and says so without a beat.
             World.SetComponentData(second, default(OrbitTransfer));

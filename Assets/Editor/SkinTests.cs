@@ -85,6 +85,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("groove")]
         [TestCase("bar")]
         [TestCase("field")]
+        [TestCase("hollow")]
         [TestCase("tile")]
         public void WhatIsHollowIsDarkAtItsUpperLeft(string name)
         {
@@ -185,6 +186,23 @@ namespace SpaceJunkyard.Tests
             }
 
             Color Paint(Vector2 at) => paint.Inside(at, 24, Vector2.up);
+        }
+
+        // So the picture of a bar can be stretched to any length.
+        [TestCase("fuel")]
+        [TestCase("energy")]
+        [TestCase("cargo")]
+        public void TheLightOfABarIsTheSameAllAlongIt(string name)
+        {
+            var tone = Skin.Tone(name).Value;
+            var (shorter, longer) = (Paint(20), Paint(56));
+            for (var y = 0.5f; y < 9; y++)
+            {
+                Same(shorter.Inside(new Vector2(10, y), 4, Vector2.up), longer.Inside(new Vector2(28, y), 4, Vector2.up));
+                Same(longer.Inside(new Vector2(6, y), 4, Vector2.up), longer.Inside(new Vector2(50, y), 4, Vector2.up));
+            }
+
+            FacePaint Paint(float width) => new(Skin.Find("fill"), tone, tone.Face, Color.clear, new Vector2(width, 9), 1 / 3f);
         }
 
         [Test]

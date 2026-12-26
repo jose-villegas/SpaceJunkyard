@@ -234,7 +234,8 @@
     background-image: url("Lucide/package.png");
 }
 #fuel-fill {
-    background-color: var(--fuel-bar);
+    --tone: "fuel";
+    --face: var(--fuel-bar);
 }
 #fuel-fill > .beat {
     background-color: var(--fuel-beat);
@@ -264,7 +265,8 @@
     display: flex;
 }
 #cargo-fill {
-    background-color: var(--cargo);
+    --tone: "cargo";
+    --face: var(--cargo);
 }
 .drum {
     overflow: hidden;
@@ -293,14 +295,17 @@
     height: 9px;
     margin: 0 7px;
     border-radius: var(--round-bar);
-    background-color: var(--bar);
+    --kind: "bar";
+    --face: var(--bar);
 }
 .fill {
     height: 100%;
     border-radius: var(--round-bar);
+    --kind: "fill";
 }
 #energy-fill {
-    background-color: var(--energy);
+    --tone: "energy";
+    --face: var(--energy);
 }
 .percent {
     width: 50px;
@@ -384,7 +389,6 @@
     height: 48px;
     min-height: 48px;
     padding: 0 12px 0 10px;
-    border-radius: var(--round-message-line);
     font-size: 15px;
 }
 #messages .pop-up.closable {
