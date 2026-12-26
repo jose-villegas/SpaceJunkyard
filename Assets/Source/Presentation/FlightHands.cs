@@ -14,8 +14,7 @@ namespace SpaceJunkyard.Presentation
         // Each wheel notch, and each second a key is held down.
         private const float Notch = 1.15f;
         private const float PerSecond = 2.5f;
-        // How far two fingers on the controls may drift apart or together, in panel points, before they pinch. And how far
-        // two fingers in space may drift to one side before they move the view: a pinch alone keeps the ship in its place.
+        // How far two fingers on the controls may drift apart or together, in panel points, before they pinch.
         private const float Slop = 12;
         // Fingers in space, and the mouse with its left button down.
         private readonly Dictionary<int, Vector2> _fingers = new();
@@ -31,14 +30,18 @@ namespace SpaceJunkyard.Presentation
         private bool _turning;
         // There were two fingers since the first one landed. What is left of them does nothing.
         private bool _pinched;
-        private Vector2 _drift;
-        private bool _moving;
+        private TwoFingers _two;
+        // The last thing the hands did was a move.
+        private bool _settles;
         // The mouse pointer that moves the view with the right or middle button, or -1.
         private int _mover = -1;
         private Vector2 _moved;
         private DoubleTap _tap;
         // The pointers that the devices last reported as down, one bit for each.
         private int _down;
+
+        // A turn or a pinch is going on.
+        internal bool Busy => _turning || _fingers.Count > 1;
 
         internal FlightHands(VisualElement root, Camera camera, FlightLook look, VisualElement[] others)
         {
@@ -81,8 +84,6 @@ namespace SpaceJunkyard.Presentation
         internal void LetGo()
         {
             _others.Clear();
-            _moving = false;
-            _drift = Vector2.zero;
             while (_fingers.Count > 0)
             {
                 var pointer = 0;
@@ -94,6 +95,7 @@ namespace SpaceJunkyard.Presentation
                 Forget(pointer);
                 _space.ReleasePointer(pointer);
             }
+            Drop();
             if (_mover >= 0)
             {
                 _space.ReleasePointer(_mover);
@@ -101,11 +103,24 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // What is left of a move. Nothing of it goes on when the hands are taken away or the view goes elsewhere.
+        internal void Drop()
+        {
+            _two.CatchUp(float.PositiveInfinity);
+            _settles = false;
+        }
+
         internal void Update(float seconds)
         {
             DropLost();
             FollowOthers();
-            Carry();
+            Follow();
+            Move(_two.CatchUp(seconds));
+            if (_settles && _fingers.Count == 0 && _mover < 0 && !_two.Late)
+            {
+                _settles = false;
+                _look.Settle(PointSize());
+            }
             ReadKeys(seconds);
         }
 
@@ -153,6 +168,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (keys.homeKey.wasPressedThisFrame)
             {
+                Drop();
                 _look.Restore();
             }
             var closer = keys.equalsKey.isPressed || keys.numpadPlusKey.isPressed;
@@ -261,6 +277,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (evt.button is 1 or 2 && _fingers.Count == 0)
             {
+                TakeHold();
                 _mover = evt.pointerId;
                 _moved = evt.position;
                 _space.CapturePointer(evt.pointerId);
@@ -284,20 +301,31 @@ namespace SpaceJunkyard.Presentation
 
         private void Hold(int pointer, Vector2 position)
         {
+            Follow();
+            Drop();
+            TakeHold();
             _fingers[pointer] = position;
             _pinched = _fingers.Count > 1;
+            if (_pinched)
+            {
+                _look.Hold();
+            }
             _pressed = position;
             Rest();
             _space.CapturePointer(pointer);
         }
 
+        private void TakeHold()
+        {
+            _settles = false;
+            _look.Stay();
+        }
+
         // A finger came or went. Whatever they do next begins anew.
         private void Rest()
         {
-            Carry();
-            _turning = _moving = false;
-            _drift = Vector2.zero;
-            _look.LetGo();
+            _turning = false;
+            _look.Begin(ref _two, _fingers);
         }
 
         private void Drag(PointerMoveEvent evt)
@@ -305,6 +333,7 @@ namespace SpaceJunkyard.Presentation
             Vector2 now = evt.position;
             if (evt.pointerId == _mover)
             {
+                _settles |= now != _moved;
                 Move(now - _moved);
                 _moved = now;
                 return;
@@ -314,11 +343,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _fingers[evt.pointerId] = now;
-            if (_fingers.Count == 2)
-            {
-                Pinch(evt.pointerId, was, now);
-            }
-            else if (!_pinched)
+            if (!_pinched)
             {
                 Turn(was, now);
             }
@@ -337,46 +362,28 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void Pinch(int pointer, Vector2 was, Vector2 now)
-        {
-            foreach (var finger in _fingers)
-            {
-                if (finger.Key == pointer)
-                {
-                    continue;
-                }
-                var spread = (now - finger.Value).magnitude;
-                var previous = (was - finger.Value).magnitude;
-                if (Mathf.Min(spread, previous) > 1)
-                {
-                    _look.Zoom(previous / spread);
-                }
-            }
-            // The point between the two goes half as far as one of them.
-            _drift += (now - was) / 2;
-        }
-
         // Once a frame, when both fingers have been heard: they tell of their moves one after the other.
-        private void Carry()
+        private void Follow()
         {
-            if (_moving)
-            {
-                Move(_drift);
-                _drift = Vector2.zero;
-            }
-            else if (_drift.magnitude > Slop)
-            {
-                _moving = true;
-                _drift = Vector2.zero;
-            }
+            var move = _look.Follow(ref _two, _fingers);
+            _settles |= _two.Moving;
+            Move(move);
         }
 
         // Carries the view along with a pointer that moved this many points.
         private void Move(Vector2 by)
         {
-            var high = _space.panel.visualTree.layout.height;
-            var scale = 2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad) / high;
-            _look.Move(new Vector2(-by.x, by.y) * scale);
+            if (by == Vector2.zero)
+            {
+                return;
+            }
+            _look.Move(new Vector2(-by.x, by.y) * PointSize());
+        }
+
+        // As a tangent of the angle from the middle of the view.
+        private float PointSize()
+        {
+            return 2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad) / _space.panel.visualTree.layout.height;
         }
 
         private void Release(EventBase evt)
@@ -412,10 +419,12 @@ namespace SpaceJunkyard.Presentation
 
         private bool Forget(int pointer)
         {
-            if (!_fingers.Remove(pointer))
+            if (!_fingers.ContainsKey(pointer))
             {
                 return false;
             }
+            Follow();
+            _fingers.Remove(pointer);
             Rest();
             return true;
         }

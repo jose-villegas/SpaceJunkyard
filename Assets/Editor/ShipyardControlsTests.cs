@@ -428,7 +428,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             OpenDesign(ShipLaunchTests.Traveller());
-            SelectPart("drive.booster", 0.6f);
+            SelectPart("drive.booster");
             Press("offset");
             yield return null;
             yield return null;
