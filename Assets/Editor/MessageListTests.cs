@@ -500,7 +500,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
-            yield return CloseShip();
+            _root = _flight;
             var entity = Ship(World);
             HoldBattery(entity);
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
@@ -513,6 +513,8 @@ namespace SpaceJunkyard.Tests
             {
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                // Each layout has its own choice.
+                yield return CloseShip();
                 SetPhase(entity, CollectionPhase.NoFuelRoute);
                 yield return SetCharge(entity, 0);
                 SetSale(entity);
