@@ -13,6 +13,9 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(UIDocument))]
     internal sealed partial class SalvageHud : MonoBehaviour
     {
+        // The classes of the state line in Salvage.uss.
+        internal const string OutOfEnergy = "kind-energy";
+        internal const string Stuck = "stuck";
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
@@ -358,11 +361,14 @@ namespace SpaceJunkyard.Presentation
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
         {
             var phase = _bridge.Phase;
-            var message = Activity(orbit, flight, phase);
+            var message = Activity(orbit.Radius != 0, _bridge.EnergyPercent > 0, _bridge.LowBattery, flight.Remaining > 0, flight.Coasting, phase);
             if (message != _message)
             {
                 _message = message;
                 _status.text = _text.Get(message);
+                var trouble = Trouble(message);
+                _status.EnableInClassList(OutOfEnergy, trouble == OutOfEnergy);
+                _status.EnableInClassList(Stuck, trouble == Stuck);
             }
             // It stays when the panel is closed.
             var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0,
@@ -397,17 +403,28 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private string Activity(Orbiter orbit, OrbitTransfer flight, CollectionPhase phase)
+        // What stops the ship has the colour of its badge. All else is calm.
+        internal static string Trouble(string activity)
         {
-            if (orbit.Radius == 0)
+            return activity switch
+            {
+                "hud.noEnergy" or "hud.lowBattery" => OutOfEnergy,
+                "hud.noFuelRoute" or "hud.noBuyer" => Stuck,
+                _ => null
+            };
+        }
+
+        internal static string Activity(bool ship, bool powered, bool lowBattery, bool flying, bool coasting, CollectionPhase phase)
+        {
+            if (!ship)
             {
                 return "hud.none";
             }
-            if (_bridge.EnergyPercent == 0 && (flight.Remaining <= 0 || flight.Coasting))
+            if (!powered && (!flying || coasting))
             {
                 return "hud.noEnergy";
             }
-            if (_bridge.LowBattery)
+            if (lowBattery)
             {
                 return "hud.lowBattery";
             }
@@ -415,7 +432,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return "hud.buyer";
             }
-            if (flight.Remaining > 0)
+            if (flying)
             {
                 return phase == CollectionPhase.FlyingToDepot ? "hud.depot" : "hud.matching";
             }

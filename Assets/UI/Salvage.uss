@@ -217,6 +217,14 @@
     /* The longest words for what the ship is doing have to shrink. */
     white-space: nowrap;
     -unity-text-auto-size: best-fit 11px 15px;
+    transition: color 0.15s;
+}
+/* What stops the ship, in the colour of its badge. */
+#status.kind-energy {
+    color: var(--energy);
+}
+#status.stuck {
+    color: var(--error-text);
 }
 #ship-values {
     flex-shrink: 0;

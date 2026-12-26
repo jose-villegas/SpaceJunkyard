@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -151,6 +152,56 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-percent").resolvedStyle.color, $"sunlit {sunlit}: the number");
                 AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-fill").resolvedStyle.backgroundColor, $"sunlit {sunlit}: the bar");
+            }
+        }
+
+        // Every state there is, with and without power, at rest and on its way.
+        [Test]
+        public void OnlyWhatStopsTheShipColoursItsState()
+        {
+            foreach (CollectionPhase phase in System.Enum.GetValues(typeof(CollectionPhase)))
+            {
+                foreach (var (powered, low, flying, coasting) in new[]
+                    {
+                        (true, false, false, false), (true, false, true, false), (true, false, true, true), (true, true, false, false),
+                        (false, false, false, false), (false, true, false, false), (false, false, true, true), (false, false, true, false)
+                    })
+                {
+                    var state = SalvageHud.Activity(true, powered, low, flying, coasting, phase);
+                    var stuck = phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer && !flying;
+                    var expected = low || !powered && (!flying || coasting) ? SalvageHud.OutOfEnergy : stuck ? SalvageHud.Stuck : null;
+                    Assert.AreEqual(expected, SalvageHud.Trouble(state), $"{phase}, powered {powered}, low {low}, flying {flying}: {state}");
+                }
+            }
+            Assert.IsNull(SalvageHud.Trouble(SalvageHud.Activity(false, false, false, false, false, CollectionPhase.Idle)), "No ship");
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_TheStateHasTheColourOfItsBadge()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var state = _flight.Q<Label>("status");
+            var badge = _flight.Q("ship-state");
+            foreach (var (phase, charge, words, colour, trouble) in new[]
+                {
+                    (CollectionPhase.Idle, 0.9, "In orbit", "sign", false), (CollectionPhase.Idle, 0, "No energy", "energy", true),
+                    (CollectionPhase.NoFuelRoute, 0.9, "No fuel route", "error-text", true), (CollectionPhase.Idle, 0.9, "In orbit", "sign", false),
+                    (CollectionPhase.NoBuyer, 0.9, "No buyer", "error-text", true), (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
+                })
+            {
+                SetPhase(ship, phase);
+                yield return SetCharge(ship, charge);
+                yield return Within(5, () => state.text == words);
+                yield return Seconds(0.4f);
+                AssertColour(PaletteTests.Named(colour), state.resolvedStyle.color, words);
+                Assert.IsTrue(Shown(badge), $"{words}: never by colour alone");
+                if (trouble)
+                {
+                    AssertColour(PaletteTests.Named(colour), badge.Q(className: "badge-sign").resolvedStyle.unityBackgroundImageTintColor, $"{words}: its badge");
+                }
             }
         }
 
