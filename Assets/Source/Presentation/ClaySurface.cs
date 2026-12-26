@@ -99,6 +99,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Drawn => !_building && _revision > 0 && (_drawnRevision == _revision || _lightRevision == _revision);
         internal int Units => _unitMeshes.Count;
         internal int UploadedUnits => _uploaded;
+        // The edit that is drawn, counted from the first.
+        internal int DrawnRevision => _drawnRevision;
         // Whether the units are drawn instead of the mesh.
         internal bool ShowingUnits => _showingUnits;
         // The renderer, if any, gets the brushes that paint the mesh.

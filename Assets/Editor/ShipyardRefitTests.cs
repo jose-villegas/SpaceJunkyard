@@ -176,6 +176,8 @@ namespace SpaceJunkyard.Tests
 
             // Out of money for anything else. The yard says so and Cancel still works.
             yield return OpenBay();
+            Look(FromHigher);
+            yield return null;
             // The second tank hides the middle of this hold.
             SelectPart("hold.standard", 0.5f);
             Press("remove");

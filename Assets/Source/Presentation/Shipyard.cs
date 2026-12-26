@@ -34,6 +34,7 @@ namespace SpaceJunkyard.Presentation
 
         [SerializeField] private MeshFilter _shell;
         [SerializeField] private Transform _sky;
+        [SerializeField] private MeshRenderer _dockPicture;
         [SerializeField] private ShipCatalog _catalog;
         [SerializeField] private TextAsset _reference;
         [SerializeField] private GameObject _wingsPrefab;
@@ -65,12 +66,16 @@ namespace SpaceJunkyard.Presentation
         private float _yaw;
         private float _pitch;
         private Pose _eye = Pose.identity;
-        // The view that the yard opens with: from how far above and around, and the way the camera always looks.
+        // The view that the yard opens with, from how far above and around: the dock's own, so that the ship stands level.
+        // And the way the camera always looks.
         private Vector2 _opening;
         private Quaternion _usual;
         // On the way back to it.
         private bool _returning;
         private Transform _ship;
+        private YardDock _dock;
+        // Handles and the like, which hang on the ship and are no part of it.
+        private Transform[] _guides;
         // What the eye looks at and turns around. The middle of the hull, until the player looks elsewhere.
         private Vector3 _pivot = Middle;
         // Where on the screen the pivot shows: the middle of the bench, in halves of the screen's height from the middle of
@@ -111,10 +116,10 @@ namespace SpaceJunkyard.Presentation
             GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
-            _pitch = transform.eulerAngles.x;
-            _yaw = transform.eulerAngles.y;
-            _opening = new Vector2(_pitch, _yaw);
-            _usual = Quaternion.Euler(_pitch, _yaw, 0);
+            _usual = Quaternion.Euler(transform.eulerAngles.x, transform.eulerAngles.y, 0);
+            _opening = new Vector2(YardDock.Pitch, YardDock.Yaw);
+            (_pitch, _yaw) = (_opening.x, _opening.y);
+            _dock = new YardDock(_dockPicture, _usual);
             _ship = _shell.transform.parent;
             if (!ShipBlueprintFile.TryParse(_reference.text, _catalog, out _example, out var error))
             {
@@ -159,6 +164,7 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_gizmo.Root);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
+            _guides = new[] { _ghost.Root.transform, _gizmo.Root.transform };
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement);
@@ -188,6 +194,8 @@ namespace SpaceJunkyard.Presentation
         private void LateUpdate()
         {
             _ghost.Place();
+            _dock.Follow(_field, _draft.Blueprint, _draft.Revision, _pitch, _holding, Time.unscaledDeltaTime);
+            _dock.Cast(_ship, _guides, _draft.Blueprint, new Vector2(_pitch, _yaw), _draft.Revision, _surface.DrawnRevision);
         }
 
         private void OnDestroy()
@@ -204,6 +212,7 @@ namespace SpaceJunkyard.Presentation
             _surface?.Dispose();
             _gizmo?.Dispose();
             _ghost?.Dispose();
+            _dock?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -728,8 +737,7 @@ namespace SpaceJunkyard.Presentation
         // Whatever the player last looked at, every design is seen the same way.
         private Texture2D Photograph()
         {
-            return ShipPicture.Take(_camera, _ship, new[] { _ghost.Root.transform, _gizmo.Root.transform }, _usual, Middle,
-                PartsInView(_draft.Blueprint, _usual, true));
+            return ShipPicture.Take(_camera, _ship, _guides, _usual, Middle, PartsInView(_draft.Blueprint, _usual, true));
         }
 
         private void Save()
