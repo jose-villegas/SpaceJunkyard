@@ -56,8 +56,8 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.IsTrue(Shown(options));
                 var open = shelf.layout;
-                Assert.AreEqual(106, open.y - closed.y, 0.1f, "Laid out where it ends");
-                Assert.That(shelf.resolvedStyle.translate.y, Is.LessThan(0).And.GreaterThan(-106.1f), "Seen on its way");
+                Assert.AreEqual(106, open.y - closed.y, Rounding(), "Laid out where it ends");
+                Assert.That(shelf.resolvedStyle.translate.y, Is.LessThan(0).And.GreaterThan(-106 - Rounding()), "Seen on its way");
                 Assert.That(slot.resolvedStyle.scale.value.x, Is.GreaterThanOrEqualTo(0.4f).And.LessThan(1));
 
                 // Closed again on the way, it turns round, and nothing on its way out can be pressed.

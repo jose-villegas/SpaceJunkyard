@@ -406,6 +406,7 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(Shown(tab));
                     Assert.IsFalse(tab.ClassListContains("open"));
                     yield return Open("tray");
+                    yield return Rested();
                     Assert.IsFalse(Shown(_root.Q("filter-options")));
                     CollectionAssert.AreEqual(new[] { "tank.standard" }, Cards().Where(Shown).Select(card => card.name));
                 }
@@ -439,8 +440,7 @@ namespace SpaceJunkyard.Tests
             Press("parts-filter");
             yield return null;
             Press("filter-beam");
-            yield return null;
-            yield return null;
+            yield return Rested();
             Assert.AreEqual(1, Cards().Count(Shown));
             AssertFilterButton(PartKind.Beam);
             Press("launch");

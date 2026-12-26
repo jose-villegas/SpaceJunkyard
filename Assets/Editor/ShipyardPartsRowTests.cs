@@ -44,8 +44,7 @@ namespace SpaceJunkyard.Tests
                             Press("tray-toggle");
                         }
                         Hold(-1);
-                        yield return null;
-                        yield return null;
+                        yield return Rested();
                         yield return FramingSettles();
                         var where = $"{name} at {size}%, folded {folded}";
                         Assert.IsFalse(Shown(_root.Q("actions")), where);
@@ -87,7 +86,7 @@ namespace SpaceJunkyard.Tests
                     yield return Open("tray");
                     var where = $"{name} at {size}%";
                     var compact = _root.Q("yard").ClassListContains("compact");
-                    var pixel = 1 / _root.panel.scaledPixelsPerPoint + 0.01f;
+                    var pixel = Rounding();
                     var panel = _root.Q("parts").worldBound;
                     var button = Box(_root.Q("parts-filter"));
                     var shelf = _root.Q("shelf").worldBound;
@@ -152,7 +151,7 @@ namespace SpaceJunkyard.Tests
                 {
                     UiSize.Choose(size);
                     yield return UseScreen(width, height, dpi);
-                    var pixel = 1 / _root.panel.scaledPixelsPerPoint + 0.01f;
+                    var pixel = Rounding();
                     foreach (var drawer in new[] { "tray", "design" })
                     {
                         yield return Open(drawer);
@@ -332,6 +331,13 @@ namespace SpaceJunkyard.Tests
                 text.Use(text.Source);
                 LeavePhone(saved);
             }
+        }
+
+        // How far two sizes in a row may be off. UI Toolkit rounds each of them to pixels on its own.
+        private float Rounding()
+        {
+            var scale = _root.panel.scaledPixelsPerPoint;
+            return (Mathf.Approximately(scale, Mathf.Round(scale)) ? 1 : 2) / scale + 0.01f;
         }
 
         // As close to whole points as the pixels of the screen allow.

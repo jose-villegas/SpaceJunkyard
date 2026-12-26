@@ -276,7 +276,8 @@ namespace SpaceJunkyard.Presentation
             // Each grows from its point closest to the button that opens them, which lies above.
             var from = _handle.parent.layout.x + _handle.layout.center.x - (_tray.layout.width - grid.Width) / 2;
             _options.style.width = width;
-            _options.style.height = grid.Height;
+            // Rounded to pixels the last row can end a little lower, which is no reason to scroll or to fade.
+            _options.style.height = grid.Height + 1;
             _options.style.left = (_tray.layout.width - width) / 2;
             _options.contentContainer.style.paddingLeft = FilterGrid.Rim;
             // A rounded viewport can be a fraction narrower than the row, which must not wrap for it.
