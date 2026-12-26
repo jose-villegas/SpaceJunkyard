@@ -167,12 +167,12 @@ namespace SpaceJunkyard.Tests
             var face = tab.Q("filter-face");
             var all = _root.Q("filter-all");
             var holds = _root.Q("filter-holds");
-            var gold = new Color32(255, 198, 93, 255);
+            var focus = PaletteTests.Named("focus");
             Tap("parts-filter");
             yield return null;
             yield return PressesRest();
             AssertFocusOnFilter("filter-all");
-            Assert.AreNotEqual(gold, (Color32)all.resolvedStyle.borderBottomColor);
+            Assert.AreNotEqual(focus, (Color32)all.resolvedStyle.borderBottomColor);
             foreach (var escape in new[] { true, false })
             {
                 if (escape)
@@ -187,7 +187,7 @@ namespace SpaceJunkyard.Tests
                 }
                 yield return PressesRest();
                 AssertFocusOnFilter("parts-filter");
-                Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor, escape ? "Escape" : "Cancel");
+                Assert.AreNotEqual(focus, (Color32)face.resolvedStyle.borderBottomColor, escape ? "Escape" : "Cancel");
                 Tap("parts-filter");
                 yield return null;
                 yield return null;
@@ -195,7 +195,7 @@ namespace SpaceJunkyard.Tests
             Tap("filter-holds");
             yield return null;
             yield return PressesRest();
-            Assert.AreNotEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
+            Assert.AreNotEqual(focus, (Color32)face.resolvedStyle.borderBottomColor);
             AssertFilterTab(face, true);
             Press("parts-filter");
             yield return null;
@@ -203,22 +203,22 @@ namespace SpaceJunkyard.Tests
             AssertFocusOnFilter("filter-holds");
             AssertFilterTab(face, true);
             Assert.AreEqual(face.resolvedStyle.backgroundColor, holds.resolvedStyle.backgroundColor);
-            Assert.AreEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
+            Assert.AreEqual(focus, (Color32)holds.resolvedStyle.borderBottomColor);
             ClayTouchTests.AssertCorners(_root);
             Press("filter-holds");
             yield return null;
             yield return PressesRest();
-            Assert.AreEqual(gold, (Color32)face.resolvedStyle.borderBottomColor);
+            Assert.AreEqual(focus, (Color32)face.resolvedStyle.borderBottomColor);
             ClayTouchTests.AssertCorners(_root);
             Point(EventType.MouseDown, tab.worldBound.center);
             Point(EventType.MouseUp, tab.worldBound.center);
             yield return null;
             yield return PressesRest();
             AssertFocusOnFilter("filter-holds");
-            Assert.AreNotEqual(gold, (Color32)holds.resolvedStyle.borderBottomColor);
+            Assert.AreNotEqual(focus, (Color32)holds.resolvedStyle.borderBottomColor);
             MoveFilterFocus(NavigationMoveEvent.Direction.Right);
             yield return null;
-            Assert.AreEqual(gold, (Color32)_root.Q("filter-beam").resolvedStyle.borderBottomColor);
+            Assert.AreEqual(focus, (Color32)_root.Q("filter-beam").resolvedStyle.borderBottomColor);
         }
 
         [UnityTest]
@@ -526,9 +526,9 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(center.y, icon.worldBound.center.y, pixel);
                 return;
             }
-            Assert.AreEqual(new Color32(137, 235, 222, 255), (Color32)face.resolvedStyle.backgroundColor);
-            Assert.AreEqual(new Color32(17, 22, 52, 255), (Color32)dot.resolvedStyle.backgroundColor);
-            Assert.AreEqual(new Color32(255, 242, 204, 255), (Color32)dot[0].resolvedStyle.backgroundColor);
+            Assert.AreEqual(PaletteTests.Named("chosen"), (Color32)face.resolvedStyle.backgroundColor);
+            Assert.AreEqual(PaletteTests.Named("chosen-ink"), (Color32)dot.resolvedStyle.backgroundColor);
+            Assert.AreEqual(PaletteTests.Named("text"), (Color32)dot[0].resolvedStyle.backgroundColor);
             Assert.AreEqual(center.x, dot.worldBound.center.x, pixel);
             Assert.AreEqual(dot.layout.width, dot.layout.height, 0.01f);
             Assert.Greater(dot.worldBound.yMin, face.worldBound.yMin);

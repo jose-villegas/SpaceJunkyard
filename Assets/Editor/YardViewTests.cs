@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using UnityEngine;
@@ -100,6 +101,78 @@ namespace SpaceJunkyard.Tests
             }
             var corner = Middle + new Vector3(Reach.x, 0, -Reach.z);
             Assert.Less(Vector3.Distance(corner, YardView.Keep(corner, view, Middle, Reach)), 1e-3f);
+        }
+
+        // Spots are in halves of the screen's height from its middle. Farther in than these zooms, any spot of the area can stay.
+        [Test]
+        public void APinchHoldsWhereItBeganAndLeadsBack([ValueSource(nameof(Pitches))] float pitch, [ValueSource(nameof(Yaws))] float yaw,
+            [Values(3, 5)] float zoom, [Values(-0.4f, 0, 0.4f)] float right, [Values(-0.2f, 0.2f)] float up)
+        {
+            var view = Quaternion.Euler(pitch, yaw, 0);
+            var across = view * new Vector3(right, up, 0);
+            var point = YardView.Keep(Middle + view * new Vector3(0.3f, 0.1f, 0), view, Middle, Reach);
+            // It comes in with a hand that drifts, and goes out again.
+            foreach (var (nowZoom, now) in Pinch(view, point, zoom, across, new[] { 1.2f, 2, 3, 1.5f, 1 }, 12))
+            {
+                Vector2 seen = Quaternion.Inverse(view) * (point + zoom * across - now) / nowZoom;
+                Assert.Less(Vector2.Distance(new Vector2(right, up), seen), 0.002f, $"At {nowZoom}");
+                Assert.IsTrue(nowZoom != zoom || Vector3.Distance(point, now) < 1e-3f, "Another way back");
+            }
+        }
+
+        [Test]
+        public void ZoomedOutAllTheWayTheShipIsInTheMiddle([ValueSource(nameof(Pitches))] float pitch, [ValueSource(nameof(Yaws))] float yaw,
+            [Values(-0.8f, 0.8f)] float right, [Values(0.5f, 1.4f)] float zoom)
+        {
+            var view = Quaternion.Euler(pitch, yaw, 0);
+            var from = YardView.Keep(Middle + view * new Vector3(-3 * right, 1, 0), view, Middle, YardView.Roam(zoom / Farthest) * Reach);
+            var ways = new List<float>();
+            for (var way = 1f; way > 0.05f; way *= 0.98f)
+            {
+                ways.Add(way);
+            }
+            var last = (Zoom: zoom, Point: from);
+            foreach (var now in Pinch(view, from, zoom, view * new Vector3(right, 0.3f, 0), ways, 0))
+            {
+                // Where the middle of the ship shows.
+                Vector2 Seen((float Zoom, Vector3 Point) at) => Quaternion.Inverse(view) * (Middle - at.Point) / at.Zoom;
+                Assert.Less(Vector2.Distance(Seen(last), Seen(now)), 0.12f, $"A leap at {now.Zoom}");
+                last = now;
+            }
+            Assert.AreEqual(Farthest, last.Zoom, 1e-4f);
+            Assert.Less(Vector3.Distance(Middle, last.Point), 1e-3f, "Not in the middle");
+        }
+
+        [Test]
+        public void AtTheLimitTheWayBackBeginsAtOnce([Values(0.05f, 40)] float beyond)
+        {
+            var (last, zooms) = (0f, new List<float>());
+            foreach (var (zoom, _) in Pinch(Quaternion.identity, Middle, 3, Vector3.zero, new[] { 1, (1 + beyond) / 2, beyond, 0.9f * beyond + 0.1f, 1 }, 0))
+            {
+                zooms.Add(zoom);
+            }
+            Assert.AreEqual(beyond < 1 ? Farthest : 0.5f, zooms[2], 1e-3f, "Not at the limit");
+            last = zooms[2] * beyond / (0.9f * beyond + 0.1f);
+            Assert.AreEqual(last, zooms[3], 1e-3f);
+            Assert.AreEqual(beyond < 1 ? 0.5f : 9, zooms[4], 1e-3f, "On from there");
+        }
+
+        private const float Farthest = 9;
+
+        // What two fingers do that are so many times as far apart as they began, one after the other.
+        private static IEnumerable<(float Zoom, Vector3 Point)> Pinch(Quaternion view, Vector3 point, float zoom, Vector3 across,
+            IEnumerable<float> ways, float drift)
+        {
+            var two = new TwoFingers();
+            Dictionary<int, Vector2> Fingers(float apart, float aside) => new() { [1] = new Vector2(0, aside), [2] = new Vector2(400 * apart, aside) };
+            two.Begin(Fingers(1, 0), zoom);
+            var aside = 0f;
+            foreach (var way in ways)
+            {
+                var now = Mathf.Clamp(two.Follow(Fingers(way, aside += drift)).Zoom, 0.5f, Farthest);
+                two.Stop(now);
+                yield return (now, YardView.Keep(YardView.Zoom(point, across, zoom, now), view, Middle, YardView.Roam(now / Farthest) * Reach));
+            }
         }
 
         [Test]

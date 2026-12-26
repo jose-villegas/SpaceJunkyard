@@ -1,6 +1,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Palette.uss" />
     <Style src="Signs.uss" />
+    <Style src="Buttons.uss" />
     <Style src="Salvage.uss" />
     <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>
@@ -14,26 +15,34 @@
                 </ui:VisualElement>
                 <ui:ScrollView name="ship-values" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
                     <ui:VisualElement name="meters">
-                        <ui:VisualElement name="fuel" class="row meter">
-                            <ui:VisualElement name="tank" class="icon" />
+                        <ui:VisualElement name="fuel" class="row meter kind-fuel">
+                            <ui:VisualElement name="tank" class="icon" usage-hints="DynamicTransform" />
                             <ui:Label name="fuel-label" />
                             <ui:VisualElement class="gauge">
-                                <ui:VisualElement name="fuel-fill" class="fill" />
+                                <ui:VisualElement name="fuel-fill" class="fill" usage-hints="DynamicTransform" />
                             </ui:VisualElement>
                             <ui:Label name="fuel-percent" class="percent" />
+                            <!-- With less motion, in place of the beat. -->
+                            <ui:VisualElement class="badge warning low-mark" picking-mode="Ignore">
+                                <ui:VisualElement class="badge-sign" picking-mode="Ignore" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement name="energy" class="row meter">
-                            <ui:VisualElement name="exposure" class="icon drum">
+                        <ui:VisualElement name="energy" class="row meter kind-energy">
+                            <ui:VisualElement name="exposure" class="icon drum" usage-hints="DynamicTransform">
                                 <ui:VisualElement name="eclipse" class="face" picking-mode="Ignore" />
                                 <ui:VisualElement name="sun" class="face" picking-mode="Ignore" />
                             </ui:VisualElement>
                             <ui:Label name="energy-label" />
                             <ui:VisualElement class="gauge">
-                                <ui:VisualElement name="energy-fill" class="fill" />
+                                <ui:VisualElement name="energy-fill" class="fill" usage-hints="DynamicTransform" />
                             </ui:VisualElement>
                             <ui:Label name="energy-percent" class="percent" />
+                            <!-- With less motion, in place of the beat. -->
+                            <ui:VisualElement class="badge warning low-mark" picking-mode="Ignore">
+                                <ui:VisualElement class="badge-sign" picking-mode="Ignore" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement name="cargo" class="row meter">
+                        <ui:VisualElement name="cargo" class="row meter kind-cargo">
                             <ui:VisualElement name="package" class="icon" />
                             <ui:Label name="cargo-label" />
                             <ui:VisualElement class="gauge">
@@ -45,11 +54,11 @@
                 </ui:ScrollView>
             </ui:VisualElement>
             <ui:VisualElement name="orders" class="row fold-body">
-                <ui:Button name="collect" />
-                <ui:Button name="sell" />
-                <ui:Button name="refit" />
+                <ui:Button name="collect" class="does-go sign-above" />
+                <ui:Button name="sell" class="does-trade sign-above" />
+                <ui:Button name="refit" class="plain sign-above" />
             </ui:VisualElement>
-            <ui:Button name="ship-toggle" class="fold-icon drum">
+            <ui:Button name="ship-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                 </ui:VisualElement>
@@ -58,23 +67,34 @@
                 </ui:VisualElement>
             </ui:Button>
             <SpaceJunkyard.Presentation.PanelBadge name="ship-state" />
-            <ui:VisualElement name="tip" class="row" picking-mode="Ignore">
-                <ui:VisualElement name="tip-mark" picking-mode="Ignore" />
-                <ui:Label name="tip-message" picking-mode="Ignore" />
-                <ui:Label name="tip-amount" picking-mode="Ignore" />
+            <!-- About this ship, on top of its panel in every size. -->
+            <ui:VisualElement name="message-panel" class="panel fold left low" picking-mode="Ignore">
+                <ui:ScrollView name="messages" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
+                    <ui:VisualElement name="message-lines" picking-mode="Ignore" />
+                </ui:ScrollView>
+                <ui:Button name="message-toggle" class="choice fold-icon drum">
+                    <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                        <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        <ui:Label class="fold-value" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                        <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <SpaceJunkyard.Presentation.PanelBadge name="message-state" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="fleet-panel" class="panel fold low">
             <!-- A tile for each ship, then the one more. -->
             <ui:VisualElement name="fleet-row" class="row fold-body">
-                <ui:Button name="again" class="tile">
+                <ui:Button name="again" class="does-trade tile">
                     <ui:VisualElement name="again-picture" class="tile-picture" picking-mode="Ignore" />
                     <ui:Label name="again-price" picking-mode="Ignore" />
                     <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
                     <SpaceJunkyard.Presentation.PanelBadge name="again-state" />
                 </ui:Button>
             </ui:VisualElement>
-            <ui:Button name="fleet-toggle" class="fold-icon drum">
+            <ui:Button name="fleet-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                     <ui:Label class="fold-value" picking-mode="Ignore" />
@@ -88,9 +108,11 @@
         </ui:VisualElement>
         <ui:VisualElement name="orbit-panel" class="panel fold" picking-mode="Ignore">
             <ui:VisualElement class="fold-body" picking-mode="Ignore">
-                <ui:Label name="arrival-time" />
+                <ui:VisualElement name="arrival" class="row" picking-mode="Ignore">
+                    <ui:Label name="arrival-time" picking-mode="Ignore" />
+                </ui:VisualElement>
                 <ui:VisualElement name="tracks" picking-mode="Ignore" />
-                <ui:Label name="radii" />
+                <ui:VisualElement name="radii" class="row" picking-mode="Ignore" />
                 <ui:VisualElement name="orbit-key" class="row">
                     <ui:Label name="current" />
                     <ui:VisualElement name="target-key" class="row">
@@ -105,10 +127,9 @@
                     <ui:Label name="shadow-key" />
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Button name="orbit-toggle" class="fold-icon drum">
+            <ui:Button name="orbit-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
-                    <ui:Label class="fold-value" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <ui:VisualElement class="face open-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
@@ -116,7 +137,7 @@
             </ui:Button>
         </ui:VisualElement>
         <ui:VisualElement name="simulation-panel" class="panel fold">
-            <ui:Button name="time-toggle" class="fold-icon drum">
+            <ui:Button name="time-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                     <ui:VisualElement class="fold-sum" picking-mode="Ignore">
