@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
             }
             _shown = (level, sign);
             style.display = level.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
-            foreach (var (item, look) in MessageBox.Levels)
+            foreach (var (item, look) in MessageLevels.Looks)
             {
                 EnableInClassList(look, item == level);
             }
