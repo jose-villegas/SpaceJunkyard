@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
@@ -60,6 +61,7 @@ namespace SpaceJunkyard.Tests
             yield return CheckYardLanguages();
             Assert.AreEqual("Comet", _root.Q<TextField>("ship-name").value);
             AssertSpecs("$0", $"${earned}", "24", "3");
+            yield return Settle();
             StringAssert.StartsWith("Add or swap parts", Status());
             foreach (var hidden in new[] { "open", "save" })
             {
@@ -180,7 +182,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", "-$125", "80", "4");
             yield return Settle();
             Press("launch");
-            Assert.AreEqual("$125 over budget", Status());
+            Assert.AreEqual("No balanced push\n$125 over budget", Status());
             Press("cancel");
             yield return LeaveBay();
             Assert.AreEqual(25, Cash(World));
@@ -206,6 +208,8 @@ namespace SpaceJunkyard.Tests
 
             // Same berth, same sale. Only the shape changes.
             yield return OpenBay();
+            yield return Settle();
+            CheckSavedBurnTime(ship);
             var place = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position;
             var hold = At(place);
             Drag(hold, hold + Vector2.left * 12);
@@ -378,6 +382,35 @@ namespace SpaceJunkyard.Tests
             return GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("money-toggle").enabledInHierarchy;
         }
 
+        // A refit begins with the time that the ship was balanced to, and with none if that is not known.
+        private void CheckSavedBurnTime(Entity ship)
+        {
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var design = World.GetComponentData<ShipDesign>(ship);
+            Assert.AreEqual(8, design.BurnSeconds);
+            var burn = _root.Q<Label>("burn");
+            var usual = burn.text;
+            var hud = Hidden<ShipyardHud>("_hud");
+            Assert.AreEqual(9, Begin(9).Specs.BurnSeconds);
+            Assert.AreNotEqual("-", burn.text);
+            Assert.AreNotEqual(usual, burn.text);
+            Begin(0);
+            Assert.AreEqual("-", burn.text);
+            Begin(design.BurnSeconds);
+            Assert.AreEqual(usual, burn.text);
+
+            ShipDraft Begin(float seconds)
+            {
+                var saved = design;
+                saved.BurnSeconds = seconds;
+                World.SetComponentData(ship, saved);
+                var draft = (ShipDraft)typeof(Shipyard).GetMethod("StartDraft", hidden).Invoke(_yard, null);
+                hud.ForgetVerdict();
+                hud.Show(draft, ShipInspection.Of(draft.Specs, Hidden<YardBudget>("_budget")), -1, false);
+                return draft;
+            }
+        }
+
         private IEnumerator OpenBay()
         {
             yield return Within(60, () => _flight.Q("refit").enabledSelf);
@@ -423,10 +456,43 @@ namespace SpaceJunkyard.Tests
 
         private void SelectPart(string id, float aft = 0)
         {
-            var spot = At(_yard.Draft.Blueprint.Parts.Find(part => part.Id == id).Position + Vector3.right * aft);
+            var spot = SpotOn(_yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == id), aft);
             Touch(0, spot, TouchPhase.Began);
             Touch(0, spot, TouchPhase.Ended);
             Assert.IsTrue(_root.Q("remove").enabledSelf, id);
+            Assert.AreEqual(id, Part(Hidden<int>("_selected")).Id, "Picked another part");
+        }
+
+        // Where a tap takes this part. Another may stand in front of its middle.
+        private Vector2 SpotOn(int index, float aft)
+        {
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var part = Part(index);
+            var middle = At(part.Position + Vector3.right * aft);
+            var taken = Picked(middle);
+            if (taken >= 0 && Part(taken).Id == part.Id)
+            {
+                return middle;
+            }
+            for (var y = 0.5f; y >= -0.5f; y -= 0.25f)
+            {
+                for (var x = -0.5f; x <= 0.5f; x += 0.25f)
+                {
+                    var spot = At(part.Position + new Vector3(x, y, 0));
+                    if (Picked(spot) == index)
+                    {
+                        return spot;
+                    }
+                }
+            }
+            Assert.Fail($"{part.Id} is out of sight");
+            return default;
+
+            int Picked(Vector2 spot)
+            {
+                var ray = typeof(Shipyard).GetMethod("RayAt", hidden).Invoke(_yard, new object[] { spot });
+                return (int)typeof(Shipyard).GetMethod("Pick", hidden).Invoke(_yard, new[] { ray });
+            }
         }
 
         private void PressFlight(string button)

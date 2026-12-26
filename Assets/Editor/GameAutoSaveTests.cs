@@ -494,10 +494,11 @@ namespace SpaceJunkyard.Tests
                 surface.Finish(clay, ShipClay.Build(design), true);
             }
             var picture = new Texture2D(4, 4);
-            ClayShipSystem.Send(manager, new ShipLaunch
-            {
-                Name = ShipName.From("Mochi"), Specs = ShipBlueprintTests.Derive(design), Funds = 1000
-            }, design, clay, picture);
+            // Not the time of its engines at full, which anyone could work out again.
+            const float Balanced = 9.3f;
+            var specs = ShipBlueprintTests.Derive(design);
+            specs.Balance(Balanced);
+            ClayShipSystem.Send(manager, new ShipLaunch { Name = ShipName.From("Mochi"), Specs = specs, Funds = 1000 }, design, clay, picture);
             yield return SceneManager.LoadSceneAsync("SampleScene");
             yield return SpaceJunkyardTests.AwaitChange(() => GameStore.Auto.IsFree && Load(GameStore.Auto).State == StoredState.Ready);
             // The system may end a paused app without another word.
@@ -528,6 +529,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((game, 200L), (GameWorld.Get<Ledger>(manager).Game, GameWorld.Get<GameResources>(manager).Cash));
             Assert.GreaterOrEqual(GameWorld.Get<GameDynamics>(manager).ElapsedTime, (double)stored.Save.Elapsed);
             Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
+            Assert.AreEqual((Balanced, Balanced),
+                (manager.GetComponentData<Collector>(ship).BurnSeconds, manager.GetComponentData<ShipDesign>(ship).BurnSeconds));
             Assert.IsTrue(GameWorld.Has<OwnedClay>(manager), "It wears its clay from the first frame");
             Assert.IsFalse(GameWorld.Has<LoadedClay>(manager) || GameWorld.Has<ComingGame>(manager));
             Assert.IsTrue(picture == null, "The picture of the game before is freed");
