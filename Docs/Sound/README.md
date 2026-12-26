@@ -22,7 +22,7 @@ flowchart LR
 | Burn | As long as the engines show a flame |
 | Cell | Cells reach the hold, higher as it fills |
 | Sale, Refuel | The habitat pays, the tank starts to fill |
-| BatteryLow, BatteryEmpty | At 20%, at nothing |
+| BatteryLow, BatteryEmpty | At 20%, at nothing, if the ship's work waits for energy |
 
 - **One press, one sound.** An action such as Place replaces the tap of the button that caused it. A launch that waits for its check is heard with the verdict, or not at all if an edit replaces it. An order that is refused at once is a refusal alone. One without an answer after 0.1 seconds gets its tap, before any later refusal. Two presses are two sounds, however close.
 - **A button pressed during a drag** speaks alone. The part it makes you let go of is silent.

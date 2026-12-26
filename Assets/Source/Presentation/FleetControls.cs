@@ -24,6 +24,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _picture;
         private readonly PanelBadge _offer;
         private readonly WaitingDots _buying;
+        private Entity _inView;
 
         internal FleetControls(VisualElement root, SalvageHudSystem bridge, SalvageGuide guide)
         {
@@ -64,6 +65,12 @@ namespace SpaceJunkyard.Presentation
         private void Refresh()
         {
             var ships = _bridge.Fleet;
+            if (_inView != _bridge.Selected)
+            {
+                // The icon tells of other ships from now on.
+                _inView = _bridge.Selected;
+                _state.Meet();
+            }
             _panel.style.display = _bridge.FleetKnown ? DisplayStyle.Flex : DisplayStyle.None;
             _toggle.Value = $"{ships.Count}";
             while (_tiles.Count < ships.Count)
@@ -98,24 +105,33 @@ namespace SpaceJunkyard.Presentation
                 _state.Show(_bridge.CanBuyAgain ? MessageLevel.Info : null, BadgeSign.More);
                 return;
             }
-            var worst = MessageLevel.Info;
+            var (level, sign) = Worst(ships, _bridge.Selected);
+            _state.Show(level, sign);
+        }
+
+        // Of the ships out of view, in whatever order they come.
+        internal static (MessageLevel Level, BadgeSign Sign) Worst(IReadOnlyList<FleetShip> ships, Entity inView)
+        {
+            var (worst, sign) = (MessageLevel.Info, BadgeSign.Well);
             foreach (var ship in ships)
             {
-                if (ship.Ship != _bridge.Selected && ship.Level > worst)
+                // Of what runs low, energy comes first, and work that waits for it before a ship at rest.
+                if (ship.Ship != inView && (ship.Level > worst || ship.Level == worst &&
+                    (ship.Doing == BadgeSign.Energy || ship.Doing == BadgeSign.Empty && sign == BadgeSign.Fuel)))
                 {
-                    worst = ship.Level;
+                    (worst, sign) = (ship.Level, ship.Doing);
                 }
             }
-            _state.Show(worst, worst == MessageLevel.Info ? BadgeSign.Well : BadgeSign.Level);
+            return (worst, sign);
         }
 
         private void ShowOffer()
         {
             _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            _again.SetEnabled(_bridge.CanBuyAgain && !_bridge.Buying);
+            ButtonLock.Set(_again, _bridge.CanBuyAgain && !_bridge.Buying);
             _price.text = $"${_bridge.AgainPrice}";
-            _again.EnableInClassList("over", _bridge.AgainTooDear);
-            _price.EnableInClassList("buying", _bridge.Buying);
+            _again.EnableInClassList("buying", _bridge.Buying);
+            ButtonRole.Give(_again, _bridge.AgainTooDear && !_bridge.Buying ? ButtonRole.Refused : ButtonRole.Trade);
             _buying.Waiting = _bridge.Buying;
             if (_bridge.AgainTooDear && !_bridge.Buying)
             {
@@ -170,6 +186,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Button = new Button(() => choose(_ship));
                 Button.AddToClassList("tile");
+                Button.AddToClassList(ButtonRole.Choice);
                 _picture.AddToClassList("tile-picture");
                 _number.AddToClassList("tile-number");
                 Button.Add(_picture);

@@ -419,6 +419,8 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             using var query = World.CreateEntityQuery(typeof(ShipSelection));
             var other = AddShip(ship);
+            Work(ship);
+            Work(other);
             yield return SetCharge(other, 0.15);
             yield return SetCharge(ship, 0.25);
             yield return Hear("two ships");

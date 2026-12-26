@@ -73,6 +73,7 @@ namespace SpaceJunkyard.Presentation
         private Button Add(string name, int triangles, string words, Action work)
         {
             var button = new Button(work) { name = name, usageHints = UsageHints.DynamicColor };
+            button.AddToClassList(ButtonRole.Choice);
             var ring = new VisualElement { pickingMode = PickingMode.Ignore };
             ring.AddToClassList("next-ring");
             button.Add(ring);

@@ -6,6 +6,10 @@
     align-items: center;
     width: 42%;
 }
+/* As it is locked and set free again. */
+Button {
+    transition: opacity 0.15s;
+}
 #title {
     align-items: center;
     rotate: -5deg;
@@ -14,9 +18,9 @@
 #title Label {
     -unity-font-definition: url("DynaPuff-Bold.ttf");
     -unity-text-outline-width: 2px;
-    -unity-text-outline-color: rgb(72, 32, 63);
-    color: rgb(255, 242, 204);
-    text-shadow: 0 6px 0 rgb(151, 66, 57);
+    -unity-text-outline-color: var(--title-outline);
+    color: var(--title);
+    text-shadow: 0 6px 0 var(--title-shadow);
     -unity-text-align: middle-center;
     margin: 0;
     padding: 0;
@@ -29,18 +33,15 @@
 #title #junkyard {
     font-size: 71px;
     height: 82px;
-    color: rgb(255, 196, 72);
+    color: var(--title-accent);
 }
 #menu Button, #language-popup Button, #question Button {
     background-image: none;
     -unity-font-style: bold;
     font-size: 21px;
-    border-radius: 22px;
+    border-radius: var(--round-menu-button);
     border-width: 0;
-    border-bottom-width: 5px;
-    border-color: rgb(46, 122, 142);
-    color: rgb(22, 32, 63);
-    background-color: rgb(126, 234, 215);
+    border-bottom-width: var(--lip-big);
     margin: 6px;
     height: 56px;
     min-width: 250px;
@@ -49,11 +50,7 @@
     font-size: 30px;
     height: 70px;
     min-width: 310px;
-    border-radius: 28px;
-}
-#menu #play, #menu #continue, #question #question-save {
-    background-color: rgb(255, 194, 80);
-    border-color: rgb(194, 87, 52);
+    border-radius: var(--round-big);
 }
 #menu #continue, #continue-reason {
     display: none;
@@ -66,7 +63,7 @@
 }
 #continue-reason, #question-note {
     font-size: 18px;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     margin: 0;
     padding: 0;
 }
@@ -75,15 +72,13 @@
     font-size: 21px;
     height: 56px;
     min-width: 250px;
-    border-radius: 22px;
-    background-color: rgb(126, 234, 215);
-    border-color: rgb(46, 122, 142);
+    border-radius: var(--round-menu-button);
 }
 #sheet {
     display: none;
     padding: 18px;
-    background-color: rgba(15, 21, 54, 0.96);
-    border-radius: 32px;
+    background-color: var(--panel);
+    border-radius: var(--round-sheet);
     width: 600px;
     max-height: 92%;
 }
@@ -104,7 +99,7 @@
 .volume Label {
     width: 104px;
     font-size: 18px;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     margin: 0 8px 0 4px;
     padding: 0;
 }
@@ -125,32 +120,32 @@
     width: 32px;
     height: 32px;
     margin-top: -16px;
-    border-radius: 16px;
+    border-radius: var(--round-knob);
 }
 #sheet #unity-tracker, #sheet #unity-dragger {
     background-image: none;
     border-width: 0;
 }
 .volume #unity-tracker {
-    border-radius: 6px;
-    background-color: rgb(49, 62, 103);
+    border-radius: var(--round-bar-menu);
+    background-color: var(--bar);
 }
 .volume #unity-dragger {
-    background-color: rgb(126, 234, 215);
+    background-color: var(--knob);
 }
 .volume SliderInt:focus #unity-dragger {
-    background-color: rgb(255, 194, 80);
+    background-color: var(--focus);
 }
 #heading {
     font-size: 28px;
     -unity-font-style: bold;
-    color: rgb(255, 242, 204);
+    color: var(--text);
 }
 #language {
     width: 104px;
     font-size: 18px;
     white-space: normal;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     margin: 0 8px 0 4px;
     padding: 0;
 }
@@ -163,7 +158,7 @@
     left: 0;
     right: 0;
     height: 28px;
-    color: rgb(15, 21, 54);
+    color: var(--panel-fade);
     opacity: 0;
     transition: opacity 0.15s;
 }
@@ -180,21 +175,13 @@
     font-size: 18px;
     height: 50px;
     min-width: 150px;
-    background-color: rgb(49, 62, 103);
-    color: rgb(244, 241, 229);
-    border-color: rgb(31, 40, 78);
-}
-#choices Button.selected {
-    background-color: rgb(255, 194, 80);
-    border-color: rgb(194, 87, 52);
-    color: rgb(22, 32, 63);
 }
 /* Where the keys are. */
 #choices Button:focus {
     border-top-width: 3px;
     border-left-width: 3px;
     border-right-width: 3px;
-    border-color: rgb(255, 242, 204);
+    border-color: var(--focus-language);
 }
 #header, #volumes, #size, #languages {
     flex-shrink: 0;
@@ -210,13 +197,10 @@
     min-width: 0;
     height: 50px;
     font-size: 18px;
-    background-color: rgb(49, 62, 103);
-    color: rgb(244, 241, 229);
-    border-color: rgb(31, 40, 78);
 }
 /* Where the keys come back to once the languages close. */
 #menu #language-choice:focus {
-    border-color: rgb(255, 194, 80);
+    border-color: var(--focus);
 }
 /* The languages in a pop-up over everything else, which dims; a tap on the dim closes it. */
 #language-popup, #question {
@@ -226,15 +210,15 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 7, 22, 0.72);
+    background-color: var(--dim-languages);
 }
 #language-safe, #question-safe {
     justify-content: center;
     align-items: center;
 }
 #language-card, #question-card {
-    background-color: rgb(15, 21, 54);
-    border-radius: 32px;
+    background-color: var(--pop-up);
+    border-radius: var(--round-sheet);
 }
 #language-card {
     padding: 14px 12px;
@@ -257,7 +241,7 @@
 #language-title, #question-ask {
     font-size: 22px;
     -unity-font-style: bold;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     margin: 0;
     padding: 0;
 }
@@ -314,24 +298,21 @@
     padding: 0;
     font-size: 18px;
     white-space: normal;
-    color: rgb(255, 242, 204);
+    color: var(--text);
 }
 /* A groove as round as its buttons and the rim they leave free. */
 #sizes {
     flex-grow: 1;
     flex-direction: row;
-    border-radius: 28px;
-    background-color: rgb(49, 62, 103);
+    border-radius: var(--round-tray);
+    background-color: var(--groove-sizes);
     /* Of bare words. That of covered ones is the lump's. */
-    color: rgb(244, 241, 229);
+    color: var(--button-ink);
 }
 /* The lump under the chosen size, which slides from one to the next. */
 #sizes .choice-lump {
-    border-bottom-width: 5px;
-    border-radius: 22px;
-    background-color: rgb(255, 194, 80);
-    border-color: rgb(194, 87, 52);
-    color: rgb(22, 32, 63);
+    border-bottom-width: var(--lip-big);
+    border-radius: var(--round-menu-button);
 }
 #sizes Button {
     flex-grow: 1;
@@ -340,21 +321,10 @@
     height: 50px;
     font-size: 18px;
     background-color: rgba(0, 0, 0, 0);
-    color: rgb(244, 241, 229);
     border-color: rgba(0, 0, 0, 0);
 }
-#sizes Button.selected {
-    color: rgb(22, 32, 63);
-}
-/* Lighter under the pointer, as in the yard. */
-#menu Button:hover, #language-popup Button:hover, #question Button:hover {
-    background-color: rgb(158, 242, 228);
-}
-#choices Button:hover, #sizes Button:hover, #menu #language-choice:hover {
-    background-color: rgb(62, 78, 120);
-}
-#menu #play:hover, #question #question-save:hover, #choices Button.selected:hover {
-    background-color: rgb(255, 208, 112);
+#sizes Button:hover {
+    background-color: var(--button-light);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
 #sizes Button.selected:hover, #sizes.sliding Button:hover {
@@ -412,7 +382,6 @@
     width: 94%;
     max-height: 96%;
     padding: 10px;
-    border-radius: 22px;
 }
 #menu.compact #heading {
     font-size: 22px;
@@ -436,16 +405,12 @@
 #menu.compact.slim #sheet {
     padding: 6px 10px;
 }
-#menu.compact #sizes {
-    border-radius: 26px;
-}
 #menu.compact #sizes Button, #menu.compact #language-choice {
     min-width: 0;
     font-size: 16px;
 }
 #question-safe.compact #question-card {
     padding: 12px 8px 8px;
-    border-radius: 22px;
 }
 #question-safe.compact #question-note {
     font-size: 16px;
@@ -469,7 +434,6 @@
     width: 94%;
     max-height: 94%;
     padding: 6px;
-    border-radius: 22px;
 }
 #language-safe.compact #choices Button {
     height: 48px;

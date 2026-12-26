@@ -117,11 +117,13 @@ namespace SpaceJunkyard.Presentation
             }
             var offered = reason != null || loadable;
             _home.EnableInClassList("offered", offered);
-            _continue.SetEnabled(reason == null);
+            ButtonLock.Set(_continue, reason == null);
             _continue.text = text.Get("menu.continue");
             _reason.text = reason == null ? "" : text.Get(reason);
             _reason.style.display = reason == null ? DisplayStyle.None : DisplayStyle.Flex;
             _play.text = text.Get(offered ? "menu.newGame" : "menu.play");
+            // Beside a stored game it is not the way on.
+            ButtonRole.Give(_play, offered ? ButtonRole.Plain : ButtonRole.Go);
         }
 
         private static string Reason(StoredGame stored)
@@ -142,7 +144,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Continue()
         {
-            _menu.SetEnabled(false);
+            ButtonLock.Set(_menu, false);
             _continuing = true;
         }
     }

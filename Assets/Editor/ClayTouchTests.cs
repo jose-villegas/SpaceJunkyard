@@ -30,6 +30,8 @@ namespace SpaceJunkyard.Tests
             yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
                 () => Assert.Fail("The menu never opened"));
             AssertCorners(menu);
+            // Its colours come softly as it opens.
+            yield return new WaitUntil(() => menu.Q(className: "locking") == null, TimeSpan.FromSeconds(5), () => Assert.Fail("Still opening"));
             foreach (var name in new[] { "play", "settings" })
             {
                 var button = menu.Q<Button>(name);

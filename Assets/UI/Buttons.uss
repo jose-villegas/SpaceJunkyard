@@ -1,0 +1,164 @@
+/* The colours of every button, by what its tap does: ButtonRole.cs says which is which. No sheet of a screen gives a button
+   a face, a lip, an ink or a colour for its sign, but for buttons that lie bare in a row or carry pictures. */
+
+/* Nothing is won or lost. */
+.plain, .choice, .sign-go, .sign-take {
+    background-color: var(--button);
+    border-color: var(--button-lip);
+    color: var(--button-ink);
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.plain:hover, .choice:hover, .sign-go:hover, .sign-take:hover {
+    background-color: var(--button-light);
+}
+/* It can still be taken back, or a question comes first: only the sign has a colour. */
+.sign-go {
+    -unity-background-image-tint-color: var(--go-sign);
+}
+.sign-take {
+    border-color: var(--take-sign-lip);
+    -unity-background-image-tint-color: var(--take-sign);
+}
+.sign-take:hover {
+    -unity-background-image-tint-color: var(--take-sign-light);
+}
+/* It happens now, and Undo does not bring it back: the whole face. */
+.does-go {
+    background-color: var(--go);
+    border-color: var(--go-lip);
+    color: var(--go-ink);
+    -unity-background-image-tint-color: var(--go-ink);
+}
+.does-go:hover {
+    background-color: var(--go-light);
+}
+.does-go > .sign {
+    -unity-background-image-tint-color: var(--go-ink);
+}
+.does-trade {
+    background-color: var(--trade);
+    border-color: var(--trade-lip);
+    color: var(--trade-ink);
+    -unity-background-image-tint-color: var(--trade-ink);
+}
+.does-trade:hover {
+    background-color: var(--trade-light);
+}
+.does-take {
+    background-color: var(--take);
+    border-color: var(--take-lip);
+    color: var(--take-ink);
+    -unity-background-image-tint-color: var(--take-ink);
+}
+.does-take:hover {
+    background-color: var(--take-light);
+}
+.refused {
+    background-color: var(--refused);
+    border-color: var(--refused-lip);
+    color: var(--refused-ink);
+    -unity-background-image-tint-color: var(--refused-ink);
+}
+.refused:hover {
+    background-color: var(--refused-light);
+}
+.refused > .sign {
+    -unity-background-image-tint-color: var(--refused-ink);
+}
+/* The one that is on, and the icon of an open panel. */
+.choice.active, .choice.chosen, .choice.selected, .open > .choice {
+    background-color: var(--chosen);
+    border-color: var(--chosen-lip);
+    color: var(--chosen-ink);
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+/* The lump under the chosen one of a row. The sheet of its screen gives it its shape. */
+.choice-lump {
+    background-color: var(--chosen);
+    border-color: var(--chosen-lip);
+    color: var(--chosen-ink);
+}
+/* A ship to look at. Its picture lies on a darker face, and a ring marks the one in view. */
+.choice.tile {
+    background-color: var(--tile);
+}
+.choice.tile.chosen {
+    background-color: var(--tile-chosen);
+    border-color: var(--tile-ring);
+}
+/* Locked, or with nothing to act on: it fades as a whole, with its picture and its badge. Only what is refused is dry. */
+Button:disabled {
+    opacity: 0.45;
+}
+/* Dark ink would be lost on a coloured face that fades. So the face dims by its colours, and what stands on it turns light. */
+.does-go:disabled, .does-trade:disabled, .does-take:disabled, .choice.active:disabled, .choice.chosen:disabled,
+.choice.selected:disabled, .open > .choice:disabled, .choice-lump:disabled {
+    opacity: 1;
+    color: var(--locked-ink);
+    -unity-background-image-tint-color: var(--locked-ink);
+}
+.does-go:disabled {
+    background-color: var(--go-locked);
+    border-color: var(--go-locked-lip);
+}
+.does-go:disabled > .sign {
+    -unity-background-image-tint-color: var(--locked-ink);
+}
+.does-trade:disabled {
+    background-color: var(--trade-locked);
+    border-color: var(--trade-locked-lip);
+}
+.does-take:disabled {
+    background-color: var(--take-locked);
+    border-color: var(--take-locked-lip);
+}
+.choice.active:disabled, .choice.chosen:disabled, .choice.selected:disabled, .open > .choice:disabled, .choice-lump:disabled {
+    background-color: var(--chosen-locked);
+    border-color: var(--chosen-locked-lip);
+}
+/* The picture of a ship fades, also on its own tile, whose face is dark already. */
+.choice.tile.chosen:disabled {
+    opacity: 0.45;
+    background-color: var(--tile-chosen);
+    border-color: var(--tile-ring);
+}
+.does-trade:disabled > .tile-picture, .does-trade:disabled > .badge {
+    opacity: 0.45;
+}
+/* The picture of a ship has its own colours. Only the sign in its place takes one. */
+.does-trade.unknown > .tile-picture {
+    -unity-background-image-tint-color: var(--trade-ink);
+}
+.refused.unknown > .tile-picture {
+    -unity-background-image-tint-color: var(--refused-ink);
+}
+.does-trade.unknown:disabled > .tile-picture {
+    opacity: 1;
+    -unity-background-image-tint-color: var(--locked-ink);
+}
+/* On its way, which the dots say, it is as bright as before. */
+.does-trade.buying:disabled {
+    background-color: var(--trade);
+    border-color: var(--trade-lip);
+    color: var(--trade-ink);
+}
+.does-trade.buying:disabled > .tile-picture, .does-trade.buying:disabled > .badge {
+    opacity: 1;
+}
+.does-trade.unknown.buying:disabled > .tile-picture {
+    -unity-background-image-tint-color: var(--trade-ink);
+}
+/* The dots take the place of the price, which keeps its width. */
+.does-trade.buying > Label {
+    color: var(--trade-ink-clear);
+}
+.does-trade .dot {
+    background-color: var(--trade-ink);
+}
+/* While something is locked or set free, and only then: ButtonLock.cs. */
+Button.locking, .locking Button, .locking .choice-lump, .locking .sign, .locking #launch-mark, .locking .face, .locking .fold-picture,
+.locking .fold-value, .locking .tile-picture, .locking .badge, .locking #filter-face, .locking #filter-dot,
+.locking #filter-dot > VisualElement, .locking .filter-icon {
+    transition-property: opacity, background-color, border-color, color, -unity-background-image-tint-color;
+    transition-duration: 0.15s;
+}

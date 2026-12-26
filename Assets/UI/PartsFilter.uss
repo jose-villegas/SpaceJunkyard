@@ -7,7 +7,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    color: rgba(17, 22, 52, 0.94);
+    color: var(--panel);
 }
 #parts-filter {
     position: absolute;
@@ -24,28 +24,38 @@
 #filter-face {
     width: 24px;
     height: 38px;
-    border-radius: 12px;
-    background-color: rgb(50, 64, 101);
-    border-bottom-width: 4px;
-    border-color: rgb(29, 38, 72);
+    border-radius: var(--round-filter);
+    background-color: var(--button);
+    border-bottom-width: var(--lip);
+    border-color: var(--button-lip);
     align-items: center;
     justify-content: center;
 }
 #parts-filter:hover #filter-face {
-    background-color: rgb(62, 78, 120);
+    background-color: var(--button-light);
 }
 #parts-filter.active #filter-face {
-    background-color: rgb(137, 235, 222);
-    border-color: rgb(51, 151, 151);
+    background-color: var(--chosen);
+    border-color: var(--chosen-lip);
+}
+#parts-filter.active:disabled #filter-face {
+    background-color: var(--chosen-locked);
+    border-color: var(--chosen-locked-lip);
 }
 #filter-dot, #filter-dot > VisualElement {
     position: absolute;
-    border-radius: 12px;
-    background-color: rgb(255, 242, 204);
+    border-radius: var(--round-filter);
+    background-color: var(--text);
 }
 #filter-dot {
     display: none;
-    background-color: rgb(17, 22, 52);
+    background-color: var(--chosen-ink);
+}
+#filter-dot:disabled {
+    background-color: var(--locked-ink);
+}
+#filter-dot:disabled > VisualElement {
+    background-color: var(--chosen-locked);
 }
 #parts-filter.active #filter-dot {
     display: flex;
@@ -65,7 +75,7 @@
     display: none;
     opacity: 0;
     overflow: hidden;
-    border-bottom-right-radius: 15px;
+    border-bottom-right-radius: var(--round-filter-list);
     padding: 0;
     margin: 0;
     transition: opacity 0.06s ease-out 0.07s;
@@ -89,12 +99,12 @@
     flex-shrink: 0;
     height: 48px;
     padding: 0;
-    border-radius: 13px;
+    border-radius: var(--round-filter-choice);
     align-items: center;
     justify-content: center;
 }
 .filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus #filter-face {
-    border-color: rgb(255, 198, 93);
+    border-color: var(--focus);
 }
 .filter-choice Label {
     width: 100%;
@@ -112,11 +122,14 @@
     width: 20px;
     height: 20px;
     flex-shrink: 0;
-    -unity-background-image-tint-color: rgb(255, 242, 204);
+    -unity-background-image-tint-color: var(--button-ink);
 }
 .filter-icon.filter-rocket {
     background-image: url("Lucide/rocket.png");
 }
 .active .filter-icon {
-    -unity-background-image-tint-color: rgb(17, 22, 52);
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+.active:disabled .filter-icon {
+    -unity-background-image-tint-color: var(--locked-ink);
 }
