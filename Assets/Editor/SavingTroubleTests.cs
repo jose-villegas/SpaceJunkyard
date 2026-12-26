@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
@@ -151,6 +152,82 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             Assert.AreEqual(text.Set.All.Count, checks);
+        }
+
+        // The most there can be to say at once, on the smallest phone at the largest size, in the language with the longest words.
+        [UnityTest]
+        public IEnumerator FourMessagesAndTheShipMakeRoomForEachOther()
+        {
+            yield return new EnterPlayMode();
+            var disk = new GameAutoSaveTests.StubbornBackend();
+            GameStore.Use(disk);
+            yield return LaunchMochi();
+            _root = _flight;
+            var entity = Ship(World);
+            HoldBattery(entity);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var ship = _root.Q("selection-panel");
+            var rows = _root.Q<ScrollView>("messages");
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                yield return FailOnce(disk);
+                yield return Within(15, () => Said() == CannotSave);
+                yield return Arrive();
+                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One line always has room");
+                SetSale(entity);
+                yield return SetCharge(entity, 0);
+                yield return Within(5, () => Lines().Count == 3);
+                yield return Arrive();
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return Within(5, () => Lines().Count == 4);
+                yield return Arrive();
+                Assert.AreEqual($"{Sold} | {Flat} | {CannotSave} | {Stuck}", Said());
+                Assert.AreEqual("4", MessageCount);
+
+                var (longest, most) = (text.Source, 0f);
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return LayoutSettles();
+                    var width = Lines()[2].Q<Label>(className: "words").layout.width;
+                    (longest, most) = width > most ? (language, width) : (longest, most);
+                }
+                text.Use(longest);
+                yield return Arrive();
+                var where = $"four lines, {longest.Code}";
+                Assert.AreEqual(4, Lines().Count, where);
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship), $"{where}: the ship gives way");
+                Assert.IsTrue(Shown(_root.Q("collect")) && Shown(_root.Q("sell")), where);
+                CheckLeftColumn(resources, rows, ship, where);
+                yield return CheckFades(rows, () => rows.scrollOffset.y, y => rows.scrollOffset = new Vector2(0, y),
+                    rows.contentViewport, rows.contentContainer, where);
+                Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), $"{where}: the worst");
+
+                // The player wants the ship. One line stays, and the others scroll.
+                SpaceJunkyardTests.Submit(_root.Q<Button>("ship-toggle"));
+                yield return Arrive();
+                where += " beside the open ship";
+                Assert.AreEqual(PanelSize.Open, SizeOf(ship), where);
+                Assert.AreEqual(52, rows.layout.height, 0.6f, where);
+                CheckLeftColumn(resources, rows, ship, where);
+                yield return CheckFades(rows, () => rows.scrollOffset.y, y => rows.scrollOffset = new Vector2(0, y),
+                    rows.contentViewport, rows.contentContainer, where);
+                Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), $"{where}: the worst");
+                Assert.IsTrue(Lines().Take(3).All(line => !line.worldBound.Overlaps(ship.worldBound)), where);
+            }
+            finally
+            {
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
         }
 
         // The next try comes by itself, a few seconds later.
