@@ -378,11 +378,14 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        [Test]
-        public void ABalancedShipGoesOnBitForBitAndSoDoesOneMoreLikeIt()
+        [TestCase("WaitingForBurn")]
+        [TestCase("Transferring first")]
+        [TestCase("Transferring coast")]
+        [TestCase("Transferring second")]
+        public void ABalancedShipGoesOnBitForBitAndSoDoesOneMoreLikeIt(string moment)
         {
             var game = Working(Balanced);
-            Until(game, () => Moment(game).Contains("Transferring coast"));
+            Until(game, () => Moment(game).Contains(moment));
             Assert.AreNotEqual(Balanced, ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).BurnSeconds);
             Assert.AreEqual(Balanced, Stored(game).Designs.Single().BurnSeconds);
             var copy = Load(Stored(game));
