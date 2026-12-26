@@ -454,6 +454,8 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(words.worldBound.width, 10, $"{where}: no words");
             Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
             Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
+            Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
+                $"{where}: '{words.Words}' ends at a soft edge if it goes on");
             for (VisualElement part = words; part != null; part = part.parent)
             {
                 Assert.IsTrue(Shown(part) && part.resolvedStyle.opacity > 0.9f, $"{where}: {part.name} hides '{words.Words}'");

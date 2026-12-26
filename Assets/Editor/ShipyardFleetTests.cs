@@ -220,6 +220,8 @@ namespace SpaceJunkyard.Tests
             // The receipt of that sale.
             yield return Within(8, () => Said() == "");
             var photo = picture.style.backgroundImage;
+            // A phone has no x, so the words have its room.
+            refusal.Closable = false;
             // A refusal is in its place at once.
             UiMotion.Reduced = true;
             try

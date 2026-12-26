@@ -42,7 +42,7 @@ namespace SpaceJunkyard.Presentation
         internal float Least { get; private set; }
         internal float Wanted => Least > 0 ? Mathf.Max(Row, Mathf.Min(Most, Content - Gap)) + Below : 0;
 
-        // Only one line in sight, and the others scroll.
+        // Only one line in sight, and the others scroll. Without news that is the most important one.
         internal bool Tight
         {
             set
@@ -50,6 +50,10 @@ namespace SpaceJunkyard.Presentation
                 if (_tight != value)
                 {
                     _tight = value;
+                    if (value)
+                    {
+                        _latest ??= _lines.Find(line => line.Shown);
+                    }
                     Arrange();
                 }
             }
@@ -190,12 +194,18 @@ namespace SpaceJunkyard.Presentation
         // A new line comes into sight, unless a finger or the mouse is on the list.
         private void ScrollToLatest()
         {
+            // With all of them in sight, nothing is left of the way they scrolled while they came.
+            if (Content <= _rows.layout.height + 0.5f)
+            {
+                _rows.scrollOffset = Vector2.zero;
+            }
             if (_latest == null || _lines.Exists(line => line.Held))
             {
                 return;
             }
             _rows.ScrollTo(_latest.Place);
-            if (_latest.Place.layout.height >= Row)
+            // Its place has opened all the way.
+            if (_latest.Place.layout.height >= Row + (UiMotion.Reduced ? 0 : Gap) - 0.5f)
             {
                 _latest = null;
             }

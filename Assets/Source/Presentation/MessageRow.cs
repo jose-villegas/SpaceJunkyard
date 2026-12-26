@@ -37,6 +37,9 @@ namespace SpaceJunkyard.Presentation
                 _before = EdgeFades.Add(_window, "fade-left", EdgeFades.Edge.Left);
                 _after = EdgeFades.Add(_window, "fade-right", EdgeFades.Edge.Right);
                 _words.usageHints = UsageHints.DynamicTransform;
+                // The soft edges are there from the start, and also while somebody holds the message.
+                _window.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
+                _words.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
             }
             Add(_window ?? _words);
             _value.AddToClassList("value");

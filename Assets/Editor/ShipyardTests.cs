@@ -747,12 +747,12 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A rolling number keeps its old digits in an extra label until the turn ends.
+        // A rolling number keeps its old digits in an extra label until the turn ends. The words of a message are no number.
         private IEnumerator Rolled(VisualElement panel = null)
         {
             panel ??= _root.Q("design");
             yield return Within(5, () => panel.Query<Label>().Where(item =>
-                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") &&
+                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") && !item.ClassListContains("words") &&
                 item.resolvedStyle.position == Position.Absolute &&
                 item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
         }
