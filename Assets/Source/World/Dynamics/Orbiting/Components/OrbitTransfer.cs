@@ -77,6 +77,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public Orbiter Arrival => _arrival;
         // When the ship would be at the point where Arrival is, had its second burn taken no time.
         internal double UntilArrival => _duration - _elapsed;
+        internal bool Phasing => _sweep == Turn;
 
         // Speed, heading and shape are only worked out while time passes, so a paused game needs them from the save.
         internal OrbitTransfer(in SavedFlight saved)
@@ -162,6 +163,14 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             };
             plan._impulses = new double2(plan.FindImpulse(false, mass), plan.FindImpulse(true, mass));
             return plan;
+        }
+
+        // Only the fixed geometry and timing. Advancing a copy leaves this comparison true until cutoff.
+        internal readonly bool SamePlan(in OrbitTransfer other)
+        {
+            return _duration == other._duration && _halfBurn == other._halfBurn && _departure == other._departure &&
+                _axis == other._axis && _eccentricity == other._eccentricity && _sweep == other._sweep &&
+                _arrival.Radius == other._arrival.Radius && _arrival.CurrentAngle == other._arrival.CurrentAngle;
         }
 
         // The change of speed within this step, whichever way it goes.

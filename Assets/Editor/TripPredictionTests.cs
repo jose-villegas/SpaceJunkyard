@@ -1,0 +1,383 @@
+using System;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace SpaceJunkyard.Tests
+{
+    public class TripPredictionTests
+    {
+        private const double Mass = 59721.68;
+        private const float Tolerance = 0.0001f;
+        private static readonly Entity Body = new() { Index = 10, Version = 1 };
+
+        [TestCase(26, 44, 1.48, 8)]
+        [TestCase(44, 26, -2.06, 8)]
+        [TestCase(44, 44, 1.6, 8)]
+        [TestCase(44, 44, 3.2, 8)]
+        [TestCase(26, 44, 1.48, 0)]
+        public void CachedPointsFollowAdvanceAcrossWrapAndBothBurns(double from, double to, double gap, double burn)
+        {
+            var trip = Plan(from, to, gap, burn);
+            var view = new TripPrediction();
+            var before = trip.Flight.Remaining;
+            var angle = trip.Orbit.CurrentAngle;
+            view.Update(trip);
+            Assert.AreEqual(before, trip.Flight.Remaining);
+            Assert.AreEqual(angle, trip.Orbit.CurrentAngle);
+            Assert.AreEqual(TripPhase.Waiting, view.Phase);
+            Assert.AreEqual(from != to, view.Bars);
+            Assert.AreEqual(trip.Flight.UntilBurn, view.UntilBurn);
+            CheckAt(trip, view, view.UntilBurn);
+            CheckPath(view.ShipPath, trip, true);
+            CheckPath(view.TargetPath, trip, false);
+            Assert.AreEqual(view.ShipPath[0].Local, view.TargetPath[0].Local);
+            CheckPoint(view.Meeting, trip.Flight.Arrival);
+            var windows = trip.Flight.BurnWindows();
+            if (burn > 0)
+            {
+                CheckSample(view.ShipPath, trip, windows.x + (windows.y - windows.x) * 0.4);
+                CheckSample(view.ShipPath, trip, windows.z + (trip.Flight.UntilArrival - windows.z) / 3);
+            }
+        }
+
+        [Test]
+        public void MeetingRetiresThePathsButDoesNotJoinBeforeCutoff()
+        {
+            var trip = Plan();
+            var view = new TripPrediction();
+            view.Update(trip);
+            var meeting = view.Meeting;
+            var cached = view.ShipPath[80];
+            Step(ref trip, trip.Flight.UntilBurn + 0.1);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Burn, view.Phase);
+            Assert.IsFalse(view.Changed);
+            Assert.IsFalse(view.Bars);
+            Assert.AreEqual(0, view.UntilBurn);
+            Step(ref trip, 8);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Coast, view.Phase);
+            Assert.AreEqual(cached.Local, view.ShipPath[80].Local);
+            CheckAt(trip, view, view.UntilMeeting * 0.23);
+            Step(ref trip, trip.Flight.UntilBurn + 1);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
+            Assert.AreEqual(meeting.Local, view.Meeting.Local);
+            Assert.AreEqual(3, view.UntilMeeting, 1e-8);
+            Assert.AreEqual(0, view.ToCutoff);
+            Step(ref trip, trip.Flight.UntilArrival);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
+            Assert.AreEqual(0, view.UntilMeeting);
+            Assert.AreEqual(4, view.ToCutoff, 1e-8);
+            Assert.AreEqual(0, view.ShipPath.Count);
+            Assert.AreEqual(0, view.TargetPath.Count);
+            Assert.AreEqual(Entity.Null, view.Meeting.Body);
+            CheckPoint(view.Target, trip.Destination);
+            Step(ref trip, trip.Flight.Remaining);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Arrived, view.Phase);
+            Assert.IsFalse(view.Changed);
+            Assert.AreEqual(0, view.ToCutoff);
+            CheckPoint(view.Ship, trip.Destination);
+            trip.Anchor = Entity.Null;
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.None, view.Phase);
+            Assert.AreEqual(Entity.Null, view.Target.Body);
+        }
+
+        [TestCase(26, 44)]
+        [TestCase(44, 26)]
+        [TestCase(44, 44)]
+        public void At120xEachLiveEndFollowsItsOrbitUntilTheSameFrame(double from, double to)
+        {
+            var trip = Plan(from, to);
+            var view = new TripPrediction();
+            view.Update(trip);
+            var meeting = view.Meeting;
+            while (trip.Flight.Remaining > 0)
+            {
+                Step(ref trip, 120.0 / 30);
+                view.Update(trip);
+                Assert.IsFalse(view.Changed);
+                if (trip.Flight.UntilArrival > 0)
+                {
+                    Assert.AreEqual(meeting.Local, view.Meeting.Local);
+                    CheckPoint(view.ShipPath[view.ShipPath.LiveIndex], trip.Orbit);
+                    CheckPoint(view.TargetPath[view.TargetPath.LiveIndex], trip.Destination);
+                }
+                else
+                {
+                    Assert.AreEqual(0, view.ShipPath.Count);
+                    Assert.AreEqual(0, view.TargetPath.Count);
+                }
+            }
+            Assert.AreEqual(TripPhase.Arrived, view.Phase);
+        }
+
+        [Test]
+        public void ExtraLapsStayWholeUntilTheFinalPassWithoutAChordAcrossTheCircle()
+        {
+            var trip = Plan(44, 44.1, 2.4);
+            var view = new TripPrediction();
+            var period = trip.Orbit.Period(Mass);
+            Assert.Greater(trip.Flight.UntilBurn, period * 10);
+            view.Update(trip);
+            CheckLoop(view.ShipPath, trip.Orbit);
+            CheckLoop(view.TargetPath, trip.Destination);
+            Step(ref trip, trip.Flight.UntilBurn - period * 1.01);
+            view.Update(trip);
+            CheckLoop(view.ShipPath, trip.Orbit);
+            CheckLoop(view.TargetPath, trip.Destination);
+            Step(ref trip, period * 0.1);
+            view.Update(trip);
+            Assert.AreEqual(view.ShipPath.Count - 1, view.ShipPath.LiveIndex);
+            CheckLoop(view.TargetPath, trip.Destination);
+            Step(ref trip, trip.Flight.UntilBurn);
+            view.Update(trip);
+            Assert.AreEqual(view.TargetPath.Count - 1, view.TargetPath.LiveIndex);
+            CheckPath(view.ShipPath, trip, true);
+        }
+
+        [TestCase(1.6)]
+        [TestCase(4.0)]
+        public void EqualRadiiKeepTheDetourEvenWhenTheEndsNearlyOverlap(double gap)
+        {
+            var trip = Plan(44, 44, gap);
+            var view = new TripPrediction();
+            view.Update(trip);
+            Assert.IsFalse(view.Bars);
+            Assert.Greater(view.UntilBurn, 0);
+            var farthest = 0f;
+            for (var i = 0; i < view.ShipPath.Count; i++)
+            {
+                farthest = math.max(farthest, math.distance(view.ShipPath[i].Local, view.Ship.Local));
+            }
+            Assert.Greater(farthest, 60);
+        }
+
+        [TestCase(0)]
+        [TestCase(8)]
+        public void OneStepMaySkipBothBurnsAndStillMatchTheMovingBerth(double burn)
+        {
+            var trip = Plan(burn: burn);
+            var view = new TripPrediction();
+            view.Update(trip);
+            Step(ref trip, trip.Flight.Remaining + 103.5);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Arrived, view.Phase);
+            Assert.AreEqual(0, view.ShipPath.Count);
+            Assert.AreEqual(Entity.Null, view.ShipMark.Body);
+            Assert.IsFalse(view.Bars);
+            CheckPoint(view.Target, trip.Orbit);
+            trip.Destination = trip.Destination.Offset(0.1);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Lost, view.Phase);
+        }
+
+        [Test]
+        public void LostOrMovedDestinationClearsEveryMarkDuringACommittedBurn()
+        {
+            var trip = Plan();
+            Step(ref trip, trip.Flight.UntilBurn + 2);
+            var view = new TripPrediction();
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Burn, view.Phase);
+            var lost = trip;
+            lost.Destination = default;
+            CheckLost(view, lost);
+            lost = trip;
+            lost.Anchor = Entity.Null;
+            CheckLost(view, lost);
+            lost = trip;
+            lost.TargetBody.Version++;
+            CheckLost(view, lost);
+            lost = trip;
+            lost.Destination = lost.Destination.Offset(0.05);
+            CheckLost(view, lost);
+            view.Update(trip);
+            Assert.IsTrue(view.Changed);
+            CheckPoint(view.Target, trip.Destination);
+        }
+
+        [Test]
+        public void PausedSelectionBodyAndBerthChangesReplaceTheTripImmediately()
+        {
+            var trip = Plan();
+            var view = new TripPrediction();
+            view.Update(trip);
+            var meeting = view.Meeting;
+            view.Update(trip);
+            Assert.IsFalse(view.Changed);
+            trip.Ship.Version++;
+            view.Update(trip);
+            Assert.IsTrue(view.Changed);
+            trip.Body.Index++;
+            trip.TargetBody = trip.Body;
+            view.Update(trip);
+            Assert.IsTrue(view.Changed);
+            Assert.AreEqual(trip.Body, view.Meeting.Body);
+            Assert.AreEqual(trip.Body, view.TargetPath[2].Body);
+            trip.Anchor.Version++;
+            view.Update(trip);
+            Assert.IsTrue(view.Changed);
+            trip.Destination = trip.Destination.Offset(-0.2);
+            trip.Flight = OrbitTransfer.Plan(trip.Orbit, trip.Destination, trip.Mass);
+            view.Update(trip);
+            Assert.IsTrue(view.Changed);
+            Assert.Greater(math.distance(meeting.Local, view.Meeting.Local), 1);
+            Assert.AreEqual(TripPhase.Waiting, view.Phase);
+        }
+
+        [Test]
+        public void ANewBerthAtTheSameStationDuringServiceIsANewSubject()
+        {
+            var trip = Plan();
+            Step(ref trip, trip.Flight.Remaining);
+            var view = new TripPrediction();
+            view.Update(trip);
+            Step(ref trip, 5);
+            view.Update(trip);
+            Assert.IsFalse(view.Changed);
+            trip.Destination = trip.Destination.Offset(0.01);
+            trip.Orbit = trip.Destination;
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Arrived, view.Phase);
+            Assert.IsTrue(view.Changed);
+        }
+
+        [Test]
+        public void NoPlanWhenAlreadyInFormationAndNoOrdersOnAnEmptyView()
+        {
+            var view = new TripPrediction();
+            view.Update(default);
+            Assert.AreEqual(TripPhase.None, view.Phase);
+            var trip = Plan(44, 44, 0);
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Arrived, view.Phase);
+            Assert.IsFalse(view.Bars);
+            Assert.AreEqual(0, view.ShipPath.Count);
+            Assert.AreEqual(0, view.UntilMeeting);
+            CheckPoint(view.Target, trip.Orbit);
+        }
+
+        [Test]
+        public void NewViewDuringSecondBurnAndRewindRecoverFromTheCurrentSnapshot()
+        {
+            var trip = Plan();
+            var first = trip;
+            Step(ref trip, trip.Flight.UntilArrival - 2);
+            var view = new TripPrediction();
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
+            CheckPath(view.ShipPath, trip, true);
+            view.Update(first);
+            Assert.IsTrue(view.Changed);
+            Assert.IsTrue(view.Bars);
+            CheckPath(view.ShipPath, first, true);
+        }
+
+        [Test]
+        public void SixHundredMovingFramesReuseBothPathsWithoutAllocating()
+        {
+            var trip = Plan();
+            var view = new TripPrediction();
+            view.Update(trip);
+            var step = trip.Flight.Remaining / 601;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 600; i++)
+            {
+                Step(ref trip, step);
+                view.Update(trip);
+            }
+            var made = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.AreEqual(0, made);
+        }
+
+        private static TripSnapshot Plan(double from = 26, double to = 44, double gap = 1.48, double burn = 8)
+        {
+            var ship = new Orbiter(from, 6.1);
+            var goal = new Orbiter(to, 6.1 + gap);
+            return new TripSnapshot
+            {
+                Ship = new Entity { Index = 1, Version = 1 }, Body = Body, Mass = Mass, Orbit = ship,
+                Anchor = new Entity { Index = 2, Version = 1 }, TargetBody = Body, Goal = TripGoal.Depot,
+                Destination = goal, Flight = OrbitTransfer.Plan(ship, goal, Mass, burn, 8)
+            };
+        }
+
+        private static void Step(ref TripSnapshot trip, double seconds)
+        {
+            trip.Flight.Advance(ref trip.Orbit, trip.Mass, seconds);
+            trip.Destination.UpdateAngle(default, trip.Mass, seconds);
+        }
+
+        private static void CheckLost(TripPrediction view, TripSnapshot trip)
+        {
+            view.Update(trip);
+            Assert.AreEqual(TripPhase.Lost, view.Phase);
+            Assert.AreEqual(0, view.ShipPath.Count);
+            Assert.AreEqual(0, view.TargetPath.Count);
+            Assert.AreEqual(0, view.UntilMeeting);
+            Assert.AreEqual(Entity.Null, view.Target.Body);
+            Assert.AreEqual(Entity.Null, view.Meeting.Body);
+            Assert.AreEqual(Entity.Null, view.TargetMark.Body);
+            CheckPoint(view.Ship, trip.Orbit);
+        }
+
+        private static void CheckLoop(TripPath path, Orbiter live)
+        {
+            Assert.Less(path.LiveIndex, path.Count - 1);
+            CheckPoint(path[path.LiveIndex], live);
+            for (var i = 1; i < path.Count; i++)
+            {
+                Assert.Less(math.distance(path[i - 1].Local, path[i].Local), 4, $"Segment {i}");
+            }
+        }
+
+        private static void CheckPath(TripPath path, TripSnapshot trip, bool ship)
+        {
+            Assert.That(path.Count, Is.InRange(2, 256));
+            CheckPoint(path[path.LiveIndex], ship ? trip.Orbit : trip.Destination);
+            for (var i = 1; i < path.Count; i++)
+            {
+                var sample = path[i];
+                var copy = trip;
+                Step(ref copy, trip.Flight.UntilArrival - sample.UntilMeeting);
+                CheckPoint(sample, ship ? copy.Orbit : copy.Destination);
+            }
+        }
+
+        private static void CheckSample(TripPath path, TripSnapshot trip, double time)
+        {
+            for (var i = 0; i < path.Count; i++)
+            {
+                if (math.abs(trip.Flight.UntilArrival - path[i].UntilMeeting - time) < 1e-7)
+                {
+                    Step(ref trip, time);
+                    CheckPoint(path[i], trip.Orbit);
+                    return;
+                }
+            }
+            Assert.Fail("No sample inside the powered arc");
+        }
+
+        private static void CheckAt(TripSnapshot trip, TripPrediction view, double time)
+        {
+            Step(ref trip, time);
+            CheckPoint(view.ShipMark, trip.Orbit);
+            CheckPoint(view.TargetMark, trip.Destination);
+            Assert.AreEqual(trip.Flight.Heading, view.ShipHeading, 1e-8);
+            Assert.AreEqual(trip.Destination.CurrentAngle, view.TargetHeading, 1e-8);
+        }
+
+        private static void CheckPoint(TripPoint point, Orbiter expected)
+        {
+            Assert.AreEqual(Body, point.Body);
+            Assert.Less(math.distance(point.Local, expected.CalculateCurrentEllipticalPosition(default)), Tolerance);
+        }
+    }
+}
