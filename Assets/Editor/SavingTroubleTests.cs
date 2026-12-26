@@ -91,6 +91,9 @@ namespace SpaceJunkyard.Tests
             GameStore.Use(disk);
             yield return LaunchMochi();
             yield return Sell(Ship(World), 5);
+            // Right behind the flight's own, before any news about the ship.
+            string atOnce = null;
+            Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>().YardClosed += () => atOnce = Said();
             foreach (var mended in new[] { true, false })
             {
                 yield return Within(30, () => _flight.Q("refit").enabledSelf);
@@ -106,6 +109,7 @@ namespace SpaceJunkyard.Tests
                 }
                 Press("cancel");
                 yield return LeaveBay();
+                Assert.AreEqual(!mended, atOnce.Contains(CannotSave), mended ? "Over before the flight came back" : "Said as the flight comes back");
                 yield return LayoutSettles();
                 Assert.AreEqual(!mended, Said().Contains(CannotSave), mended ? "It was over before anyone could see it" : "It still lasts");
             }
@@ -245,28 +249,54 @@ namespace SpaceJunkyard.Tests
             yield return LayoutSettles();
         }
 
-        // A place without a line would be a hole in the list.
+        // The app loses the focus while a save is under way, and a flight ends before its last save has an answer.
         [UnityTest]
-        public IEnumerator ALineThatIsRefusedOnlyCountsUntilItIsAskedFor()
+        public IEnumerator AnswersOfOneMomentCountOnceAndOnlyInTheirFlight()
         {
             yield return new EnterPlayMode();
+            var disk = new GameAutoSaveTests.StubbornBackend { Slow = true, Full = true };
+            GameStore.Use(disk);
             yield return LaunchMochi();
-            yield return CloseShip();
-            var ship = Ship(World);
-            HoldBattery(ship);
-            // The receipt, the battery, the saving and the order, from the top.
-            var line = _flight.Q("messages").Query<PopUp>().ToList()[1];
-            line.Show(MessageLevel.Warning, "Busy", true);
-            yield return SetCharge(ship, 0);
-            yield return Within(5, () => MessageCount == "1");
-            Assert.AreEqual("Busy", Said());
-            Assert.IsFalse(line.parent.ClassListContains("taken"), "A place for nothing");
-            line.Leave(MessageEnd.Solved);
-            yield return LayoutSettles();
-            Assert.AreEqual(("", "1"), (Said(), MessageCount));
-            SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual(Flat, Said());
-            Assert.IsTrue(line.parent.ClassListContains("taken"));
+            HoldBattery(Ship(World));
+            // The answers come a frame later, so the second save does not know of the first one.
+            yield return Within(15, () =>
+            {
+                Saving.SaveNow();
+                if (disk.Refused == 1)
+                {
+                    Clock(World).ValueRW.Tick(0.02f);
+                    Saving.SaveNow();
+                }
+                return disk.Refused > 0;
+            });
+            Assert.AreEqual(2, disk.Refused);
+            yield return Within(5, () => Saving.Problem != null);
+            for (var i = 0; i < 3; i++)
+            {
+                yield return null;
+            }
+            Assert.IsFalse(Saving.Failing, "One moment is one failure");
+            yield return Within(15, () => Saving.Failing);
+            disk.Full = false;
+            yield return Within(15, () => !Saving.Failing);
+
+            disk.Full = true;
+            var refused = disk.Refused;
+            yield return Within(15, () =>
+            {
+                Saving.SaveNow();
+                if (disk.Refused == refused)
+                {
+                    return false;
+                }
+                Saving.Enabled = false;
+                Saving.Update();
+                return true;
+            });
+            yield return Within(5, () => Saving.Problem != null);
+            Saving.Enabled = true;
+            Saving.Update();
+            Assert.IsNull(Saving.Problem, "Of the flight before");
         }
 
         // The next try comes by itself, a few seconds later.

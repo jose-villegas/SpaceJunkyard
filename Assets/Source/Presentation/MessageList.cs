@@ -330,8 +330,11 @@ namespace SpaceJunkyard.Presentation
                     _list._toggle.Answers = true;
                 }
                 // In a closed list, only an answer shows. What it turns into is still the answer.
-                var said = (_list._toggle.Chosen == PanelSize.Open || answer || Shown) && Say();
-                if (!said && _news)
+                if (_list._toggle.Chosen == PanelSize.Open || answer || Shown)
+                {
+                    Say();
+                }
+                else if (_news)
                 {
                     _over.ExecuteLater((long)(1000 * MessageTime.Seconds(Level, _words + _value, false)));
                 }
@@ -371,19 +374,14 @@ namespace SpaceJunkyard.Presentation
                 _popUp.Leave(MessageEnd.Aside);
             }
 
-            // Refused by its pop-up, it only counts on the icon, and a tap asks again.
-            private bool Say()
+            private void Say()
             {
-                _owed = false;
-                if (!_popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce))
-                {
-                    return false;
-                }
                 _over.Pause();
+                _owed = false;
+                _popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce);
                 Place.AddToClassList("taken");
                 _list._latest = this;
                 _list.Came?.Invoke();
-                return true;
             }
 
             private void Leave(MessageEnd why)

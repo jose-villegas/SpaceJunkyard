@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation
         private bool _preparing;
         // Since the last save that worked.
         private int _failures;
+        private double _counted;
 
         // Why the last try came to nothing, or null.
         internal string Problem { get; private set; }
@@ -41,11 +42,16 @@ namespace SpaceJunkyard.Presentation
             RequireForUpdate<ShipSelection>();
         }
 
+        // The answer to the last save of a flight may come after its end.
+        protected override void OnStartRunning()
+        {
+            Reset();
+        }
+
         // The next flight starts without the trouble of this one.
         protected override void OnStopRunning()
         {
-            _failures = 0;
-            Problem = null;
+            Reset();
             Judge(false);
         }
 
@@ -100,6 +106,12 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        private void Reset()
+        {
+            _failures = 0;
+            Problem = null;
+        }
+
         private void Judge(bool failing)
         {
             if (Failing != failing)
@@ -130,8 +142,14 @@ namespace SpaceJunkyard.Presentation
         {
             if (problem != null)
             {
-                _failures++;
-                _rhythm.Failed(UnityEngine.Time.realtimeSinceStartupAsDouble);
+                var now = UnityEngine.Time.realtimeSinceStartupAsDouble;
+                // Two saves may be under way when the disk refuses. That is one failure.
+                if (_failures == 0 || now - _counted >= SaveRhythm.Soon)
+                {
+                    _failures++;
+                    _counted = now;
+                }
+                _rhythm.Failed(now);
                 if (Problem == null)
                 {
                     Debug.LogWarning($"The game could not save itself: {problem}");
