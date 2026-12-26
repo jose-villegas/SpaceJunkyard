@@ -44,12 +44,12 @@ namespace SpaceJunkyard.Tests
                     World.GetComponentData<SolarAim>(ship).Deployment == 1);
                 PressFlight("speed-1");
                 yield return HoldKey(keys, InputKey.NumpadPlus, view, 0);
-                FlightZoomTests.AssertShipFits(view, ship, 0.4f);
+                FlightViewTests.AssertShipFits(view, ship, 0.4f);
                 var close = Distance(view);
                 yield return HoldKey(keys, InputKey.NumpadMinus, view, 0);
                 var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
                 Assert.AreEqual(FlightView.Far(bridge.Reach, 60, view.aspect, 60), Distance(view), 0.01f);
-                FlightZoomTests.AssertOrbitInView(view, ship);
+                FlightViewTests.AssertOrbitInView(view, ship);
                 Debug.Log($"Flight zoom for the full ship: {close:F2} to {Distance(view):F1}.");
             }
             finally
@@ -74,7 +74,7 @@ namespace SpaceJunkyard.Tests
                 yield return HoldKey(keys, InputKey.Equals, view, 0);
                 var close = Distance(view);
                 Assert.Less(close, 10, "Plus came closer");
-                FlightZoomTests.AssertShipFits(view, ship, 0.4f);
+                FlightViewTests.AssertShipFits(view, ship, 0.4f);
 
                 // Back out to somewhere in between, where a key that leaked through the yard would show either way.
                 yield return HoldKey(keys, InputKey.Minus, view, 0.6f);
@@ -116,7 +116,7 @@ namespace SpaceJunkyard.Tests
                     if (measured < 0)
                     {
                         measured = bridge.ShipRadius;
-                        reach = FlightZoomTests.Reach(ship);
+                        reach = FlightViewTests.Reach(ship);
                     }
                 };
                 bridge.Updated += first;
@@ -133,9 +133,9 @@ namespace SpaceJunkyard.Tests
                 }
                 Assert.AreEqual(reach, measured, 0.01f * reach, "The first frame after the refit measured the old ship");
                 yield return Steady(view);
-                var near = FlightView.Near(FlightZoomTests.Reach(ship), view.fieldOfView, view.aspect);
+                var near = FlightView.Near(FlightViewTests.Reach(ship), view.fieldOfView, view.aspect);
                 Assert.AreEqual(Mathf.Max(between, near), Distance(view), 0.01f, "The refit changed the chosen distance");
-                FlightZoomTests.AssertShipFits(view, ship, 0);
+                FlightViewTests.AssertShipFits(view, ship, 0);
 
                 // Open wings need more room. The view backs off just enough to keep them.
                 PressFlight("speed-120");
@@ -143,7 +143,7 @@ namespace SpaceJunkyard.Tests
                     World.GetComponentData<SolarAim>(ship).Deployment == 1);
                 PressFlight("speed-1");
                 yield return Steady(view);
-                FlightZoomTests.AssertShipFits(view, ship, 0);
+                FlightViewTests.AssertShipFits(view, ship, 0);
 
                 // Back out a little. Another ship and back again keep that distance.
                 yield return HoldKey(keys, InputKey.Minus, view, 0.3f);

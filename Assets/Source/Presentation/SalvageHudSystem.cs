@@ -149,6 +149,7 @@ namespace SpaceJunkyard.Presentation
             UpdateSelection(entity);
             UpdateBurn(entity);
             ShipRadius = SystemAPI.TryGetSingleton<ShipExtent>(out var extent) && extent.Ship == entity ? extent.Radius : 0;
+            UpdatePlanet(entity);
             UpdateReach(entity);
             UpdateFleet(entity);
             Updated?.Invoke();
@@ -262,15 +263,20 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        private void UpdatePlanet(Entity entity)
+        {
+            SystemAPI.TryGetComponent<OrbiterPoint>(entity, out var home);
+            PlanetFromShip = -SystemAPI.GetComponent<Orbiter>(entity).CalculateCurrentEllipticalPosition(default);
+            Planet = (Vector3)SystemAPI.GetComponent<LocalToWorld>(entity).Position + PlanetFromShip;
+            PlanetRadius = SystemAPI.TryGetComponent<ShadowCaster>(home.Body, out var body) ? body.Radius : 0;
+        }
+
         private void UpdateReach(Entity entity)
         {
             var orbit = SystemAPI.GetComponent<Orbiter>(entity);
             var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
             var moving = flight.Remaining > 0;
             SystemAPI.TryGetComponent<OrbiterPoint>(entity, out var home);
-            PlanetFromShip = -orbit.CalculateCurrentEllipticalPosition(default);
-            Planet = (Vector3)SystemAPI.GetComponent<LocalToWorld>(entity).Position + PlanetFromShip;
-            PlanetRadius = SystemAPI.TryGetComponent<ShadowCaster>(home.Body, out var body) ? body.Radius : 0;
             var ring = 0.0;
             foreach (var (pocket, pocketEntity) in SystemAPI.Query<RefRO<Orbiter>>().WithAll<GarbageSpawnControl>()
                 .WithEntityAccess())

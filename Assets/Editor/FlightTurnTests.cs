@@ -15,7 +15,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace SpaceJunkyard.Tests
 {
-    public partial class FlightZoomTests
+    public partial class FlightViewTests
     {
         private Vector3 Angles => _camera.transform.localEulerAngles;
 

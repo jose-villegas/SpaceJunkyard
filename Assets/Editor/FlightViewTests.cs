@@ -21,7 +21,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 namespace SpaceJunkyard.Tests
 {
     // Fingers, the wheel and keys go through the Input System and the flight's event system, as in a player.
-    public partial class FlightZoomTests
+    public partial class FlightViewTests
     {
         private InputSettings.BackgroundBehavior _background;
         private InputSettings.EditorInputBehaviorInPlayMode _routing;
