@@ -319,20 +319,16 @@ namespace SpaceJunkyard.Tests
             StringAssert.Contains("or the camera could get into it", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
         }
 
-        // The coasts stay as fine as they are while the triangles shrink with the ball.
-        [TestCase(10)]
-        [TestCase(20)]
-        public void ABallTooSmallForItsCoastsIsRefused(double ball)
+        // On some of these balls a corner that moves onto a coast would fold a triangle over.
+        [TestCase(34)]
+        [TestCase(36)]
+        [TestCase(50)]
+        [TestCase(80)]
+        public void TheGroundHasNoGapsAndFacesOut(double ball)
         {
             var definition = Definition();
             definition.Ball = ball;
-            StringAssert.Contains("folds over itself", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
-        }
-
-        [Test]
-        public void TheGroundHasNoGapsAndFacesOut()
-        {
-            var ground = Bake().Ground;
+            var ground = Bake(definition).Ground;
             var (points, corners) = (ground.vertices, ground.triangles);
             Assert.AreEqual(12 * PlanetBake.Cells * PlanetBake.Cells, corners.Length / 3);
             var edges = new HashSet<(int, int)>();
@@ -415,9 +411,9 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(corners.All(corner => corner < points.Length));
         }
 
-        private BakedPlanet Bake()
+        private BakedPlanet Bake(PlanetDefinition definition = null)
         {
-            var planet = PlanetBake.Bake(Definition());
+            var planet = PlanetBake.Bake(definition ?? Definition());
             _made.AddRange(new Object[] { planet, planet.Ground, planet.Clouds, planet.Map });
             return planet;
         }

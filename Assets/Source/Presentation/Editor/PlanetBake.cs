@@ -52,7 +52,8 @@ namespace SpaceJunkyard.Presentation.Editor
             var clouds = PlanetClouds.Make(lumps);
             var (texels, highest) = Texels(height);
             highest = math.max(radius + highest, ground.Points.Concat(clouds.Points).Max(math.length));
-            Expect(highest <= MostHigh * radius, $"The planet reaches {Say(highest / radius)} times its radius. {Say(MostHigh)} is the most, or the camera could get into it.");
+            Expect(highest <= MostHigh * radius,
+                FormattableString.Invariant($"The planet reaches {highest:0.####} from its middle. {MostHigh * radius:0.####} is the most, or the camera could get into it."));
             // Only now, because nobody would throw away the assets of a definition that was refused.
             var planet = ScriptableObject.CreateInstance<BakedPlanet>();
             (planet.Radius, planet.Highest) = (radius, highest);
@@ -170,17 +171,37 @@ namespace SpaceJunkyard.Presentation.Editor
             var (directions, squares) = PlanetGrid.Make(Cells);
             using var places = new NativeArray<float3>(directions, Allocator.TempJob);
             using var corners = new NativeArray<GroundCorner>(directions.Length, Allocator.TempJob);
-            new GroundJob { Height = height, Directions = places, Corners = corners, Cell = 0.5f * math.PI * height.Radius / Cells }
-                .Schedule(corners.Length, Batch).Complete();
+            var job = new GroundJob { Height = height, Directions = places, Corners = corners, Cell = 0.5f * math.PI * height.Radius / Cells };
+            job.Schedule(corners.Length, Batch).Complete();
             var made = corners.ToArray();
             var triangles = squares.SelectMany(Halves).ToArray();
-            for (var i = 0; i < triangles.Length; i += 3)
+            // Where corners moved onto a coast a triangle can fold over. Back where they came from none can, because the ground
+            // only rises straight up.
+            var back = new HashSet<int>();
+            while (Folded().Where(back.Add).ToArray() is { Length: > 0 } folded)
             {
-                var (a, b, c) = (made[triangles[i]].Place, made[triangles[i + 1]].Place, made[triangles[i + 2]].Place);
-                Expect(math.dot(math.cross(b - a, c - a), a) > 0, "The ground folds over itself. A larger Ball or less Wobble helps.");
+                foreach (var corner in folded)
+                {
+                    made[corner] = job.Corner(directions[corner]);
+                }
+                triangles = squares.SelectMany(Halves).ToArray();
             }
             return (made.Select(corner => corner.Place).ToArray(), made.Select(corner => corner.Normal).ToArray(), triangles,
                 made.Select(corner => new Color32((byte)math.round(255 * corner.Open), 0, 0, 255)).ToArray());
+
+            IEnumerable<int> Folded()
+            {
+                for (var i = 0; i < triangles.Length; i += 3)
+                {
+                    var (a, b, c) = (made[triangles[i]].Place, made[triangles[i + 1]].Place, made[triangles[i + 2]].Place);
+                    if (math.dot(math.cross(b - a, c - a), a) <= 0)
+                    {
+                        yield return triangles[i];
+                        yield return triangles[i + 1];
+                        yield return triangles[i + 2];
+                    }
+                }
+            }
 
             // Cut from corner to corner where they are more alike, so that a cut follows the coast instead of crossing it.
             int[] Halves(int4 square)
@@ -276,12 +297,16 @@ namespace SpaceJunkyard.Presentation.Editor
 
             public void Execute(int index)
             {
-                var direction = Snap(Directions[index]);
+                Corners[index] = Corner(Snap(Directions[index]));
+            }
+
+            public GroundCorner Corner(float3 direction)
+            {
                 var (x, y) = Across(direction);
                 var height = Height.At(direction).Height;
                 var step = Nudge / Height.Radius;
                 var normal = math.cross(Place(direction + x * step) - Place(direction - x * step), Place(direction + y * step) - Place(direction - y * step));
-                Corners[index] = new GroundCorner { Place = direction * (Height.Radius + height), Normal = math.normalize(normal), Open = Open(direction, x, y, height) };
+                return new GroundCorner { Place = direction * (Height.Radius + height), Normal = math.normalize(normal), Open = Open(direction, x, y, height) };
             }
 
             // Corners close to a coast or to the edge of the ice move onto it. Between them the edge would be a saw.
