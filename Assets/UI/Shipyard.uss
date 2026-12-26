@@ -85,7 +85,7 @@ Button {
     height: 106px;
     border-radius: var(--round-card);
     margin-bottom: 6px;
-    padding: 2px 4px 4px;
+    padding: 2px 4px 3px;
     justify-content: space-between;
     align-items: center;
 }
@@ -114,9 +114,11 @@ Button {
     background-color: var(--hollow);
     background-position-x: left 4px;
 }
+/* The point below the words is for the Japanese, Korean and Chinese fonts, whose "$" reaches lower. */
 .card #price {
     flex-shrink: 0;
-    height: 16px;
+    height: 17px;
+    padding-bottom: 1px;
     -unity-text-align: middle-center;
     font-size: 15px;
     color: var(--money);
@@ -696,7 +698,7 @@ Button.glyph {
     width: 72px;
     height: 86px;
     margin-bottom: 6px;
-    padding: 2px 2px 3px;
+    padding: 2px;
 }
 .compact .thumb {
     width: 46px;
@@ -719,7 +721,7 @@ Button.glyph {
     font-size: 11px;
 }
 .compact .card #price {
-    height: 14px;
+    height: 15px;
     font-size: 13px;
 }
 .compact #included {

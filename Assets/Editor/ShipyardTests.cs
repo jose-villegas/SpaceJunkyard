@@ -281,6 +281,7 @@ namespace SpaceJunkyard.Tests
                                     CheckFit(_root.Q(panel), where, misses);
                                 }
                                 CheckTiles(where, misses);
+                                CheckCards(where, misses);
                                 Check(misses, () => Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("design").worldBound.xMin, where));
                                 Check(misses, () => Assert.LessOrEqual(_root.Q("modes").worldBound.xMax, _root.Q("tray").worldBound.xMax + 0.5f, where));
                                 Check(misses, () => Assert.GreaterOrEqual(_root.Q("launch").worldBound.xMin, _root.Q("design").worldBound.xMin - 0.5f, where));
@@ -800,7 +801,7 @@ namespace SpaceJunkyard.Tests
             Point(EventType.MouseMove, screen.center);
         }
 
-        // Fails at once, or notes what is wrong and goes on.
+        // Fails at once, or notes what is wrong and goes on. Written down right away, should the test end before its verdict.
         private static void Check(List<string> misses, Action check)
         {
             if (misses == null)
@@ -815,6 +816,7 @@ namespace SpaceJunkyard.Tests
             catch (AssertionException miss)
             {
                 misses.Add(string.Join(" ", miss.Message.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)));
+                TestContext.WriteLine(misses[^1]);
             }
         }
 
@@ -823,8 +825,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, misses.Count, string.Join("\n", misses));
         }
 
-        // The whole line fits. Where a box is lower than that on purpose, the letters themselves do, without the air above
-        // and below them.
+        // The text fits with the air around it. Where a box is lower than its one line on purpose, the letters themselves fit
+        // the whole box, with its padding.
         private static void CheckHeight(TextElement label, float line, float spare, float size, string where)
         {
             var room = label.contentRect.height;
@@ -832,8 +834,16 @@ namespace SpaceJunkyard.Tests
             {
                 return;
             }
+            Assert.IsTrue(OneLine(label), $"{where}: {line} high in a box of {room}");
             var (top, bottom) = Letters(label, line, size);
-            Assert.IsTrue(top >= 0 && bottom <= room, $"{where}: its letters go from {top} to {bottom} in a box of {room}");
+            var start = label.contentRect.yMin - label.resolvedStyle.borderTopWidth;
+            var box = label.layout.height - label.resolvedStyle.borderTopWidth - label.resolvedStyle.borderBottomWidth;
+            Assert.IsTrue(start + top >= 0 && start + bottom <= box, $"{where}: its letters go from {start + top} to {start + bottom} in a box of {box}");
+        }
+
+        private static bool OneLine(TextElement label)
+        {
+            return label.resolvedStyle.whiteSpace is WhiteSpace.NoWrap or WhiteSpace.Pre && !label.text.Contains('\n');
         }
 
         // From where to where the letters of a single line reach, below the top of the room for them.
