@@ -261,8 +261,8 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.IsTrue(Shown(ask), name);
                 Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{name}: asking changes nothing");
-                Assert.AreEqual(text.Get("yard.resetAsk"), _root.Q<Label>("ask-question").text);
-                Assert.AreEqual(text.Get("yard.resetNote"), _root.Q<Label>("ask-note").text);
+                Assert.AreEqual(RoleText.Bare(text.Get("yard.resetAsk")), _root.Q<RoleText>("ask-question").Words);
+                Assert.AreEqual(RoleText.Bare(text.Get("yard.resetNote")), _root.Q<RoleText>("ask-note").Words);
                 Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("ask-cancel").text);
                 Assert.AreEqual(text.Get("yard.reset"), _root.Q<Button>("ask-yes").text);
                 AssertColour(PaletteTests.Named("button"), _root.Q("ask-yes").resolvedStyle.backgroundColor, "Undo brings it back");

@@ -755,12 +755,12 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A rolling number keeps its old digits in an extra label until the turn ends.
+        // A rolling number keeps its old digits in an extra label until the turn ends. The words of a message are no number.
         private IEnumerator Rolled(VisualElement panel = null)
         {
             panel ??= _root.Q("design");
             yield return Within(5, () => panel.Query<Label>().Where(item =>
-                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") &&
+                string.IsNullOrEmpty(item.name) && !item.ClassListContains("fold-value") && !item.ClassListContains("words") &&
                 item.resolvedStyle.position == Position.Absolute &&
                 item.resolvedStyle.display != DisplayStyle.None).ToList().Count == 0);
         }
@@ -878,8 +878,9 @@ namespace SpaceJunkyard.Tests
             var screen = panel.panel.visualTree.worldBound;
             Check(misses, () => Assert.LessOrEqual(panel.worldBound.xMax, screen.xMax, language));
             Check(misses, () => Assert.LessOrEqual(panel.worldBound.yMax, screen.yMax, language));
-            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item))
-                         .ToList())
+            // Words that run on one line are longer than what shows them.
+            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item) &&
+                         !item.parent.ClassListContains("window")).ToList())
             {
                 var where = $"{language}: {label.name} '{label.text}'";
                 Check(misses, () => Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where));
@@ -1161,7 +1162,7 @@ namespace SpaceJunkyard.Tests
         // The messages in the design panel, a line for each.
         internal static string Words(VisualElement yard)
         {
-            return string.Join("\n", yard.Query<Label>(className: "words").ToList().Select(words => words.text).Where(text => text != ""));
+            return string.Join("\n", yard.Query<RoleText>(className: "words").ToList().Select(words => words.Words).Where(text => text != ""));
         }
 
         // The levels of those messages, in the same order.

@@ -140,7 +140,8 @@
     --round-sheet: 32px;
     /* A panel that folds into its icon. */
     --round-fold: 16px;
-    --round-tip: 16px;
+    /* A message in the list of a ship. */
+    --round-message-line: 16px;
     --round-message: 20px;
     --round-close: 10px;
     --round-handle: 2px;

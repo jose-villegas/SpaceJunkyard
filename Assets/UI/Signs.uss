@@ -1,5 +1,15 @@
 /* The signs both screens share. Palette.uss comes before it. */
 
+/* The colours of the words that carry a meaning, by role. RoleText.cs lists the roles. */
+.role-text {
+    --word-money: var(--money);
+    --word-over: var(--over);
+    --word-fault: var(--error-text);
+}
+.warning .role-text {
+    --word-fault: var(--warning);
+}
+
 /* A value has the colour of its kind: sign, label and number alike. The class stands on what holds them, and label and number
    take the colour from there, so no other sheet may give them one. */
 .effect {
@@ -95,6 +105,34 @@
     flex-shrink: 1;
     white-space: normal;
 }
+/* On one line. MessageRow runs what does not fit. Only out of the row do the words get their full width, so the window needs
+   a height of its own. */
+.message .window {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    height: 26px;
+    overflow: hidden;
+}
+.message .window > .words {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    flex-grow: 0;
+    flex-shrink: 0;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+}
+/* Money, in its colour. An amount is never cut in two. */
+.message .value {
+    flex-shrink: 0;
+    white-space: nowrap;
+    margin: 0 0 0 8px;
+    padding: 0;
+    color: var(--money);
+}
 .warning .words {
     color: var(--warning);
 }
@@ -135,7 +173,9 @@
     align-items: center;
     margin: 0;
 }
+/* The icon and the marked word say the level, so the others stay easy to read. */
 .pop-up .words {
+    color: var(--text);
     margin: 0;
     padding: 0;
 }
@@ -332,6 +372,22 @@
 }
 .fade-bottom {
     bottom: 0;
+}
+/* Beside words that run on one line, in the colour of the pop-up. Narrower in a small window, so that a number stands clear
+   between them. */
+.fade-left, .fade-right {
+    top: 0;
+    bottom: 0;
+    width: 20%;
+    max-width: 16px;
+    height: auto;
+    color: var(--message);
+}
+.fade-left {
+    right: auto;
+}
+.fade-right {
+    left: auto;
 }
 .fade.shown {
     opacity: 1;

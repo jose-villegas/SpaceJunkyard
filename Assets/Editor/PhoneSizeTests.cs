@@ -321,7 +321,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Every panel of the flight on the screen and clear of the others and of the ship it follows, at the usual zoom. So
-        // is the tip above the ship's panel in each of the things it says, as long as they are, in every language.
+        // is a message on the ship's panel in every language, and the ship's panel stays open under it.
         [UnityTest]
         public IEnumerator FlightHudFitsPhonesAtEverySize()
         {
@@ -338,10 +338,14 @@ namespace SpaceJunkyard.Tests
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var settings = commands.panelSettings;
-            var tip = _root.Q("tip");
-            var message = tip.Q<Label>("tip-message");
-            var amount = tip.Q<Label>("tip-amount");
-            var tips = 0;
+            _flight = _root;
+            HoldBattery(tracker.TrackedEntity);
+            SetPhase(tracker.TrackedEntity, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Shown(MessageIcon) && MessageCount == "1");
+            SpaceJunkyardTests.Submit(MessageIcon);
+            yield return Within(5, () => Lines().Count == 1);
+            yield return Arrive();
+            var messages = 0;
             try
             {
                 foreach (var screen in FlightScreens())
@@ -363,25 +367,10 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(resources.rootVisualElement, where);
                         }
 
-                        // What the tip says: the receipt of a sale, and why there is no new ship.
-                        var says = new[] { "tip.refused", "tip.refusedMoney", "tip.refusedFull", "tip.refusedYard" }
-                            .Select(key => (State: key, Message: text.Get(key), Amount: (string)null))
-                            .Append(("paid", text.Format("tip.paid", "n", 24), "+$240"));
-                        foreach (var (state, words, paid) in says)
-                        {
-                            tip.style.display = DisplayStyle.Flex;
-                            tip.EnableInClassList("paid", paid != null);
-                            tip.EnableInClassList("error", paid == null);
-                            amount.style.display = paid != null ? DisplayStyle.Flex : DisplayStyle.None;
-                            amount.text = paid ?? "";
-                            message.text = words;
-                            yield return null;
-                            yield return null;
-                            Assert.AreEqual(words, message.text, $"{where}, {state}: the ship changed what the tip says");
-                            CheckTip(tip, ship, panels, $"{where}, {state}");
-                            Assert.IsTrue(Shown(_root.Q("fuel-percent")), $"{where}, {state}: the ship had to give way");
-                            tips++;
-                        }
+                        Assert.AreEqual(RoleText.Bare(text.Get("hud.noFuelRoute")), Said(), where);
+                        CheckLine(Lines()[0], ship, panels, where);
+                        Assert.IsTrue(Shown(_root.Q("fuel-percent")), $"{where}: the ship had to give way");
+                        messages++;
                     }
                 }
             }
@@ -392,7 +381,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * 5, tips);
+            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count, messages);
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
@@ -460,7 +449,7 @@ namespace SpaceJunkyard.Tests
                 yield return SetCharge(ship, 0.06);
                 SetPhase(ship, CollectionPhase.Searching);
                 yield return Within(5, () => _flight.Q<Label>("status").text == LocalizerHost.Current.Get("hud.lowBattery"));
-                Assert.IsFalse(Shown(_flight.Q("tip")), "The status says it");
+                Assert.AreEqual("", Said(), "The status says it");
                 yield return CheckSlimFlight("hud.lowBattery", resources, camera, tracker, () => checks++);
                 order = World.GetComponentData<Collector>(ship);
                 order.Finish();
@@ -486,11 +475,21 @@ namespace SpaceJunkyard.Tests
             Tools.Camera.CameraTrackerSystem tracker, Action counted)
         {
             var text = (Localizer)LocalizerHost.Current;
+            // A phone has no x, so the words have its room.
+            _flight.Query<PopUp>().ForEach(message => message.Closable = false);
             // The camera follows the ship onto this screen first.
             yield return Within(10, () => tracker.TrackedEntity != Entity.Null &&
                 camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
             yield return null;
             yield return null;
+            if (why is "hud.noFuelRoute" or "hud.noBuyer" or "hud.noEnergy")
+            {
+                yield return Within(5, () => _flight.Q("message-panel").ClassListContains("here"));
+                Assert.AreEqual("", Said(), "The state line says it");
+                yield return LinesAreGone();
+                SpaceJunkyardTests.Submit(MessageIcon);
+                Assert.AreEqual(RoleText.Bare(text.Get(why)), Said(), "Asked for");
+            }
             foreach (var language in text.Set.All)
             {
                 text.Use(language);
@@ -502,14 +501,17 @@ namespace SpaceJunkyard.Tests
                 var status = _root.Q<Label>("status");
                 if (why != null)
                 {
-                    Assert.AreEqual(text.Get(why), status.text, where);
+                    Assert.AreEqual(RoleText.Bare(text.Get(why)), status.text, where);
                 }
                 var (ship, panels) = CheckFlightPanels(resources, camera, tracker.TrackedEntity, where);
                 Assert.GreaterOrEqual(status.resolvedStyle.fontSize * DpPerPoint, 10.95f, $"{where}: the status is {status.resolvedStyle.fontSize} points");
-                var tip = _root.Q("tip");
-                if (Shown(tip))
+                if (Lines().Any(line => !line.Kept))
                 {
-                    CheckTip(tip, ship, panels, where);
+                    yield return Arrive();
+                }
+                foreach (var line in Lines())
+                {
+                    CheckLine(line, ship, panels, where);
                 }
                 counted();
             }
@@ -558,20 +560,20 @@ namespace SpaceJunkyard.Tests
             return (ship, panels);
         }
 
-        // The tip on the screen, above the ship's panel and clear of the others and of the ship, with its words whole.
-        private static void CheckTip(VisualElement tip, Rect ship, VisualElement[] panels, string where)
+        // Why there is no new ship: on the screen, as wide as a column and clear of the panels and of the ship, with its words whole.
+        private static void CheckRefusal(VisualElement refusal, Rect ship, VisualElement[] panels, string where)
         {
-            var screen = tip.panel.visualTree.worldBound;
-            var at = tip.worldBound;
-            Assert.IsTrue(Shown(tip), $"{where}: the tip waits");
-            Assert.AreEqual(panels[0].worldBound.width, at.width, 0.6f, $"{where}: the tip is as wide as its column");
-            Assert.IsTrue(Inside(screen, at), $"{where}: the tip at {at} leaves {screen}");
-            Assert.IsFalse(at.Overlaps(ship), $"{where}: the tip at {at} covers the ship at {ship}");
-            foreach (var panel in panels.Where(panel => panel.name != "selection-panel"))
+            var screen = refusal.panel.visualTree.worldBound;
+            var at = refusal.worldBound;
+            Assert.IsTrue(Shown(refusal), $"{where}: nothing is said");
+            Assert.AreEqual(panels[0].worldBound.width, at.width, 0.6f, $"{where}: the refusal is as wide as its column");
+            Assert.IsTrue(Inside(screen, at), $"{where}: the refusal at {at} leaves {screen}");
+            Assert.IsFalse(at.Overlaps(ship), $"{where}: the refusal at {at} covers the ship at {ship}");
+            foreach (var panel in panels)
             {
-                Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the tip at {at} covers {panel.name} at {panel.worldBound}");
+                Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the refusal at {at} covers {panel.name} at {panel.worldBound}");
             }
-            CheckFit(tip, where);
+            CheckFit(refusal, where);
         }
 
         // Where the rendered parts of a ship are on the panel, in points.
@@ -1263,11 +1265,12 @@ namespace SpaceJunkyard.Tests
             return Hidden<ShipyardHud>("_hud").Bench;
         }
 
-        // Every button and field at least 48 dp both ways, and every word at least 11 dp tall.
+        // Every button and field at least 48 dp both ways, and every word at least 11 dp tall. The x of a message is only for the
+        // mouse.
         private void CheckFingers(VisualElement root, string where, List<string> misses = null)
         {
             var dp = DpPerPoint;
-            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && Shown(item)).ToList())
+            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && item.name != "pop-up-out" && Shown(item)).ToList())
             {
                 // Its own size: a pressed button shrinks for a moment, but not where a finger finds it.
                 var size = control.layout.size * dp;

@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -13,6 +15,20 @@ namespace SpaceJunkyard.Presentation
         {
             yaw += by.x * DegreesPerPoint;
             pitch = Mathf.Clamp(pitch + by.y * DegreesPerPoint, -YardView.Steepest, YardView.Steepest);
+        }
+
+        // Whether the device says that this finger, or any button of the mouse, is down.
+        internal static bool IsDown(int pointer)
+        {
+            if (pointer == PointerId.mousePointerId)
+            {
+                var mouse = Mouse.current;
+                return mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
+            }
+            // The panel numbers fingers by their place on the touch screen.
+            var finger = pointer - PointerId.touchPointerIdBase;
+            var screen = Touchscreen.current;
+            return screen != null && finger < screen.touches.Count && screen.touches[finger].isInProgress;
         }
     }
 

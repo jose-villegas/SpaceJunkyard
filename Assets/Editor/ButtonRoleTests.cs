@@ -506,10 +506,12 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Without those that lie bare in a row or over a face of their own, the pictures of ships, and designs that do not open.
+        // Without those that lie bare in a row or on a message, or over a face of their own, the pictures of ships,
+        // and designs that do not open.
         private static List<Button> Faces(VisualElement root)
         {
-            return root.Query<Button>().ToList().Where(button => button.parent.name is not ("modes" or "speeds" or "sizes") && button.name != "parts-filter" &&
+            return root.Query<Button>().ToList().Where(button => button.parent.name is not ("modes" or "speeds" or "sizes") &&
+                button.name is not ("parts-filter" or "pop-up-out") &&
                 !(button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice)) && !button.parent.ClassListContains("faulty")).ToList();
         }
 
