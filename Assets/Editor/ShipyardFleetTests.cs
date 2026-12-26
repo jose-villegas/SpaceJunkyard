@@ -235,27 +235,50 @@ namespace SpaceJunkyard.Tests
                 yield return Seconds(0.5f);
                 Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Once more");
 
-                // On a larger phone a short one has room beside the open map, also right after a long one.
+                // A tap opens the map, and the next refusal comes at once: nobody has seen it yet, so it stays.
+                SpaceJunkyardTests.Submit(Icon(resources, "orbit-toggle"));
+                refusal.Show(MessageLevel.Error, words);
+                yield return Holds(() => refusal.Shown, "Gone unseen");
+                Assert.AreEqual(PanelSize.Icon, SizeOf(map));
+                Assert.IsFalse(refusal.worldBound.Overlaps(map.worldBound), "It came last");
+
+                // On a large screen a short one has room beside the open map, also right after a long one or in its place.
                 refusal.Leave(MessageEnd.Aside, true);
-                yield return UseFlightScreen(FlightScreens().First(screen => screen.Name == "iPhone 15" && screen.Size == 100), resources);
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96f, 0f, 100), resources);
                 yield return Fold(resources, "orbit-toggle", PanelSize.Open);
-                refusal.Show(MessageLevel.Error, string.Concat(Enumerable.Repeat("money ", 80)));
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Holds(() => SizeOf(map) == PanelSize.Open, "No room for a short one alone");
+                var tall = string.Concat(Enumerable.Repeat("money ", 120));
+                refusal.Show(MessageLevel.Error, tall);
                 yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
                 yield return Seconds(0.3f);
                 refusal.Leave(MessageEnd.Aside);
                 refusal.Show(MessageLevel.Error, "No");
-                for (var end = Time.realtimeSinceStartup + 0.8f; Time.realtimeSinceStartup < end;)
-                {
-                    yield return null;
-                    Assert.AreEqual(PanelSize.Open, SizeOf(map), "Folded for the words before");
-                }
+                yield return Holds(() => SizeOf(map) == PanelSize.Open, "Folded for the words before");
                 Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Room for both");
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.3f);
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Within(2, () => SizeOf(map) == PanelSize.Open);
+                yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Open, "Room again");
+                Assert.IsFalse(refusal.worldBound.Overlaps(map.worldBound), "Room for both again");
             }
             finally
             {
                 commands.panelSettings.targetTexture = null;
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
+            }
+        }
+
+        // In every frame, for as long as a pop-up takes to leave and the next one to come.
+        private static IEnumerator Holds(System.Func<bool> what, string otherwise)
+        {
+            for (var end = Time.realtimeSinceStartup + 0.8f; Time.realtimeSinceStartup < end;)
+            {
+                Assert.IsTrue(what(), otherwise);
+                yield return null;
             }
         }
 

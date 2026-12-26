@@ -53,8 +53,7 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Lines()[0].worldBound.yMax, Lines()[1].worldBound.yMin);
 
             // Each in its own time, and the others move down.
-            // From the icon, as the panel below gets higher when the lines need less room.
-            var above = MessageIcon.worldBound.y - Lines()[1].worldBound.y;
+            var above = Lines()[1].worldBound.y;
             Release();
             PassLines(MessageTime.Seconds(MessageLevel.Info, Sold + "+$70", false) + 0.1);
             Assert.AreEqual($"{Flat} | {Stuck}", Said());
@@ -69,7 +68,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual($"{Flat} | {Stuck}", Said());
             Assert.AreEqual(PanelSize.Open, SizeOf(panel));
             yield return Arrive();
-            Assert.AreEqual(above, MessageIcon.worldBound.y - Lines()[0].worldBound.y, 1);
+            // To the pixel, which is 1.7 points in the small window of a test.
+            Assert.AreEqual(above, Lines()[0].worldBound.y, 2);
             var at = Lines()[1].worldBound.center;
             Touch(0, at, TouchPhase.Began);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Moved);
@@ -588,7 +588,8 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(MessageIcon.worldBound.Overlaps(panel.worldBound), $"{where}: the icon of the messages covers {panel.name}");
             }
             var (words, window) = (line.Q<Label>(className: "words"), line.Q(className: "window"));
-            Assert.Greater(window.layout.width, 60, $"{where}: hardly any room for '{words.text}'");
+            // Beside an amount on the smallest phone they run.
+            Assert.Greater(window.layout.width, 50, $"{where}: hardly any room for '{words.text}'");
             Assert.LessOrEqual(words.layout.height, line.contentRect.height, $"{where}: '{words.text}' is cut");
         }
     }

@@ -96,8 +96,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(icon.yMin - 3, badge.yMin, 1, where);
         }
 
-        // Open and closed, on every screen: what an icon shows stands in its middle. So does the picture under every badge
-        // there is, clear of it. A badge added later fails here until it shows.
         // The money at the top has a document of its own, which needs the palette too.
         [UnityTest]
         public IEnumerator MoneyIsGoldOnEveryPanel()
@@ -111,10 +109,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(gold, closed.Q(className: "fold-picture").resolvedStyle.unityBackgroundImageTintColor, "The coins on the closed panel");
             Assert.AreEqual(gold, closed.Q(className: "fold-value").resolvedStyle.color, "The money on the closed panel");
             SetCash(2480);
-            yield return Within(5, () => !_flight.Q("again").ClassListContains("over"));
+            yield return Within(5, () => _flight.Q("again").enabledSelf && !_flight.Q("again").ClassListContains("over"));
+            yield return LayoutSettles();
             Assert.AreEqual(gold, _flight.Q("again-price").resolvedStyle.color, "The price of one more");
         }
 
+        // Open and closed, on every screen: what an icon shows stands in its middle. So does the picture under every badge
+        // there is, clear of it. A badge added later fails here until it shows.
         [UnityTest]
         public IEnumerator EveryPictureIsInTheMiddleAndClearOfItsBadge()
         {

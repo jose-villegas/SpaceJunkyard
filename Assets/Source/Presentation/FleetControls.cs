@@ -34,6 +34,8 @@ namespace SpaceJunkyard.Presentation
         private Refusal _reason;
         private bool _pictured;
         private bool _pushed;
+        // How far down the map went before it made room.
+        private float _mapBottom;
         // The refusal has its own words and size, not those of the one before it.
         private bool _came;
         // The player opened the map after the refusal came.
@@ -59,6 +61,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.Bought += Answer;
             _refusal.RegisterCallback<GeometryChangedEvent>(Measure);
             _mapPanel.RegisterCallback<GeometryChangedEvent>(Measure);
+            _panel.RegisterCallback<GeometryChangedEvent>(Measure);
             _measure = _refusal.schedule.Execute(() =>
             {
                 _came = true;
@@ -77,6 +80,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.FleetChanged -= Refresh;
             _bridge.Bought -= Answer;
             _mapPanel.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _panel.UnregisterCallback<GeometryChangedEvent>(Measure);
             _refusal.Comes -= PreferRefusal;
             _refusal.Left -= GiveBack;
             _refusal.RemoveFromHierarchy();
@@ -207,9 +211,20 @@ namespace SpaceJunkyard.Presentation
         // Whichever came last has the column, if there is no room for both.
         private void MakeRoom()
         {
-            var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
-            if (!_came || !(top < _mapPanel.worldBound.yMax))
+            if (!_came)
             {
+                return;
+            }
+            var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
+            var bottom = _pushed ? _mapBottom : _mapPanel.worldBound.yMax;
+            if (_pushed || !(top < bottom))
+            {
+                // A shorter one took the place of the one that needed the room.
+                if (_pushed && top >= bottom)
+                {
+                    _pushed = false;
+                    _map.GiveWay(false);
+                }
                 return;
             }
             if (_mapLast)
@@ -218,6 +233,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _pushed = true;
+            _mapBottom = bottom;
             _map.GiveWay(true);
         }
 
