@@ -275,6 +275,26 @@ namespace SpaceJunkyard.Tests
             yield return Holds(() => Said() == "", "Seen before");
         }
 
+        // The yard has just covered the flight, whose buttons still lose their colour, and the flight goes with a message on it.
+        // A transition begun on an icon then never ends, and Unity reports it again and again, also on later screens.
+        [UnityTest]
+        public IEnumerator AMessageLeavesNothingRunningWhenItsScreenGoes()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetSale(ship);
+            yield return Within(5, () => Said() != "");
+            ButtonLock.Set(_flight, false);
+            yield return null;
+            _flight.style.display = DisplayStyle.None;
+            yield return null;
+            yield return null;
+            _flight.RemoveFromHierarchy();
+            yield return Seconds(0.4f);
+        }
+
         // Its second burn may take the last energy, and it arrives all the same. Badge, state line and message agree.
         [UnityTest]
         public IEnumerator AnEmptyShipSaysSoOnlyOnceItStands()

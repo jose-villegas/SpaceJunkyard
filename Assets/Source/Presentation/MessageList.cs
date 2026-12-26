@@ -380,7 +380,7 @@ namespace SpaceJunkyard.Presentation
 
             private void Leave(MessageEnd why)
             {
-                if (why != MessageEnd.Replaced)
+                if (why != MessageEnd.Replaced && !_popUp.OffScreen)
                 {
                     Place.RemoveFromClassList("taken");
                     Expire();

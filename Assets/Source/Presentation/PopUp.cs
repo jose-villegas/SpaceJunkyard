@@ -93,6 +93,9 @@ namespace SpaceJunkyard.Presentation
         internal bool Held => _time.Held;
         // Until it leaves by itself, if nobody holds it.
         internal double SecondsLeft => Math.Max(_time.Left, _row.Unseen);
+        // With its whole screen. Whoever hears that it left changes no looks then: Unity would begin a transition on an
+        // element that is leaving, and never end it.
+        internal bool OffScreen => _root == null;
         // It asks for frames only while there is something to see.
         internal bool Running => _frames.isActive;
 
