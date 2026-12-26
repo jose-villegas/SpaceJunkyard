@@ -63,7 +63,7 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             var words = _text.Format("tip.paid", "n", sale.Cells);
-            var paid = $"+${sale.Paid}";
+            var paid = $"<money><coins/>+${sale.Paid}</money>";
             if (_sale != sale.Number)
             {
                 _sale = sale.Number;

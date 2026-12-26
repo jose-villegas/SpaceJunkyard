@@ -9,6 +9,7 @@ using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
@@ -212,8 +213,8 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(52, rows.layout.height, 0.6f);
                 Assert.IsTrue(Inside(rows.worldBound, Lines()[1].worldBound), "The worst");
                 CheckLeftColumn(resources, rows, ship, "scrolls");
-                yield return CheckFades(rows, () => rows.scrollOffset.y, y => rows.scrollOffset = new Vector2(0, y),
-                    rows.contentViewport, rows.contentContainer, "messages");
+                Assert.IsFalse(Shown(rows.verticalScroller), "No scroll bar");
+                Assert.IsNull(rows.hierarchy.Children().FirstOrDefault(part => part.ClassListContains("fade")), "No box on the sky");
 
                 // News counts again, and with a single line there is room for both.
                 SetSale(entity);
@@ -360,6 +361,46 @@ namespace SpaceJunkyard.Tests
             words.Say(RoleText.Literal(name));
             Assert.AreEqual((name, false), (words.text, words.enableRichText));
             line.RemoveFromHierarchy();
+        }
+
+        // A dynamic font adds a sign it misses while the game runs. This one has them all before anything is drawn, so nothing
+        // ever changes its file, and a build has them too.
+        [Test]
+        public void TheFontOfTheSignsHasThemAllFromTheStart()
+        {
+            var codes = new uint[]
+            {
+                0xE049, 0xE055, 0xE06C, 0xE086, 0xE097, 0xE0F9, 0xE0FF, 0xE117, 0xE128, 0xE129, 0xE178, 0xE18E, 0xE193,
+                0xE1B2, 0xE1E0, 0xE204, 0xE286, 0xE28F, 0xE2A1, 0xE2AF, 0xE2B5, 0xE2D0, 0xE3E7, 0xE530, 0xE59D
+            };
+            var font = Resources.Load<FontAsset>("Fonts & Materials/Signs");
+            CollectionAssert.AreEquivalent(codes, font.characterTable.Select(sign => sign.unicode));
+            foreach (var sign in font.characterTable)
+            {
+                var at = sign.glyph.glyphRect;
+                Assert.IsTrue(at.width > 0 && at.height > 0, $"{sign.unicode:X} is empty");
+            }
+            CollectionAssert.Contains(codes, (uint)RoleText.Coins);
+            Assert.IsFalse(new UnityEditor.SerializedObject(font).FindProperty("m_ClearDynamicDataOnBuild").boolValue, "A build empties it");
+        }
+
+        [UnityTest]
+        public IEnumerator AnAmountHasACoinBeforeIt()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            Assert.IsTrue(Resources.Load<FontAsset>("Fonts & Materials/Signs").HasCharacter(RoleText.Coins));
+            var words = new RoleText { style = { position = Position.Absolute, left = 0, top = 0, whiteSpace = WhiteSpace.Normal } };
+            _root.Q("yard").Add(words);
+            words.Say("<money>-$70</money>");
+            yield return LayoutSettles();
+            var (bare, size) = (words.layout.size, words.resolvedStyle.fontSize);
+            words.Say("<money><coins/>-$70</money>");
+            yield return LayoutSettles();
+            Assert.AreEqual("-$70", words.Words, "Nobody reads the coin");
+            Assert.AreEqual(bare.x + 1.25f * size, words.layout.width, 1.5f, "As wide as the coin and its gap, not as its tag");
+            Assert.AreEqual(bare.y, words.layout.height, 0.6f, "The line gets no higher");
+            words.RemoveFromHierarchy();
         }
 
         // What is being built stays on its tile, whichever ship is in view meanwhile.

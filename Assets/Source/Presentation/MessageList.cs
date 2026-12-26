@@ -74,7 +74,8 @@ namespace SpaceJunkyard.Presentation
             _gone.Pause();
             _scroll = panel.schedule.Execute(ScrollToLatest);
             _scroll.Pause();
-            EdgeFades.Watch(_rows, false);
+            // Without soft edges: only the sky lies behind the lines, where a fade shows as a box.
+            _rows.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             _toggle.Tapped += Tap;
             _area.CompactChanged += Tap;
             _area.RegisterCallback<GeometryChangedEvent>(Measure);

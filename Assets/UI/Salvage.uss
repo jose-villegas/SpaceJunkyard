@@ -410,10 +410,6 @@
 #messages .pop-up.closable {
     padding-right: 36px;
 }
-/* Nothing but the sky lies behind it, where a higher one shows as a box. */
-#messages > .fade {
-    height: 12px;
-}
 #selection-panel .pop-up .out {
     right: 1px;
     height: 34px;
