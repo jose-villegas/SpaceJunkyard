@@ -313,7 +313,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _ship = ship.Ship;
                 Button.tooltip = name;
-                Button.EnableInClassList("chosen", chosen);
+                ButtonRole.Mark(Button, "chosen", chosen);
                 ShowPicture(Button, _picture, ship.Picture);
                 _number.text = ship.Picture != null ? "" : $"{ship.Number}";
                 _state.Show(ship.Level, ship.Doing);

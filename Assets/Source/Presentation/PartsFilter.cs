@@ -82,6 +82,9 @@ namespace SpaceJunkyard.Presentation
             _handle.Add(_past);
             _handle.Add(new VisualElement { name = "filter-ring", pickingMode = PickingMode.Ignore });
             connect(_handle, Toggle);
+            // The keys colour its lower edge too, as long as they are in use.
+            _handle.RegisterCallback<FocusEvent>(_ => _handle.MarkDirtyRepaint());
+            _handle.RegisterCallback<BlurEvent>(_ => _handle.MarkDirtyRepaint());
             _options.contentContainer.AddToClassList("filter-grid");
             _fades = EdgeFades.Watch(_options);
             AddChoices();
@@ -126,7 +129,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             IsOpen = _focused = false;
-            _handle.RemoveFromClassList("open");
+            ButtonRole.Mark(_handle, "open", false);
             LetPick(false);
             _shelf.style.marginTop = 0;
             _growth.Go(0, UiMotion.Short);
@@ -188,10 +191,12 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var all = choice == _current;
-            _current?.RemoveFromClassList("active");
             _current = all ? null : choice;
-            _current?.AddToClassList("active");
-            _handle.EnableInClassList("active", !all);
+            foreach (var button in _buttons)
+            {
+                ButtonRole.Mark(button, "active", button == _current);
+            }
+            ButtonRole.Mark(_handle, "active", !all);
             _past.Show(_kind);
             _kind = all ? PartKind.None : kind;
             _icon.Show(_kind);
@@ -240,7 +245,7 @@ namespace SpaceJunkyard.Presentation
             }
             _beforeOpen();
             IsOpen = true;
-            _handle.AddToClassList("open");
+            ButtonRole.Mark(_handle, "open", true);
             Arrange();
             LetPick(true);
             _growth.Go(1, UiMotion.Middle);
@@ -259,11 +264,13 @@ namespace SpaceJunkyard.Presentation
         private void ShowFocus()
         {
             _panel.AddToClassList("filter-navigation");
+            _handle.MarkDirtyRepaint();
         }
 
         private void Outside(PointerDownEvent evt)
         {
             _panel.RemoveFromClassList("filter-navigation");
+            _handle.MarkDirtyRepaint();
             if (!IsOpen || evt.target is not VisualElement target || _handle.Contains(target) || target == _handle)
             {
                 return;

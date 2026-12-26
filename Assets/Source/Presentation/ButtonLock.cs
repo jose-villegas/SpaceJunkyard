@@ -23,10 +23,18 @@ namespace SpaceJunkyard.Presentation
             element.SetEnabled(enabled);
             if (!Ends.TryGetValue(element, out var end))
             {
-                end = element.schedule.Execute(() => element.RemoveFromClassList(Changing));
+                end = element.schedule.Execute(() => End(element));
                 Ends.Add(element, end);
             }
             end.ExecuteLater(Milliseconds);
+        }
+
+        // Once an element has changed its colours softly, Unity no longer draws it anew for another colour. It only passes on
+        // those of the edges that have a width, and the round corners of the lower edge take theirs from the sides.
+        private static void End(VisualElement element)
+        {
+            element.RemoveFromClassList(Changing);
+            element.MarkDirtyRepaint();
         }
     }
 }

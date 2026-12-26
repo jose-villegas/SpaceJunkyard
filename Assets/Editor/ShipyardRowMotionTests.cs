@@ -38,6 +38,91 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(glide.Running);
         }
 
+        // As drawn, not as the style has it: the round corners of the lower edge have its colour once a change is over.
+        [UnityTest]
+        public IEnumerator TheCornersOfTheFilterAndJoinFollowTheirLowerEdge([Values(false, true)] bool less)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var reduced = UiMotion.Reduced;
+            try
+            {
+                UiMotion.Reduced = less;
+                UiSize.Choose(130);
+                yield return UseScreen(1334, 750, 326);
+                LoadMochi();
+                yield return Open("tray");
+                yield return Seconds(0.6f);
+                AssertLip("parts-filter", "button-lip", "At first");
+                for (var turn = 0; turn < 2; turn++)
+                {
+                    foreach (var lip in new[] { "chosen-lip", "button-lip" })
+                    {
+                        TapButton("parts-filter", 1);
+                        yield return Seconds(0.6f);
+                        TapButton("filter-tanks", 1);
+                        yield return Seconds(0.6f);
+                        AssertLip("parts-filter", lip, $"Turn {turn}");
+                    }
+                }
+                Hold(1);
+                yield return Seconds(0.6f);
+                AssertLip("blend", "chosen-lip", "A part is chosen");
+                foreach (var lip in new[] { "button-lip", "chosen-lip", "button-lip" })
+                {
+                    TapButton("blend", 1);
+                    yield return Seconds(0.6f);
+                    AssertLip("blend", lip, "Joined another way");
+                }
+                // Another part, and none in between, where the button locks and opens again.
+                Hold(-1);
+                yield return Seconds(0.6f);
+                Hold(2);
+                yield return Seconds(0.6f);
+                AssertLip("blend", "chosen-lip", "Another part");
+                // With the keys, which colour it for as long as they are in use.
+                Press("parts-filter");
+                yield return Seconds(0.6f);
+                Press("filter-tanks");
+                yield return Seconds(0.6f);
+                AssertLip("parts-filter", "focus", "Set with the keys");
+                Tap(FreePlace());
+                yield return Seconds(0.6f);
+                AssertLip("parts-filter", "chosen-lip", "A finger again");
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
+                LeavePhone(saved);
+            }
+        }
+
+        // In the middle of the edge and well inside both corners. A picture is read from its lower edge up.
+        private void AssertLip(string name, string colour, string where)
+        {
+            var area = _root.Q(name).worldBound;
+            var radius = _root.Q(name).resolvedStyle.borderBottomLeftRadius;
+            const float angle = 35 * Mathf.Deg2Rad;
+            var side = radius * (1 - Mathf.Cos(angle));
+            var up = radius - (radius - 2) * Mathf.Sin(angle);
+            var scale = _screen.width / _root.panel.visualTree.layout.width;
+            var picture = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            var active = RenderTexture.active;
+            RenderTexture.active = _screen;
+            var seen = new[] { new Vector2(area.center.x, area.yMax - 2), new Vector2(area.xMin + side, area.yMax - up), new Vector2(area.xMax - side, area.yMax - up) }
+                .Select(place =>
+                {
+                    picture.ReadPixels(new Rect(Mathf.Floor(place.x * scale), _screen.height - 1 - Mathf.Floor(place.y * scale), 1, 1), 0, 0);
+                    return picture.GetPixel(0, 0);
+                }).ToArray();
+            RenderTexture.active = active;
+            UnityEngine.Object.Destroy(picture);
+            AssertColour(PaletteTests.Named(colour), seen[0], $"{where}: the middle of {name}");
+            AssertColour(PaletteTests.Named(colour), seen[1], $"{where}: the left corner of {name}");
+            AssertColour(PaletteTests.Named(colour), seen[2], $"{where}: the right corner of {name}");
+        }
+
         // Also while the game stands still.
         [UnityTest]
         public IEnumerator TheChoicesGrowWhileTheCardsMakeRoom([Values(false, true)] bool stopped)

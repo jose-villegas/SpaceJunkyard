@@ -423,7 +423,7 @@ namespace SpaceJunkyard.Presentation
         {
             foreach (var name in Tools)
             {
-                _root.Q(name).EnableInClassList("active", name == tool);
+                ButtonRole.Mark(_root.Q(name), "active", name == tool);
             }
             _tools.Choose(Array.IndexOf(Tools, tool));
         }
@@ -470,7 +470,7 @@ namespace SpaceJunkyard.Presentation
             Allow("blend", soft != null);
             if (_chosen || !_growth.Running)
             {
-                _root.Q("blend").EnableInClassList("active", soft == true);
+                ButtonRole.Mark(_root.Q("blend"), "active", soft == true);
             }
             if (_chosen)
             {
@@ -833,7 +833,7 @@ namespace SpaceJunkyard.Presentation
             if (rests && !_chosen)
             {
                 // Out of sight, so that the next part does not begin with it.
-                _root.Q("blend").RemoveFromClassList("active");
+                ButtonRole.Mark(_root.Q("blend"), "active", false);
             }
         }
 
@@ -945,8 +945,8 @@ namespace SpaceJunkyard.Presentation
 
         private void MarkFolds()
         {
-            _root.Q("tray-toggle").EnableInClassList("active", IsOpen("tray"));
-            _root.Q("design-toggle").EnableInClassList("active", IsOpen("design"));
+            ButtonRole.Mark(_root.Q("tray-toggle"), "active", IsOpen("tray"));
+            ButtonRole.Mark(_root.Q("design-toggle"), "active", IsOpen("design"));
             // A folded panel keeps its room, but the ship behind it is free to touch.
             _parts.pickingMode = IsOpen("tray") ? PickingMode.Position : PickingMode.Ignore;
             ShowActions();
