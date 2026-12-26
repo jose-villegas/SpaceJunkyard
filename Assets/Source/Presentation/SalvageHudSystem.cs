@@ -81,6 +81,10 @@ namespace SpaceJunkyard.Presentation
         internal float ShipRadius { get; private set; }
         // How far from the selected ship the farthest view must see, in world units. See FlightView.Reach.
         internal float Reach { get; private set; }
+        // The planet that the selected ship goes round: where it is, and seen from the ship. Without a planet its radius is 0.
+        internal Vector3 Planet { get; private set; }
+        internal Vector3 PlanetFromShip { get; private set; }
+        internal float PlanetRadius { get; private set; }
         // How much further the flight camera is than in the usual view. Guides keep their size on screen with it, from
         // the moment the camera moves.
         internal float ViewScale
@@ -156,6 +160,7 @@ namespace SpaceJunkyard.Presentation
             UpdateSelection(entity);
             UpdateBurn(entity);
             ShipRadius = SystemAPI.TryGetSingleton<ShipExtent>(out var extent) && extent.Ship == entity ? extent.Radius : 0;
+            UpdatePlanet(entity);
             UpdateReach(entity);
             UpdateFleet(entity);
             Updated?.Invoke();
@@ -269,6 +274,14 @@ namespace SpaceJunkyard.Presentation
                 UpdateExposure(center, range);
                 OrbitChanged(center, orbit, flight);
             }
+        }
+
+        private void UpdatePlanet(Entity entity)
+        {
+            SystemAPI.TryGetComponent<OrbiterPoint>(entity, out var home);
+            PlanetFromShip = -SystemAPI.GetComponent<Orbiter>(entity).CalculateCurrentEllipticalPosition(default);
+            Planet = (Vector3)SystemAPI.GetComponent<LocalToWorld>(entity).Position + PlanetFromShip;
+            PlanetRadius = SystemAPI.TryGetComponent<ShadowCaster>(home.Body, out var body) ? body.Radius : 0;
         }
 
         private void UpdateReach(Entity entity)
