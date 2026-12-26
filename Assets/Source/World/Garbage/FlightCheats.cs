@@ -1,6 +1,7 @@
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
 using Unity.Entities;
@@ -22,6 +23,7 @@ namespace SpaceJunkyard.World.Garbage
                 var fuel = manager.GetComponentData<ShipFuel>(ship);
                 fuel.Remaining = fuel.Capacity * math.saturate(share);
                 manager.SetComponentData(ship, fuel);
+                CheatMark.Set(manager);
             }
         }
 
@@ -33,6 +35,7 @@ namespace SpaceJunkyard.World.Garbage
                 // What is set aside for the second burn stays, as it does in the dark.
                 energy.Remaining = math.max(energy.Kept, energy.Capacity * math.saturate(share));
                 manager.SetComponentData(ship, energy);
+                CheatMark.Set(manager);
             }
         }
 
@@ -43,6 +46,7 @@ namespace SpaceJunkyard.World.Garbage
                 var cargo = manager.GetComponentData<ShipCargo>(ship);
                 cargo.Count = full ? cargo.Capacity : 0;
                 manager.SetComponentData(ship, cargo);
+                CheatMark.Set(manager);
             }
         }
 
@@ -62,6 +66,7 @@ namespace SpaceJunkyard.World.Garbage
                     var limit = manager.GetComponentData<GarbagePatch>(pocket).SpawnConfiguration.SpawnLimit;
                     control.NextSpawnTime = now - Batches * limit * control.Interval;
                     manager.SetComponentData(pocket, control);
+                    CheatMark.Set(manager);
                 }
             }
         }
@@ -97,6 +102,7 @@ namespace SpaceJunkyard.World.Garbage
                     manager.SetComponentData(ship, default(OrbitTransfer));
                     CancelBurn(manager, ship);
                     manager.SetComponentData(ship, default(CollectRequest));
+                    CheatMark.Set(manager);
                     return true;
                 }
             }

@@ -31,7 +31,7 @@
     height: 82px;
     color: rgb(255, 196, 72);
 }
-#menu Button, #language-popup Button {
+#menu Button, #language-popup Button, #question Button {
     background-image: none;
     -unity-font-style: bold;
     font-size: 21px;
@@ -45,13 +45,39 @@
     height: 56px;
     min-width: 250px;
 }
-#menu #play {
+#menu #play, #menu #continue {
     font-size: 30px;
     height: 70px;
     min-width: 310px;
     border-radius: 28px;
+}
+#menu #play, #menu #continue, #question #question-save {
     background-color: rgb(255, 194, 80);
     border-color: rgb(194, 87, 52);
+}
+#menu #continue, #continue-reason {
+    display: none;
+}
+.offered #title {
+    margin-bottom: 14px;
+}
+#menu .offered #continue {
+    display: flex;
+}
+#continue-reason, #question-note {
+    font-size: 18px;
+    color: rgb(255, 242, 204);
+    margin: 0;
+    padding: 0;
+}
+/* A new game steps back behind the one that goes on. */
+#menu .offered #play {
+    font-size: 21px;
+    height: 56px;
+    min-width: 250px;
+    border-radius: 22px;
+    background-color: rgb(126, 234, 215);
+    border-color: rgb(46, 122, 142);
 }
 #sheet {
     display: none;
@@ -193,7 +219,7 @@
     border-color: rgb(255, 194, 80);
 }
 /* The languages in a pop-up over everything else, which dims; a tap on the dim closes it. */
-#language-popup {
+#language-popup, #question {
     display: none;
     position: absolute;
     left: 0;
@@ -202,13 +228,15 @@
     bottom: 0;
     background-color: rgba(4, 7, 22, 0.72);
 }
-#language-safe {
+#language-safe, #question-safe {
     justify-content: center;
     align-items: center;
 }
-#language-card {
+#language-card, #question-card {
     background-color: rgb(15, 21, 54);
     border-radius: 32px;
+}
+#language-card {
     padding: 14px 12px;
     width: 86%;
     max-width: 880px;
@@ -226,12 +254,49 @@
     flex-shrink: 0;
     padding: 0 6px 0 10px;
 }
-#language-title {
+#language-title, #question-ask {
     font-size: 22px;
     -unity-font-style: bold;
     color: rgb(255, 242, 204);
     margin: 0;
     padding: 0;
+}
+#question {
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+#question.open {
+    display: flex;
+}
+#question.seen {
+    opacity: 1;
+}
+#question-card {
+    width: 640px;
+    max-width: 94%;
+    max-height: 94%;
+    padding: 20px 14px 14px;
+}
+#question-card Label {
+    margin: 0 6px;
+    white-space: normal;
+}
+#question-card #question-note {
+    margin: 6px 6px 12px;
+}
+/* As wide as one another, and high enough for the longest words of any language. */
+#question-answers {
+    flex-direction: row;
+    align-items: stretch;
+}
+#question #question-answers Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: auto;
+    min-height: 56px;
+    font-size: 18px;
+    white-space: normal;
 }
 #language-popup #language-close {
     min-width: 120px;
@@ -282,13 +347,13 @@
     color: rgb(22, 32, 63);
 }
 /* Lighter under the pointer, as in the yard. */
-#menu Button:hover, #language-popup Button:hover {
+#menu Button:hover, #language-popup Button:hover, #question Button:hover {
     background-color: rgb(158, 242, 228);
 }
 #choices Button:hover, #sizes Button:hover, #menu #language-choice:hover {
     background-color: rgb(62, 78, 120);
 }
-#menu #play:hover, #choices Button.selected:hover {
+#menu #play:hover, #question #question-save:hover, #choices Button.selected:hover {
     background-color: rgb(255, 208, 112);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
@@ -376,6 +441,19 @@
 }
 #menu.compact #sizes Button, #menu.compact #language-choice {
     min-width: 0;
+    font-size: 16px;
+}
+#question-safe.compact #question-card {
+    padding: 12px 8px 8px;
+    border-radius: 22px;
+}
+#question-safe.compact #question-note {
+    font-size: 16px;
+}
+#question #question-safe.compact #question-answers Button {
+    min-height: 48px;
+    margin: 4px;
+    padding: 4px 6px;
     font-size: 16px;
 }
 #language-safe.compact #language-title {

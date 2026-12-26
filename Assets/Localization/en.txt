@@ -5,6 +5,17 @@
 @fonts = latin
 
 menu.play = Play
+menu.continue = Continue
+menu.newGame = New game
+menu.saveFirst = Save first?
+menu.saveLoses = The automatic save will be replaced.
+menu.save = Save
+menu.cancel = Cancel
+menu.dontSave = Don't save
+menu.notLoaded = Couldn't be loaded
+menu.staysStored = The save is kept. The new game may not be saved automatically.
+menu.notSaved = Not saved
+menu.savesFull = All {n} places for your saves are taken.
 menu.settings = Settings
 menu.effects = Effects
 menu.ambience = Ambience

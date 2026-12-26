@@ -5,6 +5,17 @@
 @fonts = latin
 
 menu.play = Graj
+menu.continue = Kontynuuj
+menu.newGame = Nowa gra
+menu.saveFirst = Najpierw zapisać?
+menu.saveLoses = Zapis automatyczny zostanie zastąpiony.
+menu.save = Zapisz
+menu.cancel = Anuluj
+menu.dontSave = Nie zapisuj
+menu.notLoaded = Nie udało się wczytać
+menu.staysStored = Zapis pozostanie. Nowa gra może nie zapisywać się automatycznie.
+menu.notSaved = Nie zapisano
+menu.savesFull = Wszystkie miejsca na zapisy ({n}) są zajęte.
 menu.settings = Ustawienia
 menu.effects = Efekty
 menu.ambience = Otoczenie
