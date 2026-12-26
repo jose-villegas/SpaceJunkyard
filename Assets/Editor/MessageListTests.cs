@@ -1,0 +1,437 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // What the ship in view has to say, on top of its panel.
+    public partial class ShipyardTests
+    {
+        private const string Stuck = "No fuel route";
+        private const string Flat = "No energy";
+        private const string Sold = "Cells sold: 7";
+
+        private Button MessageIcon => _flight.Q<Button>("message-toggle");
+        private string MessageCount => MessageIcon.Q<Label>(className: "fold-value").text;
+
+        [UnityTest]
+        public IEnumerator ALineLeavesAndItsSignStaysWhileTheReasonLasts()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            var panel = _flight.Q("message-panel");
+            var badge = _flight.Q("message-state");
+            HoldBattery(ship);
+            yield return LayoutSettles();
+            Assert.IsFalse(Shown(panel), "Nothing to say");
+
+            SetSale(ship);
+            yield return Within(5, () => Said() == Sold);
+            Assert.AreEqual("+$70", Amount());
+            Assert.IsTrue(Says(badge, "info"));
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Said() == $"{Sold} | {Flat} | {Stuck}");
+            yield return Arrive();
+            Assert.IsTrue(Says(badge, "error"), "The worst of them");
+            Assert.AreEqual("3", MessageCount);
+            Assert.AreEqual(MessageIcon.worldBound.center.y, Lines()[2].worldBound.center.y, 1, "The worst beside the icon");
+            Assert.Less(Lines()[1].worldBound.yMax, Lines()[2].worldBound.yMin);
+            Assert.Less(Lines()[0].worldBound.yMax, Lines()[1].worldBound.yMin);
+
+            // Each in its own time, and the others move down.
+            var above = Lines()[1].worldBound.y;
+            Release();
+            PassLines(MessageTime.Seconds(MessageLevel.Info, Sold + "+$70", false) + 0.1);
+            Assert.AreEqual($"{Flat} | {Stuck}", Said());
+            Assert.AreEqual("2", MessageCount, "A receipt is over with its line");
+            PassLines(MessageTime.Seconds(MessageLevel.Error, Stuck, false));
+            Assert.AreEqual("", Said());
+            Assert.IsTrue(Shown(panel) && Says(badge, "error"), "It still cannot go on");
+            Assert.AreEqual(("2", PanelSize.Icon), (MessageCount, SizeOf(panel)));
+
+            // A tap brings back what still lasts. With one of them pushed away, the next tap brings that one back.
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual($"{Flat} | {Stuck}", Said());
+            Assert.AreEqual(PanelSize.Open, SizeOf(panel));
+            yield return Arrive();
+            Assert.AreEqual(above, Lines()[0].worldBound.y, 1);
+            var at = Lines()[1].worldBound.center;
+            Touch(0, at, TouchPhase.Began);
+            Touch(0, at - new Vector2(80, 0), TouchPhase.Moved);
+            Touch(0, at - new Vector2(80, 0), TouchPhase.Ended);
+            Assert.AreEqual((Flat, "2"), (Said(), MessageCount));
+            var place = Lines()[0].worldBound.y;
+            yield return null;
+            yield return null;
+            Assert.Less(Lines()[0].worldBound.y, place + 45, "It moves, it does not jump");
+            yield return Within(2, () => Lines()[0].worldBound.y > place + 51);
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual($"{Flat} | {Stuck}", Said());
+
+            // With all of them there, a tap closes the list. Closed is closed.
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual(("", "2", PanelSize.Icon), (Said(), MessageCount, SizeOf(panel)));
+            SetPhase(ship, CollectionPhase.NoBuyer);
+            yield return SetCharge(ship, 0.9);
+            yield return Within(5, () => MessageCount == "1");
+            Assert.AreEqual("", Said());
+            Assert.IsTrue(Says(badge, "error"));
+            SetPhase(ship, CollectionPhase.Idle);
+            yield return Within(5, () => !Shown(panel));
+
+            // It stays closed in the next game, until it is opened.
+            yield return LaunchMochi();
+            HoldBattery(Ship(World));
+            SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => MessageCount == "1");
+            Assert.AreEqual("", Said());
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual(Stuck, Said());
+        }
+
+        [UnityTest]
+        public IEnumerator ARefusedOrderSaysWhyThoughTheListIsClosed()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            var panel = _flight.Q("message-panel");
+            HoldBattery(ship);
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Said() == Stuck);
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual("", Said());
+            var order = World.GetComponentData<Collector>(ship);
+            order.Finish();
+            World.SetComponentData(ship, order);
+            yield return SetCells(ship, 5);
+            SetFuel(ship, 0);
+            yield return Within(5, () => _flight.Q("collect").enabledSelf && !Shown(panel));
+
+            PressFlight("collect");
+            yield return Within(5, () => Said() == Stuck);
+            Assert.AreEqual(PanelSize.Open, SizeOf(panel));
+            yield return LayoutSettles();
+            PassLines(20);
+            Assert.AreEqual(("", "1", PanelSize.Icon), (Said(), MessageCount, SizeOf(panel)), "Closed again");
+        }
+
+        [UnityTest]
+        public IEnumerator EachShipHasItsOwnMessages()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var other = AddShip(ship);
+            HoldBattery(other);
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Said() == Stuck);
+            using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return Within(5, () => Said() == "");
+            Assert.IsEmpty(_flight.Q("messages").Query<PopUp>().Where(line => line.Running).ToList(), "At once");
+            selection.SetSingleton(new ShipSelection { Ship = ship });
+            yield return Within(5, () => Said() == Stuck);
+        }
+
+        // On a small phone the list and the ship share little height: whichever came last has it.
+        [UnityTest]
+        public IEnumerator TheShipAndItsMessagesMakeRoomForEachOther()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var entity = Ship(World);
+            HoldBattery(entity);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var ship = _root.Q("selection-panel");
+            var rows = _root.Q<ScrollView>("messages");
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return Within(5, () => Said() == Stuck);
+                yield return Arrive();
+                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One line always has room");
+                CheckLeftColumn(resources, rows, ship, "one line");
+
+                yield return SetCharge(entity, 0);
+                yield return Within(5, () => Lines().Count == 2);
+                yield return Arrive();
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "It gives way");
+                Assert.IsTrue(Shown(_root.Q("collect")) && Shown(_root.Q("sell")));
+                CheckLeftColumn(resources, rows, ship, "two lines");
+
+                // The player wants the ship, so the messages get shorter. The worst stays in sight, and the rest scrolls.
+                SpaceJunkyardTests.Submit(_root.Q<Button>("ship-toggle"));
+                yield return Arrive();
+                Assert.AreEqual(PanelSize.Open, SizeOf(ship));
+                Assert.AreEqual(52, rows.layout.height, 0.6f);
+                Assert.IsTrue(Inside(rows.worldBound, Lines()[1].worldBound), "The worst");
+                CheckLeftColumn(resources, rows, ship, "scrolls");
+                yield return CheckFades(rows, () => rows.scrollOffset.y, y => rows.scrollOffset = new Vector2(0, y),
+                    rows.contentViewport, rows.contentContainer, "messages");
+
+                // News counts again, and with a single line there is room for both.
+                SetSale(entity);
+                yield return Within(5, () => Lines().Count == 3);
+                yield return Arrive();
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship));
+                CheckLeftColumn(resources, rows, ship, "three lines");
+                yield return SetCharge(entity, 0.9);
+                Release();
+                PassLines(20);
+                yield return Within(2, () => SizeOf(ship) == PanelSize.Open);
+                Assert.AreEqual("1", MessageCount);
+
+                // Closed by the player it stays closed.
+                yield return Fold(resources, "ship-toggle", PanelSize.Icon);
+                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Arrive();
+                Assert.AreEqual(Stuck, Said());
+                Assert.AreEqual(PanelSize.Icon, SizeOf(ship));
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // The ship's panel has styles for its buttons, which the x of a message must not get.
+        [UnityTest]
+        public IEnumerator TheMouseClosesALineOnTheShip()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Said() == Stuck);
+            yield return Arrive();
+            var line = Lines()[0];
+            var close = line.Q("pop-up-out");
+            Assert.AreEqual(new Vector2(34, 34), close.layout.size);
+            Assert.AreEqual(0, close.resolvedStyle.borderBottomWidth);
+            Assert.AreEqual(line.worldBound.center.y, close.worldBound.center.y, 3);
+            Assert.IsTrue(Inside(line.worldBound, close.worldBound));
+            Assert.LessOrEqual(line.Q(className: "window").worldBound.xMax, close.worldBound.xMin + 0.5f, "Beside the words");
+            MoveMouse(close.worldBound.center, Vector2.one);
+            MouseButton(EventType.MouseDown, close.worldBound.center, 0);
+            MouseButton(EventType.MouseUp, close.worldBound.center, 0);
+            Assert.AreEqual(("", "1"), (Said(), MessageCount));
+        }
+
+        [UnityTest]
+        public IEnumerator LongWordsRunOnOneLineUntilSomeoneHoldsThem()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var line = new PopUp(true) { OnlySideways = true, style = { position = Position.Absolute, left = Length.Percent(40), top = Length.Percent(40), width = 150 } };
+            _root.Q("yard").Add(line);
+            line.Show(MessageLevel.Error, "Far too many words for a line this short", true);
+            yield return LayoutSettles();
+            var (words, window) = (line.Q<Label>(className: "words"), line.Q(className: "window"));
+            var hidden = words.layout.width - window.layout.width;
+            Assert.Greater(hidden, 30);
+            Assert.Less(words.layout.height, 30, "One line");
+            float At() => words.style.translate.value.x.value;
+            void Pass(float seconds)
+            {
+                for (; seconds > 0; seconds -= 0.02f)
+                {
+                    line.Pass(Mathf.Min(seconds, 0.02f));
+                }
+            }
+
+            (bool, bool) Soft() => (line.Q("fade-left").ClassListContains("shown"), line.Q("fade-right").ClassListContains("shown"));
+            Pass(1);
+            Assert.AreEqual(0, At(), "Time to begin reading");
+            Assert.AreEqual((false, true), Soft(), "More to come");
+            var (edge, clay) = (line.Q("fade-right"), line.resolvedStyle.backgroundColor);
+            Assert.AreEqual(clay, edge.resolvedStyle.color, "It fades into the clay");
+            Assert.AreEqual((window.worldBound.xMax, window.worldBound.height), (edge.worldBound.xMax, edge.worldBound.height));
+            Pass(1.5f);
+            Assert.Less(At(), -1);
+            Assert.AreEqual((true, true), Soft());
+            Touch(0, line.worldBound.center, TouchPhase.Began);
+            var held = At();
+            Pass(5);
+            Assert.AreEqual(held, At());
+            Touch(0, line.worldBound.center, TouchPhase.Canceled);
+            Pass(hidden / 30);
+            Assert.AreEqual(-hidden, At(), 0.5f, "The end is in sight");
+            Assert.AreEqual((true, false), Soft());
+            Pass(2.1f);
+            Assert.AreEqual(0, At(), 0.5f, "Back again");
+            line.RemoveFromHierarchy();
+        }
+
+        // A text names the role of a word, and the style sheet gives it its colour.
+        [UnityTest]
+        public IEnumerator TheWordThatMattersHasTheColourOfItsRole()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var line = new PopUp(true) { style = { position = Position.Absolute, left = 0, top = Length.Percent(40), width = 150 } };
+            _root.Q("yard").Add(line);
+            var words = line.Q<RoleText>(className: "words");
+            const string plain = "Not enough money for 2 < 3 of them";
+            line.Show(MessageLevel.Warning, plain, true);
+            yield return LayoutSettles();
+            Assert.AreEqual((plain, false), (words.text, words.enableRichText), "Without a role nothing changes");
+            var width = words.layout.width;
+
+            line.Reword("<fault>Not enough</fault> <money>money</money> for 2 < 3 of them");
+            yield return LayoutSettles();
+            Assert.AreEqual(plain, words.Words);
+            Assert.AreEqual(width, words.layout.width, 0.6f, "The roles take no room, so it runs as far as before");
+            Assert.IsTrue(line.Q("fade-right").ClassListContains("shown"));
+            string Hex(Color colour) => ColorUtility.ToHtmlStringRGB(colour);
+            var gold = Hex(line.Q(className: "value").resolvedStyle.color);
+            string Level() => Hex(line.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor);
+            var yellow = Level();
+            var others = words.resolvedStyle.color;
+            Assert.AreEqual(line.resolvedStyle.color, others, "Only the word that matters is coloured");
+            Assert.AreEqual($"<color=#{yellow}>Not enough</color> <color=#{gold}>money</color> for 2 <noparse><</noparse> 3 of them", words.text);
+
+            // A fault has the colour of its level, also when only the level changes.
+            var row = line.Q(className: "message");
+            row.RemoveFromClassList("warning");
+            row.AddToClassList("error");
+            yield return LayoutSettles();
+            var red = Level();
+            Assert.AreNotEqual(yellow, red);
+            StringAssert.StartsWith($"<color=#{red}>Not enough</color>", words.text);
+            Assert.AreEqual(others, words.resolvedStyle.color);
+
+            // What a player wrote is only ever text.
+            const string name = "<money>Tug</money> <b>";
+            words.Say($"<fault>Delete</fault> {RoleText.Literal(name)}?");
+            Assert.AreEqual($"Delete {name}?", words.Words);
+            Assert.AreEqual($"<color=#{red}>Delete</color> {name.Replace("<", "<noparse><</noparse>")}?", words.text);
+            words.Say(RoleText.Literal(name));
+            Assert.AreEqual((name, false), (words.text, words.enableRichText));
+            line.RemoveFromHierarchy();
+        }
+
+        // What is being built stays on its tile, whichever ship is in view meanwhile.
+        [UnityTest]
+        public IEnumerator TheTileKeepsItsPictureWhileItIsBuilt()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            var ledger = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystem<LedgerSystem>();
+            var ship = Ship(World);
+            SetSale(ship);
+            SetCash(900);
+            var again = _flight.Q("again");
+            var picture = _flight.Q("again-picture");
+            yield return Within(5, () => Shown(again) && again.enabledSelf);
+            var photo = picture.style.backgroundImage;
+            Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged.ResolveSystemStateRef(ledger).Enabled = false;
+            PressFlight("again");
+            yield return Within(5, () => _flight.Q<WaitingDots>("again-buying").Moving);
+            var other = AddShip(ship);
+            World.AddComponentData(other, new ShipNumber { Value = 9 });
+            using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return Within(5, () => ShipTiles().Any(tile => tile.ClassListContains("chosen") && tile.ClassListContains("unknown")));
+            Assert.IsFalse(again.ClassListContains("unknown"), "Not the ship in view");
+            Assert.AreEqual(photo, picture.style.backgroundImage);
+        }
+
+        // The lines in sight, the least important first.
+        private List<PopUp> Lines()
+        {
+            return _flight.Q("messages").Query<PopUp>().Where(line => line.Shown).ToList();
+        }
+
+        private string Said()
+        {
+            return string.Join(" | ", Lines().Select(line => line.Q<RoleText>(className: "words").Words));
+        }
+
+        private string Amount()
+        {
+            return string.Join("", Lines().Select(line => line.Q<RoleText>(className: "value").Words));
+        }
+
+        // Why there is no new ship.
+        private string Refused()
+        {
+            var refusal = _flight.Q<PopUp>("refusal");
+            return refusal.Shown ? refusal.Q<RoleText>(className: "words").Words : "";
+        }
+
+        // Every line in its place, and there to stay.
+        private IEnumerator Arrive()
+        {
+            foreach (var line in Lines())
+            {
+                line.Kept = true;
+            }
+            yield return LayoutSettles();
+            PassLines(0.5);
+            yield return Seconds(0.25f);
+            yield return LayoutSettles();
+        }
+
+        private void Release()
+        {
+            foreach (var line in Lines())
+            {
+                line.Kept = false;
+            }
+        }
+
+        private void PassLines(double seconds)
+        {
+            var lines = Lines();
+            for (; seconds > 0; seconds -= 0.05)
+            {
+                lines.ForEach(line => line.Pass(Math.Min(seconds, 0.05)));
+            }
+        }
+
+        // A line of the ship: as far as the column goes, beside its icon, and clear of everything else.
+        private void CheckLine(PopUp line, Rect ship, VisualElement[] panels, string where)
+        {
+            var at = line.worldBound;
+            Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, at), $"{where}: the message at {at} leaves the screen");
+            Assert.AreEqual(panels[0].worldBound.xMax, at.xMax, 0.6f, $"{where}: as far as the column goes");
+            Assert.LessOrEqual(at.yMax, panels[0].worldBound.yMin, $"{where}: on the ship's panel");
+            Assert.LessOrEqual(MessageIcon.worldBound.xMax, at.xMin, $"{where}: on its icon");
+            Assert.IsFalse(at.Overlaps(ship), $"{where}: the message at {at} covers the ship at {ship}");
+            foreach (var panel in panels)
+            {
+                Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the message at {at} covers {panel.name} at {panel.worldBound}");
+                Assert.IsFalse(MessageIcon.worldBound.Overlaps(panel.worldBound), $"{where}: the icon of the messages covers {panel.name}");
+            }
+            var (words, window) = (line.Q<Label>(className: "words"), line.Q(className: "window"));
+            Assert.Greater(window.layout.width, 60, $"{where}: hardly any room for '{words.text}'");
+            Assert.LessOrEqual(words.layout.height, line.contentRect.height, $"{where}: '{words.text}' is cut");
+        }
+    }
+}

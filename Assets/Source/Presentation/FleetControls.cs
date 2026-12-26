@@ -5,15 +5,20 @@ using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Application = UnityEngine.Device.Application;
 
 namespace SpaceJunkyard.Presentation
 {
     // The player's ships in a row, always in the order they were bought. A tap on one shows it. After the last stands one
-    // more like the ship in view, with its picture and price. Its badge tells whether it can be had.
+    // more like the ship in view, with its picture and price. Its badge tells whether it can be had, and why a purchase came to
+    // nothing shows on top of the row.
     internal sealed class FleetControls : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
-        private readonly SalvageGuide _guide;
+        // Fills the column above the fleet on a small screen.
+        private readonly IconToggle _map;
+        private readonly VisualElement _mapPanel;
+        private readonly PopUp _refusal = new() { name = "refusal", Edge = Vector2.right, Closable = !Application.isMobilePlatform };
         private readonly VisualElement _panel;
         private readonly IconToggle _toggle;
         private readonly PanelBadge _state;
@@ -24,12 +29,18 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _picture;
         private readonly PanelBadge _offer;
         private readonly WaitingDots _buying;
+        private ILocalizer _text;
+        private Refusal _reason;
+        private bool _pictured;
+        private bool _pushed;
 
-        internal FleetControls(VisualElement root, SalvageHudSystem bridge, SalvageGuide guide)
+        internal FleetControls(VisualElement root, SalvageHudSystem bridge, IconToggle map)
         {
             _bridge = bridge;
-            _guide = guide;
+            _map = map;
+            _mapPanel = root.Q("orbit-panel");
             _panel = root.Q("fleet-panel");
+            _panel.Add(_refusal);
             _toggle = new IconToggle(_panel, "Fleet", PanelSize.Open);
             _state = _panel.Q<PanelBadge>("fleet-state");
             _row = _panel.Q("fleet-row");
@@ -41,6 +52,9 @@ namespace SpaceJunkyard.Presentation
             _again.clicked += Buy;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
+            _refusal.RegisterCallback<GeometryChangedEvent>(MakeRoom);
+            _refusal.Left += GiveBack;
+            _map.Tapped += PreferMap;
             Refresh();
         }
 
@@ -49,6 +63,9 @@ namespace SpaceJunkyard.Presentation
             _again.clicked -= Buy;
             _bridge.FleetChanged -= Refresh;
             _bridge.Bought -= Answer;
+            _refusal.Left -= GiveBack;
+            _refusal.RemoveFromHierarchy();
+            _map.Tapped -= PreferMap;
             foreach (var tile in _tiles)
             {
                 tile.Button.RemoveFromHierarchy();
@@ -58,7 +75,9 @@ namespace SpaceJunkyard.Presentation
 
         internal void Translate(ILocalizer text)
         {
+            _text = text;
             _again.tooltip = text.Get("hud.again");
+            _refusal.Reword(Why());
         }
 
         private void Refresh()
@@ -79,8 +98,10 @@ namespace SpaceJunkyard.Presentation
                 {
                     var chosen = ships[i].Ship == _bridge.Selected;
                     _tiles[i].Show(ships[i], _bridge.NameOf(ships[i].Ship), chosen);
-                    if (chosen)
+                    // What is being built stays in the picture, whichever ship is in view meanwhile.
+                    if (chosen && !(_bridge.Buying && _pictured))
                     {
+                        _pictured = true;
                         ShowPicture(_again, _picture, ships[i].Picture);
                     }
                 }
@@ -151,9 +172,49 @@ namespace SpaceJunkyard.Presentation
             else
             {
                 GameSound.Act(GameSound.Book.Refuse);
-                _guide.Refuse(reason);
+                _reason = reason;
+                _refusal.Show(MessageLevel.Error, Why());
             }
             Refresh();
+        }
+
+        private string Why()
+        {
+            return _text.Get(_reason switch
+            {
+                Refusal.Money => "tip.refusedMoney",
+                Refusal.FleetFull => "tip.refusedFull",
+                Refusal.NoYard => "tip.refusedYard",
+                _ => "tip.refused"
+            });
+        }
+
+        // Whichever came last has the column, if there is no room for both.
+        private void MakeRoom(GeometryChangedEvent evt)
+        {
+            var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
+            if (_refusal.Shown && top < _mapPanel.worldBound.yMax)
+            {
+                _pushed = true;
+                _map.GiveWay(true);
+            }
+        }
+
+        private void GiveBack(MessageEnd why)
+        {
+            if (_pushed && why != MessageEnd.Replaced)
+            {
+                _pushed = false;
+                _map.GiveWay(false);
+            }
+        }
+
+        private void PreferMap()
+        {
+            if (_pushed)
+            {
+                _refusal.Leave(MessageEnd.Aside);
+            }
         }
 
         // A ship's picture with its sign. Without a picture, a rocket and the ship's number.

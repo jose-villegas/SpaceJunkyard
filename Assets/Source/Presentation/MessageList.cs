@@ -1,0 +1,321 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Application = UnityEngine.Device.Application;
+
+namespace SpaceJunkyard.Presentation
+{
+    // Messages about what a panel shows, right on top of it: one line each beside their icon, the most important at the
+    // bottom. A line leaves by itself or is sent away. What it is about still counts on the icon until it ends, and a tap on
+    // the icon brings the line back.
+    internal sealed class MessageList : IDisposable
+    {
+        // As high as the icon, and what lies between two lines and below the list. Salvage.uss has the same.
+        private const float Row = 48;
+        private const float Gap = 4;
+        private const float Below = 6;
+        // The most of the height of the screen that the lines take.
+        private const float Share = 0.4f;
+        private const long FadeMilliseconds = 200;
+
+        private readonly VisualElement _panel;
+        private readonly SafeArea _area;
+        private readonly IconToggle _toggle;
+        private readonly PanelBadge _badge;
+        private readonly ScrollView _rows;
+        // The most important first.
+        private readonly List<Line> _lines = new();
+        private readonly IVisualElementScheduledItem _gone;
+        private readonly IVisualElementScheduledItem _scroll;
+        private Line _latest;
+        private bool _tight;
+        private bool _closed;
+
+        // A line came, by itself or because the player asked for it.
+        internal event Action Came;
+        // It may need more or less room.
+        internal event Action Changed;
+
+        // The height it takes from the panel below with only its icon or a single line, and with all of its lines.
+        internal float Least { get; private set; }
+        internal float Wanted => Least > 0 ? Mathf.Max(Row, Mathf.Min(Most, Content - Gap)) + Below : 0;
+
+        // Only one line in sight, and the others scroll.
+        internal bool Tight
+        {
+            set
+            {
+                if (_tight != value)
+                {
+                    _tight = value;
+                    Arrange();
+                }
+            }
+        }
+
+        private float Most => Mathf.Max(Row, Share * _area.layout.height);
+        private float Content => _rows.contentContainer.layout.height;
+
+        internal MessageList(VisualElement panel)
+        {
+            _panel = panel;
+            _area = panel.GetFirstAncestorOfType<SafeArea>();
+            _badge = panel.Q<PanelBadge>();
+            _rows = panel.Q<ScrollView>();
+            _toggle = new IconToggle(panel, "Messages", PanelSize.Open) { Missing = () => _lines.Exists(line => line.Missing) };
+            _gone = panel.schedule.Execute(() => _panel.style.display = DisplayStyle.None);
+            _gone.Pause();
+            _scroll = panel.schedule.Execute(ScrollToLatest);
+            _scroll.Pause();
+            EdgeFades.Watch(_rows, false);
+            _toggle.Tapped += Tap;
+            _area.CompactChanged += Tap;
+            _area.RegisterCallback<GeometryChangedEvent>(Measure);
+            _rows.contentContainer.RegisterCallback<GeometryChangedEvent>(Measure);
+            Follow();
+            _panel.style.display = DisplayStyle.None;
+        }
+
+        public void Dispose()
+        {
+            _closed = true;
+            _gone.Pause();
+            _scroll.Pause();
+            _toggle.Tapped -= Tap;
+            _area.CompactChanged -= Tap;
+            _area.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _rows.contentContainer.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _toggle.Dispose();
+        }
+
+        // For one kind of message, less important than those before it.
+        internal Line Add()
+        {
+            var line = new Line(this);
+            _lines.Add(line);
+            _rows.Insert(0, line.Place);
+            return line;
+        }
+
+        // The panel shows something else now, so nothing travels.
+        internal void Forget()
+        {
+            foreach (var line in _lines)
+            {
+                line.Forget();
+            }
+        }
+
+        // The icon opened or closed the list, or another layout has its own choice.
+        private void Tap()
+        {
+            var open = _toggle.Size == PanelSize.Open;
+            for (var i = _lines.Count - 1; i >= 0; i--)
+            {
+                if (open)
+                {
+                    _lines[i].Return();
+                }
+                else
+                {
+                    _lines[i].Fold();
+                }
+            }
+            Follow();
+        }
+
+        private void Follow()
+        {
+            if (_closed)
+            {
+                return;
+            }
+            MessageLevel? worst = null;
+            var count = 0;
+            foreach (var line in _lines)
+            {
+                if (line.Counts)
+                {
+                    count++;
+                    worst = worst > line.Level ? worst : line.Level;
+                }
+            }
+            // On its way out it keeps the last number and sign.
+            if (count > 0)
+            {
+                _badge.Show(worst);
+                _toggle.Value = $"{count}";
+                _gone.Pause();
+                _panel.style.display = DisplayStyle.Flex;
+            }
+            else if (Least > 0)
+            {
+                _gone.ExecuteLater(FadeMilliseconds);
+            }
+            _panel.EnableInClassList("here", count > 0);
+            _panel.EnableInClassList("still", UiMotion.Reduced);
+            Least = count > 0 ? Row + Below : 0;
+            // Without a line there is only the icon, though the player left the list open.
+            var empty = !_lines.Exists(line => line.Shown);
+            if (empty)
+            {
+                _toggle.Answers = false;
+            }
+            _toggle.GiveWay(empty);
+            Changed?.Invoke();
+        }
+
+        private void Measure(GeometryChangedEvent evt)
+        {
+            Arrange();
+            Changed?.Invoke();
+        }
+
+        private void Arrange()
+        {
+            var most = (_tight ? Row : Most) + Gap;
+            _rows.style.height = Mathf.Min(Content, most);
+            // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
+            var picking = Content > most + 0.5f ? PickingMode.Position : PickingMode.Ignore;
+            for (var part = _rows.contentContainer; part != _panel; part = part.hierarchy.parent)
+            {
+                part.pickingMode = picking;
+            }
+            _scroll.ExecuteLater(0);
+        }
+
+        // A new line comes into sight, unless a finger or the mouse is on the list.
+        private void ScrollToLatest()
+        {
+            if (_latest == null || _lines.Exists(line => line.Held))
+            {
+                return;
+            }
+            _rows.ScrollTo(_latest.Place);
+            if (_latest.Place.layout.height >= Row)
+            {
+                _latest = null;
+            }
+        }
+
+        // One kind of message. Its place in the list opens and closes, so the others move aside instead of jumping.
+        internal sealed class Line
+        {
+            private readonly MessageList _list;
+            private readonly PopUp _popUp = new(true) { OnlySideways = true, Edge = Vector2.left, Closable = !Application.isMobilePlatform };
+            private readonly IVisualElementScheduledItem _over;
+            private int _reason;
+            private bool _news;
+            private string _words;
+            private string _value;
+
+            internal VisualElement Place { get; } = new() { pickingMode = PickingMode.Ignore };
+            internal MessageLevel Level { get; private set; }
+            // What it is about still lasts.
+            internal bool Counts { get; private set; }
+            internal bool Shown => _popUp.Shown;
+            internal bool Held => _popUp.Held;
+            internal bool Missing => Counts && !Shown;
+
+            internal Line(MessageList list)
+            {
+                _list = list;
+                Place.AddToClassList("message-place");
+                Place.Add(_popUp);
+                _popUp.Left += Leave;
+                _over = list._panel.schedule.Execute(Expire);
+                _over.Pause();
+            }
+
+            // The same reason again only follows the language. News is over with its line. An answer to the player shows even
+            // while the list is closed.
+            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool answer = false)
+            {
+                var known = _reason == reason;
+                (_reason, Level, _news) = (reason, level, news);
+                if (known)
+                {
+                    if ((_words, _value) != (words, value))
+                    {
+                        (_words, _value) = (words, value);
+                        _popUp.Reword(words, value);
+                    }
+                    return;
+                }
+                (_words, _value) = (words, value);
+                Counts = true;
+                if (answer)
+                {
+                    _list._toggle.Answers = true;
+                }
+                if (_list._toggle.Chosen == PanelSize.Open || answer)
+                {
+                    Say();
+                }
+                else if (news)
+                {
+                    _over.ExecuteLater((long)(1000 * MessageTime.Seconds(level, words + value, false)));
+                }
+                _list.Follow();
+            }
+
+            // What it was about is over.
+            internal void End()
+            {
+                if (_reason != 0)
+                {
+                    _reason = 0;
+                    Counts = false;
+                    _popUp.Leave(MessageEnd.Solved);
+                    _list.Follow();
+                }
+            }
+
+            internal void Forget()
+            {
+                _reason = 0;
+                Counts = false;
+                _popUp.Leave(MessageEnd.Aside, true);
+                _list.Follow();
+            }
+
+            internal void Return()
+            {
+                if (Missing)
+                {
+                    Say();
+                }
+            }
+
+            internal void Fold()
+            {
+                _popUp.Leave(MessageEnd.Aside);
+            }
+
+            private void Say()
+            {
+                _over.Pause();
+                _popUp.Show(Level, _words, value: _value);
+                Place.AddToClassList("taken");
+                _list._latest = this;
+                _list.Came?.Invoke();
+            }
+
+            private void Leave(MessageEnd why)
+            {
+                if (why != MessageEnd.Replaced)
+                {
+                    Place.RemoveFromClassList("taken");
+                    Expire();
+                }
+            }
+
+            private void Expire()
+            {
+                Counts &= !_news;
+                _list.Follow();
+            }
+        }
+    }
+}

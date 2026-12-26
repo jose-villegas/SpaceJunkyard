@@ -4,9 +4,9 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The height that the open ship panel shares with the tip on top of it, below the money. When it gets short, the values
-    // scroll between the name and the orders. With less than two rows of them left, whichever came last wins: a new tip
-    // makes the panel a line, and a tap on the ship's icon brings it back in place of the tip.
+    // The height that the open ship panel shares with the messages on top of it, below the money. When it gets short, the
+    // values scroll between the name and the orders. With less than two rows of them left, whichever came last wins: a new
+    // message makes the panel a line, and a tap on the ship's icon brings it back and leaves the messages a single line.
     internal sealed class ShipRoom : IDisposable
     {
         // The row of the money at the top and the least space below it, in points.
@@ -20,8 +20,7 @@ namespace SpaceJunkyard.Presentation
         private readonly SafeArea _area;
         private readonly ScrollView _values;
         private readonly VisualElement _rows;
-        private readonly VisualElement _tip;
-        private readonly Label _message;
+        private readonly MessageList _messages;
         private readonly IVisualElementScheduledItem _later;
         // What the open panel needs, kept while it is a line: the values in full, one row, and everything around them.
         private float _all;
@@ -29,23 +28,22 @@ namespace SpaceJunkyard.Presentation
         private float _rest;
         private bool _shipLast;
 
-        internal ShipRoom(VisualElement panel, IconToggle toggle)
+        internal ShipRoom(VisualElement panel, IconToggle toggle, MessageList messages)
         {
+            _messages = messages;
             _panel = panel;
             _toggle = toggle;
             _area = panel.GetFirstAncestorOfType<SafeArea>();
             _values = panel.Q<ScrollView>("ship-values");
             _rows = _values.Q("meters");
-            _tip = panel.Q("tip");
-            _message = _tip.Q<Label>("tip-message");
             _later = panel.schedule.Execute(Fit);
             _later.Pause();
             EdgeFades.Watch(_values, false);
             _area.RegisterCallback<GeometryChangedEvent>(StartOver);
             _panel.RegisterCallback<GeometryChangedEvent>(Follow);
             _rows.RegisterCallback<GeometryChangedEvent>(Follow);
-            _tip.RegisterCallback<GeometryChangedEvent>(Follow);
-            _message.RegisterValueChangedCallback(Hear);
+            _messages.Changed += Fit;
+            _messages.Came += Hear;
             _toggle.Tapped += PreferShip;
         }
 
@@ -55,8 +53,8 @@ namespace SpaceJunkyard.Presentation
             _area.UnregisterCallback<GeometryChangedEvent>(StartOver);
             _panel.UnregisterCallback<GeometryChangedEvent>(Follow);
             _rows.UnregisterCallback<GeometryChangedEvent>(Follow);
-            _tip.UnregisterCallback<GeometryChangedEvent>(Follow);
-            _message.UnregisterValueChangedCallback(Hear);
+            _messages.Changed -= Fit;
+            _messages.Came -= Hear;
             _toggle.Tapped -= PreferShip;
         }
 
@@ -73,7 +71,7 @@ namespace SpaceJunkyard.Presentation
             Fit();
         }
 
-        private void Hear(ChangeEvent<string> evt)
+        private void Hear()
         {
             _shipLast = false;
             _later.ExecuteLater(0);
@@ -95,17 +93,18 @@ namespace SpaceJunkyard.Presentation
             }
             if (_toggle.Chosen != PanelSize.Open || _all <= 0)
             {
-                _tip.RemoveFromClassList("waits");
+                _messages.Tight = false;
                 return;
             }
-            // The panel keeps the same distance to the edge as the money. The tip hangs above the panel's top.
+            // The panel keeps the same distance to the edge as the money. The messages hang above the
+            // panel's top. A single line takes no more than their icon, which always has its place.
             var edge = _area.layout.height - _panel.layout.yMax;
             var most = _area.layout.height - 2 * edge - TopRow - _rest;
-            var tip = _tip.resolvedStyle.display == DisplayStyle.None ? 0 : -_tip.layout.yMin;
-            var crowded = most - tip < Mathf.Min(_all, LeastRows * _row) - Slack;
-            _tip.EnableInClassList("waits", crowded && _shipLast);
+            var (least, wanted) = (_messages.Least, _messages.Wanted);
+            var crowded = wanted > least && most - wanted < Mathf.Min(_all, LeastRows * _row) - Slack;
+            _messages.Tight = crowded && _shipLast;
             _toggle.GiveWay(crowded && !_shipLast);
-            var room = crowded ? most : most - tip;
+            var room = most - (crowded ? least : wanted);
             _values.style.height = room >= _all - Slack ? _all : Cut(room);
         }
 

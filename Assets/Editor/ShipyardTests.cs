@@ -798,8 +798,9 @@ namespace SpaceJunkyard.Tests
             var screen = panel.panel.visualTree.worldBound;
             Assert.LessOrEqual(panel.worldBound.xMax, screen.xMax, language);
             Assert.LessOrEqual(panel.worldBound.yMax, screen.yMax, language);
-            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item))
-                         .ToList())
+            // Words that run on one line are longer than what shows them.
+            foreach (var label in panel.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Displayed(item) &&
+                         !item.parent.ClassListContains("window")).ToList())
             {
                 var where = $"{language}: {label.name} '{label.text}'";
                 Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where);
@@ -1081,7 +1082,7 @@ namespace SpaceJunkyard.Tests
         // The messages in the design panel, a line for each.
         internal static string Words(VisualElement yard)
         {
-            return string.Join("\n", yard.Query<Label>(className: "words").ToList().Select(words => words.text).Where(text => text != ""));
+            return string.Join("\n", yard.Query<RoleText>(className: "words").ToList().Select(words => words.Words).Where(text => text != ""));
         }
 
         // The levels of those messages, in the same order.

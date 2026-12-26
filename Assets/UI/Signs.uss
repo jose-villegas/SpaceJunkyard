@@ -1,5 +1,15 @@
 /* The signs both screens share. Palette.uss comes before it. */
 
+/* The colours of the words that carry a meaning, by role. RoleText.cs lists the roles. */
+.role-text {
+    --word-money: rgb(255, 198, 93);
+    --word-over: var(--over);
+    --word-fault: var(--error-text);
+}
+.warning .role-text {
+    --word-fault: var(--warning);
+}
+
 /* A message: the icon of its level, then its words. */
 .message {
     flex-direction: row;
@@ -18,6 +28,26 @@
     flex-grow: 1;
     flex-shrink: 1;
     white-space: normal;
+}
+/* On one line. MessageRow runs what does not fit. */
+.message .window {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    overflow: hidden;
+}
+.message .window > .words {
+    flex-grow: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+/* Money, in its colour. */
+.message .value {
+    flex-shrink: 0;
+    margin: 0 0 0 8px;
+    padding: 0;
+    color: rgb(255, 198, 93);
 }
 .warning .words {
     color: var(--warning);
@@ -59,7 +89,9 @@
     align-items: center;
     margin: 0;
 }
+/* The icon and the marked word say the level, so the others stay easy to read. */
 .pop-up .words {
+    color: rgb(255, 242, 204);
     margin: 0;
     padding: 0;
 }
@@ -225,6 +257,20 @@
 }
 .fade-bottom {
     bottom: 0;
+}
+/* Beside words that run on one line, in the colour of the pop-up. */
+.fade-left, .fade-right {
+    top: 0;
+    bottom: 0;
+    width: 16px;
+    height: auto;
+    color: rgb(42, 53, 98);
+}
+.fade-left {
+    right: auto;
+}
+.fade-right {
+    left: auto;
 }
 .fade.shown {
     opacity: 1;

@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Presentation
         internal static double Seconds(MessageLevel level, string words, bool readAloud)
         {
             var letters = 0;
-            foreach (var letter in words)
+            foreach (var letter in RoleText.Bare(words))
             {
                 // A sign of these scripts says about as much as two letters. The second half of a pair is no letter.
                 letters += char.IsLowSurrogate(letter) ? 0 : IsDense(letter) ? 2 : 1;

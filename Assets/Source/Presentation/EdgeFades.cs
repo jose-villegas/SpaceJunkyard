@@ -25,8 +25,8 @@ namespace SpaceJunkyard.Presentation
             _window = window;
             _content = content;
             _offset = offset;
-            _top = Add(host, "fade-top", true);
-            _bottom = Add(host, "fade-bottom", false);
+            _top = Add(host, "fade-top", Edge.Top);
+            _bottom = Add(host, "fade-bottom", Edge.Bottom);
             _later = host.schedule.Execute(Update);
             _later.Pause();
             window.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
@@ -91,13 +91,22 @@ namespace SpaceJunkyard.Presentation
             return reach;
         }
 
-        private static VisualElement Add(VisualElement host, string name, bool top)
+        // One soft edge, for whoever knows by itself when something goes on there. The class "shown" shows it.
+        internal static VisualElement Add(VisualElement host, string name, Edge edge)
         {
-            var fade = new Shade(top) { name = name, pickingMode = PickingMode.Ignore };
+            var fade = new Shade(edge) { name = name, pickingMode = PickingMode.Ignore };
             fade.AddToClassList("fade");
             fade.AddToClassList(name);
             host.hierarchy.Add(fade);
             return fade;
+        }
+
+        internal enum Edge
+        {
+            Top,
+            Bottom,
+            Left,
+            Right
         }
 
         // Its colour, solid at the edge and clear towards the middle.
@@ -106,11 +115,11 @@ namespace SpaceJunkyard.Presentation
             // Two triangles, clockwise as the panel draws them.
             private static readonly ushort[] Corners = { 0, 1, 2, 0, 2, 3 };
 
-            private readonly bool _top;
+            private readonly Edge _edge;
 
-            internal Shade(bool top)
+            internal Shade(Edge edge)
             {
-                _top = top;
+                _edge = edge;
                 generateVisualContent += Draw;
                 RegisterCallback<CustomStyleResolvedEvent>(_ => MarkDirtyRepaint());
             }
@@ -125,12 +134,12 @@ namespace SpaceJunkyard.Presentation
                 Color32 solid = resolvedStyle.color;
                 var clear = solid;
                 clear.a = 0;
-                var (upper, lower) = _top ? (solid, clear) : (clear, solid);
+                Color32 At(Edge vertical, Edge horizontal) => _edge == vertical || _edge == horizontal ? solid : clear;
                 var mesh = context.Allocate(4, 6);
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMin, area.yMin, Vertex.nearZ), tint = upper });
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMax, area.yMin, Vertex.nearZ), tint = upper });
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMax, area.yMax, Vertex.nearZ), tint = lower });
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMin, area.yMax, Vertex.nearZ), tint = lower });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMin, area.yMin, Vertex.nearZ), tint = At(Edge.Top, Edge.Left) });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMax, area.yMin, Vertex.nearZ), tint = At(Edge.Top, Edge.Right) });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMax, area.yMax, Vertex.nearZ), tint = At(Edge.Bottom, Edge.Right) });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMin, area.yMax, Vertex.nearZ), tint = At(Edge.Bottom, Edge.Left) });
                 foreach (var index in Corners)
                 {
                     mesh.SetNextIndex(index);
