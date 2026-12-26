@@ -14,8 +14,15 @@ namespace SpaceJunkyard.Presentation
 
         internal MapEnds(double? low, double? high)
         {
-            Low = low.HasValue ? MapApsis.Tenths(low.Value) : null;
-            High = high.HasValue ? MapApsis.Tenths(high.Value) : null;
+            Low = Readable(low);
+            High = Readable(high);
+        }
+
+        private static int? Readable(double? radius)
+        {
+            // Check before rounding: neither infinity nor NaN can become a digit index.
+            return radius is double value && value >= 0 && value <= int.MaxValue / 10.0
+                ? MapApsis.Tenths(value) : null;
         }
     }
 

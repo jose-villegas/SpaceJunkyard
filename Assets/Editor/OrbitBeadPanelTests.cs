@@ -189,9 +189,13 @@ namespace SpaceJunkyard.Tests
             var shape = exposure.Path;
             var ship = new Orbiter(92);
             var flight = new OrbitTransfer(new SavedFlight { Duration = 59 });
-            foreach (var pe in new[] { true, false })
+            foreach (var (ends, pe) in new[]
+                {
+                    (new MapEnds(shape.Low, null), true),
+                    (new MapEnds(null, shape.High), false),
+                    (new MapEnds(shape.Low, double.PositiveInfinity), true)
+                })
             {
-                var ends = pe ? new MapEnds(shape.Low, null) : new MapEnds(null, shape.High);
                 exposure.Begin(shape, default, 0, ends);
                 map.Show(ship, flight, default, false, exposure, true);
                 yield return null;
@@ -200,6 +204,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(!pe, panel.Q("ap").ClassListContains("shown"));
                 Assert.AreEqual(pe, Shown(panel.Q("pe-value")));
                 Assert.AreEqual(!pe, Shown(panel.Q("ap-value")));
+                Assert.IsTrue(Inside(panel.worldBound, panel.Q(pe ? "pe" : "ap").worldBound));
                 Assert.AreEqual(pe ? text.Format("map.pe", "p", 92.0) : text.Format("map.ap", "a", 138.0), map.RadiiName);
             }
         }

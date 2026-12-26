@@ -81,7 +81,10 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void OnlyTheDisplayedTenthsDecideWhetherTheOrbitIsRound()
         {
-            Assert.AreEqual(MapApsis.Tenths(143.96), MapApsis.Tenths(144.04));
+            var round = new MapEnds(143.96, 144.04);
+            Assert.AreEqual(1440, round.Low);
+            Assert.AreEqual(1440, round.High);
+            Assert.IsFalse(round.MarkLow || round.MarkHigh);
             Assert.AreNotEqual(MapApsis.Tenths(143.949), MapApsis.Tenths(143.951));
             Assert.AreEqual((0, "144", "0"), LabelDigits.Split(MapApsis.Tenths(143.96), LabelNumber.Tenths));
             Assert.AreEqual((0, "132", "05"), LabelDigits.Split(7925, LabelNumber.Seconds));
@@ -91,15 +94,19 @@ namespace SpaceJunkyard.Tests
         }
 
         [TestCase(92.0, null, true, false)]
+        [TestCase(92.0, double.PositiveInfinity, true, false)]
+        [TestCase(92.0, double.NaN, true, false)]
+        [TestCase(92.0, double.MaxValue, true, false)]
+        [TestCase(-1.0, 138.0, false, true)]
+        [TestCase(double.NegativeInfinity, 138.0, false, true)]
         [TestCase(null, 138.0, false, true)]
         [TestCase(92.0, 138.0, true, true)]
-        [TestCase(143.96, 144.04, false, false)]
         [TestCase(null, null, false, false)]
         public void EachEndHasItsOwnValueAndMark(double? low, double? high, bool pe, bool ap)
         {
             var ends = new MapEnds(low, high);
-            Assert.AreEqual(low.HasValue, ends.Low.HasValue);
-            Assert.AreEqual(high.HasValue, ends.High.HasValue);
+            Assert.AreEqual(pe, ends.Low.HasValue);
+            Assert.AreEqual(ap, ends.High.HasValue);
             Assert.AreEqual(pe, ends.MarkLow);
             Assert.AreEqual(ap, ends.MarkHigh);
         }
