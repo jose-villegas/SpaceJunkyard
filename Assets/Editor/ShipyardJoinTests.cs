@@ -178,6 +178,8 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             var ship = ShipBlueprintTests.Mochi();
             ship.Parts.RemoveAt(1);
+            // Behind the hold, where it pushes in balance.
+            ship.Parts.Find(part => part.Id == "drive.booster").Position = new Vector3(3.2f, -0.14f, 0.22f);
             ship.Parts.Find(part => part.Id == "tank.standard").Position =
                 new Vector3(-0.9f, -0.14f, 1.27f + 0.55f + PartJoinTests.Gap);
             OpenDesign(ship);
@@ -200,8 +202,7 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             OpenDesign(ShipLaunchTests.Traveller());
-            // An arm of the wings hides the middle of this booster.
-            SelectPart("drive.booster", 0.6f);
+            SelectPart("drive.booster");
             Press("blend");
             var design = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
             Assert.AreEqual(ClayJoin.Hard, design.Parts[1].Join);

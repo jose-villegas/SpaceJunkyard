@@ -60,6 +60,20 @@ namespace SpaceJunkyard.Presentation
             return (kept - point).sqrMagnitude < 1e-10f ? point : kept;
         }
 
+        // Half the view's height goes from one size to another, and what shows this far from the point, for a size of one, stays
+        // where it is on the screen.
+        internal static Vector3 Zoom(Vector3 point, Vector3 across, float from, float to)
+        {
+            return point + (from - to) * across;
+        }
+
+        // How much of the area the view may look at, zoomed out this far of the way. Beyond half of it that closes in on the
+        // middle, evenly.
+        internal static float Roam(float zoomedOut)
+        {
+            return Mathf.Clamp01(2 - 2 * zoomedOut);
+        }
+
         // The closest point to this one on the outline of a box around the middle, or the point itself inside of it.
         private static Vector2 Within(Vector2 point, Quaternion view, Vector3 reach)
         {

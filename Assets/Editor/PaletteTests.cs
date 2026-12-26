@@ -92,6 +92,7 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("ChoiceRow")]
         [TestCase("ClayTouch")]
+        [TestCase("FloatingLabel")]
         [TestCase("OrbitGuide")]
         [TestCase("OrbitMap")]
         [TestCase("SalvageHud")]
@@ -102,14 +103,15 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("panel-fade", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over")]
         [TestCase("groove", "text text-quiet sign warning info error-text")]
-        [TestCase("message", "text sign warning info error-text done")]
-        [TestCase("pop-up", "text text-quiet sign warning error-text")]
+        [TestCase("message", "text sign money over warning info error-text done")]
+        [TestCase("pop-up", "text text-quiet sign money over warning error-text")]
         [TestCase("tile", "text sign money over")]
         [TestCase("hollow", "text energy fuel cargo collect sunlight")]
         [TestCase("button", "button-ink button-ink-quiet text sign money over go-sign take-sign")]
         // Under the mouse, where "over" gets lighter too.
         [TestCase("button-light", "button-ink button-ink-quiet text sign money over-light go-sign take-sign-light")]
         [TestCase("label", "label-ink")]
+        [TestCase("text", "bead-ink")]
         [TestCase("groove-sizes", "button-ink")]
         [TestCase("chosen", "chosen-ink")]
         [TestCase("go", "go-ink")]

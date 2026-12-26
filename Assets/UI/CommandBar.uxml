@@ -54,9 +54,9 @@
                 </ui:ScrollView>
             </ui:VisualElement>
             <ui:VisualElement name="orders" class="row fold-body">
-                <ui:Button name="collect" class="does-go" />
-                <ui:Button name="sell" class="does-trade" />
-                <ui:Button name="refit" class="plain" />
+                <ui:Button name="collect" class="does-go sign-above" />
+                <ui:Button name="sell" class="does-trade sign-above" />
+                <ui:Button name="refit" class="plain sign-above" />
             </ui:VisualElement>
             <ui:Button name="ship-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
@@ -67,10 +67,21 @@
                 </ui:VisualElement>
             </ui:Button>
             <SpaceJunkyard.Presentation.PanelBadge name="ship-state" />
-            <ui:VisualElement name="tip" class="row" picking-mode="Ignore">
-                <ui:VisualElement name="tip-mark" picking-mode="Ignore" />
-                <ui:Label name="tip-message" picking-mode="Ignore" />
-                <ui:Label name="tip-amount" picking-mode="Ignore" />
+            <!-- About this ship, on top of its panel in every size. -->
+            <ui:VisualElement name="message-panel" class="panel fold left low" picking-mode="Ignore">
+                <ui:ScrollView name="messages" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
+                    <ui:VisualElement name="message-lines" picking-mode="Ignore" />
+                </ui:ScrollView>
+                <ui:Button name="message-toggle" class="choice fold-icon drum">
+                    <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                        <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        <ui:Label class="fold-value" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                        <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <SpaceJunkyard.Presentation.PanelBadge name="message-state" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="fleet-panel" class="panel fold low">
@@ -97,9 +108,11 @@
         </ui:VisualElement>
         <ui:VisualElement name="orbit-panel" class="panel fold" picking-mode="Ignore">
             <ui:VisualElement class="fold-body" picking-mode="Ignore">
-                <ui:Label name="arrival-time" />
+                <ui:VisualElement name="arrival" class="row" picking-mode="Ignore">
+                    <ui:Label name="arrival-time" picking-mode="Ignore" />
+                </ui:VisualElement>
                 <ui:VisualElement name="tracks" picking-mode="Ignore" />
-                <ui:Label name="radii" />
+                <ui:VisualElement name="radii" class="row" picking-mode="Ignore" />
                 <ui:VisualElement name="orbit-key" class="row">
                     <ui:Label name="current" />
                     <ui:VisualElement name="target-key" class="row">
@@ -117,7 +130,6 @@
             <ui:Button name="orbit-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
-                    <ui:Label class="fold-value" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <ui:VisualElement class="face open-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />

@@ -301,13 +301,17 @@ namespace SpaceJunkyard.Tests
             Assert.Less(MaximumRadius(current), 44);
             Assert.IsFalse(details.ClassListContains("open"));
             Submit(toggle);
-            yield return AwaitChange(() => details.ClassListContains("open") &&
-                details.Q<Label>("arrival-time").text.StartsWith("Arrival"));
+            var mapClock = details.Q("map-clock");
+            yield return AwaitChange(() => details.ClassListContains("open") && mapClock.layout.width > 0);
             Assert.AreEqual(DisplayStyle.Flex, details.Q("target-key").resolvedStyle.display);
-            Assert.That(details.Q<Label>("arrival-time").text, Does.Match(@"^Arrival \d+:\d{2}$"));
+            Assert.AreEqual(FloatingLabel.Timer, mapClock.Q<Label>(className: "bead").text);
+            Assert.That(mapClock.Q<Label>(className: "whole").text, Does.Match(@"^\d+$"));
+            Assert.AreEqual(":", mapClock.Q<Label>(className: "separator").text);
+            Assert.That(mapClock.Q<Label>(className: "fraction").text, Does.Match(@"^\d{2}$"));
             text.Use(text.Set.Find("fr"));
-            yield return AwaitChange(() => details.Q<Label>("arrival-time").text.StartsWith("Arrivée"));
-            Assert.That(details.Q<Label>("radii").text, Does.StartWith("Périgée"));
+            yield return AwaitChange(() => details.Q("pe-value").Q<Label>(className: "separator").text == ",");
+            Assert.AreEqual("Pe", details.Q("pe-value").Q<Label>(className: "bead").text);
+            Assert.AreEqual("Ap", details.Q("ap-value").Q<Label>(className: "bead").text);
             Assert.AreEqual("Cible", details.Q<Label>("target").text);
             Assert.AreEqual("À l’ombre", details.Q<Label>("shadow-key").text);
             text.Use(text.Source);

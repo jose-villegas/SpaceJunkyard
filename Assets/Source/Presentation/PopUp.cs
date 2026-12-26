@@ -33,7 +33,7 @@ namespace SpaceJunkyard.Presentation
         // Upwards, as the panel counts from its top.
         internal static readonly Vector2 Top = new(0, -1);
 
-        private readonly MessageRow _row = new() { pickingMode = PickingMode.Ignore };
+        private readonly MessageRow _row;
         private readonly Button _out = new() { name = "pop-up-out", focusable = false, pickingMode = PickingMode.Ignore };
         private readonly MessageTime _time = new();
         private readonly IVisualElementScheduledItem _frames;
@@ -41,8 +41,9 @@ namespace SpaceJunkyard.Presentation
         private double _last;
         private Stage _stage;
         // Shown as soon as the one before it is out of sight.
-        private (MessageLevel Level, string Words) _next;
+        private (MessageLevel Level, string Words, string Value) _next;
         private bool _replacing;
+        private bool _atOnce;
 
         // The way it is on, from where to where, and how much of it can be seen at both ends.
         private (Vector2 At, float Seen) _from;
@@ -54,6 +55,8 @@ namespace SpaceJunkyard.Presentation
         private int _finger = -1;
         // Landed while another was on the message.
         private int _second = -1;
+        // The touch screen has reported the finger as down, so it can also tell when it is not any more.
+        private bool _felt;
         private Pull _pull;
         private bool _aside;
         private Vector2 _landed;
@@ -88,11 +91,18 @@ namespace SpaceJunkyard.Presentation
         // Until its reason is gone. Only such a message has a handle.
         internal bool Lasts => Shown && _time.Lasts;
         internal bool Held => _time.Held;
+        // Until it leaves by itself, if nobody holds it.
+        internal double SecondsLeft => Math.Max(_time.Left, _row.Unseen);
+        // With its whole screen. Whoever hears that it left changes no looks then: Unity would begin a transition on an
+        // element that is leaving, and never end it.
+        internal bool OffScreen => _root == null;
         // It asks for frames only while there is something to see.
         internal bool Running => _frames.isActive;
 
-        internal PopUp()
+        // On one line, words that are too long run instead of wrapping.
+        internal PopUp(bool oneLine = false)
         {
+            _row = new MessageRow(oneLine) { pickingMode = PickingMode.Ignore };
             AddToClassList("pop-up");
             usageHints = UsageHints.DynamicTransform;
             _row.Query().ForEach(part => part.pickingMode = PickingMode.Ignore);
@@ -101,6 +111,7 @@ namespace SpaceJunkyard.Presentation
             handle.AddToClassList("handle");
             Add(handle);
             _out.AddToClassList("out");
+            _out.AddToClassList(ButtonRole.Plain);
             _out.clicked += () => Leave(MessageEnd.SentAway);
             var tick = new VisualElement { pickingMode = PickingMode.Ignore };
             tick.AddToClassList("tick");
@@ -148,8 +159,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Says whether it is shown: only an error takes the place of one that stays until its reason is gone, and none can
-        // come in between while one takes the place of another.
-        internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false)
+        // come in between while one takes the place of another. At once, it does not travel to its place.
+        internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false, string value = "",
+            bool atOnce = false)
         {
             if (_replacing || Lasts && level != MessageLevel.Error)
             {
@@ -164,9 +176,10 @@ namespace SpaceJunkyard.Presentation
             {
                 _replacing = false;
             }
-            _next = (level, words);
+            _next = (level, words, value);
+            _atOnce = atOnce;
             Kept = false;
-            _time.Start(level, words, readAloud, stays);
+            _time.Start(level, words + value, readAloud, stays);
             if (_stage == Stage.Ticked)
             {
                 GoAway(Edge);
@@ -181,6 +194,20 @@ namespace SpaceJunkyard.Presentation
                 Come();
             }
             return true;
+        }
+
+        // The same message in another language. It keeps its time.
+        internal void Reword(string words, string value = "")
+        {
+            if (!Shown)
+            {
+                return;
+            }
+            _next = (_next.Level, words, value);
+            if (_stage != Stage.MakingRoom)
+            {
+                _row.Show(_next.Level, words, value);
+            }
         }
 
         // What it says was done shows as a green tick first.
@@ -202,23 +229,38 @@ namespace SpaceJunkyard.Presentation
                 {
                     return;
                 }
-                Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
-                Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
+                if (_atOnce)
+                {
+                    Put((Vector2.zero, 1));
+                    _stage = Stage.Standing;
+                }
+                else
+                {
+                    Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
+                    Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
+                }
             }
             Travel(Mathf.Clamp((float)seconds, 0, LongestFrame));
-            if (Shown && _stage != Stage.MakingRoom && !Kept)
+            if (Shown && _stage != Stage.MakingRoom && !Kept && !Held)
             {
-                _time.Pass(seconds);
-                if (_time.Over)
-                {
-                    Leave(MessageEnd.Over);
-                }
+                Stand(seconds);
+            }
+        }
+
+        private void Stand(double seconds)
+        {
+            _time.Pass(seconds);
+            _row.Run(Mathf.Clamp((float)seconds, 0, LongestFrame), _time.Over);
+            // Words that run may need longer than it takes to read them.
+            if (_time.Over && _row.SeenWhole)
+            {
+                Leave(MessageEnd.Over);
             }
         }
 
         private void Come()
         {
-            _row.Show(_next.Level, _next.Words);
+            _row.Show(_next.Level, _next.Words, _next.Value);
             EnableInClassList("lasts", _time.Lasts);
             RemoveFromClassList("done");
             pickingMode = PickingMode.Position;
@@ -285,7 +327,25 @@ namespace SpaceJunkyard.Presentation
             var now = Time.realtimeSinceStartupAsDouble;
             var passed = now - _last;
             _last = now;
+            DropLost();
             Pass(passed);
+        }
+
+        // The end of a touch can get lost, for example while the game is out of focus. The message must not wait for it.
+        private void DropLost()
+        {
+            if (_finger < 0)
+            {
+                return;
+            }
+            if (ViewHands.IsDown(_finger))
+            {
+                _felt = true;
+            }
+            else if (_felt)
+            {
+                Lose(_finger);
+            }
         }
 
         private void Travel(float seconds)
@@ -380,6 +440,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _finger = evt.pointerId;
+            _felt = false;
             _pull = Pull.Unclear;
             _landed = _position = evt.position;
             _speed = 0;

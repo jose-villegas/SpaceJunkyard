@@ -26,6 +26,10 @@ namespace SpaceJunkyard.World.Saves
             foreach (var design in save.Designs)
             {
                 design.Blueprint.TryDerive(catalog, out var specs, out _);
+                if (design.BurnSeconds > 0)
+                {
+                    specs.Balance(design.BurnSeconds);
+                }
                 var reach = measure(design.Blueprint);
                 var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, reach);
                 specs = grounded ? specs.Borrow(ShipSpecs.Of(manager, prefab)) : specs;
@@ -35,7 +39,7 @@ namespace SpaceJunkyard.World.Saves
                 }
                 _fittings.Add(design.Number, new Fitting
                 {
-                    Blueprint = design.Blueprint, Reach = reach, Grounded = grounded, Specs = specs
+                    Blueprint = design.Blueprint, Reach = reach, BurnSeconds = design.BurnSeconds, Grounded = grounded, Specs = specs
                 });
             }
         }
@@ -120,7 +124,8 @@ namespace SpaceJunkyard.World.Saves
             var (specs, grounded) = (fitting.Specs, fitting.Grounded);
             var ship = slip.Build(_manager, new Orbiter(saved.Orbit), saved.Number);
             specs.Outfit(_manager, ship, saved.Name);
-            ShipDesign.Store(_manager, ship, fitting.Blueprint, saved.Price, fitting.Reach, saved.Design);
+            ShipDesign.Store(_manager, ship, fitting.Blueprint, saved.Price, fitting.Reach, saved.Design,
+                fitting.BurnSeconds);
             if (grounded)
             {
                 _manager.AddComponent<Grounded>(ship);
@@ -199,6 +204,8 @@ namespace SpaceJunkyard.World.Saves
             public ShipBlueprint Blueprint;
             public ShipSpecs Specs;
             public float Reach;
+            // As it was saved.
+            public float BurnSeconds;
             // It cannot fly any more, so some of the specs are borrowed.
             public bool Grounded;
         }

@@ -172,30 +172,29 @@ namespace SpaceJunkyard.Tests
             SetCash(100);
             world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
             yield return Hear("a refusal", "Refuse");
-            Assert.AreEqual("Not enough money for this ship", Tip());
-            Assert.IsTrue(Shown(_flight.Q("tip-mark")) && _flight.Q("tip").ClassListContains("error"));
+            Assert.AreEqual("Not enough money for this ship", Refused());
+            Assert.IsTrue(_flight.Q("refusal").Q(className: "message").ClassListContains("error"));
             yield return Within(5, () => !_flight.Q<WaitingDots>("again-buying").Moving);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf, "Out of reach, but there");
             CheckMoney(false);
             Assert.AreEqual(100, Cash(World));
             Assert.AreEqual(0, Launches());
 
-            // A sale in the meantime gets its turn.
+            // A sale in the meantime is about the ship, and shows there.
             var order = World.GetComponentData<Collector>(Ship(World));
             order.LastSale = new CargoSale { Number = 2, Cells = 7, Paid = 70 };
             World.SetComponentData(Ship(World), order);
             yield return null;
             yield return null;
-            Assert.AreEqual("Not enough money for this ship", Tip());
-            yield return Within(8, () => Tip() == "Cells sold: 7");
-            Assert.IsFalse(Shown(_flight.Q("tip-mark")) || _flight.Q("tip").ClassListContains("error"));
-            yield return Within(8, () => Tip() == "");
+            Assert.AreEqual(("Not enough money for this ship", "Cells sold: 7", "+$70"), (Refused(), Said(), Amount()));
+            yield return Within(8, () => Said() == "");
+            yield return Within(12, () => Refused() == "");
             // It came for a refit with an empty hold.
             order.LastSale = new CargoSale { Number = 3 };
             World.SetComponentData(Ship(World), order);
             yield return null;
             yield return null;
-            Assert.AreEqual("", Tip());
+            Assert.AreEqual("", Said());
             using var ships = World.CreateEntityQuery(typeof(ShipNumber));
             Assert.AreEqual(1, ships.CalculateEntityCount());
 
@@ -206,9 +205,113 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             PressFlight("again");
             yield return Hear("a copy that cannot fly", "Tap", "Refuse");
-            Assert.AreEqual("The habitat could not build this ship", Tip());
+            Assert.AreEqual("The habitat could not build this ship", Refused());
             Assert.AreEqual((true, "$800"), (_flight.Q("again").enabledSelf, _flight.Q<Label>("again-price").text));
             Assert.AreEqual(900, Cash(World));
+        }
+
+        // On a small phone they share a column, and whichever came last has it.
+        [UnityTest]
+        public IEnumerator ARefusalAndTheMapNeverCoverEachOther()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var refusal = _root.Q<PopUp>("refusal");
+            var map = _root.Q("orbit-panel");
+            var words = LocalizerHost.Current.Get("tip.refused");
+            HoldBattery(Ship(World));
+            // The fleet is there from the first sale on, and the refusal stands on it.
+            SetSale(Ship(World));
+            yield return Within(5, () => Shown(_root.Q("fleet-panel")));
+            refusal.Closable = false;
+            try
+            {
+                var smallest = FlightScreens().Where(screen => screen.Cutout == 0).OrderBy(screen => screen.Height / screen.Dpi / screen.Size).First();
+                yield return UseFlightScreen(smallest, resources);
+                yield return Fold(resources, "orbit-toggle", PanelSize.Icon);
+                refusal.Show(MessageLevel.Error, words);
+                yield return LayoutSettles();
+                Assert.Greater(refusal.worldBound.height, 20, "Something to measure");
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Beside the closed map");
+
+                SpaceJunkyardTests.Submit(Icon(resources, "orbit-toggle"));
+                yield return Within(2, () => !refusal.Shown);
+                yield return Seconds(0.3f);
+                yield return LayoutSettles();
+                Assert.AreEqual((PanelSize.Open, false), (SizeOf(map), Shown(refusal)), "The map came last");
+
+                refusal.Show(MessageLevel.Error, words);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return LayoutSettles();
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "The refusal came last");
+
+                // The same words again before the last ones are gone, so nothing changes its size.
+                refusal.Leave(MessageEnd.Aside);
+                Assert.AreEqual(PanelSize.Open, SizeOf(map), "It has its place back");
+                refusal.Show(MessageLevel.Error, words);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.5f);
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Once more");
+
+                // A tap opens the map, and the next refusal comes at once: nobody has seen it yet, so it stays.
+                SpaceJunkyardTests.Submit(Icon(resources, "orbit-toggle"));
+                refusal.Show(MessageLevel.Error, words);
+                yield return Holds(() => refusal.Shown, "Gone unseen");
+                Assert.AreEqual(PanelSize.Icon, SizeOf(map));
+                Assert.IsFalse(refusal.worldBound.Overlaps(map.worldBound), "It came last");
+
+                // On a large screen a short one has room beside the open map, also right after a long one or in its place.
+                refusal.Leave(MessageEnd.Aside, true);
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96f, 0f, 100), resources);
+                yield return Fold(resources, "orbit-toggle", PanelSize.Open);
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Holds(() => SizeOf(map) == PanelSize.Open, "No room for a short one alone");
+                Assert.Greater(refusal.worldBound.height, 20, "Something to measure on the large one");
+                var tall = string.Concat(Enumerable.Repeat("money ", 120));
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.3f);
+                refusal.Leave(MessageEnd.Aside);
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Holds(() => SizeOf(map) == PanelSize.Open, "Folded for the words before");
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Room for both");
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.3f);
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Within(2, () => SizeOf(map) == PanelSize.Open);
+                yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Open, "Room again");
+                Assert.IsFalse(refusal.worldBound.Overlaps(map.worldBound), "Room for both again");
+
+                // Another layout opens its own map while the refusal still shows.
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return UseFlightScreen(smallest, resources);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Icon, "No room in the other layout");
+                refusal.Leave(MessageEnd.Aside);
+                Assert.AreEqual(PanelSize.Open, SizeOf(map), "It was open there");
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // In every frame, for as long as a pop-up takes to leave and the next one to come.
+        private static IEnumerator Holds(System.Func<bool> what, string otherwise)
+        {
+            for (var end = Time.realtimeSinceStartup + 0.8f; Time.realtimeSinceStartup < end;)
+            {
+                Assert.IsTrue(what(), otherwise);
+                yield return null;
+            }
         }
 
         // The row with one ship and one more in all its states, and a refusal, on every phone and at every size. What has words
@@ -226,7 +329,7 @@ namespace SpaceJunkyard.Tests
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var again = _root.Q<Button>("again");
-            var tip = _root.Q<Label>("tip-message");
+            var refusal = _root.Q<PopUp>("refusal");
             var price = _root.Q<Label>("again-price");
             var badge = _root.Q<PanelBadge>("again-state");
             var picture = _root.Q("again-picture");
@@ -240,8 +343,12 @@ namespace SpaceJunkyard.Tests
             SetCash(1234567);
             yield return Within(5, () => Shown(again) && again.enabledSelf);
             // The receipt of that sale.
-            yield return Within(8, () => Tip() == "");
+            yield return Within(8, () => Said() == "");
             var photo = picture.style.backgroundImage;
+            // A phone has no x, so the words have its room.
+            refusal.Closable = false;
+            // A refusal is in its place at once.
+            UiMotion.Reduced = true;
             try
             {
                 foreach (var screen in FlightScreens())
@@ -266,9 +373,17 @@ namespace SpaceJunkyard.Tests
                             picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
                             badge.Show(dear ? MessageLevel.Error : possible ? MessageLevel.Info : null, dear ? BadgeSign.Money : BadgeSign.More);
                             again.SetEnabled(possible);
-                            tip.text = text.Get("tip.refused");
-                            tip.parent.style.display = state == "refused" ? DisplayStyle.Flex : DisplayStyle.None;
-                            tip.parent.EnableInClassList("error", state == "refused");
+                            if (state == "refused")
+                            {
+                                refusal.Show(MessageLevel.Error, text.Get("tip.refused"));
+                                refusal.Kept = true;
+                                yield return null;
+                                yield return null;
+                            }
+                            else
+                            {
+                                refusal.Leave(MessageEnd.Aside, true);
+                            }
                             yield return null;
                             yield return null;
                             var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
@@ -281,6 +396,7 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
+                UiMotion.Reduced = false;
                 text.Use(text.Source);
                 commands.panelSettings.targetTexture = null;
                 camera.targetTexture = null;
@@ -289,9 +405,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(FlightScreens().Count() * (2 * text.Set.All.Count + states.Length - 2), checks);
         }
 
-        // However a ship is built, its picture on the tile for one more keeps clear of the edges, the price and the badge.
+        // Whether a ship is wide, tall, small or has its hull at the edge of its photo, its picture on the tile for one more keeps
+        // clear of the edges, the price and the badge.
         [UnityTest]
-        public IEnumerator AnyShipFitsTheTileForOneMore()
+        public IEnumerator ShipsOfManyShapesFitTheTileForOneMore()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -413,7 +530,7 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             foreach (var state in states)
                             {
-                                status.text = text.Get("hud." + state);
+                                status.text = RoleText.Bare(text.Get("hud." + state));
                                 yield return null;
                                 var room = status.contentRect.width;
                                 var wide = status.MeasureTextSize(status.text, 0, VisualElement.MeasureMode.Undefined, 0,
@@ -489,12 +606,13 @@ namespace SpaceJunkyard.Tests
             var at = fleet.worldBound;
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, at), $"{where}: {at}");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: {at} covers the ship at {ship}");
-            Assert.LessOrEqual(at.width, panels[1].worldBound.width, $"{where}: wider than its column");
-            foreach (var other in refused ? panels.Append(_root.Q("tip")) : panels)
+            // The open map gives way to a refusal, which is as wide as the column.
+            Assert.LessOrEqual(at.width, (refused ? _root.Q("refusal") : panels[1]).worldBound.width, $"{where}: wider than its column");
+            foreach (var other in refused ? panels.Append(_root.Q("refusal")) : panels)
             {
                 Assert.IsFalse(at.Overlaps(other.worldBound), $"{where}: {at} covers {other.name} at {other.worldBound}");
             }
-            var buttons = fleet.Query<Button>().Where(Shown).ToList();
+            var buttons = fleet.Query<Button>().Where(button => Shown(button) && button.name != "pop-up-out").ToList();
             Assert.AreEqual(3, buttons.Count, $"{where}: the ship, one more and the icon");
             foreach (var button in buttons)
             {
@@ -505,7 +623,7 @@ namespace SpaceJunkyard.Tests
             CheckFit(fleet, where);
             if (refused)
             {
-                CheckTip(_root.Q("tip"), ship, panels, where);
+                CheckRefusal(_root.Q("refusal"), ship, panels, where);
             }
             CheckFingers(_root, where);
         }
