@@ -506,7 +506,8 @@ namespace SpaceJunkyard.Tests
             var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
             var hidden = $"{seconds / 60}:{seconds % 60:00}";
             Assert.AreEqual(hidden, Figures(arrival), "The closed icon counts down to the meeting");
-            yield return ReadAndToggleMap(hidden);
+            yield return Fold(null, "orbit-toggle", PanelSize.Open);
+            Assert.AreEqual(hidden, Figures(_flight.Q("map-clock")));
             bridge.RequestPause(false);
             yield return Wait(1.5f);
             Assert.AreEqual(hidden, Figures(arrival));
@@ -514,28 +515,79 @@ namespace SpaceJunkyard.Tests
             yield return Within(2, () => Figures(arrival) != hidden);
         }
 
-        private IEnumerator ReadAndToggleMap(string expected)
+        [UnityTest]
+        public IEnumerator TheReaderFollowsTheMapUntilFlightEnds()
         {
-            var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
-            var reader = Field<MapReader>(Field<OrbitMap>(hud, "_map"), "_reader");
-            var toggle = _flight.Q<Button>("orbit-toggle");
+            yield return new EnterPlayMode();
+            var previous = AssistiveSupport.screenReaderStatusOverride;
+            try
+            {
+                AssistiveSupport.screenReaderStatusOverride = AssistiveSupport.ScreenReaderStatusOverride.ForceEnabled;
+                yield return FlyWithOrbit(false);
+                var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+                yield return Within(60, () => bridge.CanCollect && AssistiveSupport.activeHierarchy != null);
+                yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+                Assert.IsTrue(bridge.RequestCollection());
+                yield return Within(10, () => Shown(_root.Q("folded-clock")));
+                bridge.RequestPause(true);
+                yield return Within(5, () => bridge.Paused);
+                var ship = bridge.Selected;
+                var flight = World.GetComponentData<OrbitTransfer>(ship);
+                yield return ReadAndToggleMap((int)System.Math.Ceiling(flight.UntilArrival), bridge.Exposure.Ends);
+
+                // Pause after the meeting, while the second burn is still running.
+                var orbit = World.GetComponentData<Orbiter>(ship);
+                var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+                flight.Advance(ref orbit, mass, (flight.UntilArrival + flight.Remaining) / 2);
+                Assert.IsTrue(flight.Circularizing && flight.Remaining > 0 && flight.UntilArrival < 0);
+                World.SetComponentData(ship, orbit);
+                World.SetComponentData(ship, flight);
+                yield return Within(5, () => !Shown(_root.Q("map-clock")));
+                yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+                Assert.IsFalse(Shown(_root.Q("folded-clock")));
+                Assert.AreEqual(LocalizerHost.Current.Get("hud.orbit"), AssistiveSupport.activeHierarchy.rootNodes[0].label);
+                yield return Fold(null, "orbit-toggle", PanelSize.Open);
+                Assert.IsFalse(Shown(_root.Q("map-clock")));
+                yield return OpenYard();
+                Assert.IsNull(AssistiveSupport.activeHierarchy);
+            }
+            finally
+            {
+                AssistiveSupport.screenReaderStatusOverride = previous;
+            }
+        }
+
+        private IEnumerator ReadAndToggleMap(int seconds, MapEnds ends)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            var toggle = _root.Q<Button>("orbit-toggle");
+            var expected = $"{seconds / 60}:{seconds % 60:00}";
             foreach (var open in new[] { false, true, false })
             {
+                text.Use(text.Set.Find(open ? "de" : "ja"));
                 yield return LayoutSettles();
-                var rows = reader.Describe().rootNodes.Where(row => row.isActive).ToArray();
+                var rows = AssistiveSupport.activeHierarchy.rootNodes.Where(row => row.isActive).ToArray();
                 Assert.AreEqual(open ? 3 : 1, rows.Length);
                 var button = rows[0];
                 Assert.AreEqual(AccessibilityRole.Button, button.role);
-                StringAssert.StartsWith(LocalizerHost.Current.Get("hud.orbit"), button.label);
+                StringAssert.StartsWith(text.Get("hud.orbit"), button.label);
                 Assert.AreEqual(open ? AccessibilityState.Expanded : AccessibilityState.None, button.state);
-                StringAssert.Contains(expected, open ? rows[1].label : button.label);
-                // Invoke the callbacks installed on Unity's actual node, without claiming the device reader.
+                StringAssert.Contains(text.Format("map.arrival", "m", seconds / 60, "s", seconds % 60),
+                    open ? rows[1].label : button.label);
+                if (open)
+                {
+                    StringAssert.Contains(text.Format("map.pe", "p", ends.Low.Value / 10.0), rows[2].label);
+                    StringAssert.Contains(text.Format("map.ap", "a", ends.High.Value / 10.0), rows[2].label);
+                }
+                Assert.AreEqual(expected, Figures(_root.Q(open ? "map-clock" : "folded-clock")));
+                // Unity exposes the events but only the device can send them.
                 Field<System.Action<AccessibilityNode, bool>>(button, "focusChanged")(button, true);
                 Assert.AreSame(toggle, toggle.panel.focusController.focusedElement);
                 Assert.IsTrue(Field<System.Func<bool>>(button, "invoked")());
-                yield return Within(5, () => Shown(_flight.Q("map-clock")) != open);
-                Assert.AreEqual(expected, Figures(_flight.Q(open ? "folded-clock" : "map-clock")));
+                yield return Within(5, () => Shown(_root.Q("map-clock")) != open);
+                Assert.AreEqual(expected, Figures(_root.Q(open ? "folded-clock" : "map-clock")));
             }
+            text.Use(text.Source);
         }
 
         private static bool Says(VisualElement badge, params string[] looks)

@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal AccessibilityHierarchy Describe()
+        private void Describe()
         {
             if (_hierarchy == null)
             {
@@ -84,7 +84,6 @@ namespace SpaceJunkyard.Presentation
             _time.isActive = open;
             ArrivalChanged();
             RadiiChanged();
-            return _hierarchy;
         }
 
         private void Focus(AccessibilityNode node, bool focused)

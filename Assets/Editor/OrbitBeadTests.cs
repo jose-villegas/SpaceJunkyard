@@ -83,11 +83,11 @@ namespace SpaceJunkyard.Tests
         {
             Assert.AreEqual(MapApsis.Tenths(143.96), MapApsis.Tenths(144.04));
             Assert.AreNotEqual(MapApsis.Tenths(143.949), MapApsis.Tenths(143.951));
-            Assert.AreEqual((0, "144", "0"), LabelDigits.Split(MapApsis.Tenths(143.96), false));
-            Assert.AreEqual((0, "132", "05"), LabelDigits.Split(7925, true));
-            Assert.AreEqual((0, "0", "09"), LabelDigits.Split(9, true));
-            Assert.AreEqual((0, "1", "00"), LabelDigits.Split(60, true));
-            Assert.AreEqual((0, "0", "59"), LabelDigits.Split(59, true));
+            Assert.AreEqual((0, "144", "0"), LabelDigits.Split(MapApsis.Tenths(143.96), LabelNumber.Tenths));
+            Assert.AreEqual((0, "132", "05"), LabelDigits.Split(7925, LabelNumber.Seconds));
+            Assert.AreEqual((0, "0", "09"), LabelDigits.Split(9, LabelNumber.Seconds));
+            Assert.AreEqual((0, "1", "00"), LabelDigits.Split(60, LabelNumber.Seconds));
+            Assert.AreEqual((0, "0", "59"), LabelDigits.Split(59, LabelNumber.Seconds));
         }
 
         [TestCase(92.0, null, true, false)]
@@ -107,10 +107,10 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void LongTripsKeepZeroesBetweenTheLeadingPlacesAndTheSeconds()
         {
-            Assert.AreEqual((0, "200", "04"), LabelDigits.Split(12004, true));
-            Assert.AreEqual((0, "999", "59"), LabelDigits.Split(59999, true));
-            Assert.AreEqual((1, "000", "00"), LabelDigits.Split(60000, true));
-            Assert.AreEqual((1000, "007", "05"), LabelDigits.Split(60000425, true));
+            Assert.AreEqual((0, "200", "04"), LabelDigits.Split(12004, LabelNumber.Seconds));
+            Assert.AreEqual((0, "999", "59"), LabelDigits.Split(59999, LabelNumber.Seconds));
+            Assert.AreEqual((1, "000", "00"), LabelDigits.Split(60000, LabelNumber.Seconds));
+            Assert.AreEqual((1000, "007", "05"), LabelDigits.Split(60000425, LabelNumber.Seconds));
             Assert.AreEqual("001", LabelDigits.Group(1001));
             Assert.AreEqual("010", LabelDigits.Group(2010));
         }
@@ -138,10 +138,10 @@ namespace SpaceJunkyard.Tests
         {
             var shape = new OrbitShape(120, 0.2, frame * 0.01);
             seat.Place(MapApsis.Ends(shape).Low * (15f / 144), 28, 15, new float2(12, 9));
-            LabelDigits.Split(59999 - 2 * frame, true);
-            LabelDigits.Split(60001200 - 2 * frame, true);
+            LabelDigits.Split(59999 - 2 * frame, LabelNumber.Seconds);
+            LabelDigits.Split(60001200 - 2 * frame, LabelNumber.Seconds);
             LabelDigits.Group(1000 - frame);
-            LabelDigits.Split(1440 - frame, false);
+            LabelDigits.Split(1440 - frame, LabelNumber.Tenths);
         }
     }
 }

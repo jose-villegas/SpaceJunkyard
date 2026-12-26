@@ -115,7 +115,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (seconds > 0)
             {
-                _folded.Show(seconds, ":", justFolded || _seconds <= 0);
+                _folded.Show(seconds, LabelNumber.Seconds, justFolded || _seconds <= 0);
             }
             _seconds = seconds;
             _reader.ArrivalChanged();
@@ -177,7 +177,7 @@ namespace SpaceJunkyard.Presentation
             row.EnableInClassList("absent", !number.HasValue);
             if (number.HasValue)
             {
-                row.Show(number.Value, separator, snap);
+                row.Show(number.Value, LabelNumber.Tenths, snap, separator);
             }
             if (!marked)
             {
@@ -201,7 +201,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (seconds > 0)
             {
-                _clock.Show(seconds, ":", snap);
+                _clock.Show(seconds, LabelNumber.Seconds, snap);
             }
             else
             {

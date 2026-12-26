@@ -32,6 +32,11 @@ namespace SpaceJunkyard.Tests
                 var colors = OrbitColors.Read(_root.customStyle);
                 Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)colors.BeadTip);
                 map.Paint(colors);
+                using (var pen = new Painter2D())
+                {
+                    panel.Q<FloatingLabel>("pe").Point(pen, new Vector2(15, 15), new Vector2(45, 15), colors);
+                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
+                }
                 var tracks = panel.Q("tracks");
                 Assert.AreEqual(56, tracks.layout.height, 1);
                 Assert.AreEqual(206, panel.layout.width, 1);

@@ -6,6 +6,12 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
+    internal enum LabelNumber
+    {
+        Tenths,
+        Seconds
+    }
+
     // A sign can stand alone at a point or beside a rolling value. Only the digits turn.
     internal sealed class FloatingLabel : VisualElement, IDisposable
     {
@@ -48,15 +54,16 @@ namespace SpaceJunkyard.Presentation
             RemoveFromHierarchy();
         }
 
-        internal void Show(int value, string separator, bool snap)
+        internal void Show(int value, LabelNumber kind, bool snap, string decimalSeparator = ".")
         {
-            if (value == _last && !snap)
+            var separator = kind == LabelNumber.Seconds ? ":" : decimalSeparator;
+            if (value == _last && !snap && _separator.text == separator)
             {
                 return;
             }
             var direction = snap || _last < 0 || UiMotion.Reduced ? 0 : value.CompareTo(_last);
             _last = value;
-            var parts = LabelDigits.Split(value, separator == ":");
+            var parts = LabelDigits.Split(value, kind);
             if (parts.Thousands != 0 || _thousands != null)
             {
                 Leading(parts.Thousands, direction);
@@ -136,8 +143,9 @@ namespace SpaceJunkyard.Presentation
         private static readonly string[] Padded = MakeNumbers(100, "000");
         private static readonly string[] Seconds = { "00", "01", "02", "03", "04", "05", "06", "07", "08", "09" };
 
-        internal static (int Thousands, string Whole, string Fraction) Split(int value, bool time)
+        internal static (int Thousands, string Whole, string Fraction) Split(int value, LabelNumber kind)
         {
+            var time = kind == LabelNumber.Seconds;
             var radix = time ? 60 : 10;
             var whole = value / radix;
             var fraction = value % radix;
