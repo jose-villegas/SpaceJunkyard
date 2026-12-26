@@ -29,10 +29,16 @@ namespace SpaceJunkyard.Presentation
         // In place of the one it had.
         internal static void Give(Button button, string role)
         {
+            if (button.ClassListContains(role))
+            {
+                return;
+            }
             foreach (var each in All)
             {
                 button.EnableInClassList(each, each == role);
             }
+            // For the corners of its lower edge: ButtonLock.
+            button.MarkDirtyRepaint();
         }
     }
 }

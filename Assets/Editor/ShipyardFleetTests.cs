@@ -456,7 +456,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
             // Only the picture fades, so that the price and its badge can be read. On its way, nothing does.
             var buying = _root.Q("again").ClassListContains("buying");
-            Assert.AreEqual((dear ? 0.5f : possible || buying ? 1 : 0.45f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
+            Assert.AreEqual((possible || buying ? 1 : 0.5f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
                 $"{where}: faded while it cannot be had");
             // Of the ship itself, as its photo leaves a rim.
             var drawn = Drawn(shape).ToList();

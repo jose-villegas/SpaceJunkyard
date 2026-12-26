@@ -54,7 +54,7 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Buttons.uss"))
             {
-                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|refused)(-[a-z-]+)?\)", Text(path), path);
+                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|locked)(-[a-z-]+)?\)", Text(path), path);
             }
         }
 
@@ -118,12 +118,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("trade-light", "trade-ink")]
         [TestCase("take", "take-ink")]
         [TestCase("take-light", "take-ink")]
-        [TestCase("go-locked", "locked-ink")]
-        [TestCase("trade-locked", "locked-ink")]
-        [TestCase("take-locked", "locked-ink")]
-        [TestCase("chosen-locked", "locked-ink")]
-        [TestCase("refused", "refused-ink warning over")]
-        [TestCase("refused-light", "refused-ink warning over-light")]
+        [TestCase("locked", "locked-ink")]
         public void WordsAreEasyToRead(string ground, string words)
         {
             foreach (var word in words.Split(' '))
@@ -132,20 +127,17 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Dimmer than open, and still a colour beside the dry face of what is refused.
+        // No button that can be pressed is as grey as one that cannot.
+        [TestCase("button")]
         [TestCase("go")]
         [TestCase("trade")]
         [TestCase("take")]
         [TestCase("chosen")]
-        public void LockedIsNeitherOpenNorRefused(string face)
+        public void WhatIsLockedIsGrey(string face)
         {
-            var locked = Named(face + "-locked");
-            Assert.Less(Light(locked), Light(Named(face)) / 2, "Dimmer than open");
-            Assert.GreaterOrEqual(Contrast(locked, Named("refused")), 1.25f, "Beside refused");
-            Color.RGBToHSV(locked, out var hue, out var strength, out _);
-            Color.RGBToHSV(Named(face), out var before, out _, out _);
-            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(hue * 360, before * 360)), 20, "The same colour");
-            Assert.Greater(strength, 0.35f, "Not grey");
+            Color.RGBToHSV(Named("locked"), out _, out var locked, out _);
+            Color.RGBToHSV(Named(face), out _, out var open, out _);
+            Assert.Less(locked + 0.1f, open);
         }
 
         // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.

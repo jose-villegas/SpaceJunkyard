@@ -372,7 +372,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // An icon says what it does while the mouse is over it, while it has the keys, and after a finger rests on it; a
-        // finger that rested does not press it. Faint and grey while there is nothing to act on. Soft joins change their
+        // finger that rested does not press it. Flat and grey while there is nothing to act on. Soft joins change their
         // picture and turn teal. The names fit the smallest phone at the largest size in every language.
         [UnityTest]
         public IEnumerator IconsSayWhatTheyDoWhenAsked()
@@ -390,8 +390,8 @@ namespace SpaceJunkyard.Tests
                 {
                     var icon = _root.Q<Button>(name);
                     Assert.IsFalse(icon.enabledInHierarchy, $"{name}: nothing to act on");
-                    Assert.Less(icon.resolvedStyle.opacity, 0.5f, name);
-                    AssertColour(name == "remove" ? takes : ink, icon.resolvedStyle.unityBackgroundImageTintColor, $"{name} only fades");
+                    AssertColour(PaletteTests.Named("locked"), icon.resolvedStyle.backgroundColor, name);
+                    AssertColour(PaletteTests.Named("locked-ink"), icon.resolvedStyle.unityBackgroundImageTintColor, name);
                 }
                 LoadMochi();
                 Tap("tank.standard");

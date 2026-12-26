@@ -147,10 +147,10 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Locked for a moment, green stays green and a choice stays chosen: a coloured face dims and its words turn light, and
-        // any other button fades as a whole.
+        // A button that cannot be used is grey, whatever it does. A screen that is covered or busy dims as one instead, and what
+        // was grey before stays grey under it.
         [UnityTest]
-        public IEnumerator Yard_LockedButtonsKeepTheirColourAndTheirWords()
+        public IEnumerator Yard_LockedButtonsAreGrey_AndACoveredScreenKeepsItsColours()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -162,22 +162,12 @@ namespace SpaceJunkyard.Tests
             foreach (var state in new[] { new ShipInspection(), new ShipInspection { WingsBlocked = true }, new ShipInspection { Checking = true } })
             {
                 Judge(state);
-                yield return Locks(_root, $"Launch: {state.State}", () =>
-                {
-                    AssertColour(PaletteTests.Named("chosen-locked"), _root.Q("filter-face").resolvedStyle.backgroundColor, "The filter is still set");
-                    AssertColour(PaletteTests.Named("locked-ink"), _root.Q("parts-filter").Q(className: "filter-icon").resolvedStyle.unityBackgroundImageTintColor, "Its sign");
-                    AssertColour(PaletteTests.Named("locked-ink"), _root.Q("filter-dot").resolvedStyle.backgroundColor, "The ring of its mark");
-                    AssertColour(PaletteTests.Named("chosen-locked"), _root.Q("filter-dot")[0].resolvedStyle.backgroundColor, "The middle, as the face around it");
-                    if (state.State == LaunchState.Ready)
-                    {
-                        AssertColour(PaletteTests.Named("locked-ink"), _root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, "The rocket");
-                    }
-                });
+                yield return Locks(_root, $"Launch: {state.State}");
             }
         }
 
         [UnityTest]
-        public IEnumerator Flight_LockedButtonsKeepTheirColourAndTheirWords()
+        public IEnumerator Flight_LockedButtonsAreGrey_AndACoveredScreenKeepsItsColours()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -186,7 +176,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator Menu_LockedButtonsKeepTheirColourAndTheirWords()
+        public IEnumerator Menu_LockedButtonsAreGrey_AndACoveredScreenKeepsItsColours()
         {
             yield return new EnterPlayMode();
             yield return InLauncher(Steps);
@@ -197,54 +187,105 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static IEnumerator Locks(VisualElement root, string where, Action look = null)
+        private static IEnumerator Locks(VisualElement root, string where)
         {
-            // Colours settle first, and afterwards the fade.
             yield return Seconds(0.3f);
-            var buttons = root.Query<Button>().ToList();
-            var before = buttons.Select(Colours).ToList();
-            root.SetEnabled(false);
-            yield return Seconds(0.3f);
+            // With all that lies on them, so also the open icons and the filter, and the lumps of the rows.
+            var parts = root.Query<Button>().ToList().SelectMany(button => button.Query<VisualElement>().ToList())
+                .Concat(root.Query(className: "choice-lump").ToList()).ToList();
+            var before = parts.Select(Colours).ToList();
+            ButtonLock.Set(root, false);
+            yield return Seconds(0.4f);
+            Assert.AreEqual(0.85f, root.resolvedStyle.opacity, 0.01f, $"{where} dims as one");
+            for (var i = 0; i < parts.Count; i++)
+            {
+                AssertSame(before[i], Colours(parts[i]), $"{where}, covered: {parts[i].name}");
+                Assert.IsTrue(parts[i] is not Button || parts[i].resolvedStyle.opacity > 0.99f, $"{where}: {parts[i].name} dims twice");
+            }
+            AssertLooks(root, $"{where}, covered");
+            ButtonLock.Set(root, true);
+            yield return Seconds(0.4f);
+            Assert.AreEqual(1, root.resolvedStyle.opacity, 0.01f, where);
+
+            // Now each for itself. The screen may set its own free again at once.
+            var buttons = Faces(root).Where(button => button.enabledSelf).ToList();
+            var open = buttons.Select(Colours).ToList();
+            buttons.ForEach(button => ButtonLock.Set(button, false));
+            yield return Seconds(0.4f);
+            Assert.IsTrue(buttons.Any(button => !button.enabledSelf), $"{where}: none stays locked");
+            AssertLooks(root, $"{where}, each locked");
+            // Under a dimmed screen too.
+            ButtonLock.Set(root, false);
+            yield return Seconds(0.4f);
+            AssertLooks(root, $"{where}, each locked and covered");
+            ButtonLock.Set(root, true);
+            buttons.ForEach(button => ButtonLock.Set(button, true));
+            yield return Seconds(0.4f);
             for (var i = 0; i < buttons.Count; i++)
             {
-                var button = buttons[i];
-                var name = Look(button);
-                // Refused or on its way on its tile, or a file that does not open: all say why.
-                var says = button.name == "again" && (button.ClassListContains(ButtonRole.Refused) || button.ClassListContains("buying"));
-                if (!says && name is "go" or "trade" or "take" or "chosen" && !(name == "chosen" && button.ClassListContains("tile")))
-                {
-                    Assert.Greater(button.resolvedStyle.opacity, 0.99f, $"{where}: {button.name} fades");
-                    AssertColour(PaletteTests.Named("locked-ink"), button.resolvedStyle.color, $"{where}: the words of {button.name}");
-                    AssertColour(PaletteTests.Named("locked-ink"), button.resolvedStyle.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");
-                    // Bare over a lump, or over a face of its own.
-                    if (button.resolvedStyle.backgroundColor.a > 0)
-                    {
-                        AssertColour(PaletteTests.Named(name + "-locked"), button.resolvedStyle.backgroundColor, $"{where}: the face of {button.name}");
-                    }
-                }
-                else
-                {
-                    // On the tile of a ship lies nothing in its own ink: number and picture have theirs.
-                    var seen = button.ClassListContains("tile") ? 1 : before[i].Length;
-                    AssertSame(before[i].Take(seen).ToArray(), Colours(button).Take(seen).ToArray(), $"{where}: {button.name}");
-                    if (!says && !button.parent.ClassListContains("faulty"))
-                    {
-                        Assert.Less(button.resolvedStyle.opacity, 0.5f, $"{where}: {button.name} fades");
-                    }
-                }
-                Assert.IsTrue(button.Query<Label>().ToList().All(words => words.resolvedStyle.opacity > 0.99f), $"{where}: {button.name} fades its words twice");
+                AssertSame(open[i], Colours(buttons[i]), $"{where}, open again: {buttons[i].name}");
             }
-            foreach (var part in root.Query(className: "choice-lump").ToList().Concat(root.Query(className: "open-face").ToList()))
+        }
+
+        // As drawn, not as the style has it: its round corners have to follow the lower edge between them, each time it locks,
+        // opens and changes its role.
+        [UnityTest]
+        public IEnumerator TheCornersOfAButtonFollowItsLowerEdge()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
             {
-                AssertColour(PaletteTests.Named("chosen-locked"), part.resolvedStyle.backgroundColor, $"{where}: {part.parent.name}, still chosen");
+                UiSize.Choose(100);
+                yield return UseScreen(1600, 900, 96);
+                yield return Settle();
+                var button = _root.Q<Button>("launch");
+                ButtonRole.Give(button, ButtonRole.Go);
+                yield return Seconds(0.3f);
+                Assert.Greater(CornerPixels(button, "go-lip"), 20, "The corners of an open button");
+                for (var turn = 0; turn < 3; turn++)
+                {
+                    ButtonLock.Set(button, false);
+                    yield return Seconds(0.5f);
+                    Assert.AreEqual(0, CornerPixels(button, "go-lip"), $"Locked, turn {turn}");
+                    Assert.Greater(CornerPixels(button, "locked"), 20, $"Locked, turn {turn}");
+                    ButtonLock.Set(button, true);
+                    yield return Seconds(0.5f);
+                    Assert.Greater(CornerPixels(button, "go-lip"), 20, $"Open again, turn {turn}");
+                    Assert.AreEqual(0, CornerPixels(button, "locked"), $"Open again, turn {turn}");
+                }
+                ButtonRole.Give(button, ButtonRole.Trade);
+                yield return Seconds(0.3f);
+                Assert.Greater(CornerPixels(button, "trade-lip"), 20, "Another role");
+                Assert.AreEqual(0, CornerPixels(button, "go-lip"), "Another role");
             }
-            look?.Invoke();
-            root.SetEnabled(true);
-            yield return Seconds(0.3f);
-            for (var i = 0; i < buttons.Count; i++)
+            finally
             {
-                AssertSame(before[i], Colours(buttons[i]), $"{where}, open again: {buttons[i].name}");
+                LeavePhone(saved);
             }
+        }
+
+        // How many pixels in the lower corners on both sides have about this colour. A picture is read from its lower edge up.
+        private int CornerPixels(VisualElement button, string name)
+        {
+            var colour = PaletteTests.Named(name);
+            var scale = _screen.width / _root.panel.visualTree.layout.width;
+            var area = button.worldBound;
+            var corner = Mathf.RoundToInt(button.resolvedStyle.borderBottomLeftRadius * scale);
+            var picture = new Texture2D(corner, corner, TextureFormat.RGB24, false);
+            var active = RenderTexture.active;
+            RenderTexture.active = _screen;
+            var count = 0;
+            foreach (var left in new[] { area.xMin * scale, area.xMax * scale - corner })
+            {
+                picture.ReadPixels(new Rect(Mathf.Round(left), _screen.height - Mathf.Round(area.yMax * scale), corner, corner), 0, 0);
+                count += picture.GetPixels32().Count(pixel =>
+                    Mathf.Abs(pixel.r - colour.r) + Mathf.Abs(pixel.g - colour.g) + Mathf.Abs(pixel.b - colour.b) < 40);
+            }
+            RenderTexture.active = active;
+            UnityEngine.Object.Destroy(picture);
+            return count;
         }
 
         private static void AssertSame(Color[] before, Color[] after, string where)
@@ -255,9 +296,9 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Settings locks behind the languages. As they close, the lump and the words on it brighten together.
+        // Settings is covered by the languages, which changes none of its colours.
         [UnityTest]
-        public IEnumerator Settings_TheSizesComeBackAtOnePace()
+        public IEnumerator Settings_TheChosenSizeKeepsItsColoursBehindTheLanguages()
         {
             yield return new EnterPlayMode();
             yield return InLauncher(Steps);
@@ -265,21 +306,19 @@ namespace SpaceJunkyard.Tests
             IEnumerator Steps(VisualElement menu, PanelSettings settings)
             {
                 yield return OpenLanguages(menu);
-                yield return Seconds(0.4f);
                 var sizes = menu.Q("sizes");
-                var lump = sizes.Q(className: "choice-lump");
-                var word = sizes.Query<Button>().ToList().Single(button => button.ClassListContains("selected"));
-                AssertColour(PaletteTests.Named("chosen-locked"), lump.resolvedStyle.backgroundColor, "Behind the languages");
-                SpaceJunkyardTests.Submit(menu.panel.visualTree.Q<Button>("language-close"));
-                yield return null;
-                foreach (var part in new[] { lump, word })
+                Assert.IsFalse(sizes.enabledInHierarchy);
+                foreach (var close in new[] { false, true })
                 {
-                    Assert.IsTrue(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == "color"), part.name);
-                    Assert.AreEqual(0.15f, part.resolvedStyle.transitionDuration.First().value, 0.001f, part.name);
+                    if (close)
+                    {
+                        SpaceJunkyardTests.Submit(menu.panel.visualTree.Q<Button>("language-close"));
+                    }
+                    yield return Seconds(0.4f);
+                    AssertColour(PaletteTests.Named("chosen"), sizes.Q(className: "choice-lump").resolvedStyle.backgroundColor, $"The lump, closed {close}");
+                    AssertColour(PaletteTests.Named("chosen-ink"),
+                        sizes.Query<Button>().ToList().Single(button => button.ClassListContains("selected")).resolvedStyle.color, $"The word on it, closed {close}");
                 }
-                yield return Seconds(0.4f);
-                AssertColour(PaletteTests.Named("chosen"), lump.resolvedStyle.backgroundColor, "The lump");
-                AssertColour(PaletteTests.Named("chosen-ink"), word.resolvedStyle.color, "The word on it");
             }
         }
 
@@ -289,17 +328,19 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var launch = _root.Q("launch");
-            foreach (var enabled in new[] { false, true })
+            foreach (var (part, changes) in new[] { (_root, "opacity"), (_root.Q("launch"), "background-color") })
             {
-                ButtonLock.Set(_root, enabled);
-                yield return null;
-                Assert.IsTrue(launch.resolvedStyle.transitionProperty.Any(property => property.ToString() == "background-color"), $"Softly: {enabled}");
-                yield return Within(5, () => !_root.ClassListContains("locking"));
-                yield return null;
-                Assert.IsFalse(launch.resolvedStyle.transitionProperty.Any(property => property.ToString() == "background-color"), $"At once again: {enabled}");
-                ButtonLock.Set(_root, enabled);
-                Assert.IsFalse(_root.ClassListContains("locking"), "Nothing changed");
+                foreach (var enabled in new[] { false, true })
+                {
+                    ButtonLock.Set(part, enabled);
+                    yield return null;
+                    Assert.IsTrue(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, softly: {enabled}");
+                    yield return Within(5, () => !part.ClassListContains("locking"));
+                    yield return null;
+                    Assert.IsFalse(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, at once again: {enabled}");
+                    ButtonLock.Set(part, enabled);
+                    Assert.IsFalse(part.ClassListContains("locking"), "Nothing changed");
+                }
             }
         }
 
@@ -328,9 +369,9 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(seen, "Every try was too slow");
         }
 
-        private static Color[] Colours(Button button)
+        private static Color[] Colours(VisualElement part)
         {
-            var style = button.resolvedStyle;
+            var style = part.resolvedStyle;
             return new[] { style.backgroundColor, style.color, style.unityBackgroundImageTintColor };
         }
 
@@ -389,37 +430,45 @@ namespace SpaceJunkyard.Tests
             yield return null;
         }
 
-        // Locked, a coloured face has its dim colours, and any other keeps its own under the fade.
+        // Grey if it cannot be used now, and else the colours of its role, also where the whole screen is covered.
         private static void AssertLooks(VisualElement root, string where)
         {
-            var looked = 0;
-            foreach (var button in root.Query<Button>().ToList())
+            var buttons = Faces(root);
+            Assert.IsNotEmpty(buttons, where);
+            foreach (var button in buttons)
             {
-                // Bare in a row, over a face of its own, a picture of a ship, or a design that does not open.
-                if (button.parent.name is "modes" or "speeds" or "sizes" || button.name == "parts-filter" ||
-                    button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice) || button.parent.ClassListContains("faulty"))
-                {
-                    continue;
-                }
                 var name = Look(button);
                 var style = button.resolvedStyle;
-                var locked = !button.enabledInHierarchy && (name is "go" or "trade" or "take" or "chosen");
-                var face = locked ? name + "-locked" : name;
-                AssertColour(PaletteTests.Named(face), style.backgroundColor, $"{where}: the face of {button.name}");
-                AssertColour(PaletteTests.Named(locked ? "locked-ink" : name + "-ink"), style.color, $"{where}: the words of {button.name}");
-                // Neither pressed nor marked for the keys.
+                AssertColour(PaletteTests.Named(name), style.backgroundColor, $"{where}: the face of {button.name}");
+                AssertColour(PaletteTests.Named(name + "-ink"), style.color, $"{where}: the words of {button.name}");
+                Assert.Greater(style.opacity, 0.99f, $"{where}: {button.name} fades");
+                if (name == "locked")
+                {
+                    AssertColour(PaletteTests.Named("locked-ink"), style.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");
+                }
+                // Neither pressed nor marked for the keys. Grey is flat.
                 if (button.style.borderBottomColor.keyword == StyleKeyword.Null && button.focusController?.focusedElement != button)
                 {
-                    var lip = name == "button" && button.ClassListContains(ButtonRole.TakeLight) ? "take-sign-lip" : face + "-lip";
+                    var lip = name == "locked" ? name : name == "button" && button.ClassListContains(ButtonRole.TakeLight) ? "take-sign-lip" : name + "-lip";
                     AssertColour(PaletteTests.Named(lip), style.borderBottomColor, $"{where}: the lip of {button.name}");
                 }
-                looked++;
             }
-            Assert.Greater(looked, 0, where);
+        }
+
+        // Without those that lie bare in a row or over a face of their own, the pictures of ships, and designs that do not open.
+        private static List<Button> Faces(VisualElement root)
+        {
+            return root.Query<Button>().ToList().Where(button => button.parent.name is not ("modes" or "speeds" or "sizes") && button.name != "parts-filter" &&
+                !(button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice)) && !button.parent.ClassListContains("faulty")).ToList();
         }
 
         private static string Look(Button button)
         {
+            // On its way, a ship being bought is as bright as before.
+            if (button.ClassListContains(ButtonLock.Locked) && !button.ClassListContains("buying"))
+            {
+                return "locked";
+            }
             if (button.ClassListContains(ButtonRole.Choice) &&
                 (new[] { "active", "chosen", "selected" }.Any(button.ClassListContains) || button.parent.ClassListContains("open")))
             {
@@ -430,7 +479,7 @@ namespace SpaceJunkyard.Tests
                 ButtonRole.Go => "go",
                 ButtonRole.Trade => "trade",
                 ButtonRole.Take => "take",
-                ButtonRole.Refused => "refused",
+                ButtonRole.Refused => "locked",
                 _ => "button"
             };
         }

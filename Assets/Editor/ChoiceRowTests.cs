@@ -401,18 +401,17 @@ namespace SpaceJunkyard.Tests
                 Assert.That(Seen.Height, Is.InRange(0.88f, 1.04f), where);
             }
 
-            // The choice can still be told while nothing can be chosen: a dim lump, its sign easy to read, the others faint.
+            // Under a panel that dims as one, the row looks as ever.
             internal void CheckLocked()
             {
                 Assert.IsFalse(Lump.enabledInHierarchy);
-                AssertColour(PaletteTests.Named("chosen-locked"), Lump.resolvedStyle.backgroundColor, "The lump");
+                AssertColour(PaletteTests.Named("chosen"), Lump.resolvedStyle.backgroundColor, "The lump");
                 foreach (var button in Buttons)
                 {
-                    var on = button.ClassListContains("under-lump");
-                    Assert.AreEqual(on ? 1 : 0.45f, button.resolvedStyle.opacity, 0.01f, button.name);
-                    if (on)
+                    Assert.AreEqual(1, button.resolvedStyle.opacity, 0.01f, button.name);
+                    if (button.ClassListContains("under-lump"))
                     {
-                        AssertColour(PaletteTests.Named("locked-ink"), Sign(button), button.name);
+                        AssertColour(PaletteTests.Named("chosen-ink"), Sign(button), button.name);
                     }
                 }
             }
