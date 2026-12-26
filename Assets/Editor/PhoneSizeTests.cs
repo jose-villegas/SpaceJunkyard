@@ -1334,6 +1334,9 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Before the misses that a test of the checks causes itself, as they stand in the log of a green run too.
+        private const string OnPurpose = "ON PURPOSE, expected: ";
+
         // The check itself, on small cards and large ones: a price two points too large or two points too high is found on
         // every card, also a long one, and so is a second line in a box for one.
         [UnityTest]
@@ -1362,14 +1365,14 @@ namespace SpaceJunkyard.Tests
                         AssertNone(CardMisses(where));
                         price.style.fontSize = price.resolvedStyle.fontSize + 2;
                         yield return LayoutSettles();
-                        Assert.IsTrue(CardMisses(where).Any(miss => miss.Contains($"{at}: its letters")), $"{at}: too large");
+                        Assert.IsTrue(CardMisses(OnPurpose + where).Any(miss => miss.Contains($"{at}: its letters")), $"{at}: too large");
                         var misses = new List<string>();
-                        CheckFit(_root.Q("tray"), where, misses);
+                        CheckFit(_root.Q("tray"), OnPurpose + where, misses);
                         Assert.IsTrue(misses.Any(miss => miss.Contains($"'{text}': its letters")), $"{at}: too large for its panel");
                         price.style.fontSize = StyleKeyword.Null;
                         price.style.translate = new Translate(0, -2);
                         yield return LayoutSettles();
-                        Assert.IsTrue(CardMisses(where).Any(miss => miss.Contains($"{at} from") && miss.Contains("runs into effect")), $"{at}: too high");
+                        Assert.IsTrue(CardMisses(OnPurpose + where).Any(miss => miss.Contains($"{at} from") && miss.Contains("runs into effect")), $"{at}: too high");
                         price.style.translate = StyleKeyword.Null;
                         price.text = before;
                         yield return LayoutSettles();
@@ -1399,7 +1402,7 @@ namespace SpaceJunkyard.Tests
                     caption.style.height = height;
                     yield return LayoutSettles();
                     var misses = new List<string>();
-                    CheckFit(box, where, misses);
+                    CheckFit(box, fits ? where : OnPurpose + where, misses);
                     Assert.AreEqual(fits, misses.Count == 0, $"{where}: two lines, {space}, in {height}: {string.Join("; ", misses)}");
                     Assert.IsTrue(fits || misses.Any(miss => miss.Contains("high in a box of")), $"{where}: {string.Join("; ", misses)}");
                 }
