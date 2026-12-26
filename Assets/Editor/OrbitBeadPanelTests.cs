@@ -67,6 +67,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(number, Figures(panel.Q("ap-value")));
                 }
                 yield return CheckChangingMap(panel, map, exposure);
+                yield return CheckReopening(panel);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
                 var braking = new OrbitTransfer(new SavedFlight { Duration = 10, Elapsed = 11, HalfBurn = 4 });
@@ -150,9 +151,6 @@ namespace SpaceJunkyard.Tests
             yield return LayoutSettles();
             var mark = _root.Q("ap");
             var row = _root.Q("ap-value");
-            var fading = false;
-            mark.RegisterCallback<TransitionStartEvent>(_ => fading = true);
-            mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
             var capture = Time.captureDeltaTime;
             // Hold the scene switch until both animations are running, even on a slow first load.
             var load = SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Single);
@@ -161,6 +159,16 @@ namespace SpaceJunkyard.Tests
             {
                 yield return Within(60, () => load.progress >= 0.9f);
                 Time.captureDeltaTime = 0.02f;
+                var fading = false;
+                var caughtBoth = false;
+                mark.RegisterCallback<TransitionStartEvent>(_ =>
+                {
+                    fading = true;
+                    load.allowSceneActivation = true;
+                });
+                mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
+                mark.RegisterCallback<TransitionCancelEvent>(_ => fading = false);
+                mark.RegisterCallback<DetachFromPanelEvent>(_ => caughtBoth = fading && Rolling(row));
                 var ship = bridge.Selected;
                 var orbit = World.GetComponentData<Orbiter>(ship);
                 var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
@@ -168,13 +176,11 @@ namespace SpaceJunkyard.Tests
                 flight.Advance(ref orbit, mass, flight.UntilBurn + 4);
                 World.SetComponentData(ship, orbit);
                 World.SetComponentData(ship, flight);
-                yield return Within(5, () => fading);
-                Assert.IsTrue(row.Query<Label>().Where(label => label.style.position.value == Position.Absolute &&
-                    label.style.display.value == DisplayStyle.Flex).ToList().Count > 0, "Old digits still turning");
-                load.allowSceneActivation = true;
+                yield return Within(5, () => load.allowSceneActivation);
                 yield return Within(60, () => load.isDone);
                 Assert.IsNull(mark.panel);
                 Assert.IsNull(row.panel);
+                Assert.IsTrue(caughtBoth, "The scene must detach during both the fade and the roll");
             }
             finally
             {
@@ -187,6 +193,12 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             yield return Seconds(0.3f);
             LogAssert.NoUnexpectedReceived();
+        }
+
+        private static bool Rolling(VisualElement row)
+        {
+            return row.Query<Label>().Where(label => label.style.position.value == Position.Absolute &&
+                label.style.display.value == DisplayStyle.Flex).First() != null;
         }
 
         private static IEnumerator CheckSingleEnds(VisualElement panel, OrbitMap map, OrbitExposure exposure, ILocalizer text)
@@ -225,6 +237,45 @@ namespace SpaceJunkyard.Tests
             exposure.Begin(shape, default, 0, new MapEnds(92, null));
             map.Show(ship, flight, default, false, exposure, true);
             Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
+        }
+
+        private static IEnumerator CheckReopening(VisualElement panel)
+        {
+            var tracks = panel.Q("tracks");
+            var pe = panel.Q("pe");
+            var ap = panel.Q("ap");
+            yield return Within(5, () => pe.resolvedStyle.opacity == 1 && ap.resolvedStyle.opacity == 1);
+            foreach (var fold in new[] { true, false })
+            {
+                if (fold)
+                {
+                    panel.RemoveFromClassList("open");
+                }
+                else
+                {
+                    panel.style.display = DisplayStyle.None;
+                }
+                yield return Within(5, () => tracks.contentRect.height == 0);
+                Assert.IsTrue(pe.ClassListContains("shown") && ap.ClassListContains("shown"));
+                float? first = null;
+                tracks.generateVisualContent += FirstFrame;
+                try
+                {
+                    panel.AddToClassList("open");
+                    panel.style.display = DisplayStyle.Flex;
+                    yield return Within(5, () => first.HasValue);
+                    Assert.AreEqual(1, first.Value, fold ? "Unfolding the map" : "Returning to flight");
+                }
+                finally
+                {
+                    tracks.generateVisualContent -= FirstFrame;
+                }
+
+                void FirstFrame(MeshGenerationContext context)
+                {
+                    first ??= Mathf.Min(pe.resolvedStyle.opacity, ap.resolvedStyle.opacity);
+                }
+            }
         }
 
         private static IEnumerator CheckFirstFigures(VisualElement panel, OrbitMap map, OrbitExposure exposure)
@@ -306,6 +357,8 @@ namespace SpaceJunkyard.Tests
         {
             var first = number.Q<Label>(className: "whole");
             var last = number.Q<Label>(className: "fraction");
+            Assert.AreEqual(WhiteSpace.NoWrap, first.resolvedStyle.whiteSpace);
+            Assert.AreEqual(WhiteSpace.NoWrap, last.resolvedStyle.whiteSpace);
             var left = float.NaN;
             var right = float.NaN;
             first.PostProcessTextVertices += ReadFirst;

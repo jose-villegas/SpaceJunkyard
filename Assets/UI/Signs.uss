@@ -353,6 +353,7 @@
     margin: 0;
     padding: 0;
     flex-shrink: 0;
+    white-space: nowrap;
 }
 .floating-label > .bead {
     width: 28px;

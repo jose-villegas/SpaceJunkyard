@@ -522,6 +522,8 @@ Button {
     top: 0;
     left: 0;
     opacity: 0;
+}
+#tracks.live > .floating-label {
     transition-property: opacity;
     transition-duration: 0.15s;
 }

@@ -41,6 +41,7 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _center;
         private float _extent;
         private float _scale;
+        private bool _drawn;
         private OrbitColors _colors;
 
         // The spoken forms keep the full names in the player's language.
@@ -251,7 +252,15 @@ namespace SpaceJunkyard.Presentation
         {
             _center = _tracks.contentRect.center;
             _extent = Mathf.Min(_center.x, _center.y) - 13;
-            _scale = _extent > 0 && _shape.High > 0 ? _extent / (float)math.max(_arrival.Radius, _shape.High) : 0;
+            // Folding or covering the map leaves the signs as they were. Only a change in flight fades.
+            if (!(_extent > 0))
+            {
+                _drawn = false;
+                _scale = 0;
+                return;
+            }
+            _tracks.EnableInClassList("live", _drawn);
+            _scale = _shape.High > 0 ? _extent / (float)math.max(_arrival.Radius, _shape.High) : 0;
             _pe.EnableInClassList("shown", _scale > 0 && _ends.MarkLow);
             _ap.EnableInClassList("shown", _scale > 0 && _ends.MarkHigh);
             if (_scale <= 0 || !_ends.MarkLow && !_ends.MarkHigh)
@@ -283,6 +292,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            _drawn = true;
             var pen = context.painter2D;
             if (_ends.MarkLow)
             {
