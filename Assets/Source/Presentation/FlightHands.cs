@@ -310,7 +310,6 @@ namespace SpaceJunkyard.Presentation
             Carry();
             _turning = _moving = false;
             _drift = Vector2.zero;
-            _look.LetGo();
         }
 
         private void Drag(PointerMoveEvent evt)

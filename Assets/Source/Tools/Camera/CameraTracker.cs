@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Tools.Camera
         public bool UseLerp { get => _useLerp; }
         public float LerpSpeed { get => _lerpSpeed; }
         public Vector3 TrackedPosition { get; set; }
+        // The planet's centre. The way to another ship goes round it, not through.
+        internal Vector3? Around { get; set; }
         // Still on its way to the ship.
         internal bool Gliding => _useLerp && _currentLerpValue < 1;
 
@@ -37,7 +39,10 @@ namespace SpaceJunkyard.Tools.Camera
             Vector3 target = _trackerSystem.TrackedTransform.Position;
             if (_useLerp && _currentLerpValue < 1f)
             {
-                target = Vector3.Lerp(transform.position, target, Glide(ref _currentLerpValue, Time.deltaTime, _lerpSpeed));
+                var share = Glide(ref _currentLerpValue, Time.deltaTime, _lerpSpeed);
+                target = Around is { } centre
+                    ? centre + Vector3.Slerp(transform.position - centre, target - centre, share)
+                    : Vector3.Lerp(transform.position, target, share);
             }
             transform.position = target;
         }

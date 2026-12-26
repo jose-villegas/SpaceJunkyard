@@ -32,286 +32,139 @@ namespace SpaceJunkyard.Tests
             UiMotion.Reduced = _reduced;
         }
 
+        // Down past the planet and up again, then all the way round. The zooms are far, beyond the planet, at its edge and
+        // before it.
         [Test]
-        public void ThePlanetNeverHidesTheShip()
+        public void TheAngleIsAlwaysTheFingers([Values(180, 34, 18, 17.7f, 17, 7)] float zoom, [Values(20, 60, 500)] int speed)
+        {
+            _planet = 26 * Vector3.back;
+            _look.Zoom(zoom / 34);
+            Run(1);
+            var tilt = 60f;
+            var by = 2 * speed * Frame;
+            foreach (var way in new[] { new Vector2(0, -by), new Vector2(0, by), new Vector2(0, -by / 2), new Vector2(by, 0) })
+            {
+                _look.Hold();
+                for (var turned = 0f; turned < (way.x > 0 ? 360 : 110); turned += way.magnitude / 2)
+                {
+                    var (place, distance) = (_look.Place, _look.Distance);
+                    _look.Turn(way);
+                    Step();
+                    tilt += way.y / 2;
+                    Assert.AreEqual(tilt, _look.Tilt, 0.01f, "The planet took the angle");
+                    Assert.Less(Mathf.Abs(Mathf.Log(_look.Distance / distance)), 0.032f * Vector3.Angle(place, _look.Place) + 0.001f, $"A jump at {tilt}");
+                    Assert.Greater(Vector3.Distance(_planet, _look.Place), Clouds, $"In the planet at {tilt}");
+                }
+            }
+            _look.Restore();
+            Run(1);
+            Assert.AreEqual(zoom, _look.Distance, 0.01f * zoom, "The chosen zoom");
+        }
+
+        [Test]
+        public void FromFarAwayThePlanetChangesNothing([Values(48, 100, 180)] int zoom)
+        {
+            _look.Zoom(zoom / 34f);
+            Run(1);
+            for (var i = 0; i < 360; i++)
+            {
+                _look.Turn(new Vector2(2, i < 120 ? -1 : 0));
+                Step();
+                Assert.AreEqual(zoom, _look.Distance, 0.001f * zoom, $"After {i} degrees");
+            }
+        }
+
+        [Test]
+        public void TheCameraKeepsOutOfThePlanet()
         {
             var random = new System.Random(3);
             for (var i = 0; i < 3000; i++)
             {
                 Open();
-                var angle = random.NextDouble() * 2 * Mathf.PI;
-                _planet = new Vector3(Mathf.Sin((float)angle), 0, Mathf.Cos((float)angle)) * (random.Next(2) == 0 ? 26 : 44);
-                _look.Zoom((float)(0.2 + 5 * random.NextDouble()));
+                _planet = Quaternion.Euler(0, 360 * (float)random.NextDouble(), 0) * ((26 + 30 * (float)random.NextDouble()) * Vector3.forward);
+                _look.Zoom((float)(0.15 + 5 * random.NextDouble()));
                 _look.Move(new Vector2((float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.5f));
-                Drag(new Vector2(random.Next(-360, 360), random.Next(-300, 60)));
-                Run(1);
-                Assert.Greater(Gap(), Clouds, $"View {i}, tilt {_look.Tilt}");
-                Assert.LessOrEqual(Mathf.Abs(_look.Tilt), YardView.Steepest);
-                var view = Quaternion.Inverse(_look.Rotation) * -_look.Place;
-                Assert.Less(Vector3.Angle(Vector3.forward, view), 24, $"View {i} lost the ship");
+                _look.Turn(new Vector2(0, -300 * (float)random.NextDouble()));
+                for (var frame = 0; frame < 30; frame++)
+                {
+                    Step();
+                    Assert.Greater(Vector3.Distance(_planet, _look.Place), Clouds, $"View {i}, frame {frame}");
+                }
             }
         }
 
-        // The planet between the camera and the ship: the view has to go over it.
+        // At 120x, in the lowest orbit and higher ones.
         [Test]
-        public void ItWaitsBeforeItComesBackDown()
+        public void TheUsualViewKnowsNoPlanet([Values(26, 30, 44)] int orbit, [Values(5, 18, 34, 150)] int zoom)
         {
-            Drag(new Vector2(0, -100));
+            _look.Zoom(zoom / 34f);
             Run(1);
-            Assert.AreEqual(10, _look.Tilt, 0.01f, "Nothing in the way");
-            _planet = 26 * Vector3.back;
-            Run(1);
-            var risen = _look.Tilt;
-            Assert.Greater(risen, 30);
-            _planet = 26 * Vector3.forward;
-            Run(19);
-            Assert.AreEqual(risen, _look.Tilt, "Too early");
-            Run(2);
-            Assert.That(_look.Tilt, Is.InRange(11, risen - 5), "Slowly");
-            Run(5);
-            Assert.AreEqual(10, _look.Tilt, 0.01f, "The chosen tilt");
+            for (var second = 0f; second < 10; second += Frame)
+            {
+                _planet = Quaternion.Euler(0, 45 * second, 0) * (orbit * Vector3.forward);
+                Step();
+                Assert.AreEqual(60, _look.Tilt);
+                Assert.AreEqual(zoom, _look.Distance, 0.001f * zoom);
+                var along = Vector3.Dot(_planet, _look.Place) / _look.Place.sqrMagnitude;
+                Assert.Greater(Vector3.Distance(_planet, _look.Place * Mathf.Clamp01(along)), Clouds, "The ship is hidden");
+            }
         }
 
         [Test]
-        public void ALowOrbitAtFullSpeedDoesNotMakeTheViewBob()
+        public void WithoutAFingerTheAngleStays()
         {
-            Drag(new Vector2(0, -100));
-            var last = _look.Tilt;
+            _look.Turn(new Vector2(0, -100));
             for (var second = 0f; second < 40; second += Frame)
             {
                 _planet = Quaternion.Euler(0, 45 * second, 0) * (26 * Vector3.forward);
                 Step();
-                Assert.GreaterOrEqual(_look.Tilt, last - 1e-4f, $"Down after {second}");
-                Assert.Less(_look.Tilt - last, 5, $"A jump after {second}");
-                Assert.Greater(Gap(), Clouds, $"Hidden after {second}");
-                last = _look.Tilt;
+                Assert.AreEqual(10, _look.Tilt, 0.001f);
+                Assert.Greater(Vector3.Distance(_planet, _look.Place), Clouds);
             }
         }
 
         [Test]
-        public void AFingerAgainstThePlanetGetsAnswers()
+        public void AZoomThroughThePlanetWaitsUntilTheWayIsClear([Values] bool closer)
         {
             _planet = 26 * Vector3.back;
-            Drag(new Vector2(0, -60), false);
-            var held = _look.Tilt;
-            Assert.Greater(held, 31, "Held above the planet");
-            _look.Turn(new Vector2(0, 4));
-            Run(0.1f);
-            Assert.AreEqual(held + 2, _look.Tilt, 0.05f, "Back up, at once");
-            _look.Turn(new Vector2(20, 0));
-            Run(0.1f);
-            Assert.AreNotEqual(0, _look.Place.x, "Sideways");
-            for (var pull = 0; pull < 30; pull++)
-            {
-                _look.Turn(new Vector2(0, -2));
-                Step();
-            }
-            Run(0.5f);
-            Assert.Less(_look.Tilt, -20, "Pulled on, it goes to the other side");
-            Assert.Greater(Gap(), Clouds);
-        }
-
-        // The planet pushes the view up on the way round. That is no pull of the finger.
-        [Test]
-        public void ASidewaysDragStaysOnItsSideOfThePlanet([Values(0, 10, 20, 25, 30)] int tilt, [Values(-2, 2)] int points)
-        {
-            Drag(new Vector2(0, 2 * (tilt - 60)));
-            var highest = 0f;
-            _look.Hold();
-            for (var i = 0; i < 360; i++)
-            {
-                _look.Turn(new Vector2(points, 0));
-                Step();
-                highest = Mathf.Max(highest, _look.Tilt);
-                Assert.Greater(_look.Tilt, tilt - 0.01f, $"After {i} steps");
-            }
-            Assert.Greater(highest, 40, "Over the planet");
-            Assert.AreEqual(tilt, _look.Tilt, 0.1f, "All the way round");
-        }
-
-        // One point up and one down again and again, as every finger does.
-        [Test]
-        public void AWobblyFingerKeepsTheLowTilt([Values(0, 10, 25)] int tilt, [Values(1, 2)] int wobble)
-        {
-            Drag(new Vector2(0, 2 * (tilt - 60)));
-            _look.Hold();
-            var highest = 0f;
-            for (var i = 0; i < 360; i++)
-            {
-                _look.Turn(new Vector2(2, i % 2 == 0 ? wobble : -wobble));
-                Step();
-                highest = Mathf.Max(highest, _look.Tilt);
-            }
-            _look.LetGo();
-            Run(0.5f);
-            Assert.Greater(highest, 40, "Over the planet");
-            Assert.AreEqual(tilt, _look.Tilt, 0.1f, "All the way round");
-        }
-
-        // 15 degrees down, half a degree or 12 up, and 15 down again: more than 20 in all, or less.
-        [Test]
-        public void WhatGoesBackUpIsTakenOffThePull([Values(1, 24)] int up)
-        {
-            RestAbove();
-            Zigzag(30, 0, -1);
-            // So far to the side that the raised tilt does not become the chosen one.
-            Zigzag(up, 1.2f, 1);
-            Zigzag(30, 0, -1);
-            Assert.AreEqual(up == 1 ? -1 : 1, Mathf.Sign(_look.Tilt), $"At {_look.Tilt}");
-        }
-
-        [Test]
-        public void ATremblingPullCrossesThePlanet()
-        {
-            RestAbove();
-            var pulled = 0f;
-            for (var i = 1; _look.Tilt > 40; i++)
-            {
-                var by = i % 8 == 0 ? 0.2f : -2;
-                pulled -= by / 2;
-                Assert.Less(pulled, 22, "It never crosses");
-                _look.Turn(new Vector2(0, by));
-                Step();
-            }
-            Assert.Greater(pulled, 19.9f, "Too early");
-            Run(0.5f);
-            Assert.Less(_look.Tilt, -40);
-        }
-
-        [Test]
-        public void OnlyAFingerThatGoesMoreUpThanSidewaysTakesTheRaisedTilt([Values] bool more)
-        {
-            var held = RestAbove();
-            Zigzag(30, more ? 1 : 1.2f, more ? 1.2f : 1);
-            if (more)
-            {
-                Assert.Greater(_look.Tilt, held + 5, "It follows the finger up");
-            }
-            else
-            {
-                Assert.AreEqual(held, _look.Tilt, 1, "Still the planet's");
-            }
-        }
-
-        [Test]
-        public void AFingerThatOnlyRestedDoesNotThrowTheView([Values(-1, 0, 1)] int sideways, [Values(-1, 0, 1)] int up)
-        {
-            Drag(new Vector2(0, -100), false);
-            _planet = 26 * Vector3.back;
+            _look.Zoom(closer ? 1 : 9 / 34f);
             Run(1);
-            var held = _look.Tilt;
-            Assert.Greater(held, 40);
-            _look.Turn(new Vector2(sideways, up));
-            for (var i = 0; i < 30; i++)
-            {
-                Step();
-                Assert.AreEqual(held, _look.Tilt, 1);
-            }
-        }
-
-        // At 120x the planet comes and goes, and with it the least tilt that clears it.
-        [Test]
-        public void ADragThatEndsAgainstThePlanetWaitsToo([Values(0, 0.4f, 45)] float speed)
-        {
-            _planet = 26 * Vector3.back;
-            Drag(new Vector2(0, -48), false);
-            Assert.Greater(_look.Tilt, 40, "Held above the planet");
-            var held = 0f;
-            for (var second = 0f; second < 19; second += Frame)
-            {
-                _planet = Quaternion.Euler(0, speed * second, 0) * (26 * Vector3.back);
-                Step();
-                if (second < 0.4f)
-                {
-                    // It moves under the finger already.
-                    held = _look.Tilt;
-                    continue;
-                }
-                _look.LetGo();
-                Assert.Greater(_look.Tilt, held - 1, $"Down after {second}");
-            }
-        }
-
-        [Test]
-        public void RestoringDuringTheWaitGoesStraightThere()
-        {
-            Drag(new Vector2(0, -100));
-            _planet = 26 * Vector3.back;
+            _look.Turn(new Vector2(0, -110));
             Run(1);
-            _planet = 26 * Vector3.forward;
-            Run(2);
-            var last = _look.Tilt;
-            Assert.Greater(last, 40, "Still up");
-            _look.Restore();
-            for (var i = 0; i < 30; i++)
+            _look.Zoom(closer ? 9 / 34f : 34 / 9f);
+            Run(1);
+            var beyond = _look.Distance > 26;
+            Assert.AreEqual(closer, beyond, "Still on its side");
+            for (var i = 0; i < 55; i++)
             {
+                var last = _look.Distance;
+                _look.Turn(new Vector2(0, 2));
                 Step();
-                Assert.GreaterOrEqual(_look.Tilt, last, $"Down in step {i}");
-                last = _look.Tilt;
+                Assert.Greater(Vector3.Distance(_planet, _look.Place), Clouds);
+                // No more than any zoom that catches up.
+                Assert.Less(Mathf.Abs(Mathf.Log(_look.Distance / last)), 0.25f, "A jump");
             }
-            Assert.AreEqual(60, last, 0.01f);
+            Run(1);
+            Assert.AreEqual(closer ? 9 : 34, _look.Distance, 0.1f, "The chosen zoom");
         }
 
-        // The camera glides through the planet to a ship on the other side.
+        // Round the planet, as the camera's rig goes.
         [Test]
-        public void AnotherShipKeepsTheChosenTilt([Values(60, 10)] int tilt, [Values(6, 10, 15, 20, 34)] int distance,
-            [Values(90, 120, 180)] int apart)
+        public void TheWayToAnotherShipKeepsOutOfThePlanet([Values(60, 10, -10)] int tilt, [Values(6, 17, 34)] int distance,
+            [Values(90, 120, 179, 180)] int apart)
         {
-            Drag(new Vector2(0, 2 * (tilt - 60)));
+            _look.Turn(new Vector2(0, 2 * (tilt - 60)));
             _look.Zoom(distance / 34f);
             Run(1);
-            var from = Quaternion.Euler(0, apart, 0) * _planet;
-            Glide(from, _planet);
-            Run(0.4f);
-            Assert.AreEqual(tilt, _look.Tilt, 0.01f, "Soon after it lands");
-            Run(5);
-            Assert.AreEqual(tilt, _look.Tilt, 0.01f, "Later");
-        }
-
-        // From so close no tilt takes the camera over the planet, so it does not try, not even for a part of the way.
-        [Test]
-        public void ACameraThatCannotClearThePlanetDoesNotClimb([Values(6, 10, 15)] int distance)
-        {
-            _look.Zoom(distance / 34f);
-            Run(1);
-            Glide(26 * Vector3.back, 26 * Vector3.forward, () => Assert.AreEqual(60, _look.Tilt, 0.01f, "On the way"));
-            Assert.AreEqual(60, _look.Tilt, 0.01f);
-        }
-
-        [Test]
-        public void AFingerOnTheWayToAnotherShipDoesNotHurryTheClimb()
-        {
-            Drag(new Vector2(0, -100));
-            _look.Hold();
-            Glide(26 * Vector3.forward, 26 * Vector3.back, () => _look.Turn(new Vector2(1, 0)));
-            Assert.Greater(Gap(), Clouds);
-        }
-
-        [Test]
-        public void TwoTapsOnTheWayToAnotherShipAreAsQuickAsEver()
-        {
-            Drag(new Vector2(0, -280));
-            Assert.AreEqual(-80, _look.Tilt, 0.01f);
-            _look.Restore();
-            for (var i = 0; i < 18; i++)
+            var (from, to, ease) = (_planet, Quaternion.Euler(0, apart, 0) * _planet, 0f);
+            while (ease < 1)
             {
-                _look.Step(Frame, _planet, Planet, false, _planet);
+                from = Vector3.Slerp(from, to, CameraTracker.Glide(ref ease, Frame, 1));
+                _look.Step(Frame, from, Planet);
+                Assert.AreEqual(tilt, _look.Tilt, 0.01f);
+                Assert.Greater(Vector3.Distance(from, _look.Place), Clouds);
             }
-            Assert.AreEqual(60, _look.Tilt, 0.01f, "After 0.3 seconds");
-        }
-
-        // Its climb is over when the camera gets there, and gentle.
-        [Test]
-        public void AShipBehindThePlanetIsInSightOnArrival([Values(6, 10, 20, 34)] int distance)
-        {
-            Drag(new Vector2(0, -100));
-            _look.Zoom(distance / 34f);
-            Run(1);
-            Glide(26 * Vector3.forward, 26 * Vector3.back);
-            Assert.Greater(Gap(), Clouds);
-            var landed = _look.Tilt;
-            Run(2);
-            Assert.AreEqual(landed, _look.Tilt, 0.5f);
+            Assert.Less(Vector3.Distance(from, to), 0.01f);
         }
 
         [Test]
@@ -357,90 +210,27 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Quaternion.Angle(turn, _look.Rotation), 0.1f);
         }
 
-        // On the way to another ship, or with none, only the camera itself keeps out of the planet.
-        [Test]
-        public void WithoutASightLineOnlyTheCameraKeepsOutOfThePlanet()
-        {
-            _planet = 26 * Vector3.back;
-            _look.Zoom(2);
-            Drag(new Vector2(0, -100), false, false);
-            Assert.AreEqual(10, _look.Tilt, 0.01f, "Beyond the planet");
-            _look.Zoom(0.4f);
-            Run(1, false);
-            Assert.Greater(Vector3.Distance(_planet, _look.Place), Clouds);
-            Assert.Greater(_look.Tilt, 11);
-        }
-
-        private void Drag(Vector2 by, bool release = true, bool sight = true)
+        private void Drag(Vector2 by)
         {
             _look.Hold();
             for (var i = 0; i < 20; i++)
             {
                 _look.Turn(by / 20);
-                Step(sight);
-            }
-            if (release)
-            {
-                _look.LetGo();
-            }
-            Run(0.3f, sight);
-        }
-
-        // The planet comes in the way of a finger that rests at 10 degrees. Returns the tilt it raises the view to.
-        private float RestAbove()
-        {
-            Drag(new Vector2(0, -100), false);
-            _planet = 26 * Vector3.back;
-            Run(1);
-            Assert.Greater(_look.Tilt, 40);
-            return _look.Tilt;
-        }
-
-        // Left and right by turns, so that the view does not turn away from the planet.
-        private void Zigzag(int steps, float sideways, float up)
-        {
-            for (var i = 0; i < steps; i++)
-            {
-                _look.Turn(new Vector2(i % 2 == 0 ? sideways : -sideways, up));
                 Step();
             }
-            Run(0.5f);
         }
 
-        // As the camera's rig does it. Both places are those of the planet, seen from the ships.
-        private void Glide(Vector3 from, Vector3 to, System.Action each = null)
-        {
-            var ease = 0f;
-            while (ease < 1)
-            {
-                var last = _look.Tilt;
-                _look.Step(Frame, from, Planet, false, to);
-                Assert.Less(Mathf.Abs(_look.Tilt - last), 3, "A jerk on the way");
-                each?.Invoke();
-                from = Vector3.Lerp(from, to, CameraTracker.Glide(ref ease, Frame, 1));
-            }
-            _planet = to;
-            Step();
-        }
-
-        private void Run(float seconds, bool sight = true)
+        private void Run(float seconds)
         {
             for (var i = Mathf.RoundToInt(seconds / Frame); i > 0; i--)
             {
-                Step(sight);
+                Step();
             }
         }
 
-        private void Step(bool sight = true)
+        private void Step()
         {
-            _look.Step(Frame, _planet, Planet, sight);
-        }
-
-        // From the middle of the planet to the line between the camera and the ship.
-        private float Gap()
-        {
-            var eye = _look.Place;
-            return Vector3.Distance(_planet, eye * Mathf.Clamp01(Vector3.Dot(_planet, eye) / eye.sqrMagnitude));
+            _look.Step(Frame, _planet, Planet);
         }
     }
 }

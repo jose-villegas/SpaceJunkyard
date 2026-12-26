@@ -141,7 +141,7 @@ namespace SpaceJunkyard.Tests
             Assert.Less(OffCentre(other), 0.01f, "Another ship is in the middle");
         }
 
-        // The camera glides through the planet and must not be thrown over it.
+        // The camera glides round the planet.
         [UnityTest]
         public IEnumerator AShipAcrossThePlanetSeenFromCloseKeepsTheAngle()
         {
@@ -157,7 +157,12 @@ namespace SpaceJunkyard.Tests
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return new WaitUntil(() => Bridge.Selected == other);
-            yield return null;
+            var end = Time.realtimeSinceStartup + 1.5f;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+                Assert.Greater(Vector3.Distance(Bridge.Planet, _camera.transform.position), 1.08f * Bridge.PlanetRadius, "In the planet");
+            }
             yield return Landed();
             yield return Wait(0.5f);
             Assert.AreEqual(60, Angles.x, 0.1f);
@@ -441,26 +446,26 @@ namespace SpaceJunkyard.Tests
 
         // At 120x around the planet, seen from the side.
         [UnityTest]
-        public IEnumerator ThePlanetNeverHidesTheShipInFlight()
+        public IEnumerator ThePlanetMovesTheCameraAndNotTheAngle()
         {
             yield return new EnterPlayMode();
             yield return Fly();
             yield return Landed();
-            var ship = _tracker.TrackedEntity;
             yield return Stroke(1, Free(), new Vector2(0, 100 / Points));
+            var turn = _camera.transform.localRotation;
             Assert.Less(Angles.x, 50, "Lower");
             Bridge.RequestSpeed(120);
             var end = Time.realtimeSinceStartup + 10;
+            var farthest = 0f;
             while (Time.realtimeSinceStartup < end)
             {
                 yield return null;
                 Assert.Greater(Bridge.PlanetRadius, 0);
-                var from = (Vector3)Manager.GetComponentData<LocalToWorld>(ship).Position;
-                var eye = _camera.transform.position - from;
-                var planet = Bridge.PlanetFromShip;
-                var gap = Vector3.Distance(planet, eye * Mathf.Clamp01(Vector3.Dot(planet, eye) / eye.sqrMagnitude));
-                Assert.Greater(gap, 1.03f * Bridge.PlanetRadius, "The planet is in the way");
+                Assert.Greater(Vector3.Distance(Bridge.PlanetFromShip, _camera.transform.localPosition), 1.08f * Bridge.PlanetRadius, "In the planet");
+                Assert.Less(Turned(turn), 0.1f, "The planet took the angle");
+                farthest = Mathf.Max(farthest, Distance);
             }
+            Assert.Greater(farthest, 36, "Out beside the planet");
         }
 
         [UnityTest]
@@ -478,7 +483,6 @@ namespace SpaceJunkyard.Tests
                 look.Hold();
                 look.Turn(new Vector2(3, -1));
                 look.Move(new Vector2(0.01f, 0));
-                look.LetGo();
                 update();
             }
             Turn();

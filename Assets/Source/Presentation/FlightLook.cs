@@ -3,7 +3,8 @@ using UnityEngine;
 namespace SpaceJunkyard.Presentation
 {
     // Where the flight is seen from: a point, the way to look at it, and how far from it. It knows no ship. Whoever is
-    // followed says each frame how close and how far the view may be, and where the planet is.
+    // followed says each frame how close and how far the view may be, and where the planet is. The angle is the player's
+    // alone. Only the camera itself keeps out of the planet, which may well hide the ship.
     internal sealed partial class FlightLook
     {
         // How quickly the view catches up with a zoom.
@@ -16,28 +17,19 @@ namespace SpaceJunkyard.Presentation
         private const float GlideSeconds = 1;
         // In radii of the planet. The clouds reach up to 1.08.
         private const float Clear = 1.12f;
-        // Degrees a second over the planet, so that it only takes a moment to cross from above to below.
-        private const float ClimbSpeed = 600;
-        // For another ship, whose climb is mostly over before the camera gets there.
-        private const float LandSpeed = 150;
-        // Back down once nothing has been in the way for so long. At 120x a low orbit takes 8 seconds, and without the wait
-        // the view would go up and down with each.
-        private const float WaitSeconds = 20;
-        private const float ReturnSpeed = 10;
-        // Pulled this many degrees against the planet, the view goes to the other side of it. Only what the finger itself
-        // pulls counts, not what the planet has pushed the view up.
-        private const float Pull = 20;
-
-        // A finger has to go this many degrees up, and more up than to the side, before the tilt that the planet has raised
-        // becomes the chosen one. No finger goes sideways in a straight line.
-        private const float Wobble = 1;
+        // The most that a turn changes the distance along the planet: 3 percent for each degree.
+        private const float Slope = 0.03f * Mathf.Rad2Deg;
+        // How softly the camera meets the planet, on the scale of a zoom.
+        private const float Soft = 0.06f;
 
         private readonly float _openTilt;
         private readonly float _openYaw;
         private float _yaw;
-        // As chosen. Where the planet is in the way, the tilt that shows is steeper.
-        private float _tilt;
         private float _goal;
+        // On its way to the goal. The planet may hold the camera elsewhere.
+        private float _zoom;
+        // The camera is beyond the planet with 1, before it with -1, and it is nowhere near with 0.
+        private float _side;
         private float _near;
         private float _far = float.MaxValue;
         private bool _started;
@@ -50,17 +42,6 @@ namespace SpaceJunkyard.Presentation
         private float _centring;
         private float _centringSeconds;
         private Vector3 _centredFrom;
-        private bool _held;
-        // The tilt goes where it is wanted at once, not after a wait.
-        private bool _prompt;
-        // The same, but gently: from the beginning of a glide to another ship until the tilt is right for that one.
-        private bool _landing;
-        private bool _blocked;
-        private float _pulled;
-        private float _lifted;
-        // Two taps are answered as quickly on the way to another ship as anywhere.
-        private bool _restoring;
-        private float _clearFor;
 
         internal float Usual { get; }
         internal float Tilt { get; private set; }
@@ -68,7 +49,9 @@ namespace SpaceJunkyard.Presentation
         internal float Scale => Distance / Usual;
         internal Quaternion Rotation => Quaternion.Euler(Tilt, _yaw, 0);
         // From the one followed to the camera.
-        internal Vector3 Place => PlaceAt(Tilt);
+        internal Vector3 Place => Way * Distance;
+        // The same from a distance of one.
+        private Vector3 Way => _aside - Rotation * Vector3.forward;
 
         internal FlightLook(float tilt, float yaw, float distance)
         {
@@ -81,52 +64,23 @@ namespace SpaceJunkyard.Presentation
         internal void Reset()
         {
             _yaw = _openYaw;
-            _tilt = Tilt = _openTilt;
-            _goal = Distance = Usual;
+            Tilt = _openTilt;
+            _goal = _zoom = Distance = Usual;
             _aside = Vector3.zero;
-            _turning = _centring = 0;
-            _held = _prompt = _landing = _restoring = false;
-            _pulled = _lifted = 0;
+            _turning = _centring = _side = 0;
         }
 
-        // A drag begins. It goes on from what shows, wherever the planet has put that.
+        // A drag begins. It goes on from what shows.
         internal void Hold()
         {
-            _held = _prompt = true;
-            _restoring = false;
-            _turning = _pulled = _lifted = 0;
-            _tilt = Tilt;
-        }
-
-        internal void LetGo()
-        {
-            _held = false;
+            _turning = 0;
         }
 
         internal void Turn(Vector2 by)
         {
-            var (was, yaw) = (_tilt, _yaw);
-            ViewHands.Turn(ref _yaw, ref _tilt, by);
-            var side = Mathf.Sign(Tilt);
-            if (!_blocked || side * was < 0)
-            {
-                _pulled = _lifted = 0;
-                return;
-            }
-            var pull = side * (was - _tilt);
-            _lifted = Mathf.Max(0, _lifted - pull - Mathf.Abs(_yaw - yaw));
-            // A finger that trembles still pulls.
-            _pulled = Mathf.Max(0, _pulled + pull);
-            if (pull > 0)
-            {
-                // Until that is enough, the chosen tilt stays on this side too.
-                _tilt = _pulled > Pull ? -Tilt : side * Mathf.Max(0.01f, side * _tilt);
-            }
-            else if (pull < 0 && _lifted > Wobble)
-            {
-                // Away from the planet it follows the finger at once.
-                _tilt = Mathf.Clamp(Tilt + _tilt - was, -YardView.Steepest, YardView.Steepest);
-            }
+            var tilt = Tilt;
+            ViewHands.Turn(ref _yaw, ref tilt, by);
+            Tilt = tilt;
         }
 
         // To the right and up, as tangents of the angle from the middle of the view.
@@ -145,9 +99,7 @@ namespace SpaceJunkyard.Presentation
         // The angle and the place, not the distance. Like a drag, it goes on from what shows.
         internal void Restore()
         {
-            _prompt = _restoring = true;
-            _tilt = Tilt;
-            _turnedFrom = new Vector2(Mathf.DeltaAngle(_openYaw, _yaw), _tilt - _openTilt);
+            _turnedFrom = new Vector2(Mathf.DeltaAngle(_openYaw, _yaw), Tilt - _openTilt);
             _turning = 1;
             Centre(RestoreSeconds);
         }
@@ -165,51 +117,25 @@ namespace SpaceJunkyard.Presentation
             if (!_started && measured)
             {
                 _started = true;
-                _goal = Distance = FlightView.Start(near, Usual);
+                _goal = _zoom = Distance = FlightView.Start(near, Usual);
             }
         }
 
-        // The planet's centre is given from the point followed. Without a line of sight to a ship there, only the camera
-        // itself keeps out of the planet. While that point glides to another ship, landing is the planet's centre from that
-        // one.
-        internal void Step(float seconds, Vector3 planet, float radius, bool sight, Vector3? landing = null)
+        // The planet's centre is given from the point followed.
+        internal void Step(float seconds, Vector3 planet, float radius)
         {
-            Ease(seconds);
             if (_turning > 0)
             {
                 var left = Left(ref _turning, seconds / RestoreSeconds);
                 _yaw = _openYaw + left * _turnedFrom.x;
-                _tilt = _openTilt + left * _turnedFrom.y;
+                Tilt = _openTilt + left * _turnedFrom.y;
             }
             if (_centring > 0)
             {
                 _aside = Left(ref _centring, seconds / _centringSeconds) * _centredFrom;
             }
-            var tilt = Climb(planet, landing, radius * Clear, sight);
-            _blocked = tilt != _tilt;
-            _clearFor = _blocked ? 0 : _clearFor + seconds;
-            if (landing != null)
-            {
-                _prompt = _landing = true;
-            }
-            var speed = _landing && !_restoring ? LandSpeed : ClimbSpeed;
-            if (!_prompt && _blocked)
-            {
-                // It stays as high as it had to go, and does not follow every bit of the way down.
-                tilt = Mathf.Abs(tilt) > Mathf.Abs(Tilt) || tilt * Tilt < 0 ? tilt : Tilt;
-            }
-            else if (!_prompt)
-            {
-                speed = _clearFor < WaitSeconds ? 0 : ReturnSpeed;
-            }
-            Tilt = UiMotion.Reduced && speed > ReturnSpeed ? tilt : Mathf.MoveTowards(Tilt, tilt, speed * seconds);
-            // The tilt wanted moves with the ship, so whether it is reached shows only now.
-            if (_turning <= 0 && Tilt == tilt)
-            {
-                _restoring = false;
-                _landing = landing != null;
-                _prompt = _held || _landing;
-            }
+            Ease(seconds);
+            Distance = Beside(planet, radius * Clear);
         }
 
         private void Centre(float seconds)
@@ -228,75 +154,52 @@ namespace SpaceJunkyard.Presentation
         private void Ease(float seconds)
         {
             _goal = Mathf.Clamp(_goal, _near, _far);
-            Distance = Mathf.Lerp(_goal, Distance, Mathf.Exp(-Catch * seconds));
-            if (Mathf.Abs(Distance - _goal) < 0.0005f * _goal)
+            _zoom = Mathf.Lerp(_goal, _zoom, Mathf.Exp(-Catch * seconds));
+            if (Mathf.Abs(_zoom - _goal) < 0.0005f * _goal)
             {
-                Distance = _goal;
+                _zoom = _goal;
             }
             // Opening wings, a refit or another ship can move the limits faster than the view eases.
-            Distance = Mathf.Clamp(Distance, _near, _far);
+            _zoom = Mathf.Clamp(_zoom, _near, _far);
         }
 
-        private Vector3 PlaceAt(float tilt)
+        // A line from the ship that goes through the planet enters and leaves it equally far, on the scale of a zoom, from the
+        // length of the line that only touches it. So the camera slides along both sides alike, and never through.
+        private float Beside(Vector3 planet, float radius)
         {
-            return (_aside - Quaternion.Euler(tilt, _yaw, 0) * Vector3.forward) * Distance;
+            var away = planet.magnitude;
+            var way = Way;
+            var room = radius > 0 && away > radius ? Room(Vector3.Angle(way, planet) * Mathf.Deg2Rad, away, radius) : 0;
+            if (room <= 0)
+            {
+                _side = 0;
+                return _zoom;
+            }
+            var touch = Mathf.Sqrt(away * away - radius * radius) / way.magnitude;
+            if (_side == 0)
+            {
+                _side = Mathf.Sign(_zoom - touch);
+            }
+            // A zoom to the other side waits until the way there is clear.
+            _zoom = _side > 0 ? Mathf.Max(_zoom, touch) : Mathf.Min(_zoom, touch);
+            return touch * Mathf.Exp(_side * Larger(_side * Mathf.Log(_zoom / touch), room));
         }
 
-        // The chosen tilt, or the next steeper one from which the planet is not in the way.
-        private float Climb(Vector3 planet, Vector3? landing, float radius, bool sight)
+        // How far from that length the camera has to be when it is this far from the direction of the planet's centre. The edge
+        // of a ball is as steep as a wall, so near it this goes on evenly and begins earlier, but never in the usual view.
+        private static float Room(float angle, float away, float radius)
         {
-            if (radius <= 0)
-            {
-                return _tilt;
-            }
-            var top = _tilt >= 0 ? YardView.Steepest : -YardView.Steepest;
-            if (landing is not { } next)
-            {
-                // Straight above, a ship is always in sight. A camera close to a point inside the planet has no way out.
-                return Steeper(planet, planet, radius, sight) ?? (sight ? top : _tilt);
-            }
-            // What the next ship needs, and over the planet on the way there, if the camera can get over it at all.
-            var needed = Steeper(next, next, radius, true) ?? top;
-            var over = Steeper(planet, next, radius, false) ?? needed;
-            return Mathf.Abs(over) > Mathf.Abs(needed) ? over : needed;
+            var even = Mathf.Asin(radius / away * Slope / Mathf.Sqrt(1 + Slope * Slope));
+            var middle = away * Mathf.Cos(Mathf.Min(angle, even)) / Mathf.Sqrt(away * away - radius * radius);
+            return Mathf.Log(middle + Mathf.Sqrt(Mathf.Max(0, middle * middle - 1))) - Slope * Mathf.Max(0, angle - even);
         }
 
-        // Null if there is none.
-        private float? Steeper(Vector3 planet, Vector3 next, float radius, bool sight)
+        // The larger of the two, and a little more where they are about the same.
+        private static float Larger(float zoom, float room)
         {
-            if (IsClear(_tilt, planet, next, radius, sight))
-            {
-                return _tilt;
-            }
-            const float step = 4;
-            var side = _tilt >= 0 ? 1 : -1;
-            var low = Mathf.Abs(_tilt);
-            while (low < YardView.Steepest)
-            {
-                var high = Mathf.Min(low + step, YardView.Steepest);
-                if (IsClear(side * high, planet, next, radius, sight))
-                {
-                    for (var i = 0; i < 12; i++)
-                    {
-                        var middle = (low + high) / 2;
-                        (low, high) = IsClear(side * middle, planet, next, radius, sight) ? (low, middle) : (middle, high);
-                    }
-                    return side * high;
-                }
-                low = high;
-            }
-            return null;
-        }
-
-        // Whether the planet stays off a line: the one from the camera to the ship, or else the way of the camera itself while
-        // the planet's centre goes from the one place to the next.
-        private bool IsClear(float tilt, Vector3 planet, Vector3 next, float radius, bool sight)
-        {
-            var eye = PlaceAt(tilt);
-            var from = planet - eye;
-            var way = from - (sight ? planet : next - eye);
-            var along = way == Vector3.zero ? 0 : Mathf.Clamp01(Vector3.Dot(from, way) / way.sqrMagnitude);
-            return (from - along * way).sqrMagnitude >= radius * radius;
+            var soft = Mathf.Min(Soft, room);
+            var near = Mathf.Max(0, soft - Mathf.Abs(zoom - room));
+            return Mathf.Max(zoom, room) + near * near / (4 * soft);
         }
     }
 }

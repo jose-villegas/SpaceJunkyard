@@ -8,12 +8,11 @@ namespace SpaceJunkyard.Presentation
         // The view as it is before fingers land.
         internal Action Remember()
         {
-            var (yaw, tilt, shown, goal, aside) = (_yaw, _tilt, Tilt, _goal, _aside);
+            var (yaw, tilt, goal, aside) = (_yaw, Tilt, _goal, _aside);
             return () =>
             {
-                (_yaw, _tilt, Tilt, _goal, _aside) = (yaw, tilt, shown, goal, aside);
+                (_yaw, Tilt, _goal, _aside) = (yaw, tilt, goal, aside);
                 _turning = _centring = 0;
-                _held = _prompt = false;
             };
         }
     }
