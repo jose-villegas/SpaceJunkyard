@@ -358,6 +358,7 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 20);
             Assert.AreEqual(1, _sounds, "One tap, one sound");
             Assert.AreEqual(still, Distance, 0.001f, "A resting finger and a tap are no pinch");
+            Assert.AreEqual(1, Fingers("_others").Count, "Only the resting finger is left on the controls");
 
             // Moved further apart, they are a pinch, and the button under the second finger never fires.
             var fastest = Middle(_hud.Q("speed-120"));

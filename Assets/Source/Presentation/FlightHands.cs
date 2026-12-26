@@ -49,7 +49,6 @@ namespace SpaceJunkyard.Presentation
             foreach (var area in _roots)
             {
                 area.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
-                area.RegisterCallback<PointerMoveEvent>(Follow, TrickleDown.TrickleDown);
                 area.RegisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
                 area.RegisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
             }
@@ -67,7 +66,6 @@ namespace SpaceJunkyard.Presentation
             foreach (var area in _roots)
             {
                 area.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
-                area.UnregisterCallback<PointerMoveEvent>(Follow, TrickleDown.TrickleDown);
                 area.UnregisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
                 area.UnregisterCallback<PointerCancelEvent>(Lift, TrickleDown.TrickleDown);
             }
@@ -106,12 +104,13 @@ namespace SpaceJunkyard.Presentation
         internal void Update(float seconds)
         {
             DropLost();
+            FollowOthers();
             Carry();
             ReadKeys(seconds);
         }
 
-        // The end of a touch or a press can get lost, for example while the game is out of focus. What was down and is not any
-        // more is let go here, or one finger would count as two from then on.
+        // The end of a touch or a press can get lost, for example while the game is out of focus, and a button keeps that of a
+        // finger on it to itself. What was down and is not any more is let go here, or one finger would count as two from then on.
         private void DropLost()
         {
             for (var pointer = PointerId.mousePointerId; pointer < PointerId.touchPointerIdBase + PointerId.touchPointerCount; pointer++)
@@ -199,16 +198,31 @@ namespace SpaceJunkyard.Presentation
             _spread = Spread();
         }
 
-        private void Follow(PointerMoveEvent evt)
+        // A button keeps the moves of a finger on it to itself too, so they are read from the screen.
+        private void FollowOthers()
         {
-            if (!_others.ContainsKey(evt.pointerId))
+            for (var finger = 0; finger < PointerId.touchPointerCount && _others.Count > 0; finger++)
             {
-                return;
+                var pointer = PointerId.touchPointerIdBase + finger;
+                if (_others.TryGetValue(pointer, out var was) && IsDown(pointer))
+                {
+                    var place = Touchscreen.current.touches[finger].position.ReadValue();
+                    var now = RuntimePanelUtils.ScreenToPanel(_space.panel, new Vector2(place.x, Screen.height - place.y));
+                    // Not while it rests, or a panel that folds away under it would leave it in space.
+                    if (Vector2.Distance(was, now) > 0.1f)
+                    {
+                        Follow(pointer, now);
+                    }
+                }
             }
-            _others[evt.pointerId] = evt.position;
+        }
+
+        private void Follow(int pointer, Vector2 now)
+        {
+            _others[pointer] = now;
             // Two fingers on the controls that spread, close or carry one out into space make a pinch, before either
             // button can let go.
-            if (_others.Count == 2 && (Mathf.Abs(Spread() - _spread) > Slop || _space.panel.Pick(evt.position) == _space))
+            if (_others.Count == 2 && (Mathf.Abs(Spread() - _spread) > Slop || _space.panel.Pick(now) == _space))
             {
                 foreach (var other in _others)
                 {

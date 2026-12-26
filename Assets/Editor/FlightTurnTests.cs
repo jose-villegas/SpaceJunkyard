@@ -352,12 +352,12 @@ namespace SpaceJunkyard.Tests
             disconnect.SetValue(input, (System.Action)(() => { }));
         }
 
-        // Those that the view counts.
-        private static ICollection Fingers()
+        // Those that the view counts, in space or on the controls.
+        private static ICollection Fingers(string which = "_fingers")
         {
             var flight = typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());
             var hands = typeof(FlightCamera).GetField("_hands", Hidden).GetValue(flight);
-            return (ICollection)typeof(FlightHands).GetField("_fingers", Hidden).GetValue(hands);
+            return (ICollection)typeof(FlightHands).GetField(which, Hidden).GetValue(hands);
         }
 
         // Hears clicks again, and forgets the pointers it still takes for pressed.
