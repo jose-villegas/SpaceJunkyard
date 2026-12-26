@@ -17,6 +17,9 @@ namespace SpaceJunkyard.Presentation
         // The zoom limits are for this tilt, whatever the view, so that turning never zooms.
         private readonly float _tilt;
         private Entity _followed;
+        // The chosen ship, and whether hands held the view since then, before it could be followed.
+        private Entity _chosen;
+        private bool _held;
         private Vector3 _place;
         private Quaternion _turn;
 
@@ -47,6 +50,13 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // As two taps in open space do.
+        internal void Restore()
+        {
+            _hands.Drop();
+            Look.Restore();
+        }
+
         internal void LetGo()
         {
             _hands.LetGo();
@@ -62,31 +72,36 @@ namespace SpaceJunkyard.Presentation
             var seconds = Time.unscaledDeltaTime;
             _hands.Update(seconds);
             var ship = _bridge.Selected;
+            if (ship != _chosen)
+            {
+                (_chosen, _held) = (ship, false);
+            }
             if (ship != Entity.Null)
             {
                 Frame(ship);
             }
-            // The rig is where the ship was a frame ago, or still on its way to another one.
-            var gliding = ship != Entity.Null && _rig.Gliding;
-            var sight = ship != Entity.Null && !gliding;
-            var planet = sight ? _bridge.PlanetFromShip : _bridge.Planet - _rig.transform.position;
-            Look.Step(seconds, planet, _bridge.PlanetRadius, sight, gliding ? _bridge.PlanetFromShip : null);
+            // Otherwise the rig is on its way to another ship, or rides along with the planet.
+            var there = ship != Entity.Null && ship == _followed && !_rig.Gliding;
+            Look.Step(seconds, there ? _bridge.PlanetFromShip : -_rig.FromHome, _bridge.PlanetRadius);
             Show();
         }
 
         private void Frame(Entity ship)
         {
-            if (ship != _followed)
-            {
-                if (_followed != Entity.Null)
-                {
-                    Look.Centre();
-                }
-                _followed = ship;
-            }
             var near = FlightView.Near(_bridge.ShipRadius, _camera.fieldOfView, _camera.aspect);
             var far = FlightView.Far(_bridge.Reach, _camera.fieldOfView, _camera.aspect, _tilt);
             Look.Limit(near, FlightView.Farthest(near, Look.Usual, far), _bridge.ShipRadius > 0);
+            _held |= ship != _followed && _hands.Busy;
+            // Whether the next ship has room before the planet is known once it is measured, at most a frame later.
+            if (ship != _followed && _bridge.ShipRadius > 0)
+            {
+                if (_followed != Entity.Null)
+                {
+                    _hands.Drop();
+                    Look.Arrive(_bridge.PlanetFromShip, _bridge.PlanetRadius, _held);
+                }
+                _followed = ship;
+            }
         }
 
         private void Show()

@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Tests
                 var ship = RandomShip(seed);
                 var expected = ShipCheckReference.Run(ship);
                 var inspection = default(ShipInspection);
-                new ShipCheck(ship).Finish(ship, ref inspection);
+                new ShipCheck(ship, ShipBlueprintTests.Catalog()).Finish(ship, ref inspection);
                 Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of ship {seed}");
                 Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of ship {seed}");
                 Assert.AreEqual(expected.Work, inspection.Work, $"Wing work of ship {seed}");
@@ -114,7 +114,7 @@ namespace SpaceJunkyard.Tests
         {
             var expected = ShipCheckReference.Run(ship);
             var inspection = default(ShipInspection);
-            new ShipCheck(ship).Finish(ship, ref inspection);
+            new ShipCheck(ship, ShipBlueprintTests.Catalog()).Finish(ship, ref inspection);
             TestContext.WriteLine($"{name}: loose {expected.Loose}, blocked {expected.Blocked}, {inspection.Pairs} contact tests");
             Assert.AreEqual(expected.Loose, Loose(inspection), $"Loose parts of {name}");
             Assert.AreEqual(expected.Blocked, inspection.WingsBlocked, $"Wings of {name}");
@@ -135,7 +135,7 @@ namespace SpaceJunkyard.Tests
             }
             var expected = ShipCheckReference.Run(ship);
             Assert.IsTrue(expected.Blocked);
-            var check = new ShipCheck(ship);
+            var check = new ShipCheck(ship, ShipBlueprintTests.Catalog());
             var done = Done(check);
             var inspection = default(ShipInspection);
             check.Finish(ship, ref inspection);
@@ -177,7 +177,7 @@ namespace SpaceJunkyard.Tests
                 }
             }
             var inspection = default(ShipInspection);
-            new ShipCheck(ship).Finish(ship, ref inspection);
+            new ShipCheck(ship, ShipBlueprintTests.Catalog()).Finish(ship, ref inspection);
             TestContext.WriteLine($"{name}: {inspection.Pairs} contact tests, {neighbours} neighbouring pairs, " +
                 $"{field.Pieces.Length} pieces");
             // Each neighbouring pair once and each piece against the hull once. Each arm of a wing may also meet the hull
