@@ -14,7 +14,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Tests
 {
     // Space stops the world and lets it go on. Orders, the view and the controls work meanwhile.
-    public partial class FlightZoomTests
+    public partial class FlightViewTests
     {
         [UnityTest]
         public IEnumerator SpaceStopsTheTimeAndNeverPressesAButton()

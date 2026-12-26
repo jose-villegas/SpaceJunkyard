@@ -16,13 +16,7 @@ namespace SpaceJunkyard.Presentation
             Turn
         }
 
-        private const float DegreesPerPoint = 0.5f;
-        // A finger that stays within this many points only tapped.
-        private const float TapSlop = 4;
         private const float ClosestZoom = 0.5f;
-        // Two taps on empty space this close in time and place look at the hull again.
-        private const float DoubleTapSeconds = 0.4f;
-        private const float DoubleTapPoints = 40;
         // A part carried this close to the edge of the free space, in halves of the screen's height, slides the view
         // along, by up to this many view heights a second.
         private const float EdgeBand = 0.15f;
@@ -38,7 +32,7 @@ namespace SpaceJunkyard.Presentation
         // The mouse pointer that pans with the right or middle button, or -1.
         private int _panner = -1;
         private Vector2 _panned;
-        private (float Time, Vector2 Position) _emptyTap = (float.NegativeInfinity, default);
+        private DoubleTap _emptyTap;
         private VisualElement _space;
         private Tool _tool;
         // Index of a movable part, or -1. The hull can be anywhere in the list but is never selected.
@@ -193,8 +187,8 @@ namespace SpaceJunkyard.Presentation
             var still = !_moved;
             _moved |= _holding && _handle < 0
                 ? delta != Vector2.zero
-                : Vector2.Distance(position, _pressed) > TapSlop;
-            _carried |= _holding && Vector2.Distance(position, _pressed) > TapSlop;
+                : Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
+            _carried |= _holding && Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
             // A tap does not end the way back to the usual view, and a drag does.
             _returning &= !(still && _moved);
             if (_fingers.Count == 2)
@@ -209,8 +203,7 @@ namespace SpaceJunkyard.Presentation
             }
             else if (!_pinched)
             {
-                _yaw += delta.x * DegreesPerPoint;
-                _pitch = Mathf.Clamp(_pitch + delta.y * DegreesPerPoint, -YardView.Steepest, YardView.Steepest);
+                ViewHands.Turn(ref _yaw, ref _pitch, delta);
                 FrameShip();
             }
         }
@@ -301,9 +294,9 @@ namespace SpaceJunkyard.Presentation
             var tapped = !_moved && !_pinched && (handle || !_holding);
             // Picked before a double tap turns the view.
             var part = tapped ? Pick(RayAt(evt.position)) : -1;
-            if (tapped && !handle && part < 0)
+            if (tapped && !handle && part < 0 && _emptyTap.Tap(evt.position))
             {
-                TapEmpty(evt.position);
+                LookAtHull();
             }
             if (_holding && !handle && _hud.OverTray(evt.position))
             {
@@ -467,18 +460,6 @@ namespace SpaceJunkyard.Presentation
             var left = Mathf.DeltaAngle(_yaw, _opening.y);
             _yaw = Mathf.Abs(left) <= step ? _opening.y : _yaw + Mathf.Sign(left) * step;
             _returning = _pitch != _opening.x || _yaw != _opening.y;
-        }
-
-        private void TapEmpty(Vector2 position)
-        {
-            if (Time.unscaledTime - _emptyTap.Time < DoubleTapSeconds &&
-                Vector2.Distance(position, _emptyTap.Position) < DoubleTapPoints)
-            {
-                LookAtHull();
-                _emptyTap.Time = float.NegativeInfinity;
-                return;
-            }
-            _emptyTap = (Time.unscaledTime, position);
         }
 
         // A part carried to the edge of the free space slides the view that way, as long as the part can follow.
