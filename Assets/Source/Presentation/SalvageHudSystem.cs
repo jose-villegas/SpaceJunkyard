@@ -458,7 +458,8 @@ namespace SpaceJunkyard.Presentation
                     place--;
                 }
                 _counted.Insert(place, new FleetShip(ship, number.ValueRO.Value, picture,
-                    FleetShip.State(phase, wanting, thirsty, flight.Remaining > 0, !energy.ValueRO.Powered)));
+                    FleetShip.State(phase, wanting, thirsty, flight.Remaining > 0,
+                        FleetShip.Empty(energy.ValueRO.Powered, flight))));
             }
             return sold || _counted.Count > 1;
         }

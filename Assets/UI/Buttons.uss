@@ -157,7 +157,8 @@ Button:disabled {
 }
 /* While something is locked or set free, and only then: ButtonLock.cs. */
 Button.locking, .locking Button, .locking .choice-lump, .locking .sign, .locking #launch-mark, .locking .face, .locking .fold-picture,
-.locking .fold-value, .locking .tile-picture, .locking #filter-face, .locking #filter-dot, .locking .filter-icon {
+.locking .fold-value, .locking .tile-picture, .locking .badge, .locking #filter-face, .locking #filter-dot,
+.locking #filter-dot > VisualElement, .locking .filter-icon {
     transition-property: opacity, background-color, border-color, color, -unity-background-image-tint-color;
     transition-duration: 0.15s;
 }

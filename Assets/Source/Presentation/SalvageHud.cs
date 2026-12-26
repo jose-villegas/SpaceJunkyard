@@ -361,7 +361,9 @@ namespace SpaceJunkyard.Presentation
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
         {
             var phase = _bridge.Phase;
-            var message = Activity(orbit.Radius != 0, _bridge.EnergyPercent > 0, _bridge.LowBattery, flight.Remaining > 0, flight.Coasting, phase);
+            var empty = FleetShip.Empty(_bridge.EnergyPercent > 0, flight);
+            var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0, empty);
+            var message = Activity(orbit.Radius != 0, level, empty, _bridge.LowBattery, flight.Remaining > 0, phase);
             if (message != _message)
             {
                 _message = message;
@@ -371,8 +373,6 @@ namespace SpaceJunkyard.Presentation
                 _status.EnableInClassList(Stuck, trouble == Stuck);
             }
             // It stays when the panel is closed.
-            var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0,
-                _bridge.EnergyPercent == 0);
             _state.Show(level, doing);
             var open = _orbit.Size == PanelSize.Open;
             if (open)
@@ -414,13 +414,18 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
-        internal static string Activity(bool ship, bool powered, bool lowBattery, bool flying, bool coasting, CollectionPhase phase)
+        // The level is that of the badge, from FleetShip.State, so that both speak of the same trouble.
+        internal static string Activity(bool ship, MessageLevel level, bool empty, bool lowBattery, bool flying, CollectionPhase phase)
         {
             if (!ship)
             {
                 return "hud.none";
             }
-            if (!powered && (!flying || coasting))
+            if (level == MessageLevel.Error)
+            {
+                return phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute";
+            }
+            if (empty)
             {
                 return "hud.noEnergy";
             }
@@ -443,8 +448,6 @@ namespace SpaceJunkyard.Presentation
                 CollectionPhase.Collecting => "hud.collecting",
                 CollectionPhase.FlyingToDepot => "hud.depot",
                 CollectionPhase.Refueling => "hud.refueling",
-                CollectionPhase.NoFuelRoute => "hud.noFuelRoute",
-                CollectionPhase.NoBuyer => "hud.noBuyer",
                 _ => "hud.idle"
             };
         }

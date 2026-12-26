@@ -54,6 +54,9 @@
 #filter-dot:disabled {
     background-color: var(--locked-ink);
 }
+#filter-dot:disabled > VisualElement {
+    background-color: var(--chosen-locked);
+}
 #parts-filter.active #filter-dot {
     display: flex;
 }

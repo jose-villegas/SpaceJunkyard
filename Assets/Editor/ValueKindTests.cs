@@ -158,25 +158,33 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Every state there is, with and without power, at rest and on its way.
+        // Every state there is, against the badge beside it: with any charge, enough fuel or too little, at rest and on its way.
         [Test]
         public void OnlyWhatStopsTheShipColoursItsState()
         {
             foreach (CollectionPhase phase in System.Enum.GetValues(typeof(CollectionPhase)))
             {
-                foreach (var (powered, low, flying, coasting) in new[]
-                    {
-                        (true, false, false, false), (true, false, true, false), (true, false, true, true), (true, true, false, false),
-                        (false, false, false, false), (false, true, false, false), (false, false, true, true), (false, false, true, false)
-                    })
+                foreach (var (percent, stranded) in new[] { (90, false), (90, true), (15, false), (6, true), (0, true) })
                 {
-                    var state = SalvageHud.Activity(true, powered, low, flying, coasting, phase);
-                    var stuck = phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer && !flying;
-                    var expected = low || !powered && (!flying || coasting) ? SalvageHud.OutOfEnergy : stuck ? SalvageHud.Stuck : null;
-                    Assert.AreEqual(expected, SalvageHud.Trouble(state), $"{phase}, powered {powered}, low {low}, flying {flying}: {state}");
+                    foreach (var (flying, coasting) in new[] { (false, false), (true, true), (true, false) })
+                    {
+                        foreach (var thirsty in new[] { false, true })
+                        {
+                            var low = stranded && phase == CollectionPhase.Searching;
+                            var empty = percent == 0 && (!flying || coasting);
+                            var badge = FleetShip.State(phase, RunningLow.Energy(phase, flying, percent, low, false), thirsty, flying, empty);
+                            var state = SalvageHud.Activity(true, badge.Level, empty, low, flying, phase);
+                            // A battery or a tank that only runs low has its badge, and the line goes on telling what the ship does.
+                            var expected = badge.Level == MessageLevel.Error ? SalvageHud.Stuck :
+                                badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low) ? SalvageHud.OutOfEnergy : null;
+                            var where = $"{phase} at {percent}%, stranded {low}, flying {flying}, coasting {coasting}: {state} beside {badge}";
+                            Assert.AreEqual(expected, SalvageHud.Trouble(state), where);
+                            Assert.IsFalse((empty || low) && expected == null, where);
+                        }
+                    }
                 }
             }
-            Assert.IsNull(SalvageHud.Trouble(SalvageHud.Activity(false, false, false, false, false, CollectionPhase.Idle)), "No ship");
+            Assert.IsNull(SalvageHud.Trouble(SalvageHud.Activity(false, MessageLevel.Info, false, false, false, CollectionPhase.Idle)), "No ship");
         }
 
         [UnityTest]
@@ -192,6 +200,7 @@ namespace SpaceJunkyard.Tests
                 {
                     (CollectionPhase.Idle, 0.9, "In orbit", "sign", false), (CollectionPhase.Idle, 0, "No energy", "energy", true),
                     (CollectionPhase.NoFuelRoute, 0.9, "No fuel route", "error-text", true), (CollectionPhase.Idle, 0.9, "In orbit", "sign", false),
+                    (CollectionPhase.NoFuelRoute, 0, "No fuel route", "error-text", true), (CollectionPhase.NoBuyer, 0, "No buyer", "error-text", true),
                     (CollectionPhase.NoBuyer, 0.9, "No buyer", "error-text", true), (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
                 })
             {

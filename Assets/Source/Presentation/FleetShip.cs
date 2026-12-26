@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
 using UnityEngine;
@@ -28,6 +29,13 @@ namespace SpaceJunkyard.Presentation
                 Level == other.Level && Doing == other.Doing;
         }
 
+        // Whether an empty battery stops the ship. The energy for a trip is set aside only as its first burn begins, so one that
+        // still waits for that burn is stopped, and one under way is not.
+        internal static bool Empty(bool powered, OrbitTransfer flight)
+        {
+            return !powered && (flight.Remaining <= 0 || flight.Coasting);
+        }
+
         // The sign on a ship's icon and on its picture. Being stuck comes before what runs low, and energy, which stops the
         // work at once, before fuel. An empty ship takes no orders, even if none waits. While all is well it tells what the
         // ship is doing.
@@ -42,7 +50,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return (MessageLevel.Warning, BadgeSign.Energy);
             }
-            if (empty && !flying)
+            if (empty)
             {
                 return (MessageLevel.Warning, BadgeSign.Empty);
             }

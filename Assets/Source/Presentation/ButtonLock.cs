@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
@@ -9,6 +10,8 @@ namespace SpaceJunkyard.Presentation
         private const string Changing = "locking";
         // The sheet takes 0.15 s, and the first frames can be long.
         private const long Milliseconds = 250;
+        // One for each element, begun anew by every change, or the first would end the second.
+        private static readonly ConditionalWeakTable<VisualElement, IVisualElementScheduledItem> Ends = new();
 
         internal static void Set(VisualElement element, bool enabled)
         {
@@ -18,7 +21,12 @@ namespace SpaceJunkyard.Presentation
             }
             element.AddToClassList(Changing);
             element.SetEnabled(enabled);
-            element.schedule.Execute(() => element.RemoveFromClassList(Changing)).StartingIn(Milliseconds);
+            if (!Ends.TryGetValue(element, out var end))
+            {
+                end = element.schedule.Execute(() => element.RemoveFromClassList(Changing));
+                Ends.Add(element, end);
+            }
+            end.ExecuteLater(Milliseconds);
         }
     }
 }

@@ -164,6 +164,8 @@ namespace SpaceJunkyard.Tests
                 {
                     AssertColour(PaletteTests.Named("chosen-locked"), _root.Q("filter-face").resolvedStyle.backgroundColor, "The filter is still set");
                     AssertColour(PaletteTests.Named("locked-ink"), _root.Q("parts-filter").Q(className: "filter-icon").resolvedStyle.unityBackgroundImageTintColor, "Its sign");
+                    AssertColour(PaletteTests.Named("locked-ink"), _root.Q("filter-dot").resolvedStyle.backgroundColor, "The ring of its mark");
+                    AssertColour(PaletteTests.Named("chosen-locked"), _root.Q("filter-dot")[0].resolvedStyle.backgroundColor, "The middle, as the face around it");
                     if (state.State == LaunchState.Ready)
                     {
                         AssertColour(PaletteTests.Named("locked-ink"), _root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, "The rocket");
@@ -295,6 +297,31 @@ namespace SpaceJunkyard.Tests
                 ButtonLock.Set(_root, enabled);
                 Assert.IsFalse(_root.ClassListContains("locking"), "Nothing changed");
             }
+        }
+
+        // The end of the first change must not cut the second one short. A slow frame can miss the moment, so it has some tries.
+        [UnityTest]
+        public IEnumerator ALockThatChangesAgainAtOnceIsSoftToo()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var seen = false;
+            for (var i = 0; i < 10 && !seen; i++)
+            {
+                var first = Time.realtimeSinceStartup;
+                ButtonLock.Set(_root, false);
+                yield return Seconds(0.15f);
+                var second = Time.realtimeSinceStartup;
+                ButtonLock.Set(_root, true);
+                yield return Seconds(first + 0.3f - second);
+                if (second - first < 0.24f && Time.realtimeSinceStartup - second < 0.22f)
+                {
+                    seen = true;
+                    Assert.IsTrue(_root.ClassListContains("locking"), "Cut short by the first");
+                }
+                yield return Within(5, () => !_root.ClassListContains("locking"));
+            }
+            Assert.IsTrue(seen, "Every try was too slow");
         }
 
         private static Color[] Colours(Button button)

@@ -453,9 +453,9 @@ namespace SpaceJunkyard.Tests
             var picture = shape.worldBound;
             var tile = _root.Q("again").worldBound;
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
-            // Too dear, only the picture fades, so that the price and its badge can be read. On its way, nothing does.
+            // Only the picture fades, so that the price and its badge can be read. On its way, nothing does.
             var buying = _root.Q("again").ClassListContains("buying");
-            Assert.AreEqual((dear ? 0.5f : 1, possible || dear || buying), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
+            Assert.AreEqual((dear ? 0.5f : possible || buying ? 1 : 0.45f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
                 $"{where}: faded while it cannot be had");
             // Of the ship itself, as its photo leaves a rim.
             var drawn = Drawn(shape).ToList();
@@ -823,7 +823,8 @@ namespace SpaceJunkyard.Tests
         [TestCase(CollectionPhase.Collecting, true, false, false, true, MessageLevel.Warning, BadgeSign.Energy)]
         [TestCase(CollectionPhase.Idle, false, false, false, true, MessageLevel.Warning, BadgeSign.Empty)]
         [TestCase(CollectionPhase.Idle, false, true, false, true, MessageLevel.Warning, BadgeSign.Empty)]
-        [TestCase(CollectionPhase.Searching, false, false, true, true, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.WaitingForBurn, false, false, true, true, MessageLevel.Warning, BadgeSign.Empty)]
+        [TestCase(CollectionPhase.FlyingToBuyer, false, true, true, true, MessageLevel.Warning, BadgeSign.Empty)]
         [TestCase(CollectionPhase.Collecting, false, false, false, false, MessageLevel.Info, BadgeSign.Collecting)]
         [TestCase(CollectionPhase.FlyingToBuyer, false, false, true, false, MessageLevel.Info, BadgeSign.Selling)]
         [TestCase(CollectionPhase.FlyingToDepot, false, false, true, false, MessageLevel.Info, BadgeSign.Flying)]
@@ -835,6 +836,17 @@ namespace SpaceJunkyard.Tests
         {
             Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing),
                 FleetShip.State((CollectionPhase)phase, energy, fuel, flying, empty));
+        }
+
+        [Test]
+        public void AnEmptyBatteryStopsAShipUntilItsFirstBurn()
+        {
+            var waiting = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), 59721, 8, 3);
+            var underWay = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), 59721);
+            Assert.IsTrue(waiting.Coasting);
+            Assert.IsTrue(!underWay.Coasting && underWay.Remaining > 0);
+            Assert.AreEqual((true, true, false), (FleetShip.Empty(false, default), FleetShip.Empty(false, waiting), FleetShip.Empty(false, underWay)));
+            Assert.IsFalse(FleetShip.Empty(true, default) || FleetShip.Empty(true, waiting) || FleetShip.Empty(true, underWay));
         }
 
         [TestCase(MessageLevel.Warning, BadgeSign.Energy, BadgeSign.Fuel, BadgeSign.Empty, BadgeSign.Energy)]
