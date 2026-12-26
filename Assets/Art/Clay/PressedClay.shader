@@ -53,6 +53,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                 #define _SolarOccluder UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SolarOccluder)
             #endif
             #include "ClayLighting.hlsl"
+            #include "ClaySun.hlsl"
             #if defined(_CLAY_FIELD)
                 #include "WorkshopPaint.hlsl"
                 #include "ClayGroove.hlsl"
@@ -112,30 +113,6 @@ Shader "SpaceJunkyard/Pressed Clay"
                     nointerpolation half3 axis : TEXCOORD6;
                 #endif
             };
-
-            half4 SunExposure(float3 world, float4 source, float4 blocker)
-            {
-                if (source.w <= 0)
-                    return half4(0, 0, 1, source.w);
-
-                float3 ray = source.xyz - world;
-                float3 direction = SafeNormalize(ray);
-                half light = 1;
-                if (source.w > 1)
-                {
-                    // The radial horizon also shadows raised clouds and surface relief.
-                    float3 outward = SafeNormalize(world - TransformObjectToWorld(float3(0, 0, 0)));
-                    light = smoothstep(-.09, .09, dot(outward, direction));
-                }
-                if (blocker.w > 0)
-                {
-                    float3 offset = blocker.xyz - world;
-                    float nearest = saturate(dot(offset, ray) / max(dot(ray, ray), 1e-6));
-                    float separation = length(offset - ray * nearest);
-                    light *= smoothstep(blocker.w * .97, blocker.w * 1.03, separation);
-                }
-                return half4(direction, light);
-            }
 
             ClaySurface ClayVertex(ClayInput input)
             {

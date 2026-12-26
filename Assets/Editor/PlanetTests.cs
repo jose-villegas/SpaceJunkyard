@@ -5,9 +5,13 @@ using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Presentation.Editor;
+using SpaceJunkyard.World.Astronomical;
 using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -19,6 +23,11 @@ namespace SpaceJunkyard.Tests
         private const string Earth = "Assets/Planets/planet.earth.planet";
         private const string Land = "{\"Tag\":\"continent\",\"Place\":[0,0],\"Size\":9}";
         private const string Cloud = "{\"Bank\":1,\"Place\":[0,0],\"Size\":2,\"Up\":1}";
+
+        private static readonly string Colors = "\"Colors\":{" + string.Join(",", new[]
+        {
+            "Sea", "Shallow", "Sand", "Land", "Wood", "Dry", "Rock", "Snow", "Ice", "Cloud", "Air", "DayLine"
+        }.Select(name => $"\"{name}\":[0.1,0.2,0.3]")) + ",\"AirThick\":0.03}";
 
         private readonly List<Object> _made = new();
         private readonly List<NativeArray<PlanetForm>> _forms = new();
@@ -36,7 +45,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("{\"Version\":1,\"Rings\":1}", "Rings")]
         [TestCase("{\"Version\":1,\"Look\":{\"Shine\":1}}", "Look.Shine")]
         [TestCase("{\"Version\":1,\"Look\":[1]}", "Look is not what belongs there")]
-        [TestCase("{\"Version\":1,\"Shapes\":[{\"Place\":[1,2,3]}]}", "2 is the most")]
+        [TestCase("{\"Version\":1,\"Shapes\":[{\"Place\":[1,2,3,4]}]}", "3 is the most")]
         public void ATextThatIsNoPlanetIsRefusedWithAReason(string text, string reason)
         {
             StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PlanetDefinition.Read(text)).Message);
@@ -60,6 +69,112 @@ namespace SpaceJunkyard.Tests
             var definition = PlanetDefinition.Read(Text(shapes, clouds));
             StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
             Assert.AreEqual(before, UnityEngine.Resources.FindObjectsOfTypeAll<BakedPlanet>().Length);
+        }
+
+        [Test]
+        public void AColourThatIsMissingOrNoneIsRefusedByName()
+        {
+            var definition = Definition();
+            definition.Colors.Wood = null;
+            StringAssert.Contains("colour Wood", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+            definition.Colors.Wood = new[] { 0, 2.0, 0 };
+            StringAssert.Contains("Wood is between 0 and 1", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+            definition.Colors = null;
+            StringAssert.Contains("Colors", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+        }
+
+        [Test]
+        public void TheMaterialsComeWithTheImport()
+        {
+            var earth = AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth);
+            foreach (var material in new[] { earth.GroundMaterial, earth.CloudsMaterial })
+            {
+                Assert.AreEqual(Earth, AssetDatabase.GetAssetPath(material));
+                Assert.AreEqual("SpaceJunkyard/Planet", material.shader.name);
+                Assert.IsTrue(material.shader.isSupported);
+                Assert.IsFalse(ShaderUtil.ShaderHasError(material.shader));
+                Assert.IsNotNull(material.GetTexture("_Impressions"));
+                Assert.IsTrue(material.HasProperty("_SolarLight"), "The sun is given to materials that ask for it");
+            }
+            Assert.AreSame(earth.Map, earth.GroundMaterial.GetTexture("_Map"));
+            Assert.AreEqual(Definition().Colors.Land[1], earth.GroundMaterial.GetVector("_Land").y, 0.0001f);
+            Assert.IsFalse(earth.GroundMaterial.IsKeywordEnabled("_CLOUDS"));
+            Assert.IsTrue(earth.CloudsMaterial.IsKeywordEnabled("_CLOUDS"));
+        }
+
+        [Test]
+        public void TheWorldShowsTheBakedEarth()
+        {
+            var earth = AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth);
+            var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/WorldSubScene.unity");
+            try
+            {
+                var body = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                    .Single(each => each.name == "Earth").Find("Body");
+                Assert.AreEqual(17, body.lossyScale.x / 2, 0.001f);
+                var ground = body.Find("Display");
+                var clouds = ground.Find("Clouds");
+                Assert.AreEqual(ground.position, clouds.position, "Only what stands in the middle gets the day line of a planet");
+                Assert.AreSame(earth.Ground, ground.GetComponent<MeshFilter>().sharedMesh);
+                Assert.AreSame(earth.GroundMaterial, ground.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(earth.Clouds, clouds.GetComponent<MeshFilter>().sharedMesh);
+                Assert.AreSame(earth.CloudsMaterial, clouds.GetComponent<MeshRenderer>().sharedMaterial);
+                // Saved games know the planet by these.
+                var saved = body.GetComponent<AstronomicalBodyAuthoring>();
+                Assert.AreEqual("Earth", saved.Name);
+                Assert.AreEqual(59721.68f, saved.Mass);
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        [Test]
+        public void EveryEffectHasASwitchOfItsOwn()
+        {
+            try
+            {
+                var effects = PlanetEffects.All;
+                PlanetEffects.Current = effects;
+                Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_PlanetOff"));
+                effects.Map = false;
+                PlanetEffects.Current = effects;
+                Assert.AreEqual(new Vector4(1, 0, 0, 0), Shader.GetGlobalVector("_PlanetOff"));
+                (effects.Map, effects.Water) = (true, false);
+                PlanetEffects.Current = effects;
+                Assert.AreEqual(new Vector4(0, 1, 0, 0), Shader.GetGlobalVector("_PlanetOff"));
+                (effects.Water, effects.Air) = (true, false);
+                PlanetEffects.Current = effects;
+                Assert.AreEqual(new Vector4(0, 0, 1, 0), Shader.GetGlobalVector("_PlanetOff"));
+            }
+            finally
+            {
+                PlanetEffects.Current = PlanetEffects.All;
+            }
+        }
+
+        [Test]
+        public void WithoutCloudsTheirMeshIsNotDrawn()
+        {
+            using var world = new Unity.Entities.World("Clouds");
+            var cloud = world.EntityManager.CreateEntity(typeof(PlanetCloud), typeof(MaterialMeshInfo));
+            var ground = world.EntityManager.CreateEntity(typeof(MaterialMeshInfo));
+            var system = world.CreateSystem<PlanetCloudSystem>();
+            try
+            {
+                foreach (var drawn in new[] { false, true })
+                {
+                    PlanetEffects.Current = new PlanetEffects { Clouds = drawn };
+                    system.Update(world.Unmanaged);
+                    Assert.AreEqual(drawn, world.EntityManager.IsComponentEnabled<MaterialMeshInfo>(cloud));
+                    Assert.IsTrue(world.EntityManager.IsComponentEnabled<MaterialMeshInfo>(ground));
+                }
+            }
+            finally
+            {
+                PlanetEffects.Current = PlanetEffects.All;
+            }
         }
 
         [Test]
@@ -336,7 +451,7 @@ namespace SpaceJunkyard.Tests
 
         private static string Text(string shapes, string clouds)
         {
-            return "{\"Version\":1,\"Id\":\"a\",\"Ball\":34,\"Look\":{\"LandRound\":0.5},\"Shapes\":[" + shapes + "],\"Clouds\":[" + clouds + "]}";
+            return "{\"Version\":1,\"Id\":\"a\",\"Ball\":34,\"Look\":{\"LandRound\":0.5}," + Colors + ",\"Shapes\":[" + shapes + "],\"Clouds\":[" + clouds + "]}";
         }
     }
 }

@@ -12,7 +12,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private protected override int MostBytes => PartDefinition.MostBytes;
 
-        private protected override Object[] Bake(string text, string file)
+        private protected override Object[] Bake(string text, string file, AssetImportContext context)
         {
             var definition = PartDefinition.Read(text);
             ExpectId(definition.Id, file);

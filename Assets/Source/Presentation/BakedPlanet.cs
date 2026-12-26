@@ -17,5 +17,7 @@ namespace SpaceJunkyard.Presentation
         // edge of a wood where positive, of dry land where negative. Blue is the way to the edge of the ice, positive on it.
         // They are packed, see PlanetBake.Pack. Alpha is how high a mountain rises above the land, 1 for two units.
         public Cubemap Map;
+        public Material GroundMaterial;
+        public Material CloudsMaterial;
     }
 }

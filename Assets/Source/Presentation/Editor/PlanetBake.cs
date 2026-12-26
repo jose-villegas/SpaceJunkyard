@@ -31,6 +31,7 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(!string.IsNullOrEmpty(definition.Id), "A planet needs an Id.");
             var radius = Within(definition.Ball, 10, 100, "Ball") / 2;
             var look = definition.Look ?? throw new FormatException("A planet needs a Look.");
+            ExpectColors(definition.Colors ?? throw new FormatException("A planet needs Colors."));
             var forms = Each(definition.Shapes, "Shapes", shape => (shape.Tag, Form: Form(shape, radius)));
             var shapes = forms.ToLookup(form => form.Tag, form => form.Form);
             foreach (var tag in shapes.Select(group => group.Key))
@@ -92,6 +93,24 @@ namespace SpaceJunkyard.Presentation.Editor
                 IceHigh = Within(look.IceHigh, 0, 2, "IceHigh"),
                 Peak = Within(look.Peak, 0, 1, "Peak")
             };
+        }
+
+        private static void ExpectColors(PlanetColors colors)
+        {
+            Within(colors.AirThick, 0.001, 0.2, "AirThick");
+            foreach (var (name, color) in new[]
+            {
+                ("Sea", colors.Sea), ("Shallow", colors.Shallow), ("Sand", colors.Sand), ("Land", colors.Land), ("Wood", colors.Wood),
+                ("Dry", colors.Dry), ("Rock", colors.Rock), ("Snow", colors.Snow), ("Ice", colors.Ice), ("Cloud", colors.Cloud),
+                ("Air", colors.Air), ("DayLine", colors.DayLine)
+            })
+            {
+                Expect(color?.Length == 3, $"The colour {name} needs red, green and blue.");
+                foreach (var share in color)
+                {
+                    Within(share, 0, 1, name);
+                }
+            }
         }
 
         internal static PlanetForm Form(PlanetShape shape, float radius)

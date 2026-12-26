@@ -10,8 +10,8 @@ namespace SpaceJunkyard.Tests
     {
         private const float Frame = 1 / 60f;
         private const float Planet = 17;
-        // Where the clouds end.
-        private const float Clouds = 18.3f;
+        // No planet of this size reaches higher, see PlanetBake.MostHigh. The Earth reaches 18.80.
+        private const float Clouds = 18.85f;
 
         private FlightLook _look;
         private Vector3 _planet;

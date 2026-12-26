@@ -20,6 +20,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // Diameter at sea level.
         public double Ball;
         public PlanetLook Look;
+        public PlanetColors Colors;
         // Shapes of one tag melt together in this order.
         public PlanetShape[] Shapes;
         public PlanetLump[] Clouds;
@@ -32,7 +33,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private static int Most(Type entry)
         {
-            return entry == typeof(PlanetShape) ? MostShapes : entry == typeof(PlanetLump) ? MostLumps : 2;
+            return entry == typeof(PlanetShape) ? MostShapes : entry == typeof(PlanetLump) ? MostLumps : 3;
         }
     }
 
@@ -54,6 +55,27 @@ namespace SpaceJunkyard.Presentation.Editor
         public double IceHigh;
         // 0 is a round hill, 1 a cone.
         public double Peak;
+    }
+
+    // Linear red, green and blue.
+    [Serializable]
+    internal sealed class PlanetColors
+    {
+        public double[] Sea;
+        public double[] Shallow;
+        public double[] Sand;
+        public double[] Land;
+        public double[] Wood;
+        public double[] Dry;
+        public double[] Rock;
+        public double[] Snow;
+        public double[] Ice;
+        public double[] Cloud;
+        public double[] Air;
+        // The air where day begins.
+        public double[] DayLine;
+        // How far the air reaches out, in radii.
+        public double AirThick;
     }
 
     [Serializable]
