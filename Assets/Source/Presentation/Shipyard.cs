@@ -169,6 +169,7 @@ namespace SpaceJunkyard.Presentation
         private void Update()
         {
             FinishCheck();
+            FollowTwo(Time.unscaledDeltaTime);
             TurnBack();
             MakeRoom();
             FrameShip();
@@ -342,7 +343,7 @@ namespace SpaceJunkyard.Presentation
         // the whole area and every part.
         private Vector3 Roam()
         {
-            return ShipBlueprint.Reach * Mathf.Clamp01(2 - 2 * _zoom / FarthestZoom());
+            return ShipBlueprint.Reach * YardView.Roam(_zoom / FarthestZoom());
         }
 
         // Zoomed out as far as it goes, the whole build area is in sight.

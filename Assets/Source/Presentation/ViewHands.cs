@@ -31,7 +31,8 @@ namespace SpaceJunkyard.Presentation
 
         // The zoom of the view when they began.
         internal float From { get; private set; }
-        private Vector2 _between;
+        // The point between them then.
+        internal Vector2 Between { get; private set; }
         private float _apart;
         private float _zoomed;
         private bool _zooming;
@@ -42,7 +43,7 @@ namespace SpaceJunkyard.Presentation
         // Whenever a finger comes or goes. Unless two are left, nothing follows.
         internal void Begin(Dictionary<int, Vector2> fingers, float zoom)
         {
-            (_between, _apart) = Measure(fingers);
+            (Between, _apart) = Measure(fingers);
             (From, _zoomed, _zooming, _moving) = (zoom, 1, false, false);
         }
 
@@ -55,7 +56,7 @@ namespace SpaceJunkyard.Presentation
                 return (From, 1, Vector2.zero);
             }
             var (between, apart) = Measure(fingers);
-            var aside = between - _between;
+            var aside = between - Between;
             var spread = Mathf.Abs(apart - _apart);
             var slides = aside.magnitude > Longer * spread;
             if (!_zooming && !_moving)
