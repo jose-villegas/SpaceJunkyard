@@ -1,5 +1,4 @@
 using Shared.Localization;
-using Shared.Odometer;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
 using UnityEngine;
@@ -11,11 +10,21 @@ namespace SpaceJunkyard.Presentation
     internal sealed class OrbitMap : System.IDisposable
     {
         private readonly VisualElement _tracks;
-        private readonly NumberDrum _radii;
-        private readonly NumberDrum _arrivalTime;
+        private readonly VisualElement _arrivalRow;
+        private readonly Label _state;
+        private readonly FloatingLabel _clock;
+        private readonly FloatingLabel _low;
+        private readonly FloatingLabel _high;
+        private readonly FloatingLabel _pe;
+        private readonly FloatingLabel _ap;
+        private readonly MapReader _reader;
         private ILocalizer _text;
         private int _seconds = -1;
         private OrbitShape _shape;
+        private int _lowTenths;
+        private int _highTenths;
+        private MapApsis _near;
+        private MapApsis _far;
         private OrbitExposure _exposure;
         private int _revision = -1;
         private bool _sunlit;
@@ -25,22 +34,44 @@ namespace SpaceJunkyard.Presentation
         private float3 _ship;
         private bool _burning;
         private Vector2 _center;
+        private float _extent;
         private float _scale;
         private OrbitColors _colors;
+
+        // The spoken forms keep the full names in the player's language.
+        internal string ArrivalName => _seconds > 0
+            ? _text.Format("map.arrival", "m", _seconds / 60, "s", _seconds % 60)
+            : _state.text;
+        internal string RadiiName => _text?.Format("map.radii", "p", _lowTenths / 10.0, "a", _highTenths / 10.0) ?? "";
 
         internal OrbitMap(VisualElement panel)
         {
             _tracks = panel.Q("tracks");
-            _radii = new NumberDrum(panel.Q<Label>("radii"));
-            _arrivalTime = new NumberDrum(panel.Q<Label>("arrival-time"));
+            _arrivalRow = panel.Q("arrival");
+            _state = panel.Q<Label>("arrival-time");
+            _clock = new FloatingLabel(_arrivalRow, "map-clock", FloatingLabel.Timer, true);
+            var radii = panel.Q("radii");
+            _low = new FloatingLabel(radii, "pe-value", "Pe", true);
+            _high = new FloatingLabel(radii, "ap-value", "Ap", true);
+            _pe = new FloatingLabel(_tracks, "pe", "Pe");
+            _ap = new FloatingLabel(_tracks, "ap", "Ap");
+            _reader = new MapReader(_arrivalRow, radii, this);
+            _tracks.RegisterCallback<GeometryChangedEvent>(Resize);
+            _pe.RegisterCallback<GeometryChangedEvent>(Resize);
             _tracks.generateVisualContent += Draw;
         }
 
         public void Dispose()
         {
             _tracks.generateVisualContent -= Draw;
-            _radii.Dispose();
-            _arrivalTime.Dispose();
+            _tracks.UnregisterCallback<GeometryChangedEvent>(Resize);
+            _pe.UnregisterCallback<GeometryChangedEvent>(Resize);
+            _reader.Dispose();
+            _pe.Dispose();
+            _ap.Dispose();
+            _low.Dispose();
+            _high.Dispose();
+            _clock.Dispose();
         }
 
         internal void Paint(OrbitColors colors)
@@ -63,17 +94,12 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            UpdateArrival(flight.Remaining, collecting);
+            UpdateArrival(flight.UntilArrival, collecting);
             var position = ship.CalculateCurrentEllipticalPosition(default);
             var shape = exposure.Path;
-            if (!_shape.SamePath(shape))
-            {
-                var direction = _shape.High > 0 ? (shape.Low + shape.High).CompareTo(_shape.Low + _shape.High) : 0;
-                _shape = shape;
-                _radii.Show(_text.Format("map.radii", "p", _shape.Low, "a", _shape.High), direction);
-            }
-            else if (_revision == exposure.Revision && _sunlit == sunlit &&
-                _remaining == flight.Remaining && _arrival.Radius == flight.Arrival.Radius && _scale > 0 &&
+            var changed = !_shape.SamePath(shape) || _arrival.Radius != flight.Arrival.Radius;
+            if (!changed && _revision == exposure.Revision && _sunlit == sunlit &&
+                _remaining == flight.Remaining && _scale > 0 &&
                 math.distancesq(position, _ship) * _scale * _scale < 0.0625f)
             {
                 // Skip subpixel motion on a circular orbit, and a trip while the time is stopped.
@@ -87,35 +113,98 @@ namespace SpaceJunkyard.Presentation
             _pocket = pocket;
             _arrival = flight.Arrival;
             _burning = flight.Burning;
+            if (changed)
+            {
+                UpdateRadii(shape);
+                Place();
+            }
             _tracks.MarkDirtyRepaint();
+        }
+
+        private void UpdateRadii(OrbitShape shape)
+        {
+            var snap = _shape.High <= 0;
+            _shape = shape;
+            var low = MapApsis.Tenths(shape.Low);
+            var high = MapApsis.Tenths(shape.High);
+            if (!snap && _lowTenths == low && _highTenths == high)
+            {
+                return;
+            }
+            _lowTenths = low;
+            _highTenths = high;
+            var separator = _text.Language.Culture.NumberFormat.NumberDecimalSeparator;
+            _low.Show(low, separator, snap);
+            _high.Show(high, separator, snap);
+            if (low == high)
+            {
+                _near = _far = default;
+            }
+            _tracks.EnableInClassList("oval", low != high);
+            _reader.RadiiChanged();
         }
 
         private void UpdateArrival(double remaining, bool collecting)
         {
             var seconds = remaining > 0 ? (int)math.ceil(remaining) : collecting ? 0 : -1;
-            if (seconds != _seconds)
+            if (seconds == _seconds)
             {
-                var direction = _seconds > 0 && seconds > 0 ? seconds.CompareTo(_seconds) : 0;
-                _seconds = seconds;
-                var message = seconds > 0
-                    ? _text.Format("map.arrival", "m", seconds / 60, "s", seconds % 60)
-                    : _text.Get(seconds == 0 ? "map.matched" : "hud.orbit");
-                _arrivalTime.Show(message, direction);
+                return;
             }
+            var snap = _seconds <= 0;
+            _seconds = seconds;
+            if (snap || seconds <= 0)
+            {
+                _arrivalRow.EnableInClassList("flying", seconds > 0);
+            }
+            if (seconds > 0)
+            {
+                _clock.Show(seconds, ":", snap);
+            }
+            else
+            {
+                _state.text = _text.Get(seconds == 0 ? "map.matched" : "hud.orbit");
+            }
+            _reader.ArrivalChanged();
+        }
+
+        private void Resize(GeometryChangedEvent evt)
+        {
+            Place();
+            _tracks.MarkDirtyRepaint();
+        }
+
+        private void Place()
+        {
+            _center = _tracks.contentRect.center;
+            _extent = Mathf.Min(_center.x, _center.y) - 13;
+            _scale = _extent > 0 && _shape.High > 0 ? _extent / (float)math.max(_arrival.Radius, _shape.High) : 0;
+            if (_scale <= 0 || _lowTenths == _highTenths || !(_pe.layout.width > 0))
+            {
+                return;
+            }
+            var half = (float2)_pe.layout.size * 0.5f;
+            var (low, high) = MapApsis.Ends(_shape);
+            _near.Place(low * _scale, _center.y, _extent, half);
+            _far.Place(high * _scale, _center.y, _extent, half);
+            _pe.Move(_center + (Vector2)_near.Seat);
+            _ap.Move(_center + (Vector2)_far.Seat);
         }
 
         private void Draw(MeshGenerationContext context)
         {
-            _center = _tracks.contentRect.center;
-            var extent = Mathf.Min(_center.x, _center.y) - 13;
-            if (extent <= 0 || _shape.High <= 0 || _colors == null)
+            if (_scale <= 0 || _colors == null || _exposure == null)
             {
                 return;
             }
-            _scale = extent / (float)math.max(_arrival.Radius, _shape.High);
             var pen = context.painter2D;
+            if (_lowTenths != _highTenths)
+            {
+                DrawPoint(pen, _pe, _near);
+                DrawPoint(pen, _ap, _far);
+            }
             // Smaller on the smallest map, or it would cover a low orbit.
-            Disc(pen, _center, Mathf.Min(15, 0.45f * extent), _colors.Planet);
+            Disc(pen, _center, Mathf.Min(15, 0.45f * _extent), _colors.Planet);
             if (_arrival.Radius > 0)
             {
                 pen.strokeColor = _colors.Target;
@@ -143,6 +232,13 @@ namespace SpaceJunkyard.Presentation
             }
             Disc(pen, Project(_ship), 7, _burning ? _colors.Target : _sunlit ? _colors.Orbit : _colors.Shadow);
             Disc(pen, Project(_ship), 4, _colors.Ship);
+        }
+
+        private void DrawPoint(Painter2D pen, FloatingLabel label, MapApsis point)
+        {
+            var mark = _center + (Vector2)point.Mark;
+            label.Point(pen, _center + (Vector2)point.Seat, mark, _colors.Rim);
+            Disc(pen, mark, 2, _colors.Target);
         }
 
         private void DrawDashes(Painter2D pen, bool sunlit)

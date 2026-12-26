@@ -1,0 +1,50 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using Unity.Mathematics;
+
+namespace SpaceJunkyard.Presentation
+{
+    // The point on the orbit and the place beside it, in map points from the centre.
+    internal struct MapApsis
+    {
+        private const float SideThreshold = 0.17364818f; // sin(10 degrees)
+        private int _side;
+
+        internal float2 Mark { get; private set; }
+        internal float2 Seat { get; private set; }
+
+        internal static int Tenths(double radius)
+        {
+            return (int)math.floor(radius * 10 + 0.5);
+        }
+
+        internal static (float2 Low, float2 High) Ends(OrbitShape shape)
+        {
+            // On the way down, anomaly zero is the high end.
+            var first = shape.Point(0).xz * new float2(1, -1);
+            var second = shape.Point(math.PI_DBL).xz * new float2(1, -1);
+            return math.lengthsq(first) < math.lengthsq(second) ? (first, second) : (second, first);
+        }
+
+        internal void Place(float2 mark, float halfHeight, float extent, float2 halfBead)
+        {
+            Mark = mark;
+            var direction = math.normalizesafe(mark);
+            var clear = extent + 8;
+            var seat = direction * (clear + math.dot(math.abs(direction), halfBead));
+            // A little room above, under the clock. Below, leave the line of numbers clear.
+            var y = math.clamp(seat.y, -halfHeight - 4 + halfBead.y, halfHeight - 2 - halfBead.y);
+            if (_side == 0 || math.abs(direction.x) > SideThreshold)
+            {
+                _side = direction.x < 0 ? -1 : 1;
+            }
+            if (y != seat.y)
+            {
+                // Slide sideways until even the near corner clears the largest orbit.
+                var near = math.max(0, math.abs(y) - halfBead.y);
+                var x = math.sqrt(math.max(0, clear * clear - near * near)) + halfBead.x;
+                seat = new float2(_side * math.max(math.abs(seat.x), x), y);
+            }
+            Seat = seat;
+        }
+    }
+}

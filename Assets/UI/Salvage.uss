@@ -475,16 +475,51 @@ Button {
 #orbit-panel .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--text);
 }
-#arrival-time {
+#arrival {
     height: 48px;
-    margin: 0;
     padding: 0 56px 0 8px;
+    justify-content: flex-end;
+}
+#arrival-time {
+    margin: 0;
+    padding: 0;
     font-size: 16px;
     -unity-text-align: middle-right;
+}
+#arrival.flying > #arrival-time, #arrival > #map-clock {
+    display: none;
+}
+#arrival.flying > #map-clock {
+    display: flex;
+}
+#map-clock {
+    min-width: 72px;
 }
 #tracks {
     height: 202px;
     margin-top: -6px;
+}
+#tracks > .floating-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+#tracks.oval > .floating-label {
+    opacity: 1;
+}
+#radii {
+    height: 21px;
+    justify-content: center;
+}
+/* Reserve three places before the decimal point, even when a burn takes a digit away. */
+#radii > .floating-label {
+    min-width: 69px;
+}
+#ap-value {
+    margin-left: 14px;
 }
 #orbit-key {
     margin: 6px 12px 0;
@@ -780,13 +815,33 @@ Button {
     font-size: 12px;
 }
 .compact #orbit-panel > .fold-body {
-    padding-bottom: 8px;
+    padding-bottom: 5px;
 }
 .compact #arrival-time {
     font-size: 14px;
 }
 .compact #tracks {
     height: 92px;
+}
+.compact #map-clock {
+    min-width: 66px;
+}
+.compact #orbit-panel .floating-label {
+    font-size: 12px;
+}
+.compact #orbit-panel .bead {
+    width: 26px;
+    height: 19px;
+}
+.compact #orbit-panel .bead.symbol {
+    width: 19px;
+    font-size: 13px;
+}
+.compact #radii {
+    height: 19px;
+}
+.compact #radii > .floating-label {
+    min-width: 65px;
 }
 .compact #orbit-key {
     margin: 4px 8px 0;
@@ -871,6 +926,23 @@ Button {
 .compact.narrow #tracks {
     height: 56px;
 }
+.compact.narrow #map-clock {
+    min-width: 62px;
+}
+.compact.narrow #orbit-panel .floating-label {
+    font-size: 11px;
+}
+.compact.narrow #orbit-panel .bead {
+    width: 24px;
+    height: 18px;
+}
+.compact.narrow #orbit-panel .bead.symbol {
+    width: 18px;
+    font-size: 12px;
+}
+.compact.narrow #radii > .floating-label {
+    min-width: 59px;
+}
 .compact.narrow #orbit-panel > .fold-body {
-    padding-bottom: 6px;
+    padding-bottom: 3px;
 }

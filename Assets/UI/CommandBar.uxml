@@ -108,9 +108,11 @@
         </ui:VisualElement>
         <ui:VisualElement name="orbit-panel" class="panel fold" picking-mode="Ignore">
             <ui:VisualElement class="fold-body" picking-mode="Ignore">
-                <ui:Label name="arrival-time" />
+                <ui:VisualElement name="arrival" class="row" picking-mode="Ignore">
+                    <ui:Label name="arrival-time" picking-mode="Ignore" />
+                </ui:VisualElement>
                 <ui:VisualElement name="tracks" picking-mode="Ignore" />
-                <ui:Label name="radii" />
+                <ui:VisualElement name="radii" class="row" picking-mode="Ignore" />
                 <ui:VisualElement name="orbit-key" class="row">
                     <ui:Label name="current" />
                     <ui:VisualElement name="target-key" class="row">
