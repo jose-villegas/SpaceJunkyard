@@ -1,0 +1,471 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using Shared.Localization;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Saves;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    public partial class ShipyardTests
+    {
+        [UnityTest]
+        public IEnumerator TheSmallestMapKeepsThreeDigitsAndSpeaksTheFullNames()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var text = (Localizer)LocalizerHost.Current;
+            // Same panel and styles, with a snapshot that can be held through a change of language.
+            var panel = commands.visualTreeAsset.Instantiate().Q("orbit-panel");
+            panel.style.display = DisplayStyle.Flex;
+            panel.AddToClassList("open");
+            _root.Q<SafeArea>().Add(panel);
+            using var map = new OrbitMap(panel);
+            try
+            {
+                yield return UseFlightScreen(("Small Android", 1280, 720, 320, 0, 130), resources);
+                var colors = OrbitColors.Read(_root.customStyle);
+                Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)colors.BeadTip);
+                map.Paint(colors);
+                using (var pen = new Painter2D())
+                {
+                    panel.Q<FloatingLabel>("pe").Point(pen, new Vector2(15, 15), new Vector2(45, 15), colors);
+                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
+                }
+                var tracks = panel.Q("tracks");
+                Assert.AreEqual(56, tracks.layout.height, 1);
+                Assert.AreEqual(206, panel.layout.width, 1);
+                Assert.AreEqual(120, panel.layout.height, 1);
+                var flight = new OrbitTransfer(new SavedFlight { Duration = 7924.2, HalfBurn = 4 });
+                var exposure = new OrbitExposure();
+                exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
+                foreach (var language in text.Languages)
+                {
+                    text.Use(language);
+                    map.Translate(text);
+                    map.Show(new Orbiter(144), flight, default, false, exposure, true);
+                    yield return null;
+                    yield return null;
+                    CheckFit(panel, language.Code);
+                    var pe = text.Format("map.pe", "p", 144.0);
+                    var ap = text.Format("map.ap", "a", 144.0);
+                    Assert.AreEqual($"{pe} · {ap}", map.RadiiName);
+                    Assert.AreEqual(text.Format("map.arrival", "m", 132, "s", 5), map.ArrivalName);
+                    Assert.AreEqual(text.Get("hud.orbit"), map.ToggleName);
+                    Assert.AreEqual(map.ArrivalName, map.FoldedName);
+                    Assert.AreEqual("132:05", Figures(panel.Q("map-clock")));
+                    Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
+                    Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
+                    var number = 144.0.ToString("0.0", language.Culture);
+                    Assert.AreEqual(number, Figures(panel.Q("pe-value")));
+                    Assert.AreEqual(number, Figures(panel.Q("ap-value")));
+                }
+                yield return CheckChangingMap(panel, map, exposure);
+                yield return CheckReopening(panel);
+                yield return CheckSingleEnds(panel, map, exposure, text);
+                yield return CheckFirstFigures(panel, map, exposure);
+                var braking = new OrbitTransfer(new SavedFlight { Duration = 10, Elapsed = 11, HalfBurn = 4 });
+                map.Show(new Orbiter(92), braking, default, false, exposure, true);
+                Assert.IsFalse(panel.Q("arrival").ClassListContains("flying"), "The meeting has passed, though the engine is still on");
+                Assert.AreEqual(text.Get("hud.orbit"), map.ArrivalName);
+                Assert.AreEqual("", map.FoldedName);
+            }
+            finally
+            {
+                panel.RemoveFromHierarchy();
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FastForwardKeepsTheColonAndSecondsStillAcrossOneHundredMinutes()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return Within(60, () => bridge.CanCollect);
+            bridge.RequestPause(true);
+            yield return Within(5, () => bridge.Paused);
+            var ship = bridge.Selected;
+            var orbit = World.GetComponentData<Orbiter>(ship);
+            var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+            var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass, preparation: 6500);
+            flight.Advance(ref orbit, mass, flight.UntilArrival - 5999.5);
+            World.SetComponentData(ship, orbit);
+            World.SetComponentData(ship, flight);
+            var clock = _root.Q("map-clock");
+            yield return Within(5, () => Shown(clock) && Figures(clock) == "100:00");
+            yield return LayoutSettles();
+            var fields = new[] { "bead", "whole", "separator", "fraction" };
+            var before = System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound);
+            var changes = 0;
+            foreach (var key in fields)
+            {
+                clock.Q(className: key).RegisterCallback<GeometryChangedEvent>(_ => changes++);
+            }
+            var capture = Time.captureDeltaTime;
+            try
+            {
+                // One game second per frame. Stop at the first new reading, even if the runner misses a frame.
+                Time.captureDeltaTime = 1f / 120;
+                yield return null;
+                bridge.Updated += StopAfterStep;
+                bridge.RequestSpeed(120);
+                yield return Within(5, () => bridge.Speed == 120 && bridge.Paused);
+                Assert.AreEqual("99:59", Figures(clock));
+                CollectionAssert.AreEqual(before, System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound));
+                Assert.Zero(changes);
+            }
+            finally
+            {
+                bridge.Updated -= StopAfterStep;
+                Time.captureDeltaTime = capture;
+                bridge.RequestSpeed(1);
+            }
+
+            void StopAfterStep()
+            {
+                if (bridge.Speed == 120 && !bridge.Paused)
+                {
+                    bridge.RequestPause(true);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LeaveFlightAsTheApsidesFadeInAndTheNumbersRoll()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return Within(60, () => bridge.CanCollect && Shown(_root.Q("ap-value")));
+            yield return LayoutSettles();
+            var mark = _root.Q("ap");
+            var row = _root.Q("ap-value");
+            var capture = Time.captureDeltaTime;
+            var failures = new List<string>();
+            // Hold the scene switch until both animations are running, even on a slow first load.
+            var load = SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Single);
+            load.allowSceneActivation = false;
+            try
+            {
+                yield return Within(60, () => load.progress >= 0.9f);
+                Time.captureDeltaTime = 0.02f;
+                var fading = false;
+                var caughtBoth = false;
+                mark.RegisterCallback<TransitionStartEvent>(_ =>
+                {
+                    fading = true;
+                    if (!load.allowSceneActivation)
+                    {
+                        Application.logMessageReceived += RecordFailure;
+                        load.allowSceneActivation = true;
+                    }
+                });
+                mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
+                mark.RegisterCallback<DetachFromPanelEvent>(_ => caughtBoth = fading && Rolling(row));
+                var ship = bridge.Selected;
+                var orbit = World.GetComponentData<Orbiter>(ship);
+                var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+                var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass);
+                flight.Advance(ref orbit, mass, flight.UntilBurn + 4);
+                World.SetComponentData(ship, orbit);
+                World.SetComponentData(ship, flight);
+                yield return Within(5, () => load.allowSceneActivation);
+                yield return Within(60, () => load.isDone);
+                Assert.IsNull(mark.panel);
+                Assert.IsNull(row.panel);
+                Assert.IsTrue(caughtBoth, "The scene must detach during both the fade and the roll");
+                yield return EnterYard();
+                yield return Seconds(0.3f);
+                Assert.IsEmpty(failures, string.Join("\n", failures));
+            }
+            finally
+            {
+                Application.logMessageReceived -= RecordFailure;
+                if (!load.isDone)
+                {
+                    load.allowSceneActivation = true;
+                }
+                Time.captureDeltaTime = capture;
+            }
+
+            void RecordFailure(string message, string stack, LogType type)
+            {
+                if (type is LogType.Error or LogType.Exception or LogType.Assert)
+                {
+                    failures.Add($"{message}\n{stack}");
+                }
+            }
+        }
+
+        private static bool Rolling(VisualElement row)
+        {
+            return row.Query<Label>().Where(label => label.style.position.value == Position.Absolute &&
+                label.style.display.value == DisplayStyle.Flex).First() != null;
+        }
+
+        private static IEnumerator CheckSingleEnds(VisualElement panel, OrbitMap map, OrbitExposure exposure, ILocalizer text)
+        {
+            var shape = exposure.Path;
+            var ship = new Orbiter(92);
+            var flight = new OrbitTransfer(new SavedFlight { Duration = 59 });
+            foreach (var (ends, pe) in new[]
+                {
+                    (new MapEnds(shape.Low, null), true),
+                    (new MapEnds(null, shape.High), false),
+                    (new MapEnds(shape.Low, double.PositiveInfinity), true)
+                })
+            {
+                exposure.Begin(shape, default, 0, ends);
+                map.Show(ship, flight, default, false, exposure, true);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(pe, panel.Q("pe").ClassListContains("shown"));
+                Assert.AreEqual(!pe, panel.Q("ap").ClassListContains("shown"));
+                Assert.AreEqual(pe, Shown(panel.Q("pe-value")));
+                Assert.AreEqual(!pe, Shown(panel.Q("ap-value")));
+                Assert.IsTrue(Inside(panel.worldBound, panel.Q(pe ? "pe" : "ap").worldBound));
+                Assert.AreEqual(pe ? text.Format("map.pe", "p", 92.0) : text.Format("map.ap", "a", 138.0), map.RadiiName);
+            }
+            // A hyperbola has a periapsis but no outer radius to fit to the map.
+            exposure.Begin(new OrbitShape(-92, 2), default, 0);
+            Assert.AreEqual(92, exposure.Path.Low);
+            Assert.Less(exposure.Path.High, 0);
+            map.Show(ship, flight, default, false, exposure, true);
+            yield return LayoutSettles();
+            Assert.IsTrue(Shown(panel.Q("pe-value")));
+            Assert.IsFalse(Shown(panel.Q("ap-value")));
+            Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
+            Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
+            exposure.Begin(shape, default, 0, new MapEnds(92, null));
+            map.Show(ship, flight, default, false, exposure, true);
+            Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
+        }
+
+        private static IEnumerator CheckReopening(VisualElement panel)
+        {
+            var tracks = panel.Q("tracks");
+            var pe = panel.Q("pe");
+            var ap = panel.Q("ap");
+            yield return Within(5, () => pe.resolvedStyle.opacity == 1 && ap.resolvedStyle.opacity == 1);
+            foreach (var fold in new[] { true, false })
+            {
+                if (fold)
+                {
+                    panel.RemoveFromClassList("open");
+                }
+                else
+                {
+                    panel.style.display = DisplayStyle.None;
+                }
+                yield return Within(5, () => tracks.contentRect.height == 0);
+                Assert.IsTrue(pe.ClassListContains("shown") && ap.ClassListContains("shown"));
+                float? first = null;
+                tracks.generateVisualContent += FirstFrame;
+                try
+                {
+                    panel.AddToClassList("open");
+                    panel.style.display = DisplayStyle.Flex;
+                    yield return Within(5, () => first.HasValue);
+                    Assert.AreEqual(1, first.Value, fold ? "Unfolding the map" : "Returning to flight");
+                }
+                finally
+                {
+                    tracks.generateVisualContent -= FirstFrame;
+                }
+
+                void FirstFrame(MeshGenerationContext context)
+                {
+                    first ??= Mathf.Min(pe.resolvedStyle.opacity, ap.resolvedStyle.opacity);
+                }
+            }
+        }
+
+        private static IEnumerator CheckFirstFigures(VisualElement panel, OrbitMap map, OrbitExposure exposure)
+        {
+            var folded = panel.Q("folded-clock");
+            var icon = panel.Q("orbit-toggle");
+            foreach (var seconds in new[] { 60005, 450, 3599 })
+            {
+                panel.RemoveFromClassList("open");
+                icon.Q(className: "open-face").style.display = DisplayStyle.None;
+                map.Folded(default, false);
+                var trip = new OrbitTransfer(new SavedFlight { Duration = seconds });
+                map.Folded(trip, true);
+                yield return LayoutSettles();
+                Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", Figures(folded));
+                Assert.IsTrue(Inside(icon.worldBound, folded.worldBound));
+                if (seconds < 6000)
+                {
+                    yield return CheckVisibleDigits(folded, icon);
+                }
+                else
+                {
+                    yield return CheckLongCarry(folded, flight => map.Folded(flight, false));
+                }
+                panel.AddToClassList("open");
+                icon.Q(className: "open-face").style.display = DisplayStyle.Flex;
+                map.Translate(LocalizerHost.Current);
+                exposure.Begin(new OrbitShape(44), default, 0);
+                map.Show(new Orbiter(44), trip, default, false, exposure, true);
+                yield return LayoutSettles();
+                if (seconds < 6000)
+                {
+                    yield return CheckVisibleDigits(panel.Q("map-clock"), null);
+                }
+                else
+                {
+                    yield return CheckLongCarry(panel.Q("map-clock"),
+                        flight => map.Show(new Orbiter(44), flight, default, false, exposure, true));
+                }
+                yield return CheckGrowingRadius(panel.Q("pe-value"), map, exposure, trip);
+            }
+            map.Folded(default, false);
+        }
+
+        private static IEnumerator CheckLongCarry(VisualElement clock, System.Action<OrbitTransfer> show)
+        {
+            var fields = new[] { "thousands", "whole", "separator", "fraction" };
+            var leading = clock.Q<Label>(className: "thousands");
+            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 5 }));
+            yield return Seconds(0.25f);
+            Assert.AreEqual("1000:00", Figures(clock));
+            var before = System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound);
+            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 6 }));
+            Assert.AreEqual("999:59", Figures(clock));
+            Assert.AreEqual("", leading.text, "The old one rolls out in its own empty column");
+            Assert.IsTrue(clock.ClassListContains("long"));
+            yield return LayoutSettles();
+            Assert.IsTrue(Shown(leading));
+            CollectionAssert.AreEqual(before, System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound));
+            yield return Seconds(0.25f);
+            CollectionAssert.AreEqual(before, System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound));
+        }
+
+        private static IEnumerator CheckGrowingRadius(VisualElement low, OrbitMap map, OrbitExposure exposure, OrbitTransfer trip)
+        {
+            yield return CheckVisibleDigits(low, null);
+            var whole = low.Q(className: "whole");
+            var two = whole.layout.width;
+            foreach (var (radius, extra) in new[] { (99.9, 0), (100.0, 1), (99.9, 1) })
+            {
+                exposure.Begin(new OrbitShape(radius), default, 0);
+                map.Show(new Orbiter(radius), trip, default, false, exposure, true);
+                yield return LayoutSettles();
+                Assert.AreEqual(two + extra * 6.6f, whole.layout.width, 1);
+            }
+        }
+
+        private static IEnumerator CheckVisibleDigits(VisualElement number, VisualElement icon)
+        {
+            var first = number.Q<Label>(className: "whole");
+            var last = number.Q<Label>(className: "fraction");
+            Assert.AreEqual(WhiteSpace.NoWrap, first.resolvedStyle.whiteSpace);
+            Assert.AreEqual(WhiteSpace.NoWrap, last.resolvedStyle.whiteSpace);
+            var left = float.NaN;
+            var right = float.NaN;
+            first.PostProcessTextVertices += ReadFirst;
+            last.PostProcessTextVertices += ReadLast;
+            try
+            {
+                first.MarkDirtyRepaint();
+                last.MarkDirtyRepaint();
+                yield return Within(2, () => !float.IsNaN(left + right));
+                var start = first.LocalToWorld(new Vector2(left, 0)).x;
+                var end = last.LocalToWorld(new Vector2(right, 0)).x;
+                if (icon != null)
+                {
+                    Assert.AreEqual(icon.worldBound.center.x, (start + end) / 2, 0.51f, Figures(number));
+                }
+                else
+                {
+                    // Nunito's tabular digits advance by 0.6 em. Ignore the atlas padding around the ink.
+                    var gap = start - first.resolvedStyle.fontSize * 0.3f - number.Q(className: "bead").worldBound.xMax;
+                    Assert.AreEqual(5, gap, 1, Figures(number));
+                }
+            }
+            finally
+            {
+                first.PostProcessTextVertices -= ReadFirst;
+                last.PostProcessTextVertices -= ReadLast;
+            }
+
+            void ReadFirst(TextElement.GlyphsEnumerable glyphs)
+            {
+                foreach (var glyph in glyphs)
+                {
+                    left = (glyph.vertices[0].position.x + glyph.vertices[2].position.x) / 2;
+                    break;
+                }
+            }
+
+            void ReadLast(TextElement.GlyphsEnumerable glyphs)
+            {
+                foreach (var glyph in glyphs)
+                {
+                    right = (glyph.vertices[0].position.x + glyph.vertices[2].position.x) / 2;
+                }
+            }
+        }
+
+        private static string Figures(VisualElement label)
+        {
+            var prefix = label.ClassListContains("extended") ? label.Q<Label>(className: "millions").text : "";
+            if (label.ClassListContains("long"))
+            {
+                prefix += label.Q<Label>(className: "thousands").text;
+            }
+            return prefix + label.Q<Label>(className: "whole").text + label.Q<Label>(className: "separator").text +
+                label.Q<Label>(className: "fraction").text;
+        }
+
+        private static IEnumerator CheckChangingMap(VisualElement panel, OrbitMap map, OrbitExposure exposure)
+        {
+            var pe = panel.Q("pe-value").Q<Label>(className: "bead");
+            var ap = panel.Q("ap-value").Q<Label>(className: "bead");
+            var before = (pe.worldBound, ap.worldBound);
+            var decimalPoint = panel.Q("pe-value").Q(className: "separator").worldBound;
+            var colon = panel.Q("map-clock").Q(className: "separator").worldBound;
+            var height = panel.layout.height;
+            exposure.Begin(new OrbitShape(115, 0.2), default, 0);
+            var shorter = new OrbitTransfer(new SavedFlight { Duration = 59 });
+            map.Show(new Orbiter(92), shorter, default, false, exposure, true);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(before, (pe.worldBound, ap.worldBound), "Only the digits roll");
+            Assert.AreEqual(decimalPoint, panel.Q("pe-value").Q(className: "separator").worldBound);
+            Assert.AreEqual(colon, panel.Q("map-clock").Q(className: "separator").worldBound);
+            Assert.AreEqual(height, panel.layout.height);
+            Assert.IsNotNull(panel.Q("pe-value").Q<Label>(className: "whole").PostProcessTextVertices);
+            Assert.IsNull(pe.PostProcessTextVertices);
+            Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
+            Assert.IsTrue(panel.Q("ap").ClassListContains("shown"));
+            Assert.IsFalse(panel.Q("pe").worldBound.Overlaps(panel.Q("ap").worldBound));
+            foreach (var sign in new[] { "pe", "ap" })
+            {
+                var onTrack = panel.Q(sign).Q<Label>(className: "bead");
+                var onLine = panel.Q(sign + "-value").Q<Label>(className: "bead");
+                Assert.AreEqual(onLine.text, onTrack.text);
+                Assert.Less(Vector2.Distance(onLine.layout.size, onTrack.layout.size), 0.6f);
+                var digits = onLine.parent.Q(className: "whole");
+                Assert.AreEqual(5, digits.worldBound.xMin - onLine.worldBound.xMax, 0.6f);
+                Assert.AreEqual(11, onTrack.resolvedStyle.fontSize);
+                Assert.GreaterOrEqual(PaletteTests.Contrast(onTrack.resolvedStyle.color, onTrack.resolvedStyle.backgroundColor), 4.5f);
+                Assert.IsTrue(Inside(panel.worldBound, onTrack.worldBound));
+                Assert.Less(onTrack.worldBound.yMax, onLine.worldBound.yMin);
+                Assert.AreEqual(PickingMode.Ignore, onTrack.pickingMode);
+            }
+        }
+    }
+}
