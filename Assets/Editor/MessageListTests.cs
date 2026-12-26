@@ -550,6 +550,123 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The open panel of the ship gives way to the lines on it, which moves them. It folds on the smallest phone.
+        [UnityTest]
+        public IEnumerator TheOpenShipSettlesWhereItFolds()
+        {
+            yield return new EnterPlayMode();
+            yield return SweepOpenShip(Phones[0], 130);
+            Assert.IsTrue(_swept.Folds && _swept.Opens, "Both sizes");
+        }
+
+        // With more room it cuts its values first.
+        [UnityTest]
+        public IEnumerator TheOpenShipSettlesWhereItCutsItsValues()
+        {
+            yield return new EnterPlayMode();
+            yield return SweepOpenShip(Phones[2], 100);
+            Assert.IsTrue(_swept.Cuts, "Some values out of sight");
+        }
+
+        // With less motion the lines are as high as their words need.
+        [UnityTest]
+        public IEnumerator TheOpenShipSettlesUnderWrappedLines()
+        {
+            yield return new EnterPlayMode();
+            var reduced = UiMotion.Reduced;
+            UiMotion.Reduced = true;
+            try
+            {
+                yield return SweepOpenShip(Phones[0], 130);
+                Assert.IsTrue(_swept.Wraps, "More than one row of words");
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
+            }
+        }
+
+        private (bool Folds, bool Opens, bool Cuts, bool Wraps) _swept;
+
+        // Three lines on the ship, through every height up to the limit of the list and back, a little further between two
+        // pixels each time.
+        private IEnumerator SweepOpenShip((string Name, int Width, int Height, float Dpi) phone, int size)
+        {
+            yield return LaunchMochi();
+            _root = _flight;
+            _swept = default;
+            var entity = Ship(World);
+            HoldBattery(entity);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var ship = _root.Q("selection-panel");
+            var values = _root.Q<ScrollView>("ship-values");
+            var lines = _root.Q("message-lines");
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var heights = new List<string>();
+            try
+            {
+                UiSize.Choose(size);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, phone.Width, phone.Height, phone.Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return SetCharge(entity, 0);
+                SetSale(entity);
+                yield return Within(5, () => MessageCount == "3");
+                if (Lines().Count < 3)
+                {
+                    SpaceJunkyardTests.Submit(MessageIcon);
+                }
+                yield return Arrive();
+                Assert.AreEqual(3, Lines().Count);
+                _swept.Wraps = Lines().Select(line => line.Q<RoleText>(className: "words"))
+                    .Any(words => words.layout.height > 1.8f * words.resolvedStyle.fontSize);
+                var pixel = _root.panel.visualTree.layout.width / phone.Width;
+                var most = 0.4f * _root.Q<SafeArea>().layout.height + 4;
+                lines.RegisterCallback<GeometryChangedEvent>(evt =>
+                {
+                    heights.Add($"{evt.newRect.height} ({SizeOf(ship)} {ship.layout.height}, values {values.layout.height})");
+                    if (heights.Count == 5)
+                    {
+                        Debug.Log($"HEIGHTS {string.Join(" ", heights)}");
+                    }
+                });
+                for (var part = 0; part < 20; part++)
+                {
+                    ship.style.bottom = 8 + 0.05f * part * pixel;
+                    yield return CheckSettles(heights, $"as high as its lines, part {part}");
+                }
+                const float least = 50;
+                var steps = Mathf.CeilToInt(3 * (most - least) / pixel) + 6;
+                for (var way = 0; way < 4; way++)
+                {
+                    ship.style.bottom = 8 + 0.25f * way * pixel;
+                    for (var step = 0; step <= steps; step++)
+                    {
+                        lines.style.height = least + (way % 2 == 0 ? step : steps - step) * pixel / 3;
+                        yield return CheckSettles(heights, $"way {way}, {lines.style.height.value.value} high");
+                        var open = SizeOf(ship) == PanelSize.Open;
+                        _swept.Opens |= open;
+                        _swept.Folds |= !open;
+                        _swept.Cuts |= open && values.layout.height < values.Q("meters").layout.height - 1;
+                    }
+                }
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        private static IEnumerator CheckSettles(List<string> heights, string where)
+        {
+            heights.Clear();
+            yield return null;
+            Assert.Less(heights.Count, 4, $"{where}: {string.Join(" ", heights)}");
+        }
+
         // The ship's panel has styles for its buttons, which the x of a message must not get.
         [UnityTest]
         public IEnumerator TheMouseClosesALineOnTheShip()
