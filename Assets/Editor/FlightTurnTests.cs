@@ -292,6 +292,115 @@ namespace SpaceJunkyard.Tests
             yield return Refresh(module, click);
         }
 
+        // As when a frame takes long. The button hears it, and the next finger in space must not start from there.
+        [UnityTest]
+        public IEnumerator ATapWithinOneFrameLeavesNoFingerBehind()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var toggle = Middle(_hud.Q("time-toggle"));
+            Touch(1, toggle, TouchPhase.Began);
+            Touch(1, toggle, TouchPhase.Ended);
+            yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("speed-120").worldBound.width > 0);
+            var left = Fingers("_others").Count;
+            var yaw = Angles.y;
+            // In one move, as the first points of a slow one could still be a tap.
+            var aside = Free() + 20 / Points * Vector2.right;
+            Touch(1, Free(), TouchPhase.Began);
+            yield return null;
+            Touch(1, aside, TouchPhase.Moved);
+            yield return null;
+            Touch(1, aside, TouchPhase.Ended);
+            yield return null;
+            yield return Wait(0.2f);
+            Assert.AreEqual(10, Mathf.DeltaAngle(yaw, Angles.y), 1, "20 points turn by 10 degrees");
+            Assert.AreEqual(0, left, "The tap is over");
+        }
+
+        // One leaves its button in the same frame as the other moves far.
+        [UnityTest]
+        public IEnumerator AFingerThatJustLeftItsButtonMakesNoPinch()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var label = Middle(_hud.Q("ship-name"));
+            var toggle = Middle(_hud.Q("time-toggle"));
+            var still = Distance;
+            Touch(1, label, TouchPhase.Began);
+            yield return null;
+            Touch(2, toggle, TouchPhase.Began);
+            yield return null;
+            yield return null;
+            Touch(1, label + 40 * Vector2.up, TouchPhase.Moved);
+            Touch(2, toggle, TouchPhase.Ended);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, Fingers().Count, "Neither is in space");
+            Assert.AreEqual(1, Fingers("_others").Count, "One is left on the controls");
+            Touch(1, label + 40 * Vector2.up, TouchPhase.Ended);
+            yield return Settled();
+            Assert.AreEqual(still, Distance, 0.001f, "One finger zoomed");
+        }
+
+        // One finger taps a button and another lands in space, both in one long frame.
+        [UnityTest]
+        public IEnumerator ATapBesideAFingerThatLandsLeavesOnlyThatOne()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var toggle = Middle(_hud.Q("time-toggle"));
+            Touch(1, toggle, TouchPhase.Began);
+            Touch(2, Free(), TouchPhase.Began);
+            Touch(1, toggle, TouchPhase.Ended);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, Fingers().Count, "The one in space");
+            Assert.AreEqual(0, Fingers("_others").Count, "The tap is over");
+            Touch(2, Free(), TouchPhase.Ended);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, Fingers().Count, "All are up");
+        }
+
+        // Three fingers have no spread, and the two that are left must not take their distance for a pinch.
+        [UnityTest]
+        public IEnumerator TwoFingersLeftOfThreeStillPressButtons()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            IgnoreThreeFingers();
+            yield return Tap(4, Middle(_hud.Q("time-toggle")));
+            yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("speed-120").worldBound.width > 0);
+            yield return Settled();
+            var still = Distance;
+            var label = Middle(_hud.Q("ship-name"));
+            var fastest = Middle(_hud.Q("speed-120"));
+            var values = Middle(_hud.Q("ship-values"));
+            Touch(1, label, TouchPhase.Began);
+            yield return null;
+            Touch(2, fastest, TouchPhase.Began);
+            yield return null;
+            Touch(3, values, TouchPhase.Began);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(3, Fingers("_others").Count, "Three fingers on the controls");
+            Touch(3, values, TouchPhase.Ended);
+            yield return null;
+            Touch(1, label + Vector2.right, TouchPhase.Moved);
+            yield return null;
+            yield return null;
+            Touch(2, fastest, TouchPhase.Ended);
+            yield return null;
+            Touch(1, label + Vector2.right, TouchPhase.Ended);
+            yield return Settled();
+            Assert.AreEqual(120, Clock().RequestedSpeed, "The button under the second finger");
+            Assert.AreEqual(still, Distance, 0.001f, "No pinch");
+        }
+
         // A panel that scrolls keeps the moves of its finger to itself, as a button does.
         [UnityTest]
         public IEnumerator AFingerOnAScrollingPanelStillPinches()

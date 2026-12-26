@@ -109,8 +109,9 @@ namespace SpaceJunkyard.Presentation
             ReadKeys(seconds);
         }
 
-        // The end of a touch or a press can get lost, for example while the game is out of focus, and a button keeps that of a
-        // finger on it to itself. What was down and is not any more is let go here, or one finger would count as two from then on.
+        // The end of a touch or a press can get lost, for example while the game is out of focus. What was down and is not any
+        // more is let go here, or one finger would count as two from then on. A button keeps the end of a finger on it to itself,
+        // and a quick tap on one may be over before it was ever seen down, so those on the controls only have to be up.
         private void DropLost()
         {
             for (var pointer = PointerId.mousePointerId; pointer < PointerId.touchPointerIdBase + PointerId.touchPointerCount; pointer++)
@@ -119,8 +120,10 @@ namespace SpaceJunkyard.Presentation
                 if (IsDown(pointer))
                 {
                     _down |= bit;
+                    continue;
                 }
-                else if ((_down & bit) != 0)
+                Leave(pointer);
+                if ((_down & bit) != 0)
                 {
                     _down &= ~bit;
                     Drop(pointer);
@@ -143,7 +146,6 @@ namespace SpaceJunkyard.Presentation
 
         private void Drop(int pointer)
         {
-            _others.Remove(pointer);
             if (_mover == pointer)
             {
                 _mover = -1;
@@ -204,7 +206,7 @@ namespace SpaceJunkyard.Presentation
             for (var finger = 0; finger < PointerId.touchPointerCount && _others.Count > 0; finger++)
             {
                 var pointer = PointerId.touchPointerIdBase + finger;
-                if (_others.TryGetValue(pointer, out var was) && IsDown(pointer))
+                if (_others.TryGetValue(pointer, out var was))
                 {
                     var place = Touchscreen.current.touches[finger].position.ReadValue();
                     var now = RuntimePanelUtils.ScreenToPanel(_space.panel, new Vector2(place.x, Screen.height - place.y));
@@ -256,7 +258,16 @@ namespace SpaceJunkyard.Presentation
 
         private void Lift(EventBase evt)
         {
-            _others.Remove(((IPointerEvent)evt).pointerId);
+            Leave(((IPointerEvent)evt).pointerId);
+        }
+
+        // Two that are left of three begin anew, however far apart they are.
+        private void Leave(int pointer)
+        {
+            if (_others.Remove(pointer))
+            {
+                _spread = Spread();
+            }
         }
 
         private void Press(PointerDownEvent evt)
@@ -271,10 +282,15 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
+            // It may have tapped a button earlier in this frame, and so may others that are up again.
+            Leave(evt.pointerId);
             Hold(evt.pointerId, evt.position);
             foreach (var other in _others)
             {
-                Hold(other.Key, other.Value);
+                if (IsDown(other.Key))
+                {
+                    Hold(other.Key, other.Value);
+                }
             }
             _others.Clear();
         }
