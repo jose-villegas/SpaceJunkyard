@@ -69,25 +69,26 @@ namespace SpaceJunkyard.Presentation
                 Frame(ship);
             }
             // Otherwise the rig is on its way to another ship, or rides along with the planet.
-            var there = ship != Entity.Null && !_rig.Gliding;
+            var there = ship != Entity.Null && ship == _followed && !_rig.Gliding;
             Look.Step(seconds, there ? _bridge.PlanetFromShip : -_rig.FromHome, _bridge.PlanetRadius);
             Show();
         }
 
         private void Frame(Entity ship)
         {
-            if (ship != _followed)
+            var near = FlightView.Near(_bridge.ShipRadius, _camera.fieldOfView, _camera.aspect);
+            var far = FlightView.Far(_bridge.Reach, _camera.fieldOfView, _camera.aspect, _tilt);
+            Look.Limit(near, FlightView.Farthest(near, Look.Usual, far), _bridge.ShipRadius > 0);
+            // Whether the next ship has room before the planet is known once it is measured, at most a frame later.
+            if (ship != _followed && _bridge.ShipRadius > 0)
             {
                 if (_followed != Entity.Null)
                 {
                     _hands.Drop();
-                    Look.Centre();
+                    Look.Arrive(_bridge.PlanetFromShip, _bridge.PlanetRadius);
                 }
                 _followed = ship;
             }
-            var near = FlightView.Near(_bridge.ShipRadius, _camera.fieldOfView, _camera.aspect);
-            var far = FlightView.Far(_bridge.Reach, _camera.fieldOfView, _camera.aspect, _tilt);
-            Look.Limit(near, FlightView.Farthest(near, Look.Usual, far), _bridge.ShipRadius > 0);
         }
 
         private void Show()

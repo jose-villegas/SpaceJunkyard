@@ -85,6 +85,7 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _aside;
         // What is left of the way back, from one to zero, and where it began.
         private float _turning;
+        private float _turningSeconds;
         private Vector2 _turnedFrom;
         private float _centring;
         private float _centringSeconds;
@@ -203,12 +204,47 @@ namespace SpaceJunkyard.Presentation
         // The angle and the place, not the distance. Like a drag, it goes on from what shows.
         internal void Restore()
         {
+            Restore(RestoreSeconds);
+        }
+
+        private void Restore(float seconds)
+        {
             _turnedFrom = new Vector2(Mathf.DeltaAngle(_openYaw, _yaw), Tilt - _openTilt);
             _turning = 1;
+            _turningSeconds = seconds;
             _drag = Vector2.zero;
             _returning = ReturnSeconds;
-            Centre(RestoreSeconds);
+            Centre(seconds);
         }
+
+        // The view goes to another ship, with the planet there, and keeps its angle. If that would leave the ship behind the
+        // planet, it turns to the usual one on the way.
+        internal void Arrive(Vector3 planet, float radius)
+        {
+            if (Shows(planet, radius))
+            {
+                Centre();
+            }
+            else
+            {
+                Restore(GlideSeconds);
+            }
+        }
+
+        private bool Shows(Vector3 planet, float radius)
+        {
+            var clear = Clearance(radius);
+            if (radius <= 0 || planet.magnitude <= clear ||
+                Vector3.Angle(planet, Rotation * Vector3.back) * Mathf.Deg2Rad >= Mathf.Asin(clear / planet.magnitude))
+            {
+                return true;
+            }
+            // The planet is in the way, unless the camera stays before it. On the way that takes room in the lower orbit too.
+            var lower = Mathf.Min(planet.magnitude, _planet.magnitude);
+            return lower - clear >= _near && (_side < 0 || _zoom * _zoom < lower * lower - clear * clear);
+        }
+
+        private static float Clearance(float radius) => Mathf.Max(ClearRadii * radius, radius + ClearHeight);
 
         // An offset says something about one ship, and nothing about the next.
         internal void Centre()
@@ -259,7 +295,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (_turning > 0)
             {
-                var left = Left(ref _turning, seconds / RestoreSeconds);
+                var left = Left(ref _turning, seconds / _turningSeconds);
                 _yaw = _openYaw + left * _turnedFrom.x;
                 Tilt = _openTilt + left * _turnedFrom.y;
             }
@@ -271,7 +307,7 @@ namespace SpaceJunkyard.Presentation
             _zooming -= seconds;
             var angle = Angle;
             _planet = planet;
-            var clear = Mathf.Max(ClearRadii * radius, radius + ClearHeight);
+            var clear = Clearance(radius);
             _clear = radius > 0 && planet.magnitude > clear ? clear : 0;
             if (_clear == 0)
             {

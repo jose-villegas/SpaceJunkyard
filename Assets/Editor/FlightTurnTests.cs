@@ -194,6 +194,42 @@ namespace SpaceJunkyard.Tests
             Assert.Less(OffCentre(ship), 0.01f);
         }
 
+        // The kept angle would show only the planet.
+        [UnityTest]
+        public IEnumerator AShipBehindThePlanetIsShownInTheUsualView()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            var look = ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
+            var end = Time.realtimeSinceStartup + 20;
+            while (Vector3.Angle(look.Place, Bridge.PlanetFromShip) < 115 && Time.realtimeSinceStartup < end)
+            {
+                look.Turn(new Vector2(4, 0));
+                yield return null;
+            }
+            while (look.Tilt > 5 && Time.realtimeSinceStartup < end)
+            {
+                look.Turn(new Vector2(0, -4));
+                yield return null;
+            }
+            Assert.Greater(Vector3.Angle(look.Place, Bridge.PlanetFromShip), 150, "Not away from the planet");
+            var other = Copy(ship, Entity.Null);
+            Manager.SetComponentData(other, new Orbiter(26, Manager.GetComponentData<Orbiter>(ship).CurrentAngle + Mathf.PI));
+            using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = other });
+            yield return new WaitUntil(() => Bridge.Selected == other);
+            yield return Round(100);
+            yield return Landed();
+            yield return Wait(0.5f);
+            Assert.AreEqual(60, Angles.x, 0.1f);
+            Assert.Less(OffCentre(other), 0.01f);
+            var (planet, place) = (Bridge.PlanetFromShip, look.Place);
+            var along = Mathf.Clamp01(Vector3.Dot(planet, place) / place.sqrMagnitude);
+            Assert.Greater(Vector3.Distance(planet, along * place), Bridge.PlanetRadius, "The ship is hidden");
+        }
+
         // At 120x the ship itself brings the planet, after the finger let go in the middle of the slide.
         [UnityTest]
         public IEnumerator AFingerThatLetsGoInTheSlideLeavesTheShipInSight()

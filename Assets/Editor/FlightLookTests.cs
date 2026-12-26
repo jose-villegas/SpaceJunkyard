@@ -351,6 +351,81 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // From every angle that hands can choose. It keeps that angle wherever the planet leaves the next ship in view.
+        [Test]
+        public void AFlightEndsWithTheShipInView([Values(Lowest, 26, 30, 40)] float orbit, [Values(2.7f, 5.4f, 7.8f)] float near,
+            [Values] bool slid)
+        {
+            var turned = 0;
+            foreach (var zoom in new[] { 9, 16, 34, 70 })
+            {
+                for (var tilt = -85; tilt <= 85; tilt += 34)
+                {
+                    for (var yaw = 0; yaw < 360; yaw += 60)
+                    {
+                        for (var apart = 30; apart < 360; apart += 100)
+                        {
+                            Open();
+                            _look.Limit(2.7f, 180, true);
+                            _planet = slid ? 26 * Vector3.back : 1000 * Vector3.up;
+                            Step();
+                            _look.Zoom(zoom / 34f);
+                            Turn(new Vector2(2 * yaw, 2 * (tilt - 60)), 90);
+                            _planet = 26 * Vector3.back;
+                            Run(1);
+                            var kept = _look.Rotation;
+                            var (from, to, ease) = (-_planet, Quaternion.Euler(0, apart, 0) * (orbit * Vector3.forward), 0f);
+                            var pace = CameraTracker.Pace(from, to);
+                            _look.Limit(near, 180, true);
+                            _look.Arrive(-to, Planet);
+                            while (ease < 1)
+                            {
+                                var last = _look.Rotation;
+                                from = CameraTracker.Round(from, to, ref ease, Frame, pace);
+                                _planet = -from;
+                                Step();
+                                Assert.Less(Quaternion.Angle(last, _look.Rotation), 6, "A leap");
+                            }
+                            _planet = -to;
+                            Run(1);
+                            var at = $"zoom {zoom}, tilt {tilt}, yaw {yaw}, {apart} apart";
+                            Assert.Greater(Seen(), Planet, $"The ship is hidden: {at}");
+                            if (Quaternion.Angle(kept, _look.Rotation) > 0.1f)
+                            {
+                                turned++;
+                                Assert.AreEqual(60, _look.Tilt, 0.01f, $"Not the usual view: {at}");
+                                Assert.Less(Vector3.Angle(_planet, kept * Vector3.back), Mathf.Asin(1.151f * Planet / orbit) * Mathf.Rad2Deg, $"No reason to turn: {at}");
+                            }
+                        }
+                    }
+                }
+            }
+            Assert.Greater(turned, 0);
+        }
+
+        // The camera is before the planet already, and stays there.
+        [Test]
+        public void AFlightToAShipCloseByKeepsTheAngleBeforeThePlanet([Values(Lowest, 26)] float orbit)
+        {
+            _look.Limit(2.7f, 180, true);
+            _planet = orbit * Vector3.back;
+            Turn(new Vector2(0, -120), 90);
+            Run(1);
+            Assert.Less(_look.Distance, 12, "Not at the ship");
+            var kept = _look.Rotation;
+            var (from, to, ease) = (-_planet, Quaternion.Euler(0, 10, 0) * -_planet, 0f);
+            _look.Arrive(-to, Planet);
+            while (ease < 1)
+            {
+                from = CameraTracker.Round(from, to, ref ease, Frame, 1);
+                _planet = -from;
+                Step();
+            }
+            Run(1);
+            Assert.Less(Quaternion.Angle(kept, _look.Rotation), 0.1f);
+            Assert.Greater(Seen(), Planet, "The ship is hidden");
+        }
+
         [Test]
         public void TheWayRoundEndsOnTheNearSide([Values(-1, 1)] int way)
         {
