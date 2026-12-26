@@ -105,17 +105,24 @@ namespace SpaceJunkyard.Presentation
                 _state.Show(_bridge.CanBuyAgain ? MessageLevel.Info : null, BadgeSign.More);
                 return;
             }
+            var (level, sign) = Worst(ships, _bridge.Selected);
+            _state.Show(level, sign);
+        }
+
+        // Of the ships out of view, in whatever order they come.
+        internal static (MessageLevel Level, BadgeSign Sign) Worst(IReadOnlyList<FleetShip> ships, Entity inView)
+        {
             var (worst, sign) = (MessageLevel.Info, BadgeSign.Well);
             foreach (var ship in ships)
             {
                 // Of what runs low, energy comes first, and work that waits for it before a ship at rest.
-                if (ship.Ship != _bridge.Selected && (ship.Level > worst || ship.Level == worst &&
+                if (ship.Ship != inView && (ship.Level > worst || ship.Level == worst &&
                     (ship.Doing == BadgeSign.Energy || ship.Doing == BadgeSign.Empty && sign == BadgeSign.Fuel)))
                 {
                     (worst, sign) = (ship.Level, ship.Doing);
                 }
             }
-            _state.Show(worst, sign);
+            return (worst, sign);
         }
 
         private void ShowOffer()

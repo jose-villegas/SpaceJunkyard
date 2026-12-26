@@ -249,7 +249,8 @@
     background-image: url("Icons/badge-energy.png");
     -unity-background-image-tint-color: var(--energy);
 }
-.badge.energy .beat {
+/* A beat that is under way as the work ends goes on over the still sign. */
+.badge.energy .beat, .badge.empty .beat {
     background-image: url("Icons/badge-energy.png");
     -unity-background-image-tint-color: var(--energy-beat);
 }

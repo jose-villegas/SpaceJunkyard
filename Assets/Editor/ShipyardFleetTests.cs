@@ -108,11 +108,13 @@ namespace SpaceJunkyard.Tests
             AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
 
             // At rest it still takes no orders, and says so without a beat.
+            World.SetComponentData(second, default(OrbitTransfer));
             SetPhase(second, CollectionPhase.Idle);
             yield return Within(5, () => Says(Sign(1), "warning", "empty") && Says(state, "warning", "empty"));
             AssertColour(PaletteTests.Named("energy"), sign.resolvedStyle.unityBackgroundImageTintColor, "Empty");
             // The beat under way is finished first.
             yield return Within(5, () => !((PanelBadge)badge).Moving && !((PanelBadge)state).Moving);
+            Assert.IsNotNull(badge.Q(className: "beat").resolvedStyle.backgroundImage.texture, "It kept its brighter sign to the end");
             Work(second);
             yield return Within(5, () => Says(state, "warning", "energy"));
 
@@ -308,6 +310,7 @@ namespace SpaceJunkyard.Tests
             SetSale(Ship(World));
             SetCash(2480);
             yield return Within(5, () => _flight.Q("again").enabledSelf);
+            yield return Within(5, () => _flight.Q("again").resolvedStyle.opacity > 0.99f);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
@@ -832,6 +835,33 @@ namespace SpaceJunkyard.Tests
         {
             Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing),
                 FleetShip.State((CollectionPhase)phase, energy, fuel, flying, empty));
+        }
+
+        [TestCase(MessageLevel.Warning, BadgeSign.Energy, BadgeSign.Fuel, BadgeSign.Empty, BadgeSign.Energy)]
+        [TestCase(MessageLevel.Warning, BadgeSign.Empty, BadgeSign.Fuel, BadgeSign.Empty, BadgeSign.Idle)]
+        [TestCase(MessageLevel.Warning, BadgeSign.Fuel, BadgeSign.Fuel, BadgeSign.Collecting, BadgeSign.Idle)]
+        [TestCase(MessageLevel.Error, BadgeSign.Level, BadgeSign.Energy, BadgeSign.Level, BadgeSign.Fuel)]
+        [TestCase(MessageLevel.Info, BadgeSign.Well, BadgeSign.Idle, BadgeSign.Flying, BadgeSign.Collecting)]
+        public void TheFleetTellsTheWorstOutOfViewInAnyOrder(object level, object expected, object one, object two, object three)
+        {
+            var signs = new[] { (BadgeSign)one, (BadgeSign)two, (BadgeSign)three };
+            foreach (var order in new[] { new[] { 0, 1, 2 }, new[] { 0, 2, 1 }, new[] { 1, 0, 2 }, new[] { 1, 2, 0 }, new[] { 2, 0, 1 }, new[] { 2, 1, 0 } })
+            {
+                // The one in view is stuck, which its own panel says.
+                var ships = order.Select(place => Showing(place + 2, signs[place])).Prepend(Showing(1, BadgeSign.Level)).ToList();
+                Assert.AreEqual(((MessageLevel)level, (BadgeSign)expected), FleetControls.Worst(ships, ships[0].Ship), string.Join(", ", order));
+            }
+        }
+
+        private static FleetShip Showing(int number, BadgeSign sign)
+        {
+            var level = sign switch
+            {
+                BadgeSign.Level => MessageLevel.Error,
+                BadgeSign.Energy or BadgeSign.Fuel or BadgeSign.Empty => MessageLevel.Warning,
+                _ => MessageLevel.Info
+            };
+            return new FleetShip(new Entity { Index = number, Version = 1 }, number, null, (level, sign));
         }
 
         private System.Collections.Generic.List<Button> ShipTiles()

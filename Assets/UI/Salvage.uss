@@ -226,7 +226,6 @@
 }
 .meter {
     margin: 4px 3px 0;
-    color: var(--text);
     font-size: 15px;
 }
 .meter .unity-label {
@@ -322,8 +321,8 @@
     flex-shrink: 0;
     -unity-text-align: middle-right;
 }
-/* As it is locked and set free again. */
-Button {
+/* As it is locked and set free again. The lump goes with the signs on it. */
+Button, .choice-lump {
     transition: opacity 0.15s;
 }
 #selection-panel Button {

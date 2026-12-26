@@ -208,8 +208,9 @@ namespace SpaceJunkyard.Tests
                 {
                     AssertColour(before[i][part], after[part], $"{where}: {button.name}, colour {part}");
                 }
-                // Refused on its tile, or a file that does not open: both say why.
-                if (button.name != "again" && !button.parent.ClassListContains("faulty"))
+                // Refused or on its way on its tile, or a file that does not open: all say why.
+                var says = button.name == "again" && (button.ClassListContains(ButtonRole.Refused) || button.ClassListContains("buying"));
+                if (!says && !button.parent.ClassListContains("faulty"))
                 {
                     Assert.Less(button.resolvedStyle.opacity, 0.5f, $"{where}: {button.name} fades");
                 }
@@ -243,6 +244,11 @@ namespace SpaceJunkyard.Tests
                     yield return UseScreen(width, height, dpi);
                     var compact = _root.Q("yard").ClassListContains("compact");
                     layouts.Add(compact);
+                    if (compact)
+                    {
+                        Press("design-toggle");
+                        yield return LayoutSettles();
+                    }
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);

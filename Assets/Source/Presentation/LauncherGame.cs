@@ -122,7 +122,7 @@ namespace SpaceJunkyard.Presentation
             _reason.text = reason == null ? "" : text.Get(reason);
             _reason.style.display = reason == null ? DisplayStyle.None : DisplayStyle.Flex;
             _play.text = text.Get(offered ? "menu.newGame" : "menu.play");
-            // Beside a stored game it only asks.
+            // Beside a stored game it is not the way on.
             ButtonRole.Give(_play, offered ? ButtonRole.Plain : ButtonRole.Go);
         }
 

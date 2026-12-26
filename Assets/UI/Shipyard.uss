@@ -99,7 +99,7 @@ Button {
 .card #effect {
     flex-shrink: 0;
     height: 20px;
-    padding-left: 20px;
+    padding-left: 19px;
     font-size: 15px;
     -unity-text-align: middle-center;
     white-space: nowrap;
@@ -205,7 +205,7 @@ Button.glyph {
     border-radius: var(--round-strip);
     background-color: var(--panel);
     /* Of a bare sign. That of a covered one is the lump's. */
-    color: var(--text);
+    color: var(--button-ink);
 }
 /* The lump under the chosen mode, which slides from one to the next. */
 #modes .choice-lump {
