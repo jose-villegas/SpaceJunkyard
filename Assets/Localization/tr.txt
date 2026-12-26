@@ -5,6 +5,17 @@
 @fonts = latin
 
 menu.play = Oyna
+menu.continue = Devam et
+menu.newGame = Yeni oyun
+menu.saveFirst = Önce kaydedilsin mi?
+menu.saveLoses = Otomatik kaydın yerini yeni oyun alacak.
+menu.save = Kaydet
+menu.cancel = Vazgeç
+menu.dontSave = Kaydetme
+menu.notLoaded = Yüklenemedi
+menu.staysStored = Kayıt yerinde kalır. Yeni oyun otomatik kaydedilmeyebilir.
+menu.notSaved = Kaydedilmedi
+menu.savesFull = {n} kayıt yerinin hepsi dolu.
 menu.settings = Ayarlar
 menu.effects = Efektler
 menu.ambience = Ortam

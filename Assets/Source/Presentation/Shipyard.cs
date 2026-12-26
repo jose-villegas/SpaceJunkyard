@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Presentation
         private const float Underneath = -1.15f;
 
         // The ship turns around this point.
-        private static readonly Vector3 Middle = Vector3.up * 0.26f;
+        internal static readonly Vector3 Middle = Vector3.up * 0.26f;
 
         // Where extra modules land when tapped. Each spot touches the bare hull.
         private static readonly Vector3[] SpareSpots =
@@ -108,6 +108,7 @@ namespace SpaceJunkyard.Presentation
         private void Awake()
         {
             DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
+            GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
             _pitch = transform.eulerAngles.x;
