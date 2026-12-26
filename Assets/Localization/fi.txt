@@ -5,6 +5,17 @@
 @fonts = latin
 
 menu.play = Pelaa
+menu.continue = Jatka
+menu.newGame = Uusi peli
+menu.saveFirst = Tallennetaanko ensin?
+menu.saveLoses = Automaattinen tallennus korvataan.
+menu.save = Tallenna
+menu.cancel = Peruuta
+menu.dontSave = Älä tallenna
+menu.notLoaded = Lataus ei onnistunut
+menu.staysStored = Tallennus säilyy. Uutta peliä ei ehkä tallenneta automaattisesti.
+menu.notSaved = Ei tallennettu
+menu.savesFull = Kaikki {n} tallennuspaikkaa ovat käytössä.
 menu.settings = Asetukset
 menu.effects = Tehosteet
 menu.ambience = Tunnelma

@@ -1,4 +1,7 @@
 {
+ "Game": 1234567890123,
+ "Cheated": true,
+ "OwnSave": 3,
  "Elapsed": {
   "Bits": 4662220122595786752
  },
@@ -245,13 +248,13 @@
     },
     "Target": {
      "Body": "Earth",
-     "Ring": 1,
+     "Ring": 0,
      "Slot": 16
     },
     "ReturnPocket": {
      "Body": "Earth",
-     "Ring": 1,
-     "Slot": 7
+     "Ring": 0,
+     "Slot": 24
     },
     "Pending": true,
     "Sell": true
@@ -262,7 +265,7 @@
     "Paid": 312,
     "Buyer": {
      "Body": "Earth",
-     "Ring": 1,
+     "Ring": 0,
      "Slot": 16
     }
    }
@@ -309,7 +312,7 @@
     "Paid": 312,
     "Buyer": {
      "Body": "Earth",
-     "Ring": 1,
+     "Ring": 0,
      "Slot": 16
     }
    }
@@ -325,6 +328,13 @@
   },
   {
    "Body": "Earth",
+   "Ring": 0,
+   "Time": {
+    "Bits": 4652009507864444928
+   }
+  },
+  {
+   "Body": "Earth",
    "Ring": 1,
    "Time": {
     "Bits": 4661015057851744256
@@ -332,6 +342,45 @@
   }
  ],
  "Pockets": [
+  {
+   "Station": {
+    "Body": "Earth",
+    "Ring": 0,
+    "Slot": 16
+   },
+   "Random": 3141592653,
+   "Interval": {
+    "Bits": 4623226492472524800
+   },
+   "NextSpawnTime": {
+    "Bits": 4662231117712064512
+   },
+   "NextReleaseTime": {
+    "Bits": 4662222046741135360
+   },
+   "LastActiveTime": {
+    "Bits": 4662219023084158976
+   },
+   "Cells": [
+    {
+     "Release": {
+      "Bits": 4662209127479508992
+     },
+     "Destination": {
+      "x": 0.5,
+      "y": 0.25,
+      "z": -0.75
+     },
+     "Rotation": {
+      "x": 0.5,
+      "y": 0.5,
+      "z": 0.5,
+      "w": 0.5
+     },
+     "Scale": 0.375
+    }
+   ]
+  },
   {
    "Station": {
     "Body": "Earth",

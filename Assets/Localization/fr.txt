@@ -5,6 +5,17 @@
 @fonts = latin
 
 menu.play = Jouer
+menu.continue = Continuer
+menu.newGame = Nouvelle partie
+menu.saveFirst = Sauvegarder d'abord ?
+menu.saveLoses = La sauvegarde automatique sera remplacée.
+menu.save = Sauvegarder
+menu.cancel = Annuler
+menu.dontSave = Ne pas sauvegarder
+menu.notLoaded = Chargement impossible
+menu.staysStored = La sauvegarde est conservée. La nouvelle partie ne sera peut-être pas sauvegardée automatiquement.
+menu.notSaved = Non sauvegardé
+menu.savesFull = Les {n} emplacements de sauvegarde sont pris.
 menu.settings = Paramètres
 menu.effects = Effets
 menu.ambience = Ambiance

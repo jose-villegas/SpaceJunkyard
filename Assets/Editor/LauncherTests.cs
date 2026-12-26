@@ -2,7 +2,9 @@ using System.Collections;
 using NUnit.Framework;
 using Shared.Baiyuandian;
 using Shared.Localization;
+using Shared.Persistence;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Saves;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -19,6 +21,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             var previous = Preferences.Store.Has(Preference) ? Preferences.Store.GetString(Preference, "") : null;
+            var disk = new MemoryBackend();
+            GameStore.Use(disk);
             try
             {
                 Preferences.Store.SetString(Preference, "ja");
@@ -66,12 +70,14 @@ namespace SpaceJunkyard.Tests
                 var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
                 Assert.AreEqual("Recolectar", commands.Q<Button>("collect").text);
                 Assert.AreEqual("es-419", LocalizerHost.Current.Language.Code);
+                yield return SpaceJunkyardTests.AwaitChange(() => disk.ReadAsync(AutoSlot.Name, false).Result.Status == SaveStatus.Done);
                 yield return SceneManager.LoadSceneAsync(0);
                 yield return null;
                 Assert.IsNull(GameObject.Find("Baiyuandian"));
                 var home = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
                 Assert.IsTrue(home.Q<Button>("play").enabledInHierarchy);
-                Assert.AreEqual("Jugar", home.Q<Button>("play").text);
+                yield return SpaceJunkyardTests.AwaitChange(() => home.Q("home").ClassListContains("offered"));
+                Assert.AreEqual("Nueva partida", home.Q<Button>("play").text, "The game has saved itself");
             }
             finally
             {

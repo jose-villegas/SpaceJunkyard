@@ -5,6 +5,17 @@
 @fonts = tc
 
 menu.play = 開始遊戲
+menu.continue = 繼續遊戲
+menu.newGame = 新遊戲
+menu.saveFirst = 先儲存嗎？
+menu.saveLoses = 自動存檔將被取代。
+menu.save = 儲存
+menu.cancel = 取消
+menu.dontSave = 不儲存
+menu.notLoaded = 無法載入
+menu.staysStored = 原存檔會保留。新遊戲可能無法自動儲存。
+menu.notSaved = 未能儲存
+menu.savesFull = {n} 個存檔位都已佔用。
 menu.settings = 設定
 menu.effects = 音效
 menu.ambience = 環境音

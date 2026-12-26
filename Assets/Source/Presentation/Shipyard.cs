@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Presentation
         private const float Underneath = -1.15f;
 
         // The ship turns around this point.
-        private static readonly Vector3 Middle = Vector3.up * 0.26f;
+        internal static readonly Vector3 Middle = Vector3.up * 0.26f;
 
         // Where extra modules land when tapped. Each spot touches the bare hull.
         private static readonly Vector3[] SpareSpots =
@@ -97,6 +97,8 @@ namespace SpaceJunkyard.Presentation
         // The player looks elsewhere than the hull, and frames the ship by hand.
         private bool Panned => _pivot != Middle;
         internal ShipDraft Draft => _draft;
+        internal static bool Mobile => Application.isMobilePlatform ||
+            QualitySettings.names[QualitySettings.GetQualityLevel()] == "Mobile";
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
@@ -106,6 +108,7 @@ namespace SpaceJunkyard.Presentation
         private void Awake()
         {
             DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
+            GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
             _pitch = transform.eulerAngles.x;
@@ -121,7 +124,7 @@ namespace SpaceJunkyard.Presentation
             _mesh = new Mesh { name = "Yard clay", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;
-            if (ClayProjection.Mobile)
+            if (Mobile)
             {
                 _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
             }
@@ -176,7 +179,7 @@ namespace SpaceJunkyard.Presentation
             _dirty = _surface.Update(_mesh, _field, _dirty, rest);
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
-            ShowTag();
+            ShowTag(Time.unscaledDeltaTime);
             AwaitRefit();
         }
 

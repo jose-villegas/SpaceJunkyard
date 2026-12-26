@@ -13,6 +13,11 @@ namespace SpaceJunkyard.World.Saves
     [Serializable]
     internal sealed class GameSave
     {
+        // Tells the states of one game from those of another.
+        public long Game;
+        public bool Cheated;
+        // The player's save that this game was last saved to or loaded from, see OwnSaves. Zero without one.
+        public int OwnSave;
         public Exact Elapsed;
         public long Cash;
         public long LastDeal;

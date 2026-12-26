@@ -654,19 +654,24 @@ namespace SpaceJunkyard.Tests
         // The whole of every part, wings too, as far as the camera sees it, is between the panels.
         private void AssertWholePartsInSight(Rect free, string moment)
         {
-            var (right, up) = (Eye.right, Eye.up);
-            var middle = At(LookPoint());
-            var scale = _root.panel.visualTree.layout.size.y / (2 * _camera.orthographicSize);
-            var look = LookPoint();
             for (var i = 1; i < Count(); i++)
             {
-                var across = ShipClay.Span(Part(i), right) - Vector3.Dot(look, right);
-                var along = ShipClay.Span(Part(i), up) - Vector3.Dot(look, up);
-                var outline = Rect.MinMaxRect(middle.x + across.x * scale, middle.y - along.y * scale, middle.x + across.y * scale,
-                    middle.y - along.x * scale);
+                var outline = Outline(Part(i));
                 Assert.IsTrue(Grown(free, 1).Contains(outline.min) && Grown(free, 1).Contains(outline.max),
                     $"{moment}: {Part(i).Id} at {Part(i).Position} covers {outline}, outside {free}");
             }
+        }
+
+        // What a part takes of the panel.
+        private Rect Outline(ShipPart part)
+        {
+            var look = LookPoint();
+            var middle = At(look);
+            var scale = _root.panel.visualTree.layout.size.y / (2 * _camera.orthographicSize);
+            var across = ShipClay.Span(part, Eye.right) - Vector3.Dot(look, Eye.right);
+            var along = ShipClay.Span(part, Eye.up) - Vector3.Dot(look, Eye.up);
+            return Rect.MinMaxRect(middle.x + across.x * scale, middle.y - along.y * scale, middle.x + across.y * scale,
+                middle.y - along.x * scale);
         }
 
         // Two fingers on their way, a little at a time and one after the other, as a screen reports them.

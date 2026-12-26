@@ -78,6 +78,12 @@ namespace SpaceJunkyard.Presentation
         }
     }
 
+    // The clay of a ship that is there already, as after loading.
+    internal struct LoadedClay : IComponentData
+    {
+        public Entity Ship;
+    }
+
     // Outlives its ship so the mesh can be released after the scene unloads. Paint knows where this ship's pieces are.
     internal struct OwnedClay : ICleanupComponentData
     {
@@ -135,6 +141,7 @@ namespace SpaceJunkyard.Presentation
         internal static void Send(EntityManager manager, in ShipLaunch launch, ShipBlueprint blueprint, Mesh clay,
             Texture2D picture = null)
         {
+            manager.World.GetExistingSystemManaged<GameLoadSystem>()?.Cancel();
             // A launch that never reached its ship still owns a mesh.
             using (var waiting = manager.CreateEntityQuery(typeof(YardClay)))
             {
@@ -160,17 +167,40 @@ namespace SpaceJunkyard.Presentation
         internal static Entity SendTwin(EntityManager manager, Entity model, StationId station)
         {
             var request = ShipLaunch.RequestTwin(manager, model, station);
-            foreach (var piece in manager.GetBuffer<ReplacedClay>(model, true))
+            if (TryGetClay(manager, model, out var worn))
             {
-                if (manager.HasComponent<OwnedClay>(piece.Value))
-                {
-                    var clay = UnityEngine.Object.Instantiate(manager.GetComponentData<OwnedClay>(piece.Value).Mesh.Value);
-                    clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                    manager.AddComponentData(request, new YardClay { Mesh = clay });
-                    break;
-                }
+                var clay = UnityEngine.Object.Instantiate(worn);
+                clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                manager.AddComponentData(request, new YardClay { Mesh = clay });
             }
             return request;
+        }
+
+        // Without it a ship cannot be copied: a request that brings no clay would wait for ever.
+        internal static bool TryGetClay(EntityManager manager, Entity ship, out Mesh clay)
+        {
+            clay = null;
+            if (manager.HasBuffer<ReplacedClay>(ship))
+            {
+                foreach (var piece in manager.GetBuffer<ReplacedClay>(ship, true))
+                {
+                    if (manager.HasComponent<OwnedClay>(piece.Value))
+                    {
+                        clay = manager.GetComponentData<OwnedClay>(piece.Value).Mesh.Value;
+                        break;
+                    }
+                }
+            }
+            return clay != null;
+        }
+
+        // The ship has its design but none of its clay. It wears it from the same step on.
+        internal static void Fit(EntityManager manager, Entity ship, Mesh clay, Texture2D picture)
+        {
+            var request = manager.CreateEntity();
+            manager.AddComponentData(request, new LoadedClay { Ship = ship });
+            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
+            ShipDesign.Copy(manager, ship, request);
         }
 
         // A refused ship leaves nothing behind.
@@ -247,7 +277,6 @@ namespace SpaceJunkyard.Presentation
             }
             if (SystemAPI.TryGetComponent<ShipLaunch>(request, out var launch) && launch.NewGame)
             {
-                // It counts its designs from the start again.
                 ForgetPictures();
             }
             if (SystemAPI.HasComponent<ClayShip>(ship))
@@ -285,7 +314,8 @@ namespace SpaceJunkyard.Presentation
             ShipDesign.Store(manager, request, blueprint, price, ShipClay.FlightReach(ShipClay.Build(blueprint)));
         }
 
-        private void ForgetPictures()
+        // Another game numbers its designs on its own.
+        internal void ForgetPictures()
         {
             foreach (var picture in _pictures.Values)
             {
@@ -332,6 +362,10 @@ namespace SpaceJunkyard.Presentation
             if (SystemAPI.TryGetComponent<ShipLaunch>(request, out var launch))
             {
                 return launch.Ship;
+            }
+            if (SystemAPI.TryGetComponent<LoadedClay>(request, out var loaded))
+            {
+                return loaded.Ship;
             }
             var refit = SystemAPI.GetComponent<ShipRefit>(request);
             return refit.Accepted ? refit.Ship : Entity.Null;

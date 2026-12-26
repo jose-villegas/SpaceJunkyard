@@ -1,0 +1,331 @@
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using Shared.Persistence;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    // The player's own saves, and the question before a new game takes the automatic one.
+    public partial class GameAutoSaveTests
+    {
+        [Test]
+        public void AGameIsSavedOverItsOwnSaveAndNoOther()
+        {
+            var own = new OwnSaves(_disk);
+            var fleet = Flying();
+            var (one, other) = (Take(fleet), Take(Flying()));
+            Assert.AreEqual((OwnSaveResult.Done, 1), (Save(own, one), one.OwnSave));
+            Assert.AreEqual((OwnSaveResult.Done, 2), (Save(own, other), other.OwnSave));
+            var bytes = Read("save-2");
+            one.Cash = 4321;
+            Assert.AreEqual((OwnSaveResult.Done, 1), (Save(own, one), one.OwnSave));
+            Assert.AreEqual(4321, LoadOwn(1).Save.Cash);
+            CollectionAssert.AreEqual(bytes, Read("save-2"));
+            CollectionAssert.AreEqual(new[] { "save-1", "save-2" }, OwnNames());
+
+            // A game knows its save as long as it runs, and the next one has none.
+            var copy = Fleet();
+            GameRestore.Apply(copy.Manager, LoadOwn(2).Save, ShipBlueprintTests.Catalog(), design => 0);
+            Assert.AreEqual(2, Take(copy).OwnSave);
+            copy.Manager.DestroyEntity(copy.ShipAt(1));
+            copy.Launch();
+            Assert.AreEqual(0, Take(copy).OwnSave);
+        }
+
+        // The automatic state is older than the first save made of it, as after "Save" and the way back from the yard.
+        [Test]
+        public void AStateThatDoesNotKnowItsSaveFindsIt()
+        {
+            var fleet = Flying();
+            var (state, again) = (Take(fleet), Take(fleet));
+            Save(new OwnSaves(_disk), Take(Flying()));
+            Save(new OwnSaves(_disk), state);
+            Save(new OwnSaves(_disk), Take(Flying()));
+            Assert.AreEqual(0, again.OwnSave);
+            Assert.IsTrue(Holds(new OwnSaves(_disk), again));
+            again.Cash++;
+            Assert.IsFalse(Holds(new OwnSaves(_disk), again));
+            Assert.AreEqual((OwnSaveResult.Done, 2), (Save(new OwnSaves(_disk), again), again.OwnSave));
+            Assert.AreEqual(3, OwnNames().Length);
+        }
+
+        [Test]
+        public void WhatIsNotThisGameIsNeverWrittenOver()
+        {
+            var unfit = Take(Flying());
+            unfit.OwnSave = 1;
+            unfit.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            StoreOwn(1, unfit, GameSaves.Version);
+            StoreOwn(2, Take(Flying()), GameSaves.Version);
+            StoreOwn(3, Take(Flying()), GameSaves.Version + 1);
+            Done(_disk.WriteAsync("save-4", new byte[] { 1, 2, 3 }, null));
+            var before = Enumerable.Range(1, 4).Select(number => Read($"save-{number}")).ToArray();
+            for (var number = 1; number <= 4; number++)
+            {
+                var save = Take(Flying());
+                save.Game = number == 1 ? unfit.Game : save.Game;
+                save.OwnSave = number;
+                Assert.IsFalse(Holds(new OwnSaves(_disk), save));
+                Assert.AreEqual((OwnSaveResult.Done, 4 + number), (Save(new OwnSaves(_disk), save), save.OwnSave));
+            }
+            for (var number = 1; number <= 4; number++)
+            {
+                CollectionAssert.AreEqual(before[number - 1], Read($"save-{number}"));
+            }
+        }
+
+        [Test]
+        public void TenSavesAreAllThereIsRoomFor()
+        {
+            var own = new OwnSaves(_disk);
+            var first = Take(Flying());
+            Save(own, first);
+            for (var i = 1; i < OwnSaves.Most; i++)
+            {
+                Assert.AreEqual(OwnSaveResult.Done, Save(own, Take(Flying())));
+            }
+            var names = OwnNames();
+            Assert.AreEqual(10, names.Length);
+            var bytes = names.Select(Read).ToArray();
+            var late = Take(Flying());
+            Assert.AreEqual((OwnSaveResult.Full, 0), (Save(own, late), late.OwnSave));
+            CollectionAssert.AreEqual(names, OwnNames());
+            for (var i = 0; i < names.Length; i++)
+            {
+                CollectionAssert.AreEqual(bytes[i], Read(names[i]));
+            }
+            first.Cash++;
+            Assert.AreEqual((OwnSaveResult.Done, 1), (Save(own, first), first.OwnSave), "It has a place");
+        }
+
+        [Test]
+        public void OnlyWhatThePlayerWouldMissCountsAsNotSaved()
+        {
+            var own = new OwnSaves(_disk);
+            var fleet = Flying();
+            Assert.IsFalse(Holds(own, Take(fleet)));
+            Save(own, Take(fleet));
+            Assert.IsTrue(Holds(own, Take(fleet)));
+            for (var i = 0; i < 10; i++)
+            {
+                CollectionTests.SolarTick(fleet.World, 1);
+            }
+            Assert.IsTrue(Holds(own, Take(fleet)), "Time alone");
+            var ship = fleet.ShipAt(1);
+            fleet.Load(ship, 5);
+            Assert.IsFalse(Holds(own, Take(fleet)), "Cargo");
+            fleet.Load(ship, 0);
+            Assert.IsTrue(Holds(own, Take(fleet)));
+            fleet.Order(ship, false);
+            Assert.IsFalse(Holds(own, Take(fleet)), "An order");
+        }
+
+        [Test]
+        public void ASaveThatFailsSaysSoAndCanBeTriedAgain()
+        {
+            var own = new OwnSaves(_disk);
+            var save = Take(Flying());
+            _disk.Full = true;
+            Assert.AreEqual((OwnSaveResult.Failed, 0), (Save(own, save), save.OwnSave));
+            StringAssert.Contains("Full.", own.Problem);
+            Assert.IsEmpty(OwnNames());
+            _disk.Full = false;
+            Assert.AreEqual((OwnSaveResult.Done, 1), (Save(own, save), save.OwnSave));
+        }
+
+        [UnityTest]
+        public IEnumerator ANewGameAsksOnceBeforeItTakesThePlaceOfAnUnsavedOne()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            var save = Take(Flying());
+            Store(save, GameSaves.Version);
+            yield return OpenMenu();
+            var question = _home.panel.visualTree.Q("question");
+            var play = _home.Q<Button>("play");
+            Assert.AreEqual(DisplayStyle.None, question.resolvedStyle.display);
+            play.Focus();
+            SpaceJunkyardTests.Submit(play);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(DisplayStyle.Flex, question.resolvedStyle.display);
+            Assert.AreEqual(("Save first?", "The automatic save will be replaced.", "Save", "Don't save", "Cancel"),
+                (Words("question-ask"), Words("question-note"), Words("question-save"), Words("question-lose"), Words("question-cancel")));
+            CollectionAssert.AreEqual(new[] { "question-save", "question-cancel", "question-lose" },
+                question.Query<Button>().ToList().Select(button => button.name));
+            Assert.IsTrue(_home.enabledInHierarchy, "The screen behind stays as it is");
+            foreach (var (direction, name) in new[]
+                     {
+                         (NavigationMoveEvent.Direction.Left, "question-save"), (NavigationMoveEvent.Direction.Left, "question-save"),
+                         (NavigationMoveEvent.Direction.Previous, "question-lose"), (NavigationMoveEvent.Direction.Right, "question-lose"),
+                         (NavigationMoveEvent.Direction.Next, "question-save"), (NavigationMoveEvent.Direction.Right, "question-cancel")
+                     })
+            {
+                using var move = NavigationMoveEvent.GetPooled(direction);
+                move.target = (VisualElement)_home.panel.focusController.focusedElement;
+                ((VisualElement)move.target).SendEvent(move);
+                yield return null;
+                Assert.AreEqual(name, ((VisualElement)_home.panel.focusController.focusedElement).name, $"{direction}");
+            }
+            play.Focus();
+            yield return null;
+            Assert.AreEqual(question.Q("question-cancel"), _home.panel.focusController.focusedElement);
+
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-cancel"));
+            yield return null;
+            Assert.AreEqual(DisplayStyle.None, question.resolvedStyle.display);
+            Assert.AreEqual(play, _home.panel.focusController.focusedElement);
+            Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
+            Assert.IsEmpty(OwnNames(), "Cancel changes nothing");
+
+            SpaceJunkyardTests.Submit(play);
+            yield return null;
+            _disk.Full = true;
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("could not be saved"));
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
+            yield return SpaceJunkyardTests.AwaitChange(() => Words("question-ask") == "Not saved");
+            Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name, "Nothing goes on by itself");
+            _disk.Full = false;
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+            Assert.AreEqual((StoredState.Ready, save.Game), (LoadOwn(1).State, LoadOwn(1).Save.Game));
+
+            // Saved now, so there is nothing to ask.
+            yield return OpenMenu();
+            SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+            Assert.AreEqual(1, OwnNames().Length);
+
+            string Words(string name)
+            {
+                return question.Q<TextElement>(name).text;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WithoutAPlaceANewGameOnlyGoesOnIfThePlayerSaysSo()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            for (var number = 1; number <= OwnSaves.Most; number++)
+            {
+                StoreOwn(number, Take(Flying()), GameSaves.Version);
+            }
+            var names = OwnNames();
+            var bytes = names.Select(Read).ToArray();
+            yield return OpenMenu();
+            SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            yield return null;
+            var question = _home.panel.visualTree.Q("question");
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
+            yield return SpaceJunkyardTests.AwaitChange(() => question.Q<Label>("question-ask").text == "Not saved");
+            yield return null;
+            StringAssert.StartsWith("All 10 places for your saves are taken.", question.Q<Label>("question-note").text);
+            Assert.AreEqual(DisplayStyle.None, question.Q("question-save").resolvedStyle.display);
+            Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-lose"));
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+            CollectionAssert.AreEqual(names, OwnNames());
+            for (var i = 0; i < names.Length; i++)
+            {
+                CollectionAssert.AreEqual(bytes[i], Read(names[i]));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AStoreThatCanBeReadAgainOffersItsGameBeforeANewOne()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            _disk.Locked = true;
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            yield return OpenMenu();
+            Assert.AreEqual(("Couldn't be loaded", "New game", false),
+                (_home.Q<Label>("continue-reason").text, _home.Q<Button>("play").text, _home.Q("continue").enabledSelf));
+            _disk.Locked = false;
+            SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            var question = _home.panel.visualTree.Q("question");
+            yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
+            Assert.AreEqual("Save first?", question.Q<Label>("question-ask").text);
+            Assert.AreEqual(DisplayStyle.Flex, question.Q("question-save").resolvedStyle.display);
+            Assert.IsTrue(_home.Q("continue").enabledSelf, "It is there again");
+            Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
+            _disk.Slow = true;
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
+            // The system may end a paused app without another word.
+            GameObject.Find("Launcher").SendMessage("OnApplicationPause", true);
+            CollectionAssert.AreEqual(new[] { "save-1" }, OwnNames(), "On the disk already");
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+        }
+
+        [UnityTest]
+        public IEnumerator AStoreThatNeverAnswersIsNotTakenForAnEmptyOne()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            var bytes = Read(AutoSlot.Name);
+            _disk.Locked = true;
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
+            yield return OpenMenu();
+            SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            var question = _home.panel.visualTree.Q("question");
+            yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
+            yield return null;
+            Assert.AreEqual(("Couldn't be loaded", "New game"), (question.Q<Label>("question-ask").text, question.Q<Button>("question-lose").text));
+            StringAssert.StartsWith("The save is kept.", question.Q<Label>("question-note").text);
+            Assert.AreEqual(DisplayStyle.None, question.Q("question-save").resolvedStyle.display);
+            Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
+            SpaceJunkyardTests.Submit(question.Q<Button>("question-lose"));
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+            Assert.IsFalse(GameStore.Auto.IsFree);
+            _disk.Locked = false;
+            CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
+        }
+
+        private IEnumerator OpenMenu()
+        {
+            // Waited for by hand: an operation yielded from a nested routine isn't.
+            var load = SceneManager.LoadSceneAsync(0);
+            yield return SpaceJunkyardTests.AwaitChange(() => load.isDone);
+            yield return AwaitMenu();
+            yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
+        }
+
+        private static OwnSaveResult Save(OwnSaves own, GameSave save)
+        {
+            return Done(own.SaveAsync(save, ShipBlueprintTests.Catalog()));
+        }
+
+        private static bool Holds(OwnSaves own, GameSave save)
+        {
+            return Done(own.HoldsAsync(save, ShipBlueprintTests.Catalog()));
+        }
+
+        private StoredGame LoadOwn(int number)
+        {
+            return StoredGame.Read(Done(new Saves(_disk).Open(GameSaves.Named($"save-{number}")).LoadAsync()), ShipBlueprintTests.Catalog());
+        }
+
+        private void StoreOwn(int number, GameSave save, int version)
+        {
+            var document = new Saves(_disk).Open(new SaveType<GameSave>($"save-{number}", version));
+            Assert.AreEqual(SaveStatus.Done, Done(document.SaveAsync(save)).Status);
+        }
+
+        private string[] OwnNames()
+        {
+            return Done(_disk.ListAsync(OwnSaves.Prefix)).Names.ToArray();
+        }
+    }
+}

@@ -5,6 +5,17 @@
 @fonts = latin
 
 menu.play = Играть
+menu.continue = Продолжить
+menu.newGame = Новая игра
+menu.saveFirst = Сначала сохранить?
+menu.saveLoses = Автосохранение будет заменено.
+menu.save = Сохранить
+menu.cancel = Отмена
+menu.dontSave = Не сохранять
+menu.notLoaded = Не удалось загрузить
+menu.staysStored = Сохранение останется. Новая игра может не сохраняться автоматически.
+menu.notSaved = Не сохранено
+menu.savesFull = Все места для сохранений ({n}) заняты.
 menu.settings = Настройки
 menu.effects = Эффекты
 menu.ambience = Фон
