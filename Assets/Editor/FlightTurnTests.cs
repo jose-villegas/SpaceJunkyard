@@ -368,12 +368,13 @@ namespace SpaceJunkyard.Tests
             yield return Wait(0.2f);
             var way = Mathf.Sign(Vector3.SignedAngle(began, Bridge.PlanetFromShip, Vector3.up));
             end = Time.realtimeSinceStartup + 20;
-            while (look.Distance > 25 && Time.realtimeSinceStartup < end)
+            bool Slides() => look.Distance < 25 && Vector3.Angle(look.Place, Bridge.PlanetFromShip) < 50;
+            while (!Slides() && Time.realtimeSinceStartup < end)
             {
                 look.Turn(new Vector2(-4 * way, 0));
                 yield return null;
             }
-            Assert.Less(look.Distance, 25, "The planet never came");
+            Assert.IsTrue(Slides(), "The planet never came");
             var (turn, last, nearest) = (look.Rotation, look.Distance, look.Distance);
             for (end = Time.realtimeSinceStartup + 10; Time.realtimeSinceStartup < end;)
             {
