@@ -388,7 +388,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                ShowArrival(flight.Remaining);
+                ShowArrival(flight.UntilArrival);
             }
             _mapped = open;
         }
@@ -402,7 +402,8 @@ namespace SpaceJunkyard.Presentation
         // Minutes and seconds on the closed map, only while the ship is on its way.
         private void ShowArrival(double remaining)
         {
-            var seconds = (int)System.Math.Ceiling(remaining);
+            var seconds = (int)System.Math.Ceiling(System.Math.Max(0, remaining));
+            _map.Folded(seconds);
             if (seconds != _arrival)
             {
                 _arrival = seconds;

@@ -492,8 +492,18 @@ Button {
 #arrival.flying > #map-clock {
     display: flex;
 }
-#map-clock {
-    min-width: 72px;
+#orbit-panel .whole {
+    min-width: 25px;
+    -unity-text-align: middle-right;
+}
+#orbit-panel .separator {
+    width: 5px;
+}
+#orbit-panel .fraction {
+    width: 9px;
+}
+#map-clock .fraction {
+    width: 17px;
 }
 #tracks {
     height: 202px;
@@ -513,10 +523,6 @@ Button {
 #radii {
     height: 21px;
     justify-content: center;
-}
-/* Reserve three places before the decimal point, even when a burn takes a digit away. */
-#radii > .floating-label {
-    min-width: 69px;
 }
 #ap-value {
     margin-left: 14px;
@@ -823,8 +829,11 @@ Button {
 .compact #tracks {
     height: 92px;
 }
-.compact #map-clock {
-    min-width: 66px;
+.compact #orbit-panel .whole {
+    min-width: 23px;
+}
+.compact #map-clock .fraction {
+    width: 16px;
 }
 .compact #orbit-panel .floating-label {
     font-size: 12px;
@@ -839,9 +848,6 @@ Button {
 }
 .compact #radii {
     height: 19px;
-}
-.compact #radii > .floating-label {
-    min-width: 65px;
 }
 .compact #orbit-key {
     margin: 4px 8px 0;
@@ -926,8 +932,11 @@ Button {
 .compact.narrow #tracks {
     height: 56px;
 }
-.compact.narrow #map-clock {
-    min-width: 62px;
+.compact.narrow #orbit-panel .whole {
+    min-width: 21px;
+}
+.compact.narrow #map-clock .fraction {
+    width: 15px;
 }
 .compact.narrow #orbit-panel .floating-label {
     font-size: 11px;
@@ -939,9 +948,6 @@ Button {
 .compact.narrow #orbit-panel .bead.symbol {
     width: 18px;
     font-size: 12px;
-}
-.compact.narrow #radii > .floating-label {
-    min-width: 59px;
 }
 .compact.narrow #orbit-panel > .fold-body {
     padding-bottom: 3px;

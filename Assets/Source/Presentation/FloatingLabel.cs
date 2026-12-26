@@ -10,7 +10,6 @@ namespace SpaceJunkyard.Presentation
     internal sealed class FloatingLabel : VisualElement, IDisposable
     {
         internal const string Timer = "<font=\"Signs\">\uE1E0</font>";
-        private static readonly CustomStyleProperty<Color> Tip = new("--bead-tip");
         private readonly Label _bead;
         private readonly Label _separator;
         private readonly NumberDrum _whole;
@@ -62,14 +61,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The caller paints this behind the objects the line might cross.
-        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, Color rim)
+        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors)
         {
             var face = _bead.resolvedStyle.backgroundColor;
             pen.BeginPath();
             pen.MoveTo(centre);
             pen.LineTo(mark);
             pen.lineWidth = 3;
-            pen.strokeColor = rim;
+            pen.strokeColor = colors.Rim;
             pen.Stroke();
             pen.lineWidth = 1.5f;
             pen.strokeColor = face;
@@ -82,7 +81,7 @@ namespace SpaceJunkyard.Presentation
             pen.LineTo(centre + direction * (layout.height * 0.81f));
             pen.LineTo(centre - side);
             pen.ClosePath();
-            pen.fillColor = customStyle.TryGetValue(Tip, out var tip) ? tip : face;
+            pen.fillColor = colors.BeadTip;
             pen.Fill();
         }
 

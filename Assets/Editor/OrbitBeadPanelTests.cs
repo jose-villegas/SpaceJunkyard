@@ -29,7 +29,9 @@ namespace SpaceJunkyard.Tests
             try
             {
                 yield return UseFlightScreen(("Small Android", 1280, 720, 320, 0, 130), resources);
-                map.Paint(OrbitColors.Read(_root.customStyle));
+                var colors = OrbitColors.Read(_root.customStyle);
+                Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)colors.BeadTip);
+                map.Paint(colors);
                 var tracks = panel.Q("tracks");
                 Assert.AreEqual(56, tracks.layout.height, 1);
                 Assert.AreEqual(206, panel.layout.width, 1);
@@ -47,17 +49,20 @@ namespace SpaceJunkyard.Tests
                     CheckFit(panel, language.Code);
                     Assert.AreEqual(text.Format("map.radii", "p", 144.0, "a", 144.0), map.RadiiName);
                     Assert.AreEqual(text.Format("map.arrival", "m", 132, "s", 5), map.ArrivalName);
+                    Assert.AreEqual(text.Get("hud.orbit"), map.ToggleName);
+                    Assert.AreEqual(map.ArrivalName, map.FoldedName);
                     Assert.AreEqual("132:05", Figures(panel.Q("map-clock")));
                     Assert.IsFalse(tracks.ClassListContains("oval"));
                     var number = 144.0.ToString("0.0", language.Culture);
                     Assert.AreEqual(number, Figures(panel.Q("pe-value")));
                     Assert.AreEqual(number, Figures(panel.Q("ap-value")));
                 }
-                yield return CheckChangingMap(panel, map, flight, exposure);
+                yield return CheckChangingMap(panel, map, exposure);
                 var braking = new OrbitTransfer(new SavedFlight { Duration = 10, Elapsed = 11, HalfBurn = 4 });
                 map.Show(new Orbiter(92), braking, default, false, exposure, true);
                 Assert.IsFalse(panel.Q("arrival").ClassListContains("flying"), "The meeting has passed, though the engine is still on");
                 Assert.AreEqual(text.Get("hud.orbit"), map.ArrivalName);
+                Assert.AreEqual("", map.FoldedName);
             }
             finally
             {
@@ -75,21 +80,27 @@ namespace SpaceJunkyard.Tests
                 label.Q<Label>(className: "fraction").text;
         }
 
-        private static IEnumerator CheckChangingMap(VisualElement panel, OrbitMap map, OrbitTransfer flight, OrbitExposure exposure)
+        private static IEnumerator CheckChangingMap(VisualElement panel, OrbitMap map, OrbitExposure exposure)
         {
             var pe = panel.Q("pe-value").Q<Label>(className: "bead");
             var ap = panel.Q("ap-value").Q<Label>(className: "bead");
             var before = (pe.worldBound, ap.worldBound);
+            var decimalPoint = panel.Q("pe-value").Q(className: "separator").worldBound;
+            var colon = panel.Q("map-clock").Q(className: "separator").worldBound;
             var height = panel.layout.height;
             exposure.Begin(new OrbitShape(115, 0.2), default, 0);
-            map.Show(new Orbiter(92), flight, default, false, exposure, true);
+            var shorter = new OrbitTransfer(new SavedFlight { Duration = 59 });
+            map.Show(new Orbiter(92), shorter, default, false, exposure, true);
             yield return null;
             yield return null;
             Assert.AreEqual(before, (pe.worldBound, ap.worldBound), "Only the digits roll");
+            Assert.AreEqual(decimalPoint, panel.Q("pe-value").Q(className: "separator").worldBound);
+            Assert.AreEqual(colon, panel.Q("map-clock").Q(className: "separator").worldBound);
             Assert.AreEqual(height, panel.layout.height);
             Assert.IsNotNull(panel.Q("pe-value").Q<Label>(className: "whole").PostProcessTextVertices);
             Assert.IsNull(pe.PostProcessTextVertices);
             Assert.IsTrue(panel.Q("tracks").ClassListContains("oval"));
+            Assert.IsFalse(panel.Q("pe").worldBound.Overlaps(panel.Q("ap").worldBound));
             foreach (var sign in new[] { "pe", "ap" })
             {
                 var onTrack = panel.Q(sign).Q<Label>(className: "bead");

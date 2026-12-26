@@ -499,9 +499,17 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreNotSame(sign, badge.Q(className: "badge-sign").resolvedStyle.backgroundImage.texture, "Another sign");
             StringAssert.IsMatch(@"^\d+:\d{2}$", arrival.text);
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            bridge.RequestPause(true);
+            yield return Within(5, () => bridge.Paused);
+            var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
+            Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", arrival.text, "The closed icon counts down to the meeting");
 
             // Open, the map says it itself.
-            yield return Fold(null, "orbit-toggle", PanelSize.Open);
+            Assert.IsTrue(MapReader.Activate(_flight.Q<Button>("orbit-toggle")));
+            yield return Within(5, () => Shown(_flight.Q("map-clock")));
+            Assert.AreEqual(arrival.text, Figures(_flight.Q("map-clock")));
+            bridge.RequestPause(false);
             var hidden = arrival.text;
             yield return Wait(1.5f);
             Assert.AreEqual(hidden, arrival.text);

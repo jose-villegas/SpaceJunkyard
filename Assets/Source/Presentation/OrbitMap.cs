@@ -43,6 +43,8 @@ namespace SpaceJunkyard.Presentation
             ? _text.Format("map.arrival", "m", _seconds / 60, "s", _seconds % 60)
             : _state.text;
         internal string RadiiName => _text?.Format("map.radii", "p", _lowTenths / 10.0, "a", _highTenths / 10.0) ?? "";
+        internal string ToggleName => _text?.Get("hud.orbit") ?? "";
+        internal string FoldedName => _seconds > 0 ? ArrivalName : "";
 
         internal OrbitMap(VisualElement panel)
         {
@@ -55,9 +57,10 @@ namespace SpaceJunkyard.Presentation
             _high = new FloatingLabel(radii, "ap-value", "Ap", true);
             _pe = new FloatingLabel(_tracks, "pe", "Pe");
             _ap = new FloatingLabel(_tracks, "ap", "Ap");
-            _reader = new MapReader(_arrivalRow, radii, this);
+            _reader = new MapReader(panel, _arrivalRow, radii, this);
             _tracks.RegisterCallback<GeometryChangedEvent>(Resize);
             _pe.RegisterCallback<GeometryChangedEvent>(Resize);
+            _ap.RegisterCallback<GeometryChangedEvent>(Resize);
             _tracks.generateVisualContent += Draw;
         }
 
@@ -66,6 +69,7 @@ namespace SpaceJunkyard.Presentation
             _tracks.generateVisualContent -= Draw;
             _tracks.UnregisterCallback<GeometryChangedEvent>(Resize);
             _pe.UnregisterCallback<GeometryChangedEvent>(Resize);
+            _ap.UnregisterCallback<GeometryChangedEvent>(Resize);
             _reader.Dispose();
             _pe.Dispose();
             _ap.Dispose();
@@ -85,6 +89,16 @@ namespace SpaceJunkyard.Presentation
             _text = text;
             _seconds = int.MinValue;
             _shape = default;
+            _reader.ArrivalChanged();
+        }
+
+        internal void Folded(int seconds)
+        {
+            if (seconds != _seconds)
+            {
+                _seconds = seconds;
+                _reader.ArrivalChanged();
+            }
         }
 
         internal void Show(Orbiter ship, OrbitTransfer flight, Orbiter pocket, bool collecting,
@@ -179,7 +193,7 @@ namespace SpaceJunkyard.Presentation
             _center = _tracks.contentRect.center;
             _extent = Mathf.Min(_center.x, _center.y) - 13;
             _scale = _extent > 0 && _shape.High > 0 ? _extent / (float)math.max(_arrival.Radius, _shape.High) : 0;
-            if (_scale <= 0 || _lowTenths == _highTenths || !(_pe.layout.width > 0))
+            if (_scale <= 0 || _lowTenths == _highTenths || !(_pe.layout.width > 0 && _ap.layout.width > 0))
             {
                 return;
             }
@@ -237,7 +251,7 @@ namespace SpaceJunkyard.Presentation
         private void DrawPoint(Painter2D pen, FloatingLabel label, MapApsis point)
         {
             var mark = _center + (Vector2)point.Mark;
-            label.Point(pen, _center + (Vector2)point.Seat, mark, _colors.Rim);
+            label.Point(pen, _center + (Vector2)point.Seat, mark, _colors);
             Disc(pen, mark, 2, _colors.Target);
         }
 
