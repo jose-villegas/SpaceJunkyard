@@ -606,7 +606,7 @@ namespace SpaceJunkyard.Tests
         }
     }
 
-    public partial class FlightZoomTests
+    public partial class FlightViewTests
     {
         [UnityTest]
         public IEnumerator ThreeFingersOpenTheCheatsWithoutAZoomOrAPress()

@@ -21,7 +21,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 namespace SpaceJunkyard.Tests
 {
     // Fingers, the wheel and keys go through the Input System and the flight's event system, as in a player.
-    public partial class FlightZoomTests
+    public partial class FlightViewTests
     {
         private InputSettings.BackgroundBehavior _background;
         private InputSettings.EditorInputBehaviorInPlayMode _routing;
@@ -358,6 +358,7 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => Clock().Speed == 20);
             Assert.AreEqual(1, _sounds, "One tap, one sound");
             Assert.AreEqual(still, Distance, 0.001f, "A resting finger and a tap are no pinch");
+            Assert.AreEqual(1, Fingers("_others").Count, "Only the resting finger is left on the controls");
 
             // Moved further apart, they are a pinch, and the button under the second finger never fires.
             var fastest = Middle(_hud.Q("speed-120"));
@@ -377,9 +378,32 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, _sounds, "A pinch makes no sound");
             Assert.AreNotEqual(still, Distance, "Fingers that move apart pinch");
 
+            // Not even when the finger lifts while it is still on that button.
+            still = Distance;
+            var key = _hud.Q("speed-120").worldBound;
+            Touch(9, rest, TouchPhase.Began);
+            yield return null;
+            Touch(11, fastest, TouchPhase.Began);
+            yield return null;
+            var aside = Vector2.zero;
+            for (var step = 1; step <= 4; step++)
+            {
+                aside = new Vector2(-3 * step, 0);
+                Touch(11, fastest + aside, TouchPhase.Moved);
+                yield return null;
+            }
+            Assert.Less(-aside.x * _hud.panel.visualTree.layout.width / Screen.width, key.width / 2, "It has left the button");
+            Touch(11, fastest + aside, TouchPhase.Ended);
+            yield return null;
+            Touch(9, rest, TouchPhase.Ended);
+            yield return Settled();
+            Assert.AreEqual(20, Clock().RequestedSpeed, "The pinch pressed 120x as it ended on it");
+            Assert.AreEqual(0, _sounds, "A pinch that ends on a button makes no sound");
+            Assert.AreNotEqual(still, Distance, "Fingers that move together pinch");
+
             // A held key moves the view every frame, without leaving anything for the garbage collector.
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-            var zoom = typeof(SalvageHud).GetField("_zoom", hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());
+            var zoom = typeof(SalvageHud).GetField("_flight", hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>());
             var update = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), zoom,
                 zoom.GetType().GetMethod("Update", hidden));
             InputSystem.QueueStateEvent(_keys, new KeyboardState(Key.Minus));
