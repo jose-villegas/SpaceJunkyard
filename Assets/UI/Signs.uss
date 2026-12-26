@@ -58,6 +58,24 @@
 }
 
 /* A message: the icon of its level, then its words. */
+/* A button with its sign above its word, which has one size in every language. Both have the ink of the button's role, also
+   locked and on the way there. The sheet of its screen gives it the picture. */
+.sign-above {
+    padding: 19px 2px 0;
+    background-size: 18px 18px;
+    background-position-x: center;
+    background-position-y: top 4px;
+    background-repeat: no-repeat;
+    font-size: 14px;
+    white-space: nowrap;
+    -unity-text-align: lower-center;
+}
+.compact .sign-above {
+    font-size: 13px;
+}
+.compact.slim .sign-above {
+    font-size: 11px;
+}
 .message {
     flex-direction: row;
     align-items: flex-start;

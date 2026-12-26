@@ -346,10 +346,15 @@ Button {
     flex-grow: 1;
     flex-basis: 0;
     min-width: 0;
-    padding: 0 6px;
-    font-size: 17px;
-    -unity-text-auto-size: best-fit 11px 17px;
-    white-space: nowrap;
+}
+#collect {
+    background-image: url("Lucide/magnet.png");
+}
+#sell {
+    background-image: url("Lucide/coins.png");
+}
+#refit {
+    background-image: url("Lucide/pencil-ruler.png");
 }
 #selection-panel #sell {
     margin-left: 6px;
@@ -706,10 +711,6 @@ Button {
 .compact .meter > .low-mark {
     right: 48px;
 }
-.compact #selection-panel #collect, .compact #selection-panel #sell, .compact #selection-panel #refit {
-    font-size: 15px;
-    -unity-text-auto-size: best-fit 11px 15px;
-}
 .compact #tip {
     width: 236px;
     padding: 6px 10px;
@@ -792,11 +793,8 @@ Button {
     right: auto;
     margin-top: 0;
 }
-.compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
-    padding: 0 3px;
-}
 .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
-    flex-grow: 1.2;
+    flex-grow: 1.05;
     margin-left: 2px;
 }
 .compact.slim #tracks {

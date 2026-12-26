@@ -54,9 +54,9 @@
                 </ui:ScrollView>
             </ui:VisualElement>
             <ui:VisualElement name="orders" class="row fold-body">
-                <ui:Button name="collect" class="does-go" />
-                <ui:Button name="sell" class="does-trade" />
-                <ui:Button name="refit" class="plain" />
+                <ui:Button name="collect" class="does-go sign-above" />
+                <ui:Button name="sell" class="does-trade sign-above" />
+                <ui:Button name="refit" class="plain sign-above" />
             </ui:VisualElement>
             <ui:Button name="ship-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -85,6 +86,77 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(null);
             }
+        }
+
+        // Sign above word, both whole and in one ink, in buttons as large as ever. All words of a row have one size.
+        [UnityTest]
+        public IEnumerator Flight_OrdersCarryTheirSignInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            // Launched from the yard, so the ship has a berth to come back to.
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            Press("launch");
+            yield return EnterFlight();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                yield return CheckOrders("sell", "coins");
+                yield return Sell(Ship(World), 5);
+                yield return CheckOrders("refit", "pencil-ruler");
+            }
+            finally
+            {
+                var text = (Localizer)LocalizerHost.Current;
+                text.Use(text.Source);
+                settings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        private IEnumerator CheckOrders(string second, string sign)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var orders = new[] { (Button: _root.Q<Button>("collect"), Sign: "magnet"), (Button: _root.Q<Button>(second), Sign: sign) };
+            var sizes = new HashSet<float>();
+            foreach (var screen in FlightScreens().Concat(UiSize.Choices.SelectMany(size => new[]
+                         { ("Tablet", 2360, 1640, 264f, 0f, size), ("Desktop", 1600, 900, 96f, 0f, size) })))
+            {
+                yield return UseFlightScreen(screen, resources);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                yield return LocksSettle(_root);
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    yield return null;
+                    foreach (var (button, picture) in orders)
+                    {
+                        var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{button.text}'";
+                        var (look, room) = (button.resolvedStyle, button.contentRect);
+                        Assert.IsTrue(Shown(button), $"{where} is hidden");
+                        Assert.AreEqual(44, button.layout.height, 0.6f, where);
+                        Assert.AreEqual(picture, look.backgroundImage.texture?.name, where);
+                        AssertColour(look.color, look.unityBackgroundImageTintColor, $"{where}: one ink");
+                        var words = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                        Assert.LessOrEqual(words.x, room.width + 0.5f, $"{where} is cut");
+                        // Scripts with tall lines have as much air above their letters.
+                        Assert.LessOrEqual(words.y, room.height + 1, $"{where} reaches into its sign");
+                        Assert.GreaterOrEqual(look.fontSize * DpPerPoint, 10.95f, where);
+                        Assert.AreEqual(orders[0].Button.resolvedStyle.fontSize, look.fontSize, $"{where}: one size");
+                        sizes.Add(look.fontSize);
+                    }
+                }
+                text.Use(text.Source);
+            }
+            CollectionAssert.AreEquivalent(new[] { 11f, 13f, 14f }, sizes, "One size to a layout");
         }
 
         // The badge is the same for every state and pinned over the corner of the icon.
