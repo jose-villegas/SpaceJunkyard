@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Tests
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             try
             {
-                foreach (var screen in new[] { ("Tablet", 3040, 1904, 480f, 0f, 100), ("Phone", 2402, 1082, 420f, 0f, 100), ("Small", 1280, 720, 320f, 0f, 130) })
+                foreach (var screen in new[] { ("Tablet", 3040, 1904, 480f, 0f, 100), ("Phone", 2402, 1082, 420f, 0f, 100), ("Small", 1280, 720, 320f, 0f, 130), ("Desktop", 1600, 900, 96f, 0f, 100) })
                 {
                     yield return UseFlightScreen(screen, resources);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);

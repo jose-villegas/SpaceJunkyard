@@ -654,6 +654,10 @@
     color: var(--sign);
     font-size: 11px;
 }
+/* Phones have no margin at a label, so these two have none anywhere: their pair stands the same in every layout. */
+.fold-sum > .fold-value, #fleet-toggle .fold-value {
+    margin-bottom: 0;
+}
 /* The button has its new colour from the first moment of a turn, so what leaves it has the ink of that too: light on the shut one,
    dark on mint. */
 .open-face > .fold-picture {

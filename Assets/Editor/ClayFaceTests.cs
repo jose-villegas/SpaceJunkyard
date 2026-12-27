@@ -274,6 +274,7 @@ namespace SpaceJunkyard.Tests
                 }
                 catch (Exception fault)
                 {
+                    Debug.Log($"CLAY TURN {fault}");
                     Fault(fault.Message.Trim());
                     yield break;
                 }
