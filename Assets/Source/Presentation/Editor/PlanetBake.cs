@@ -22,8 +22,8 @@ namespace SpaceJunkyard.Presentation.Editor
         // How far a wood starts inside its edge in the map, so that the zero between wood and dry land has some width.
         internal const float Edge = 0.15f;
         internal const float MostMountain = 2;
-        // In radii, a little less than the camera keeps away. 18.85 for a Ball of 34.
-        internal const float MostHigh = FlightLook.Clear - 0.0112f;
+        // In radii, 18.85 for a Ball of 34. The camera keeps farther away, see FlightLook.Clearance.
+        internal const float MostHigh = 1.1088f;
         private const int Batch = 64;
 
         internal static BakedPlanet Bake(PlanetDefinition definition)

@@ -190,7 +190,11 @@ namespace SpaceJunkyard.Tests
             var earth = Bake();
             Assert.LessOrEqual(earth.Highest, 18.85f);
             Assert.AreEqual(18.85f, PlanetBake.MostHigh * earth.Radius, 0.001f);
-            Assert.Less(PlanetBake.MostHigh, FlightLook.Clear);
+            foreach (var radius in new[] { 5f, 17f, 50f })
+            {
+                // The camera cuts off what is nearer than this, in the corners of a wide screen.
+                Assert.Less(PlanetBake.MostHigh * radius + 0.55f, FlightLook.Clearance(radius), $"Radius {radius}");
+            }
             Assert.Greater(earth.Highest, earth.Radius + 1, "It has mountains");
             var drawn = earth.Ground.vertices.Concat(earth.Clouds.vertices).Max(point => point.magnitude) * 2 * earth.Radius;
             Assert.LessOrEqual(drawn, earth.Highest + 0.001f);

@@ -148,8 +148,7 @@ namespace SpaceJunkyard.Tests
                     var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
                     surface.Finish(mesh, field, dirty);
                     var held = WholeOf(surface);
-                    var (fresh, _) = ClayGoldenTests.Hashes(field);
-                    Assert.AreEqual(fresh, held, $"Step {step}");
+                    Assert.AreEqual(ClayGoldenTests.Whole(field), held, $"Step {step}");
                 }
             }
             finally
@@ -188,7 +187,7 @@ namespace SpaceJunkyard.Tests
                     var field = ShipClay.Build(ship);
                     var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
                     surface.Finish(mesh, field, dirty);
-                    Assert.AreEqual(ClayGoldenTests.Hashes(field).Item1, WholeOf(surface), $"{along} along");
+                    Assert.AreEqual(ClayGoldenTests.Whole(field), WholeOf(surface), $"{along} along");
                 }
             }
             finally
@@ -227,7 +226,7 @@ namespace SpaceJunkyard.Tests
                     {
                         var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
                         surface.Finish(mesh, field, dirty);
-                        Assert.AreEqual(ClayGoldenTests.Hashes(field).Item1, WholeOf(surface), $"Held, step {step}");
+                        Assert.AreEqual(ClayGoldenTests.Whole(field), WholeOf(surface), $"Held, step {step}");
                     }
                     AssertFresh(surface, mesh, field, $"Step {step}");
                 }

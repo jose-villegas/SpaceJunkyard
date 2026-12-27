@@ -4,7 +4,7 @@ namespace SpaceJunkyard.Presentation
     internal enum LaunchState
     {
         Checking,
-        // Built so that it cannot fly: a loose part, or wings with no room.
+        // Built so that it cannot fly: a loose part, wings with no room, or no balanced push.
         Wrong,
         Over,
         // Nothing wrong with it so far, but it cannot do its work yet.

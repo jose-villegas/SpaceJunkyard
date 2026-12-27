@@ -223,7 +223,7 @@ namespace SpaceJunkyard.World.Saves
                 _parts = manager.GetBuffer<DesignPart>(ship, true).AsNativeArray().ToArray();
                 Saved = new SavedDesign
                 {
-                    Number = _design.Number, Blueprint = ShipDesign.Read(manager, ship, name)
+                    Number = _design.Number, BurnSeconds = _design.BurnSeconds, Blueprint = ShipDesign.Read(manager, ship, name)
                 };
             }
 
@@ -232,7 +232,7 @@ namespace SpaceJunkyard.World.Saves
             {
                 var design = manager.GetComponentData<ShipDesign>(ship);
                 return design.Number == _design.Number && design.Blend == _design.Blend &&
-                    design.Join == _design.Join && Bytes(_parts).SequenceEqual(
+                    design.Join == _design.Join && design.BurnSeconds == _design.BurnSeconds && Bytes(_parts).SequenceEqual(
                         Bytes(manager.GetBuffer<DesignPart>(ship, true).AsNativeArray().AsReadOnlySpan()));
             }
 

@@ -124,10 +124,10 @@ namespace SpaceJunkyard.Tests
             FlightCheats.SetEnergy(manager, ship, 1);
             Press("flight.buyer", "Go to the buyer's berth");
             Assert.AreEqual(0, manager.GetComponentData<ShipEnergy>(ship).Kept, "The next trip pays for both burns");
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Berthed);
+            yield return TestClock.Trip(15, () => bridge.Berthed);
             Assert.IsTrue(StationBerth.Waiting(manager, ship));
             Press("flight.cargo", "Full");
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Sale.Number > 0);
+            yield return TestClock.Trip(15, () => bridge.Sale.Number > 0);
             var earned = GameCheats.Cash;
             Assert.Greater(earned, 0, "A full hold sells where it is");
 
@@ -439,7 +439,7 @@ namespace SpaceJunkyard.Tests
             // Without a sale there is no fleet to buy for.
             SetSale(first);
             yield return Within(5, () => Shown(_flight.Q("again")) &&
-                _flight.Q("again").ClassListContains("over") == (from == "Flight"));
+                _flight.Q("again").ClassListContains(ButtonRole.Refused) == (from == "Flight"));
             CheckMoney(from != "Flight");
             yield return SwitchMoney(from == "Flight", "Flight");
             yield return Within(5, () => Cash(World) == 1000 - price + GameCheats.Plenty);
@@ -455,7 +455,7 @@ namespace SpaceJunkyard.Tests
             // Both cheats and sales are for the ship in view.
             var other = World.GetComponentData<ShipCargo>(first).Count;
             FlightCheats.SetCargo(World, second, true);
-            yield return Within(20, () => Sales(second) > 0);
+            yield return TestClock.Trip(20, () => Sales(second) > 0);
             Assert.AreEqual(other, World.GetComponentData<ShipCargo>(first).Count);
             var paid = World.GetComponentData<Collector>(second).LastSale.Paid;
             Assert.Greater(paid, 0);
@@ -464,8 +464,9 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(GameCheats.Rich);
 
             // The fleet tells of a cheat like of anything else.
+            Work(first);
             FlightCheats.SetEnergy(World, first, 0);
-            yield return Within(5, () => ShipTiles().Count == 2 && Says(Sign(0), "warning") && Says(_flight.Q("fleet-state"), "warning"));
+            yield return Within(5, () => ShipTiles().Count == 2 && Says(Sign(0), "warning", "energy") && Says(_flight.Q("fleet-state"), "warning", "energy"));
         }
 
         // A pinned reading shows whole between the ship, the map and the fleet, on every screen.

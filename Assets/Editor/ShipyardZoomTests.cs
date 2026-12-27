@@ -40,7 +40,7 @@ namespace SpaceJunkyard.Tests
                 var view = Camera.main;
                 Assert.AreEqual(34, Distance(view), 0.01f, "Today's largest ships begin in the usual view");
                 PressFlight("speed-120");
-                yield return Within(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
+                yield return TestClock.Trip(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
                     World.GetComponentData<SolarAim>(ship).Deployment == 1);
                 PressFlight("speed-1");
                 yield return HoldKey(keys, InputKey.NumpadPlus, view, 0);
@@ -139,7 +139,7 @@ namespace SpaceJunkyard.Tests
 
                 // Open wings need more room. The view backs off just enough to keep them.
                 PressFlight("speed-120");
-                yield return Within(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
+                yield return TestClock.Trip(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
                     World.GetComponentData<SolarAim>(ship).Deployment == 1);
                 PressFlight("speed-1");
                 yield return Steady(view);

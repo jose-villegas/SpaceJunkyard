@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         internal string Name;
         // Tells it from others of that name. Null if there are none.
         internal string Time;
+        // Undo does not bring back what goes.
+        internal bool ForGood;
         // It was asked from the list of designs, so the keys return there.
         internal bool InList;
     }

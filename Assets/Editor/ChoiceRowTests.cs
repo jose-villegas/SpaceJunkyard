@@ -48,10 +48,10 @@ namespace SpaceJunkyard.Tests
             yield return CheckPresses(row, 2, 0);
 
             hud.Lock(true);
-            yield return null;
-            yield return null;
-            row.CheckFaded();
+            yield return Seconds(0.4f);
+            row.CheckLocked();
             hud.Lock(false);
+            yield return Seconds(0.4f);
 
             UiMotion.Reduced = true;
             try
@@ -101,9 +101,8 @@ namespace SpaceJunkyard.Tests
             row.CheckRest(0, "stopped");
             yield return CheckPresses(row, 0, 3);
             _root.Q("simulation-panel").SetEnabled(false);
-            yield return null;
-            yield return null;
-            row.CheckFaded();
+            yield return Seconds(0.3f);
+            row.CheckLocked();
             _root.Q("simulation-panel").SetEnabled(true);
 
             // The number keys work while the strip is closed.
@@ -274,7 +273,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual(StyleKeyword.Null, row.Lump.style.scale.keyword, "The lump gives way");
             Assert.AreEqual(row.Buttons[chosen].style.scale.value, row.Lump.style.scale.value, "with its button");
             Assert.AreEqual(row.Buttons[chosen].style.transformOrigin.value, row.Lump.style.transformOrigin.value);
-            Assert.AreNotEqual(StyleKeyword.Null, row.Lump.style.borderBottomColor.keyword, "Its lower edge goes into the face");
             Touch(0, row.Buttons[chosen].worldBound.center, TouchPhase.Canceled);
             yield return Pass(0.6f);
             row.CheckRest(chosen, "let go");
@@ -383,7 +381,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(expected, actual, 0.1f, $"{where}: not on its button");
                 }
                 Assert.AreEqual((StyleKeyword.Null, StyleKeyword.Null), (_slide.style.translate.keyword, _slide.style.scale.keyword), where);
-                Assert.AreEqual((StyleKeyword.Null, StyleKeyword.Null), (Lump.style.scale.keyword, Lump.style.borderBottomColor.keyword), where);
+                Assert.AreEqual(StyleKeyword.Null, Lump.style.scale.keyword, where);
                 foreach (var button in Buttons)
                 {
                     Assert.AreEqual((StyleKeyword.Null, StyleKeyword.Null),
@@ -391,8 +389,8 @@ namespace SpaceJunkyard.Tests
                     var on = button == Buttons[chosen];
                     Assert.AreEqual((Color32)(on ? Lump : Element).resolvedStyle.color, (Color32)Sign(button), $"{where}: {button.name}");
                 }
-                Assert.Less(Buttons[chosen].resolvedStyle.backgroundColor.a, 0.01f, $"{where}: a face over the lump");
-                Assert.Greater(Contrast(Sign(Buttons[chosen]), Lump.resolvedStyle.backgroundColor), 4.5f, $"{where}: hard to read");
+                Assert.Less(PaletteTests.Face(Buttons[chosen]).a, 0.01f, $"{where}: a face over the lump");
+                Assert.Greater(Contrast(Sign(Buttons[chosen]), PaletteTests.Face(Lump)), 4.5f, $"{where}: hard to read");
             }
 
             internal void CheckInside(string where)
@@ -402,16 +400,19 @@ namespace SpaceJunkyard.Tests
                 Assert.That(Seen.Height, Is.InRange(0.88f, 1.04f), where);
             }
 
-            // As faint as the sign on it while nothing can be chosen.
-            internal void CheckFaded()
+            // Under a panel that dims as one, the row looks as ever.
+            internal void CheckLocked()
             {
-                var seen = 1f;
-                for (var part = Lump; part != Element; part = part.parent)
-                {
-                    seen *= part.resolvedStyle.opacity;
-                }
                 Assert.IsFalse(Lump.enabledInHierarchy);
-                Assert.AreEqual(Buttons[0].resolvedStyle.opacity, seen, 0.01f, "As faint as its button");
+                AssertColour(PaletteTests.Named("chosen"), PaletteTests.Face(Lump), "The lump");
+                foreach (var button in Buttons)
+                {
+                    Assert.AreEqual(1, button.resolvedStyle.opacity, 0.01f, button.name);
+                    if (button.ClassListContains("under-lump"))
+                    {
+                        AssertColour(PaletteTests.Named("chosen-ink"), Sign(button), button.name);
+                    }
+                }
             }
 
             // From every place to every other, also turned round on the way, all within one frame of the game.

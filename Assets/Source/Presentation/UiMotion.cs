@@ -1,3 +1,6 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+
 namespace SpaceJunkyard.Presentation
 {
     // How long things on the panels move, in seconds of real time, and the one switch for less of it. The rolling numbers and
@@ -10,9 +13,29 @@ namespace SpaceJunkyard.Presentation
         internal const float Middle = 0.2f;
         // What travels or turns.
         internal const float Long = 0.25f;
+        // How large a thing is as it starts to grow, and as the last of it goes.
+        internal const float Small = 0.4f;
 
         // For players who want less of it: things may fade or change at once, but nothing travels, turns or bounces. No
         // setting offers it yet.
         internal static bool Reduced { get; set; }
+
+        // The size of something that has grown this far.
+        internal static float Size(float share)
+        {
+            return Mathf.Lerp(Small, 1, share);
+        }
+
+        // The same as a style.
+        internal static StyleScale Grown(float share)
+        {
+            return new Scale(Vector2.one * Size(share));
+        }
+
+        // How much of it can be seen. It is all there well before it has its size, unless fading is all it does.
+        internal static StyleFloat Seen(float share)
+        {
+            return Reduced ? share : Mathf.Min(1, 2 * share);
+        }
     }
 }
