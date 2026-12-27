@@ -60,7 +60,9 @@ namespace SpaceJunkyard.Presentation
                 {
                     return _seconds > 0 ? MeetingName : _state.text;
                 }
-                var burn = $"{_text.Get("yard.burn")} {_burnTime / 60}:{_burnTime % 60:00}";
+                var burn = _trip.UntilBurn > 0
+                    ? _text.Format("map.ignition", "m", _burnTime / 60, "s", _burnTime % 60)
+                    : $"{_text.Get("yard.burn")} {_burnTime / 60}:{_burnTime % 60:00}";
                 return _seconds > 0 ? $"{burn}, {MeetingName}" : burn;
             }
         }
@@ -169,7 +171,7 @@ namespace SpaceJunkyard.Presentation
             UpdateBurn(trip);
             var position = ship.CalculateCurrentEllipticalPosition(default);
             var shape = exposure.Path;
-            var reach = math.max(trip.TargetRadius, trip.ShipPath.Reach);
+            var reach = trip.PlannedReach;
             var changed = _resizeRadii || !_shape.SamePath(shape) || _radius != reach ||
                 _ends.Low != exposure.Ends.Low || _ends.High != exposure.Ends.High;
             if (!changed && !trip.Changed && _phase == trip.Phase && _light == exposure.TripRevision &&

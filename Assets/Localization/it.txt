@@ -50,6 +50,7 @@ hud.depot = Verso il deposito
 hud.refueling = Rifornimento
 hud.noFuelRoute = Nessuna <fault>rotta sicura</fault>
 map.arrival = Arrivo {m}:{s:00}
+map.ignition = Accensione dei motori tra {m}:{s:00}
 map.matched = Orbita raggiunta
 map.pe = Perigeo {p:0.0}
 map.ap = Apogeo {a:0.0}

@@ -1,4 +1,3 @@
-using System;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
@@ -301,6 +300,37 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AStillTripReusesItsSamplesUntilTheLightOrBodiesChange()
+        {
+            var trip = Plan();
+            var view = new TripPrediction();
+            var exposure = new OrbitExposure();
+            view.Update(trip);
+            SampleSun(exposure, view, trip);
+            var first = exposure.SampleRevision;
+            view.Update(trip);
+            SampleSun(exposure, view, trip);
+            Assert.AreEqual(first, exposure.SampleRevision);
+            var sun = new float3(0, 0, 1000);
+            exposure.Begin(trip.Flight.Shape, sun, 1100);
+            exposure.Include(default, 9);
+            exposure.Include(new float3(16, 0, 44), 2);
+            exposure.Sample(view);
+            Assert.AreEqual(first + 1, exposure.SampleRevision);
+            exposure.Begin(trip.Flight.Shape, sun, 1100);
+            exposure.Sample(view);
+            Assert.AreEqual(first + 2, exposure.SampleRevision);
+            exposure.Begin(trip.Flight.Shape, -sun, 1100);
+            exposure.Sample(view);
+            Assert.AreEqual(first + 3, exposure.SampleRevision);
+            Step(ref trip, 1);
+            view.Update(trip);
+            exposure.Begin(trip.Flight.Shape, -sun, 1100);
+            exposure.Sample(view);
+            Assert.AreEqual(first + 4, exposure.SampleRevision);
+        }
+
+        [Test]
         public void AShadowBeyondTheParkingOrbitStillFallsOnThePlannedRoute()
         {
             var trip = Plan();
@@ -349,6 +379,28 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [TestCase(26, -2.06)]
+        [TestCase(44, 3.2)]
+        public void MapScaleFollowsTheSecondBurnAcrossTheMeeting(double radius, double gap)
+        {
+            var trip = Plan(44, radius, gap);
+            var view = new TripPrediction();
+            view.Update(trip);
+            Step(ref trip, trip.Flight.UntilArrival - 4.5);
+            view.Update(trip);
+            var scale = 1 / math.max(view.PlannedReach, trip.Flight.Shape.High);
+            Assert.Greater(1 / scale, radius + 1);
+            for (var i = 0; i < 540; i++)
+            {
+                Step(ref trip, 1.0 / 60);
+                view.Update(trip);
+                var next = 1 / math.max(view.PlannedReach, trip.Flight.Shape.High);
+                Assert.That(next / scale, Is.InRange(0.995, 1.005), $"Frame {i}");
+                scale = next;
+            }
+            Assert.AreEqual(radius, 1 / scale, Tolerance);
+        }
+
         [Test]
         public void SixHundredMovingFramesReuseBothPathsWithoutAllocating()
         {
@@ -358,15 +410,12 @@ namespace SpaceJunkyard.Tests
             view.Update(trip);
             SampleSun(exposure, view, trip);
             var step = trip.Flight.Remaining / 601;
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 600; i++)
+            NoGarbage.InFrames(600, _ =>
             {
                 Step(ref trip, step);
                 view.Update(trip);
                 SampleSun(exposure, view, trip);
-            }
-            var made = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.AreEqual(0, made);
+            });
         }
 
         internal static TripSnapshot Plan(double from = 26, double to = 44, double gap = 1.48, double burn = 8,

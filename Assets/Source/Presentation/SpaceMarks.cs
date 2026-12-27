@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Shared.Localization;
 using Unity.Mathematics;
 using UnityEngine;
@@ -22,6 +23,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement[] _panels;
         private readonly LabelBox[] _occupied;
         private readonly LabelBox[] _ship = new LabelBox[1];
+        private readonly List<float4> _stations = new(12);
         private readonly FloatingLabel[] _labels = new FloatingLabel[Capacity];
         private readonly LabelSeats _places = new(Capacity);
         private readonly LabelCandidate[] _candidates = new LabelCandidate[Capacity];
@@ -32,6 +34,12 @@ namespace SpaceJunkyard.Presentation
         private readonly MeetingClock _clock;
         private (V3, float)[] _balls = new (V3, float)[4];
         private V3 _center;
+        private LabelBox _sky;
+        private V2 _middle;
+        private float _shipRadius;
+        private int _sample = -1;
+        private OrbitColors _colors;
+        private string _separator;
         private Quaternion _turn;
         private int _count;
         private int _blocked;
@@ -57,6 +65,10 @@ namespace SpaceJunkyard.Presentation
             _space = root.Q("space");
             _area = root.Q<SafeArea>();
             var panels = root.Query(className: "panel").ToList();
+            if (root.Q("refusal") is VisualElement refusal)
+            {
+                panels.Add(refusal);
+            }
             foreach (var other in others)
             {
                 panels.AddRange(other.Query(className: "panel").ToList());
@@ -97,12 +109,16 @@ namespace SpaceJunkyard.Presentation
                 Clear();
                 return;
             }
+            if (!ViewChanged(centerFromCamera))
+            {
+                return;
+            }
             if (trip.Changed)
             {
                 _places.Reset();
                 Array.Clear(_columns, 0, _columns.Length);
             }
-            var view = View(centerFromCamera);
+            var view = View();
             Candidates(view, trip);
             var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, Time.unscaledTimeAsDouble);
             if (_pair && (!ClearOfLabels(seats, _here) || !ClearOfLabels(seats, _there) || NearStation(view)))
@@ -115,7 +131,7 @@ namespace SpaceJunkyard.Presentation
 
         private bool NearStation(LabelView view)
         {
-            foreach (var station in _bridge.Stations)
+            foreach (var station in _stations)
             {
                 var center = Local(station.xyz);
                 if (view.Covers(center, station.w, Pair(_here), 9) || view.Covers(center, station.w, Pair(_there), 9))
@@ -126,16 +142,38 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        private LabelView View(Vector3 centerFromCamera)
+        private bool ViewChanged(Vector3 centerFromCamera)
         {
-            _turn = Quaternion.Inverse(_camera.transform.localRotation);
-            _center = CameraPoint(centerFromCamera);
-            _focal = _space.layout.height / (2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad));
-            var ship = Local(_bridge.Trip.Ship.Local);
+            var turn = Quaternion.Inverse(_camera.transform.localRotation);
+            var moved = !_turn.Equals(turn);
+            _turn = turn;
+            var center = CameraPoint(centerFromCamera);
+            var focal = _space.layout.height / (2 * Mathf.Tan(0.5f * _camera.fieldOfView * Mathf.Deg2Rad));
             var middle = Pair(_space.contentRect.center);
-            var position = middle + new V2(ship.X, ship.Y) * (_focal / Mathf.Max(0.001f, ship.Z));
+            var sky = Box(_area);
+            var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
+            var panels = PanelsChanged();
+            var stations = OrbitExposure.Remember(_bridge.Stations, _stations);
+            if (!moved && !panels && !stations && !_places.Gliding && _sample == _bridge.Exposure.SampleRevision &&
+                _center == center && _middle == middle && _focal == focal && _sky.Same(sky) &&
+                _shipRadius == _bridge.ShipRadius && _colors == _bridge.Colors && _separator == separator)
+            {
+                return false;
+            }
+            (_center, _middle, _focal, _sky) = (center, middle, focal, sky);
+            _sample = _bridge.Exposure.SampleRevision;
+            _shipRadius = _bridge.ShipRadius;
+            _colors = _bridge.Colors;
+            _separator = separator;
+            return true;
+        }
+
+        private LabelView View()
+        {
+            var ship = Local(_bridge.Trip.Ship.Local);
+            var position = _middle + new V2(ship.X, ship.Y) * (_focal / Mathf.Max(0.001f, ship.Z));
             _vessel = Point(position);
-            _clearance = Mathf.Max(6, _bridge.ShipRadius * _focal / Mathf.Max(0.001f, ship.Z - _bridge.ShipRadius));
+            _clearance = Mathf.Max(6, _shipRadius * _focal / Mathf.Max(0.001f, ship.Z - _shipRadius));
             _ship[0] = new LabelBox(position, new V2(_clearance * 2));
             var bodies = _bridge.Exposure.Bodies;
             if (bodies.Count > _balls.Length)
@@ -146,22 +184,26 @@ namespace SpaceJunkyard.Presentation
             {
                 _balls[i] = (Local(bodies[i].xyz), bodies[i].w);
             }
-            _blocked = Panels();
-            return new LabelView(Box(_area), middle, _focal, Mathf.Max(_center.Z, 0.001f),
+            return new LabelView(_sky, _middle, _focal, Mathf.Max(_center.Z, 0.001f),
                 _occupied.AsSpan(0, _blocked), _ship, _balls.AsSpan(0, bodies.Count));
         }
 
-        private int Panels()
+        private bool PanelsChanged()
         {
             var count = 0;
+            var changed = false;
             foreach (var panel in _panels)
             {
                 if (panel.panel != null && panel.resolvedStyle.display != DisplayStyle.None && panel.layout.width > 0)
                 {
-                    _occupied[count++] = Box(panel);
+                    var box = Box(panel);
+                    changed |= !_occupied[count].Same(box);
+                    _occupied[count++] = box;
                 }
             }
-            return count;
+            changed |= count != _blocked;
+            _blocked = count;
+            return changed;
         }
 
         private LabelBox Box(VisualElement element)
@@ -264,7 +306,6 @@ namespace SpaceJunkyard.Presentation
 
         private void Show(ReadOnlySpan<LabelSeat> seats, bool changed)
         {
-            var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
             var shown = 0;
             FloatingLabel clock = null;
             foreach (var seat in seats)
@@ -280,7 +321,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     _columns[seat.Key] = seat.Places;
                 }
-                label.Follow(seat, separator, changed || (_shown & bit) == 0 || seat.Key == Burn && _bridge.Trip.FastClock);
+                label.Follow(seat, _separator, changed || (_shown & bit) == 0 || seat.Key == Burn && _bridge.Trip.FastClock);
                 shown |= bit;
             }
             _clock.Mirror(clock, changed);
@@ -303,6 +344,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Clear()
         {
+            _sample = -1;
             if (_shown == 0 && !_visible && !_places.Pointer.HasValue && !_pair)
             {
                 return;
@@ -353,8 +395,7 @@ namespace SpaceJunkyard.Presentation
                 var start = seat.Bead;
                 var end = Point(seat.Mark);
                 var stop = seat.LeaderEnd(key == Target && _visible);
-                var apsis = key == Low || key == High;
-                if (apsis)
+                if (seat.First is LabelSign.Pe or LabelSign.Ap)
                 {
                     stop = _ship[0].StopBefore(start, stop);
                 }
@@ -362,7 +403,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale);
                 }
-                if (apsis && Vector2.Distance(end, _vessel) > _clearance + 2)
+                if ((key == Low || key == High) && Vector2.Distance(end, _vessel) > _clearance + 2)
                 {
                     OrbitMarks.Dot(pen, end, 2, colors.Target);
                 }

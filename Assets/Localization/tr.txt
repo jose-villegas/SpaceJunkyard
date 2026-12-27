@@ -50,6 +50,7 @@ hud.depot = İstasyona gidiyor
 hud.refueling = Yakıt alıyor
 hud.noFuelRoute = <fault>Güvenli rota</fault> yok
 map.arrival = Varış {m}:{s:00}
+map.ignition = Motorlar {m}:{s:00} sonra çalışacak
 map.matched = Yörünge eşleşti
 map.pe = Yerberi {p:0.0}
 map.ap = Yeröte {a:0.0}

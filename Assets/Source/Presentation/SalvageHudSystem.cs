@@ -314,7 +314,7 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             Reach = FlightView.Reach(moving ? flight.Shape : new OrbitShape(orbit.Radius),
-                moving ? System.Math.Max(flight.Arrival.Radius, Trip.ShipPath.Reach) : 0, ring);
+                moving ? System.Math.Max(flight.Arrival.Radius, Trip.PlannedReach) : 0, ring);
         }
 
         private void IncludeStation(Entity station, float3 center)

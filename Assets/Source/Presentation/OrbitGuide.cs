@@ -13,6 +13,10 @@ namespace SpaceJunkyard.Presentation
         internal const int Samples = 256;
         private readonly List<float4> _blockers = new(4);
         private readonly List<float4> _bodies = new(4);
+        private readonly List<float4> _sampledBodies = new(4);
+        private TripPrediction _trip;
+        private int _tripFrame;
+        private bool _dirty;
         private float3 _sun;
         private float _range;
 
@@ -26,6 +30,7 @@ namespace SpaceJunkyard.Presentation
         internal OrbitShape Path { get; private set; }
         internal MapEnds Ends { get; private set; }
         internal int Revision { get; private set; }
+        internal int SampleRevision { get; private set; }
 
         internal static void Trace(OrbitShape path, Vector3[] points)
         {
@@ -37,15 +42,17 @@ namespace SpaceJunkyard.Presentation
 
         internal void Begin(OrbitShape path, float3 sun, float range, MapEnds? ends = null)
         {
-            Ends = ends ?? new MapEnds(path.Low, path.High);
+            var next = ends ?? new MapEnds(path.Low, path.High);
+            _dirty |= next.Low != Ends.Low || next.High != Ends.High || !_sun.Equals(sun) || _range != range;
+            Ends = next;
             if (!Path.SamePath(path))
             {
+                _dirty = true;
                 Path = path;
                 Trace(path, Points);
             }
             _sun = sun;
             _range = range;
-            _blockers.Clear();
             _bodies.Clear();
         }
 
@@ -56,6 +63,15 @@ namespace SpaceJunkyard.Presentation
 
         internal void Sample(TripPrediction trip)
         {
+            if (!Remember(_bodies, _sampledBodies) && !_dirty && _trip == trip && _tripFrame == trip.Revision)
+            {
+                return;
+            }
+            _dirty = false;
+            _trip = trip;
+            _tripFrame = trip.Revision;
+            SampleRevision++;
+            _blockers.Clear();
             // Both paths fit inside the larger apoapsis, except for a phasing loop.
             var reach = math.max((float)Path.High, trip.ShipPath.Reach);
             var length = math.max(math.lengthsq(_sun), 1e-12f);
@@ -69,6 +85,30 @@ namespace SpaceJunkyard.Presentation
             }
             Sample();
             SampleRoute(trip.ShipPath);
+        }
+
+        // Compare positions and radii, including additions and removals during a pause.
+        internal static bool Remember(List<float4> balls, List<float4> previous)
+        {
+            if (balls.Count != previous.Count)
+            {
+                previous.Clear();
+                foreach (var ball in balls)
+                {
+                    previous.Add(ball);
+                }
+                return true;
+            }
+            var changed = false;
+            for (var i = 0; i < balls.Count; i++)
+            {
+                if (!balls[i].Equals(previous[i]))
+                {
+                    previous[i] = balls[i];
+                    changed = true;
+                }
+            }
+            return changed;
         }
 
         private void Sample()
@@ -187,6 +227,8 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _meeting;
         private double _until;
         private bool _approaching;
+        private int _sample = -1;
+        private Vector3 _center;
 
         private void Awake()
         {
@@ -294,6 +336,13 @@ namespace SpaceJunkyard.Presentation
         {
             // The colours come with the style sheets of the screen, and before them there is nothing to show.
             var selected = ship.Radius > 0 && _bridge.Colors != null;
+            if (selected && _sample == _bridge.Exposure.SampleRevision && _colors == _bridge.Colors &&
+                _sunlit == _bridge.Sunlit && _center.Equals(center))
+            {
+                return;
+            }
+            _sample = selected ? _bridge.Exposure.SampleRevision : -1;
+            _center = center;
             var trip = _bridge.Trip;
             var matching = selected && trip.Approaching;
             _current.enabled = selected;

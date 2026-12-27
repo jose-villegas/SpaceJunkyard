@@ -62,8 +62,8 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual($"{pe} · {ap}", map.RadiiName);
                     Assert.AreEqual(text.Format("map.arrival", "m", 132, "s", 5), map.FoldedName);
                     Assert.AreEqual(text.Get("hud.orbit"), map.ToggleName);
-                    StringAssert.EndsWith(map.FoldedName, map.ArrivalName);
-                    StringAssert.StartsWith(text.Get("yard.burn"), map.ArrivalName);
+                    var ignition = text.Format("map.ignition", "m", prediction.BurnSeconds / 60, "s", prediction.BurnSeconds % 60);
+                    Assert.AreEqual($"{ignition}, {map.FoldedName}", map.ArrivalName);
                     Assert.AreEqual("132:05", Figures(panel.Q("map-clock")));
                     Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
                     Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));

@@ -50,6 +50,7 @@ hud.depot = 보급소로 이동
 hud.refueling = 급유 중
 hud.noFuelRoute = <fault>연료</fault> 부족
 map.arrival = 도착 {m}:{s:00}
+map.ignition = 점화까지 {m}:{s:00}
 map.matched = 궤도 일치
 map.pe = 근지점 {p:0.0}
 map.ap = 원지점 {a:0.0}

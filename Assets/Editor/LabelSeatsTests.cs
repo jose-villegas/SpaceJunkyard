@@ -227,6 +227,7 @@ namespace SpaceJunkyard.Tests
             var held = _places.Place(View(), labels, 4, 0.99)[0];
             Assert.AreEqual(seat.Box.Center, held.Box.Center);
             var switched = _places.Place(View(), labels, 4, 1.01)[0];
+            Assert.IsTrue(_places.Gliding);
             Assert.AreEqual(held.Box.Center, switched.Box.Center);
             var moved = _places.Place(View(), labels, 4, 1.12)[0];
             Assert.Less(moved.Box.Center.X, Center.X);
@@ -234,6 +235,8 @@ namespace SpaceJunkyard.Tests
             var safe = _places.Place(View(protect: new[] { ship }), labels, 4, 1.13)[0];
             Assert.IsFalse(ship.Overlaps(safe.Box, 6));
             Assert.Greater(safe.Box.Center.X, Center.X);
+            _places.Place(View(protect: new[] { ship }), labels, 4, 1.5);
+            Assert.IsFalse(_places.Gliding);
         }
 
         [Test]
@@ -319,17 +322,13 @@ namespace SpaceJunkyard.Tests
                 At(0, LabelSign.Magnet, 0, true), At(1, LabelSign.Timer, 50, number: 600),
                 At(2, LabelSign.Ap, 50), At(3, LabelSign.Pe, -150)
             };
-            var view = View();
-            _places.Place(view, labels, 4, 0);
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 600; i++)
+            _places.Place(View(), labels, 4, 0);
+            NoGarbage.InFrames(600, i =>
             {
                 labels[0].Point.X = (i - 300) / 8f;
                 labels[1].Number = 600 - i;
-                _places.Place(view, labels, 4, i / 60.0);
-            }
-            var made = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.AreEqual(0, made);
+                _places.Place(View(), labels, 4, i / 60.0);
+            });
         }
 
         private static LabelView View(LabelBox[] panels = null, LabelBox[] protect = null,

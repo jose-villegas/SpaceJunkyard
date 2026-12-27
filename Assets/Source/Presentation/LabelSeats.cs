@@ -118,6 +118,7 @@ namespace SpaceJunkyard.Presentation
         private int _total;
 
         internal LabelPointer? Pointer { get; private set; }
+        internal bool Gliding { get; private set; }
 
         internal LabelSeats(int capacity)
         {
@@ -131,6 +132,7 @@ namespace SpaceJunkyard.Presentation
         {
             _count = 0;
             Pointer = null;
+            Gliding = false;
         }
 
         internal ReadOnlySpan<LabelSeat> Place(LabelView view, ReadOnlySpan<LabelCandidate> candidates,
@@ -401,6 +403,7 @@ namespace SpaceJunkyard.Presentation
                 if (Free(view, glide))
                 {
                     seat.Box = glide;
+                    Gliding = true;
                 }
                 else
                 {

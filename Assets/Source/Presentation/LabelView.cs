@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
             Half = size / 2;
         }
 
+        internal bool Same(LabelBox other) => Center == other.Center && Half == other.Half;
+
         internal bool Overlaps(LabelBox other, float gap = 0)
         {
             var space = Vector2.Abs(Center - other.Center) - Half - other.Half;

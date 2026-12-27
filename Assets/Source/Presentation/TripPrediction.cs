@@ -200,8 +200,11 @@ namespace SpaceJunkyard.Presentation
         internal bool Active => Phase != TripPhase.None && Phase != TripPhase.Lost;
         internal bool Approaching => UntilMeeting > 0;
         internal double TargetRadius => Active ? _last.Destination.Radius : 0;
+        // Once braking starts the live apoapsis takes over from the full transfer ellipse.
+        internal double PlannedReach => Phase == TripPhase.SecondBurn ? TargetRadius : math.max(TargetRadius, ShipPath.Reach);
         // A replacement may already be in either burn this frame.
         internal bool Changed { get; private set; }
+        internal int Revision { get; private set; }
         internal TripPoint Ship { get; private set; }
         internal TripPoint Target { get; private set; }
         internal TripPoint Meeting { get; private set; }
@@ -221,6 +224,14 @@ namespace SpaceJunkyard.Presentation
         {
             var phase = trip.Phase();
             Changed = Replaced(trip, phase);
+            FastClock = speed * UiMotion.Middle >= 1;
+            if (!Changed && Phase == phase && trip.Flight.Remaining == _last.Flight.Remaining &&
+                trip.Orbit.CurrentAngle == _last.Orbit.CurrentAngle && trip.Orbit.Radius == _last.Orbit.Radius &&
+                trip.Destination.CurrentAngle == _last.Destination.CurrentAngle)
+            {
+                return;
+            }
+            Revision++;
             Phase = phase;
             _last = trip;
             var flight = trip.Flight;
@@ -229,7 +240,6 @@ namespace SpaceJunkyard.Presentation
             ToCutoff = phase == TripPhase.SecondBurn && UntilMeeting == 0 ? flight.Remaining : 0;
             MeetingSeconds = (int)math.ceil(UntilMeeting);
             BurnSeconds = (int)math.ceil(UntilBurn > 0 ? UntilBurn : ToCutoff);
-            FastClock = speed * UiMotion.Middle >= 1;
             Bars = UntilBurn > 0 && !flight.Phasing;
             Ship = new TripPoint(trip.Body, trip.Orbit, UntilMeeting);
             Target = Active ? new TripPoint(trip.TargetBody, trip.Destination, UntilMeeting) : default;

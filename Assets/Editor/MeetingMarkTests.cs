@@ -33,6 +33,7 @@ namespace SpaceJunkyard.Tests
                 foreach (var speed in GameDynamics.Speeds)
                 {
                     bridge.RequestSpeed(speed);
+                    var start = previous;
                     var frames = 0;
                     var carry = false;
                     yield return TestClock.Trip(5, () =>
@@ -42,8 +43,8 @@ namespace SpaceJunkyard.Tests
                             return false;
                         }
                         carry |= CheckClockFrame(bridge, map, space, ref previous);
-                        return ++frames == 48;
-                    }, 1f / 24);
+                        return ++frames >= 10 && previous < start;
+                    }, 1f / 12);
                     Assert.AreEqual(speed == 1, carry, $"Minute carry at {speed}x");
                 }
             }

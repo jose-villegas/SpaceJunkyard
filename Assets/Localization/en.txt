@@ -50,6 +50,7 @@ hud.depot = To depot
 hud.refueling = Refueling
 hud.noFuelRoute = No <fault>fuel route</fault>
 map.arrival = Arrival {m}:{s:00}
+map.ignition = Engines start in {m}:{s:00}
 map.matched = Orbit matched
 map.pe = Perigee {p:0.0}
 map.ap = Apogee {a:0.0}
