@@ -22,6 +22,7 @@ namespace SpaceJunkyard.Presentation
         internal LabelSign Second { get; private set; }
         internal bool Map { get; private set; }
         internal OrbitBead Bead { get; private set; }
+        internal VisualElement Face => Bead == null || Bead.layout.width > 0 ? Bead : Source;
 
         internal LabelHit(Vector2 at, VisualElement follow = null) : this()
         {
@@ -32,15 +33,22 @@ namespace SpaceJunkyard.Presentation
 
         internal void Offer(FloatingLabel label, bool map, bool visible = true)
         {
-            if (visible && (_follow == null || _follow == label) && label.layout.width > 0 && label.First.layout.width > 0)
+            // The compact map keeps the burn digits when both times are too long for the flame.
+            if (visible && (_follow == null || _follow == label) && label.layout.width > 0 &&
+                (label.First.layout.width > 0 || map && label.First.Sign == LabelSign.Flame))
             {
                 Offer(label, label.worldBound, label.First.Sign, label.Second, map);
             }
         }
 
         internal void Corners(VisualElement owner, Vector2 center, float radius, LabelSign sign, bool map,
-            int visible = OrbitMarks.TargetMark.All)
+            (Vector2 Center, float Radius) ship, int visible = OrbitMarks.TargetMark.All)
         {
+            // The ship owns its disc, even inside a corner's extra finger room. A held sign follows its owner.
+            if (_follow == null && (_at - ship.Center).sqrMagnitude <= ship.Radius * ship.Radius)
+            {
+                return;
+            }
             if (radius <= 22 && visible == OrbitMarks.TargetMark.All)
             {
                 var half = Vector2.one * (radius + 2);
@@ -116,6 +124,7 @@ namespace SpaceJunkyard.Presentation
 
     internal sealed class LabelTaps : IDisposable
     {
+        private const float Narrowest = 118;
         private readonly OrbitMap _map;
         private readonly SpaceMarks _marks;
         private readonly SalvageHudSystem _bridge;
@@ -238,13 +247,12 @@ namespace SpaceJunkyard.Presentation
             _tag.Leave(MessageEnd.Replaced, true);
             _open = hit;
             _cutoff = Cutoff(hit);
-            var bead = _down.Bead;
-            _sign = bead?.Sign ?? hit.First;
+            _sign = _down.Bead?.Sign ?? hit.First;
             _start = Time.unscaledTimeAsDouble;
             _placed = Vector2.negativeInfinity;
             _tag.style.maxWidth = StyleKeyword.Null;
             Write(true);
-            ClayTouch.Tap(bead ?? _corners, touch);
+            ClayTouch.Tap(_down.Face ?? _corners, touch);
             Place();
         }
 
@@ -305,20 +313,17 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             _blocked[count++] = _open.Bounds;
-            if (!Beside(_safe.worldBound, _tag.layout.size, _blocked.AsSpan(0, count), out var at))
+            var size = _tag.layout.size;
+            if (!Beside(_safe.worldBound, size, _blocked.AsSpan(0, count), out var at))
             {
                 // Allow the same words to wrap taller in the gap between the two side panels.
-                var width = _tag.layout.width;
-                if (width > 119)
+                var narrower = Mathf.Max(Narrowest, size.x - 36);
+                if (_tag.style.maxWidth.value.value != narrower)
                 {
                     _tag.style.visibility = Visibility.Hidden;
-                    _tag.style.maxWidth = Mathf.Max(118, width - 36);
+                    _tag.style.maxWidth = narrower;
+                    return;
                 }
-                else
-                {
-                    Close();
-                }
-                return;
             }
             if (_tag.style.visibility.keyword != StyleKeyword.Null)
             {
@@ -332,55 +337,71 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The closest free place lies against the sign, a panel edge or the edge of the safe area.
+        // Try wrapping before accepting any overlap. At the narrowest width always show the note.
         internal static bool Beside(Rect sky, Vector2 size, ReadOnlySpan<Rect> obstacles, out Vector2 at)
         {
-            return Fit(sky, size, obstacles, 6, out at) || Fit(sky, size, obstacles, 0, out at);
+            return Fit(sky, size, obstacles, 6, out at) || Fit(sky, size, obstacles, 0, out at) || size.x <= Narrowest + 1;
         }
 
         private static bool Fit(Rect sky, Vector2 size, ReadOnlySpan<Rect> obstacles, float gap, out Vector2 at)
         {
             var wish = obstacles[^1].center - size / 2;
             var best = float.PositiveInfinity;
-            at = default;
-            for (var x = -1; x < obstacles.Length * 2; x++)
+            var fallback = gap == 0;
+            var least = fallback ? float.PositiveInfinity : 0;
+            var first = fallback ? -3 : -1;
+            var last = Vector2.Max(sky.min, sky.max - size);
+            at = sky.min;
+            for (var x = first; x < obstacles.Length * 2; x++)
             {
                 var left = Edge(obstacles, x, 0, wish.x, size.x, gap);
-                left = Mathf.Clamp(left, sky.xMin, sky.xMax - size.x);
-                for (var y = -1; y < obstacles.Length * 2; y++)
+                left = Mathf.Clamp(left, sky.xMin, last.x);
+                for (var y = first; y < obstacles.Length * 2; y++)
                 {
                     var top = Edge(obstacles, y, 1, wish.y, size.y, gap);
-                    var spot = new Rect(new Vector2(left, Mathf.Clamp(top, sky.yMin, sky.yMax - size.y)), size);
+                    var spot = new Rect(new Vector2(left, Mathf.Clamp(top, sky.yMin, last.y)), size);
                     var cost = (spot.position - wish).sqrMagnitude;
-                    if (cost < best && Clear(spot, obstacles))
+                    if (least == 0 && cost >= best)
                     {
-                        (at, best) = (spot.position, cost);
+                        continue;
+                    }
+                    var covered = Covered(spot, obstacles, least);
+                    if (covered < least || covered == least && cost < best)
+                    {
+                        (at, least, best) = (spot.position, covered, cost);
                     }
                 }
             }
-            return best < float.PositiveInfinity && size.x <= sky.width && size.y <= sky.height;
+            return least == 0 && best < float.PositiveInfinity && size.x <= sky.width && size.y <= sky.height;
         }
 
         private static float Edge(ReadOnlySpan<Rect> obstacles, int index, int axis, float center, float size, float gap)
         {
             if (index < 0)
             {
-                return center;
+                // Clamp the two extremes to the safe edges, including when both lie inside panels.
+                return index == -1 ? center : index == -2 ? float.NegativeInfinity : float.PositiveInfinity;
             }
             var box = obstacles[index / 2];
             return index % 2 == 0 ? box.min[axis] - size - gap : box.max[axis] + gap;
         }
 
-        private static bool Clear(Rect spot, ReadOnlySpan<Rect> obstacles)
+        private static float Covered(Rect spot, ReadOnlySpan<Rect> obstacles, float least)
         {
+            var area = 0f;
             foreach (var box in obstacles)
             {
-                if (box.Overlaps(spot))
+                if (!box.Overlaps(spot))
                 {
-                    return false;
+                    continue;
+                }
+                area += SafeArea.Overlap(spot, box);
+                if (area > least)
+                {
+                    break;
                 }
             }
-            return true;
+            return area;
         }
     }
 }

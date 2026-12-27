@@ -88,6 +88,9 @@ namespace SpaceJunkyard.Presentation
             return first == _bead || at.x < (first.worldBound.center.x + _bead.worldBound.center.x) / 2 ? first : _bead;
         }
 
+        // After the meeting the flame, possibly beside Pe or Ap, points at the ship itself.
+        internal void BurnMark(float scale) => _bead.Emphasize(scale);
+
         internal void Signs(LabelSign first, LabelSign second, bool number)
         {
             if (_first != first || _second != second)
@@ -321,6 +324,8 @@ namespace SpaceJunkyard.Presentation
     // At 12 to 14 points these signs need a heavier stroke than the same Lucide signs in a line of text.
     internal sealed class OrbitBead : Label
     {
+        private float _inkScale = 1;
+
         internal LabelSign Sign { get; private set; }
 
         internal OrbitBead(LabelSign sign)
@@ -344,6 +349,15 @@ namespace SpaceJunkyard.Presentation
             MarkDirtyRepaint();
         }
 
+        internal void Emphasize(float scale)
+        {
+            if (_inkScale != scale)
+            {
+                _inkScale = scale;
+                MarkDirtyRepaint();
+            }
+        }
+
         private void Draw(MeshGenerationContext context)
         {
             if (Sign is LabelSign.None or LabelSign.Pe or LabelSign.Ap)
@@ -351,7 +365,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var pen = context.painter2D;
-            var unit = resolvedStyle.fontSize / 24;
+            var unit = _inkScale * resolvedStyle.fontSize / 24;
             var origin = contentRect.center - Vector2.one * (12 * unit);
             pen.strokeColor = resolvedStyle.color;
             pen.lineCap = LineCap.Round;

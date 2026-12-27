@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -56,7 +57,7 @@ namespace SpaceJunkyard.Tests
         {
             var hit = new LabelHit(new Vector2(14, -12));
             hit.Offer(_a, new Rect(-10, -40, 100, 21), LabelSign.Magnet, LabelSign.Timer, false);
-            hit.Corners(_b, Vector2.zero, 14, LabelSign.Magnet, false);
+            hit.Corners(_b, Vector2.zero, 14, LabelSign.Magnet, false, default);
             Assert.AreSame(_b, hit.Source);
             Assert.AreEqual(LabelSign.None, hit.Second);
         }
@@ -66,11 +67,34 @@ namespace SpaceJunkyard.Tests
         {
             const int exceptBottomRight = 0b1110;
             var hidden = new LabelHit(new Vector2(14, 14));
-            hidden.Corners(_a, Vector2.zero, 14, LabelSign.Magnet, false, exceptBottomRight);
+            hidden.Corners(_a, Vector2.zero, 14, LabelSign.Magnet, false, default, exceptBottomRight);
             Assert.IsNull(hidden.Source);
             var visible = new LabelHit(new Vector2(-14, 14));
-            visible.Corners(_a, Vector2.zero, 14, LabelSign.Magnet, false, exceptBottomRight);
+            visible.Corners(_a, Vector2.zero, 14, LabelSign.Magnet, false, default, exceptBottomRight);
             Assert.AreSame(_a, visible.Source);
+            var beside = new LabelHit(new Vector2(6, 14));
+            beside.Corners(_a, Vector2.zero, 14, LabelSign.Magnet, false, (new Vector2(14, 14), 8), exceptBottomRight);
+            Assert.IsNull(beside.Source, "A visible corner's extra reach stops at the ship");
+        }
+
+        [TestCase(8, 7, 0, 0, 0)]
+        [TestCase(12, 8, 0, 8, 0)]
+        [TestCase(26, 22, 0, 14, 14)]
+        [TestCase(5, 7, 18, 20, 0)]
+        public void TheShipKeepsItsPlaceInsideTheCornerTouchArea(float radius, float clearance, float offset, float x, float y)
+        {
+            var center = new Vector2(260, 140);
+            var ship = center + Vector2.right * offset;
+            var at = center + new Vector2(x, y);
+            var hit = new LabelHit(at);
+            hit.Corners(_a, center, radius, LabelSign.Fuel, radius <= 8, (ship, clearance));
+            Assert.IsNull(hit.Source);
+            var roll = new LabelHit(center - Vector2.one * radius);
+            roll.Corners(_a, center, radius, LabelSign.Fuel, radius <= 8, (ship, clearance));
+            Assert.AreSame(_a, roll.Source);
+            var follow = new LabelHit(center, _a);
+            follow.Corners(_a, center, radius, LabelSign.Fuel, radius <= 8, (ship, clearance));
+            Assert.IsTrue(roll.Same(follow), "A tap on the clay can still follow the moving mark");
         }
 
         [Test]
@@ -78,11 +102,11 @@ namespace SpaceJunkyard.Tests
         {
             var center = new Vector2(260, 140);
             var hit = new LabelHit(center);
-            hit.Corners(_a, center, 92, LabelSign.Fuel, false);
+            hit.Corners(_a, center, 92, LabelSign.Fuel, false, (center, 88));
             Assert.IsNull(hit.Source);
             var corner = center + new Vector2(-92, 92);
             hit = new LabelHit(corner + new Vector2(18, 19));
-            hit.Corners(_a, center, 92, LabelSign.Fuel, false);
+            hit.Corners(_a, center, 92, LabelSign.Fuel, false, (center, 88));
             Assert.AreSame(_a, hit.Source);
             Assert.AreEqual(corner, hit.Bounds.center);
         }
@@ -111,7 +135,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ATagFitsAnExactGapWithoutCoveringEitherControl()
+        public void ATagUsesAnExactGapOrCoversOnlyTheMissingStripAfterWrapping()
         {
             var sky = new Rect(0, 0, 451, 254);
             var boxes = new[] { new Rect(0, 0, 225, 160), new Rect(0, 220, 225, 34),
@@ -119,6 +143,10 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(LabelTaps.Beside(sky, new Vector2(221, 60), boxes, out var at));
             Assert.AreEqual(160, at.y);
             Assert.LessOrEqual(at.x + 221, 225);
+            // Even wrapped to the narrowest width, the note needs 16 points more than the gap.
+            Assert.IsFalse(LabelTaps.Beside(sky, new Vector2(221, 76), boxes, out _));
+            Assert.IsTrue(LabelTaps.Beside(sky, new Vector2(118, 76), boxes, out at));
+            Assert.AreEqual(new Vector2(107, 144), at, "Of equally clear places, prefer the closest to the sign");
         }
 
         [Test]
@@ -133,7 +161,13 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(1, peak.Scale(LabelSign.Ap));
                 Assert.IsTrue(new LabelBeat(LabelSign.Pe, LowBeat.Swing).Same(default));
                 Assert.IsTrue(new LabelBeat(LabelSign.Pe, 2 * LowBeat.Round).Same(default));
+                var flame = new LabelBeat(LabelSign.Flame, LowBeat.Swing / 2);
+                Assert.AreEqual(1, flame.AtShip(0), "Ignition is still ahead");
+                Assert.AreEqual(1.28f, flame.AtShip(2), 0.001f);
+                Assert.AreEqual(1, peak.AtShip(2));
+                Assert.AreEqual(1, new LabelBeat(LabelSign.Flame, LowBeat.Swing).AtShip(2));
                 UiMotion.Reduced = true;
+                Assert.AreEqual(1, new LabelBeat(LabelSign.Flame, LowBeat.Swing / 2).AtShip(2));
                 var still = new LabelBeat(LabelSign.Pe, LowBeat.Swing / 2);
                 Assert.AreEqual(1, still.Scale(LabelSign.Pe));
                 Assert.IsTrue(still.Still);
@@ -235,6 +269,21 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(tag.worldBound.Overlaps(hit.Bounds));
                     tag.Leave(MessageEnd.SentAway, true);
                 }
+                var flight = World.GetComponentData<OrbitTransfer>(bridge.Selected);
+                AdvanceToMeeting(bridge, flight, (flight.UntilArrival - flight.Remaining) / 2);
+                var burn = _root.Q("map-burn");
+                yield return TestClock.Trip(5, () => bridge.Trip.ToCutoff > 0 && Shown(burn));
+                yield return LayoutSettles();
+                var flame = _root.Q("space").Query<OrbitBead>().Where(bead => bead.Sign == LabelSign.Flame).First();
+                Assert.IsNotNull(flame);
+                var radius = map.ShipRadius;
+                Tap(burn.worldBound.center);
+                yield return Within(3, () => map.ShipRadius > radius * 1.1f);
+                Assert.AreEqual(map.ShipRadius / radius, Field<float>(flame, "_inkScale"), 0.001f);
+                Assert.AreEqual(LocalizerHost.Current.Get("yard.burn"), tag.Q<RoleText>(className: "words").Words);
+                yield return Within(3, () => map.ShipRadius == radius);
+                Assert.AreEqual(1, Field<float>(flame, "_inkScale"));
+                Assert.IsTrue(tag.Shown);
             }
             finally
             {

@@ -71,6 +71,10 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     yield return null;
                     CheckFit(panel, language.Code);
+                    if (language.Code == "de")
+                    {
+                        yield return CheckJoinedNote(panel, text);
+                    }
                     var pe = text.Format("map.pe", "p", 144.0);
                     var ap = text.Format("map.ap", "a", 144.0);
                     Assert.AreEqual($"{pe} · {ap}", map.RadiiName);
@@ -102,6 +106,17 @@ namespace SpaceJunkyard.Tests
                 yield return CheckReopening(panel);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
+                var wait = TripPredictionTests.Plan(preparation: 610000);
+                prediction.Update(wait);
+                map.Show(wait.Orbit, wait.Flight, prediction, exposure, true);
+                yield return LayoutSettles();
+                var digits = panel.Q<FloatingLabel>("map-burn");
+                Assert.IsTrue(Shown(digits) && !Shown(digits.First));
+                var hit = new LabelHit(digits.worldBound.center);
+                map.Offer(ref hit);
+                Assert.AreSame(digits, hit.Source);
+                Assert.AreSame(digits, hit.Face);
+                Assert.AreEqual(LabelSign.Flame, hit.First);
                 // Sample between ticks: advancing through a long wait can land just above a whole second.
                 var braking = MapTrip(-1.5);
                 prediction.Update(braking);
@@ -401,6 +416,28 @@ namespace SpaceJunkyard.Tests
                 yield return CheckGrowingRadius(panel.Q("pe-value"), map, exposure, trip, prediction);
             }
             map.Folded(new TripPrediction(), false);
+        }
+
+        private static IEnumerator CheckJoinedNote(VisualElement panel, ILocalizer text)
+        {
+            var ap = new LabelHit(panel.worldBound.center);
+            ap.Offer(panel, panel.worldBound, LabelSign.Ap, LabelSign.Timer, false);
+            var (heading, words) = ap.Explain(text, new MapEnds(26, 44), false);
+            var note = new PopUp { InPlace = true };
+            note.AddToClassList("note");
+            panel.parent.Add(note);
+            try
+            {
+                note.Show(MessageLevel.Info, words, heading: heading);
+                yield return LayoutSettles();
+                var body = note.Q<RoleText>(className: "words");
+                var width = body.MeasureTextSize(words, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                Assert.LessOrEqual(width, note.contentRect.width + 1, "One line for each sign on the smallest phone");
+            }
+            finally
+            {
+                note.RemoveFromHierarchy();
+            }
         }
 
         private static void CheckMapTimes(VisualElement panel)

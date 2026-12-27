@@ -20,6 +20,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Same(LabelBeat other) => Sign == other.Sign && Growth == other.Growth && Still == other.Still;
 
         internal float Scale(LabelSign sign) => Sign == sign ? 1 + Growth : 1;
+
+        internal float AtShip(double toCutoff) => toCutoff > 0 ? Scale(LabelSign.Flame) : 1;
     }
 
     // Marks are centred on the physical points even where the labels have had to move aside.

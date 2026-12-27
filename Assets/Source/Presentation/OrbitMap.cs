@@ -53,6 +53,7 @@ namespace SpaceJunkyard.Presentation
         private LabelBeat _beat;
 
         internal MeetingClock Meeting { get; } = new();
+        internal float ShipRadius => 7 * _beat.AtShip(_trip.ToCutoff);
 
         // The spoken forms keep the full names in the player's language.
         internal string ArrivalName
@@ -97,6 +98,7 @@ namespace SpaceJunkyard.Presentation
             _times.RegisterCallback<GeometryChangedEvent>(FitTimes);
             _arrivalRow.RegisterCallback<GeometryChangedEvent>(FitTimes);
             _flame = new FloatingLabel(_times, "map-burn", LabelSign.Flame, true);
+            _flame.AddToClassList(Shared.Press.Presses.PressClass);
             _clock = new FloatingLabel(_times, "map-clock", LabelSign.Timer, true, true);
             var radii = panel.Q("radii");
             _low = new FloatingLabel(radii, "pe-value", LabelSign.Pe, true);
@@ -166,7 +168,8 @@ namespace SpaceJunkyard.Presentation
             if (_trip.Active && _scale > 0)
             {
                 var center = _tracks.LocalToWorld(Project(_trip.Target.Local));
-                hit.Corners(_tracks, center, _trip.Phase == TripPhase.Arrived ? 8 : 5, _trip.TargetSign, true, _targetMark.Visible);
+                hit.Corners(_tracks, center, _trip.Phase == TripPhase.Arrived ? 8 : 5, _trip.TargetSign, true,
+                    (_tracks.LocalToWorld(Project(_ship)), ShipRadius), _targetMark.Visible);
             }
         }
 
@@ -428,10 +431,10 @@ namespace SpaceJunkyard.Presentation
             {
                 var target = Project(_trip.Target.Local);
                 var joined = _trip.Phase == TripPhase.Arrived;
-                _targetMark.Draw(context, _colors, target, joined ? 8 : 5, ship, 7, joined,
+                _targetMark.Draw(context, _colors, target, joined ? 8 : 5, ship, ShipRadius, joined,
                     _trip.Goal != TripGoal.Pocket, _beat.Scale(_trip.TargetSign));
             }
-            Dot(pen, ship, 7, _burning ? _colors.Target : _sunlit ? _colors.Orbit : _colors.Shadow);
+            Dot(pen, ship, ShipRadius, _burning ? _colors.Target : _sunlit ? _colors.Orbit : _colors.Shadow);
             Dot(pen, ship, 4, _colors.Ship);
         }
 

@@ -117,7 +117,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (_visible)
             {
-                hit.Corners(_space, _space.LocalToWorld(_target), _radius, _bridge.Trip.TargetSign, false, _targetMark.Visible);
+                hit.Corners(_space, _space.LocalToWorld(_target), _radius, _bridge.Trip.TargetSign, false,
+                    (_space.LocalToWorld(_vessel), _clearance), _targetMark.Visible);
             }
         }
 
@@ -131,6 +132,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _bridge.SizeRing(_ringRadius * beat.Scale(LabelSign.Timer));
             }
+            _labels[Burn].BurnMark(beat.AtShip(_bridge.Trip.ToCutoff));
             _beat = beat;
             _space.MarkDirtyRepaint();
         }

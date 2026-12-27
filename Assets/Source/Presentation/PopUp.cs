@@ -133,14 +133,14 @@ namespace SpaceJunkyard.Presentation
             RegisterCallback<PointerCaptureOutEvent>(evt => Lose(evt.pointerId));
             RegisterCallback<PointerEnterEvent>(evt =>
             {
-                if (evt.pointerType != PointerType.touch)
+                if (!OffScreen && evt.pointerType != PointerType.touch)
                 {
                     ShowOut(true);
                 }
             });
             RegisterCallback<PointerLeaveEvent>(evt =>
             {
-                if (evt.pointerType != PointerType.touch)
+                if (!OffScreen && evt.pointerType != PointerType.touch)
                 {
                     _time.Held = false;
                     ShowOut(false);
@@ -151,15 +151,28 @@ namespace SpaceJunkyard.Presentation
             {
                 _root = evt.destinationPanel.visualTree;
                 _root.RegisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
+                ShowOut(false);
+                if (_stage == Stage.Away)
+                {
+                    pickingMode = PickingMode.Ignore;
+                    style.display = DisplayStyle.None;
+                }
                 ClayFaces.Dress(this);
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 _root?.UnregisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
                 _root = null;
-                // Its screen is gone, so there is nothing below to get the finger.
+                // A style change here can start a transition after Unity has cancelled the last one.
+                var notify = Shown;
                 LetGo();
-                Leave(MessageEnd.Aside, true);
+                _second = -1;
+                Kept = false;
+                Stop();
+                if (notify)
+                {
+                    Left?.Invoke(MessageEnd.Aside);
+                }
             });
         }
 
@@ -444,10 +457,15 @@ namespace SpaceJunkyard.Presentation
 
         private void Hide()
         {
+            Stop();
+            style.display = DisplayStyle.None;
+        }
+
+        private void Stop()
+        {
             _stage = Stage.Away;
             _length = 0;
             _frames.Pause();
-            style.display = DisplayStyle.None;
         }
 
         private void Land(PointerDownEvent evt)
