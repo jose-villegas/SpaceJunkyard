@@ -186,7 +186,8 @@ namespace SpaceJunkyard.Tests
         private IEnumerator CheckScrolling(ScrollView list, string where)
         {
             var ship = Ship(World);
-            Assert.GreaterOrEqual(list.worldBound.yMin, _root.Q("fleet-panel").worldBound.yMin - 0.1f, $"{where}: a picture on its way out shows over the edge");
+            var edge = _root.Q("fleet-panel").worldBound;
+            Assert.IsTrue(list.worldBound.yMin > edge.yMin + 0.4f && list.worldBound.yMax < edge.yMax - 0.4f, $"{where}: a picture on its way out shows at the edge");
             var fade = list.hierarchy.Children().Single(child => child.name == "fade-bottom");
             Assert.IsTrue(fade.ClassListContains("shown"), $"{where}: a soft edge says that it goes on");
             // The second ship, not the one in view.

@@ -72,7 +72,7 @@
 }
 /* Its soft edges end at the round corners of the panel. */
 #fleet-list.scrolls {
-    margin-top: 0;
+    margin: 1px 0;
     border-radius: var(--round-panel);
     overflow: hidden;
 }
@@ -88,7 +88,7 @@
 }
 /* Room for the badges inside the edge. */
 #fleet-list.scrolls #fleet-row {
-    padding-top: 3px;
+    padding-top: 2px;
 }
 /* Digits end above their line, so the pair would stand too high. */
 #fleet-toggle .fold-value {

@@ -88,6 +88,9 @@
 .question .question-answers .plain {
     --kind: "button-words";
 }
+.question .question-answers .plain.locked {
+    --kind: "none";
+}
 .question .question-answers #ask-do {
     margin-left: 8px;
 }
