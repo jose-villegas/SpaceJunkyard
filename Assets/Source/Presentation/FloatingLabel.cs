@@ -199,7 +199,7 @@ namespace SpaceJunkyard.Presentation
             var direction = delta / distance;
             var side = new Vector2(-direction.y, direction.x);
             var end = centre + direction * Mathf.Min(distance, 17 * scale);
-            var tint = new Color(1, 1, 1, opacity);
+            var tint = OrbitColors.Tint(opacity);
             // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.
             for (var layer = 3; layer > 0; layer--)
             {
@@ -209,7 +209,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (distance > 19 * scale)
             {
-                // Overlap under the opaque tip so antialiasing cannot leave a seam.
+                // Overlap under the opaque tip so its smoothed edge cannot leave a seam.
                 Leader(pen, centre, mark, colors.Rim * tint, (ClayFaces.Colour(_bead) ?? colors.Target) * tint, strong);
             }
             Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);

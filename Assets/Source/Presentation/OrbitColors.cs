@@ -29,6 +29,9 @@ namespace SpaceJunkyard.Presentation
         internal Color BeadTip { get; private set; }
         internal Color BeadShadow { get; private set; }
 
+        // No colour of its own: it dims what it is multiplied with, and lets what lies behind show through.
+        internal static Color Tint(float opacity, float light = 1) => new(light, light, light, opacity);
+
         // Nothing before the style sheets of the screen have arrived.
         internal static OrbitColors Read(ICustomStyle style)
         {
