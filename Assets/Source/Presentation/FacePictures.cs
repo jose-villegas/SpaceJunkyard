@@ -229,7 +229,8 @@ namespace SpaceJunkyard.Presentation
             if (!there && (near == null || spent < Budget))
             {
                 own ??= Find(kind, tone, face, rim, layout, corners, scale);
-                if (near == null || own.Work.IsCompleted)
+                // With another in its place it goes to its page when the next frame begins, and not beside all that is drawn in this one.
+                if (near == null)
                 {
                     Finish(own);
                     there = true;
@@ -274,6 +275,8 @@ namespace SpaceJunkyard.Presentation
             Vector2 place, in FadeStrip strip)
         {
             using var _ = Cost.Auto();
+            Spent();
+            var began = Stopwatch.GetTimestamp();
             var layout = new Layout(kind, size, corners, scale);
             var there = Known.TryGetValue(Key(kind, tone, face, rim, layout, corners, scale), out var picture) && picture.Loose == null;
             picture = there ? picture : Nearest(kind, tone, face, layout, corners, scale);
@@ -282,19 +285,16 @@ namespace SpaceJunkyard.Presentation
                 return null;
             }
             Cut(picture, layout, Vector2.one);
-            float page = picture.Page.width;
-            strip.Lay(context, picture.Page, new[] { ToX[1] / scale - place.x, ToX[2] / scale - place.x }, new[] { ToY[1] / scale - place.y, ToY[2] / scale - place.y },
-                at => new Vector2(picture.At.x + Along(ToX, FromX, (at.x + place.x) * scale, layout.Wide), picture.At.y + Along(ToY, FromY, (at.y + place.y) * scale, layout.High)) / page,
-                Color.white);
+            strip.Lay(context, picture.Page, new Rect(-place, new Vector2(layout.Wide, layout.High) / scale), Along(ToX, FromX, place.x, picture.At.x),
+                Along(ToY, FromY, place.y, picture.At.y), Color.white);
+            _spent += Stopwatch.GetTimestamp() - began;
             return there;
-        }
 
-        // Where in the picture a place on the face comes from.
-        private static float Along(float[] to, float[] from, float at, float size)
-        {
-            at = Mathf.Clamp(at, 0, size);
-            var part = at < to[1] ? 0 : at < to[2] ? 1 : 2;
-            return Mathf.Lerp(from[part], from[part + 1], Mathf.InverseLerp(to[part], to[part + 1], at));
+            Cuts Along(float[] to, float[] from, float start, float at)
+            {
+                return new Cuts(new Vector4(to[0], to[1], to[2], to[3]) / scale - start * Vector4.one,
+                    (new Vector4(from[0], from[1], from[2], from[3]) + at * Vector4.one) / picture.Page.width);
+            }
         }
 
         // What is kept at the edges, and between which places the picture is cut, on the face and in the picture.

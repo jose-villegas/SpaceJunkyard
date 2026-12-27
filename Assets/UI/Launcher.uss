@@ -228,6 +228,8 @@
     border-radius: var(--round-panel);
 }
 #language-card {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
     /* The soft end of the list stays clear of the rim. */
     padding: 14px 8px;
     width: 86%;

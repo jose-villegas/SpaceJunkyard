@@ -11,11 +11,6 @@
         <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">
             <!-- One panel: what the list shows, then the list. It keeps its room while the list is folded. -->
             <ui:VisualElement name="parts" class="panel">
-                <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
-                    <!-- Only in the compact layout, where the side panels fold away. -->
-                    <ui:Button name="tray-toggle" class="choice fold glyph" />
-                    <ui:Button name="parts-filter" class="choice glyph" />
-                </ui:VisualElement>
                 <ui:VisualElement name="tray">
                     <!-- On a small screen the cards slide up and down behind this window. -->
                     <ui:VisualElement name="shelf" class="press-slides" usage-hints="DynamicTransform">
@@ -26,6 +21,12 @@
                     </ui:VisualElement>
                     <!-- The kinds of parts, above the cards while the filter is open, and over those still on their way. -->
                     <ui:ScrollView name="filter-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+                </ui:VisualElement>
+                <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
+                <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
+                    <!-- Only in the compact layout, where the side panels fold away. -->
+                    <ui:Button name="tray-toggle" tabindex="1" class="choice fold glyph" />
+                    <ui:Button name="parts-filter" tabindex="1" class="choice glyph" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="modes">

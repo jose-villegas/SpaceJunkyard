@@ -164,7 +164,7 @@ namespace SpaceJunkyard.Presentation
                 var drawn = clay?.Cover(context, place, strip);
                 if (drawn == null)
                 {
-                    strip.Lay(context, null, Array.Empty<float>(), Array.Empty<float>(), _ => default, resolvedStyle.color);
+                    strip.Lay(context, null, default, default, default, resolvedStyle.color);
                 }
                 if (clay != null && drawn != true)
                 {
@@ -185,6 +185,10 @@ namespace SpaceJunkyard.Presentation
         // Light adds up in linear colours, where a tenth of a bright word still looks a third as bright. This way it seems to go evenly.
         private const float Eye = 2.2f;
 
+        // Filled anew for each strip.
+        private static readonly List<float> Across = new();
+        private static readonly List<float> Down = new();
+
         private readonly Rect _area;
         private readonly EdgeFades.Edge _edge;
 
@@ -197,47 +201,68 @@ namespace SpaceJunkyard.Presentation
             (_area, _edge) = (area, edge);
         }
 
-        // The cuts are places where the picture is stretched another way, and from says which part of it lies at a point.
-        internal void Lay(MeshGenerationContext context, Texture picture, float[] cutsX, float[] cutsY, Func<Vector2, Vector2> from, Color tint)
+        // The picture lies on the face in three parts each way, cut at these places of the strip and of the picture. Beyond the face
+        // its edge goes on. Without a picture it is one colour.
+        internal void Lay(MeshGenerationContext context, Texture picture, Rect face, in Cuts x, in Cuts y, Color tint)
         {
-            var xs = Lines(_area.xMin, _area.xMax, cutsX, Sideways);
-            var ys = Lines(_area.yMin, _area.yMax, cutsY, !Sideways);
-            var mesh = context.Allocate(xs.Length * ys.Length, 6 * (xs.Length - 1) * (ys.Length - 1), picture);
-            foreach (var y in ys)
+            Fill(Across, _area.xMin, _area.xMax, x, Sideways);
+            Fill(Down, _area.yMin, _area.yMax, y, !Sideways);
+            var mesh = context.Allocate(Across.Count * Down.Count, 6 * (Across.Count - 1) * (Down.Count - 1), picture);
+            foreach (var down in Down)
             {
-                foreach (var x in xs)
+                foreach (var across in Across)
                 {
-                    var part = from(new Vector2(x, y));
                     var seen = tint;
-                    seen.a *= Cover(x, y);
-                    mesh.SetNextVertex(new Vertex { position = new Vector3(x, y, Vertex.nearZ), tint = seen, uv = new Vector2(part.x, 1 - part.y) });
+                    seen.a *= Cover(across, down);
+                    var part = picture == null
+                        ? Vector2.zero
+                        : new Vector2(x.From(Mathf.Clamp(across, face.xMin, face.xMax)), 1 - y.From(Mathf.Clamp(down, face.yMin, face.yMax)));
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(across, down, Vertex.nearZ), tint = seen, uv = part });
                 }
             }
-            for (var row = 0; row < ys.Length - 1; row++)
+            for (var row = 0; row < Down.Count - 1; row++)
             {
-                for (var column = 0; column < xs.Length - 1; column++)
+                for (var column = 0; column < Across.Count - 1; column++)
                 {
-                    var corner = row * xs.Length + column;
                     // Clockwise as the panel draws them.
-                    foreach (var next in new[] { corner, corner + 1, corner + xs.Length + 1, corner + xs.Length + 1, corner + xs.Length, corner })
-                    {
-                        mesh.SetNextIndex((ushort)next);
-                    }
+                    var upper = row * Across.Count + column;
+                    var lower = upper + Across.Count;
+                    mesh.SetNextIndex((ushort)upper);
+                    mesh.SetNextIndex((ushort)(upper + 1));
+                    mesh.SetNextIndex((ushort)(lower + 1));
+                    mesh.SetNextIndex((ushort)(lower + 1));
+                    mesh.SetNextIndex((ushort)lower);
+                    mesh.SetNextIndex((ushort)upper);
                 }
             }
         }
 
-        private float[] Lines(float from, float to, float[] cuts, bool fades)
+        private void Fill(List<float> lines, float from, float to, in Cuts cuts, bool fades)
         {
-            var lines = new SortedSet<float>(Array.FindAll(cuts, cut => cut > from && cut < to)) { from, to };
+            lines.Clear();
+            lines.Add(from);
+            lines.Add(to);
             for (var i = 1; fades && i <= Steps; i++)
             {
                 var away = Clear * i / Steps;
-                lines.Add(_edge is EdgeFades.Edge.Top or EdgeFades.Edge.Left ? to - away : from + away);
+                Put(lines, _edge is EdgeFades.Edge.Top or EdgeFades.Edge.Left ? to - away : from + away);
             }
-            var all = new float[lines.Count];
-            lines.CopyTo(all);
-            return all;
+            Put(lines, cuts.To.y);
+            Put(lines, cuts.To.z);
+        }
+
+        // Between the two ends and in order, each only once.
+        private static void Put(List<float> lines, float line)
+        {
+            var at = lines.Count - 1;
+            while (at > 0 && lines[at] >= line)
+            {
+                at--;
+            }
+            if (line > lines[at] && at < lines.Count - 1 && line < lines[at + 1])
+            {
+                lines.Insert(at + 1, line);
+            }
         }
 
         private float Cover(float x, float y)
@@ -250,6 +275,24 @@ namespace SpaceJunkyard.Presentation
                 _ => _area.xMax - x
             };
             return 1 - Mathf.Pow(Mathf.Clamp01((away - (Length - Clear)) / Clear), Eye);
+        }
+    }
+
+    // The four lines that cut a stretched picture in three, on what it covers and in the picture.
+    internal readonly struct Cuts
+    {
+        internal readonly Vector4 To;
+        private readonly Vector4 _from;
+
+        internal Cuts(Vector4 to, Vector4 from)
+        {
+            (To, _from) = (to, from);
+        }
+
+        internal float From(float at)
+        {
+            var part = at < To.y ? 0 : at < To.z ? 1 : 2;
+            return Mathf.Lerp(_from[part], _from[part + 1], Mathf.InverseLerp(To[part], To[part + 1], at));
         }
     }
 }

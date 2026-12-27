@@ -41,11 +41,12 @@
     <ui:VisualElement name="language-popup">
         <SpaceJunkyard.Presentation.SafeArea name="language-safe">
             <ui:VisualElement name="language-card">
+                <ui:ScrollView name="choices" />
+                <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
                 <ui:VisualElement name="language-header">
                     <ui:Label name="language-title" />
-                    <ui:Button name="language-close" class="plain" />
+                    <ui:Button name="language-close" tabindex="1" class="plain" />
                 </ui:VisualElement>
-                <ui:ScrollView name="choices" />
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>
     </ui:VisualElement>

@@ -65,8 +65,10 @@ Button {
     flex-shrink: 1;
     margin: 6px 0;
 }
-/* From the top of its column, with the row of buttons inside. */
+/* From the top of its column, with the row of buttons inside, which is drawn last. */
 #parts {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
     margin-top: 0;
     padding: 0;
 }

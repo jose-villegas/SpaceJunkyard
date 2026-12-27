@@ -6,6 +6,8 @@ using System.Reflection;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -170,6 +172,16 @@ namespace SpaceJunkyard.Tests
                 yield return Within(60, () => _yard.Settled);
                 yield return Open("tray");
                 yield return AssertGone(_root.Q("shelf"), _root.Q("stock"), by => slide.Invoke(Hidden<ShipyardHud>("_hud"), new object[] { by }), "parts");
+                // The buttons above the cards are drawn after them, and still come first for the keys.
+                var card = _root.Q("modules").Query<Button>().First();
+                card.Focus();
+                using (var move = NavigationMoveEvent.GetPooled(NavigationMoveEvent.Direction.Previous))
+                {
+                    move.target = card;
+                    card.SendEvent(move);
+                }
+                yield return null;
+                Assert.AreEqual("parts-filter", (_root.focusController.focusedElement as VisualElement)?.name);
                 yield return Open("design");
                 yield return AssertGone(_root.Q<ScrollView>("details"), "figures");
                 Press("open");
@@ -180,6 +192,59 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             yield return InLauncher((menu, _) => AssertGone(menu.Q<ScrollView>("choices"), "languages"), true);
+            yield return AssertShipValuesGone();
+        }
+
+        // Messages on the open ship leave its values less room, so they scroll in a panel of another height.
+        private IEnumerator AssertShipValuesGone()
+        {
+            yield return LaunchMochi();
+            _root = _flight;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var entity = Ship(World);
+            HoldBattery(entity);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var ship = _root.Q("selection-panel");
+            var values = _root.Q<ScrollView>("ship-values");
+            var lines = _root.Q("message-lines");
+            try
+            {
+                UiSize.Choose(100);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return SetCharge(entity, 0);
+                SetSale(entity);
+                yield return Within(5, () => MessageCount == "3");
+                if (Lines().Count < 3)
+                {
+                    SpaceJunkyardTests.Submit(MessageIcon);
+                }
+                yield return Arrive();
+                var heights = new List<float>();
+                for (var high = 50; high < 200 && heights.Count < 2; high += 2)
+                {
+                    lines.style.height = high;
+                    yield return Seconds(0.1f);
+                    // A second time only once it is clearly another height.
+                    if (SizeOf(ship) != PanelSize.Open || Reach(values.contentContainer) - values.layout.height < 8 ||
+                        heights.Any(each => Mathf.Abs(each - ship.layout.height) < 6))
+                    {
+                        continue;
+                    }
+                    heights.Add(ship.layout.height);
+                    values.scrollOffset = Vector2.zero;
+                    yield return AssertGone(values, $"ship, {ship.layout.height} high");
+                }
+                Assert.AreEqual(2, heights.Count, "Heights of the ship at which its values scroll");
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
         }
 
         private IEnumerator AssertGone(ScrollView list, string what)
@@ -237,6 +302,7 @@ namespace SpaceJunkyard.Tests
             }
             return most;
         }
+
         // Whole pixels of the screen, the top row first.
         private Color32[,] Pixels(VisualElement element)
         {
@@ -258,6 +324,7 @@ namespace SpaceJunkyard.Tests
             }
             return pixels;
         }
+
         // The wait for the jobs, the textures and the way to the graphics chip included.
         [UnityTest]
         public IEnumerator NewFacesLeaveAFrameItsTime()
