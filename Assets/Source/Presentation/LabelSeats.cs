@@ -102,12 +102,6 @@ namespace SpaceJunkyard.Presentation
         }
 
         private const float Gap = 6;
-        private static readonly Vector2[] Sides =
-        {
-            new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
-            new(1, -1), new(-1, -1), new(1, 1), new(-1, 1),
-            new(0, -1), new(0, 1)
-        };
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144 };
         private readonly Mark[] _marks;
         private readonly LabelSeat[] _seats;
@@ -293,6 +287,7 @@ namespace SpaceJunkyard.Presentation
             var hold = Previous(seat.Key);
             var size = seat.Size();
             var bead = seat.BeadOffset(size / 2);
+            var sides = LabelBox.Around;
             var best = -1;
             var score = float.PositiveInfinity;
             foreach (var extra in Steps)
@@ -303,11 +298,12 @@ namespace SpaceJunkyard.Presentation
                     break;
                 }
                 var reach = size / 2 + new Vector2(seat.Radius + Gap + 1 + extra);
-                for (var side = 0; side < Sides.Length; side++)
+                for (var side = 0; side < sides.Length + 2; side++)
                 {
                     // Above and below, try aligning either the whole label or just its first bead.
-                    var center = seat.Mark + Sides[side] * reach;
-                    var box = Clamp(view.Sky, side < 8 ? center : center + bead, size);
+                    var offset = side < sides.Length ? sides[side] * reach :
+                        new Vector2(bead.X, side == sides.Length ? -reach.Y : reach.Y);
+                    var box = Clamp(view.Sky, seat.Mark + offset, size);
                     var cost = Cost(box.Center - bead - seat.Mark, outward, side, hold, now);
                     if (cost < score && Free(view, box))
                     {
@@ -336,7 +332,7 @@ namespace SpaceJunkyard.Presentation
             var distance = float.PositiveInfinity;
             for (var side = 0; side < 4; side++)
             {
-                var axis = Sides[side];
+                var axis = LabelBox.Around[side];
                 var across = new Vector2(axis.Y, axis.X);
                 for (var offset = -64; offset <= 64; offset += 16)
                 {

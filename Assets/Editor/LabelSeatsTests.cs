@@ -257,6 +257,36 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AMapCoveringTheLimbKeepsThePointerAndClockOnACompactPhone()
+        {
+            var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
+            var panels = new[]
+            {
+                new LabelBox(new Vector2(138, 32), new Vector2(152, 48)),
+                new LabelBox(new Vector2(419, 32), new Vector2(48)),
+                new LabelBox(new Vector2(111, 199), new Vector2(206, 94)),
+                new LabelBox(new Vector2(340, 122), new Vector2(206, 120))
+            };
+            var ship = new LabelBox(sky.Center, new Vector2(12));
+            var planet = new Vector3(20, 0, 120);
+            var view = new LabelView(sky, sky.Center, 220, 120, panels, new[] { ship }, new[] { (planet, 10f) });
+            var target = At(0, LabelSign.Magnet, 0, true);
+            target.Point = new Vector3(27, -4, 164);
+            var clock = At(1, LabelSign.Timer, 0, number: 1001);
+            clock.Point = new Vector3(13, 4, 76);
+            var seats = _places.Place(view, new[] { target, clock }, 4, 0);
+            Assert.IsTrue(_places.Pointer.HasValue);
+            var pointer = _places.Pointer.Value;
+            Assert.IsTrue(pointer.Slashed);
+            Assert.IsTrue(view.Clear(new LabelBox(pointer.Point, new Vector2(2 * LabelPointer.Radius)), 6));
+            Assert.AreEqual(Vector2.Normalize(view.Project(target.Point) - pointer.Point), pointer.Direction);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Magnet, seats[0].First);
+            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
+            Assert.IsTrue(view.Clear(seats[0].Box, 6));
+        }
+
+        [Test]
         public void AClockBelowTheShipPanelCanStandBesideIt()
         {
             var sky = new LabelBox(new Vector2(246, 138.5f), new Vector2(492, 277));

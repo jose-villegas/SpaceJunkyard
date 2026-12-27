@@ -5,8 +5,16 @@ namespace SpaceJunkyard.Presentation
 {
     internal readonly struct LabelBox
     {
+        private static readonly Vector2[] Sides =
+        {
+            new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
+            new(1, -1), new(-1, -1), new(1, 1), new(-1, 1)
+        };
+
         internal readonly Vector2 Center;
         internal readonly Vector2 Half;
+
+        internal static ReadOnlySpan<Vector2> Around => Sides;
 
         internal LabelBox(Vector2 center, Vector2 size)
         {
@@ -149,10 +157,10 @@ namespace SpaceJunkyard.Presentation
                     return new LabelPointer(at, direction, blocker >= 0);
                 }
             }
-            // The ship can fill the gap on this ray. Slide to the nearest free corner on the same side.
+            // The ship can fill the gap on this ray. Slide along an edge on the same side.
             var nearest = float.PositiveInfinity;
             var where = default(Vector2);
-            var aim = Sky.Center + direction * edge;
+            var aim = point.Z > 0 && Sky.Fits(new LabelBox(mark, default)) ? mark : Sky.Center + direction * edge;
             FindEdge(_panels, direction, aim, ref nearest, ref where);
             FindEdge(_protected, direction, aim, ref nearest, ref where);
             if (float.IsPositiveInfinity(nearest))
@@ -168,14 +176,15 @@ namespace SpaceJunkyard.Presentation
             foreach (var box in boxes)
             {
                 var half = box.Half + new Vector2(LabelPointer.Radius + 7);
-                for (var i = 0; i < 4; i++)
+                // On a compact phone every corner can be under another panel or beyond the screen.
+                foreach (var side in LabelBox.Around)
                 {
-                    var corner = box.Center + new Vector2((i & 1) == 0 ? half.X : -half.X, i < 2 ? half.Y : -half.Y);
-                    var cost = Vector2.DistanceSquared(corner, aim);
-                    if (cost < nearest && Vector2.Dot(corner - Sky.Center, direction) > 0 && FitsPointer(corner))
+                    var at = box.Center + half * side;
+                    var cost = Vector2.DistanceSquared(at, aim);
+                    if (cost < nearest && Vector2.Dot(at - Sky.Center, direction) > 0 && FitsPointer(at))
                     {
                         nearest = cost;
-                        where = corner;
+                        where = at;
                     }
                 }
             }
