@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Editor;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace SpaceJunkyard.Tests
+{
+    public class PlanetTests
+    {
+        private const string Earth = "Assets/Planets/planet.earth.planet";
+        private const string Land = "{\"Tag\":\"continent\",\"Place\":[0,0],\"Size\":9}";
+        private const string Cloud = "{\"Bank\":1,\"Place\":[0,0],\"Size\":2,\"Up\":1}";
+
+        private readonly List<Object> _made = new();
+        private readonly List<NativeArray<PlanetForm>> _forms = new();
+
+        [TearDown]
+        public void ThrowAway()
+        {
+            _made.ForEach(Object.DestroyImmediate);
+            _made.Clear();
+            _forms.ForEach(forms => forms.Dispose());
+            _forms.Clear();
+        }
+
+        [TestCase("{\"Version\":2,\"Rings\":1}", "planet definitions of version 1, not 2")]
+        [TestCase("{\"Version\":1,\"Rings\":1}", "Rings")]
+        [TestCase("{\"Version\":1,\"Look\":{\"Shine\":1}}", "Look.Shine")]
+        [TestCase("{\"Version\":1,\"Look\":[1]}", "Look is not what belongs there")]
+        [TestCase("{\"Version\":1,\"Shapes\":[{\"Place\":[1,2,3]}]}", "2 is the most")]
+        public void ATextThatIsNoPlanetIsRefusedWithAReason(string text, string reason)
+        {
+            StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PlanetDefinition.Read(text)).Message);
+        }
+
+        [TestCase("{\"Tag\":\"lake\",\"Place\":[0,0],\"Size\":9}", Cloud, "Shapes[0]: This game does not know the tag lake")]
+        [TestCase("{\"Tag\":\"continent\",\"Place\":[91,0],\"Size\":9}", Cloud, "latitude")]
+        [TestCase("{\"Tag\":\"continent\",\"Place\":[0],\"Size\":9}", Cloud, "a latitude and a longitude")]
+        [TestCase("{\"Tag\":\"continent\",\"Place\":[0,0]}", Cloud, "Size")]
+        [TestCase("{\"Tag\":\"continent\",\"Place\":[0,0],\"To\":[0,0],\"Size\":9}", Cloud, "ends of a long shape")]
+        [TestCase("{\"Tag\":\"continent\",\"Place\":[0,0],\"To\":[0,180],\"Size\":9}", Cloud, "ends of a long shape")]
+        [TestCase("{\"Tag\":\"continent\",\"Place\":[0,0],\"Size\":9,\"High\":1}", Cloud, "Only a mountain")]
+        [TestCase("{\"Tag\":\"continent\",\"Does\":\"cut\",\"Place\":[0,0],\"Size\":9}", Cloud, "can only be added")]
+        [TestCase(Land + ",{\"Tag\":\"mountain\",\"Place\":[0,0],\"Size\":2,\"High\":9}", Cloud, "Shapes[1]: A High")]
+        [TestCase("{\"Tag\":\"ice\",\"Place\":[90,0],\"Size\":9}", Cloud, "continent")]
+        [TestCase(Land, "", "needs Clouds")]
+        [TestCase(Land, Cloud + ",{\"Place\":[0,0]}", "Clouds[1]: A Size")]
+        public void APlanetThatCannotBeMadeIsRefusedAndLeavesNothingBehind(string shapes, string clouds, string reason)
+        {
+            var before = UnityEngine.Resources.FindObjectsOfTypeAll<BakedPlanet>().Length;
+            var definition = PlanetDefinition.Read(Text(shapes, clouds));
+            StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+            Assert.AreEqual(before, UnityEngine.Resources.FindObjectsOfTypeAll<BakedPlanet>().Length);
+        }
+
+        [Test]
+        public void TheSameFileGivesTheSamePlanet()
+        {
+            var (one, other) = (Bake(), Bake());
+            CollectionAssert.AreEqual(one.Ground.vertices, other.Ground.vertices);
+            CollectionAssert.AreEqual(one.Ground.normals, other.Ground.normals);
+            CollectionAssert.AreEqual(one.Ground.triangles, other.Ground.triangles);
+            CollectionAssert.AreEqual(one.Clouds.vertices, other.Clouds.vertices);
+            CollectionAssert.AreEqual(PlanetBake.Texels(EarthHeight()).Texels, PlanetBake.Texels(EarthHeight()).Texels);
+        }
+
+        [Test]
+        public void TheImportKeepsWhatIsDrawn()
+        {
+            var earth = AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth);
+            Assert.AreEqual("planet.earth", earth.name);
+            Assert.AreEqual(17, earth.Radius);
+            foreach (var part in new Object[] { earth.Ground, earth.Clouds, earth.Map })
+            {
+                Assert.AreEqual(Earth, AssetDatabase.GetAssetPath(part));
+            }
+            Assert.AreEqual(PlanetBake.MapSize, earth.Map.width);
+            Assert.Greater(earth.Map.mipmapCount, 1);
+            Assert.IsFalse(earth.Map.isReadable || earth.Ground.isReadable || earth.Clouds.isReadable, "They would be in memory twice");
+        }
+
+        // When this fails after a change of the bake, the version of the importer has to go up.
+        [Test]
+        public void WhatWasImportedIsWhatTheBakeMakesNow()
+        {
+            var (earth, fresh) = (AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth), Bake());
+            Assert.AreEqual(fresh.Highest, earth.Highest);
+            CollectionAssert.AreEqual(Drawn(fresh.Ground), Drawn(earth.Ground));
+            CollectionAssert.AreEqual(Drawn(fresh.Clouds), Drawn(earth.Clouds));
+            var (texels, _) = PlanetBake.Texels(EarthHeight());
+            const int size = PlanetBake.MapSize;
+            const int step = 16;
+            var full = Read(earth.Map, 0);
+            var small = Read(earth.Map, 4);
+            for (var side = 0; side < 6; side++)
+            {
+                var baked = texels.Skip(side * size * size).Take(size * size).ToArray();
+                Assert.IsTrue(baked.SequenceEqual(full[side]), $"Side {side}");
+                Assert.Greater(small[side].Distinct().Count(), 16, $"The small side {side} is empty");
+                foreach (var (column, row) in new[] { (4, 5), (11, 3), (6, 12) })
+                {
+                    var block = Enumerable.Range(0, step * step).Select(i => baked[(row * step + i / step) * size + column * step + i % step]);
+                    Assert.AreEqual(block.Average(texel => texel.r), small[side][row * size / step + column].r, 12, $"Side {side}, {column} {row}");
+                }
+            }
+
+            Color32[][] Read(Cubemap map, int level)
+            {
+                var request = AsyncGPUReadback.Request(map, level);
+                request.WaitForCompletion();
+                Assert.IsFalse(request.hasError);
+                Assert.AreEqual(6, request.layerCount);
+                return Enumerable.Range(0, 6).Select(side => request.GetData<Color32>(side).ToArray()).ToArray();
+            }
+
+            // From the graphics card, because the import keeps no other copy.
+            byte[] Drawn(Mesh mesh)
+            {
+                using var points = mesh.GetVertexBuffer(0);
+                using var corners = mesh.GetIndexBuffer();
+                var (some, others) = (new byte[points.count * points.stride], new byte[corners.count * corners.stride]);
+                points.GetData(some);
+                corners.GetData(others);
+                return some.Concat(others).ToArray();
+            }
+        }
+
+        // Typed in, so that another machine or a change nobody meant shows.
+        [TestCase(0, 60, 90, 213, 78, 7, 0)]
+        [TestCase(1, 190, 70, 18, 128, 8, 0)]
+        [TestCase(2, 100, 140, 59, 128, 169, 0)]
+        [TestCase(3, 150, 120, 11, 128, 227, 0)]
+        [TestCase(4, 70, 180, 144, 128, 9, 0)]
+        [TestCase(5, 200, 60, 34, 128, 9, 0)]
+        public void TheEarthIsTheSameOnEveryMachine(int side, int column, int row, int red, int green, int blue, int alpha)
+        {
+            var texel = PlanetBake.Texels(EarthHeight()).Texels[(side * PlanetBake.MapSize + row) * PlanetBake.MapSize + column];
+            Assert.AreEqual((red, green, blue, alpha), ((int)texel.r, (int)texel.g, (int)texel.b, (int)texel.a));
+        }
+
+        [TestCase(40, -100, "North America")]
+        [TestCase(-10, -55, "South America")]
+        [TestCase(22, 10, "The Sahara")]
+        [TestCase(-20, 24, "Southern Africa")]
+        [TestCase(50, 20, "Europe")]
+        [TestCase(60, 95, "Siberia")]
+        [TestCase(22, 79, "India")]
+        [TestCase(-25, 134, "Australia")]
+        public void LandIsWhereTheEarthHasIt(double latitude, double longitude, string name)
+        {
+            Assert.Greater(At(latitude, longitude).Land, 0.3f, name);
+        }
+
+        [TestCase(0, -150, "The Pacific")]
+        [TestCase(30, -45, "The Atlantic")]
+        [TestCase(-25, 80, "The Indian Ocean")]
+        [TestCase(-55, 20, "The Southern Ocean")]
+        [TestCase(-20, 5, "Between Africa and South America")]
+        public void SeaIsWhereTheEarthHasIt(double latitude, double longitude, string name)
+        {
+            var point = At(latitude, longitude);
+            Assert.Less(point.Land, -0.3f, name);
+            // Outside Burst the rounding of an edge leaves 0.00000003.
+            Assert.AreEqual(0, point.Height, 1e-6f, name);
+        }
+
+        [Test]
+        public void ThePolesAreIceAndTheHimalayasTheHighest()
+        {
+            Assert.Greater(At(90, 0).Ice, 1);
+            Assert.Greater(At(-90, 0).Ice, 1);
+            Assert.Less(At(0, 0).Ice, -1);
+            Assert.Greater(At(31, 83).Mountain, At(46, 8).Mountain);
+            Assert.Greater(At(46, 8).Mountain, 0.2f);
+        }
+
+        // The camera keeps this far out, whatever the planet looks like.
+        [Test]
+        public void NothingOnTheEarthReachesTheCamera()
+        {
+            var earth = Bake();
+            Assert.LessOrEqual(earth.Highest, 18.85f);
+            Assert.AreEqual(18.85f, PlanetBake.MostHigh * earth.Radius, 0.001f);
+            foreach (var radius in new[] { 5f, 17f, 50f })
+            {
+                // The camera cuts off what is nearer than this, in the corners of a wide screen.
+                Assert.Less(PlanetBake.MostHigh * radius + 0.55f, FlightLook.Clearance(radius), $"Radius {radius}");
+            }
+            Assert.Greater(earth.Highest, earth.Radius + 1, "It has mountains");
+            var drawn = earth.Ground.vertices.Concat(earth.Clouds.vertices).Max(point => point.magnitude) * 2 * earth.Radius;
+            Assert.LessOrEqual(drawn, earth.Highest + 0.001f);
+        }
+
+        [Test]
+        public void APlanetThatReachesTheCameraIsRefused()
+        {
+            var definition = Definition();
+            definition.Look.LandHigh = 1;
+            StringAssert.Contains("or the camera could get into it", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+        }
+
+        // The coasts stay as fine as they are while the triangles shrink with the ball.
+        [TestCase(10)]
+        [TestCase(20)]
+        public void ABallTooSmallForItsCoastsIsRefused(double ball)
+        {
+            var definition = Definition();
+            definition.Ball = ball;
+            StringAssert.Contains("folds over itself", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+        }
+
+        [Test]
+        public void TheGroundHasNoGapsAndFacesOut()
+        {
+            var ground = Bake().Ground;
+            var (points, corners) = (ground.vertices, ground.triangles);
+            Assert.AreEqual(12 * PlanetBake.Cells * PlanetBake.Cells, corners.Length / 3);
+            var edges = new HashSet<(int, int)>();
+            for (var i = 0; i < corners.Length; i += 3)
+            {
+                var (a, b, c) = (corners[i], corners[i + 1], corners[i + 2]);
+                Assert.Greater(Vector3.Dot(Vector3.Cross(points[b] - points[a], points[c] - points[a]), points[a]), 0, $"Triangle {i / 3}");
+                Assert.IsTrue(edges.Add((a, b)) && edges.Add((b, c)) && edges.Add((c, a)), $"Triangle {i / 3}");
+            }
+            Assert.IsTrue(edges.All(edge => edges.Contains((edge.Item2, edge.Item1))));
+            // Otherwise the sun lights the wrong side of it.
+            var normals = ground.normals;
+            for (var i = 0; i < points.Length; i++)
+            {
+                Assert.Greater(Vector3.Dot(normals[i], points[i].normalized), 0.2f, $"Corner {i}");
+            }
+        }
+
+        // The edges of a cube map as graphics cards join its sides: L and R are the first and the last column, T and B the first
+        // and the last row. Turned edges run against each other.
+        [TestCase(0, 'L', 4, 'R', false)]
+        [TestCase(0, 'R', 5, 'L', false)]
+        [TestCase(1, 'R', 4, 'L', false)]
+        [TestCase(1, 'L', 5, 'R', false)]
+        [TestCase(0, 'T', 2, 'R', true)]
+        [TestCase(0, 'B', 3, 'R', false)]
+        [TestCase(1, 'T', 2, 'L', false)]
+        [TestCase(1, 'B', 3, 'L', true)]
+        [TestCase(4, 'T', 2, 'B', false)]
+        [TestCase(4, 'B', 3, 'T', false)]
+        [TestCase(5, 'T', 2, 'T', true)]
+        [TestCase(5, 'B', 3, 'B', true)]
+        public void TheMapHasNoSeam(int side, char edge, int other, char otherEdge, bool turned)
+        {
+            const int last = PlanetBake.MapSize - 1;
+            var (texels, _) = PlanetBake.Texels(EarthHeight());
+            for (var i = 0; i <= last; i++)
+            {
+                var (one, two) = (Texel(side, edge, i), Texel(other, otherEdge, turned ? last - i : i));
+                Assert.Less(math.abs(one.r - two.r), 32, $"Land at {i}");
+                Assert.Less(math.abs(one.b - two.b), 32, $"Ice at {i}");
+            }
+
+            Color32 Texel(int face, char rim, int at)
+            {
+                var (column, row) = rim switch { 'L' => (0, at), 'R' => (last, at), 'T' => (at, 0), _ => (at, last) };
+                return texels[(face * PlanetBake.MapSize + row) * PlanetBake.MapSize + column];
+            }
+        }
+
+        // Where graphics cards look: the middle of a side, where its columns go and where its first row is.
+        [TestCase(0, "+x", "-z", "+y")]
+        [TestCase(1, "-x", "+z", "+y")]
+        [TestCase(2, "+y", "+x", "-z")]
+        [TestCase(3, "-y", "+x", "+z")]
+        [TestCase(4, "+z", "+x", "+y")]
+        [TestCase(5, "-z", "-x", "+y")]
+        public void TheSidesOfTheMapLieWhereGraphicsCardsLookForThem(int side, string middle, string right, string up)
+        {
+            Assert.Greater(Along(128, 128, middle), 0.99f);
+            Assert.Greater(Along(255, 128, right), 0.7f);
+            Assert.Less(Along(0, 128, right), -0.7f);
+            Assert.Greater(Along(128, 0, up), 0.7f);
+            Assert.Less(Along(128, 255, up), -0.7f);
+
+            float Along(int column, int row, string axis)
+            {
+                return PlanetGrid.Texel(side, column, row, 256)["xyz".IndexOf(axis[1])] * (axis[0] == '-' ? -1 : 1);
+            }
+        }
+
+        [Test]
+        public void TheCloudsStayLight()
+        {
+            var clouds = Bake().Clouds;
+            Assert.LessOrEqual(clouds.triangles.Length / 3, 5000);
+            var (points, corners) = (clouds.vertices, clouds.triangles);
+            Assert.IsTrue(points.All(point => math.all(math.isfinite((float3)point))));
+            Assert.IsTrue(clouds.normals.All(normal => math.abs(normal.magnitude - 1) < 0.001f));
+            Assert.IsTrue(corners.All(corner => corner < points.Length));
+        }
+
+        private BakedPlanet Bake()
+        {
+            var planet = PlanetBake.Bake(Definition());
+            _made.AddRange(new Object[] { planet, planet.Ground, planet.Clouds, planet.Map });
+            return planet;
+        }
+
+        private PlanetPoint At(double latitude, double longitude)
+        {
+            return EarthHeight().At(PlanetBake.Direction(new[] { latitude, longitude }, "Place"));
+        }
+
+        private PlanetHeight EarthHeight()
+        {
+            var definition = Definition();
+            var radius = (float)definition.Ball / 2;
+            var height = PlanetBake.Height(definition.Look, radius);
+            (height.Continents, height.Woods, height.DryLands) = (Forms("continent"), Forms("wood"), Forms("dry"));
+            (height.Ices, height.Mountains) = (Forms("ice"), Forms("mountain"));
+            return height;
+
+            NativeArray<PlanetForm> Forms(string tag)
+            {
+                var forms = definition.Shapes.Where(shape => shape.Tag == tag).Select(shape => PlanetBake.Form(shape, radius)).ToArray();
+                _forms.Add(new NativeArray<PlanetForm>(forms, Allocator.TempJob));
+                return _forms[^1];
+            }
+        }
+
+        private static PlanetDefinition Definition()
+        {
+            return PlanetDefinition.Read(File.ReadAllText(Earth));
+        }
+
+        private static string Text(string shapes, string clouds)
+        {
+            return "{\"Version\":1,\"Id\":\"a\",\"Ball\":34,\"Look\":{\"LandRound\":0.5},\"Shapes\":[" + shapes + "],\"Clouds\":[" + clouds + "]}";
+        }
+    }
+}
