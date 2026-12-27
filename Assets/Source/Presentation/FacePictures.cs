@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -15,7 +16,7 @@ namespace SpaceJunkyard.Presentation
         // Clear pixels between two pictures.
         private const int Gap = 2;
         // How far a face reaches into the one it is joined to, in points.
-        private const float JoinedRoom = 9;
+        private const float JoinedRoom = 6;
 
         private readonly struct Picture
         {
@@ -51,6 +52,7 @@ namespace SpaceJunkyard.Presentation
         private static int _x, _y, _high;
 
         internal static int Count => Known.Count;
+        internal static int CountOf(Color face) => Known.Keys.Count(key => key.Item3 == face);
         internal static int PageCount => Pages.Count;
 
         // An Editor may keep them from one play to the next.

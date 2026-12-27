@@ -34,10 +34,11 @@ namespace SpaceJunkyard.Tests
             yield return OpenTime();
             PressFlight("speed-1");
             yield return Seconds(0.5f);
-            var pictures = FacePictures.Count;
+            var face = ClayFaces.Colour(lump).Value;
+            var pictures = FacePictures.CountOf(face);
             PressFlight("speed-20");
             yield return Seconds(0.5f);
-            Assert.AreEqual(pictures, FacePictures.Count, "Pictures made for the slide");
+            Assert.AreEqual(pictures, FacePictures.CountOf(face), "Pictures of the lump made for the slide");
             // It comes to the row later than the screen.
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");

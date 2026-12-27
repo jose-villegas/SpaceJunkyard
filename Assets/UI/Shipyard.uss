@@ -596,12 +596,12 @@ Button.glyph.active {
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-/* A piece of the panel itself, which reaches in over its rim. */
+/* A piece of the panel itself, which reaches in over its rim, but not as far as the list. */
 #designs-close {
     display: none;
     position: absolute;
     left: -48px;
-    width: 58px;
+    width: 55px;
     --kind: "panel";
     --face: var(--panel);
     background-position-x: left 11px;
