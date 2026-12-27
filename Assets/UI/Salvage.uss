@@ -74,9 +74,6 @@
     width: 20px;
     height: 20px;
 }
-.open-face > .fold-value {
-    color: var(--chosen-ink);
-}
 .tile {
     flex-shrink: 0;
     min-width: 44px;
@@ -624,15 +621,16 @@
     width: 22px;
     height: 22px;
     -unity-background-image-tint-color: var(--sign);
-    --kind: "sign";
-    --face: rgba(0, 0, 0, 0);
 }
 /* Pushed in, the sign lies a little lower and further away. */
 .open-face > .fold-picture {
     width: 24.7px;
     height: 24.7px;
     top: 1px;
-    -unity-background-image-tint-color: var(--chosen-ink);
+}
+.fold-picture {
+    --kind: "sign";
+    --face: rgba(0, 0, 0, 0);
 }
 .fold-sum {
     flex-direction: row;
@@ -646,8 +644,15 @@
     color: var(--sign);
     font-size: 11px;
 }
-/* The button is mint from the first moment of its turn, so what leaves it has the ink of mint. */
-.open > .fold-icon .closed-face > .fold-picture, #resources-panel.open .closed-face > .fold-picture,
+/* The button has its new colour from the first moment of a turn, so what leaves it has the ink of that too: light on the shut one,
+   dark on mint. */
+.open-face > .fold-picture {
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.open-face > .fold-value {
+    color: var(--button-ink);
+}
+.open > .fold-icon .fold-picture, #resources-panel.open .closed-face > .fold-picture,
 #orbit-panel.open .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--chosen-ink);
     --kind: "none";

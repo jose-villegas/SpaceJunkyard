@@ -199,29 +199,36 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // From the shut button to the open one and back, nothing is seen outside its round shape, and what leaves a mint button has
-        // the ink of mint. The middle of the turn is set by hand, as a frame cannot be held.
+        // From the shut button to the open one and back, nothing is seen outside its round shape, and what leaves it is easy to see on
+        // its new colour. The middle of the turn is set by hand, as a frame cannot be held.
         [UnityTest]
         public IEnumerator ASignStaysInsideItsButtonWhileItTurns()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             HoldBattery(Ship(World));
+            // The fleet comes with the first sale.
+            SetSale(Ship(World));
+            yield return Within(5, () => Shown(_flight.Q("fleet-toggle")));
             _root = _flight;
             var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var camera = Camera.main;
+            _ends.Clear();
             try
             {
                 yield return UseFlightScreen(("Phone", 2402, 1082, 420, 0, 100), resources);
-                (camera.cullingMask, camera.clearFlags, camera.backgroundColor) = (0, CameraClearFlags.SolidColor, Color.gray);
+                // The world behind the panels never looks quite the same twice.
+                _root.style.backgroundColor = Color.gray;
                 yield return CheckTurns("time-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                yield return CheckSecondTap(_root.Q<Button>("time-toggle"));
                 yield return OpenTime();
                 // The map stands still, so that only the signs differ between two frames.
                 PressFlight("pause");
                 yield return Within(5, () => Shown(_root.Q("time-stopped")));
                 yield return CheckTurns("orbit-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
-                yield return CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open);
+                yield return CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Line, PanelSize.Icon);
+                yield return CheckTurns("fleet-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
             }
             finally
             {
@@ -229,6 +236,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(null);
             }
+            Assert.IsEmpty(_ends, "Turns");
 
             IEnumerator CheckTurns(string name, params PanelSize[] sizes)
             {
@@ -249,7 +257,13 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest it needs no window");
             SpaceJunkyardTests.Submit(icon);
             Assert.AreEqual(size, SizeOf(icon.parent), where);
-            var turned = 0;
+            // From its open size to a line the button stays mint, and nothing turns.
+            if (size == PanelSize.Line)
+            {
+                yield break;
+            }
+            var (turned, weakest) = (0, float.MaxValue);
+            var leaving = size == PanelSize.Icon ? open : closed;
             for (var until = Time.realtimeSinceStartup + 1; Time.realtimeSinceStartup < until;)
             {
                 yield return null;
@@ -257,17 +271,19 @@ namespace SpaceJunkyard.Tests
                 {
                     turned++;
                     Assert.IsTrue(window.ClassListContains("turning"), $"{where}: the window is there for the whole turn");
-                    if (size == PanelSize.Open && turned > 1)
+                    // As long as its middle is on the button. After that only a sliver fades out at the edge.
+                    var there = leaving.style.opacity.value;
+                    if (turned > 1 && there >= 0.65f)
                     {
-                        AssertColour(PaletteTests.Named("chosen-ink"), closed.Q(className: "fold-picture").resolvedStyle.unityBackgroundImageTintColor, where);
-                        foreach (var words in closed.Query(className: "fold-value").ToList().Append(closed.Q<TimeSign>()).Where(each => each != null))
-                        {
-                            AssertColour(PaletteTests.Named("chosen-ink"), words.resolvedStyle.color, $"{where}: {words}");
-                        }
+                        var face = PaletteTests.Face(icon);
+                        var inks = leaving.Query(className: "fold-value").ToList().Append(leaving.Q<TimeSign>()).Where(each => each != null)
+                            .Select(words => words.resolvedStyle.color).Append(leaving.Q(className: "fold-picture").resolvedStyle.unityBackgroundImageTintColor);
+                        weakest = Mathf.Min(weakest, inks.Min(ink => PaletteTests.Contrast(Color.Lerp(face, ink, there), face)));
                     }
                 }
             }
             Assert.Greater(turned, 0, $"{where}: it turns");
+            Assert.GreaterOrEqual(weakest, 3, $"{where}: the sign that leaves");
             Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest again");
 
             // Half a quarter turn to either side, see DrumPose.
@@ -295,8 +311,36 @@ namespace SpaceJunkyard.Tests
             }
             window.style.visibility = StyleKeyword.Null;
             window.RemoveFromClassList("turning");
-            Assert.Greater(ApartOutside(loose, empty, icon), 20, $"{where}: without its window it would be seen");
-            Assert.LessOrEqual(ApartOutside(held, empty, icon), 2, $"{where}: seen outside the button");
+            var without = ApartOutside(loose, empty, icon).Most;
+            var (most, at) = ApartOutside(held, empty, icon);
+            Debug.Log($"CLAY TURN {where}: outside the button {most} at {at}, without its window {without}, the leaving sign at least {weakest:0.0} to 1");
+            Assert.Greater(without, 20, $"{where}: without its window it would be seen");
+            if (most > 2)
+            {
+                Fault($"{where}: {most} outside the button, {at} from its middle");
+            }
+        }
+
+        // A tap in the middle of a turn turns it back. The window stays for the way back and is gone afterwards.
+        private IEnumerator CheckSecondTap(Button icon)
+        {
+            var (window, closed, size) = (icon.Q(className: "fold-window"), icon.Q(className: "closed-face"), SizeOf(icon.parent));
+            SpaceJunkyardTests.Submit(icon);
+            yield return Within(1, () => closed.style.opacity.value is > 0.1f and < 0.9f);
+            SpaceJunkyardTests.Submit(icon);
+            Assert.AreEqual(size, SizeOf(icon.parent), $"{icon.name}: the second tap turns it back");
+            var turned = 0;
+            for (var until = Time.realtimeSinceStartup + 1; Time.realtimeSinceStartup < until;)
+            {
+                yield return null;
+                if (closed.style.opacity.value is > 0 and < 1)
+                {
+                    turned++;
+                    Assert.IsTrue(window.ClassListContains("turning"), $"{icon.name}: the window is there for the whole way back");
+                }
+            }
+            Assert.Greater(turned, 0, $"{icon.name}: it turns back");
+            Assert.IsFalse(window.ClassListContains("turning"), $"{icon.name}: no window at rest after two taps");
         }
 
         // Points around a button that a turning sign could reach.
@@ -308,14 +352,14 @@ namespace SpaceJunkyard.Tests
             return Pixels(Rect.MinMaxRect(area.xMin - Beyond, area.yMin - Beyond, area.xMax + Beyond, area.yMax + Beyond));
         }
 
-        // The most that two pictures of Around differ outside the round shape of the button.
-        private int ApartOutside(Color32[,] one, Color32[,] other, VisualElement button)
+        // The most that two pictures of Around differ outside the round shape of the button, and where, in points from its middle.
+        private (int Most, Vector2 At) ApartOutside(Color32[,] one, Color32[,] other, VisualElement button)
         {
             var scale = _screen.height / _root.panel.visualTree.layout.height;
             var area = button.worldBound;
             var from = new Vector2(Mathf.CeilToInt((area.xMin - Beyond) * scale), Mathf.CeilToInt((area.yMin - Beyond) * scale - 0.01f));
             var round = Mathf.Min(button.resolvedStyle.borderTopLeftRadius, Mathf.Min(area.width, area.height) / 2);
-            var most = 0;
+            var (most, at) = (0, Vector2.zero);
             for (var y = 0; y < one.GetLength(1); y++)
             {
                 for (var x = 0; x < one.GetLength(0); x++)
@@ -326,11 +370,12 @@ namespace SpaceJunkyard.Tests
                     if (Vector2.Max(past, Vector2.zero).magnitude - round > 0.5f)
                     {
                         var (a, b) = (one[x, y], other[x, y]);
-                        most = Mathf.Max(most, Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b))));
+                        var apart = Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
+                        (most, at) = apart > most ? (apart, off) : (most, at);
                     }
                 }
             }
-            return most;
+            return (most, at);
         }
 
         // The signs of the filter and the bin are drawn by the rule of every other button.
