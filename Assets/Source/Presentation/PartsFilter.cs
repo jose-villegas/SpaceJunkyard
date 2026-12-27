@@ -305,6 +305,8 @@ namespace SpaceJunkyard.Presentation
             // Rounded to pixels the last row can end a little lower, which is no reason to scroll or to fade.
             _options.style.height = grid.Height + 1;
             _options.style.left = (_tray.layout.width - width) / 2;
+            // It only cuts where the choices scroll. Elsewhere their shadows fall on the panel.
+            _options.contentViewport.style.overflow = _options.style.overflow = grid.Scrolls ? Overflow.Hidden : Overflow.Visible;
             _options.contentContainer.style.paddingLeft = FilterGrid.Rim;
             // A rounded viewport can be a fraction narrower than the row, which must not wrap for it.
             _options.contentContainer.style.width = width + 1;
@@ -418,15 +420,17 @@ namespace SpaceJunkyard.Presentation
         internal readonly int Button;
         internal readonly int Height;
         internal readonly bool Covers;
+        internal readonly bool Scrolls;
         internal int Width => Columns * Button + (Columns - 1) * Gap;
         // What the cards make room for.
         internal int Room => Height + Below;
 
-        private FilterGrid(int button, int height, bool covers)
+        private FilterGrid(int button, int height, bool covers, bool scrolls)
         {
             Button = button;
             Height = height;
             Covers = covers;
+            Scrolls = scrolls;
         }
 
         // More rows than there is room for scroll.
@@ -435,8 +439,9 @@ namespace SpaceJunkyard.Presentation
             var button = Mathf.Min(Widest, (Mathf.FloorToInt(width) - 2 * Side - (Columns - 1) * Gap) / Columns);
             var rows = (count + Columns - 1) / Columns;
             var most = Mathf.Max(RowHeight, Mathf.FloorToInt(height) - End);
-            var high = Mathf.Min(rows * (RowHeight + Gap) - Gap, most);
-            return new FilterGrid(button, high, most - high - Below < LeastCards);
+            var all = rows * (RowHeight + Gap) - Gap;
+            var high = Mathf.Min(all, most);
+            return new FilterGrid(button, high, most - high - Below < LeastCards, all > most);
         }
 
         // Where the keys go from here. Sideways they go through all of them, up and down they stop at the ends.

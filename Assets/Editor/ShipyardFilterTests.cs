@@ -29,6 +29,7 @@ namespace SpaceJunkyard.Tests
                         Assert.GreaterOrEqual(grid.Button, UiSize.SmallestButton);
                         Assert.AreEqual(Mathf.Min(rows * 52 - 4, height - FilterGrid.End), grid.Height);
                         Assert.AreEqual(height - FilterGrid.End - grid.Room < 40, grid.Covers, $"{count} in {width} x {height}");
+                        Assert.AreEqual(rows * 52 - 4 > height - FilterGrid.End, grid.Scrolls, $"{count} in {width} x {height}");
                     }
                 }
             }
