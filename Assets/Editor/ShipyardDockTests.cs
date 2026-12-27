@@ -9,7 +9,10 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.TestTools.Constraints;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace SpaceJunkyard.Tests
 {
@@ -17,9 +20,9 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         private static readonly Quaternion DockView = Quaternion.Euler(YardDock.Pitch, YardDock.Yaw, 0);
-        // The lamp of the dock's picture, as in the scene it was made from.
         // Higher than the yard opens. From here no part of these ships hides the middle of another.
         private static readonly Vector2 FromHigher = new(39.2f, 23.1f);
+        // The lamp of the dock's picture, as in the scene it was made from.
         private static readonly Vector3 DockLamp = new(-6.6493f, 8.7724f, 0.8751f);
 
         private static ShipBlueprint OverTheDock(string ship)
@@ -258,7 +261,153 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // On its side, a ship with wings at a corner has its middle above the lamp.
+        [Test]
+        public void TheSoftSpotStaysUnderAShipHoweverHighItHangs()
+        {
+            var design = Bare();
+            design.Parts.Add(ShipLaunchTests.Part("solar.wings", new Vector3(5.6f, 2, 5.5f), Quaternion.Euler(0, 45, 0)));
+            var field = ShipClay.Build(design);
+            var ship = new GameObject("Ship").transform;
+            var dock = LooseDock(out var picture);
+            var highest = 0f;
+            try
+            {
+                DockQuality.Current = DockQuality.Least;
+                for (var pitch = -88; pitch <= 88; pitch += 4)
+                {
+                    dock.Follow(field, design, 0, pitch, false, 1);
+                    highest = Mathf.Max(highest, dock.Height);
+                    for (var yaw = 0; yaw < 360; yaw += 45)
+                    {
+                        dock.Cast(ship, Array.Empty<Transform>(), design, new Vector2(pitch, yaw), 0, 0);
+                        Assert.Less(Read(dock.Shade)[128 * 256 + 128].r, 0.6f, $"From {pitch}, {yaw}, {dock.Height} up");
+                    }
+                }
+                Assert.Greater(highest, DockLamp.y);
+            }
+            finally
+            {
+                DockQuality.Current = DockQuality.Full;
+                dock.Dispose();
+                UnityEngine.Object.DestroyImmediate(picture);
+                UnityEngine.Object.DestroyImmediate(ship.gameObject);
+            }
+        }
+
+        [Test]
+        public void DrawingTheShadowMakesNoGarbage()
+        {
+            var design = ShipBlueprintTests.Mochi();
+            var ship = new GameObject("Ship").transform;
+            var guides = new[] { new GameObject("One guide").transform, new GameObject("Another").transform };
+            foreach (var parent in new[] { ship, ship, ship, guides[0], guides[1] })
+            {
+                GameObject.CreatePrimitive(PrimitiveType.Cube).transform.SetParent(parent);
+            }
+            foreach (var guide in guides)
+            {
+                guide.SetParent(ship);
+            }
+            var dock = LooseDock(out var picture);
+            try
+            {
+                var turn = 0;
+                void Draw()
+                {
+                    dock.Cast(ship, guides, design, new Vector2(YardDock.Pitch, turn++), 0, 0);
+                }
+                Draw();
+                object kept = null;
+                Assert.That(() =>
+                {
+                    Draw();
+                    kept = new byte[16];
+                }, Is.AllocatingGCMemory(), "This would notice it");
+                Assert.IsNotNull(kept);
+                Assert.That(Draw, Is.Not.AllocatingGCMemory());
+                Assert.AreEqual(turn, dock.Drawings);
+            }
+            finally
+            {
+                dock.Dispose();
+                UnityEngine.Object.DestroyImmediate(picture);
+                UnityEngine.Object.DestroyImmediate(ship.gameObject);
+            }
+        }
+
+        [Test]
+        public void TheLastDockTakesItsPicturesAlong()
+        {
+            var first = LooseDock(out var one);
+            var second = LooseDock(out var other);
+            try
+            {
+                // They load when first looked at.
+                var look = one.GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.IsTrue(look.GetTexture("_BaseMap") && look.GetTexture("_LampShare"));
+                Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"));
+                first.Dispose();
+                Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"), "The other still shows them");
+                second.Dispose();
+                Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(one);
+                UnityEngine.Object.DestroyImmediate(other);
+            }
+        }
+
+        // A refit closes the yard over a flight that goes on.
+        [UnityTest]
+        public IEnumerator TheDockIsOutOfMemoryInFlightAndBackInTheNextBay()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return MoorMochi();
+            var screen = RenderTexture.GetTemporary(320, 144, 24, RenderTextureFormat.ARGBHalf);
+            try
+            {
+                for (var visit = 0; visit < 2; visit++)
+                {
+                    yield return OpenBay();
+                    yield return Settle();
+                    Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"));
+                    var picture = Hidden<MeshRenderer>("_dockPicture");
+                    var with = See(screen);
+                    picture.enabled = false;
+                    var without = See(screen);
+                    picture.enabled = true;
+                    var changed = with.Zip(without, (one, other) => Mathf.Abs(one.g - other.g)).Count(more => more > 0.01f);
+                    Assert.Greater(changed, 0.2f * with.Length, $"Visit {visit}: the dock is in sight");
+                    Press("cancel");
+                    yield return LeaveBay();
+                    Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"), $"After visit {visit}");
+                }
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(screen);
+            }
+        }
+
         private YardDock Dock => Hidden<YardDock>("_dock");
+
+        // A dock without a yard.
+        private static YardDock LooseDock(out GameObject picture)
+        {
+            picture = new GameObject("Dock");
+            var shown = picture.AddComponent<MeshRenderer>();
+            shown.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Dock.mat");
+            return new YardDock(shown, DockView);
+        }
+
+        private static bool DockLoaded(string picture)
+        {
+            return AssetDatabase.IsMainAssetAtPathLoaded("Assets/Art/Clay/" + picture);
+        }
 
         private IEnumerator DockSettled()
         {

@@ -41,6 +41,8 @@ namespace SpaceJunkyard.Presentation
         // The shadow on the top, seen from above, and how wide a square it covers.
         private const int ShadePixels = 256;
         private const float ShadeWide = 8.4f;
+        // How far from the middle of the top the soft spot can go.
+        private const float SpotReach = 6;
         // The passes of the shader after the one that draws the picture.
         private const int ShipPass = 1;
         private const int ShadePass = 2;
@@ -61,6 +63,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly int Shadow = Shader.PropertyToID("_Shadow");
         private static readonly int TopFrom = Shader.PropertyToID("_TopFrom");
         private static readonly int TopAlong = Shader.PropertyToID("_TopAlong");
+        private static readonly int[] Pictures = { Shader.PropertyToID("_BaseMap"), Shader.PropertyToID("_LampShare") };
 
         private readonly Transform _picture;
         private readonly Material _look;
@@ -73,6 +76,8 @@ namespace SpaceJunkyard.Presentation
         private readonly Matrix4x4 _seen;
         private readonly Matrix4x4 _drawn;
         private readonly Vector4 _depth;
+        // Docks that are there. The next yard may open before the last one is gone.
+        private static int _docks;
         // The ship and tilt that the reach below its middle was measured for.
         private (int Revision, float Pitch) _measuredFor = (-1, 0);
         private float _below;
@@ -109,6 +114,7 @@ namespace SpaceJunkyard.Presentation
             (_seen, _drawn) = (lens * view, device * view);
             _depth = DepthOf(device);
             picture.SetPropertyBlock(Place(_shade));
+            _docks++;
         }
 
         public void Dispose()
@@ -118,6 +124,11 @@ namespace SpaceJunkyard.Presentation
             {
                 picture.Release();
                 CoreUtils.Destroy(picture);
+            }
+            _docks--;
+            if (_docks == 0)
+            {
+                Unload();
             }
         }
 
@@ -167,11 +178,32 @@ namespace SpaceJunkyard.Presentation
             else
             {
                 _ship.Release();
-                _commands.SetGlobalVector(Spot, Below(design, view));
+                _commands.SetGlobalVector(Spot, SpotUnder(design, view));
             }
             _commands.SetRenderTarget(_shade, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
             _commands.DrawProcedural(Matrix4x4.identity, _look, quality.ShipShadow ? ShadePass : SpotPass, MeshTopology.Triangles, 3);
             Graphics.ExecuteCommandBuffer(_commands);
+        }
+
+        // How far the ship reaches below its middle at this tilt, whichever way it is turned. So turning alone never moves
+        // the dock.
+        internal static float Below(in ClayField field, ShipBlueprint design, float pitch)
+        {
+            using var wings = new NativeList<ClayPiece>(Allocator.TempJob);
+            foreach (var part in design.Parts)
+            {
+                if (part.Id == ShipClay.Wings)
+                {
+                    wings.Add(ShipClay.Mount(part));
+                }
+            }
+            using var below = new NativeReference<float>(Allocator.TempJob);
+            new Lowest
+            {
+                Field = field, Wings = wings.AsArray(), Middle = Shipyard.Middle, Tilt = math.radians(pitch - Pitch), Swell = Swell(field),
+                Below = below
+            }.Run();
+            return below.Value;
         }
 
         private void DrawShip(Transform ship, Transform[] guides)
@@ -197,22 +229,47 @@ namespace SpaceJunkyard.Presentation
             _commands.SetGlobalTexture(ShipDepth, _ship, RenderTextureSubElement.Depth);
         }
 
+        // A refit closes over a flight that goes on, and closing a scene leaves its pictures in memory. The material goes with
+        // them, so that the next yard loads both anew.
+        private void Unload()
+        {
+            var pictures = Array.ConvertAll(Pictures, _look.GetTexture);
+            Resources.UnloadAsset(_look);
+            foreach (var picture in pictures)
+            {
+                if (picture != null)
+                {
+                    Resources.UnloadAsset(picture);
+                }
+            }
+        }
+
+        // From where things are in the yard to where that is in the dock.
+        private Matrix4x4 FromYard()
+        {
+            return Matrix4x4.Translate(Vector3.up * Height) * Matrix4x4.Rotate(Facing * Quaternion.Inverse(_camera)) *
+                Matrix4x4.Translate(-Shipyard.Middle);
+        }
+
         // Middle and half size of the spot that stands for the shadow: the ship's outline from above, as the lamp throws it
         // from the ship's lowest point and from its middle. The lamp is off to one side, so these lie apart.
-        private Vector4 Below(ShipBlueprint design, Vector2 view)
+        private Vector4 SpotUnder(ShipBlueprint design, Vector2 view)
         {
             var fromDock = Quaternion.Euler(view.x, view.y, 0) * Quaternion.Inverse(Facing);
             var outline = Shipyard.PartsInView(design, fromDock * Quaternion.Euler(90, 0, 0), true);
             var (low, high) = (Thrown(outline, Top + Room), Thrown(outline, Height));
-            var spot = Rect.MinMaxRect(Mathf.Min(low.xMin, high.xMin), Mathf.Min(low.yMin, high.yMin),
-                Mathf.Max(low.xMax, high.xMax), Mathf.Max(low.yMax, high.yMax));
+            // What is thrown far beyond the platform would leave the middle of the spot there too.
+            var from = Vector2.Max(Vector2.Min(low.min, high.min), Vector2.one * -SpotReach);
+            var to = Vector2.Min(Vector2.Max(low.max, high.max), Vector2.one * SpotReach);
+            var spot = Rect.MinMaxRect(from.x, from.y, to.x, to.y);
             return new Vector4(spot.center.x, spot.center.y, spot.width / 2, spot.height / 2);
         }
 
         private static Rect Thrown(Rect outline, float height)
         {
             var lamp = new Vector2(Lamp.x, Lamp.z);
-            var farther = (Lamp.y - Top) / (Lamp.y - height);
+            // A large ship on its side has its middle above the lamp.
+            var farther = (Lamp.y - Top) / Mathf.Max(Lamp.y - height, LampNear);
             return new Rect(lamp + (outline.min - lamp) * farther, outline.size * farther);
         }
 
@@ -227,32 +284,6 @@ namespace SpaceJunkyard.Presentation
                     limitBiasMode = TextureMipmapLimitBiasMode.OffsetGlobalLimit, limitBias = halvings
                 });
             }
-        }
-
-        // From where things are in the yard to where that is in the dock.
-        internal Matrix4x4 FromYard()
-        {
-            return Matrix4x4.Translate(Vector3.up * Height) * Matrix4x4.Rotate(Facing * Quaternion.Inverse(_camera)) *
-                Matrix4x4.Translate(-Shipyard.Middle);
-        }
-
-        // How far the ship reaches below its middle at this tilt, whichever way it is turned. So turning alone never moves
-        // the dock.
-        internal static float Below(in ClayField field, ShipBlueprint design, float pitch)
-        {
-            var tilt = math.radians(pitch - Pitch);
-            using var clay = new NativeReference<float>(Allocator.TempJob);
-            new Lowest { Field = field, Middle = Shipyard.Middle, Tilt = tilt, Swell = Swell(field), Below = clay }.Run();
-            var below = clay.Value;
-            foreach (var part in design.Parts)
-            {
-                for (var turn = 0; turn < Turns && part.Id == ShipClay.Wings; turn++)
-                {
-                    var down = Down(tilt, turn);
-                    below = math.max(below, ShipClay.Span(part, down).y - math.dot(Shipyard.Middle, down));
-                }
-            }
-            return below;
         }
 
         private static float Swell(in ClayField field)
@@ -276,8 +307,15 @@ namespace SpaceJunkyard.Presentation
 
         private static bool Shows(MeshFilter shape, Transform[] guides)
         {
+            foreach (var guide in guides)
+            {
+                if (shape.transform.IsChildOf(guide))
+                {
+                    return false;
+                }
+            }
             return shape.sharedMesh != null && shape.TryGetComponent<MeshRenderer>(out var renderer) && renderer.enabled &&
-                !renderer.forceRenderingOff && !Array.Exists(guides, shape.transform.IsChildOf);
+                !renderer.forceRenderingOff;
         }
 
         // How the way from the lamp becomes depth, and half the lamp's view.
@@ -314,6 +352,7 @@ namespace SpaceJunkyard.Presentation
         private struct Lowest : IJob
         {
             [ReadOnly] internal ClayField Field;
+            [ReadOnly] internal NativeArray<ClayPiece> Wings;
             internal float3 Middle;
             internal float Tilt;
             internal float Swell;
@@ -333,6 +372,10 @@ namespace SpaceJunkyard.Presentation
                     {
                         ref var piece = ref Field.Pieces.ElementAt(i);
                         reach = math.max(reach, math.dot(piece.Center, down) + piece.Extent(down) + (piece.Hard ? 0 : Swell));
+                    }
+                    foreach (var wing in Wings)
+                    {
+                        reach = math.max(reach, ShipClay.WingSpan(wing, down).y);
                     }
                     below = math.max(below, reach - math.dot(Middle, down));
                 }
