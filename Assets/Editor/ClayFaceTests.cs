@@ -261,8 +261,8 @@ namespace SpaceJunkyard.Tests
             var lines = _root.Q("message-lines");
             try
             {
-                // The largest size leaves so little height that the values go from all in sight to none.
-                UiSize.Choose(130);
+                // Here three messages cut the values. At the largest size they stand in one row, which is never cut.
+                UiSize.Choose(115);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
                 SetPhase(entity, CollectionPhase.NoFuelRoute);
