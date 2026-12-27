@@ -32,6 +32,7 @@ namespace SpaceJunkyard.Tests
             AssertFile("design-saved", "Comet", null, "Needs a newer version");
             AssertFile("design-kept-2", "Tug <b>boat</b>", "2026-12-01 14:05", "Unknown part");
             AssertFile("design-kept-3", "2026-12-02", "14:05", "Damaged");
+            Assert.AreEqual(1, Files().Select(name => Mathf.RoundToInt(_root.Q($"{name}-delete").worldBound.xMax)).Distinct().Count(), "One column of bins");
             foreach (var name in new[] { "design-saved", "design-kept-2", "design-kept-3" })
             {
                 var row = _root.Q(name);

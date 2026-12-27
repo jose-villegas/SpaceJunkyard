@@ -236,11 +236,10 @@ Button.glyph.active {
     background-image: url("Icons/joins-soft.png");
     -unity-background-image-tint-color: var(--chosen-ink);
 }
-/* A little small and to the left, clear of a badge on the corner. */
+/* A little small, clear of a badge on the corner. */
 #remove {
     background-image: url("Lucide/trash-2.png");
     background-size: 24px 24px;
-    background-position-x: left 9px;
 }
 /* Beside the panel, over the bench. They keep their place while they are gone. */
 #actions {
@@ -640,7 +639,7 @@ Button.glyph.active {
     background-color: rgba(0, 0, 0, 0);
 }
 .faulty .bin {
-    margin: 0 6px 0 0;
+    margin: 0;
 }
 #design-built-in {
     flex-shrink: 0;
@@ -900,9 +899,6 @@ Button.glyph.active {
 }
 .compact .design-line .mark {
     margin-right: 6px;
-}
-.compact .faulty .bin {
-    margin-right: 4px;
 }
 .compact #ask-cancel, .compact #ask-yes {
     height: 48px;

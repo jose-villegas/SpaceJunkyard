@@ -601,9 +601,20 @@
     border-width: 0;
     border-radius: var(--round-button);
 }
-/* Two pictures turn in it. What hides outside its edge would hide its shadow too. */
+/* Two pictures turn in it. What hides outside its edge would hide its shadow too, so a window in it does. */
 .panel > .fold-icon {
     overflow: visible;
+}
+.fold-window {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: var(--round-button);
+}
+.fold-window.turning {
+    overflow: hidden;
 }
 .closed-face, .open-face {
     align-items: center;
@@ -634,6 +645,15 @@
     padding: 0;
     color: var(--sign);
     font-size: 11px;
+}
+/* The button is mint from the first moment of its turn, so what leaves it has the ink of mint. */
+.open > .fold-icon .closed-face > .fold-picture, #resources-panel.open .closed-face > .fold-picture,
+#orbit-panel.open .closed-face > .fold-picture {
+    -unity-background-image-tint-color: var(--chosen-ink);
+    --kind: "none";
+}
+.open > .fold-icon .fold-sum, .open > .fold-icon .fold-value, #resources-panel.open .fold-value, #orbit-panel.open #folded-clock {
+    color: var(--chosen-ink);
 }
 .fold-body {
     display: none;

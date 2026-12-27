@@ -135,6 +135,7 @@
 }
 .locked .filter-icon, .active.locked .filter-icon, #parts-filter.locked .filter-icon, #parts-filter.open.locked .filter-icon,
 #parts-filter.active.locked .filter-icon, #parts-filter.open.active.locked .filter-icon {
+    --kind: "none";
     -unity-background-image-tint-color: var(--locked-ink);
 }
 /* A design that does not open lies flat. Only its bin can be pressed. */

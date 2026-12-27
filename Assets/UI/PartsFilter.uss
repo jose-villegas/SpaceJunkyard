@@ -17,8 +17,8 @@
     --face: var(--groove);
 }
 #parts-filter.open .filter-icon {
-    color: var(--sign);
     -unity-background-image-tint-color: var(--sign);
+    --kind: "none";
 }
 #parts-filter.active, #parts-filter.open.active {
     --kind: "pushed";
@@ -76,10 +76,16 @@
     height: 20px;
     flex-shrink: 0;
     -unity-background-image-tint-color: var(--button-ink);
+    --kind: "sign";
+    --face: rgba(0, 0, 0, 0);
+}
+.filter-icon.filter-funnel {
+    background-image: url("Icons/funnel.png");
 }
 .filter-icon.filter-rocket {
     background-image: url("Lucide/rocket.png");
 }
 .active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
+    --kind: "none";
 }

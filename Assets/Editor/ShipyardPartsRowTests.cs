@@ -56,7 +56,9 @@ namespace SpaceJunkyard.Tests
                         yield return null;
                         yield return FramingSettles();
                         Assert.IsTrue(Shown(_root.Q("remove")), where);
-                        Assert.AreEqual(bench, Bench(), where);
+                        // Its numbers come from the layout and differ in the last places.
+                        var now = Bench();
+                        Assert.Less(Vector2.Distance(bench.min, now.min) + Vector2.Distance(bench.max, now.max), 0.01f, $"{where}: {bench} and {now}");
                         Assert.AreEqual(view, _camera.orthographicSize, 1e-4f, where);
                         Assert.Less(Vector2.Distance(ship.center, YardShipOnScreen().center), 0.5f, where);
                     }

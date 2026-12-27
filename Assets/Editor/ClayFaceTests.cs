@@ -199,6 +199,179 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // From the shut button to the open one and back, nothing is seen outside its round shape, and what leaves a mint button has
+        // the ink of mint. The middle of the turn is set by hand, as a frame cannot be held.
+        [UnityTest]
+        public IEnumerator ASignStaysInsideItsButtonWhileItTurns()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            HoldBattery(Ship(World));
+            _root = _flight;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var camera = Camera.main;
+            try
+            {
+                yield return UseFlightScreen(("Phone", 2402, 1082, 420, 0, 100), resources);
+                (camera.cullingMask, camera.clearFlags, camera.backgroundColor) = (0, CameraClearFlags.SolidColor, Color.gray);
+                yield return CheckTurns("time-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                yield return OpenTime();
+                // The map stands still, so that only the signs differ between two frames.
+                PressFlight("pause");
+                yield return Within(5, () => Shown(_root.Q("time-stopped")));
+                yield return CheckTurns("orbit-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                yield return CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open);
+            }
+            finally
+            {
+                settings.targetTexture = null;
+                camera.targetTexture = null;
+                LeavePhone(null);
+            }
+
+            IEnumerator CheckTurns(string name, params PanelSize[] sizes)
+            {
+                yield return Fold(resources, name, sizes[0]);
+                foreach (var size in sizes.Skip(1))
+                {
+                    yield return CheckTurn(_root.Q<Button>(name), size);
+                }
+            }
+        }
+
+        private IEnumerator CheckTurn(Button icon, PanelSize size)
+        {
+            var where = $"{icon.name} to {size}";
+            var window = icon.Q(className: "fold-window");
+            var (closed, open) = (icon.Q(className: "closed-face"), icon.Q(className: "open-face"));
+            yield return Seconds(0.5f);
+            Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest it needs no window");
+            SpaceJunkyardTests.Submit(icon);
+            Assert.AreEqual(size, SizeOf(icon.parent), where);
+            var turned = 0;
+            for (var until = Time.realtimeSinceStartup + 1; Time.realtimeSinceStartup < until;)
+            {
+                yield return null;
+                if (closed.style.opacity.value is > 0 and < 1)
+                {
+                    turned++;
+                    Assert.IsTrue(window.ClassListContains("turning"), $"{where}: the window is there for the whole turn");
+                    if (size == PanelSize.Open && turned > 1)
+                    {
+                        AssertColour(PaletteTests.Named("chosen-ink"), closed.Q(className: "fold-picture").resolvedStyle.unityBackgroundImageTintColor, where);
+                        foreach (var words in closed.Query(className: "fold-value").ToList().Append(closed.Q<TimeSign>()).Where(each => each != null))
+                        {
+                            AssertColour(PaletteTests.Named("chosen-ink"), words.resolvedStyle.color, $"{where}: {words}");
+                        }
+                    }
+                }
+            }
+            Assert.Greater(turned, 0, $"{where}: it turns");
+            Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest again");
+
+            // Half a quarter turn to either side, see DrumPose.
+            foreach (var (face, side) in new[] { (closed, size == PanelSize.Open ? -1 : 1), (open, size == PanelSize.Open ? 1 : -1) })
+            {
+                face.style.opacity = 1;
+                face.style.translate = new Translate(0, Length.Percent(side * 55 * 0.7071f));
+                face.style.scale = new Scale(new Vector3(1, 0.7071f, 1));
+            }
+            yield return Seconds(0.1f);
+            var loose = Around(icon);
+            window.AddToClassList("turning");
+            yield return Seconds(0.1f);
+            var held = Around(icon);
+            window.style.visibility = Visibility.Hidden;
+            foreach (var part in window.Query().ToList())
+            {
+                part.style.visibility = Visibility.Hidden;
+            }
+            yield return Seconds(0.1f);
+            var empty = Around(icon);
+            foreach (var part in window.Query().ToList())
+            {
+                part.style.visibility = StyleKeyword.Null;
+            }
+            window.style.visibility = StyleKeyword.Null;
+            window.RemoveFromClassList("turning");
+            Assert.Greater(ApartOutside(loose, empty, icon), 20, $"{where}: without its window it would be seen");
+            Assert.LessOrEqual(ApartOutside(held, empty, icon), 2, $"{where}: seen outside the button");
+        }
+
+        // Points around a button that a turning sign could reach.
+        private const float Beyond = 6;
+
+        private Color32[,] Around(VisualElement button)
+        {
+            var area = button.worldBound;
+            return Pixels(Rect.MinMaxRect(area.xMin - Beyond, area.yMin - Beyond, area.xMax + Beyond, area.yMax + Beyond));
+        }
+
+        // The most that two pictures of Around differ outside the round shape of the button.
+        private int ApartOutside(Color32[,] one, Color32[,] other, VisualElement button)
+        {
+            var scale = _screen.height / _root.panel.visualTree.layout.height;
+            var area = button.worldBound;
+            var from = new Vector2(Mathf.CeilToInt((area.xMin - Beyond) * scale), Mathf.CeilToInt((area.yMin - Beyond) * scale - 0.01f));
+            var round = Mathf.Min(button.resolvedStyle.borderTopLeftRadius, Mathf.Min(area.width, area.height) / 2);
+            var most = 0;
+            for (var y = 0; y < one.GetLength(1); y++)
+            {
+                for (var x = 0; x < one.GetLength(0); x++)
+                {
+                    var off = (from + new Vector2(x + 0.5f, y + 0.5f)) / scale - area.center;
+                    var past = new Vector2(Mathf.Abs(off.x), Mathf.Abs(off.y)) - area.size / 2 + Vector2.one * round;
+                    // Half a point for the soft pixels of the edge.
+                    if (Vector2.Max(past, Vector2.zero).magnitude - round > 0.5f)
+                    {
+                        var (a, b) = (one[x, y], other[x, y]);
+                        most = Mathf.Max(most, Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b))));
+                    }
+                }
+            }
+            return most;
+        }
+
+        // The signs of the filter and the bin are drawn by the rule of every other button.
+        [UnityTest]
+        public IEnumerator Yard_TheFilterAndTheBinHaveSignsLikeEveryButton()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                var (handle, tanks) = (_root.Q("parts-filter"), _root.Q("filter-tanks"));
+                foreach (var phone in Phones)
+                {
+                    yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
+                    yield return Open("tray");
+                    yield return Seconds(0.4f);
+                    Assert.IsNotNull(ClayFaces.Colour(handle.Q<FilterIcon>()), $"{phone.Name}: shut, the funnel is pressed in");
+                    Assert.IsTrue(Drawn(handle, "button-ink"), $"{phone.Name}: the shut funnel");
+                    Press("parts-filter");
+                    yield return Seconds(0.6f);
+                    Assert.IsNull(ClayFaces.Colour(handle.Q<FilterIcon>()), $"{phone.Name}: nothing is pressed into a hollow");
+                    Assert.IsNotNull(ClayFaces.Colour(tanks.Q<FilterIcon>()), $"{phone.Name}: a kind is pressed in");
+                    Assert.IsTrue(Drawn(handle, "sign"), $"{phone.Name}: the open funnel");
+                    Assert.IsFalse(Drawn(handle, "button-ink"), $"{phone.Name}: the open funnel is still that of the shut one");
+                    Press("parts-filter");
+                }
+                Assert.AreEqual(_root.Q("reset").resolvedStyle.backgroundPositionX, _root.Q("remove").resolvedStyle.backgroundPositionX, "The bin is in the middle");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        private bool Drawn(VisualElement place, string colour)
+        {
+            Color32 ink = PaletteTests.Named(colour);
+            return Pixels(place).Cast<Color32>().Count(pixel => Mathf.Abs(pixel.r - ink.r) + Mathf.Abs(pixel.g - ink.g) + Mathf.Abs(pixel.b - ink.b) < 12) > 20;
+        }
+
         // All of them, as each list has reasons of its own.
         private readonly List<string> _ends = new();
 
@@ -411,8 +584,12 @@ namespace SpaceJunkyard.Tests
         // Whole pixels of the screen, the top row first.
         private Color32[,] Pixels(VisualElement element)
         {
+            return Pixels(element.worldBound);
+        }
+
+        private Color32[,] Pixels(Rect area)
+        {
             var scale = _screen.height / _root.panel.visualTree.layout.height;
-            var area = element.worldBound;
             var (left, top) = (Mathf.CeilToInt(area.xMin * scale), Mathf.CeilToInt(area.yMin * scale - 0.01f));
             var (wide, high) = (Mathf.FloorToInt(area.xMax * scale) - left, Mathf.FloorToInt(area.yMax * scale + 0.01f) - top);
             var picture = new Texture2D(wide, high, TextureFormat.RGB24, false);
