@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
-using Unity.Collections;
+using Unity.Jobs;
+using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
@@ -15,19 +18,52 @@ namespace SpaceJunkyard.Presentation
         private const int PageSize = 2048;
         // Clear pixels between two pictures.
         private const int Gap = 2;
-        // How far a face reaches into the one it is joined to, in points.
-        private const float JoinedRoom = 6;
 
-        private readonly struct Picture
+        // One screen in all its states fits on two. More are left over from sizes that are gone.
+        private const int MostPages = 3;
+
+        // What the faces of one frame may take of the main thread, in milliseconds. Whatever is over waits for the next one.
+        private const double Budget = 0.6;
+
+        private sealed class Picture
         {
-            internal readonly Texture2D Page;
-            internal readonly RectInt At;
+            internal RenderTexture Page;
+            internal RectInt At;
             // Room for the shadow around the face.
-            internal readonly RectOffsets Room;
+            internal RectOffsets Room;
+            internal Layout Layout;
+            internal FaceKind Kind;
+            internal string Tone;
+            internal Color Face;
+            internal Vector4 Corners;
+            internal float Scale;
+            // Until its pixels are on the page.
+            internal Texture2D Loose;
+            internal JobHandle Work;
+        }
 
-            internal Picture(Texture2D page, RectInt at, RectOffsets room)
+        // How the picture of a face is cut, in pixels: what is kept at the edges, or zero, where it is not stretched that way.
+        private readonly struct Layout
+        {
+            internal readonly int Wide, High, Keep, Across, Down;
+            internal readonly Vector2Int Held;
+
+            internal Layout(FaceKind kind, Vector2 size, Vector4 corners, float scale)
             {
-                (Page, At, Room) = (page, at, room);
+                Wide = Mathf.Max(1, Mathf.RoundToInt(size.x * scale));
+                High = Mathf.Max(1, Mathf.RoundToInt(size.y * scale));
+                Keep = Mathf.CeilToInt(Mathf.Max(FacePaint.DeepestOf(kind, 1 / scale), Mathf.Max(Mathf.Max(corners.x, corners.y), Mathf.Max(corners.z, corners.w))) * scale) + 1;
+                // The light of a roll is the same all along it, and a bar changes its length all the time.
+                var plain = IsPlain(kind);
+                Across = (plain || kind.Roll) && Wide > 2 * Keep + 2 ? Keep : 0;
+                Down = plain && High > 2 * Keep + 2 ? Keep : 0;
+                Held = new Vector2Int(Across > 0 ? 2 * Keep + 2 : Wide, Down > 0 ? 2 * Keep + 2 : High);
+            }
+
+            // Of any size that is stretched both ways.
+            internal Layout(FaceKind kind, Vector4 corners, float scale)
+                : this(kind, 4096 * Vector2.one, corners, scale)
+            {
             }
         }
 
@@ -47,57 +83,148 @@ namespace SpaceJunkyard.Presentation
         }
 
         private static readonly Dictionary<(FaceKind, string, Color, Color, Vector2Int, Vector4, float), Picture> Known = new();
-        private static readonly List<Texture2D> Pages = new();
+        // What the main thread does for faces, the wait for the jobs and the way to the graphics chip included.
+        private static readonly ProfilerMarker Cost = new("Clay faces");
+        private static readonly List<RenderTexture> Pages = new();
+        private static readonly List<Picture> Waiting = new();
         private static readonly float[] ToX = new float[4], ToY = new float[4], FromX = new float[4], FromY = new float[4];
         private static int _x, _y, _high;
+        private static int _limit;
+        private static bool _counts;
+        private static (float Scale, string Language) _for;
+        private static int _frame;
+        private static long _spent;
 
         internal static int Count => Known.Count;
         internal static int CountOf(Color face) => Known.Keys.Count(key => key.Item3 == face);
-        internal static int PageCount => Pages.Count;
+
+        // Every picture has to be drawn anew.
+        internal static event Action Dropped;
 
         // An Editor may keep them from one play to the next.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         internal static void Forget()
         {
+            foreach (var picture in Waiting)
+            {
+                picture.Work.Complete();
+                Object.DestroyImmediate(picture.Loose);
+            }
+            Waiting.Clear();
             foreach (var page in Pages)
             {
                 if (page != null)
                 {
+                    page.Release();
                     Object.DestroyImmediate(page);
                 }
             }
             Pages.Clear();
             Known.Clear();
+            (_limit, _counts, _for) = (MostPages, false, default);
+        }
+
+        // Called by every screen before it lays itself out, as pictures cannot go while it draws. Those of another size or language
+        // are of no use any more.
+        internal static void Watch(float scale, string language)
+        {
+            if (_counts)
+            {
+                (_counts, _limit) = (false, Mathf.Max(MostPages, Pages.Count + 1));
+            }
+            var now = (scale, language);
+            // The graphics chip may lose what only it has.
+            if (Known.Count > 0 && (now != _for && _for != default || Pages.Count > _limit || Pages.Exists(page => !page.IsCreated())))
+            {
+                Forget();
+                _counts = true;
+                Dropped?.Invoke();
+            }
+            _for = now;
+        }
+
+        // As soon as its look and size are known, so that it is worked out beside everything else before it has to be drawn. A folded
+        // panel has no size yet, but one that is stretched has the same picture in every size.
+        internal static void Prepare(FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale)
+        {
+            var hidden = !(size.x > 0 && size.y > 0);
+            if (hidden && !IsPlain(kind) || Spent() >= Budget)
+            {
+                return;
+            }
+            using var _ = Cost.Auto();
+            var began = Stopwatch.GetTimestamp();
+            Find(kind, tone, face, rim, hidden ? new Layout(kind, corners, scale) : new Layout(kind, size, corners, scale), corners, scale);
+            _spent += Stopwatch.GetTimestamp() - began;
         }
 
         // Size and corners in points, and how many pixels a point has. While the element itself is stretched, the same picture is laid
-        // out for the size that is seen, so nothing new is worked out on the way.
-        internal static void Draw(MeshGenerationContext context, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale,
+        // out for the size that is seen, so nothing new is worked out on the way. False while it is still on its way, and the nearest
+        // one there is stands in for it.
+        internal static bool Draw(MeshGenerationContext context, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale,
             Vector2 stretch)
         {
-            var wide = Mathf.Max(1, Mathf.RoundToInt(size.x * scale));
-            var high = Mathf.Max(1, Mathf.RoundToInt(size.y * scale));
-            var plain = kind.Broad <= 0 && kind.Shade == FaceShade.None;
-            var deepest = new FacePaint(kind, tone, face, rim, size, 1 / scale).Deepest();
-            var keep = Mathf.CeilToInt(Mathf.Max(deepest, Mathf.Max(Mathf.Max(corners.x, corners.y), Mathf.Max(corners.z, corners.w))) * scale) + 1;
-            // Zero: not stretched this way. The light of a roll is the same all along it, and a bar changes its length all the time.
-            var across = (plain || kind.Roll) && wide > 2 * keep + 2 ? keep : 0;
-            var down = plain && high > 2 * keep + 2 ? keep : 0;
-            var held = new Vector2Int(across > 0 ? 2 * keep + 2 : wide, down > 0 ? 2 * keep + 2 : high);
-            var key = (kind, tone?.Name, face, rim, held, corners, scale);
-            if (!Known.TryGetValue(key, out var picture) || picture.Page == null)
+            using var _ = Cost.Auto();
+            var spent = Spent();
+            var began = Stopwatch.GetTimestamp();
+            var layout = new Layout(kind, size, corners, scale);
+            var known = Known.TryGetValue(Key(kind, tone, face, rim, layout, corners, scale), out var own);
+            var there = known && own.Loose == null;
+            var near = there ? null : Nearest(kind, tone, face, layout, corners, scale);
+            if (!there && (near == null || spent < Budget))
             {
-                picture = Bake(new FacePaint(kind, tone, face, rim, (Vector2)held / scale, 1 / scale), !plain, held, corners * scale, scale);
-                Known[key] = picture;
+                own ??= Find(kind, tone, face, rim, layout, corners, scale);
+                if (near == null || own.Work.IsCompleted)
+                {
+                    Finish(own);
+                    there = true;
+                }
             }
-            var room = picture.Room;
-            if (stretch != Vector2.one)
+            Lay(context, there ? own : near, layout, scale, stretch);
+            _spent += Stopwatch.GetTimestamp() - began;
+            return there;
+        }
+
+        private static double Spent()
+        {
+            if (_frame != Time.frameCount)
+            {
+                (_frame, _spent) = (Time.frameCount, 0);
+            }
+            return _spent * 1000.0 / Stopwatch.Frequency;
+        }
+
+        // Its own colour first, or that of the same light, as of a button that the mouse has just reached.
+        private static Picture Nearest(FaceKind kind, FaceTone? tone, Color face, in Layout wanted, Vector4 corners, float scale)
+        {
+            Picture best = null;
+            var least = float.PositiveInfinity;
+            foreach (var each in Known.Values)
+            {
+                if (each.Loose != null || each.Kind != kind || each.Tone != tone?.Name || each.Scale != scale)
+                {
+                    continue;
+                }
+                var apart = (each.Face == face ? 0 : 1e6f) + 100 * (each.Corners - corners).magnitude + (each.Layout.Held - wanted.Held).magnitude;
+                if (apart < least)
+                {
+                    (best, least) = (each, apart);
+                }
+            }
+            return best;
+        }
+
+        private static void Lay(MeshGenerationContext context, Picture picture, in Layout wanted, float scale, Vector2 stretch)
+        {
+            var (room, held, across, down) = (picture.Room, picture.Layout.Held, picture.Layout.Across, picture.Layout.Down);
+            if (stretch != Vector2.one || held != wanted.Held)
             {
                 // The rim keeps its width, as far as there is a middle to give way.
-                (across, down) = (Mathf.Min(keep, held.x / 2 - 1), Mathf.Min(keep, held.y / 2 - 1));
+                across = Mathf.Clamp(picture.Layout.Keep, 0, held.x / 2 - 1);
+                down = Mathf.Clamp(picture.Layout.Keep, 0, held.y / 2 - 1);
             }
-            Cut(ToX, room.Left, across, wide, room.Right, stretch.x);
-            Cut(ToY, room.Top, down, high, room.Bottom, stretch.y);
+            Cut(ToX, room.Left, across, wanted.Wide, room.Right, stretch.x);
+            Cut(ToY, room.Top, down, wanted.High, room.Bottom, stretch.y);
             Cut(FromX, 0, room.Left + across, room.Left + held.x - across, picture.At.width);
             Cut(FromY, 0, room.Top + down, room.Top + held.y - down, picture.At.height);
             var (columnStep, rowStep) = (across > 0 ? 1 : 3, down > 0 ? 1 : 3);
@@ -148,104 +275,66 @@ namespace SpaceJunkyard.Presentation
             (cuts[0], cuts[1], cuts[2], cuts[3]) = (first, second, third, last);
         }
 
-        private static Picture Bake(in FacePaint paint, bool broad, Vector2Int size, Vector4 corners, float scale)
+        private static bool IsPlain(FaceKind kind) => kind.Broad <= 0 && kind.Shade == FaceShade.None;
+
+        private static (FaceKind, string, Color, Color, Vector2Int, Vector4, float) Key(FaceKind kind, FaceTone? tone, Color face, Color rim, in Layout layout,
+            Vector4 corners, float scale)
+        {
+            return (kind, tone?.Name, face, Ring(kind, rim), layout.Held, corners, scale);
+        }
+
+        // Only a ring has the colour of the element's edge. Another edge is the frame of the keys.
+        private static Color Ring(FaceKind kind, Color rim)
+        {
+            foreach (var layer in kind.Layers)
+            {
+                if (layer.Colour == LightColour.Rim)
+                {
+                    return rim;
+                }
+            }
+            return default;
+        }
+
+        private static Picture Find(FaceKind kind, FaceTone? tone, Color face, Color rim, in Layout layout, Vector4 corners, float scale)
+        {
+            var key = Key(kind, tone, face, rim, layout, corners, scale);
+            if (!Known.TryGetValue(key, out var picture))
+            {
+                var paint = new FacePaint(kind, tone, face, Ring(kind, rim), (Vector2)layout.Held / scale, 1 / scale);
+                picture = Begin(paint, !IsPlain(kind), layout.Held, corners * scale, scale);
+                (picture.Layout, picture.Kind, picture.Tone, picture.Face, picture.Corners, picture.Scale) = (layout, kind, tone?.Name, face, corners, scale);
+                Known.Add(key, picture);
+            }
+            return picture;
+        }
+
+        private static Picture Begin(in FacePaint paint, bool grain, Vector2Int size, Vector4 corners, float scale)
         {
             var room = new RectOffsets(paint, scale);
-            var (wide, high) = (room.Left + size.x + room.Right, room.Top + size.y + room.Bottom);
-            var pixels = new NativeArray<Color32>(wide * high, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            for (var y = 0; y < high; y++)
-            {
-                for (var x = 0; x < wide; x++)
-                {
-                    // A texture begins at its lower edge.
-                    pixels[(high - 1 - y) * wide + x] = Pixel(paint, broad, new Vector2(x - room.Left + 0.5f, y - room.Top + 0.5f), size, corners, scale);
-                }
-            }
-            var loose = new Texture2D(wide, high, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-            loose.SetPixelData(pixels, 0);
-            loose.Apply(false, false);
-            var (page, at) = Place(wide, high);
-            Graphics.CopyTexture(loose, 0, 0, 0, 0, wide, high, page, 0, 0, at.x, page.height - at.y - high);
-            Object.DestroyImmediate(loose);
-            pixels.Dispose();
-            return new Picture(page, at, room);
+            var whole = new Vector2Int(room.Left + size.x + room.Right, room.Top + size.y + room.Bottom);
+            var (page, at) = Place(whole.x, whole.y);
+            var loose = new Texture2D(whole.x, whole.y, TextureFormat.RGBA32, false, false, true) { hideFlags = HideFlags.HideAndDontSave };
+            var rows = new FaceRows(loose.GetPixelData<uint>(0), paint, grain, whole, new Vector2Int(room.Left, room.Top), size, corners, scale);
+            var picture = new Picture { Page = page, At = at, Room = room, Loose = loose, Work = rows.ScheduleParallel(whole.y, 8, default) };
+            JobHandle.ScheduleBatchedJobs();
+            Waiting.Add(picture);
+            return picture;
         }
 
-        private static Color32 Pixel(in FacePaint paint, bool broad, Vector2 at, Vector2Int size, Vector4 corners, float scale)
+        private static void Finish(Picture picture)
         {
-            var (distance, way) = Edge(at, size, corners);
-            var rim = 1f;
-            if (Joined(corners, at.x < size.x / 2f))
-            {
-                // Its light and shadow end softly where it goes on in the other piece.
-                rim = Mathf.Clamp01((at.x < size.x / 2f ? at.x : size.x - at.x) / (JoinedRoom * scale));
-            }
-            // Colour times alpha, first the shadow and then the face over it.
-            var sum = distance > -1 ? paint.Outside(Mathf.Max(0, distance / scale), way) : Color.clear;
-            sum *= rim;
-            var cover = Mathf.Clamp01(0.5f - distance);
-            if (cover > 0)
-            {
-                var inside = paint.Inside(at / scale, Mathf.Max(0, -distance / scale), way);
-                if (rim < 1)
-                {
-                    inside = Color.Lerp(paint.Inside(at / scale, size.magnitude, way), inside, rim);
-                    cover = at.x < 0 || at.x > size.x ? 0 : cover;
-                }
-                if (cover >= 1)
-                {
-                    return broad ? Grain(inside, at) : inside;
-                }
-                var lit = inside.linear * cover;
-                lit.a = cover;
-                sum = lit + sum * (1 - cover);
-            }
-            if (sum.a <= 0.0001f)
-            {
-                return default;
-            }
-            var color = new Color(sum.r / sum.a, sum.g / sum.a, sum.b / sum.a).gamma;
-            color.a = sum.a;
-            return color;
-        }
-
-        // Less than one step of 255, so that long fades have no bands.
-        private static Color Grain(Color color, Vector2 at)
-        {
-            var grain = (Mathf.Repeat(52.9829189f * Mathf.Repeat(0.06711056f * at.x + 0.00583715f * at.y, 1), 1) - 0.5f) / 255;
-            return new Color(color.r + grain, color.g + grain, color.b + grain);
-        }
-
-        // A side with two square corners, opposite round ones, lies against something else, such as a tab on its panel. The clay
-        // goes on there: no edge, no light and no shadow.
-        private static bool Joined(Vector4 corners, bool left)
-        {
-            var (here, there) = left ? (corners.x + corners.w, corners.y + corners.z) : (corners.y + corners.z, corners.x + corners.w);
-            return here <= 0 && there > 0;
-        }
-
-        // How far outside the edge a pixel lies, negative inside, and the direction straight out.
-        private static (float Distance, Vector2 Way) Edge(Vector2 at, Vector2Int size, Vector4 corners)
-        {
-            var (isLeft, isTop) = (at.x < size.x / 2f, at.y < size.y / 2f);
-            var radius = isTop ? isLeft ? corners.x : corners.y : isLeft ? corners.w : corners.z;
-            var way = new Vector2(isLeft ? -1 : 1, isTop ? -1 : 1);
-            // From the middle of the corner's circle, positive towards the corner.
-            var from = new Vector2(isLeft ? radius - at.x : at.x - size.x + radius, isTop ? radius - at.y : at.y - size.y + radius);
-            if (Joined(corners, isLeft))
-            {
-                from.x = float.NegativeInfinity;
-            }
-            if (from.x > 0 && from.y > 0)
-            {
-                var length = Mathf.Max(0.0001f, from.magnitude);
-                return (length - radius, new Vector2(way.x * from.x, way.y * from.y) / length);
-            }
-            return from.x > from.y ? (from.x - radius, new Vector2(way.x, 0)) : (from.y - radius, new Vector2(0, way.y));
+            picture.Work.Complete();
+            picture.Loose.Apply(false, false);
+            var at = picture.At;
+            Graphics.CopyTexture(picture.Loose, 0, 0, 0, 0, at.width, at.height, picture.Page, 0, 0, at.x, picture.Page.height - at.y - at.height);
+            Object.DestroyImmediate(picture.Loose);
+            picture.Loose = null;
+            Waiting.Remove(picture);
         }
 
         // Row by row, from the upper left of a page.
-        private static (Texture2D Page, RectInt At) Place(int wide, int high)
+        private static (RenderTexture Page, RectInt At) Place(int wide, int high)
         {
             var page = Pages.Count > 0 ? Pages[^1] : null;
             if (page != null && _x + wide > page.width)
@@ -263,18 +352,18 @@ namespace SpaceJunkyard.Presentation
             return (page, at);
         }
 
-        private static Texture2D NewPage(int size)
+        // Only the graphics chip keeps it, and says when it has lost it.
+        private static RenderTexture NewPage(int size)
         {
-            var page = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            var page = new RenderTexture(size, size, GraphicsFormat.R8G8B8A8_SRGB, GraphicsFormat.None)
             {
                 name = "Clay faces", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave
             };
-            using (var clear = new NativeArray<Color32>(size * size, Allocator.Temp))
-            {
-                page.SetPixelData(clear, 0);
-            }
-            // Only the graphics chip keeps it.
-            page.Apply(false, true);
+            page.Create();
+            var before = RenderTexture.active;
+            RenderTexture.active = page;
+            GL.Clear(false, true, Color.clear);
+            RenderTexture.active = before;
             Pages.Add(page);
             return page;
         }

@@ -11,18 +11,24 @@ namespace SpaceJunkyard.Presentation
         private static readonly ConditionalWeakTable<VisualElement, ClayFace> Faces = new();
 
         private readonly VisualElement _root;
+        private readonly IVisualElementScheduledItem _watch;
         private bool _dressed;
 
         internal ClayFaces(VisualElement root)
         {
             _root = root;
             _root.RegisterCallback<CustomStyleResolvedEvent>(Begin);
+            FacePictures.Dropped += Renew;
+            // Before each layout, or pictures would go while they are drawn.
+            _watch = _root.schedule.Execute(() => FacePictures.Watch(_root.scaledPixelsPerPoint, GameLanguage.Code)).Every(0);
             Begin();
         }
 
         public void Dispose()
         {
             _root.UnregisterCallback<CustomStyleResolvedEvent>(Begin);
+            FacePictures.Dropped -= Renew;
+            _watch.Pause();
         }
 
         // For what comes to a screen later on, once it is in its place.
@@ -57,6 +63,17 @@ namespace SpaceJunkyard.Presentation
         internal static Color? Colour(VisualElement element)
         {
             return Faces.TryGetValue(element, out var clay) ? clay.Colour : null;
+        }
+
+        private void Renew()
+        {
+            _root.Query<VisualElement>().ForEach(element =>
+            {
+                if (Faces.TryGetValue(element, out _))
+                {
+                    element.MarkDirtyRepaint();
+                }
+            });
         }
 
         private void Begin(CustomStyleResolvedEvent evt)

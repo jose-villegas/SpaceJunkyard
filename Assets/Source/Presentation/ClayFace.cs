@@ -15,6 +15,12 @@ namespace SpaceJunkyard.Presentation
         private static readonly CustomStyleProperty<string> ToneName = new("--tone");
         private static readonly CustomStyleProperty<Color> FaceName = new("--face");
 
+        // What it draws besides its face. Unity itself fades and moves the whole of it.
+        private static readonly StylePropertyName[] Drawn =
+        {
+            new("color"), new("-unity-background-image-tint-color"), new("border-left-color"), new("border-left-width")
+        };
+
         private readonly VisualElement _element;
         private readonly Action<MeshGenerationContext> _draw;
         private readonly Action<MeshGenerationContext> _tint;
@@ -23,6 +29,7 @@ namespace SpaceJunkyard.Presentation
         private Color _face;
         private bool _pressed;
         private IVisualElementScheduledItem _follow;
+        private IVisualElementScheduledItem _again;
         private Vector2 _stretch = Vector2.one;
 
         internal static SkinLight Skin { get; set; }
@@ -34,6 +41,7 @@ namespace SpaceJunkyard.Presentation
             _draw = Draw;
             _tint = _ => ClayTouch.Tint(_element);
             element.RegisterCallback<CustomStyleResolvedEvent>(_ => Read());
+            element.RegisterCallback<GeometryChangedEvent>(_ => Prepare());
             // Unity does not draw anew for a colour on its way, and the sign would keep one from the middle of it.
             element.RegisterCallback<TransitionRunEvent>(Follow);
             element.RegisterCallback<TransitionEndEvent>(Follow);
@@ -62,7 +70,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Follow(EventBase evt)
         {
-            if (evt.target != _element || _kind == null)
+            if (evt.target != _element || _kind == null || evt is not ITransitionEvent change || !Array.Exists(Drawn, change.stylePropertyNames.Contains))
             {
                 return;
             }
@@ -108,7 +116,29 @@ namespace SpaceJunkyard.Presentation
             {
                 GoFirst();
             }
+            Prepare();
             _element.MarkDirtyRepaint();
+        }
+
+        private bool HasFace(out Vector2 size, out Vector4 corners)
+        {
+            size = _element.layout.size;
+            var style = _element.resolvedStyle;
+            corners = new Vector4(style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius);
+            if (size.x > 0 && size.y > 0)
+            {
+                corners = Vector4.Min(Vector4.one * (Mathf.Min(size.x, size.y) / 2), corners);
+            }
+            // A sign on a face has none of its own.
+            return _kind != null && _face.a > 0;
+        }
+
+        private void Prepare()
+        {
+            if (_element.panel != null && HasFace(out var size, out var corners))
+            {
+                FacePictures.Prepare(_kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint);
+            }
         }
 
         // Words are drawn the same way, after it.
@@ -126,14 +156,12 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var style = _element.resolvedStyle;
-            var most = Mathf.Min(size.x, size.y) / 2;
-            var corners = Vector4.Min(Vector4.one * most, new Vector4(style.borderTopLeftRadius, style.borderTopRightRadius,
-                style.borderBottomRightRadius, style.borderBottomLeftRadius));
             // The one place that decides how a face is drawn.
-            // A sign on a face has none of its own.
-            if (_face.a > 0)
+            if (HasFace(out _, out var corners) &&
+                !FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch))
             {
-                FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch);
+                _again ??= _element.schedule.Execute(_element.MarkDirtyRepaint);
+                _again.ExecuteLater(0);
             }
             DrawSign(context, size, style, _kind.Broad > 0);
             DrawEdge(context, size, corners, style);
