@@ -1093,9 +1093,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator LaunchMochi()
         {
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return EnterYard();
+            yield return OpenYard();
             LoadMochi();
             Press("launch");
             yield return EnterFlight();

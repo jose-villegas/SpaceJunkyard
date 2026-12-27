@@ -152,7 +152,8 @@ namespace SpaceJunkyard.Tests
                 .Select(each => $"{each.name} {string.Join(".", each.GetClasses())}").ToArray();
         }
 
-        // The wait for the jobs, the textures and the way to the graphics chip included.        [UnityTest]
+        // The wait for the jobs, the textures and the way to the graphics chip included.
+        [UnityTest]
         public IEnumerator NewFacesLeaveAFrameItsTime()
         {
             yield return new EnterPlayMode();

@@ -496,11 +496,11 @@ namespace SpaceJunkyard.Tests
         }
 
         // Without those that lie bare in a row or on a message, or over a face of their own, the pictures of ships,
-        // and designs that do not open.
+        // designs that do not open, and the tab that is a piece of the panel of designs.
         private static List<Button> Faces(VisualElement root)
         {
             return root.Query<Button>().ToList().Where(button => button.parent.name is not ("modes" or "speeds" or "sizes") &&
-                button.name != "pop-up-out" &&
+                button.name is not ("pop-up-out" or "designs-close") &&
                 !(button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice)) && !button.parent.ClassListContains("faulty")).ToList();
         }
 

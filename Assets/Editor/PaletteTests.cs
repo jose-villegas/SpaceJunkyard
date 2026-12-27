@@ -223,9 +223,10 @@ namespace SpaceJunkyard.Tests
         // For tests of a screen, so that a new look needs no new tests.
         internal static Color32 Named(string name)
         {
-            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{name}: rgb\((\d+), (\d+), (\d+)\);");
+            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{name}: rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\);");
             Assert.IsTrue(value.Success, name);
-            return new Color32(byte.Parse(value.Groups[1].Value), byte.Parse(value.Groups[2].Value), byte.Parse(value.Groups[3].Value), 255);
+            var alpha = value.Groups[4].Success ? float.Parse(value.Groups[4].Value, CultureInfo.InvariantCulture) : 1;
+            return new Color32(byte.Parse(value.Groups[1].Value), byte.Parse(value.Groups[2].Value), byte.Parse(value.Groups[3].Value), (byte)Mathf.RoundToInt(255 * alpha));
         }
 
         private static string Text(string path)
