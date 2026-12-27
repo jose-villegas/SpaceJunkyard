@@ -78,7 +78,8 @@ namespace SpaceJunkyard.Tests
                 yield return CheckReopening(panel);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
-                var braking = MapTrip(-1);
+                // Sample between ticks: advancing through a long wait can land just above a whole second.
+                var braking = MapTrip(-1.5);
                 prediction.Update(braking);
                 map.Show(braking.Orbit, braking.Flight, prediction, exposure, true);
                 Assert.IsFalse(panel.Q("arrival").ClassListContains("flying"), "The meeting has passed, though the engine is still on");
