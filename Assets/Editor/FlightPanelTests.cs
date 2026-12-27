@@ -22,7 +22,9 @@ namespace SpaceJunkyard.Tests
         private static readonly string[] FlightIcons = { "ship-toggle", "money-toggle", "orbit-toggle", "time-toggle", "fleet-toggle" };
 
         // On every screen: no icon moves in any size of its panel, closed there is nothing but the icon, and the corner at
-        // the top left stays empty. The orders stand in the same place in the open ship panel and in its line.
+        // the top left stays empty. The orders stand in the same place in the open ship panel and in its line. Open and closed,
+        // what an icon shows stands in its middle. So does the picture under every badge there is, clear of it. A badge added
+        // later fails here until it shows. One walk for all of this, as opening and closing is what takes the time.
         [UnityTest]
         public IEnumerator FlightShrinksToIconsThatNeverMove()
         {
@@ -30,22 +32,30 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             HoldBattery(Ship(World));
             SetSale(Ship(World));
-            yield return Within(5, () => Shown(_flight.Q("fleet-toggle")));
+            // Something to say all the time.
+            SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
+            SetCash(2480);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            yield return Within(5, () => Shown(_root.Q("fleet-toggle")));
+            yield return OpenTime();
+            SpaceJunkyardTests.Submit(_root.Q<Button>("pause"));
+            yield return Within(5, () => new[] { "ship-state", "fleet-state", "time-stopped" }.All(badge => Shown(_root.Q(badge))));
             var panels = FlightIcons.ToDictionary(name => name, name => Icon(resources, name).parent);
             var orders = new[] { _root.Q("collect"), _root.Q("sell") };
             try
             {
-                foreach (var screen in FlightScreens().Append(("Desktop", 1600, 900, 96f, 0f, 100)))
+                foreach (var screen in FlightScreens().Concat(UiSize.Choices.Select(size => ("Desktop", 1600, 900, 96f, 0f, size))))
                 {
                     var where = $"{screen.Item1} at {screen.Item6}%";
                     yield return UseFlightScreen(screen, resources);
                     foreach (var name in FlightIcons)
                     {
                         yield return Fold(resources, name, PanelSize.Icon);
+                        yield return CheckIcon(Icon(resources, name), PanelSize.Icon, $"{where}, {name} closed");
                     }
+                    yield return CheckAllBadges(PanelSize.Icon, $"{where}, closed");
                     var places = FlightIcons.ToDictionary(name => name, name => Icon(resources, name).worldBound);
                     var area = _root.Q<SafeArea>().worldBound;
                     var edge = places["ship-toggle"].xMin - area.xMin;
@@ -56,13 +66,17 @@ namespace SpaceJunkyard.Tests
                         var hit = _root.panel.Pick(places[name].center);
                         Assert.AreEqual(name, hit?.name, $"{where}: a finger on {name} hits {hit}");
                     }
-                    Assert.AreEqual("$200", Icon(resources, "money-toggle").Q<Label>(className: "fold-value").text, where);
+                    Assert.AreEqual("$2480", Icon(resources, "money-toggle").Q<Label>(className: "fold-value").text, where);
 
                     foreach (var name in FlightIcons)
                     {
                         foreach (var size in name == "ship-toggle" ? new[] { PanelSize.Open, PanelSize.Line } : new[] { PanelSize.Open })
                         {
                             yield return Fold(resources, name, size);
+                            if (size == PanelSize.Open)
+                            {
+                                yield return CheckIcon(Icon(resources, name), size, $"{where}, {name} open");
+                            }
                             foreach (var other in FlightIcons)
                             {
                                 Assert.AreEqual(places[other], Icon(resources, other).worldBound, $"{where}: {name} moved {other}");
@@ -79,6 +93,8 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(line[0].yMin, line[1].yMin, $"{where}: side by side");
                     Assert.IsTrue(orders.All(Shown) && Shown(_root.Q("status")), where);
                     CheckBadge(where);
+                    yield return CheckAllBadges(PanelSize.Open, $"{where}, open");
+                    yield return CheckWithoutPhoto($"{where}, no photo");
                 }
             }
             finally
@@ -184,63 +200,31 @@ namespace SpaceJunkyard.Tests
             AssertColour(gold, closed.Q(className: "fold-value").resolvedStyle.color, "The money on the closed panel");
         }
 
-        // Open and closed, on every screen: what an icon shows stands in its middle. So does the picture under every badge
-        // there is, clear of it. A badge added later fails here until it shows.
-        [UnityTest]
-        public IEnumerator EveryPictureIsInTheMiddleAndClearOfItsBadge()
+        // Also the one on the offer of one more ship, which has none by itself here.
+        private IEnumerator CheckAllBadges(PanelSize size, string where)
         {
-            yield return new EnterPlayMode();
-            yield return LaunchMochi();
-            HoldBattery(Ship(World));
-            SetSale(Ship(World));
-            // Something to say all the time.
-            SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
-            SetCash(2480);
-            _root = _flight;
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            yield return OpenTime();
-            SpaceJunkyardTests.Submit(_root.Q<Button>("pause"));
-            yield return Within(5, () => new[] { "ship-state", "fleet-state", "time-stopped" }.All(badge => Shown(_root.Q(badge))));
-            try
+            ButtonRole.Give(_root.Q<Button>("again"), ButtonRole.Refused);
+            _root.Q<PanelBadge>("again-state").Show(MessageLevel.Error, BadgeSign.Money);
+            yield return LayoutSettles();
+            CheckBadges(size, where);
+        }
+
+        // A ship without a photo, and one more like it.
+        private IEnumerator CheckWithoutPhoto(string where)
+        {
+            var tiles = new[] { ShipTiles().Single(), _root.Q("again") };
+            var photo = tiles[0].Q(className: "tile-picture").style.backgroundImage;
+            foreach (var tile in tiles)
             {
-                foreach (var screen in FlightScreens().Concat(UiSize.Choices.Select(size => ("Desktop", 1600, 900, 96f, 0f, size))))
-                {
-                    yield return UseFlightScreen(screen, resources);
-                    foreach (var size in new[] { PanelSize.Icon, PanelSize.Open })
-                    {
-                        foreach (var name in FlightIcons)
-                        {
-                            yield return Fold(resources, name, size);
-                            yield return CheckIcon(Icon(resources, name), size, $"{screen.Item1} at {screen.Item6}%, {name} {size}");
-                        }
-                        ButtonRole.Give(_root.Q<Button>("again"), ButtonRole.Refused);
-                        _root.Q<PanelBadge>("again-state").Show(MessageLevel.Error, BadgeSign.Money);
-                        yield return LayoutSettles();
-                        CheckBadges(size, $"{screen.Item1} at {screen.Item6}%, {size}");
-                    }
-                    // A ship without a photo, and one more like it.
-                    var tiles = new[] { ShipTiles().Single(), _root.Q("again") };
-                    var photo = tiles[0].Q(className: "tile-picture").style.backgroundImage;
-                    foreach (var tile in tiles)
-                    {
-                        tile.Q(className: "tile-picture").style.backgroundImage = StyleKeyword.Null;
-                        tile.AddToClassList("unknown");
-                    }
-                    yield return LayoutSettles();
-                    CheckBadges(PanelSize.Open, $"{screen.Item1} at {screen.Item6}%, no photo");
-                    foreach (var tile in tiles)
-                    {
-                        tile.RemoveFromClassList("unknown");
-                        tile.Q(className: "tile-picture").style.backgroundImage = photo;
-                    }
-                }
+                tile.Q(className: "tile-picture").style.backgroundImage = StyleKeyword.Null;
+                tile.AddToClassList("unknown");
             }
-            finally
+            yield return LayoutSettles();
+            CheckBadges(PanelSize.Open, where);
+            foreach (var tile in tiles)
             {
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(null);
+                tile.RemoveFromClassList("unknown");
+                tile.Q(className: "tile-picture").style.backgroundImage = photo;
             }
         }
 

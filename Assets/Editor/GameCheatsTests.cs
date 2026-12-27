@@ -506,8 +506,9 @@ namespace SpaceJunkyard.Tests
                     foreach (var row in new[] { PanelSize.Icon, PanelSize.Open })
                     {
                         yield return Fold(resources, "fleet-toggle", row);
-                        // It looks for room four times a second.
-                        yield return new WaitForSecondsRealtime(0.6f);
+                        // It looks for room four times a second, and then lays itself out.
+                        yield return Linger(0.25f);
+                        yield return LayoutSettles();
                         Assert.AreEqual(row == PanelSize.Open, Shown(again), $"{where}: the offer");
                         var room = GameCheatsTests.Sheet.Q(className: "cheats-chips");
                         var area = room.worldBound;
