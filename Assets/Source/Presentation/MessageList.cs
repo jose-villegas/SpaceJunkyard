@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
-using Application = UnityEngine.Device.Application;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -245,7 +244,7 @@ namespace SpaceJunkyard.Presentation
         internal sealed class Line
         {
             private readonly MessageList _list;
-            private readonly PopUp _popUp = new(true) { OnlySideways = true, Edge = Vector2.left, Closable = !Application.isMobilePlatform };
+            private readonly PopUp _popUp = new(true) { OnlySideways = true, Edge = Vector2.left, Closable = PopUp.UnderAMouse };
             private readonly IVisualElementScheduledItem _over;
             private int _reason;
             private bool _news;

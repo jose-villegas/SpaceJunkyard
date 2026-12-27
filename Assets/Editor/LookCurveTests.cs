@@ -139,7 +139,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Of 255, as a screen would get them.
-        private static int[] Greens(Camera camera, UniversalAdditionalCameraData data, bool dithering)
+        internal static int[] Greens(Camera camera, UniversalAdditionalCameraData data, bool dithering)
         {
             data.dithering = dithering;
             camera.Render();

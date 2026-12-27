@@ -197,6 +197,52 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Quality.Scale.Values.All(scale => scale == 1 || Mathf.Abs(scale - 1) > 0.05f));
         }
 
+        // Around a lamp in the dark. The scenes of the game often have nothing bright enough to glow.
+        [TestCase("PC")]
+        [TestCase("Mobile")]
+        public void EveryStepOfTheGlowIsSeen(string platform)
+        {
+            const int layer = 31;
+            Stand(platform);
+            var eye = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData));
+            var lamp = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            var paint = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            var target = RenderTexture.GetTemporary(256, 256, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            try
+            {
+                paint.SetVector("_BaseColor", new Vector4(40, 40, 40, 1));
+                lamp.GetComponent<Renderer>().sharedMaterial = paint;
+                lamp.layer = layer;
+                lamp.transform.position = 5 * Vector3.forward;
+                var camera = eye.GetComponent<Camera>();
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.black;
+                camera.cullingMask = 1 << layer;
+                camera.targetTexture = target;
+                var data = eye.GetComponent<UniversalAdditionalCameraData>();
+                data.renderPostProcessing = true;
+                var pictures = Quality.Glow.Values.ToDictionary(glow => glow, glow =>
+                {
+                    Quality.Glow.Choose(glow);
+                    return LookCurveTests.Greens(camera, data, false);
+                });
+                var dark = pictures[GlowSize.Off];
+                Assert.Greater(dark.Max(), 200, "The lamp is there");
+                foreach (var glow in new[] { GlowSize.Quarter, GlowSize.Half })
+                {
+                    Assert.Greater(pictures[glow].Zip(dark, (seen, before) => seen - before).Count(more => more > 5), 100, $"Glow: {glow}");
+                }
+                CollectionAssert.AreNotEqual(pictures[GlowSize.Quarter], pictures[GlowSize.Half]);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(eye);
+                UnityEngine.Object.DestroyImmediate(lamp);
+                UnityEngine.Object.DestroyImmediate(paint);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
         [TestCase("PC")]
         [TestCase("Mobile")]
@@ -211,9 +257,10 @@ namespace SpaceJunkyard.Tests
 #endif
 
         // A second place that decides by the device would not follow the levels. What is listed asks for something else: the
-        // size of touch controls and the safe area, a picture's format, and the level that part pictures are baked at.
+        // x of a message, the size of touch controls and the safe area, a picture's format, and the level that part pictures
+        // are baked at.
         [TestCase(@"QualitySettings", "PartThumbnailBake.cs", "PictureQuality.cs", "Quality.cs")]
-        [TestCase(@"isMobilePlatform", "ClayWorkshop.cs", "Quality.cs", "SafeArea.cs", "UiSize.cs")]
+        [TestCase(@"isMobilePlatform", "ClayWorkshop.cs", "PopUp.cs", "Quality.cs", "SafeArea.cs", "UiSize.cs")]
         [TestCase(@"SystemInfo", "ShipPicture.cs")]
         [TestCase(@"(renderScale|shadowDistance|mainLightShadowmapResolution|volumeProfile)", "PictureQuality.cs")]
         [TestCase(@"antialiasing", "ClayWorkshop.cs", "PartThumbnailBake.cs", "ShipPicture.cs", "Shipyard.cs")]
@@ -266,6 +313,8 @@ namespace SpaceJunkyard.Tests
             {
                 yield return new ExitPlayMode();
             }
+            // First what was chosen, or the next test would begin with it.
+            Quality.Use(null);
             PictureQuality.Release();
         }
 
@@ -287,6 +336,26 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, Copies());
             EditorUtility.RequestScriptReload();
             yield return new WaitForDomainReload();
+            AssertClean();
+        }
+
+        [UnityTest]
+        public IEnumerator WhenScriptsChangeDuringTheGame()
+        {
+            yield return new EnterPlayMode();
+            Quality.Scale.Choose(0.5f);
+            Assert.AreEqual(1, Copies());
+            EditorUtility.RequestScriptReload();
+            yield return new WaitForDomainReload();
+            // The rest of the game is not made to go on after this.
+            LogAssert.ignoreFailingMessages = true;
+            Assert.IsTrue(Application.isPlaying);
+            AssertClean();
+
+            // The menu still works, and the end of the game is still noticed.
+            Quality.Scale.Choose(0.5f);
+            Assert.AreEqual(1, Copies());
+            yield return new ExitPlayMode();
             AssertClean();
         }
 
