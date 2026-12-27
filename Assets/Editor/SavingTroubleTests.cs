@@ -201,6 +201,17 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual($"{Sold} | {Flat} | {CannotSave} | {Stuck}", Said());
                 Assert.AreEqual("4", MessageCount);
 
+                // The list follows a new line to its last pixel, however the frames fall.
+                for (var i = 0; i < 10; i++)
+                {
+                    SetPhase(entity, CollectionPhase.Idle);
+                    yield return Within(5, () => Lines().Count == 3 && rows.contentContainer.layout.height < 160);
+                    SetPhase(entity, CollectionPhase.NoFuelRoute);
+                    yield return Within(5, () => Lines().Count == 4);
+                    yield return Arrive();
+                    Assert.AreEqual(rows.worldBound.yMax, Lines()[3].worldBound.yMax, 0.01f, $"The end of the newest line, arrival {i}");
+                }
+
                 var (longest, most) = (text.Source, 0f);
                 foreach (var language in text.Set.All)
                 {

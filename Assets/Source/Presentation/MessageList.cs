@@ -238,8 +238,8 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _rows.ScrollTo(_latest.Place);
-            // Its place has opened all the way.
-            if (_latest.Place.layout.height >= Row + (UiMotion.Reduced ? 0 : Gap) - 0.5f)
+            // Its place has opened all the way. Rounded to pixels, its height alone cannot tell.
+            if (!_latest.Moves && _latest.Place.layout.height >= Row + (UiMotion.Reduced ? 0 : Gap) - 0.5f)
             {
                 _latest = null;
             }
@@ -266,6 +266,8 @@ namespace SpaceJunkyard.Presentation
             internal bool Shown => _popUp.Shown;
             internal bool Held => _popUp.Held;
             internal double SecondsLeft => _popUp.SecondsLeft;
+            // Its place is still opening or closing.
+            internal bool Moves { get; private set; }
             internal bool Missing => Counts && !Shown;
 
             // Whether something else in sight says it now, for whoever has such a thing.
@@ -277,9 +279,22 @@ namespace SpaceJunkyard.Presentation
                 Stays = stays;
                 Place.AddToClassList("message-place");
                 Place.Add(_popUp);
+                Place.RegisterCallback<TransitionRunEvent>(evt => Move(evt, true));
+                Place.RegisterCallback<TransitionEndEvent>(evt => Move(evt, false));
+                Place.RegisterCallback<TransitionCancelEvent>(evt => Move(evt, false));
                 _popUp.Left += Leave;
                 _over = list._panel.schedule.Execute(Expire);
                 _over.Pause();
+            }
+
+            // At the end the list scrolls once more, with the height it has then.
+            private void Move(EventBase evt, bool moves)
+            {
+                if (evt.target == Place)
+                {
+                    Moves = moves;
+                    _list._scroll.ExecuteLater(0);
+                }
             }
 
             // It did not come for this reason, because something else said it.
