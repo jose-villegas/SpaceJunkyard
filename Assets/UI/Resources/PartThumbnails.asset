@@ -30,7 +30,7 @@ MonoBehaviour:
     Picture: {fileID: 21300000, guid: 3d8895012c4413e47ae4879f003cb443, type: 3}
     Source: ce7b0be4809aa4ffec1e7fa75cb4407c76fad75c1c0a4ec6e89f67c67a088e27
     PicturePath: Assets/UI/Parts/solar.wing.png
-    Output: 80677b2b0fef05a0264581df232991891c19ab40d7217a31e9f5282916a5d486
+    Output: 1ce4590c73d07a9b05c2a07e72659da171beab097ba23b259e09a5b4abb0ea29
   - Id: collector.scoop
     Size: 1
     Picture: {fileID: 21300000, guid: d2c772cfcdf29f645b702c72e4c40865, type: 3}

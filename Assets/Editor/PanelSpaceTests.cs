@@ -272,12 +272,12 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             // The one in front, by its folded panels.
             var wing = _yard.Draft.Blueprint.Parts.FindLastIndex(part => part.Id == ShipClay.Wing);
-            var start = Part(wing);
-            var grip = start.Position + new Vector3(0, 0.41f, -2.11f);
+            var start = new Pose(Part(wing).Position, Part(wing).Rotation);
+            var grip = start.position + new Vector3(0, 0.41f, -2.11f);
             Touch(0, At(grip), TouchPhase.Began);
             Touch(0, At(grip + new Vector3(-0.3f, 0, 0)), TouchPhase.Moved);
-            Assert.Less(Vector3.Distance(Part(wing).Position, start.Position + new Vector3(-0.3f, 0, 0)), 0.05f, "The wing slides along the hull");
-            Assert.Less(Quaternion.Angle(start.Rotation, Part(wing).Rotation), 1, "Still straight out");
+            Assert.Less(Vector3.Distance(Part(wing).Position, start.position + new Vector3(-0.3f, 0, 0)), 0.05f, "The wing slides along the hull");
+            Assert.Less(Quaternion.Angle(start.rotation, Part(wing).Rotation), 1, "Still straight out");
             var until = Time.realtimeSinceStartup + 1;
             while (Time.realtimeSinceStartup < until)
             {

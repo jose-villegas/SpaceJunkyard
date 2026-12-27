@@ -215,16 +215,16 @@ namespace SpaceJunkyard.Tests
             LoadMochi();
             yield return Settle();
             var wing = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == ShipClay.Wing);
-            var home = Part(wing);
+            var home = new Pose(Part(wing).Position, Part(wing).Rotation);
             // By its folded panels, as the ship hides its foot.
-            var grip = home.Position + new Vector3(0, 0.41f, 2.11f);
+            var grip = home.position + new Vector3(0, 0.41f, 2.11f);
             var revision = _yard.Draft.Revision;
             HoldAndMove(grip, grip);
             Assert.AreEqual(revision, _yard.Draft.Revision, "Only touched");
             Touch(0, At(grip + new Vector3(-0.2f, 0, 0)), TouchPhase.Moved);
             Touch(0, At(grip + new Vector3(-0.2f, 0, 0)), TouchPhase.Ended);
-            Assert.Less(Vector3.Distance(home.Position + new Vector3(-0.2f, 0, 0), Part(wing).Position), 0.05f);
-            Assert.Less(Quaternion.Angle(home.Rotation, Part(wing).Rotation), 1, "Still straight out");
+            Assert.Less(Vector3.Distance(home.position + new Vector3(-0.2f, 0, 0), Part(wing).Position), 0.05f);
+            Assert.Less(Quaternion.Angle(home.rotation, Part(wing).Rotation), 1, "Still straight out");
         }
 
         // What is tapped next never lands on a mast.
