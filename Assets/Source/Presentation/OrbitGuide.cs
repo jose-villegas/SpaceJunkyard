@@ -229,6 +229,7 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _meeting;
         private double _until;
         private bool _approaching;
+        private bool _clipPending;
         private int _sample = -1;
         private Vector3 _center;
 
@@ -267,6 +268,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.OrbitChanged += Draw;
             _bridge.ViewScaled += Scale;
             _bridge.RingSized += ResizeRing;
+            _bridge.ViewReady += ClipLines;
         }
 
         private void OnDisable()
@@ -274,6 +276,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.OrbitChanged -= Draw;
             _bridge.ViewScaled -= Scale;
             _bridge.RingSized -= ResizeRing;
+            _bridge.ViewReady -= ClipLines;
             Draw(default, default, default);
         }
 
@@ -387,7 +390,7 @@ namespace SpaceJunkyard.Presentation
         private void UpdateRoute(TripPrediction trip)
         {
             _meeting = trip.Meeting.Local;
-            ClipLines();
+            _clipPending = true;
             if (!_approaching)
             {
                 return;
@@ -415,6 +418,11 @@ namespace SpaceJunkyard.Presentation
 
         private void ClipLines()
         {
+            if (!_clipPending)
+            {
+                return;
+            }
+            _clipPending = false;
             // Cut the guides only, leaving the planet and any traffic inside the ring untouched.
             var hole = new Vector4(_meeting.x, _meeting.y, _meeting.z, _approaching ? _radius : 0);
             Clip(_current, hole, _approaching ? 0.3f : 1);
@@ -471,7 +479,7 @@ namespace SpaceJunkyard.Presentation
             _radius = radius;
             _intercept.transform.localScale = Vector3.one * radius;
             _intercept.widthMultiplier = InterceptWidth * radius;
-            ClipLines();
+            _clipPending = true;
         }
 
         // The chevron rides just ahead of the ship, the same distance on screen at every zoom.

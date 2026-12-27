@@ -29,6 +29,8 @@ namespace SpaceJunkyard.Presentation
         internal event System.Action Updated;
         internal event System.Action<float> ViewScaled;
         internal event Action<float, MarkReveal> RingSized;
+        // After the camera has had a chance to change the ring on this same trip sample.
+        internal event Action ViewReady;
         internal event Action FleetChanged;
         // Why there is no new ship, or None if there is.
         internal event Action<Refusal> Bought;
@@ -168,6 +170,7 @@ namespace SpaceJunkyard.Presentation
             UpdateReach(entity);
             UpdateFleet(entity);
             Updated?.Invoke();
+            ViewReady?.Invoke();
         }
 
         internal void RequestSpeed(int rate)

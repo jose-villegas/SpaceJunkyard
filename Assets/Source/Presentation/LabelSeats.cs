@@ -165,7 +165,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < _total && _count < limit; i++)
             {
                 ref var mark = ref _marks[i];
-                if (mark.Visible && !mark.Joined && Choose(view, ref mark, now))
+                if (mark.Visible && !mark.Joined && TryPlace(view, ref mark, now))
                 {
                     _seats[_count++] = mark.Seat;
                 }
@@ -413,6 +413,23 @@ namespace SpaceJunkyard.Presentation
                 }
                 return;
             }
+        }
+
+        private bool TryPlace(LabelView view, ref Mark mark, double now)
+        {
+            if (Choose(view, ref mark, now))
+            {
+                return true;
+            }
+            if (!mark.Candidate.MayPoint || mark.Seat.Second != LabelSign.Timer)
+            {
+                return false;
+            }
+            // The map still shows the time when only the target fits between panels.
+            mark.Seat.Second = LabelSign.None;
+            mark.Seat.Number = null;
+            mark.Seat.Places = 0;
+            return Choose(view, ref mark, now);
         }
 
         private bool Choose(LabelView view, ref Mark mark, double now)

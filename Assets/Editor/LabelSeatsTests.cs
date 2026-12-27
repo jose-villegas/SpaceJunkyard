@@ -799,6 +799,29 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AGapOfFortyTwoPointsKeepsTheTargetWhenItsClockCannotFit()
+        {
+            var panels = new[]
+            {
+                new LabelBox(new Vector2(139.5f, 160), new Vector2(279, 320)),
+                new LabelBox(new Vector2(460.5f, 160), new Vector2(279, 320))
+            };
+            var labels = new[] { At(0, LabelSign.Magnet, 0, true), At(1, LabelSign.Timer, 400, number: 125) };
+            var pair = _places.Place(View(), labels, 4, 0)[0];
+            Assert.AreEqual(81, pair.Size().X);
+            var gap = View(panels);
+            var seats = _places.Place(gap, labels, 4, 1);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Magnet, seats[0].First);
+            Assert.AreEqual(LabelSign.None, seats[0].Second);
+            Assert.IsNull(seats[0].Number);
+            Assert.AreEqual(0, seats[0].Places);
+            Assert.AreEqual(21, seats[0].Size().X);
+            Assert.IsTrue(gap.Clear(seats[0].Box, LabelSeats.Gap));
+            Assert.AreEqual(LabelSign.Timer, _places.Place(View(), labels, 4, 2)[0].Second);
+        }
+
+        [Test]
         public void NoRoomLeavesNoSeatAndNoStalePointer()
         {
             var labels = new[] { At(0, LabelSign.Magnet, 400, true) };

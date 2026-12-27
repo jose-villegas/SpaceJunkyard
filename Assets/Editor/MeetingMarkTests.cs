@@ -215,6 +215,14 @@ namespace SpaceJunkyard.Tests
             CheckPathLine(targetPath, trip.TargetPath);
             var space = _root.Q("space");
             yield return ZoomOutToMeeting();
+            var properties = new MaterialPropertyBlock();
+            var meeting = ring.transform.localPosition;
+            var hole = new Vector4(meeting.x, meeting.y, meeting.z, ring.transform.localScale.x);
+            foreach (var line in new[] { current, GameObject.Find("Target orbit").GetComponent<LineRenderer>(), shipPath, targetPath })
+            {
+                line.GetPropertyBlock(properties);
+                Assert.AreEqual(hole, properties.GetVector("_Hole"), line.name);
+            }
             CheckSpaceClock(space, _root.Q("map-clock"));
             var face = space.Query<FloatingLabel>(className: "shown").First();
             yield return Within(5, () => face.resolvedStyle.scale.value.y == 1);
@@ -225,6 +233,9 @@ namespace SpaceJunkyard.Tests
                 yield return TestClock.Trip(5, () => trip.Phase == TripPhase.Lost && !Shown(_root.Q("map-clock")));
                 Assert.IsTrue(current.enabled);
                 Assert.IsFalse(ring.enabled || shipPath.enabled || targetPath.enabled || Shown(_root.Q("map-burn")));
+                current.GetPropertyBlock(properties);
+                Assert.AreEqual(0, properties.GetVector("_Hole").w);
+                Assert.AreEqual(1, properties.GetFloat("_Strength"));
                 Assert.AreEqual(left, World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
                 foreach (var label in space.Query<FloatingLabel>().ToList())
                 {
