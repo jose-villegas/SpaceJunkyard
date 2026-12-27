@@ -217,8 +217,9 @@ namespace SpaceJunkyard.Tests
                 var missing = new List<string>();
                 foreach (var language in text.Set.All)
                 {
+                    presenter.Hide();
                     text.Use(language);
-                    yield return null;
+                    yield return LayoutSettles();
                     foreach (var (level, words) in FlightRefusalWords(text))
                     {
                         if (!presenter.Say(level, words))
@@ -231,13 +232,17 @@ namespace SpaceJunkyard.Tests
                         yield return null;
                         yield return null;
                         Assert.IsTrue(receipt.Shown && ReasonLink.Visible(receipt), "the receipt stays visible during the check");
+                        var line = message.Q<RoleText>(className: "words");
+                        if (!message.Shown || !(line.layout.width > 0 && line.layout.height > 0))
+                        {
+                            missing.Add($"{language.Code}: {words} lost its seat after layout");
+                            continue;
+                        }
                         foreach (var panel in panels.Where(ReasonLink.Visible))
                         {
                             Assert.IsFalse(message.worldBound.Overlaps(panel.worldBound), $"{language.Code}: {words} covers {panel.name}");
                         }
-                        var line = message.Q<Label>(className: "words");
-                        Assert.Greater(line.layout.width, 0, $"{language.Code}: {words}");
-                        Assert.AreEqual(RoleText.Bare(words), ((RoleText)line).Words);
+                        Assert.AreEqual(RoleText.Bare(words), line.Words);
                     }
                 }
                 Assert.IsEmpty(missing, string.Join("\n", missing));
