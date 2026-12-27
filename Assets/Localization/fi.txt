@@ -86,6 +86,7 @@ yard.save = Tallenna
 yard.open = Avaa
 yard.builtIn = Vakio
 yard.parts = Osat
+yard.filter = Suodatin: {kind}
 filter.all = Kaikki
 filter.drive = Moottori
 filter.tanks = Säiliöt

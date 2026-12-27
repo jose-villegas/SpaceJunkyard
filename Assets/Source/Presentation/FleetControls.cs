@@ -29,6 +29,7 @@ namespace SpaceJunkyard.Presentation
         private readonly FleetList _list;
         private readonly BuyQuestion _question;
         private readonly List<Tile> _tiles = new();
+        private readonly List<VisualElement> _coming = new();
         private readonly Button _again;
         private readonly Label _price;
         private readonly VisualElement _picture;
@@ -74,6 +75,16 @@ namespace SpaceJunkyard.Presentation
             _offer = _again.Q<PanelBadge>("again-state");
             _buying = _again.Q<WaitingDots>("again-buying");
             _list.Watch(_again);
+            // Out of sight in every look that a tile first comes with, so that its face is worked out in a quiet frame before.
+            foreach (var looks in new[] { new[] { ButtonRole.Trade }, new[] { ButtonRole.Choice }, new[] { ButtonRole.Choice, "chosen" } })
+            {
+                var coming = new VisualElement { name = "coming-tile" };
+                coming.style.display = DisplayStyle.None;
+                coming.AddToClassList("tile");
+                Array.ForEach(looks, coming.AddToClassList);
+                _panel.Add(coming);
+                _coming.Add(coming);
+            }
             _again.clicked += Buy;
             _toggle.Tapped += PreferList;
             _list.Changed += MakeRoom;
@@ -113,6 +124,7 @@ namespace SpaceJunkyard.Presentation
             {
                 tile.Button.RemoveFromHierarchy();
             }
+            _coming.ForEach(tile => tile.RemoveFromHierarchy());
             _toggle.Dispose();
         }
 
@@ -143,6 +155,7 @@ namespace SpaceJunkyard.Presentation
                 _list.Watch(tile.Button);
                 _tiles.Add(tile);
                 _row.Insert(_tiles.Count, tile.Button);
+                ClayFaces.Dress(tile.Button);
             }
             for (var i = 0; i < _tiles.Count; i++)
             {
@@ -200,8 +213,7 @@ namespace SpaceJunkyard.Presentation
             _price.text = _bridge.AgainPrice > 0 ? $"${_bridge.AgainPrice}" : "";
             _price.EnableInClassList("long", _price.text.Length > ShortPrice);
             _again.EnableInClassList("buying", _bridge.Buying);
-            _again.EnableInClassList("dear", dear);
-            ButtonRole.Give(_again, _bridge.CanBuyAgain || _bridge.Buying ? ButtonRole.Trade : ButtonRole.Refused);
+            ButtonRole.Give(_again, dear ? ButtonRole.Refused : ButtonRole.Trade);
             _buying.Waiting = _bridge.Buying;
             if (dear)
             {
@@ -309,7 +321,7 @@ namespace SpaceJunkyard.Presentation
         {
             _came = false;
             _measure.Pause();
-            if (_pushed && why != MessageEnd.Replaced)
+            if (_pushed && why != MessageEnd.Replaced && !_refusal.OffScreen)
             {
                 MakeRoom();
             }
@@ -365,7 +377,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _ship = ship.Ship;
                 Button.tooltip = name;
-                Button.EnableInClassList("chosen", chosen);
+                ButtonRole.Mark(Button, "chosen", chosen);
                 ShowPicture(Button, _picture, ship.Picture);
                 _number.text = ship.Picture != null ? "" : $"{ship.Number}";
                 _state.Show(ship.Level, ship.Doing);

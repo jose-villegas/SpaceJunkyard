@@ -76,7 +76,7 @@ namespace SpaceJunkyard.Tests
             yield return AskToBuy();
             SetCash(100);
             yield return Within(5, () => !Asked.ClassListContains("open"));
-            Assert.IsTrue(again.ClassListContains("dear") && !again.enabledSelf, "The tile says the rest");
+            Assert.IsTrue(again.ClassListContains(ButtonRole.Refused) && !again.enabledSelf, "The tile says the rest");
 
             SetCash(2500);
             yield return Within(5, () => again.enabledSelf);
@@ -86,7 +86,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1700, Cash(World));
             // The number of its own is not part of the name.
             yield return Within(5, () => again.ClassListContains(ButtonRole.Refused));
-            Assert.IsTrue(Shown(again) && !again.enabledSelf && !again.ClassListContains("dear"), "Two are all there is room for");
+            Assert.IsTrue(Shown(again) && !again.enabledSelf && !again.ClassListContains(ButtonRole.Refused), "Two are all there is room for");
             Assert.AreEqual(0, again.parent.IndexOf(again), "It keeps its place");
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip));
         }
@@ -171,7 +171,7 @@ namespace SpaceJunkyard.Tests
 
         private static int Columns(ScrollView list)
         {
-            return Mathf.RoundToInt((list.layout.width - 50) / 46);
+            return Mathf.RoundToInt((list.layout.width - 52) / 46);
         }
 
         private IEnumerator CheckScrolling(ScrollView list, string where)

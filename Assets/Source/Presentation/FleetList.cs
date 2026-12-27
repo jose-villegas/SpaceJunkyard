@@ -9,9 +9,10 @@ namespace SpaceJunkyard.Presentation
     // comes close to the ship in view, and only then scrolls.
     internal sealed class FleetList : IDisposable
     {
-        // A picture and its gap, and what is left of them, in points as in Salvage.uss. The icon stands to the right.
+        // A picture and its gap, and what is above and left of them, in points as in the sheets. The icon stands to the right.
         private const float Pitch = 46;
         private const float Rim = 2;
+        private const float Side = 4;
         private const float IconColumn = 48;
         private const int MostColumns = 6;
         private const int LeastColumns = 3;
@@ -129,7 +130,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var ship = _area.ClassListContains("slim") ? SlimShip : _area.Compact ? CompactShip : RoomyShip;
-            var room = area.x - 2 * corner.x - ship - Gap - Rim - IconColumn;
+            var room = area.x - 2 * corner.x - ship - Gap - Side - IconColumn;
             var columns = Mathf.Clamp(Mathf.FloorToInt(room / Pitch), LeastColumns, MostColumns);
             var all = Rim + Pitch * ((_cells + columns - 1) / columns);
             var middle = tree.layout.height / 2;
@@ -138,7 +139,7 @@ namespace SpaceJunkyard.Presentation
             Height = _scrolls ? Mathf.Max(Rim + Pitch, Cut(most)) : all;
             _list.EnableInClassList("at-once", atOnce);
             _list.EnableInClassList("scrolls", _scrolls);
-            _list.style.width = Rim + Pitch * columns + IconColumn;
+            _list.style.width = Side + Pitch * columns + IconColumn;
             _list.style.height = Height + Overhang;
             Changed?.Invoke();
         }

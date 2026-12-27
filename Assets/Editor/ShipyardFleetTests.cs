@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
             var coins = _flight.Q("again-state");
             var struck = coins.Q(className: "badge-sign").resolvedStyle;
             Assert.IsNotNull(struck.backgroundImage.texture, "Coins struck through");
-            AssertReadable(struck.unityBackgroundImageTintColor, coins.resolvedStyle.backgroundColor, "The coins");
+            AssertReadable(struck.unityBackgroundImageTintColor, PaletteTests.Face(coins), "The coins");
             CollectionAssert.AreEqual(new[] { "Mochi" }, ShipTiles().Select(tile => tile.tooltip));
             Assert.IsFalse(Shown(state), "One ship, and no way to a second");
             SetCash(850);
@@ -108,7 +108,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(16, badge.layout.height, 1);
             Assert.AreEqual(12, sign.layout.width, 1.6f);
             Assert.IsNotNull(sign.resolvedStyle.backgroundImage.texture, "The warning has a sign");
-            AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
+            AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, PaletteTests.Face(badge), "The badge");
 
             // At rest it still takes no orders, and says so without a beat.
             World.SetComponentData(second, default(OrbitTransfer));
@@ -300,6 +300,12 @@ namespace SpaceJunkyard.Tests
                 yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Icon, "No room in the other layout");
                 refusal.Leave(MessageEnd.Aside);
                 Assert.AreEqual(PanelSize.Open, SizeOf(map), "It was open there");
+
+                // Nothing changes its looks while the whole screen goes.
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                _flight.RemoveFromHierarchy();
+                Assert.AreEqual((false, PanelSize.Icon), (refusal.Shown, SizeOf(map)), "The screen went");
             }
             finally
             {
@@ -374,12 +380,12 @@ namespace SpaceJunkyard.Tests
                             price.AddToClassList("long");
                             again.EnableInClassList("buying", state == "buying");
                             dots.Waiting = state == "buying";
-                            ButtonRole.Give(again, possible || state == "buying" ? ButtonRole.Trade : ButtonRole.Refused);
-                            again.EnableInClassList("dear", dear);
+                            ButtonRole.Give(again, dear ? ButtonRole.Refused : ButtonRole.Trade);
                             again.EnableInClassList("unknown", state.StartsWith("no photo"));
                             picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
                             badge.Show(dear ? MessageLevel.Error : possible ? MessageLevel.Info : null, dear ? BadgeSign.Money : BadgeSign.More);
                             again.SetEnabled(possible);
+                            again.EnableInClassList(ButtonLock.Locked, !possible);
                             if (state == "refused")
                             {
                                 refusal.Show(MessageLevel.Error, text.Get("tip.refused"));
@@ -561,12 +567,12 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, misfits.Count, string.Join("\n", misfits.Take(60)));
         }
 
-        // Struck coins for want of money, together with the colour of the price. A plus only if one more can be had.
+        // Struck coins for want of money. A plus only if one more can be had.
         private void CheckMoney(bool enough, bool possible = true)
         {
             var tile = _flight.Q("again");
             var badge = _flight.Q("again-state");
-            Assert.AreEqual(!enough, tile.ClassListContains("dear"), "The price");
+            Assert.AreEqual(!enough, tile.ClassListContains(ButtonRole.Refused), "The price");
             Assert.AreEqual(enough && !possible ? DisplayStyle.None : DisplayStyle.Flex, badge.style.display.value, "The badge");
             Assert.IsTrue(enough ? !possible || Says(badge, "info", "more") : Says(badge, "error", "money"));
         }
@@ -580,9 +586,10 @@ namespace SpaceJunkyard.Tests
             var picture = shape.worldBound;
             var tile = _root.Q("again").worldBound;
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
-            // Only the picture fades, so that the price and its badge can be read. On its way, nothing does.
-            var buying = _root.Q("again").ClassListContains("buying");
-            Assert.AreEqual((possible || buying ? 1 : 0.5f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
+            // Only the photo fades, so that the price and its badge can be read. The sign in its place turns light, as on any grey
+            // button, and on its way nothing fades.
+            var whole = possible || new[] { "buying", "unknown" }.Any(_root.Q("again").ClassListContains);
+            Assert.AreEqual((whole ? 1 : 0.5f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
                 $"{where}: faded while it cannot be had");
             // Of the ship itself, as its photo leaves a rim.
             var drawn = Drawn(shape).ToList();
@@ -858,10 +865,10 @@ namespace SpaceJunkyard.Tests
             SetSale(Ship(World));
             using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
             World.RemoveComponent<ShipBuilder>(builders);
-            yield return Within(5, () => _flight.Q("again").ClassListContains("dear"));
+            yield return Within(5, () => _flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(false);
             SetCash(2000);
-            yield return Within(5, () => !_flight.Q("again").ClassListContains("dear"));
+            yield return Within(5, () => !_flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(true, false);
             Assert.IsTrue(_flight.Q("again").ClassListContains(ButtonRole.Refused), "Grey");
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
@@ -1099,9 +1106,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator LaunchMochi()
         {
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return EnterYard();
+            yield return OpenYard();
             LoadMochi();
             Press("launch");
             yield return EnterFlight();

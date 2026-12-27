@@ -275,8 +275,8 @@ namespace SpaceJunkyard.Tests
             yield return Holds(() => Said() == "", "Seen before");
         }
 
-        // The yard has just covered the flight, whose buttons still lose their colour, and the flight goes with a message on it.
-        // A transition begun on an icon then never ends, and Unity reports it again and again, also on later screens.
+        // The yard has just covered the flight, which goes with a message on it. The list changes no looks then: Unity would begin a
+        // transition on an element that is leaving, never end it, and report it again and again, also on later screens.
         [UnityTest]
         public IEnumerator AMessageLeavesNothingRunningWhenItsScreenGoes()
         {
@@ -291,7 +291,10 @@ namespace SpaceJunkyard.Tests
             _flight.style.display = DisplayStyle.None;
             yield return null;
             yield return null;
+            var place = _flight.Q(className: "taken");
+            Assert.IsNotNull(place, "It still stands");
             _flight.RemoveFromHierarchy();
+            Assert.IsTrue(place.ClassListContains("taken"), "Its place closes");
             yield return Seconds(0.4f);
         }
 
@@ -714,7 +717,7 @@ namespace SpaceJunkyard.Tests
             Pass(1);
             Assert.AreEqual(0, At(), "Time to begin reading");
             Assert.AreEqual((false, true), Soft(), "More to come");
-            var (edge, clay) = (line.Q("fade-right"), line.resolvedStyle.backgroundColor);
+            var (edge, clay) = (line.Q("fade-right"), PaletteTests.Face(line));
             Assert.AreEqual(clay, edge.resolvedStyle.color, "It fades into the clay");
             Assert.AreEqual((window.worldBound.xMax, window.worldBound.height), (edge.worldBound.xMax, edge.worldBound.height));
             Pass(1.5f);

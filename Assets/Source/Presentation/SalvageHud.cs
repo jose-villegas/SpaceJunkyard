@@ -122,8 +122,8 @@ namespace SpaceJunkyard.Presentation
             _flight = new FlightCamera(commands, _camera, _bridge, resources);
             _fleet.Covers += _flight.Cover;
             // After the view, whose hands keep a pinch from pressing buttons.
-            _touch = new ClayTouch(commands);
-            _moneyTouch = new ClayTouch(resources);
+            _touch = new ClayTouch(commands, gameObject.scene);
+            _moneyTouch = new ClayTouch(resources, gameObject.scene);
             GameSound.StartAmbience();
             EnterCheats();
         }

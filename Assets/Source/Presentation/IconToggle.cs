@@ -19,6 +19,8 @@ namespace SpaceJunkyard.Presentation
     internal sealed class IconToggle : IDisposable
     {
         private const string Preference = "SpaceJunkyard.Panel.";
+        // How often it looks whether the faces have come to rest, in milliseconds.
+        private const long RestEvery = 50;
 
         private readonly VisualElement _panel;
         private readonly SafeArea _area;
@@ -28,6 +30,11 @@ namespace SpaceJunkyard.Presentation
         private readonly Button _icon;
         private readonly List<Label> _values;
         private readonly IconDrum _faces;
+        private readonly VisualElement _closed;
+        private readonly TimeSign _time;
+        // Cuts the faces off at the edge of the button, only while they turn: a round cut costs draw calls.
+        private readonly VisualElement _window = new() { pickingMode = PickingMode.Ignore };
+        private readonly IVisualElementScheduledItem _rest;
         // Only for a number that rolls.
         private List<NumberDrum> _drums;
         private bool _givesWay;
@@ -90,7 +97,16 @@ namespace SpaceJunkyard.Presentation
             _area = panel.GetFirstAncestorOfType<SafeArea>();
             _icon = panel.Q<Button>(className: "fold-icon");
             _values = _icon.Query<Label>(className: "fold-value").ToList();
-            _faces = new IconDrum(_icon, _icon.Q(className: "closed-face"), _icon.Q(className: "open-face"));
+            _closed = _icon.Q(className: "closed-face");
+            _time = _closed.Q<TimeSign>();
+            var open = _icon.Q(className: "open-face");
+            _window.AddToClassList("fold-window");
+            _icon.Insert(0, _window);
+            _window.Add(_closed);
+            _window.Add(open);
+            _rest = _window.schedule.Execute(Rest).Every(RestEvery);
+            _rest.Pause();
+            _faces = new IconDrum(_icon, _closed, open);
             _icon.clicked += Tap;
             _area.CompactChanged += Restore;
             Restore();
@@ -100,6 +116,7 @@ namespace SpaceJunkyard.Presentation
         {
             _icon.clicked -= Tap;
             _area.CompactChanged -= Restore;
+            _rest.Pause();
             _faces.Dispose();
             _drums?.ForEach(drum => drum.Dispose());
         }
@@ -153,7 +170,23 @@ namespace SpaceJunkyard.Presentation
         {
             _panel.EnableInClassList("open", Size != PanelSize.Icon);
             _panel.EnableInClassList("line", Size == PanelSize.Line);
+            // It draws itself, and Unity does not draw it anew for another colour.
+            _time?.MarkDirtyRepaint();
             _faces.Show(Size != PanelSize.Icon, animate);
+            if (animate)
+            {
+                _window.AddToClassList("turning");
+                _rest.ExecuteLater(RestEvery);
+            }
+        }
+
+        private void Rest()
+        {
+            if (_closed.style.opacity.value is 0 or 1)
+            {
+                _window.RemoveFromClassList("turning");
+                _rest.Pause();
+            }
         }
     }
 }

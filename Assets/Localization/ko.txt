@@ -86,6 +86,7 @@ yard.save = 저장
 yard.open = 열기
 yard.builtIn = 기본
 yard.parts = 부품
+yard.filter = 필터: {kind}
 filter.all = 전체
 filter.drive = 부스터
 filter.tanks = 탱크

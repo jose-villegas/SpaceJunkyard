@@ -68,6 +68,7 @@ namespace SpaceJunkyard.Presentation
             _dim.Add(area);
             root.Add(_dim);
             ButtonRole.Give(_cancel, ButtonRole.Plain);
+            ClayFaces.Dress(_dim);
             _box = new QuestionBox(_dim, _cancel, SettleSeconds, FadeSeconds);
             _box.Closed += Uncover;
             _do.clicked += Do;

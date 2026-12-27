@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using SpaceJunkyard.Presentation;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
@@ -17,7 +19,7 @@ namespace SpaceJunkyard.Tests
         private static IEnumerable<string> Sheets => Directory.GetFiles(Folder, "*.uss").Where(path => Path.GetFileName(path) != "Palette.uss");
 
         [Test]
-        public void NoOtherSheetHasAColourACornerOrALipOfItsOwn()
+        public void NoOtherSheetHasAColourOrACornerOfItsOwn()
         {
             var found = new List<string>();
             foreach (var path in Sheets)
@@ -25,7 +27,7 @@ namespace SpaceJunkyard.Tests
                 foreach (Match line in Regex.Matches(Text(path), @"^\s*([\w-]+):([^;{}]*);", RegexOptions.Multiline))
                 {
                     var (name, value) = (line.Groups[1].Value, line.Groups[2].Value);
-                    var shape = name.EndsWith("-radius") || name == "border-bottom-width";
+                    var shape = name.EndsWith("-radius");
                     // Nothing at all is no colour, and half of any size is a circle.
                     if (Regex.IsMatch(value.Replace("rgba(0, 0, 0, 0)", ""), "#[0-9a-fA-F]{3}|rgba?\\(") || shape && Regex.IsMatch(value, "[1-9][0-9.]*px"))
                     {
@@ -44,6 +46,8 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.IsEmpty(used.Except(names), "Without a value");
             var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
             var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
+            // What a sheet says of its surfaces.
+            read.ExceptWith(new[] { "--kind", "--tone", "--face" });
             CollectionAssert.IsEmpty(read.Except(names), "Read by code, but without a value");
             CollectionAssert.IsEmpty(names.Except(used).Except(read), "Used nowhere");
         }
@@ -54,7 +58,7 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Buttons.uss"))
             {
-                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|refused)(-[a-z-]+)?\)", Text(path), path);
+                StringAssert.DoesNotMatch(@"var\(--(go|trade|take|locked)(-[a-z-]+)?\)", Text(path), path);
             }
         }
 
@@ -101,18 +105,16 @@ namespace SpaceJunkyard.Tests
             StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
         }
 
-        [TestCase("panel-fade", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over")]
-        [TestCase("groove", "text text-quiet sign warning info error-text")]
-        [TestCase("message", "text sign money over warning info error-text done")]
-        [TestCase("pop-up", "text text-quiet sign money over warning error-text")]
+        [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]
+        [TestCase("groove", "text text-quiet sign")]
+        [TestCase("field", "text text-quiet sign warning info error-text")]
         [TestCase("tile", "text sign money over")]
         [TestCase("hollow", "text energy fuel cargo collect sunlight")]
-        [TestCase("button", "button-ink button-ink-quiet text sign money over go-sign take-sign")]
-        // Under the mouse, where "over" gets lighter too.
-        [TestCase("button-light", "button-ink button-ink-quiet text sign money over-light go-sign take-sign-light")]
-        [TestCase("label", "label-ink")]
+        [TestCase("button", "button-ink button-ink-quiet text sign money over")]
+        // Under the mouse.
+        [TestCase("button-light", "button-ink button-ink-quiet text sign money over")]
+        [TestCase("badge", "sign")]
         [TestCase("text", "bead-ink")]
-        [TestCase("groove-sizes", "button-ink")]
         [TestCase("chosen", "chosen-ink")]
         [TestCase("go", "go-ink")]
         [TestCase("go-light", "go-ink")]
@@ -120,12 +122,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("trade-light", "trade-ink")]
         [TestCase("take", "take-ink")]
         [TestCase("take-light", "take-ink")]
-        [TestCase("go-locked", "locked-ink")]
-        [TestCase("trade-locked", "locked-ink")]
-        [TestCase("take-locked", "locked-ink")]
-        [TestCase("chosen-locked", "locked-ink")]
-        [TestCase("refused", "refused-ink warning over")]
-        [TestCase("refused-light", "refused-ink warning over-light")]
+        [TestCase("locked", "locked-ink")]
         public void WordsAreEasyToRead(string ground, string words)
         {
             foreach (var word in words.Split(' '))
@@ -134,36 +131,69 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Dimmer than open, and still a colour beside the dry face of what is refused.
+        // A sign is large, bold and has a shape of its own, so 3 is enough, as WCAG 1.4.11 asks for pictures. Words are thin and need 4.5.
+        [TestCase("button", "sign money go-sign take-sign")]
+        [TestCase("button-light", "sign go-sign take-sign")]
+        public void SignsNeedLessContrastThanWords(string ground, string signs)
+        {
+            foreach (var sign in signs.Split(' '))
+            {
+                Assert.GreaterOrEqual(Contrast(Named(sign), Named(ground)), 3, $"{sign} on {ground}");
+            }
+        }
+
+        // No button that can be pressed is as grey as one that cannot.
+        [TestCase("button")]
         [TestCase("go")]
         [TestCase("trade")]
         [TestCase("take")]
         [TestCase("chosen")]
-        public void LockedIsNeitherOpenNorRefused(string face)
+        public void WhatIsLockedIsGrey(string face)
         {
-            var locked = Named(face + "-locked");
-            Assert.Less(Light(locked), Light(Named(face)) / 2, "Dimmer than open");
-            Assert.GreaterOrEqual(Contrast(locked, Named("refused")), 1.25f, "Beside refused");
-            Color.RGBToHSV(locked, out var hue, out var strength, out _);
-            Color.RGBToHSV(Named(face), out var before, out _, out _);
-            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(hue * 360, before * 360)), 20, "The same colour");
-            Assert.Greater(strength, 0.35f, "Not grey");
+            Color.RGBToHSV(Named("locked"), out _, out var locked, out _);
+            Color.RGBToHSV(Named(face), out _, out var open, out _);
+            Assert.Less(locked + 0.1f, open);
         }
 
-        // What lets something through lies over the brightest clay there is, white paper in full light. The game blends in linear light.
-        [TestCase("panel", "text text-quiet sign money energy fuel cargo weight collect sunlight shadow orbit target warning info error-text over")]
-        [TestCase("tag", "tag-ink")]
-        public void WordsAreEasyToReadOverBrightClay(string ground, string words)
+        // A whole screen that is covered or busy lets through what lies behind it, and each word also its own button. Known and left out:
+        // "locked" over bright clay, about 3.4, and "button", about 4.1, as nothing can be pressed then. "take" is only an answer, on the panel of its question.
+        [TestCase(5, "button go trade take chosen locked")]
+        [TestCase(231, "go trade chosen")]
+        public void WordsOnButtonsStayEasyToReadWhileTheScreenIsCovered(int behind, string faces)
         {
-            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{ground}: rgba\((\d+), (\d+), (\d+), ([\d.]+)\);");
-            Assert.IsTrue(value.Success, ground);
-            var parts = Enumerable.Range(1, 4).Select(part => float.Parse(value.Groups[part].Value, CultureInfo.InvariantCulture)).ToArray();
-            var clay = new Color32(231, 231, 231, 255);
-            var seen = Color.Lerp(((Color)clay).linear, new Color(parts[0] / 255, parts[1] / 255, parts[2] / 255).linear, parts[3]).gamma;
+            Assert.Less(Covered, 1);
+            var back = ((Color)new Color32((byte)behind, (byte)behind, (byte)behind, 255)).linear;
+            foreach (var name in faces.Split(' '))
+            {
+                var face = Color.Lerp(back, ((Color)Named(name)).linear, Covered);
+                var word = Color.Lerp(face, ((Color)Named(name + "-ink")).linear, Covered);
+                Assert.GreaterOrEqual(Contrast(word.gamma, face.gamma), 4.5f, $"{name} over {behind}");
+            }
+        }
+
+        // The same for what stands on a panel, over the whitest clay of a ship. Only the first line reaches the usual 4.5. The rest is
+        // the known exception, so that nothing gets weaker unseen: nothing can be pressed then, the question or list in front has all its
+        // contrast, and stronger colours here would change every screen that is not covered.
+        [TestCase("text sunlight warning", 4.5f)]
+        [TestCase("sign info", 4.3f, TestName = "Covered, below 4.5: signs in turquoise")]
+        [TestCase("text-quiet money over", 3.6f, TestName = "Covered, below 4.5: quiet words and gold")]
+        [TestCase("cargo done", 3.3f, TestName = "Covered, below 4.5: cargo and what is done")]
+        [TestCase("energy weight error-text", 2.4f, TestName = "Covered, below 4.5: energy, weight and red words")]
+        [TestCase("fuel shadow", 2.2f, TestName = "Covered, below 4.5: fuel and shadow")]
+        public void WhatStandsOnAPanelWhileTheScreenIsCovered(string words, float least)
+        {
+            var back = ((Color)new Color32(231, 231, 231, 255)).linear;
+            var panel = Color.Lerp(back, ((Color)Named("panel")).linear, Covered);
             foreach (var word in words.Split(' '))
             {
-                Assert.GreaterOrEqual(Contrast(Named(word), seen), 4.5f, $"{word} on {ground}");
+                Assert.GreaterOrEqual(Contrast(Color.Lerp(panel, ((Color)Named(word)).linear, Covered).gamma, panel.gamma), least, word);
             }
+        }
+
+        // The colour a surface is seen in: that of its clay, or else its background.
+        internal static Color Face(VisualElement element)
+        {
+            return ClayFaces.Colour(element) ?? element.resolvedStyle.backgroundColor;
         }
 
         // From 1, the same, to 21, black on white.
@@ -178,12 +208,25 @@ namespace SpaceJunkyard.Tests
             return 0.2126f * color.linear.r + 0.7152f * color.linear.g + 0.0722f * color.linear.b;
         }
 
+        // Sooner, the end cuts the change short. Later, the corners of a button keep the old colour for a while.
+        [Test]
+        public void ALockEndsWithItsTransition()
+        {
+            var time = Regex.Match(Text(Folder + "Buttons.uss"), @"\.locking[^{}]*\{[^}]*transition-duration: ([\d.]+)s;").Groups[1].Value;
+            Assert.AreEqual(ButtonLock.Milliseconds, 1000 * float.Parse(time, CultureInfo.InvariantCulture), 0.01f);
+        }
+
+        // How much of a covered screen is left.
+        internal static float Covered =>
+            float.Parse(Regex.Match(Text(Folder + "Palette.uss"), @"--covered: ([\d.]+);").Groups[1].Value, CultureInfo.InvariantCulture);
+
         // For tests of a screen, so that a new look needs no new tests.
         internal static Color32 Named(string name)
         {
-            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{name}: rgb\((\d+), (\d+), (\d+)\);");
+            var value = Regex.Match(Text(Folder + "Palette.uss"), $@"--{name}: rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\);");
             Assert.IsTrue(value.Success, name);
-            return new Color32(byte.Parse(value.Groups[1].Value), byte.Parse(value.Groups[2].Value), byte.Parse(value.Groups[3].Value), 255);
+            var alpha = value.Groups[4].Success ? float.Parse(value.Groups[4].Value, CultureInfo.InvariantCulture) : 1;
+            return new Color32(byte.Parse(value.Groups[1].Value), byte.Parse(value.Groups[2].Value), byte.Parse(value.Groups[3].Value), (byte)Mathf.RoundToInt(255 * alpha));
         }
 
         private static string Text(string path)

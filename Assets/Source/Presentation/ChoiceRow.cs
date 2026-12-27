@@ -71,8 +71,16 @@ namespace SpaceJunkyard.Presentation
             _lump.AddToClassList("choice-lump");
             _lump.style.flexGrow = 1;
             _slide.Add(_lump);
+            // What the last one left on the same row. When a screen goes away it keeps its looks.
+            _row.Query(className: "choice-slide").ForEach(old => old.RemoveFromHierarchy());
+            for (var i = 0; i < _buttons.Length; i++)
+            {
+                _buttons[i].RemoveFromClassList("under-lump");
+                Paint(i, StyleKeyword.Null);
+            }
             // First, so below the signs.
             _row.Insert(0, _slide);
+            ClayFaces.Dress(_slide);
             _frames = _slide.schedule.Execute(Frame).Every(0);
             Rest();
             _row.RegisterCallback<GeometryChangedEvent>(Follow);
@@ -91,9 +99,8 @@ namespace SpaceJunkyard.Presentation
             {
                 button.UnregisterCallback<GeometryChangedEvent>(Follow);
             }
-            LetGo();
-            Rest();
-            _slide.RemoveFromHierarchy();
+            _frames.Pause();
+            Running = false;
         }
 
         // Called where the row is marked, so that keys and the game itself move the lump too. The first choice is just there.
@@ -163,6 +170,7 @@ namespace SpaceJunkyard.Presentation
             _row.RemoveFromClassList("sliding");
             _slide.style.translate = StyleKeyword.Null;
             _slide.style.scale = StyleKeyword.Null;
+            ClayFaces.Stretch(_lump, Vector2.one);
             for (var i = 0; i < _buttons.Length; i++)
             {
                 LieOver(i, i == _chosen);
@@ -212,7 +220,9 @@ namespace SpaceJunkyard.Presentation
             var left = Point(_now.Left, button => button.layout.xMin);
             var right = Point(_now.Right, button => button.layout.xMax);
             _slide.style.translate = new Translate((left + right) / 2 - place.center.x, 0);
-            _slide.style.scale = new Scale(new Vector2((right - left) / place.width, _now.Height));
+            var stretch = new Vector2((right - left) / place.width, _now.Height);
+            _slide.style.scale = new Scale(stretch);
+            ClayFaces.Stretch(_lump, stretch);
             var bare = _row.resolvedStyle.color;
             var chosen = _lump.resolvedStyle.color;
             for (var i = 0; i < _buttons.Length; i++)
@@ -320,7 +330,6 @@ namespace SpaceJunkyard.Presentation
             {
                 _lump.style.scale = control.style.scale;
                 _lump.style.transformOrigin = control.style.transformOrigin;
-                ClayTouch.ShadeLip(_lump, level, control.enabledInHierarchy);
             }
         }
 
@@ -333,7 +342,6 @@ namespace SpaceJunkyard.Presentation
             _held = None;
             _lump.style.scale = StyleKeyword.Null;
             _lump.style.transformOrigin = StyleKeyword.Null;
-            ClayTouch.ShadeLip(_lump, 0, true);
         }
     }
 }

@@ -26,8 +26,9 @@
     max-width: 94%;
     max-height: 94%;
     padding: 20px;
-    border-radius: 22px;
-    background-color: var(--pop-up);
+    border-radius: var(--round-panel);
+    --kind: "panel";
+    --face: var(--panel);
     color: var(--text);
 }
 .question-heading {
@@ -80,10 +81,12 @@
     margin: 0;
     padding: 4px 6px;
     border-width: 0;
-    border-bottom-width: var(--lip);
     border-radius: var(--round-button);
     font-size: 18px;
     white-space: normal;
+}
+.question .question-answers .plain {
+    --kind: "button-words";
 }
 .question .question-answers #ask-do {
     margin-left: 8px;
