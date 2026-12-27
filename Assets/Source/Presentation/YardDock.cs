@@ -253,7 +253,7 @@ namespace SpaceJunkyard.Presentation
 
         // Middle and half size of the spot that stands for the shadow: the ship's outline from above, as the lamp throws it
         // from the ship's lowest point and from its middle. The lamp is off to one side, so these lie apart.
-        private Vector4 SpotUnder(ShipBlueprint design, Vector2 view)
+        internal Vector4 SpotUnder(ShipBlueprint design, Vector2 view)
         {
             var fromDock = Quaternion.Euler(view.x, view.y, 0) * Quaternion.Inverse(Facing);
             var outline = Shipyard.PartsInView(design, fromDock * Quaternion.Euler(90, 0, 0), true);

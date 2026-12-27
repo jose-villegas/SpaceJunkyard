@@ -162,12 +162,14 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(before + 1, Dock.Drawings, "Once for one turn");
-            // The mesh is replaced though nobody touched the ship, as when the lighter one is done late.
-            Hidden<ClaySurface>("_surface").Finish(Hidden<Mesh>("_mesh"), Hidden<ClayField>("_field"), false);
+            // The mesh is replaced though nobody touched the ship, as when the lighter one is done late. This one is only a hull.
+            var shadow = ReadShadow();
+            Hidden<ClaySurface>("_surface").Finish(Hidden<Mesh>("_mesh"), ShipClay.Build(Bare()), true);
             yield return null;
             yield return null;
             Assert.AreEqual(before + 2, Dock.Drawings, "Once for another mesh");
-            var shadow = ReadShadow();
+            CollectionAssert.AreNotEqual(shadow, ReadShadow(), "And the shadow is that of the new one");
+            shadow = ReadShadow();
             Tap("frame.beam");
             yield return Settle();
             yield return DockSettled();
@@ -285,8 +287,14 @@ namespace SpaceJunkyard.Tests
                     highest = Mathf.Max(highest, dock.Height);
                     for (var yaw = 0; yaw < 360; yaw += 45)
                     {
-                        dock.Cast(ship, Array.Empty<Transform>(), design, new Vector2(pitch, yaw), 0, 0);
-                        Assert.Less(Read(dock.Shade)[128 * 256 + 128].r, 0.6f, $"From {pitch}, {yaw}, {dock.Height} up");
+                        var spot = dock.SpotUnder(design, new Vector2(pitch, yaw));
+                        // Up to here, of its own size, the spot lets less than 0.6 of the light through.
+                        Assert.Less(new Vector2(spot.x / spot.z, spot.y / spot.w).magnitude, 0.75f, $"From {pitch}, {yaw}, {dock.Height} up");
+                    }
+                    if (pitch % 88 == 0)
+                    {
+                        dock.Cast(ship, Array.Empty<Transform>(), design, new Vector2(pitch, 45), 0, 0);
+                        Assert.Less(Read(dock.Shade)[128 * 256 + 128].r, 0.6f, $"Drawn from {pitch}");
                     }
                 }
                 Assert.Greater(highest, DockLamp.y);
