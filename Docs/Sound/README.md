@@ -30,6 +30,10 @@ flowchart LR
 - **Fast-forward** groups cells that arrive together and turns a burn into a puff. A burn that fits within one step is still a puff. Each battery warning repeats after 30 seconds at the earliest, but an empty battery may follow a low one at once.
 - **Phones** keep the player's own music playing. iOS should also obey its silent switch, which is still to be checked on a device. Android has no such switch for games, so its media volume and the settings decide.
 
+## Touch
+
+On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. There is no setting for it yet. Both are in [GameHaptics](../../Assets/Source/Presentation/GameHaptics.cs).
+
 ## Change a sound
 
 Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/GameSounds.asset). Unity plays a mono clip 3 dB quieter than a browser or an audio editor does, and the volumes there make up for it. To change a clip, edit the [script](../../Assets/Audio/Source~/clay_sounds.py) and run it from the project root. It needs Python with numpy and scipy, and always writes the same files. Unity ignores its folder.
@@ -38,6 +42,6 @@ Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/G
 python Assets/Audio/Source~/clay_sounds.py Assets/Audio
 ```
 
-Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound).
+Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound), touch from the [haptics package](https://github.com/jose-villegas/unity-shared/tree/haptics/v0.2.0/Packages/com.sharedkit.haptics).
 
 [Showcase](../../README.md) · [Setup](../Setup/)
