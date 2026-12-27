@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -109,26 +110,46 @@ namespace SpaceJunkyard.Presentation
             Right
         }
 
-        // Its colour, solid at the edge and clear towards the middle. One above or below also grows clear at its two sides, as far in
-        // as --side says.
+        // A piece of the clay it lies on, so it has no edge of its own, not even on the shaded rim: whole at the edge and clear towards
+        // the middle.
         private sealed class Shade : VisualElement
         {
-            // Two triangles, clockwise as the panel draws them.
-            private static readonly ushort[] Corners = { 0, 1, 2, 0, 2, 3 };
-            private static readonly CustomStyleProperty<float> SideName = new("--side");
-
             private readonly Edge _edge;
-            private float _side;
+            private readonly List<VisualElement> _above = new();
+            private IVisualElementScheduledItem _again;
 
             internal Shade(Edge edge)
             {
                 _edge = edge;
                 generateVisualContent += Draw;
-                RegisterCallback<CustomStyleResolvedEvent>(evt =>
+                RegisterCallback<AttachToPanelEvent>(_ => Follow());
+                RegisterCallback<DetachFromPanelEvent>(_ => Leave());
+            }
+
+            // It has to know where on the clay it lies.
+            private void Follow()
+            {
+                FacePictures.Dropped += MarkDirtyRepaint;
+                for (var each = hierarchy.parent; each != null; each = each.hierarchy.parent)
                 {
-                    _side = evt.customStyle.TryGetValue(SideName, out var side) ? side : 0;
-                    MarkDirtyRepaint();
-                });
+                    each.RegisterCallback<GeometryChangedEvent>(Move);
+                    _above.Add(each);
+                }
+            }
+
+            private void Leave()
+            {
+                FacePictures.Dropped -= MarkDirtyRepaint;
+                foreach (var each in _above)
+                {
+                    each.UnregisterCallback<GeometryChangedEvent>(Move);
+                }
+                _above.Clear();
+            }
+
+            private void Move(GeometryChangedEvent evt)
+            {
+                MarkDirtyRepaint();
             }
 
             private void Draw(MeshGenerationContext context)
@@ -138,48 +159,97 @@ namespace SpaceJunkyard.Presentation
                 {
                     return;
                 }
-                Color32 solid = resolvedStyle.color;
-                var clear = solid;
-                clear.a = 0;
-                if (_side > 0 && area.width > 2 * _side)
+                var strip = new FadeStrip(area, _edge);
+                var clay = ClayFaces.Behind(this, out var place);
+                var drawn = clay?.Cover(context, place, strip);
+                if (drawn == null)
                 {
-                    Soften(context, area, solid, clear);
-                    return;
+                    strip.Lay(context, null, Array.Empty<float>(), Array.Empty<float>(), _ => default, resolvedStyle.color);
                 }
-                Color32 At(Edge vertical, Edge horizontal) => _edge == vertical || _edge == horizontal ? solid : clear;
-                var mesh = context.Allocate(4, 6);
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMin, area.yMin, Vertex.nearZ), tint = At(Edge.Top, Edge.Left) });
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMax, area.yMin, Vertex.nearZ), tint = At(Edge.Top, Edge.Right) });
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMax, area.yMax, Vertex.nearZ), tint = At(Edge.Bottom, Edge.Right) });
-                mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMin, area.yMax, Vertex.nearZ), tint = At(Edge.Bottom, Edge.Left) });
-                foreach (var index in Corners)
+                if (clay != null && drawn != true)
                 {
-                    mesh.SetNextIndex(index);
+                    // Its picture is still on its way.
+                    _again ??= schedule.Execute(MarkDirtyRepaint);
+                    _again.ExecuteLater(0);
                 }
             }
+        }
+    }
 
-            // A middle and two sides. The corners are cut so that each side ends in one line.
-            private void Soften(MeshGenerationContext context, Rect area, Color32 solid, Color32 clear)
+    // How a soft edge covers what lies below it.
+    internal readonly struct FadeStrip
+    {
+        // Nothing is left of the list this close to where it is cut, in points.
+        private const float Whole = 2.5f;
+        private const int Steps = 8;
+        // Light adds up in linear colours, where a tenth of a bright word still looks a third as bright. This way it seems to go evenly.
+        private const float Eye = 2.2f;
+
+        private readonly Rect _area;
+        private readonly EdgeFades.Edge _edge;
+
+        private bool Sideways => _edge is EdgeFades.Edge.Left or EdgeFades.Edge.Right;
+        private float Length => Sideways ? _area.width : _area.height;
+        private float Clear => Length - Mathf.Min(Whole, Length / 2);
+
+        internal FadeStrip(Rect area, EdgeFades.Edge edge)
+        {
+            (_area, _edge) = (area, edge);
+        }
+
+        // The cuts are places where the picture is stretched another way, and from says which part of it lies at a point.
+        internal void Lay(MeshGenerationContext context, Texture picture, float[] cutsX, float[] cutsY, Func<Vector2, Vector2> from, Color tint)
+        {
+            var xs = Lines(_area.xMin, _area.xMax, cutsX, Sideways);
+            var ys = Lines(_area.yMin, _area.yMax, cutsY, !Sideways);
+            var mesh = context.Allocate(xs.Length * ys.Length, 6 * (xs.Length - 1) * (ys.Length - 1), picture);
+            foreach (var y in ys)
             {
-                var (from, to) = _edge == Edge.Top ? (area.yMin, area.yMax) : (area.yMax, area.yMin);
-                var across = new[] { area.xMin, area.xMin + _side, area.xMax - _side, area.xMax };
-                var mesh = context.Allocate(8, 18);
-                for (var i = 0; i < 4; i++)
+                foreach (var x in xs)
                 {
-                    mesh.SetNextVertex(new Vertex { position = new Vector3(across[i], from, Vertex.nearZ), tint = i is 1 or 2 ? solid : clear });
-                    mesh.SetNextVertex(new Vertex { position = new Vector3(across[i], to, Vertex.nearZ), tint = clear });
+                    var part = from(new Vector2(x, y));
+                    var seen = tint;
+                    seen.a *= Cover(x, y);
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(x, y, Vertex.nearZ), tint = seen, uv = new Vector2(part.x, 1 - part.y) });
                 }
-                for (var i = 0; i < 3; i++)
+            }
+            for (var row = 0; row < ys.Length - 1; row++)
+            {
+                for (var column = 0; column < xs.Length - 1; column++)
                 {
-                    var (edge, middle, nextEdge, nextMiddle) = (2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 3);
-                    // Clockwise as the panel draws them. On the left the cut goes the other way than on the right.
-                    var order = i == 0 ? new[] { edge, nextEdge, nextMiddle, edge, nextMiddle, middle } : new[] { edge, nextEdge, middle, nextEdge, nextMiddle, middle };
-                    for (var k = 0; k < 6; k++)
+                    var corner = row * xs.Length + column;
+                    // Clockwise as the panel draws them.
+                    foreach (var next in new[] { corner, corner + 1, corner + xs.Length + 1, corner + xs.Length + 1, corner + xs.Length, corner })
                     {
-                        mesh.SetNextIndex((ushort)order[_edge == Edge.Top ? k : k / 3 * 3 + (3 - k % 3) % 3]);
+                        mesh.SetNextIndex((ushort)next);
                     }
                 }
             }
+        }
+
+        private float[] Lines(float from, float to, float[] cuts, bool fades)
+        {
+            var lines = new SortedSet<float>(Array.FindAll(cuts, cut => cut > from && cut < to)) { from, to };
+            for (var i = 1; fades && i <= Steps; i++)
+            {
+                var away = Clear * i / Steps;
+                lines.Add(_edge is EdgeFades.Edge.Top or EdgeFades.Edge.Left ? to - away : from + away);
+            }
+            var all = new float[lines.Count];
+            lines.CopyTo(all);
+            return all;
+        }
+
+        private float Cover(float x, float y)
+        {
+            var away = _edge switch
+            {
+                EdgeFades.Edge.Top => y - _area.yMin,
+                EdgeFades.Edge.Bottom => _area.yMax - y,
+                EdgeFades.Edge.Left => x - _area.xMin,
+                _ => _area.xMax - x
+            };
+            return 1 - Mathf.Pow(Mathf.Clamp01((away - (Length - Clear)) / Clear), Eye);
         }
     }
 }

@@ -269,7 +269,36 @@ namespace SpaceJunkyard.Presentation
             return best;
         }
 
-        private static void Lay(MeshGenerationContext context, Picture picture, in Layout wanted, float scale, Vector2 stretch)
+        // One piece of a face, from the given place on it, over what the face carries. Null without a picture, false for one that stands in.
+        internal static bool? Cover(MeshGenerationContext context, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale,
+            Vector2 place, in FadeStrip strip)
+        {
+            using var _ = Cost.Auto();
+            var layout = new Layout(kind, size, corners, scale);
+            var there = Known.TryGetValue(Key(kind, tone, face, rim, layout, corners, scale), out var picture) && picture.Loose == null;
+            picture = there ? picture : Nearest(kind, tone, face, layout, corners, scale);
+            if (picture == null)
+            {
+                return null;
+            }
+            Cut(picture, layout, Vector2.one);
+            float page = picture.Page.width;
+            strip.Lay(context, picture.Page, new[] { ToX[1] / scale - place.x, ToX[2] / scale - place.x }, new[] { ToY[1] / scale - place.y, ToY[2] / scale - place.y },
+                at => new Vector2(picture.At.x + Along(ToX, FromX, (at.x + place.x) * scale, layout.Wide), picture.At.y + Along(ToY, FromY, (at.y + place.y) * scale, layout.High)) / page,
+                Color.white);
+            return there;
+        }
+
+        // Where in the picture a place on the face comes from.
+        private static float Along(float[] to, float[] from, float at, float size)
+        {
+            at = Mathf.Clamp(at, 0, size);
+            var part = at < to[1] ? 0 : at < to[2] ? 1 : 2;
+            return Mathf.Lerp(from[part], from[part + 1], Mathf.InverseLerp(to[part], to[part + 1], at));
+        }
+
+        // What is kept at the edges, and between which places the picture is cut, on the face and in the picture.
+        private static (int Across, int Down) Cut(Picture picture, in Layout wanted, Vector2 stretch)
         {
             var (room, held, across, down) = (picture.Room, picture.Layout.Held, picture.Layout.Across, picture.Layout.Down);
             if (stretch != Vector2.one || held != wanted.Held)
@@ -282,6 +311,12 @@ namespace SpaceJunkyard.Presentation
             Cut(ToY, room.Top, down, wanted.High, room.Bottom, stretch.y);
             Cut(FromX, 0, room.Left + across, room.Left + held.x - across, picture.At.width);
             Cut(FromY, 0, room.Top + down, room.Top + held.y - down, picture.At.height);
+            return (across, down);
+        }
+
+        private static void Lay(MeshGenerationContext context, Picture picture, in Layout wanted, float scale, Vector2 stretch)
+        {
+            var (across, down) = Cut(picture, wanted, stretch);
             var (columnStep, rowStep) = (across > 0 ? 1 : 3, down > 0 ? 1 : 3);
             float page = picture.Page.width;
             for (var row = 0; row < 3; row += rowStep)

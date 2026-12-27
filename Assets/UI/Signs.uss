@@ -423,7 +423,8 @@
     background-color: var(--button-ink-quiet);
 }
 
-/* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
+/* Where more of a panel goes on out of sight, a soft edge in place of a scroll bar. It is a piece of the panel's own clay, and has
+   this colour only until that is there: EdgeFades.cs. */
 .fade {
     position: absolute;
     left: 0;

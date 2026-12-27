@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
@@ -152,6 +153,111 @@ namespace SpaceJunkyard.Tests
                 .Select(each => $"{each.name} {string.Join(".", each.GetClasses())}").ToArray();
         }
 
+        // Where a list is cut, its soft end has already covered it, and is no lighter or darker than the panel there.
+        [UnityTest]
+        public IEnumerator EveryListIsGoneBeforeItIsCut()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var slide = typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic);
+            try
+            {
+                WriteBrokenShips();
+                LoadMochi();
+                UiSize.Choose(130);
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Within(60, () => _yard.Settled);
+                yield return Open("tray");
+                yield return AssertGone(_root.Q("shelf"), _root.Q("stock"), by => slide.Invoke(Hidden<ShipyardHud>("_hud"), new object[] { by }), "parts");
+                yield return Open("design");
+                yield return AssertGone(_root.Q<ScrollView>("details"), "figures");
+                Press("open");
+                yield return AssertGone(_root.Q<ScrollView>("choices"), "designs");
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+            yield return InLauncher((menu, _) => AssertGone(menu.Q<ScrollView>("choices"), "languages"), true);
+        }
+
+        private IEnumerator AssertGone(ScrollView list, string what)
+        {
+            return AssertGone(list, list.contentContainer, by => list.scrollOffset += new Vector2(0, by), what);
+        }
+
+        // The keys, whose frame would lie over it, are elsewhere.
+        private IEnumerator AssertGone(VisualElement list, VisualElement content, Action<float> scroll, string what)
+        {
+            (_root.focusController.focusedElement as VisualElement)?.Blur();
+            yield return Seconds(0.5f);
+            var room = Reach(content) - list.layout.height;
+            Assert.Greater(room, 4, $"{what}: it scrolls");
+            var fades = new[] { list.Q("fade-top"), list.Q("fade-bottom") };
+            var rows = Mathf.FloorToInt(2 * _screen.height / _root.panel.visualTree.layout.height);
+            var covered = 0;
+            // Between two rows there may be nothing to cover, so in more places than one.
+            for (var stop = 0; stop < 3; stop++)
+            {
+                scroll(room / 4);
+                yield return FadesSettle();
+                Assert.IsTrue(fades.All(fade => fade.ClassListContains("shown")), $"{what}: it goes on at both ends");
+                var seen = fades.Select(Pixels).ToArray();
+                content.style.visibility = Visibility.Hidden;
+                yield return Seconds(0.2f);
+                var strip = fades.Select(Pixels).ToArray();
+                Array.ForEach(fades, fade => fade.style.visibility = Visibility.Hidden);
+                yield return Seconds(0.2f);
+                var bare = fades.Select(Pixels).ToArray();
+                Array.ForEach(fades, fade => fade.style.visibility = StyleKeyword.Null);
+                content.style.visibility = StyleKeyword.Null;
+                for (var end = 0; end < 2; end++)
+                {
+                    var (where, high) = ($"{what}, {fades[end].name}, stop {stop}", bare[end].GetLength(1));
+                    Assert.LessOrEqual(Apart(strip[end], bare[end], 0, high), 2, $"{where}: the strip is seen on the bare panel");
+                    Assert.LessOrEqual(Apart(seen[end], bare[end], end == 0 ? 0 : high - rows, end == 0 ? rows : high), 2, $"{where}: cut before it is gone");
+                    covered = Mathf.Max(covered, Apart(seen[end], bare[end], 0, high));
+                }
+            }
+            Assert.Greater(covered, 20, $"{what}: there was something to cover");
+        }
+
+        // The largest difference of a colour in these rows.
+        private static int Apart(Color32[,] one, Color32[,] other, int from, int to)
+        {
+            var most = 0;
+            for (var y = from; y < to; y++)
+            {
+                for (var x = 0; x < one.GetLength(0); x++)
+                {
+                    var (a, b) = (one[x, y], other[x, y]);
+                    most = Mathf.Max(most, Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b))));
+                }
+            }
+            return most;
+        }
+        // Whole pixels of the screen, the top row first.
+        private Color32[,] Pixels(VisualElement element)
+        {
+            var scale = _screen.height / _root.panel.visualTree.layout.height;
+            var area = element.worldBound;
+            var (left, top) = (Mathf.CeilToInt(area.xMin * scale), Mathf.CeilToInt(area.yMin * scale - 0.01f));
+            var (wide, high) = (Mathf.FloorToInt(area.xMax * scale) - left, Mathf.FloorToInt(area.yMax * scale + 0.01f) - top);
+            var picture = new Texture2D(wide, high, TextureFormat.RGB24, false);
+            var active = RenderTexture.active;
+            RenderTexture.active = _screen;
+            picture.ReadPixels(new Rect(left, _screen.height - top - high, wide, high), 0, 0);
+            RenderTexture.active = active;
+            var all = picture.GetPixels32();
+            UnityEngine.Object.Destroy(picture);
+            var pixels = new Color32[wide, high];
+            for (var i = 0; i < all.Length; i++)
+            {
+                pixels[i % wide, high - 1 - i / wide] = all[i];
+            }
+            return pixels;
+        }
         // The wait for the jobs, the textures and the way to the graphics chip included.
         [UnityTest]
         public IEnumerator NewFacesLeaveAFrameItsTime()

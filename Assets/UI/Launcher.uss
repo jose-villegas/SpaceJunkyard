@@ -238,13 +238,9 @@
     flex-shrink: 1;
     min-height: 0;
 }
-/* Room for the shadow and the frame of a language, as the list cuts at its edge. Only there the soft ends grow clear, before the
-   rim of the panel. */
+/* Room for the shadow and the frame of a language, as the list cuts at its edge. */
 #choices #unity-content-container {
     padding: 2px 4px 0;
-}
-#choices .fade {
-    --side: 8;
 }
 /* A small title, and a way back that a finger finds. */
 #language-header {

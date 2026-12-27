@@ -65,6 +65,21 @@ namespace SpaceJunkyard.Presentation
             return Faces.TryGetValue(element, out var clay) ? clay.Colour : null;
         }
 
+        // The clay that an element lies on, and where on it, once all has come to rest.
+        internal static ClayFace Behind(VisualElement element, out Vector2 place)
+        {
+            place = Vector2.zero;
+            for (var each = element; each.hierarchy.parent != null; each = each.hierarchy.parent)
+            {
+                place += each.layout.position;
+                if (Faces.TryGetValue(each.hierarchy.parent, out var clay) && clay.Colour?.a > 0)
+                {
+                    return clay;
+                }
+            }
+            return null;
+        }
+
         // Whether it can be drawn without a wait. True for what has no clay.
         internal static bool IsReady(VisualElement element)
         {

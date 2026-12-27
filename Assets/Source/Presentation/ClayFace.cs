@@ -99,6 +99,14 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Lays a piece of this clay over what lies on it. Null without a picture, false for one that stands in.
+        internal bool? Cover(MeshGenerationContext context, Vector2 place, in FadeStrip strip)
+        {
+            return HasFace(out var size, out var corners)
+                ? FacePictures.Cover(context, _kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint, place, strip)
+                : null;
+        }
+
         // Its picture is gone. One in a folded panel is made again before the panel opens.
         internal void Renew()
         {
