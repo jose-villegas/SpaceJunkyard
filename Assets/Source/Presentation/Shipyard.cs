@@ -195,7 +195,7 @@ namespace SpaceJunkyard.Presentation
         {
             _ghost.Place();
             _dock.Follow(_field, _draft.Blueprint, _draft.Revision, _pitch, _holding, Time.unscaledDeltaTime);
-            _dock.Cast(_ship, _guides, _draft.Blueprint, new Vector2(_pitch, _yaw), _draft.Revision, _surface.DrawnRevision);
+            _dock.Cast(_ship, _guides, _draft.Blueprint, new Vector2(_pitch, _yaw), _draft.Revision, _surface.Drawings);
         }
 
         private void OnDestroy()

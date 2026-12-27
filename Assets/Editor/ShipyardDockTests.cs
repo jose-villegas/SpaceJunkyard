@@ -162,11 +162,16 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(before + 1, Dock.Drawings, "Once for one turn");
+            // The mesh is replaced though nobody touched the ship, as when the lighter one is done late.
+            Hidden<ClaySurface>("_surface").Finish(Hidden<Mesh>("_mesh"), Hidden<ClayField>("_field"), false);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(before + 2, Dock.Drawings, "Once for another mesh");
             var shadow = ReadShadow();
             Tap("frame.beam");
             yield return Settle();
             yield return DockSettled();
-            Assert.Greater(Dock.Drawings, before + 1, "A new part");
+            Assert.Greater(Dock.Drawings, before + 2, "A new part");
             CollectionAssert.AreNotEqual(shadow, ReadShadow());
         }
 
