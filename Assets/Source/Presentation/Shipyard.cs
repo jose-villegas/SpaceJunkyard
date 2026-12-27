@@ -198,6 +198,19 @@ namespace SpaceJunkyard.Presentation
 
         private void OnDestroy()
         {
+            try
+            {
+                CleanUp();
+            }
+            finally
+            {
+                // It may have changed the project's settings, whatever else goes wrong.
+                _dock?.Dispose();
+            }
+        }
+
+        private void CleanUp()
+        {
             LeaveCheats();
             var sold = Undock();
             _check.Dispose();
@@ -210,7 +223,6 @@ namespace SpaceJunkyard.Presentation
             _surface?.Dispose();
             _gizmo?.Dispose();
             _ghost?.Dispose();
-            _dock?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);

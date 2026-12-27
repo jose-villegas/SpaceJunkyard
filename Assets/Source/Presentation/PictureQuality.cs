@@ -56,7 +56,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Halves the sides of a group's pictures this often. They come from the same files: their largest mip levels are never
-        // loaded. Has to be asked for with 0 at the end, which puts the project's own settings back.
+        // loaded. Has to be asked for with 0 at the end, which puts the project's own settings back. Knows one group at a time.
         internal static void Halve(string group, int times)
         {
             var level = QualitySettings.GetQualityLevel();

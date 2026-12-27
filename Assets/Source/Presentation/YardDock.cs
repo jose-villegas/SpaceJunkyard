@@ -128,8 +128,15 @@ namespace SpaceJunkyard.Presentation
             _docks--;
             if (_docks == 0)
             {
-                PictureQuality.Halve(PictureGroup, 0);
-                Unload();
+                try
+                {
+                    Unload();
+                }
+                finally
+                {
+                    // Not before, or both would load once more in full.
+                    PictureQuality.Halve(PictureGroup, 0);
+                }
             }
         }
 

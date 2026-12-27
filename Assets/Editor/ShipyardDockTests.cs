@@ -284,6 +284,9 @@ namespace SpaceJunkyard.Tests
                     dock.Cast(ship, Array.Empty<Transform>(), ShipBlueprintTests.Mochi(), new Vector2(YardDock.Pitch, 0), 0, 0);
                     Assert.AreEqual(1, QualitySettings.GetTextureMipmapLimitSettings("Dock").limitBias, platform);
                 }
+                QualitySettings.SetQualityLevel(level, false);
+                dock.Cast(ship, Array.Empty<Transform>(), ShipBlueprintTests.Mochi(), new Vector2(YardDock.Pitch, 0), 0, 0);
+                Assert.AreNotEqual(before, ProjectQuality(), "This would notice it");
             }
             finally
             {
@@ -308,6 +311,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return null;
                 Assert.AreEqual(1, QualitySettings.GetTextureMipmapLimitSettings("Dock").limitBias);
+                Assert.AreNotEqual(before, ProjectQuality(), "This would notice it");
                 yield return new ExitPlayMode();
             }
             finally
