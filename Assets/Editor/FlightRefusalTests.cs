@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
@@ -205,6 +206,7 @@ namespace SpaceJunkyard.Tests
                 var messages = _flight.Q("messages");
                 yield return Within(5, () => messages.Query<PopUp>().ToList().Any(line => line.Shown));
                 yield return Arrive();
+                var receipt = messages.Query<PopUp>().ToList().Single(line => line.Shown);
                 var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
                 var field = typeof(SalvageHud).GetField("_toast", BindingFlags.Instance | BindingFlags.NonPublic);
                 var presenter = (ScreenToast)field.GetValue(hud);
@@ -212,17 +214,23 @@ namespace SpaceJunkyard.Tests
                 var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
                     _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
 
+                var missing = new List<string>();
                 foreach (var language in text.Set.All)
                 {
                     text.Use(language);
                     yield return null;
-                    foreach (var words in FlightRefusalWords(text))
+                    foreach (var (level, words) in FlightRefusalWords(text))
                     {
-                        Assert.IsTrue(presenter.Say(MessageLevel.Warning, words), $"{language.Code}: {words}");
+                        if (!presenter.Say(level, words))
+                        {
+                            missing.Add($"{language.Code}: {words}");
+                            continue;
+                        }
                         Assert.IsTrue(message.Shown);
                         Assert.IsFalse(message.ClassListContains("closable"), "phones dismiss by swiping");
                         yield return null;
                         yield return null;
+                        Assert.IsTrue(receipt.Shown && ReasonLink.Visible(receipt), "the receipt stays visible during the check");
                         foreach (var panel in panels.Where(ReasonLink.Visible))
                         {
                             Assert.IsFalse(message.worldBound.Overlaps(panel.worldBound), $"{language.Code}: {words} covers {panel.name}");
@@ -232,6 +240,7 @@ namespace SpaceJunkyard.Tests
                         Assert.AreEqual(RoleText.Bare(words), ((RoleText)line).Words);
                     }
                 }
+                Assert.IsEmpty(missing, string.Join("\n", missing));
             }
             finally
             {
@@ -248,13 +257,15 @@ namespace SpaceJunkyard.Tests
             Touch(0, at, TouchPhase.Ended);
         }
 
-        private static string[] FlightRefusalWords(ILocalizer text)
+        private static (MessageLevel Level, string Words)[] FlightRefusalWords(ILocalizer text)
         {
             return new[]
             {
-                text.Get("hud.orderBusy"), text.Get("hud.orderBattery"), text.Get("hud.orderEmpty"),
-                text.Format("hud.orderRetries", "reason", text.Get("hud.noBuyer")),
-                text.Format("hud.orderRetries", "reason", text.Get("hud.noFuelRoute"))
+                (MessageLevel.Info, text.Get("hud.orderBusy")),
+                (MessageLevel.Warning, text.Get("hud.orderBattery")),
+                (MessageLevel.Info, text.Get("hud.orderEmpty")),
+                (MessageLevel.Error, text.Format("hud.orderRetries", "reason", text.Get("hud.noBuyer"))),
+                (MessageLevel.Error, text.Format("hud.orderRetries", "reason", text.Get("hud.noFuelRoute")))
             };
         }
     }
