@@ -477,11 +477,7 @@ namespace SpaceJunkyard.Presentation
         private void AddAtFreeSpot(string id)
         {
             LetGo();
-            var pose = new Pose(FreeSpot(id), Quaternion.identity);
-            if (PartLibrary.TryFindMast(id, out var mast))
-            {
-                pose = new Footing { Clay = _field }.At(pose.position, pose.rotation, mast);
-            }
+            var pose = FreeSpot(id);
             if (!_draft.TryAdd(id, pose.position, pose.rotation))
             {
                 _hud.NotifyFull();
@@ -492,50 +488,53 @@ namespace SpaceJunkyard.Presentation
             Refresh();
         }
 
-        private Vector3 FreeSpot(string id)
+        private Pose FreeSpot(string id)
         {
-            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _);
+            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _, true);
         }
 
-        // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at.
-        internal static Vector3 FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
+        // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at. With open wings, the
+        // part keeps out of the way of all solar wings, unless something is in their way already.
+        internal static Pose FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried,
+            bool openWings = false)
         {
             tried = 0;
             if (ship.Parts.Count >= ShipBlueprint.MaxParts)
             {
                 // Nothing more fits, so it does not matter where.
-                return Vector3.zero;
+                return Pose.identity;
             }
+            var search = new SpotSearch(ship, id, openWings);
             if (example != null && catalog.TryFind(id, out var module))
             {
                 foreach (var part in example.Parts)
                 {
                     tried++;
-                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && IsFree(ship, part.Position))
+                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && search.Fits(part.Position, out var pose))
                     {
-                        return part.Position;
+                        return pose;
                     }
                 }
             }
             foreach (var spot in SpareSpots)
             {
                 tried++;
-                if (IsFree(ship, spot))
+                if (search.Fits(spot, out var pose))
                 {
-                    return spot;
+                    return pose;
                 }
             }
-            var best = SpotOnHull(ship, out var searched);
+            var best = SpotOnHull(search, out var searched);
             tried += searched;
             return best;
         }
 
         // For the few ships that run out of good spots. The other parts cannot cover the hull, so there always is one. Only
         // the hull and a little around it are searched, however large the build area.
-        private static Vector3 SpotOnHull(ShipBlueprint ship, out int tried)
+        private static Pose SpotOnHull(in SpotSearch search, out int tried)
         {
             tried = 0;
-            var best = Vector3.zero;
+            var best = Pose.identity;
             var least = float.MaxValue;
             // The hull's outer half size, with room for a part half sunk into it. On the same grid as always.
             var half = ClayField.HullBlock.xyz + ClayField.HullBlock.w + 0.4f;
@@ -551,27 +550,14 @@ namespace SpaceJunkyard.Presentation
                         tried++;
                         // Half sunk into the clay, and not inside the flight deck.
                         var miss = math.abs(ShipSolid.Hull.Distance(spot)) + math.max(0, 0.5f - ShipSolid.Deck.Distance(spot));
-                        if (miss < least && IsFree(ship, spot))
+                        if (miss < least && search.IsFree(spot, out var pose))
                         {
-                            (best, least) = (spot, miss);
+                            (best, least) = (pose, miss);
                         }
                     }
                 }
             }
             return best;
-        }
-
-        private static bool IsFree(ShipBlueprint ship, Vector3 spot)
-        {
-            foreach (var part in ship.Parts)
-            {
-                // Every part sits on the hull, so its centre does not count.
-                if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, spot) < 0.5f)
-                {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private void Rename(string name)

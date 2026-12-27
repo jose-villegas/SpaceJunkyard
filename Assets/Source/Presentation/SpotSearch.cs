@@ -1,0 +1,68 @@
+using SpaceJunkyard.World.Ships;
+using UnityEngine;
+
+namespace SpaceJunkyard.Presentation
+{
+    // Tries places on a ship for one more part that is tapped on the tray. A wing stands on the clay there.
+    internal readonly struct SpotSearch
+    {
+        private readonly ShipBlueprint _ship;
+        private readonly string _id;
+        private readonly bool _stands;
+        private readonly SolarMast _mast;
+        // The ship as it is.
+        private readonly WingClearance _wings;
+        private readonly bool _openWings;
+
+        internal SpotSearch(ShipBlueprint ship, string id, bool openWings)
+        {
+            _ship = ship;
+            _id = id;
+            _stands = PartLibrary.TryFindMast(id, out _mast);
+            _wings = new WingClearance { Field = ShipClay.Build(ship), Wings = ShipClay.Masts(ship) };
+            var wings = _wings;
+            _openWings = openWings && !wings.Blocked();
+        }
+
+        // Free, and with room for the solar wings.
+        internal bool Fits(Vector3 spot, out Pose pose)
+        {
+            if (!IsFree(spot, out pose))
+            {
+                return false;
+            }
+            if (!_openWings)
+            {
+                return true;
+            }
+            var part = new ShipPart { Id = _id, Position = pose.position, Rotation = pose.rotation, Join = _ship.Join };
+            var wings = _wings;
+            wings.Field.Pieces.Add(ShipClay.Alone(part).Value.Pieces[0]);
+            wings.Field.Blend = part.Join == ClayJoin.Soft ? _ship.Blend : wings.Field.Blend;
+            if (ShipClay.TryMount(part, out var mast))
+            {
+                wings.Wings.Add(mast);
+            }
+            return !wings.Blocked();
+        }
+
+        // Away from the middles of all other parts.
+        internal bool IsFree(Vector3 spot, out Pose pose)
+        {
+            pose = new Pose(spot, Quaternion.identity);
+            if (_stands)
+            {
+                pose = new Footing { Clay = _wings.Field }.At(spot, pose.rotation, _mast);
+            }
+            foreach (var part in _ship.Parts)
+            {
+                // Every part sits on the hull, so its centre does not count.
+                if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, pose.position) < 0.5f)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+}

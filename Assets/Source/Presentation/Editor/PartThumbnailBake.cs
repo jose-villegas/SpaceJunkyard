@@ -395,7 +395,8 @@ namespace SpaceJunkyard.Presentation.Editor
         // soft shadow of its own.
         internal Texture2D Photograph(ThumbnailSubject subject, int size, float fill, int supersampling)
         {
-            var (across, along) = Spans(subject.Id);
+            // The panels of a wing stand in a mesh of their own, a little past the block that a finger finds them by.
+            var (across, along) = subject.Id == ShipClay.Wing ? Seen(subject.Root) : Spans(subject.Id);
             var pixels = size / supersampling;
             Color[] print;
             float blur;

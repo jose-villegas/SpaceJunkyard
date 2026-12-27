@@ -224,7 +224,9 @@ namespace SpaceJunkyard.Tests
         private static ShipBlueprint Boosted(params (float X, float Y, float Z, float Turn)[] boosters)
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Parts.RemoveAll(part => part.Id == "drive.booster");
+            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "solar.wing");
+            // The numbers of these ships were measured with their wings here.
+            ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(-0.14f, 0.305f, 0)));
             foreach (var (x, y, z, turn) in boosters)
             {
                 ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(x, y, z), Quaternion.Euler(0, turn, 0)));

@@ -51,6 +51,8 @@ namespace SpaceJunkyard.Presentation
         private bool _inland;
         private Vector2 _pressed;
         private Vector3 _grabOffset;
+        // The wing in hand stands on the side of the ship that faces away, and stays there.
+        private bool _behind;
         private CarryCheck _carry;
         // Not known before the part first moves.
         private ShipLoad _load;
@@ -144,7 +146,7 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             _draft.Begin();
             _returning = false;
-            var spot = FreeSpot(id);
+            var spot = FreeSpot(id).position;
             _landing = YardView.IsShallow(_eye.forward);
             if (_landing)
             {
@@ -158,6 +160,7 @@ namespace SpaceJunkyard.Presentation
             }
             _bench = YardView.DragPlane(_eye.rotation, spot);
             _grabOffset = Vector3.zero;
+            _behind = false;
             if (!_draft.TryAdd(id, SpotAt(position)))
             {
                 _draft.End();
@@ -274,11 +277,17 @@ namespace SpaceJunkyard.Presentation
             {
                 return new Pose(SpotAt(position), part.Rotation);
             }
+            if (!_moved)
+            {
+                return new Pose(part.Position, part.Rotation);
+            }
             var ray = RayAt(position);
-            var footing = Ground();
+            var far = _camera.farClipPlane;
             var over = new Ray(ray.origin + _grabOffset, ray.direction);
-            var depth = footing.Depth(over, _camera.farClipPlane);
-            if (depth >= _camera.farClipPlane)
+            over = _behind ? new Ray(over.GetPoint(far), -over.direction) : over;
+            var footing = Ground();
+            var depth = footing.Depth(over, far);
+            if (depth >= far)
             {
                 return new Pose(YardView.PointAt(ray, _bench) + _grabOffset, part.Rotation);
             }
@@ -608,7 +617,9 @@ namespace SpaceJunkyard.Presentation
                 PickUp();
                 _holding = true;
             }
-            var place = _draft.Blueprint.Parts[_selected].Position;
+            var part = _draft.Blueprint.Parts[_selected];
+            var place = part.Position;
+            _behind = ShipClay.TryMount(part, out var mast) && math.dot(math.rotate(mast.Hinge.rot, math.forward()), _eye.forward) > 0;
             _bench = YardView.DragPlane(_eye.rotation, place);
             _grabOffset = place - YardView.PointAt(ray, _bench);
         }

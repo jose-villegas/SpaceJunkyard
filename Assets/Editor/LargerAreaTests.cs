@@ -20,11 +20,11 @@ namespace SpaceJunkyard.Tests
         // shape of those parts.
         private static readonly Dictionary<string, (int Price, string Light, string Whole)> OldDesigns = new()
         {
-            ["starter"] = (800, "81A42668EABDB432", "B541CFAEFD71B2A2"),
-            ["full"] = (2150, "DE42B57718D13FB6", "4EF4E52EDB0835E6"),
+            ["starter"] = (800, "68AF4CD7AE245E49", "2FC1201148EEEE2B"),
+            ["full"] = (2150, "BFB32EFB7BA7D8F0", "EC3DFF03FE0F405E"),
             ["corners"] = (1875, "9DA3E1773C63CA1F", "B03F0C008BA43A48"),
-            ["version 1"] = (800, "D4F6877741342C19", "585DBB8B2636CA7A"),
-            ["many wings"] = (1650, "2189B5E94BB809C6", "56DF0157B7DEAD73")
+            ["version 1"] = (800, "1E327CC2020B9084", "0CD3EFF25156E8AE"),
+            ["many wings"] = (1650, "6B17FD1E431F55E4", "928C94FA89BE74DF")
         };
 
         // Two boosters far out on beams to each side and a large hold behind, with the wings above it.
@@ -144,8 +144,14 @@ namespace SpaceJunkyard.Tests
                 var field = ShipClay.Build(ship);
                 ClayBrushes.Write(brushes, field);
                 var texels = brushes.GetPixelData<float4>(0);
+                Assert.IsTrue(PartLibrary.TryFind(ShipClay.Wing, out var wing));
                 for (var i = 0; i < field.Pieces.Length; i++)
                 {
+                    if (field.Pieces[i].Part == wing)
+                    {
+                        // Its foot is younger than these shapes.
+                        continue;
+                    }
                     // The shape row chooses the paint.
                     var shape = ShapeReference.Of(field.Pieces[i]);
                     Assert.AreEqual((float)shape, texels[2 * ClayField.MaxPieces + i].x, $"{shape}");
@@ -205,7 +211,7 @@ namespace SpaceJunkyard.Tests
                 crowded.Parts.Add(ShipLaunchTests.Part("tank.standard", spot));
             }
             Assert.Less(crowded.Parts.Count, ShipBlueprint.MaxParts);
-            var found = Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", crowded, example, out tried);
+            var found = Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", crowded, example, out tried).position;
             Assert.LessOrEqual(tried, example.Parts.Count + spares.Length + 4000, "Hull box and margin, in steps of 0.25");
             Assert.Less(math.abs(ShipSolid.Hull.Distance(found)), 0.2f, $"{found} is on the hull");
             foreach (var part in crowded.Parts)

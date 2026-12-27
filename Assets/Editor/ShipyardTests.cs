@@ -533,7 +533,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$1050", "-$50", "64", "2");
 
             var loose = ShipBlueprintTests.Mochi();
-            loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+            loose.Parts[3].Position = new Vector3(-3.2f, 0.4f, 2.2f);
             OpenDesign(loose);
             yield return AssertRejected("Not attached: Fuel tank");
             var blocked = ShipBlueprintTests.Mochi();
@@ -631,7 +631,7 @@ namespace SpaceJunkyard.Tests
             OpenDesign(ShipBlueprintTests.Mochi());
             var hold = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
             var home = Part(hold).Position;
-            var goal = new Vector3(-2.6f, -0.14f, -2.7f);
+            var goal = new Vector3(-3.2f, -0.14f, -2.2f);
             Assert.IsTrue(_yard.Checking);
             Press("launch");
             HoldAndMove(home, goal);

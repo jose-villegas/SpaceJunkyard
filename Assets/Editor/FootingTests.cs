@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Tests
                 var part = Stand(new Footing(), new Vector3(x, y, z), turn);
                 var hinge = ShipLaunchTests.Mast(part).Hinge;
                 Assert.AreEqual(0, ShipSolid.Hull.Distance(part.Position), 0.005f, "On the surface");
-                Assert.Greater(math.dot(math.rotate(hinge.rot, new float3(0, 0, 1)), new float3(outX, outY, outZ)), 0.999f, "Straight out");
+                Assert.Greater(math.dot(math.rotate(hinge.rot, new float3(0, 0, 1)), math.normalize(new float3(outX, outY, outZ))), 0.999f, "Straight out");
                 Assert.IsTrue(outY == -1 || math.rotate(hinge.rot, new float3(0, 1, 0)).y > 0, "The pleats are on top");
             }
         }
@@ -57,6 +57,44 @@ namespace SpaceJunkyard.Tests
 
     public partial class ShipyardTests
     {
+        // A wing on the far side stays there, and touching one is no edit.
+        [UnityTest]
+        public IEnumerator AWingOnTheFarSideStaysThere()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var wing = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == ShipClay.Wing);
+            var home = Part(wing);
+            // By its folded panels, as the ship hides its foot.
+            var grip = home.Position + new Vector3(0, 0.41f, 2.11f);
+            var revision = _yard.Draft.Revision;
+            HoldAndMove(grip, grip);
+            Assert.AreEqual(revision, _yard.Draft.Revision, "Only touched");
+            Touch(0, At(grip + new Vector3(-0.2f, 0, 0)), TouchPhase.Moved);
+            Touch(0, At(grip + new Vector3(-0.2f, 0, 0)), TouchPhase.Ended);
+            Assert.Less(Vector3.Distance(home.Position + new Vector3(-0.2f, 0, 0), Part(wing).Position), 0.05f);
+            Assert.Less(Quaternion.Angle(home.Rotation, Part(wing).Rotation), 1, "Still straight out");
+        }
+
+        // What is tapped next never lands on a mast.
+        [UnityTest]
+        public IEnumerator TappedPartsKeepClearOfTheWings()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            foreach (var id in new[] { "tank.standard", "solar.wing", "hold.standard" })
+            {
+                LoadMochi();
+                for (var i = 0; i < 4; i++)
+                {
+                    Tap(id);
+                    Assert.IsFalse(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, $"{id} {i}");
+                }
+            }
+        }
+
         // Pulled out of the tray and along the ship, a wing turns with the clay under the finger.
         [UnityTest]
         public IEnumerator AWingFromTheTrayStandsOnTheClayUnderTheFinger()
@@ -68,13 +106,13 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Vector3.Distance(side.Position, Part(1).Position), 0.1f);
             Assert.Less(Quaternion.Angle(side.Rotation, Part(1).Rotation), 3);
 
-            // Onto the slope of the hull below it.
-            var place = new Vector3(-0.3f, -0.9f, -0.92f);
+            // Onto the slope of the hull above it.
+            var place = new Vector3(0.3f, 0.417f, -1.124f);
             yield return Settle();
             Drag(At(Part(1).Position), At(place));
             Assert.Less(Vector3.Distance(place, Part(1).Position), 0.15f);
             Assert.AreEqual(0, ShipSolid.Hull.Distance(Part(1).Position), 0.01f, "Never in or off the hull");
-            Assert.Less(Vector3.Angle(new Vector3(0, -0.82f, -0.57f), Part(1).Rotation * Vector3.up), 8);
+            Assert.Less(Vector3.Angle(new Vector3(0, 0.57f, -0.82f), Part(1).Rotation * Vector3.up), 8);
         }
     }
 }

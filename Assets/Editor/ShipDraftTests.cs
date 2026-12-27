@@ -246,8 +246,8 @@ namespace SpaceJunkyard.Tests
             {
                 var draft = Draft(true);
                 Assert.IsTrue(draft.TryAdd("hold.large", new Vector3(0.3f, 0.6f, -1.1f)));
-                draft.Place(7, new Vector3(0.3f, 0.6f, -1.1f), Quaternion.Euler(12, 34, 56));
-                for (var i = 1; i < 8; i++)
+                draft.Place(8, new Vector3(0.3f, 0.6f, -1.1f), Quaternion.Euler(12, 34, 56));
+                for (var i = 1; i < 9; i++)
                 {
                     draft.ToggleJoin(i);
                 }

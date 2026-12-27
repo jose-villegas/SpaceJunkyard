@@ -712,7 +712,7 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(second, World.GetComponentData<ShipDesign>(first));
             PressTile("Mochi");
             yield return OpenBay();
-            Tap("tank.standard");
+            Tap("frame.beam");
             yield return Settle();
             Press("launch");
             yield return LeaveBay();
