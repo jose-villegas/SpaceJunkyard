@@ -28,6 +28,11 @@ namespace SpaceJunkyard.Presentation.Editor
         public DefinitionStamp[] Stamps;
         // Where the exhaust of an engine leaves it, along x.
         public double[] Flame;
+        // Which way it points away from what it stands on, and which way its front looks. Both or neither.
+        public double[] Out;
+        public double[] Front;
+        // What moves on the clay. Only parts of the game have one.
+        public DefinitionRig Rig;
 
         // Throws a FormatException that says what is wrong.
         internal static PartDefinition Read(string text)
@@ -78,7 +83,7 @@ namespace SpaceJunkyard.Presentation.Editor
                         array.SetValue(Fit(entry, items[i], $"{where}[{i}]"), i);
                     }
                     return array;
-                case Dictionary<string, object> fields when type == typeof(DefinitionShape) || type == typeof(DefinitionStamp):
+                case Dictionary<string, object> fields when type.IsClass && type.Namespace == typeof(PartDefinition).Namespace:
                     return Fill(type, fields, where + ".");
                 case int number when type == typeof(double):
                     return (double)number;
@@ -86,6 +91,14 @@ namespace SpaceJunkyard.Presentation.Editor
                     return value.GetType() == type ? value : throw new FormatException($"{where} is not what belongs there.");
             }
         }
+    }
+
+    [Serializable]
+    internal sealed class DefinitionRig
+    {
+        public string Name;
+        // Where it is hung up, straight out from the middle of the part.
+        public double[] Place;
     }
 
     [Serializable]

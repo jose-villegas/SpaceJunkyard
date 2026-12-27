@@ -68,9 +68,12 @@ namespace SpaceJunkyard.Presentation.Editor
             var flame = Vector(definition.Flame, "Flame");
             Expect(math.all(flame.yz == 0), "A Flame leaves the part along x.");
             Expect(flame.x >= 0, "A Flame cannot turn yet, so its place along x is not below zero.");
+            var (away, front) = Stand(definition);
+            var (rig, place) = Rig(definition.Rig, away);
             // Only now, because nobody would throw away the asset of a definition that was refused.
             var part = ScriptableObject.CreateInstance<BakedPart>();
             part.Hull = hull;
+            (part.Out, part.Front, part.Rig, part.RigPlace) = (away, front, rig, place);
             (part.Color, part.Shapes, part.Dents, part.Grooves, part.Marks) = (color, bodies, dents, grooves, marks);
             (part.Solids, part.HalfFilled, part.Flame) = (IsBowl(bodies) ? BowlSolids(solids[0], bodies[1]) : solids, halfFilled, flame);
             foreach (var solid in solids)
@@ -82,6 +85,37 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             part.Bound = math.length(part.Size);
             return part;
+        }
+
+        private static (float3 Out, float3 Front) Stand(PartDefinition definition)
+        {
+            var (away, front) = (Vector(definition.Out, "Out"), Vector(definition.Front, "Front"));
+            if (math.all(away == 0) && math.all(front == 0))
+            {
+                return default;
+            }
+            Expect(IsAxis(away) && IsAxis(front), "Out and Front are both given, each as 1 or -1 along one axis.");
+            Expect(math.dot(away, front) == 0, "Front is square to Out.");
+            return (away, front);
+        }
+
+        private static bool IsAxis(float3 way)
+        {
+            return math.csum(math.abs(way)) == 1 && math.cmax(math.abs(way)) == 1;
+        }
+
+        private static (string Name, float3 Place) Rig(DefinitionRig rig, float3 away)
+        {
+            var place = Vector(rig?.Place, "Place");
+            if (string.IsNullOrEmpty(rig?.Name))
+            {
+                Expect(math.all(place == 0), "A Rig needs a Name.");
+                return ("", 0);
+            }
+            Expect(math.any(away != 0), "A part with a Rig needs an Out and a Front.");
+            var height = math.dot(place, away);
+            Expect(height >= 0 && math.all(place == height * away), "The Place of a Rig is straight out from the middle of the part.");
+            return (rig.Name, place);
         }
 
         private static PartShape Shape(DefinitionShape entry)

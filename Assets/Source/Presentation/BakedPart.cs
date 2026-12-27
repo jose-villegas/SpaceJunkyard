@@ -29,6 +29,12 @@ namespace SpaceJunkyard.Presentation
         public SolidPart[] HalfFilled;
         // Where its exhaust leaves it, along x. Zero without an engine.
         public float3 Flame;
+        // Away from what it stands on, and where its front looks. Zero for a part that lies any way round.
+        public float3 Out;
+        public float3 Front;
+        // A model of the game that moves on the clay, and where it is hung up. Empty for most parts.
+        public string Rig;
+        public float3 RigPlace;
     }
 
     // A block of this inner half size with everything within a radius of it. With a disc or a ring it is round about x

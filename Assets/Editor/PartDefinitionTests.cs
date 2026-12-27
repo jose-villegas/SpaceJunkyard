@@ -85,6 +85,38 @@ namespace SpaceJunkyard.Tests
             StringAssert.Contains("below zero", Assert.Throws<FormatException>(() => PartBake.Bake(definition)).Message);
         }
 
+        [Test]
+        public void APartCanStandAndCarryARig()
+        {
+            var plain = Bake(Box);
+            Assert.AreEqual((float3.zero, float3.zero, "", float3.zero), (plain.Out, plain.Front, plain.Rig, plain.RigPlace));
+            var definition = PartDefinition.Read("{\"Version\":1,\"Id\":\"a\",\"Color\":\"mint\",\"Shapes\":[{\"Shape\":\"ball\",\"Size\":[0.48]}]," +
+                "\"Out\":[0,1,0],\"Front\":[1,0,0],\"Rig\":{\"Name\":\"solar.wing\",\"Place\":[0,1.73,0]}}");
+            foreach (var part in new[] { definition, PartDefinition.Read(UnityEngine.JsonUtility.ToJson(definition)) }.Select(PartBake.Bake))
+            {
+                Keep(part);
+                Assert.AreEqual((math.up(), math.right(), "solar.wing", new float3(0, 1.73f, 0)), (part.Out, part.Front, part.Rig, part.RigPlace));
+                Assert.AreEqual(new float3(0.24f), part.Size, "The rig adds no clay");
+            }
+        }
+
+        [TestCase("\"Out\":[0,1,0]", "both given")]
+        [TestCase("\"Front\":[1,0,0]", "both given")]
+        [TestCase("\"Out\":[0,0.7,0.7],\"Front\":[1,0,0]", "one axis")]
+        [TestCase("\"Out\":[0,2,0],\"Front\":[1,0,0]", "one axis")]
+        [TestCase("\"Out\":[0,1,0],\"Front\":[0,-1,0]", "square")]
+        [TestCase("\"Rig\":{\"Name\":\"a\"}", "needs an Out")]
+        [TestCase("\"Rig\":{\"Place\":[0,1,0]}", "needs a Name")]
+        [TestCase("\"Out\":[0,1,0],\"Front\":[1,0,0],\"Rig\":{\"Name\":\"a\",\"Place\":[0.1,1,0]}", "straight out")]
+        [TestCase("\"Out\":[0,1,0],\"Front\":[1,0,0],\"Rig\":{\"Name\":\"a\",\"Place\":[0,-1,0]}", "straight out")]
+        [TestCase("\"Rig\":{\"Glow\":1}", "Rig.Glow")]
+        [TestCase("\"Rig\":[1,2,3]", "not what belongs there")]
+        public void ARigThatCannotHangIsRefused(string fields, string reason)
+        {
+            var text = $"{{\"Version\":1,\"Id\":\"a\",\"Color\":\"mint\",\"Shapes\":[{Box}],{fields}}}";
+            StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(text))).Message);
+        }
+
         // Saves and pictures go by the Id, the build check and whoever looks for it by the file.
         [Test]
         public void AFileWithAnotherIdIsRefusedAndStopsTheBuild()
