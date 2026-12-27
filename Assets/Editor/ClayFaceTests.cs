@@ -155,11 +155,59 @@ namespace SpaceJunkyard.Tests
                 .Select(each => $"{each.name} {string.Join(".", each.GetClasses())}").ToArray();
         }
 
+        // The buttons above the cards are drawn after them, but the keys still go from the bench to them and then to the cards.
+        [UnityTest]
+        public IEnumerator TheKeysGoFromTheBenchToTheButtonsAboveTheCards()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Within(60, () => _yard.Settled);
+            try
+            {
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Open("tray");
+                var space = _root.Q("space");
+                var order = new[] { space, _root.Q("tray-toggle"), _root.Q("parts-filter"), _root.Q("modules").Query<Button>().First() };
+                space.Focus();
+                for (var i = 1; i < order.Length; i++)
+                {
+                    yield return Tab(NavigationMoveEvent.Direction.Next, order[i]);
+                }
+                for (var i = order.Length - 2; i >= 0; i--)
+                {
+                    yield return Tab(NavigationMoveEvent.Direction.Previous, order[i]);
+                }
+                // Round the end and back.
+                yield return Tab(NavigationMoveEvent.Direction.Previous, null);
+                Assert.IsFalse(order.Contains(_root.focusController.focusedElement), "The last button of the yard");
+                yield return Tab(NavigationMoveEvent.Direction.Next, space);
+            }
+            finally
+            {
+                LeavePhone(null);
+            }
+
+            IEnumerator Tab(NavigationMoveEvent.Direction way, VisualElement to)
+            {
+                var from = (VisualElement)_root.focusController.focusedElement;
+                Navigate(_root, way);
+                yield return null;
+                var now = _root.focusController.focusedElement as VisualElement;
+                Assert.IsNotNull(now, $"{way} from {from.name}");
+                Assert.IsTrue(to == null || now == to, $"{way} from {from.name}: {now.name} in place of {to?.name}");
+            }
+        }
+
+        // All of them, as each list has reasons of its own.
+        private readonly List<string> _ends = new();
+
         // Where a list is cut, its soft end has already covered it, and is no lighter or darker than the panel there.
         [UnityTest]
         public IEnumerator EveryListIsGoneBeforeItIsCut()
         {
             yield return new EnterPlayMode();
+            _ends.Clear();
             yield return OpenYard();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var slide = typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -172,16 +220,6 @@ namespace SpaceJunkyard.Tests
                 yield return Within(60, () => _yard.Settled);
                 yield return Open("tray");
                 yield return AssertGone(_root.Q("shelf"), _root.Q("stock"), by => slide.Invoke(Hidden<ShipyardHud>("_hud"), new object[] { by }), "parts");
-                // The buttons above the cards are drawn after them, and still come first for the keys.
-                var card = _root.Q("modules").Query<Button>().First();
-                card.Focus();
-                using (var move = NavigationMoveEvent.GetPooled(NavigationMoveEvent.Direction.Previous))
-                {
-                    move.target = card;
-                    card.SendEvent(move);
-                }
-                yield return null;
-                Assert.AreEqual("parts-filter", (_root.focusController.focusedElement as VisualElement)?.name);
                 yield return Open("design");
                 yield return AssertGone(_root.Q<ScrollView>("details"), "figures");
                 Press("open");
@@ -193,6 +231,7 @@ namespace SpaceJunkyard.Tests
             }
             yield return InLauncher((menu, _) => AssertGone(menu.Q<ScrollView>("choices"), "languages"), true);
             yield return AssertShipValuesGone();
+            Assert.IsEmpty(_ends, "Steps of 255");
         }
 
         // Messages on the open ship leave its values less room, so they scroll in a panel of another height.
@@ -280,8 +319,12 @@ namespace SpaceJunkyard.Tests
                 for (var end = 0; end < 2; end++)
                 {
                     var (where, high) = ($"{what}, {fades[end].name}, stop {stop}", bare[end].GetLength(1));
-                    Assert.LessOrEqual(Apart(strip[end], bare[end], 0, high), 2, $"{where}: the strip is seen on the bare panel");
-                    Assert.LessOrEqual(Apart(seen[end], bare[end], end == 0 ? 0 : high - rows, end == 0 ? rows : high), 2, $"{where}: cut before it is gone");
+                    var alone = Apart(strip[end], bare[end], 0, high);
+                    var left = Apart(seen[end], bare[end], end == 0 ? 0 : high - rows, end == 0 ? rows : high);
+                    if (alone > 2 || left > 2)
+                    {
+                        _ends.Add($"{where}: the strip on the bare panel {alone}, left of the list at the cut {left}");
+                    }
                     covered = Mathf.Max(covered, Apart(seen[end], bare[end], 0, high));
                 }
             }

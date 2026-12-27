@@ -4,7 +4,8 @@
     <Style src="Buttons.uss" />
     <Style src="Shipyard.uss" />
     <Style src="PartsFilter.uss" />
-    <ui:VisualElement name="space" focusable="true" />
+    <!-- A tabindex comes before everything without one, so the bench needs it too, to stay ahead of the buttons above the parts. -->
+    <ui:VisualElement name="space" focusable="true" tabindex="1" />
     <ui:Label name="tag" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.SafeArea name="yard">
         <!-- Building: the parts, the modes of the hands, and what can be done with the chosen part. -->

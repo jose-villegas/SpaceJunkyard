@@ -770,8 +770,16 @@ Button.glyph.active {
 .compact #build {
     margin: 0 0 6px;
 }
+/* The windows of the lists end inside the round corners of the panel, whose soft edge would show twice under a soft end. */
 .compact #shelf {
-    margin: 0 3px 10px;
+    margin: 0 4px 10px;
+    padding: 0 4px;
+}
+.compact #details, .compact #choices {
+    margin: 0 -4px;
+}
+.compact #details #unity-content-container, .compact #choices #unity-content-container {
+    padding: 0 4px;
 }
 .compact .fold {
     display: flex;
@@ -861,7 +869,7 @@ Button.glyph.active {
     -unity-text-auto-size: best-fit 12px 17px;
 }
 .compact #designs {
-    padding: 8px;
+    padding: 10px 8px;
 }
 /* A small panel has no room for a title; Open, pressed a moment ago, says what this is. */
 .compact #designs-title, .compact #designs-cancel {
