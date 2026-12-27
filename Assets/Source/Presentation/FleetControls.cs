@@ -272,7 +272,7 @@ namespace SpaceJunkyard.Presentation
         {
             _came = false;
             _measure.Pause();
-            if (_pushed && why != MessageEnd.Replaced)
+            if (_pushed && why != MessageEnd.Replaced && !_refusal.OffScreen)
             {
                 _pushed = false;
                 _map.GiveWay(false);
@@ -314,7 +314,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _ship = ship.Ship;
                 Button.tooltip = name;
-                Button.EnableInClassList("chosen", chosen);
+                ButtonRole.Mark(Button, "chosen", chosen);
                 ShowPicture(Button, _picture, ship.Picture);
                 _number.text = ship.Picture != null ? "" : $"{ship.Number}";
                 _state.Show(ship.Level, ship.Doing);

@@ -121,6 +121,29 @@
 .faulty .design-name, .faulty .design-time, .faulty .design-note {
     color: var(--locked-ink);
 }
+/* Join has its sign on a drum. */
+.locked > #join-sign > VisualElement {
+    --kind: "none";
+    -unity-background-image-tint-color: var(--locked-ink);
+}
+/* Nothing to act on any more, but Join and Remove go as they stood. */
+#actions.leaving > .going:disabled {
+    --kind: "button";
+    background-color: rgba(0, 0, 0, 0);
+}
+#actions.leaving > #remove:disabled {
+    --kind: "button-take";
+    background-color: rgba(0, 0, 0, 0);
+    -unity-background-image-tint-color: var(--take-sign);
+}
+#actions.leaving > #blend.active:disabled {
+    --kind: "pushed";
+    --face: var(--chosen);
+    background-color: rgba(0, 0, 0, 0);
+}
+#actions.leaving > .going > #join-sign > #joins-hard {
+    -unity-background-image-tint-color: var(--button-ink);
+}
 /* The picture of a ship has its own colours. Only the sign in its place takes one. */
 .does-trade.unknown > .tile-picture {
     -unity-background-image-tint-color: var(--trade-ink);
@@ -157,7 +180,7 @@ Button.unity-disabled {
 }
 /* While something is locked or set free, and only then: ButtonLock.cs. The face changes at once, as there is no half-way between
    raised and flat. */
-.locking, .locking > .tile-picture {
+.locking, .locking > .tile-picture, #actions .glyph.locking, .locking > #join-sign > VisualElement {
     transition-property: opacity, color, -unity-background-image-tint-color;
     transition-duration: 0.15s;
 }

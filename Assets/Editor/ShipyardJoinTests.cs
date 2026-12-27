@@ -244,13 +244,16 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Vector3.Distance(whole.max, Clay().bounds.max), 0.01f, "Some of the ship is missing");
         }
 
-        // Null means that there is nothing the button could change.
+        // Null means that there is nothing the button could change. On its way out it keeps the look it had.
         private void AssertJoin(bool? soft)
         {
             var join = _root.Q<Button>("blend");
             Assert.AreEqual("Soft joins", join.tooltip);
-            Assert.AreEqual(soft == true, join.ClassListContains("active"));
             Assert.AreEqual(soft != null, join.enabledSelf);
+            if (soft != null)
+            {
+                Assert.AreEqual(soft, join.ClassListContains("active"));
+            }
         }
 
         private void Click(Vector2 position)

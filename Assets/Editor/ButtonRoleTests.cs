@@ -195,15 +195,14 @@ namespace SpaceJunkyard.Tests
             var parts = root.Query<Button>().ToList().SelectMany(button => button.Query<VisualElement>().ToList())
                 .Concat(root.Query(className: "choice-lump").ToList()).ToList();
             var before = parts.Select(Colours).ToList();
-            // The x of a message waits unseen for a mouse.
-            var seen = parts.Select(part => part.resolvedStyle.opacity > 0.99f).ToList();
+            var seen = parts.Select(part => part.resolvedStyle.opacity).ToList();
             ButtonLock.Set(root, false);
             yield return Seconds(0.4f);
             Assert.AreEqual(PaletteTests.Covered, root.resolvedStyle.opacity, 0.01f, $"{where} dims as one");
             for (var i = 0; i < parts.Count; i++)
             {
                 AssertSame(before[i], Colours(parts[i]), $"{where}, covered: {parts[i].name}");
-                Assert.IsTrue(parts[i] is not Button || !seen[i] || parts[i].resolvedStyle.opacity > 0.99f, $"{where}: {parts[i].name} dims twice");
+                Assert.IsTrue(parts[i] is not Button || Mathf.Abs(parts[i].resolvedStyle.opacity - seen[i]) < 0.01f, $"{where}: {parts[i].name} dims twice");
             }
             AssertLooks(root, $"{where}, covered");
             ButtonLock.Set(root, true);
@@ -360,7 +359,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Softly while something locks or opens, and only then, or the mouse and a press would be followed late.
+        // Softly while something locks or opens, and only then, or the mouse and a press would be followed late. One slow
+        // frame can miss the change, so each way has some tries.
         [UnityTest]
         public IEnumerator ALockIsSoftAndLeavesNothingBehind()
         {
@@ -368,17 +368,25 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var (part, changes) in new[] { (_root, "opacity"), (_root.Q("launch"), "color") })
             {
-                foreach (var enabled in new[] { false, true })
+                var seen = new HashSet<bool>();
+                for (var i = 0; i < 20 && (seen.Count < 2 || i % 2 != 0); i++)
                 {
+                    var enabled = i % 2 != 0;
+                    var start = Time.realtimeSinceStartup;
                     ButtonLock.Set(part, enabled);
                     yield return null;
-                    Assert.IsTrue(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, softly: {enabled}");
+                    if (Time.realtimeSinceStartup - start < 0.14f)
+                    {
+                        seen.Add(enabled);
+                        Assert.IsTrue(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, softly: {enabled}");
+                    }
                     yield return Within(5, () => !part.ClassListContains("locking"));
                     yield return null;
                     Assert.IsFalse(part.resolvedStyle.transitionProperty.Any(property => property.ToString() == changes), $"{changes}, at once again: {enabled}");
                     ButtonLock.Set(part, enabled);
                     Assert.IsFalse(part.ClassListContains("locking"), "Nothing changed");
                 }
+                Assert.AreEqual(2, seen.Count, "Every try was too slow");
             }
         }
 
@@ -492,7 +500,7 @@ namespace SpaceJunkyard.Tests
         private static List<Button> Faces(VisualElement root)
         {
             return root.Query<Button>().ToList().Where(button => button.parent.name is not ("modes" or "speeds" or "sizes") &&
-                button.name is not ("parts-filter" or "pop-up-out") &&
+                button.name != "pop-up-out" &&
                 !(button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice)) && !button.parent.ClassListContains("faulty")).ToList();
         }
 

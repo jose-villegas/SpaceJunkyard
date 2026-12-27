@@ -7,21 +7,25 @@
     <ui:VisualElement name="space" focusable="true" />
     <ui:Label name="tag" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.SafeArea name="yard">
-        <!-- Building: the parts, how the chosen one joins and taking it away, and the modes of the hands. -->
+        <!-- Building: the parts, the modes of the hands, and what can be done with the chosen part. -->
         <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">
-            <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
-                <!-- Only in the compact layout, where the side panels fold away. -->
-                <ui:Button name="tray-toggle" class="choice fold glyph" />
-                <ui:Button name="blend" class="choice glyph" />
-                <ui:Button name="remove" class="sign-take glyph" />
-            </ui:VisualElement>
-            <ui:VisualElement name="tray" class="panel">
-                <!-- On a small screen the cards slide up and down behind this window. -->
-                <ui:VisualElement name="shelf" class="press-slides">
-                    <ui:VisualElement name="stock">
-                        <ui:VisualElement name="modules" />
-                        <ui:Label name="included" />
+            <!-- One panel: what the list shows, then the list. It keeps its room while the list is folded. -->
+            <ui:VisualElement name="parts" class="panel">
+                <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
+                    <!-- Only in the compact layout, where the side panels fold away. -->
+                    <ui:Button name="tray-toggle" class="choice fold glyph" />
+                    <ui:Button name="parts-filter" class="choice glyph" />
+                </ui:VisualElement>
+                <ui:VisualElement name="tray">
+                    <!-- On a small screen the cards slide up and down behind this window. -->
+                    <ui:VisualElement name="shelf" class="press-slides" usage-hints="DynamicTransform">
+                        <ui:VisualElement name="stock">
+                            <ui:VisualElement name="modules" />
+                            <ui:Label name="included" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
+                    <!-- The kinds of parts, above the cards while the filter is open, and over those still on their way. -->
+                    <ui:ScrollView name="filter-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="modes">
@@ -30,6 +34,16 @@
                 <ui:Button name="turn" class="choice" usage-hints="DynamicColor" />
             </ui:VisualElement>
             <ui:Label name="tool-tip" picking-mode="Ignore" />
+            <!-- For the chosen part, over the bench beside the panel: how it joins, and taking it away. -->
+            <ui:VisualElement name="actions" picking-mode="Ignore" usage-hints="DynamicTransform">
+                <ui:Button name="blend" class="choice glyph">
+                    <ui:VisualElement name="join-sign" picking-mode="Ignore">
+                        <ui:VisualElement name="joins-hard" picking-mode="Ignore" />
+                        <ui:VisualElement name="joins-soft" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="remove" class="sign-take glyph" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <!-- The whole design: going back, starting over, its figures and Launch. -->
         <ui:VisualElement name="side-right" class="side" picking-mode="Ignore">

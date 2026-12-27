@@ -1,102 +1,62 @@
-/* With its tab it is one shape, drawn by TraySurface. */
-#tray {
-    --kind: "none";
-}
-#tray-surface {
+/* The filter of the parts: a button on top of the list, and the kinds to choose from inside it. */
+/* In the middle of the face, the sign of today over the one before it. */
+#parts-filter .filter-icon {
     position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    color: var(--panel);
+    left: 11px;
+    top: 9px;
+    width: 26px;
+    height: 26px;
+    transition-property: -unity-background-image-tint-color;
+    transition-duration: 0.15s;
 }
-#parts-filter {
-    position: absolute;
-    left: 100%;
-    top: 2px;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    --kind: "none";
-    background-color: rgba(0, 0, 0, 0);
-    justify-content: center;
-    align-items: flex-start;
-}
-#filter-face {
-    width: 24px;
-    height: 38px;
-    border-radius: var(--round-filter);
-    --kind: "button";
-    --tone: "button";
-    --face: var(--button);
-    align-items: center;
-    justify-content: center;
-}
-#parts-filter:hover #filter-face {
-    --face: var(--button-light);
-}
-/* Open, but every part is shown. */
-.filtering #parts-filter #filter-face {
+/* A hollow for as long as the choices are open. Once one is set it is pushed in and mint, open or not. */
+#parts-filter.open {
     --kind: "groove";
     --face: var(--groove);
 }
-.filtering #filter-face .filter-icon {
+#parts-filter.open .filter-icon {
     color: var(--sign);
     -unity-background-image-tint-color: var(--sign);
 }
-.filtering #parts-filter.active #filter-face, #parts-filter.active #filter-face {
+#parts-filter.active, #parts-filter.open.active {
     --kind: "pushed";
     --face: var(--chosen);
 }
-#filter-dot, #filter-dot > VisualElement {
-    position: absolute;
-    border-radius: var(--round-filter);
-    background-color: var(--text);
+#parts-filter.active .filter-icon, #parts-filter.open.active .filter-icon {
+    -unity-background-image-tint-color: var(--chosen-ink);
 }
-#filter-dot {
-    display: none;
-    background-color: var(--chosen-ink);
+/* Covered by a question it keeps its look, so this asks for its own lock. */
+#parts-filter.open.locked {
+    --kind: "none";
 }
-#parts-filter.active #filter-dot {
-    display: flex;
+#parts-filter.active.locked, #parts-filter.open.active.locked {
+    --kind: "pushed-locked";
+    --face: var(--locked);
 }
-.filtering #parts-filter {
-    top: 7px;
-}
-.filtering #filter-face {
-    width: 40px;
-    height: 48px;
-    flex-shrink: 0;
-}
-.filtering.tight-filter #filter-face {
-    width: 42px;
+#parts-filter.locked .filter-icon, #parts-filter.open.locked .filter-icon, #parts-filter.open.active.locked .filter-icon {
+    -unity-background-image-tint-color: var(--locked-ink);
 }
 #filter-options {
     display: none;
-    opacity: 0;
-    overflow: hidden;
-    border-bottom-right-radius: var(--round-filter-list);
-    padding: 0;
-    margin: 0;
-    transition: opacity 0.06s ease-out 0.07s;
     position: absolute;
-    left: 100%;
-    margin-left: 44px;
-    top: 5px;
+    top: 0;
 }
-.filtering #filter-options {
+#filter-options.shown {
     display: flex;
 }
-#filter-options.revealed {
-    opacity: 1;
+/* Too little of the cards would stay in sight below the choices. */
+.covered > #shelf {
+    visibility: hidden;
 }
 #filter-options .filter-grid {
     flex-direction: row;
     flex-wrap: wrap;
     align-content: flex-start;
 }
-.filter-choice {
+.filter-slot {
     flex-shrink: 0;
+}
+.filter-choice {
     height: 48px;
     /* Below the letters a line is empty, which would push the pair up. */
     padding: 3.5px 0 0;
@@ -104,7 +64,7 @@
     align-items: center;
     justify-content: center;
 }
-.filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus #filter-face {
+.filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus {
     border-width: 2px;
     border-color: var(--focus);
 }
@@ -115,7 +75,7 @@
     -unity-text-align: middle-center;
     white-space: nowrap;
 }
-/* Keep the 11-point height while fitting the longest words beside the spec sheet. */
+/* Keep the 11-point height while fitting the longest words of a phone's narrow choices. */
 .narrow-labels .filter-choice Label {
     width: 110%;
     scale: 0.9 1;
@@ -129,6 +89,9 @@
 .filter-icon.filter-rocket {
     background-image: url("Lucide/rocket.png");
 }
-.active .filter-icon, .filtering .active #filter-face .filter-icon {
+.active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
+}
+.locked .filter-icon {
+    -unity-background-image-tint-color: var(--locked-ink);
 }

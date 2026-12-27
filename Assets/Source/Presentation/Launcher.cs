@@ -342,7 +342,7 @@ namespace SpaceJunkyard.Presentation
         {
             foreach (var button in _sizes)
             {
-                button.EnableInClassList("selected", (int)button.userData == UiSize.Percent);
+                ButtonRole.Mark(button, "selected", (int)button.userData == UiSize.Percent);
             }
             _size.Choose(Array.IndexOf(UiSize.Choices, UiSize.Percent));
         }
@@ -358,7 +358,7 @@ namespace SpaceJunkyard.Presentation
             var choice = GameLanguage.Selection.Choice;
             foreach (var button in _carousel.Entries)
             {
-                button.EnableInClassList("selected", button.userData == choice);
+                ButtonRole.Mark(button, "selected", button.userData == choice);
             }
             _choice.text = ((TextElement)_carousel.Entries[Chosen()]).text;
             if (choice == null)

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -38,7 +39,7 @@ namespace SpaceJunkyard.Tests
                         Key(KeyCode.Z, EventModifiers.Control);
                         break;
                     case "tap":
-                        Tap(Bench().min + new Vector2(12, 12));
+                        Tap(FreePlace());
                         Assert.IsFalse(_root.Q("remove").enabledSelf, "Nothing is selected");
                         break;
                     default:
@@ -54,6 +55,32 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(draft, JsonUtility.ToJson(_yard.Draft.Blueprint), how);
                 Assert.AreEqual(revision, _yard.Draft.Revision, how);
             }
+        }
+
+        // On the bench, away from every button, part and handle. Join and Remove count at their full size while they still grow.
+        private Vector2 FreePlace()
+        {
+            const float finger = 48;
+            var bench = Bench();
+            var actions = Grown(Hidden<ShipyardHud>("_hud").Actions, 6);
+            var gizmo = Hidden<YardGizmo>("_gizmo");
+            var yard = typeof(Presentation.Shipyard);
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            for (var y = bench.yMin + 12; y < bench.yMax - 12; y += 12)
+            {
+                for (var x = bench.xMin + 12; x < bench.xMax - 12; x += 12)
+                {
+                    var place = new Vector2(x, y);
+                    var ray = yard.GetMethod("RayAt", hidden).Invoke(_yard, new object[] { place });
+                    if (!actions.Contains(place) && _root.panel.Pick(place) == _root.Q("space") && gizmo.Find(place, finger) < 0 &&
+                        (int)yard.GetMethod("Pick", hidden).Invoke(_yard, new[] { ray }) < 0)
+                    {
+                        return place;
+                    }
+                }
+            }
+            Assert.Fail("The bench has no free place");
+            return default;
         }
 
         [UnityTest]

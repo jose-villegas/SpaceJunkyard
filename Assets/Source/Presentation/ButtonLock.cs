@@ -11,7 +11,7 @@ namespace SpaceJunkyard.Presentation
         internal const string Locked = "locked";
         private const string Changing = "locking";
         // As long as in the sheet.
-        private const long Milliseconds = 150;
+        internal const long Milliseconds = 150;
         // One for each element, begun anew by every change, or the first would end the second.
         private static readonly ConditionalWeakTable<VisualElement, IVisualElementScheduledItem> Ends = new();
 

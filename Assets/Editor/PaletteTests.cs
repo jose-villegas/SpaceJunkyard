@@ -208,6 +208,14 @@ namespace SpaceJunkyard.Tests
             return 0.2126f * color.linear.r + 0.7152f * color.linear.g + 0.0722f * color.linear.b;
         }
 
+        // Sooner, the end cuts the change short. Later, the corners of a button keep the old colour for a while.
+        [Test]
+        public void ALockEndsWithItsTransition()
+        {
+            var time = Regex.Match(Text(Folder + "Buttons.uss"), @"\.locking[^{}]*\{[^}]*transition-duration: ([\d.]+)s;").Groups[1].Value;
+            Assert.AreEqual(ButtonLock.Milliseconds, 1000 * float.Parse(time, CultureInfo.InvariantCulture), 0.01f);
+        }
+
         // How much of a covered screen is left.
         internal static float Covered =>
             float.Parse(Regex.Match(Text(Folder + "Palette.uss"), @"--covered: ([\d.]+);").Groups[1].Value, CultureInfo.InvariantCulture);

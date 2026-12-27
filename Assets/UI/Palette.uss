@@ -140,9 +140,7 @@
     --round-bar: 5px;
     --round-bar-menu: 6px;
     --round-knob: 16px;
-    --round-filter: 12px;
     --round-filter-choice: 13px;
-    --round-filter-list: 15px;
 
     /* Room between an edge and what lies beside it. It goes with the corners above: rounder ones need more. */
     --room-ship-top: 10px;
