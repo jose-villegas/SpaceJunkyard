@@ -49,5 +49,25 @@ namespace SpaceJunkyard.Tests
                 QualitySettings.SetQualityLevel(previous);
             }
         }
+
+        [UnityTest]
+        public IEnumerator OnlyDesktopsSmoothTheEdgesInTheYard([Values("PC", "Mobile")] string platform)
+        {
+            yield return new EnterPlayMode();
+            var previous = QualitySettings.GetQualityLevel();
+            try
+            {
+                QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, platform));
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                yield return EnterYard();
+                Assert.AreEqual(platform == "PC" ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None,
+                    _camera.GetComponent<UniversalAdditionalCameraData>().antialiasing);
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(previous);
+            }
+        }
     }
 }
