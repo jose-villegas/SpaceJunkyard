@@ -45,10 +45,12 @@ namespace SpaceJunkyard.Tests
                     {
                         yield return Fold(resources, "fleet-toggle", size);
                         yield return Pass(0.5f);
+                        CheckNumber(_root.Q("fleet-toggle"), $"{screen.Item1}, fleet, {size}");
                         CheckPair(_root.Q("fleet-toggle"), $"{screen.Item1}, fleet, {size}");
                     }
                     yield return Fold(resources, "time-toggle", PanelSize.Icon);
                     yield return Pass(0.5f);
+                    CheckNumber(_root.Q("time-toggle"), $"{screen.Item1}, time");
                     CheckPair(_root.Q("time-toggle"), $"{screen.Item1}, time");
                 }
             }
@@ -98,6 +100,14 @@ namespace SpaceJunkyard.Tests
             Assert.Less(Mathf.Abs(seen.r - face.r) + Mathf.Abs(seen.g - face.g) + Mathf.Abs(seen.b - face.b), 110, $"{where}: {seen} for {face}");
         }
 
+        // Without its number the sign alone would stand in the middle.
+        private static void CheckNumber(VisualElement button, string where)
+        {
+            var face = button.Query(className: "face").ToList().Single(each => each.resolvedStyle.opacity > 0);
+            var number = face.Q<Label>(className: "fold-value");
+            Assert.IsTrue(Shown(number) && number.text.Length > 0, $"{where}: the number is shown");
+        }
+
         private void CheckPair(VisualElement button, string where, float? gap = null)
         {
             var scale = _screen.width / button.panel.visualTree.layout.width;
@@ -122,6 +132,7 @@ namespace SpaceJunkyard.Tests
             var drawn = Enumerable.Range(0, high).Select(row => row >= edge && row < high - edge && Enumerable.Range((high - 1 - row) * wide, wide).Any(at => inks.Any(ink => Near(pixels[at], ink)))).ToList();
             var (first, last) = (drawn.IndexOf(true), drawn.LastIndexOf(true));
             Assert.GreaterOrEqual(first, 0, $"{where}: nothing drawn");
+            Assert.IsTrue(first > edge && last < high - edge - 1, $"{where}: the pair goes on past what is measured");
             Assert.AreEqual(area.height / 2, (first + last + 1) / 2f / scale, 1, $"{where}: the pair is off the middle");
             if (gap is { } wanted)
             {

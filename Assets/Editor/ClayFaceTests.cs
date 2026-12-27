@@ -301,6 +301,7 @@ namespace SpaceJunkyard.Tests
             Assert.GreaterOrEqual(weakest, 3, $"{where}: the sign that leaves");
             Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest again");
 
+            var rest = new[] { closed, open }.Select(face => (face, face.style.opacity, face.style.translate, face.style.scale)).ToList();
             // Half a quarter turn to either side, see DrumPose.
             foreach (var (face, side) in new[] { (closed, size == PanelSize.Open ? -1 : 1), (open, size == PanelSize.Open ? 1 : -1) })
             {
@@ -326,6 +327,10 @@ namespace SpaceJunkyard.Tests
             }
             window.style.visibility = StyleKeyword.Null;
             window.RemoveFromClassList("turning");
+            foreach (var (face, opacity, translate, scale) in rest)
+            {
+                (face.style.opacity, face.style.translate, face.style.scale) = (opacity, translate, scale);
+            }
             var without = ApartOutside(loose, empty, icon).Most;
             var (most, at) = ApartOutside(held, empty, icon);
             Debug.Log($"CLAY TURN {where}: outside the button {most} at {at}, without its window {without}, the leaving sign at least {weakest:0.0} to 1");
