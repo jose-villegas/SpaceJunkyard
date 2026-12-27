@@ -1,3 +1,4 @@
+using System;
 using Shared.Press;
 using SpaceJunkyard.World.Garbage;
 using UnityEngine;
@@ -132,11 +133,22 @@ namespace SpaceJunkyard.Presentation
 
         private void ExplainOrder(Button button, OrderAction action)
         {
-            if (!_bridge.TryOrderBlock(action, out var block, out var phase) || block == OrderBlock.None)
+            if (OrderReason(action) is not { } reason)
             {
                 return;
             }
-            var reason = (block, phase) switch
+            var ship = _bridge.Selected;
+            Explain(button, reason, () => _bridge.Selected == ship && !button.enabledSelf &&
+                ReasonLink.Visible(button) && OrderReason(action) == reason);
+        }
+
+        private FlightRefusal? OrderReason(OrderAction action)
+        {
+            if (!_bridge.TryOrderBlock(action, out var block, out var phase) || block == OrderBlock.None)
+            {
+                return null;
+            }
+            return (block, phase) switch
             {
                 (OrderBlock.Empty, _) => FlightRefusal.Empty,
                 (OrderBlock.NoEnergy, _) => FlightRefusal.NoEnergy,
@@ -144,10 +156,9 @@ namespace SpaceJunkyard.Presentation
                 (_, CollectionPhase.NoFuelRoute) => FlightRefusal.NoFuelRoute,
                 _ => FlightRefusal.Busy
             };
-            Explain(button, reason);
         }
 
-        private void Explain(Button button, FlightRefusal reason)
+        private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue)
         {
             var (level, words) = reason switch
             {
@@ -158,7 +169,7 @@ namespace SpaceJunkyard.Presentation
                 _ => (MessageLevel.Error, Retry("hud.noFuelRoute"))
             };
             GameSound.Act(GameSound.Book?.Refuse);
-            _why.Explain(button, reason, level, words);
+            _why.Explain(button, reason, level, words, stillTrue);
         }
 
         private string Retry(string state)

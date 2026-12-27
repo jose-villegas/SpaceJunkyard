@@ -53,10 +53,9 @@ namespace SpaceJunkyard.Presentation
             _cues.Add(new Cue(reason, element, pulse, says));
         }
 
-        internal void Explain(VisualElement button, T reason, MessageLevel level, string words)
+        internal void Explain(VisualElement button, T reason, MessageLevel level, string words, Func<bool> stillTrue)
         {
             var now = Time.realtimeSinceStartupAsDouble;
-            object key = (button, reason);
             var repeat = _lastTap.TryGetValue(button, out var last) && Repeated(now, last);
             _lastTap[button] = now;
             var near = false;
@@ -66,9 +65,13 @@ namespace SpaceJunkyard.Presentation
                 near = IsNear(gap, button.panel.scaledPixelsPerPoint, UiSize.Dpi ?? Screen.dpi);
             }
 
-            if (!_toast.Repeat(key, words) && (!near || repeat))
+            if (!near || repeat)
             {
-                _toast.Say(level, words, key);
+                _toast.Say(level, words, stillTrue);
+            }
+            else
+            {
+                _toast.Refresh(level, words);
             }
         }
 

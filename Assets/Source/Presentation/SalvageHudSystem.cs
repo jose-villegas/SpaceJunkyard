@@ -220,7 +220,8 @@ namespace SpaceJunkyard.Presentation
             var request = SystemAPI.GetComponent<CollectRequest>(Selected);
             SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
             phase = ship.Phase;
-            block = CollectRequest.Check(action, phase, battery.Powered, cargo, request.Pending, flight.Committed);
+            block = CollectRequest.Check(action, phase, battery.Powered, cargo, request.Pending, flight.Committed,
+                FleetShip.Empty(battery.Powered, flight));
             return true;
         }
 
@@ -235,13 +236,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) ReadOrders(Entity entity, CollectionPhase phase, ShipCargo cargo,
-            bool powered, bool committed)
+            bool powered, in OrbitTransfer flight)
         {
             var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
+            var empty = FleetShip.Empty(powered, flight);
             return (
-                CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, pending, committed),
-                CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, pending, committed),
-                CollectRequest.Check(OrderAction.Refit, phase, powered, cargo, pending, committed));
+                CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, pending, flight.Committed, empty),
+                CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, pending, flight.Committed, empty),
+                CollectRequest.Check(OrderAction.Refit, phase, powered, cargo, pending, flight.Committed, empty));
         }
 
         private void UpdateGlobals()
@@ -280,7 +282,7 @@ namespace SpaceJunkyard.Presentation
             SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
             UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
-            var orders = ReadOrders(entity, ship.Phase, cargo, battery.Powered, flight.Committed);
+            var orders = ReadOrders(entity, ship.Phase, cargo, battery.Powered, flight);
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
                 cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)

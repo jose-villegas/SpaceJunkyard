@@ -96,20 +96,19 @@ namespace SpaceJunkyard.World.Garbage
         public bool Sell;
 
         internal static OrderBlock Check(OrderAction action, CollectionPhase phase, bool powered, ShipCargo cargo,
-            bool pending, bool committed)
+            bool pending, bool committed, bool empty)
         {
-            if (!powered && phase is (CollectionPhase.Collecting or CollectionPhase.PausedPickup or
-                CollectionPhase.WaitingForDebris or CollectionPhase.Refueling or CollectionPhase.PausedRefill))
-            {
-                return OrderBlock.NoEnergy;
-            }
-            if (pending || phase != CollectionPhase.Idle || cargo.Full && committed)
+            if (phase == CollectionPhase.Idle && cargo.Full && committed)
             {
                 return OrderBlock.Busy;
             }
-            if (!powered)
+            if (empty && phase is not (CollectionPhase.NoBuyer or CollectionPhase.NoFuelRoute))
             {
                 return OrderBlock.NoEnergy;
+            }
+            if (pending || phase != CollectionPhase.Idle || !powered)
+            {
+                return OrderBlock.Busy;
             }
             return action switch
             {

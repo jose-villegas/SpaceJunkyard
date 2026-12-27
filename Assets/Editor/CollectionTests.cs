@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.Assets.Spawning;
+using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -36,7 +37,7 @@ namespace SpaceJunkyard.Tests
         public void IdleOrderAdmission(object action, bool powered, bool pending, bool committed, int cells, object block)
         {
             Assert.AreEqual((OrderBlock)block, CollectRequest.Check((OrderAction)action, CollectionPhase.Idle,
-                powered, new ShipCargo { Count = cells, Capacity = 3 }, pending, committed));
+                powered, new ShipCargo { Count = cells, Capacity = 3 }, pending, committed, empty: !powered));
         }
 
         [Test]
@@ -44,17 +45,40 @@ namespace SpaceJunkyard.Tests
         {
             var cargo = new ShipCargo { Capacity = 3 };
             Assert.AreEqual(phase == CollectionPhase.Idle ? OrderBlock.None : OrderBlock.Busy,
-                CollectRequest.Check(OrderAction.Collect, phase, true, cargo, false, false));
+                CollectRequest.Check(OrderAction.Collect, phase, true, cargo, false, false, empty: false));
         }
 
-        [TestCase(CollectionPhase.PausedPickup)]
-        [TestCase(CollectionPhase.PausedRefill)]
-        [TestCase(CollectionPhase.WaitingForDebris)]
-        public void AWorkOrderWithoutPowerSaysWhyItHasStopped(CollectionPhase phase)
+        [TestCase(CollectionPhase.PausedPickup, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.PausedRefill, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.WaitingForDebris, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.Searching, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.FlyingToBuyer, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.NoBuyer, OrderBlock.Busy)]
+        [TestCase(CollectionPhase.NoFuelRoute, OrderBlock.Busy)]
+        public void AWorkOrderWithoutPowerSaysWhyItHasStopped(CollectionPhase phase, object expected)
         {
             var cargo = new ShipCargo { Count = 1, Capacity = 3 };
-            Assert.AreEqual(OrderBlock.NoEnergy, CollectRequest.Check(OrderAction.Collect, phase, false, cargo, false, false));
-            Assert.AreEqual(OrderBlock.NoEnergy, CollectRequest.Check(OrderAction.Sell, phase, false, cargo, false, false));
+            Assert.AreEqual(expected, CollectRequest.Check(OrderAction.Collect, phase, false, cargo, false, false, empty: true));
+            Assert.AreEqual(expected, CollectRequest.Check(OrderAction.Sell, phase, false, cargo, false, false, empty: true));
+        }
+
+        [Test]
+        public void ABuyerOrderDistinguishesTheBurnFromTheWaitForPower()
+        {
+            var cargo = new ShipCargo { Count = 1, Capacity = 3 };
+            var burning = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), 59721);
+            Assert.IsTrue(burning.Burning && burning.Remaining > 0);
+            var coasting = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), 59721, 8, 3);
+            Assert.IsTrue(coasting.Coasting && coasting.Remaining > 0);
+            Assert.AreEqual(OrderBlock.Busy, Block(burning));
+            Assert.AreEqual(OrderBlock.NoEnergy, Block(coasting));
+            Assert.AreEqual(OrderBlock.NoEnergy, Block(default));
+
+            OrderBlock Block(OrbitTransfer flight)
+            {
+                return CollectRequest.Check(OrderAction.Sell, CollectionPhase.FlyingToBuyer, false, cargo, false, flight.Committed,
+                    FleetShip.Empty(false, flight));
+            }
         }
 
         [TestCase(2, false)]
