@@ -79,7 +79,10 @@ namespace SpaceJunkyard.World.Garbage
     {
         Collect,
         Sell,
-        Refit
+        Refit,
+        Refuel,
+        // No order yet: just looking around.
+        None
     }
 
     internal enum OrderBlock : byte
