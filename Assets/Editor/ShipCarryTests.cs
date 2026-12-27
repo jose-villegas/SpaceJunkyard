@@ -55,11 +55,14 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void WingsGoAlongAndCarryNothing()
         {
+            // Behind the hull, on a beam across that reaches both arms.
             var ship = Ship(ShipLaunchTests.Part("frame.beam", new Vector3(2.4f, -0.15f, 0)),
+                ShipLaunchTests.Part("frame.beam", new Vector3(3, -0.15f, 0), Quaternion.Euler(0, 90, 0)),
                 ShipLaunchTests.Part("solar.wings", new Vector3(3, 0.1f, 0)));
             Assert.IsTrue(Loose(ship).IsEmpty);
-            CollectionAssert.AreEqual(new[] { 2 }, Carried(ship, 1));
-            CollectionAssert.IsEmpty(Carried(ship, 2));
+            CollectionAssert.AreEqual(new[] { 2, 3 }, Carried(ship, 1));
+            CollectionAssert.AreEqual(new[] { 3 }, Carried(ship, 2));
+            CollectionAssert.IsEmpty(Carried(ship, 3));
         }
 
         // The meaning of the word, asked of the check that Launch asks: loose without the part, and not with it.
@@ -160,8 +163,8 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(draft.Blueprint.TryDerive(ShipBlueprintTests.Catalog(), out _, out var error), error);
         }
 
-        // The answer is asked for once as a part is picked up, the moves once a frame. Only the numbers matter, so the
-        // limits are wide.
+        // The answer is asked for once as a part is picked up and at each step of a key, the moves once a frame. The limits are
+        // three times the slowest median and more, so that a busy machine does not matter.
         [Test]
         public void ALargeShipAnswersQuickly()
         {
@@ -175,8 +178,8 @@ namespace SpaceJunkyard.Tests
                 var from = load.From;
                 var moved = Times(200, i => draft.Place(load, from.position * (1 - 0.001f * i), from.rotation));
                 TestContext.WriteLine($"{ship.Name}, {ship.Parts.Count} parts, median and longest in ms: asked {asked}, moved with 60 {moved}");
-                Assert.Less(asked.x, 50);
-                Assert.Less(moved.x, 2);
+                Assert.Less(asked.x, 4);
+                Assert.Less(moved.x, 0.5f);
             }
         }
 
@@ -193,7 +196,7 @@ namespace SpaceJunkyard.Tests
             return new float2(times[count / 2], times[^1]);
         }
 
-        // Each part beside one that is there already, so that chains and forks grow.
+        // Each part beside one that is there already, so that chains and forks grow. Few of them are loose.
         private static ShipBlueprint Grown(ref Unity.Mathematics.Random random)
         {
             var ship = Ship();
@@ -208,6 +211,10 @@ namespace SpaceJunkyard.Tests
                     wings ? Quaternion.identity : (Quaternion)random.NextQuaternionRotation());
                 part.Join = !wings && random.NextBool() ? ClayJoin.Hard : ClayJoin.Soft;
                 ship.Parts.Add(part);
+                if (random.NextInt(20) != 0 && Loose(ship).Contains(ship.Parts.Count - 1))
+                {
+                    ship.Parts.RemoveAt(ship.Parts.Count - 1);
+                }
             }
             return ship;
         }

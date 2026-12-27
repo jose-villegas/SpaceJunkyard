@@ -16,11 +16,11 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
-            var (inner, outer) = (new Vector3(0, -0.14f, 1.62f), new Vector3(1.35f, -0.14f, 1.95f));
+            var (inner, outer) = (new Vector3(0, -0.14f, -1.62f), new Vector3(1.4f, -0.14f, -1.95f));
             OpenDesign(Hanging(inner, outer));
             yield return Settle();
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            var by = new Vector3(-0.5f, 0, 0.3f);
+            var by = new Vector3(-0.5f, 0, -0.3f);
             Drag(At(inner), At(inner + by));
             AssertNear(inner + by, Part(1).Position);
             AssertRigid(outer - inner);
@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), "One step for both");
 
             // The outer one carries nothing.
-            Drag(At(outer), At(outer + new Vector3(0.4f, 0, 0.4f)));
+            Drag(At(outer), At(outer + new Vector3(0.4f, 0, -0.4f)));
             Assert.AreEqual(inner, Part(1).Position);
             Press("undo");
 

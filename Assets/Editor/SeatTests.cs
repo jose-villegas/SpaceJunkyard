@@ -292,8 +292,8 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(missed, 5);
         }
 
-        // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. One has to stay within
-        // 0.2 ms. The others took a third of their limits at most, and a median hardly minds a busy machine.
+        // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. The median of one has
+        // to stay within 0.2 ms. The others took a third of their limits at most, and a median hardly minds a busy machine.
         [Test]
         public void SeatingAPartOfALargeShipIsQuick()
         {
