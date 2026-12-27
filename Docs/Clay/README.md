@@ -89,6 +89,12 @@ Commit the PNG files and [PartThumbnails](../../Assets/UI/Resources/PartThumbnai
 
 **Launch** hands the blueprint and its clay to SampleScene. Opened directly, SampleScene flies the authored Mochi. The workshop does not load blueprints.
 
+### How a part stands
+
+A `.part` file also says how its part stands on a ship. `Pivot` lies level with the clay, so whatever is below it sinks in. `Ends` are the places along x where a long part can touch instead. `Out` points away from the ship, and `Front` to its nose. The import refuses numbers that cannot hold and says why.
+
+Select the file to see them: the inspector shows the part alone and on a bare hull, with how deep it sits. **SpaceJunkyard > Draw part sheet** draws all parts into `Temp/PartSheet.png`. The sheet is only for looking, so do not commit it.
+
 ## How heavy the clay may be
 
 While a part is held, the yard shows every Surface Nets cell. As soon as it is let go, or a fifth of a second after the last key nudge, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. A launch doesn't wait for it: the ship leaves with the whole surface and gets the lighter one on the way. Its 0.005 tolerance is a target for the quadric error of each merge, not a distance. Measured both ways between the whole and the lighter surface by `ClayMeshTests`, at collars, hard joins and narrow melts alike, the surface moves at most 0.021 units, and under 0.011 for 99 points in 100. At 1600×900 that is at most 3 pixels at the close yard view (140 pixels per unit), 2 at the close flight view (87 to 102), 1.3 at the usual yard view (63) and a tenth of a pixel at the usual flight view (5.6); for 99 points in 100, half that. The test allows 0.025 and 0.012. A ship still over its budget of vertices is loosened further, up to 32 times the tolerance, and strays more: up to 0.16 units with dozens of large holds. If even that isn't enough, it keeps the rest. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint.

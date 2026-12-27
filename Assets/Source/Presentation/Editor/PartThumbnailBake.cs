@@ -237,8 +237,8 @@ namespace SpaceJunkyard.Presentation.Editor
     // The light, camera angle, clay material and wing of the yard, on an empty stage of their own.
     internal sealed class ThumbnailStudio : IDisposable
     {
-        // Pictures are rendered and checked at this quality level, whichever one the editor shows, and the editor's
-        // own is put back afterwards.
+        // Pictures are rendered and described at this quality level, whichever one the editor shows. The editor's own is
+        // put back after each, as a studio may stay open for as long as the inspector does.
         internal const string Quality = "PC";
         private const string YardPath = "Assets/Scenes/Shipyard.unity";
         // Pressed this flat onto its floor, a part shows where its shadow falls.
@@ -256,7 +256,7 @@ namespace SpaceJunkyard.Presentation.Editor
         };
 
         private readonly Scene _stage;
-        private readonly int _level;
+        private readonly int _canonical;
 
         internal Material Clay { get; }
         internal GameObject Wing { get; }
@@ -270,8 +270,8 @@ namespace SpaceJunkyard.Presentation.Editor
 
         internal ThumbnailStudio(string yardPath = YardPath)
         {
-            var canonical = Array.IndexOf(QualitySettings.names, Quality);
-            if (canonical < 0)
+            _canonical = Array.IndexOf(QualitySettings.names, Quality);
+            if (_canonical < 0)
             {
                 throw new InvalidOperationException($"Part thumbnails are baked at the {Quality} quality level, which is gone.");
             }
@@ -318,26 +318,40 @@ namespace SpaceJunkyard.Presentation.Editor
                     EditorSceneManager.CloseScene(yard, true);
                 }
             }
-            // Last, so a studio that fails to open leaves the editor's level alone.
-            _level = QualitySettings.GetQualityLevel();
-            QualitySettings.SetQualityLevel(canonical, false);
         }
 
         public void Dispose()
         {
+            EditorSceneManager.ClosePreviewScene(_stage);
+        }
+
+        // Stands on the stage until it is destroyed or the studio closes.
+        internal void Add(GameObject item)
+        {
+            SceneManager.MoveGameObjectToScene(item, _stage);
+        }
+
+        // Whatever stands on the stage, seen this way, with this many units from side to side. Premultiplied linear colours.
+        internal Color[] Take(Vector3 middle, Quaternion view, float side, int pixels, int supersampling)
+        {
+            using var quality = new QualityOf(_canonical);
+            var usual = Camera.transform.rotation;
             try
             {
-                EditorSceneManager.ClosePreviewScene(_stage);
+                Camera.transform.rotation = view;
+                Frame(Vector3.Dot(middle, view * Vector3.right), Vector3.Dot(middle, view * Vector3.up), side);
+                return CutOut.Take(Camera, pixels, supersampling);
             }
             finally
             {
-                QualitySettings.SetQualityLevel(_level, false);
+                Camera.transform.rotation = usual;
             }
         }
 
         // The light, the camera and the pipeline that renders for them, as they are now.
         internal void Describe(StringBuilder text)
         {
+            using var quality = new QualityOf(_canonical);
             foreach (var component in Light.GetComponents<Component>().Concat(Camera.GetComponents<Component>()))
             {
                 if (component is not Transform)
@@ -361,9 +375,16 @@ namespace SpaceJunkyard.Presentation.Editor
         // The part on its own, ready to be photographed and described. Dispose of it afterwards.
         internal ThumbnailSubject Place(string id)
         {
-            var root = new GameObject(id);
-            SceneManager.MoveGameObjectToScene(root, _stage);
             var part = PartThumbnailBake.Part(id);
+            return Place(part, ShipClay.Alone(part).Value);
+        }
+
+        // This clay, with the panels of the part if it has any.
+        internal ThumbnailSubject Place(ShipPart part, in ClayField clay)
+        {
+            var id = part.Id;
+            var root = new GameObject(id);
+            Add(root);
             // The renderer first, for a surface that hands it what it paints with, and the mesh keeps the bounds the
             // surface gives it.
             var filter = root.AddComponent<MeshFilter>();
@@ -377,7 +398,7 @@ namespace SpaceJunkyard.Presentation.Editor
             var subject = new ThumbnailSubject(id, root, mesh, surface);
             try
             {
-                surface.Finish(mesh, ShipClay.Alone(part).Value, true);
+                surface.Finish(mesh, clay, true);
                 if (ShipClay.TryMount(part, out var mast))
                 {
                     ShipClay.Hang(Object.Instantiate(Wing, root.transform).transform, mast);
@@ -395,6 +416,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // soft shadow of its own.
         internal Texture2D Photograph(ThumbnailSubject subject, int size, float fill, int supersampling)
         {
+            using var quality = new QualityOf(_canonical);
             // The panels of a wing stand in a mesh of their own, a little past the block that a finger finds them by.
             var (across, along) = subject.Id == ShipClay.Wing ? Seen(subject.Root) : Spans(subject.Id);
             var pixels = size / supersampling;
@@ -426,6 +448,31 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             var part = CutOut.Take(Camera, pixels, supersampling);
             return Compose(part, print, pixels, blur * pixels / (2 * Camera.orthographicSize));
+        }
+
+        // The editor at another quality level for a moment.
+        private readonly struct QualityOf : IDisposable
+        {
+            private readonly int _before;
+
+            internal QualityOf(int level)
+            {
+                _before = QualitySettings.GetQualityLevel();
+                Use(level);
+            }
+
+            public void Dispose()
+            {
+                Use(_before);
+            }
+
+            private static void Use(int level)
+            {
+                if (level != QualitySettings.GetQualityLevel())
+                {
+                    QualitySettings.SetQualityLevel(level, false);
+                }
+            }
         }
 
         // Centred on the given middles, this many units across.
