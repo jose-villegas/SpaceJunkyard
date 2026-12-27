@@ -100,9 +100,9 @@ namespace SpaceJunkyard.Presentation
         internal bool Running => _frames.isActive;
 
         // On one line, words that are too long run instead of wrapping.
-        internal PopUp(bool oneLine = false)
+        internal PopUp(bool oneLine = false, bool receipt = false)
         {
-            _row = new MessageRow(oneLine) { pickingMode = PickingMode.Ignore };
+            _row = new MessageRow(oneLine, receipt) { pickingMode = PickingMode.Ignore };
             AddToClassList("pop-up");
             usageHints = UsageHints.DynamicTransform;
             _row.Query().ForEach(part => part.pickingMode = PickingMode.Ignore);

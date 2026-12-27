@@ -416,6 +416,10 @@ Button {
 .message-place.taken {
     height: 52px;
 }
+.message-place.receipt.taken {
+    height: auto;
+    margin-top: 4px;
+}
 #messages .pop-up {
     position: absolute;
     left: 0;
@@ -426,6 +430,10 @@ Button {
     padding: 0 12px 0 10px;
     border-radius: var(--round-message-line);
     font-size: 15px;
+}
+#messages .receipt > .pop-up {
+    position: relative;
+    height: auto;
 }
 #messages .pop-up.closable {
     padding-right: 36px;

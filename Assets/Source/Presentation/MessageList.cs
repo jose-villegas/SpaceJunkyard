@@ -105,9 +105,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // For one kind of message, less important than those before it.
-        internal Line Add()
+        internal Line Add(bool receipt = false)
         {
-            var line = new Line(this);
+            var line = new Line(this, receipt);
             _lines.Add(line);
             _stack.Insert(0, line.Place);
             return line;
@@ -245,10 +245,11 @@ namespace SpaceJunkyard.Presentation
         internal sealed class Line
         {
             private readonly MessageList _list;
-            private readonly PopUp _popUp = new(true) { OnlySideways = true, Edge = Vector2.left, Closable = !Application.isMobilePlatform };
+            private readonly PopUp _popUp;
             private readonly IVisualElementScheduledItem _over;
             private int _reason;
             private bool _news;
+            private bool _keepForReview;
             // It never came, because something else said it.
             private bool _owed;
             private string _words;
@@ -260,16 +261,22 @@ namespace SpaceJunkyard.Presentation
             internal bool Counts { get; private set; }
             internal bool Shown => _popUp.Shown;
             internal bool Held => _popUp.Held;
+            internal PopUp View => _popUp;
             internal double SecondsLeft => _popUp.SecondsLeft;
             internal bool Missing => Counts && !Shown;
 
             // Whether something else in sight says it now, for whoever has such a thing.
             internal Func<bool> Elsewhere { private get; set; }
 
-            internal Line(MessageList list)
+            internal Line(MessageList list, bool receipt)
             {
                 _list = list;
+                _popUp = new PopUp(!receipt, receipt)
+                {
+                    OnlySideways = true, Edge = Vector2.left, Closable = !Application.isMobilePlatform
+                };
                 Place.AddToClassList("message-place");
+                Place.EnableInClassList("receipt", receipt);
                 Place.Add(_popUp);
                 _popUp.Left += Leave;
                 _over = list._panel.schedule.Execute(Expire);
@@ -306,6 +313,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 (_words, _value) = (words, value);
                 Counts = true;
+                _keepForReview = false;
                 _owed = quiet;
                 if (quiet)
                 {
@@ -368,10 +376,22 @@ namespace SpaceJunkyard.Presentation
                 _popUp.Leave(MessageEnd.Aside);
             }
 
+            internal bool YieldReceipt()
+            {
+                if (!_news || Level != MessageLevel.Info || !Shown)
+                {
+                    return false;
+                }
+                _keepForReview = true;
+                Fold();
+                return true;
+            }
+
             private void Say()
             {
                 _over.Pause();
-                _owed = false;
+                _owed = _keepForReview = false;
+                _popUp.Closable = !Application.isMobilePlatform && UiSize.TouchDpi <= 0;
                 _popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce);
                 Place.AddToClassList("taken");
                 _list._latest = this;
@@ -389,7 +409,7 @@ namespace SpaceJunkyard.Presentation
 
             private void Expire()
             {
-                Counts &= !_news;
+                Counts &= !_news || _keepForReview;
                 _list.Follow();
             }
         }

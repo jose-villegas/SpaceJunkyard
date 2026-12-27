@@ -66,6 +66,37 @@ namespace SpaceJunkyard.Presentation
             return name.Replace('<', Bracket);
         }
 
+        internal static Vector2 SizeOf(Label label, string words, float width = float.PositiveInfinity)
+        {
+            return float.IsPositiveInfinity(width)
+                ? label.MeasureTextSize(words, 0, MeasureMode.Undefined, 0, MeasureMode.Undefined)
+                : label.MeasureTextSize(words, width, MeasureMode.AtMost, 0, MeasureMode.Undefined);
+        }
+
+        internal static float WidestWord(Label label, string words)
+        {
+            var widest = 0f;
+            var start = 0;
+            for (var i = 0; i <= words.Length; i++)
+            {
+                if (i < words.Length && !char.IsWhiteSpace(words[i]) && words[i] is not (>= '\u3000' and <= '\u9fff'))
+                {
+                    continue;
+                }
+                if (i > start)
+                {
+                    widest = Mathf.Max(widest, SizeOf(label, words[start..i]).x);
+                }
+                if (i < words.Length && !char.IsWhiteSpace(words[i]))
+                {
+                    // The Japanese and Chinese line breaker can wrap between signs.
+                    widest = Mathf.Max(widest, SizeOf(label, words[i..(i + 1)]).x);
+                }
+                start = i + 1;
+            }
+            return widest;
+        }
+
         private void Paint()
         {
             var painted = Tag.IsMatch(_words);
