@@ -403,8 +403,11 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(ship, leaf.Ship);
                 if (open)
                 {
+                    // They only roll about their arm, along z, so that is how far the blue faces can look to the Sun.
                     var world = manager.GetComponentData<LocalToWorld>(entity);
-                    Assert.Greater(math.dot(math.normalize(world.Up), direction), 0.9999f);
+                    var across = direction - math.project(direction, world.Forward);
+                    Assert.Greater(math.length(across), 0.25f, "The Sun is not in line with the wings");
+                    Assert.Greater(math.dot(math.normalize(world.Up), math.normalize(across)), 0.9999f);
                     Assert.AreEqual((leaf.Index + 0.5f) * leaf.Pitch, math.length(pose.Position), 0.001);
                 }
                 else

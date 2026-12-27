@@ -75,7 +75,7 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, new Vector3(x, y, z)));
             }
-            foreach (var place in new[] { new Vector3(-0.14f, 0.31f, 0), new Vector3(1.91f, -1.19f, 0), new Vector3(-2.21f, -0.15f, 0) })
+            foreach (var place in new[] { new Vector3(-1.9f, 0.5f, 0), new Vector3(-0.1f, -1.7f, 0), new Vector3(1.7f, 0.5f, 0) })
             {
                 ship.Parts.Add(ShipLaunchTests.Part("solar.wings", place));
             }

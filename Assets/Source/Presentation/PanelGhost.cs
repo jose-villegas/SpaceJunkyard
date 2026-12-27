@@ -59,8 +59,6 @@ namespace SpaceJunkyard.Presentation
         // what is still there, and any change can only cut them short. So nothing comes back without a new answer.
         private float _spaceUntil;
         private float _markUntil;
-        // The map on the graphics card is the one for this mount.
-        private float3 _pole;
         private float _now;
         private float _shown;
         private float _marked;
@@ -96,6 +94,13 @@ namespace SpaceJunkyard.Presentation
             _ghost = Item("Space", Root, _space, _ghostClay);
             _mark = Item("Blocked clay", Root, ship.sharedMesh, _markClay);
             _job = new PanelSpace(Allocator.Persistent);
+            var map = new half[PanelSpace.Count];
+            for (var i = 0; i < map.Length; i++)
+            {
+                map[i] = (half)_job.Reach[i];
+            }
+            _map.SetPixelData(map, 0);
+            _map.Apply(false);
         }
 
         public void Dispose()
@@ -198,7 +203,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _mount = wings[_found.Side / 2];
-            var mount = PanelSpace.Mount(_mount, _found.Side);
+            var mount = new PanelDrum(_mount, _found.Side).Hinge;
             _ghost.transform.SetLocalPositionAndRotation(mount.pos, mount.rot);
             _ghostClay.SetFloat(Shown, _shown);
             _ghostClay.SetFloat(Blocked, _warmth);
@@ -316,12 +321,6 @@ namespace SpaceJunkyard.Presentation
             _markUntil = !found.Inside ? now : _judging ? float.PositiveInfinity : _spaceUntil;
             _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);
             _space.RecalculateBounds();
-            if (math.any(_pole != found.Pole))
-            {
-                _pole = found.Pole;
-                _map.SetPixelData(_job.Map, 0);
-                _map.Apply(false);
-            }
         }
 
         private static float Fade(float value, bool on, float step)

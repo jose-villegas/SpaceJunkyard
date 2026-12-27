@@ -563,9 +563,9 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             OpenDesign(ShipLaunchTests.CollectorBesideTheDeck());
             yield return AssertRejected("Not attached: Collector");
-            OpenDesign(ShipLaunchTests.SteepWings(true));
+            OpenDesign(ShipLaunchTests.WingsAlongTheShip(true));
             yield return AssertRejected("The solar wings need room to unfold");
-            OpenDesign(ShipLaunchTests.SteepWings(false));
+            OpenDesign(ShipLaunchTests.WingsAlongTheShip(false));
             AssertSpecs("$800", "$200", "24", "3");
             yield return AssertRejected("The solar wings need room to unfold");
             yield return null;
@@ -580,7 +580,7 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             yield return Settle();
-            var ready = ShipLaunchTests.SideBySide(3, 1.58f, 0, true);
+            var ready = ShipLaunchTests.SideBySide(2.4f, 0, true);
             OpenDesign(ready);
             Assert.IsTrue(_yard.Checking, "The check must not hold up the edit");
             Assert.AreEqual("Checking", Status());
@@ -598,7 +598,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Launches());
 
             // The design that was launched is fine. The one now on the bench is not.
-            OpenDesign(ShipLaunchTests.SteepWings(false));
+            OpenDesign(ShipLaunchTests.WingsAlongTheShip(false));
             yield return Settle();
             yield return null;
             Assert.AreEqual(0, Launches());
@@ -618,7 +618,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             Assert.AreEqual(1, Launches());
             yield return EnterOrbit();
-            Assert.AreEqual(25, Cash(Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager));
+            Assert.AreEqual(50, Cash(Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager));
         }
 
         [UnityTest]
@@ -685,7 +685,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_root.Q("remove").enabledSelf);
             Assert.IsFalse(_yard.Checking, "Pinch that starts on a part");
 
-            OpenDesign(ShipLaunchTests.SideBySide(3, 1.58f, 0, true));
+            OpenDesign(ShipLaunchTests.SideBySide(2.4f, 0, true));
             Press("launch");
             Drag(empty, empty + Vector2.right * 20);
             Assert.AreEqual(0, Launches());

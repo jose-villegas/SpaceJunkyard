@@ -24,7 +24,7 @@ namespace SpaceJunkyard.Tests
     {
         private static readonly Vector3 Blocking = new(-1.2f, -0.2f, -3.2f);
 
-        // Contacts so slight that the map of the space alone gets them wrong, and one through a melted seam.
+        // Contacts so slight that the map of the space alone could get them wrong, and places just beside them.
         [UnityTest]
         public IEnumerator PanelGhostAgreesWithTheLaunchCheck()
         {
@@ -34,10 +34,10 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             foreach (var (place, join, blocked) in new[]
             {
-                (new Vector3(-0.5f, 0.8f, 2.1f), ClayJoin.Soft, true),
+                (new Vector3(-0.5f, 0.8f, 2.4f), ClayJoin.Soft, true),
                 (new Vector3(-1.3f, -0.7f, 2.4f), ClayJoin.Soft, false),
-                (new Vector3(0.7f, -0.2f, 2.1f), ClayJoin.Soft, true),
-                (new Vector3(0.7f, -0.2f, 2.1f), ClayJoin.Hard, false)
+                (new Vector3(0.7f, -0.2f, 2.4f), ClayJoin.Soft, true),
+                (new Vector3(0.7f, -0.2f, 2.3f), ClayJoin.Hard, false)
             })
             {
                 var name = $"{join} tank at {place}";
@@ -461,12 +461,12 @@ namespace SpaceJunkyard.Tests
         public IEnumerator PanelGhostFindsAContactBehindOneThatComesAndGoes()
         {
             yield return new EnterPlayMode();
-            var places = Enumerable.Repeat(new Vector3(-1, 0, 5), 12).Prepend(new Vector3(-3.2f, 0, 2.75f)).Append(new Vector3(-4, 0, -1.75f));
+            var places = Enumerable.Repeat(new Vector3(-1, 0, 5), 12).Prepend(new Vector3(-2.9f, 0, 2.75f)).Append(new Vector3(-4.5f, 0, -0.5f));
             using var hand = new Hand(places);
-            var heights = new[] { 5.1f, 5.11f, 5.1f, 5 };
+            var heights = new[] { 5.2f, 5.21f, 5.2f, 5 };
             var step = 0;
             // As many answers as there are sides, and three that may be dropped.
-            Assert.LessOrEqual(hand.FramesToRed(() => new Vector3(-3.2f, 0, heights[step++ % 4])), 31);
+            Assert.LessOrEqual(hand.FramesToRed(() => new Vector3(-3.6f, 0, heights[step++ % 4])), 31);
         }
 
         [UnityTest]
@@ -488,7 +488,7 @@ namespace SpaceJunkyard.Tests
             foreach (var second in new[] { false, true })
             {
                 using var hand = new Hand(new[] { new Vector3(-1, 0, 0), new Vector3(1, 0, 0) });
-                hand.RefuseAndRest(second ? new Vector3(1, 0, 2.3f) : new Vector3(-1, 0, 2.3f), 1);
+                hand.RefuseAndRest(new Vector3(second ? 1 : -1, 0, 3.38f), 1);
                 var place = hand.SpacePlace;
                 hand.DeleteFirstWings();
                 for (var frame = 0; frame < 5; frame++)

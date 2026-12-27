@@ -17,9 +17,7 @@ namespace SpaceJunkyard.Tests
     {
         private const int Funds = 1000;
         // Distance calculations allowed for one inspection.
-        private const int MostWork = 215000;
-        // Panels that scrape past each other need a closer look.
-        private const int MostWorkTouching = 500000;
+        private const int MostWork = 20000;
 
         [Test]
         public void ReferenceAndItsUpgradesAreReadyToFly()
@@ -121,16 +119,15 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inspect(ship).WingsBlocked, "Two sets of panels through each other");
         }
 
-        // The tank's round side comes up between points that lie a third of a panel apart.
         [Test]
         public void ATankThatOnlyGrazesThePanelsBlocksThem()
         {
             var ship = ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi());
-            var tank = Part("tank.standard", new Vector3(-1, 1.9f, 2.4f));
+            var tank = Part("tank.standard", new Vector3(-1, 1.86f, 4.6f));
             tank.Join = ClayJoin.Hard;
             ship.Parts.Add(tank);
             Assert.IsTrue(Inspect(ship).WingsBlocked);
-            tank.Position.z = 2.2f;
+            tank.Position.y = 1.92f;
             Assert.IsFalse(Inspect(ship).WingsBlocked, "The panels just pass it");
         }
 
@@ -140,7 +137,7 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var (ship, most) in new[]
             {
-                (ShipBlueprintTests.Mochi(), 5000), (Traveller(), 4000), (BigShipTests.Full(), 5000), (BigShipTests.ManyWings(), 17000)
+                (ShipBlueprintTests.Mochi(), 100), (Traveller(), 100), (BigShipTests.Full(), 100), (BigShipTests.ManyWings(), 1000)
             })
             {
                 var inspection = Inspect(ship);
@@ -210,15 +207,15 @@ namespace SpaceJunkyard.Tests
 
         [TestCase(true)]
         [TestCase(false)]
-        public void SteepWingsThatSwingThroughTheHullAreBlocked(bool crisp)
+        public void PanelsThatWouldOpenInsideTheHoldAreBlocked(bool crisp)
         {
-            var inspection = Inspect(SteepWings(crisp));
+            var inspection = Inspect(WingsAlongTheShip(crisp));
             Assert.AreEqual(0u, inspection.Loose.Mask, "Both arms reach the hull");
             Assert.IsTrue(inspection.WingsBlocked);
             Assert.IsFalse(inspection.Ready);
         }
 
-        // Follows the flight formulas in half-degree steps and ignores everything but the panel centres.
+        // Rolls the open panels all the way round in half-degree steps and ignores everything but their centres.
         [Test]
         public void NoMountHidesAPanelThatPassesThroughTheShip()
         {
@@ -229,8 +226,13 @@ namespace SpaceJunkyard.Tests
                 var ship = ShipBlueprintTests.Mochi();
                 var wings = ship.Parts.Find(part => part.Id == "solar.wings");
                 wings.Position = random.NextFloat3(new float3(-1, -0.3f, -0.4f), new float3(1, 0.5f, 0.4f));
-                wings.Rotation = i % 2 == 0 ? random.NextQuaternionRotation()
-                    : Quaternion.Euler(random.NextFloat(80, 100), random.NextFloat(360), 0);
+                wings.Rotation = random.NextQuaternionRotation();
+                if (i % 2 == 0)
+                {
+                    // Along the ship, with one hinge near the hold.
+                    wings.Position.x -= 1;
+                    wings.Rotation = Quaternion.Euler(random.NextFloat(-15, 15), random.NextFloat(75, 105), 0);
+                }
                 if (DeepestPanel(ship, wings) < -0.06f)
                 {
                     blocked++;
@@ -241,7 +243,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void WingsThatCrossInAnySunlightAreBlocked()
+        public void WingsThatCrossAreBlocked()
         {
             var random = new Unity.Mathematics.Random(5);
             var ship = ShipBlueprintTests.Mochi();
@@ -265,21 +267,19 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(crossed, 2);
         }
 
-        // Panels side by side almost touch, but they swing together. Every design here costs at most $1,000.
-        [TestCase(2, 1.6f, 0, false)]
-        [TestCase(3, 1.58f, 0, true)]
-        [TestCase(2, 1.6f, 0.02f, false)]
-        [TestCase(2, 1.7f, 0.5f, false)]
-        [TestCase(2, 1.95f, 2, true)]
-        [TestCase(3, 1.7f, 0.5f, true)]
-        [TestCase(2, 2.4f, 5, false)]
-        public void PanelsThatSwingTogetherTakeLittleWork(int count, float spacing, float turn, bool crisp)
+        // Side by side with hardly any room between them. Every design here costs at most $1,000.
+        [TestCase(2.32f, 0, false)]
+        [TestCase(2.32f, 0.02f, true)]
+        [TestCase(2.4f, 0, true)]
+        [TestCase(2.4f, 0.5f, false)]
+        [TestCase(3, 5, false)]
+        public void PanelsThatHardlyPassEachOtherTakeLittleWork(float spacing, float turn, bool crisp)
         {
-            var ship = SideBySide(count, spacing, turn, crisp);
+            var ship = SideBySide(spacing, turn, crisp);
             var inspection = Inspect(ship);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Inspect(ship);
-            Debug.Log($"{count} wings {spacing} apart, turned {turn}: {inspection.Work} calculations, " +
+            Debug.Log($"Wings {spacing} apart, turned {turn}: {inspection.Work} calculations, " +
                 $"{clock.Elapsed.TotalMilliseconds:F2} ms, blocked {inspection.WingsBlocked}, loose {inspection.Loose.Mask}, " +
                 $"over {inspection.Over}");
             Assert.LessOrEqual(inspection.Over, 0);
@@ -288,27 +288,20 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void NearlyAlignedPanelsThatTouchAreStillBlocked()
+        public void PanelsWithoutRoomBetweenThemAreBlocked()
         {
             var random = new Unity.Mathematics.Random(9);
-            var touching = 0;
             for (var i = 0; i < 24; i++)
             {
-                var ship = SideBySide(2, random.NextFloat(1.1f, 1.7f), 0, i % 2 == 0);
+                var ship = SideBySide(random.NextFloat(1.1f, 1.7f), 0, i % 2 == 0);
                 foreach (var wings in ship.Parts.FindAll(part => part.Id == "solar.wings"))
                 {
                     wings.Rotation = Quaternion.Euler(random.NextFloat3(-4, 4));
                 }
-                var pair = ship.Parts.FindAll(part => part.Id == "solar.wings");
                 var inspection = Inspect(ship);
-                Assert.Less(inspection.Work, MostWorkTouching, $"Pair {i}");
-                if (Cross(pair[0], pair[1]))
-                {
-                    touching++;
-                    Assert.IsTrue(inspection.WingsBlocked, $"Pair {i}");
-                }
+                Assert.Less(inspection.Work, MostWork, $"Pair {i}");
+                Assert.IsTrue(inspection.WingsBlocked, $"Pair {i}");
             }
-            Assert.Greater(touching, 4);
         }
 
         // The yard inspects after each edit. Clear designs take longest, so look for many of them.
@@ -318,8 +311,7 @@ namespace SpaceJunkyard.Tests
             var random = new Unity.Mathematics.Random(3);
             var designs = new List<ShipBlueprint>
             {
-                ShipBlueprintTests.Mochi(), Traveller(), SteepWings(false), SideBySide(2, 1.6f, 0, false),
-                SideBySide(3, 1.58f, 0, true)
+                ShipBlueprintTests.Mochi(), Traveller(), WingsAlongTheShip(false), SideBySide(2.32f, 0, false)
             };
             for (var i = 0; i < 400; i++)
             {
@@ -454,32 +446,26 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Nearly upright mounts whip the panels round within a few degrees of sunlight.
-        internal static ShipBlueprint SteepWings(bool crisp)
+        // Mochi with its wings turned to nose and tail, so that one hinge is in the hold.
+        internal static ShipBlueprint WingsAlongTheShip(bool crisp)
         {
             var ship = ShipBlueprintTests.Mochi();
             ship = crisp ? ShipBlueprintTests.Harden(ship) : ship;
             var wings = ship.Parts.Find(part => part.Id == "solar.wings");
-            wings.Position = crisp ? new Vector3(-0.9f, -0.14f, 0) : Vector3.zero;
-            wings.Rotation = Quaternion.Euler(crisp ? 85 : 87, 7.5f, 0);
+            wings.Position = new Vector3(-0.6f, 0.1f, 0);
+            wings.Rotation = Quaternion.Euler(0, 90, 0);
             return ship;
         }
 
-        internal static ShipBlueprint SideBySide(int count, float spacing, float turn, bool crisp)
+        // Mochi with two sets of wings, for $950.
+        internal static ShipBlueprint SideBySide(float spacing, float turn, bool crisp)
         {
             var ship = ShipBlueprintTests.Mochi();
             ship = crisp ? ShipBlueprintTests.Harden(ship) : ship;
             ship.Parts.RemoveAll(part => part.Id == "solar.wings");
-            if (count > 2)
+            for (var i = 0; i < 2; i++)
             {
-                ship.Parts.Remove(ship.Parts.Find(part => part.Id == "drive.booster"));
-                // Behind the hold, so that the one left pushes in balance.
-                ship.Parts.Find(part => part.Id == "drive.booster").Position = new Vector3(3.2f, -0.14f, 0);
-            }
-            for (var i = 0; i < count; i++)
-            {
-                var place = new Vector3(spacing * (i - (count - 1) / 2f), count > 2 ? 0 : 0.305f, 0);
-                ship.Parts.Add(Part("solar.wings", place, Quaternion.Euler(0, i * turn, i * turn / 2)));
+                ship.Parts.Add(Part("solar.wings", new Vector3(spacing * (i - 0.5f), 0.305f, 0), Quaternion.Euler(0, i * turn, i * turn / 2)));
             }
             return ship;
         }
@@ -490,9 +476,9 @@ namespace SpaceJunkyard.Tests
             var deepest = float.MaxValue;
             foreach (var deployment in new[] { 0.55f, 0.7f, 0.85f, 1 })
             {
-                for (var angle = 0f; angle < 360; angle += 0.5f)
+                for (var roll = 0f; roll < 360; roll += 0.5f)
                 {
-                    foreach (var panel in Panels(wings, deployment, angle))
+                    foreach (var panel in Panels(wings, deployment, roll))
                     {
                         deepest = math.min(deepest, field.Distance(panel.Center));
                     }
@@ -505,11 +491,11 @@ namespace SpaceJunkyard.Tests
         private static bool Cross(ShipPart a, ShipPart b)
         {
             var inside = SolarLeaf.Size - 0.06f * new float3(1, 0.5f, 1);
-            for (var angle = 0f; angle < 360; angle += 0.5f)
+            for (var roll = 0f; roll < 360; roll += 0.5f)
             {
-                foreach (var one in Panels(a, 1, angle))
+                foreach (var one in Panels(a, 1, roll))
                 {
-                    foreach (var other in Panels(b, 1, angle))
+                    foreach (var other in Panels(b, 1, roll))
                     {
                         if (math.all(math.abs(one.Local(other.Center)) < inside))
                         {
@@ -521,17 +507,15 @@ namespace SpaceJunkyard.Tests
             return false;
         }
 
-        private static List<ClayPiece> Panels(ShipPart wings, float deployment, float angle)
+        private static List<ClayPiece> Panels(ShipPart wings, float deployment, float roll)
         {
-            var sun = Quaternion.Euler(0, angle, 0) * Vector3.forward;
             var panels = new List<ClayPiece>();
             foreach (var turn in new[] { 0, 180 })
             {
                 var mount = wings.Rotation * Quaternion.Euler(0, turn, 0);
-                var tilt = SolarAim.Tilt(Quaternion.Inverse(mount) * sun, deployment);
                 for (var leaf = 0; leaf < 4; leaf++)
                 {
-                    var pose = new SolarLeaf { Index = leaf, Pitch = 0.84f }.Pose(deployment, tilt);
+                    var pose = new SolarLeaf { Index = leaf, Pitch = 0.84f }.Pose(deployment, math.radians(roll));
                     panels.Add(new ClayPiece
                     {
                         Center = wings.Position + mount * (Vector3.forward * 3 + (Vector3)pose.Position),
