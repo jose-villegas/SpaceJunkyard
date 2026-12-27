@@ -819,6 +819,8 @@ namespace SpaceJunkyard.Presentation
             {
                 button.pickingMode = show ? PickingMode.Position : PickingMode.Ignore;
                 button.focusable = show;
+                // What was grey before stays so.
+                button.EnableInClassList("going", !show && button.enabledSelf);
             });
             _growth.Go(show ? 1 : 0, show ? UiMotion.Middle : UiMotion.Short);
         }

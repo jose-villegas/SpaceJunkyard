@@ -93,7 +93,7 @@
     -unity-background-image-tint-color: var(--locked-ink);
 }
 /* Nothing to act on any more, but Join and Remove go as they stood. */
-#actions.leaving > .glyph:disabled {
+#actions.leaving > .going:disabled {
     background-color: var(--button);
     border-color: var(--button-lip);
 }
@@ -105,7 +105,7 @@
     background-color: var(--chosen);
     border-color: var(--chosen-lip);
 }
-#actions.leaving > #blend > #join-sign > #joins-hard {
+#actions.leaving > .going > #join-sign > #joins-hard {
     -unity-background-image-tint-color: var(--button-ink);
 }
 /* The picture of a ship has its own colours. Only the sign in its place takes one. */
