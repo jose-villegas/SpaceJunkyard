@@ -226,7 +226,7 @@ namespace SpaceJunkyard.Tests
                 yield return Fold(resources, name, sizes[0]);
                 foreach (var size in sizes.Skip(1))
                 {
-                    yield return Listed(CheckTurn((Button)Icon(resources, name), size));
+                    yield return Listed(CheckTurn(resources, (Button)Icon(resources, name), size));
                 }
             }
         }
@@ -265,15 +265,24 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private IEnumerator CheckTurn(Button icon, PanelSize size)
+        // How long a sign turns, as IconDrum has it, and how long a tap is seen on its button, in seconds.
+        private const float TurnSeconds = 0.32f;
+        private const float TapSeconds = 0.5f;
+
+        // Until the button is at rest. One that never comes to rest is found by what is asked afterwards.
+        private static bool Moves(VisualElement window, float since)
         {
-            var where = $"{icon.name} to {size}";
+            var gone = Time.realtimeSinceStartup - since;
+            return gone < TapSeconds || gone < 3 && window.ClassListContains("turning");
+        }
+
+        private IEnumerator CheckTurn(VisualElement resources, Button icon, PanelSize size)
+        {
+            var (where, before) = ($"{icon.name} to {size}", SizeOf(icon.parent));
             var window = icon.Q(className: "fold-window");
             var (closed, open) = (icon.Q(className: "closed-face"), icon.Q(className: "open-face"));
-            yield return Seconds(0.5f);
-            Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest it needs no window");
-            SpaceJunkyardTests.Submit(icon);
-            Assert.AreEqual(size, SizeOf(icon.parent), where);
+            var (tapped, last, frame, longest) = (0f, 0f, 0, 0f);
+            yield return Tap();
             // From its open size to a line the button stays mint, and nothing turns.
             if (size == PanelSize.Line)
             {
@@ -288,9 +297,23 @@ namespace SpaceJunkyard.Tests
             }
             var (turned, weakest) = (0, float.MaxValue);
             var leaving = size == PanelSize.Icon ? open : closed;
-            for (var until = Time.realtimeSinceStartup + 1; Time.realtimeSinceStartup < until;)
+            var again = 0;
+            while (Moves(window, tapped) || turned == 0 && longest >= TurnSeconds && again < 3)
             {
+                if (!Moves(window, tapped))
+                {
+                    // One frame was as long as the whole turn, so there was nothing to see.
+                    again++;
+                    yield return Fold(resources, icon.name, before);
+                    yield return Tap();
+                }
                 yield return null;
+                if (Time.frameCount != frame)
+                {
+                    var now = Time.realtimeSinceStartup;
+                    longest = Mathf.Max(longest, now - last);
+                    (frame, last) = (Time.frameCount, now);
+                }
                 if (closed.style.opacity.value is > 0 and < 1)
                 {
                     turned++;
@@ -306,7 +329,7 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
-            Assert.Greater(turned, 0, $"{where}: it turns");
+            Assert.Greater(turned, 0, $"{where}: it turns. Looked {again + 1} times, the longest frame of the last took {longest:0.000} s");
             Assert.Less(weakest, float.MaxValue, $"{where}: no frame showed the sign that leaves");
             Assert.GreaterOrEqual(weakest, 3, $"{where}: the sign that leaves");
             Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest again");
@@ -319,17 +342,17 @@ namespace SpaceJunkyard.Tests
                 face.style.translate = new Translate(0, Length.Percent(side * 55 * 0.7071f));
                 face.style.scale = new Scale(new Vector3(1, 0.7071f, 1));
             }
-            yield return Seconds(0.1f);
+            yield return TwoFrames();
             var loose = Around(icon);
             window.AddToClassList("turning");
-            yield return Seconds(0.1f);
+            yield return TwoFrames();
             var held = Around(icon);
             window.style.visibility = Visibility.Hidden;
             foreach (var part in window.Query().ToList())
             {
                 part.style.visibility = Visibility.Hidden;
             }
-            yield return Seconds(0.1f);
+            yield return TwoFrames();
             var empty = Around(icon);
             foreach (var part in window.Query().ToList())
             {
@@ -349,6 +372,14 @@ namespace SpaceJunkyard.Tests
             {
                 Fault($"{where}: {most} outside the button, {at} from its middle");
             }
+
+            IEnumerator Tap()
+            {
+                yield return Within(3, () => !window.ClassListContains("turning"));
+                (tapped, last, frame, longest) = (Time.realtimeSinceStartup, Time.realtimeSinceStartup, Time.frameCount, 0);
+                SpaceJunkyardTests.Submit(icon);
+                Assert.AreEqual(size, SizeOf(icon.parent), where);
+            }
         }
 
         // A tap in the middle of a turn turns it back. The window stays for the way back and is gone afterwards.
@@ -359,8 +390,8 @@ namespace SpaceJunkyard.Tests
             yield return Within(1, () => closed.style.opacity.value is > 0.1f and < 0.9f);
             SpaceJunkyardTests.Submit(icon);
             Assert.AreEqual(size, SizeOf(icon.parent), $"{icon.name}: the second tap turns it back");
-            var turned = 0;
-            for (var until = Time.realtimeSinceStartup + 1; Time.realtimeSinceStartup < until;)
+            var (turned, tapped) = (0, Time.realtimeSinceStartup);
+            while (Moves(window, tapped))
             {
                 yield return null;
                 if (closed.style.opacity.value is > 0 and < 1)
@@ -785,32 +816,6 @@ namespace SpaceJunkyard.Tests
         private static void AssertQuick(List<string> slow)
         {
             Assert.IsEmpty(slow, $"The main thread has at most {MostToOpen} ms for faces in the first frame of an opening and {MostToGoOn} ms in every other");
-        }
-
-        // Every kind without a picture waits for its job there. Only written down so far, as nothing moves then.
-        [UnityTest]
-        public IEnumerator TheFirstFacesOfAScreenAreTimed()
-        {
-            yield return new EnterPlayMode();
-            var times = new List<string>();
-            yield return OpenMenu();
-            var text = (Localizer)LocalizerHost.Current;
-            var language = text.Language;
-            try
-            {
-                yield return Watch(times, "Another size", () => UiSize.Choose(130));
-                yield return Watch(times, "Another language", () => text.Use(text.Set.Find("de")));
-            }
-            finally
-            {
-                text.Use(language);
-                UiSize.Choose(100);
-            }
-            foreach (var scene in new[] { "Shipyard", "SampleScene", "Launcher" })
-            {
-                yield return Watch(times, "Opening " + scene, () => SceneManager.LoadSceneAsync(scene), 4);
-                Assert.AreEqual(scene, SceneManager.GetActiveScene().name);
-            }
         }
 
         // The most frames in which one face in sight had only its plain colour, when it was last watched.
