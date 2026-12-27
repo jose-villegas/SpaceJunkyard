@@ -112,6 +112,10 @@ namespace SpaceJunkyard.Presentation
         internal void Meet()
         {
             _beat.Meet(Time.unscaledTimeAsDouble);
+            if (!_beat.Low)
+            {
+                _step.Pause();
+            }
             Rest();
         }
 
