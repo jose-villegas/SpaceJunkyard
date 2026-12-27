@@ -66,7 +66,7 @@ namespace SpaceJunkyard.Tests
                         var hit = _root.panel.Pick(places[name].center);
                         Assert.AreEqual(name, hit?.name, $"{where}: a finger on {name} hits {hit}");
                     }
-                    Assert.AreEqual("$2480", Icon(resources, "money-toggle").Q<Label>(className: "fold-value").text, where);
+                    Assert.AreEqual("$2.4k", Icon(resources, "money-toggle").Q<Label>(className: "fold-value").text, where);
 
                     foreach (var name in FlightIcons)
                     {
