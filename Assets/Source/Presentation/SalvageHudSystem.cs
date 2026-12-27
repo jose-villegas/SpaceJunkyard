@@ -45,6 +45,7 @@ namespace SpaceJunkyard.Presentation
         private List<FleetShip> _fleet = new();
         private List<FleetShip> _counted = new();
         private Entity _inView;
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) _orders;
 
         internal OrbitExposure Exposure { get; } = new();
         // From the screen, for what is drawn in space.
@@ -66,10 +67,10 @@ namespace SpaceJunkyard.Presentation
         // The change of speed that the last step began, even if the burn was over within it.
         internal double Ignition { get; private set; }
         internal ShipCargo Cargo { get; private set; }
-        private bool Ready => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
-        internal bool CanCollect => Ready && !Cargo.Full;
-        internal bool CanSell => Ready && Cargo.Count > 0;
-        internal bool CanRefit => Ready && AtYard;
+        internal bool CanCollect => Selected != Entity.Null && _orders.Collect == OrderBlock.None;
+        internal bool CanSell => Selected != Entity.Null && _orders.Sell == OrderBlock.None;
+        internal bool CanRefit => AtYard && _orders.Refit == OrderBlock.None;
+        internal bool Busy => _orders.Collect == OrderBlock.Busy;
         // Waiting in a habitat's berth with a design it can change.
         internal bool AtYard => Berthed && _designed;
         internal bool Berthed { get; private set; }
@@ -196,23 +197,53 @@ namespace SpaceJunkyard.Presentation
 
         internal bool OpenYard()
         {
-            return CanRefit && RefitBay.TryOpen(EntityManager, Selected);
+            return TryOrderBlock(OrderAction.Refit, out var block, out _) && block == OrderBlock.None &&
+                RefitBay.TryOpen(EntityManager, Selected);
+        }
+
+        internal bool TryOrderBlock(OrderAction action, out OrderBlock block, out CollectionPhase phase)
+        {
+            block = OrderBlock.None;
+            phase = CollectionPhase.Idle;
+            if (!SystemAPI.TryGetSingleton<ShipSelection>(out var selection) ||
+                selection.Resolve(EntityManager) != Selected || !SystemAPI.HasComponent<CollectRequest>(Selected))
+            {
+                return false;
+            }
+            var ship = SystemAPI.GetComponent<Collector>(Selected);
+            var cargo = SystemAPI.GetComponent<ShipCargo>(Selected);
+            if (action == OrderAction.Refit && (cargo.Count != 0 || !ship.Berthed || !SystemAPI.HasComponent<ShipDesign>(Selected)))
+            {
+                return false;
+            }
+            var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
+            var request = SystemAPI.GetComponent<CollectRequest>(Selected);
+            SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
+            phase = ship.Phase;
+            block = CollectRequest.Check(action, phase, battery.Powered, cargo, request.Pending, flight.Committed,
+                FleetShip.Empty(battery.Powered, flight));
+            return true;
         }
 
         private bool Request(bool sell)
         {
-            if ((sell ? CanSell : CanCollect) && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
-                selection.Resolve(EntityManager) == Selected && SystemAPI.HasComponent<CollectRequest>(Selected) &&
-                SystemAPI.GetComponent<ShipEnergy>(Selected).Powered)
+            if (!TryOrderBlock(sell ? OrderAction.Sell : OrderAction.Collect, out var block, out _) || block != OrderBlock.None)
             {
-                var request = SystemAPI.GetComponentRW<CollectRequest>(Selected);
-                if (!request.ValueRO.Pending)
-                {
-                    request.ValueRW = new CollectRequest { Pending = true, Sell = sell };
-                    return true;
-                }
+                return false;
             }
-            return false;
+            SystemAPI.SetComponent(Selected, new CollectRequest { Pending = true, Sell = sell });
+            return true;
+        }
+
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) ReadOrders(Entity entity, CollectionPhase phase, ShipCargo cargo,
+            bool powered, in OrbitTransfer flight)
+        {
+            var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
+            var empty = FleetShip.Empty(powered, flight);
+            return (
+                CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, pending, flight.Committed, empty),
+                CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, pending, flight.Committed, empty),
+                CollectRequest.Check(OrderAction.Refit, phase, powered, cargo, pending, flight.Committed, empty));
         }
 
         private void UpdateGlobals()
@@ -246,12 +277,15 @@ namespace SpaceJunkyard.Presentation
             var available = SystemAPI.TryGetSingletonEntity<Sunlight>(out var sun) &&
                 SystemAPI.TryGetComponent(sun, out source) && source.Available;
             var range = available ? SystemAPI.GetComponent<Sunlight>(sun).Range : 0;
-            UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
+            var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
+            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
+            UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
+            var orders = ReadOrders(entity, ship.Phase, cargo, battery.Powered, flight);
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
-                cargo.Capacity != Cargo.Capacity || ReadBusiness(entity, ship) || name.Value != _name.Value)
+                cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)
             {
                 _name = name;
                 SelectedName = name.Value.ToString();
@@ -259,6 +293,7 @@ namespace SpaceJunkyard.Presentation
                 Selected = entity;
                 Cargo = cargo;
                 Phase = ship.Phase;
+                _orders = orders;
                 SelectionChanged?.Invoke();
             }
             if (OrbitChanged != null)
@@ -267,7 +302,6 @@ namespace SpaceJunkyard.Presentation
                 Destination = ReadDestination(ship, entity);
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
-                var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
                 Exposure.Begin(flight.Remaining > 0 ? flight.Shape : new OrbitShape(orbit.Radius),
                     source.Center - center, range);
                 UpdateExposure(center, range);
@@ -339,7 +373,7 @@ namespace SpaceJunkyard.Presentation
             Exposure.Sample();
         }
 
-        private void UpdateMeters(Entity entity, bool hasSun)
+        private void UpdateMeters(Entity entity, bool hasSun, CollectionPhase phase, in ShipEnergy battery, in OrbitTransfer flight)
         {
             var percent = Percent(SystemAPI.GetComponent<ShipFuel>(entity));
             if (percent != FuelPercent)
@@ -347,12 +381,9 @@ namespace SpaceJunkyard.Presentation
                 FuelPercent = percent;
                 FuelChanged?.Invoke(percent);
             }
-            var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
             var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
-            var phase = SystemAPI.GetComponent<Collector>(entity).Phase;
-            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
             var low = LowFor(phase, battery);
             var wanting = IsShort(entity, phase, battery, flight);
             if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery || wanting != ShortOfEnergy)

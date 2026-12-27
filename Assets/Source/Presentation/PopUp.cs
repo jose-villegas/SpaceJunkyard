@@ -77,6 +77,8 @@ namespace SpaceJunkyard.Presentation
         internal Vector2 Edge { get; set; } = Top;
         // In a list, up and down scroll.
         internal bool OnlySideways { get; set; }
+        // Between other controls, it fades in its place and still accepts a swipe.
+        internal bool InPlace { get; set; }
 
         // Phones and tablets have fingers instead, which swipe a message away.
         internal static bool UnderAMouse => !Application.isMobilePlatform;
@@ -102,11 +104,12 @@ namespace SpaceJunkyard.Presentation
         internal bool OffScreen => _root == null;
         // It asks for frames only while there is something to see.
         internal bool Running => _frames.isActive;
+        private bool Fades => UiMotion.Reduced || InPlace;
 
         // On one line, words that are too long run instead of wrapping.
-        internal PopUp(bool oneLine = false)
+        internal PopUp(bool oneLine = false, bool receipt = false)
         {
-            _row = new MessageRow(oneLine) { pickingMode = PickingMode.Ignore };
+            _row = new MessageRow(oneLine, receipt) { pickingMode = PickingMode.Ignore };
             AddToClassList("pop-up");
             usageHints = UsageHints.DynamicTransform;
             _row.Query().ForEach(part => part.pickingMode = PickingMode.Ignore);
@@ -166,7 +169,7 @@ namespace SpaceJunkyard.Presentation
         // Says whether it is shown: only an error takes the place of one that stays until its reason is gone, and none can
         // come in between while one takes the place of another. At once, it does not travel to its place.
         internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false, string value = "",
-            bool atOnce = false)
+            bool atOnce = false, double? remaining = null)
         {
             if (_replacing || Lasts && level != MessageLevel.Error)
             {
@@ -184,7 +187,7 @@ namespace SpaceJunkyard.Presentation
             _next = (level, words, value);
             _atOnce = atOnce;
             Kept = false;
-            _time.Start(level, words + value, readAloud, stays);
+            _time.Start(level, words + value, readAloud, stays, remaining);
             if (_stage == Stage.Ticked)
             {
                 GoAway(Edge);
@@ -215,6 +218,11 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        internal void Extend()
+        {
+            _time.Extend();
+        }
+
         // What it says was done shows as a green tick first.
         internal void Leave(MessageEnd why, bool atOnce = false)
         {
@@ -241,8 +249,8 @@ namespace SpaceJunkyard.Presentation
                 }
                 else
                 {
-                    Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
-                    Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
+                    Put((Fades ? Vector2.zero : OutOfSight(Edge), Fades ? 0 : 1));
+                    Go((Vector2.zero, 1), Fades ? FadeSeconds : ComingSeconds);
                 }
             }
             Travel(Mathf.Clamp((float)seconds, 0, LongestFrame));
@@ -395,7 +403,7 @@ namespace SpaceJunkyard.Presentation
         private void GoAway(Vector2 side)
         {
             _stage = Stage.Leaving;
-            if (UiMotion.Reduced)
+            if (Fades)
             {
                 Go((_now.At, 0), FadeSeconds);
             }
@@ -522,8 +530,11 @@ namespace SpaceJunkyard.Presentation
                 _moved = now;
             }
             _position = position;
-            var at = _caught + (_aside ? new Vector2(way.x, 0) : new Vector2(0, way.y));
-            Put((new Vector2(at.x, Mathf.Min(at.y, Mathf.Max(_caught.y, 0))), _now.Seen));
+            if (!InPlace)
+            {
+                var at = _caught + (_aside ? new Vector2(way.x, 0) : new Vector2(0, way.y));
+                Put((new Vector2(at.x, Mathf.Min(at.y, Mathf.Max(_caught.y, 0))), _now.Seen));
+            }
         }
 
         private void Lift(PointerUpEvent evt)
@@ -537,7 +548,8 @@ namespace SpaceJunkyard.Presentation
                 HandOn(_landed, true);
                 return;
             }
-            var way = _aside ? _now.At.x - _caught.x : Mathf.Min(_now.At.y - _caught.y, 0);
+            var move = InPlace ? _position - _landed : _now.At - _caught;
+            var way = _aside ? move.x : Mathf.Min(move.y, 0);
             var toward = Mathf.Sign(way);
             var speed = Time.realtimeSinceStartupAsDouble - _moved > RestSeconds ? 0 : _speed * toward;
             // Far or fast enough, and not on its way back.

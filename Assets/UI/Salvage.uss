@@ -206,6 +206,20 @@
     -unity-text-auto-size: best-fit 11px 15px;
     transition: color 0.15s;
 }
+#status-beat {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -7px;
+    right: -7px;
+    border-radius: var(--round-hollow);
+    --kind: "hollow";
+    --face: var(--state-beat);
+    opacity: 0;
+}
+#status-cue.stuck > #status-beat {
+    --face: var(--state-error-beat);
+}
 /* What stops the ship, in the colour of its badge. */
 #status.kind-energy {
     color: var(--energy);
@@ -298,14 +312,15 @@
     background-image: url("Lucide/sun.png");
     -unity-background-image-tint-color: var(--sunlight);
 }
-#fuel-label, #energy-label, #cargo-label {
-    flex-grow: 1;
+.meter-caption {
+    flex-shrink: 0;
+    transform-origin: left center;
 }
 .gauge {
     width: 56px;
     flex-shrink: 0;
     height: 9px;
-    margin: 0 7px;
+    margin: 0 7px 0 auto;
     border-radius: var(--round-bar);
     --kind: "bar";
     --face: var(--bar);
@@ -393,6 +408,9 @@
 .message-place.taken {
     height: 52px;
 }
+.message-place.receipt {
+    justify-content: flex-end;
+}
 #messages .pop-up {
     position: absolute;
     left: 0;
@@ -402,6 +420,12 @@
     min-height: 48px;
     padding: 0 12px 0 10px;
     font-size: 15px;
+}
+#messages .receipt > .pop-up {
+    position: relative;
+    height: auto;
+    flex-shrink: 0;
+    margin-top: 4px;
 }
 #messages .pop-up.closable {
     padding-right: 36px;
@@ -423,6 +447,9 @@
 #message-panel.still .message-place.taken {
     height: auto;
     margin-top: 4px;
+}
+#message-panel.still .message-place.receipt.taken {
+    margin-top: 0;
 }
 #message-panel.still .pop-up {
     position: relative;
@@ -810,7 +837,7 @@
 }
 .compact .gauge {
     width: 50px;
-    margin: 0 5px;
+    margin: 0 5px 0 auto;
 }
 .compact .percent {
     width: 42px;
@@ -924,6 +951,9 @@
 }
 .compact.slim .meter {
     margin-top: 0;
+}
+.compact.slim .meter-caption {
+    transform-origin: center;
 }
 .compact.slim .percent {
     width: auto;

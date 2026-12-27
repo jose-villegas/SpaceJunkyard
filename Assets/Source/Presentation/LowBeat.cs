@@ -12,19 +12,32 @@ namespace SpaceJunkyard.Presentation
 
         private long _round;
         private long _met = -2;
+        private double _answer = double.NegativeInfinity;
+        private bool _strong;
 
         internal bool Low { get; private set; }
         internal bool Beating { get; private set; }
         // The first beat is the stronger one, as something has changed.
         internal bool First { get; private set; }
+        internal bool Forced { get; private set; }
+        internal bool Answering => !double.IsNegativeInfinity(_answer);
+        internal bool RisingAnswer { get; private set; }
+        internal float RiseFrom { get; private set; }
 
         internal void Show(bool low, double now)
         {
-            if (low && !Low && !Beating)
+            if (low && !Low && !Beating && !Answering)
             {
                 _round = At(now);
             }
             Low = low;
+        }
+
+        internal void Answer(double now, float from)
+        {
+            _strong = Low && (Beating || Answering);
+            RiseFrom = Math.Clamp(from, 0, 1);
+            _answer = now - Swing * Math.Acos(1 - 2 * RiseFrom) / (2 * Math.PI);
         }
 
         // Another ship is in view, or a panel that was closed. What is low there is no news, so it joins in with the next beat,
@@ -32,21 +45,48 @@ namespace SpaceJunkyard.Presentation
         internal void Meet(double now)
         {
             Beating = false;
+            _answer = double.NegativeInfinity;
+            Forced = RisingAnswer = false;
             _round = _met = At(now);
         }
 
         // From 0, at rest, to 1 at the top.
         internal float Height(double now)
         {
+            if (Answering)
+            {
+                var age = now - _answer;
+                if (age < Swing)
+                {
+                    Forced = _strong;
+                    First = !_strong;
+                    RisingAnswer = age < Swing / 2;
+                    return SwingAt(age);
+                }
+
+                // Leave a little air before joining the other bars on their next beat.
+                _round = _met = (long)Math.Ceiling((_answer + Swing + 0.2) / Round) - 1;
+                _answer = double.NegativeInfinity;
+                Beating = First = Forced = RisingAnswer = false;
+            }
+
             var round = At(now);
+            if (round < _round)
+            {
+                return 0;
+            }
             if (round != _round)
             {
                 First = Low && !Beating && _met != round - 1;
                 Beating = Low;
                 _round = round;
             }
-            var time = now - round * Round;
-            return !Beating || time >= Swing ? 0 : (float)((1 - Math.Cos(2 * Math.PI * time / Swing)) / 2);
+            return Beating ? SwingAt(now - round * Round) : 0;
+        }
+
+        private static float SwingAt(double time)
+        {
+            return time is > 0 and < Swing ? (float)((1 - Math.Cos(2 * Math.PI * time / Swing)) / 2) : 0;
         }
 
         private static long At(double now)

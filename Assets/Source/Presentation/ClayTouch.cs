@@ -38,6 +38,12 @@ namespace SpaceJunkyard.Presentation
         private static Color _dentDark;
         private static Color _dentLight;
 
+        internal event Action<VisualElement, PressSource> Locked
+        {
+            add => _presses.Locked += value;
+            remove => _presses.Locked -= value;
+        }
+
         internal ClayTouch(VisualElement root, Scene scene)
         {
             _root = root;

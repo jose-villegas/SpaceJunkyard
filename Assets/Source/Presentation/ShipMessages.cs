@@ -28,6 +28,9 @@ namespace SpaceJunkyard.Presentation
         private (Entity Ship, int Number, double Until) _receipt;
 
         internal MessageList List { get; }
+        internal bool HasReceipt => _paid.Counts;
+        internal PopUp Receipt => _paid.View;
+        internal bool ReceiptLeaving => !Receipt.Shown && (Receipt.Running || _paid.Place.layout.height > 0.5f);
 
         internal ShipMessages(MessageList list, SalvageHudSystem bridge, Func<string> stateLine)
         {
@@ -36,7 +39,7 @@ namespace SpaceJunkyard.Presentation
             _stateLine = stateLine;
             _stuck = list.Add();
             _empty = list.Add();
-            _paid = list.Add();
+            _paid = list.Add(receipt: true);
             _stuck.Elsewhere = () => _stateLine() == StuckKey(_bridge.Phase);
             _empty.Elsewhere = () => _stateLine() == "hud.noEnergy";
         }
@@ -44,6 +47,16 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             List.Dispose();
+        }
+
+        internal bool YieldReceipt()
+        {
+            if (_stuck.Shown || _empty.Shown || !ReasonLink.Visible(Receipt) || !_paid.YieldReceipt())
+            {
+                return false;
+            }
+            _receipt.Until = double.PositiveInfinity;
+            return true;
         }
 
         internal void Translate(ILocalizer text)
