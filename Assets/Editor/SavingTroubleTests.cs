@@ -72,8 +72,9 @@ namespace SpaceJunkyard.Tests
             using var selection = World.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return Within(5, () => _flight.Q<Label>("ship-name").text == "");
-            yield return null;
-            Assert.AreEqual(("", "1"), (Said(), MessageCount), "Said again");
+            // On its way out, the sign would keep its number.
+            yield return Holds(() => Said() == "" && panel.ClassListContains("here"), "Another ship changes nothing");
+            Assert.AreEqual("1", MessageCount);
 
             // A game with a cheat in it is not saved on purpose.
             var ledger = GameWorld.Get<Ledger>(World);
