@@ -15,7 +15,6 @@
 /* Turn the ink and its ground together. With opacity the ink disappears first. */
 #space .floating-label {
     height: 21px;
-    border-radius: var(--round-tag);
     scale: 1 0;
     transition-property: scale;
     transition-duration: 0.15s;
@@ -26,9 +25,20 @@
 #space .floating-label.still {
     transition-duration: 0s;
 }
-#space .floating-label.tail {
+#space .floating-label > .tail {
+    position: absolute;
+    top: 1.5px;
+    right: 0;
+    height: 18px;
+    border-radius: var(--round-tag);
     --kind: "panel";
     --face: var(--panel);
+}
+#space .floating-label .bead.numbered {
+    margin-right: 4px;
+}
+#space .floating-label .fraction {
+    width: 8px;
 }
 #space .floating-label.clock .fraction {
     width: 16px;

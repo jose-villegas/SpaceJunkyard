@@ -34,10 +34,20 @@ namespace SpaceJunkyard.Tests
                 yield return UseFlightScreen(("Small Android", 1280, 720, 320, 0, 130), resources);
                 var colors = OrbitColors.Read(_root.customStyle);
                 Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)colors.BeadTip);
+                Assert.AreEqual(PaletteTests.Named("bead-shadow"), (Color32)colors.BeadShadow);
                 map.Paint(colors);
                 using (var pen = new Painter2D())
                 {
-                    panel.Q<FloatingLabel>("pe").Point(pen, new Vector2(15, 15), new Vector2(45, 15), colors);
+                    var pe = panel.Q<FloatingLabel>("pe");
+                    var centre = new Vector2(30, 30);
+                    var unit = pe.Q(className: "bead").layout.height / 21;
+                    pen.lineWidth = 5;
+                    pe.Point(pen, centre, centre + Vector2.down * (18 * unit), colors);
+                    Assert.AreEqual(5, pen.lineWidth, "A nearby mark needs only the tip");
+                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
+                    pe.Point(pen, centre, centre + Vector2.down * (20 * unit), colors);
+                    Assert.AreEqual(1.5f, pen.lineWidth);
+                    Assert.AreEqual(PaletteTests.Named("text"), (Color32)pen.strokeColor);
                     Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
                 }
                 var tracks = panel.Q("tracks");

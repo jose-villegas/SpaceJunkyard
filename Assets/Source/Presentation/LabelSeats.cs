@@ -35,7 +35,31 @@ namespace SpaceJunkyard.Presentation
         internal LabelBox Box;
 
         internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
-        internal readonly Vector2 Bead => Box.Center - BeadOffset(Box.Half);
+        internal readonly float TailStart => Second == LabelSign.None
+            ? BeadWidth(First) / 2
+            : BeadWidth(First) + 1 + BeadWidth(Second) / 2;
+
+        internal readonly Vector2 Bead
+        {
+            get
+            {
+                var first = Box.Center - BeadOffset(Box.Half);
+                first.X = TipOrigin(first.X, Mark.X, BeadWidth(First) * Scale, 21 * Scale);
+                if (Second == LabelSign.None)
+                {
+                    return first;
+                }
+                var last = TipOrigin(Box.Center.X - Box.Half.X + TailStart * Scale, Mark.X, BeadWidth(Second) * Scale, 21 * Scale);
+                return Mark.X > (first.X + last) / 2 ? new Vector2(last, first.Y) : first;
+            }
+        }
+
+        // On a long bead, point from the nearer round end or straight out of the middle.
+        internal static float TipOrigin(float center, float mark, float width, float height)
+        {
+            var reach = Math.Max(0, (width - height) / 2);
+            return Math.Clamp(mark, center - reach, center + reach);
+        }
 
         internal readonly Vector2 BeadOffset(Vector2 half)
         {

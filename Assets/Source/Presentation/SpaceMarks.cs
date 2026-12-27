@@ -81,7 +81,7 @@ namespace SpaceJunkyard.Presentation
                 var place = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
                 place.AddToClassList("orbit-place");
                 _space.Add(place);
-                _labels[i] = new FloatingLabel(place, $"orbit-sign-{i}", "", true, true);
+                _labels[i] = new FloatingLabel(place, $"orbit-sign-{i}");
             }
             _space.generateVisualContent += Draw;
         }

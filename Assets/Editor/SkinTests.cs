@@ -72,6 +72,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("button")]
         [TestCase("tile-chosen")]
         [TestCase("badge")]
+        [TestCase("bead")]
         public void ClayIsLitFromTheUpperLeft(string name)
         {
             foreach (var layer in Skin.Find(name).Layers.Where(layer => layer.Offset != Vector2.zero))
@@ -233,6 +234,35 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(below, above);
             Assert.Greater(paint.Outside(1, Vector2.up).a, paint.Outside(1, Vector2.down).a);
             Assert.AreEqual(0, paint.Outside(below + 0.1f, Vector2.up).a);
+        }
+
+        [TestCase(21, 21, 1f)]
+        [TestCase(24, 18, 2.84f)]
+        [TestCase(26, 21, 2.36f)]
+        public void ThePictureKeepsTheWholeShadowOfABead(int width, int height, float scale)
+        {
+            var kind = Skin.Find("bead");
+            var shadow = kind.Layers.Single(layer => layer.Part == LightPart.Outside);
+            var color = shadow.Own;
+            color.a = shadow.Strength;
+            Assert.AreEqual(PaletteTests.Named("bead-shadow"), (Color32)color);
+            var paint = new FacePaint(kind, null, PaletteTests.Named("text"), Color.clear, new Vector2(width, height), 1 / scale);
+            var room = new FacePictures.RectOffsets(paint, scale);
+            Assert.Greater(room.Right, room.Left);
+            Assert.Greater(room.Bottom, room.Top);
+            Check(Vector2.left, room.Left);
+            Check(Vector2.right, room.Right);
+            Check(Vector2.down, room.Top);
+            Check(Vector2.up, room.Bottom);
+
+            void Check(Vector2 way, int pixels)
+            {
+                var near = paint.Outside(1, way).a;
+                var far = paint.Outside(3, way).a;
+                Assert.Greater(near, far);
+                Assert.Greater(far, 0);
+                Assert.AreEqual(0, paint.Outside((pixels - 0.5f) / scale, way).a);
+            }
         }
 
         // The rows work out four pixels at a time, with the colours that the tests above ask for one by one.

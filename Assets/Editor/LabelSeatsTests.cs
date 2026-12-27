@@ -30,6 +30,28 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AJoinedClockPointsFromTheNearerBeadAtEveryDepth()
+        {
+            foreach (var scale in new[] { 11f / 13, 1, 16f / 13 })
+            {
+                var seat = new LabelSeat
+                {
+                    First = LabelSign.Ap, Second = LabelSign.Timer, Number = 88, Places = 2, Scale = scale
+                };
+                var size = seat.Size();
+                seat.Box = new LabelBox(size / 2, size);
+                seat.Mark = new Vector2(38, -40) * scale;
+                Assert.AreEqual(37.5f * scale, seat.Bead.X, 0.001f);
+                seat.Mark = new Vector2(13, -40) * scale;
+                Assert.AreEqual(13 * scale, seat.Bead.X, 0.001f);
+                seat.Mark = new Vector2(26, -40) * scale;
+                Assert.AreEqual(15.5f * scale, seat.Bead.X, 0.001f);
+                seat.Mark = new Vector2(-20, 10) * scale;
+                Assert.AreEqual(10.5f * scale, seat.Bead.X, 0.001f);
+            }
+        }
+
+        [Test]
         public void DiagonalLeaderStopsOutsideBothCornerStrokes()
         {
             var seat = new LabelSeat
@@ -149,6 +171,11 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(LabelSign.Timer, seats[0].Second);
             Assert.IsFalse(seats[0].Box.Overlaps(panel, 6));
             Assert.IsTrue(Sky.Fits(seats[0].Box));
+            var first = seats[0].Box.Center - seats[0].BeadOffset(seats[0].Box.Half);
+            var last = first + new Vector2(22, 0);
+            var nearest = Vector2.DistanceSquared(first, pointer.Point) <= Vector2.DistanceSquared(last, pointer.Point)
+                ? first : last;
+            Assert.AreEqual(nearest, seats[0].Bead);
         }
 
         [TestCase(true)]

@@ -16,6 +16,7 @@ namespace SpaceJunkyard.Presentation
     internal sealed class FloatingLabel : VisualElement, IDisposable
     {
         internal const string Timer = "<font=\"Signs\">\uE1E0</font>";
+        private readonly VisualElement _tail;
         private readonly Label _prefix;
         private readonly Label _bead;
         private readonly Label _separator;
@@ -29,6 +30,15 @@ namespace SpaceJunkyard.Presentation
         private LabelSign _first;
         private LabelSign _second;
         private bool _numbered;
+
+        // In space only, the number needs a piece of clay of its own behind it.
+        internal FloatingLabel(VisualElement parent, string id) : this(parent, id, "", true, true)
+        {
+            _tail = new VisualElement { pickingMode = PickingMode.Ignore };
+            _tail.AddToClassList("tail");
+            Insert(0, _tail);
+            ClayFaces.Dress(_tail);
+        }
 
         internal FloatingLabel(VisualElement parent, string id, string sign, bool numbered = false, bool variable = false)
         {
@@ -108,7 +118,6 @@ namespace SpaceJunkyard.Presentation
                     _columns = 0;
                 }
             }
-            EnableInClassList("tail", number);
         }
 
         internal void Follow(in LabelSeat seat, string separator, bool snap)
@@ -117,6 +126,8 @@ namespace SpaceJunkyard.Presentation
             if (changed)
             {
                 Signs(seat.First, seat.Second, seat.Number.HasValue);
+                _tail.style.display = _numbered ? DisplayStyle.Flex : DisplayStyle.None;
+                _tail.style.left = seat.TailStart;
             }
             if (seat.Number is int value && !seat.IsClock)
             {
@@ -137,7 +148,7 @@ namespace SpaceJunkyard.Presentation
         internal void Show(int value, LabelNumber kind, ref int places, bool snap, string decimalSeparator = ".")
         {
             var separator = kind == LabelNumber.Seconds ? ":" : decimalSeparator;
-            if (value == _last && places == _columns && !snap && _separator.text == separator)
+            if (value == _last && (_tail != null || places == _columns) && !snap && _separator.text == separator)
             {
                 return;
             }
@@ -145,10 +156,13 @@ namespace SpaceJunkyard.Presentation
             _last = value;
             EnableInClassList("clock", kind == LabelNumber.Seconds);
             var parts = LabelDigits.Split(value, kind);
-            places = LabelDigits.Reserve(places, parts.Thousands, parts.Whole);
-            if (_columns != places)
+            // The seat keeps its widest tail. In space the spare columns follow the number.
+            var used = LabelDigits.Reserve(0, parts.Thousands, parts.Whole);
+            places = Math.Max(places, used);
+            var columns = _tail == null ? places : used;
+            if (_columns != columns)
             {
-                SizeGroups(places);
+                SizeGroups(columns);
             }
             _millions?.Show(LabelDigits.Leading(parts.Thousands / 1000), direction);
             _thousands?.Show(LabelDigits.Leading(parts.Thousands), direction);
@@ -166,25 +180,61 @@ namespace SpaceJunkyard.Presentation
         // The caller paints this behind the objects the line might cross.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1)
         {
-            var face = ClayFaces.Colour(_bead) ?? colors.BeadTip;
+            if (_tail == null)
+            {
+                var size = _bead.layout.size;
+                centre.x = LabelSeat.TipOrigin(centre.x, mark.x, size.x, size.y);
+                scale = size.y / 21;
+            }
+            var delta = mark - centre;
+            var distance = delta.magnitude;
+            if (!(distance > 0 && scale > 0))
+            {
+                return;
+            }
+            var direction = delta / distance;
+            var side = new Vector2(-direction.y, direction.x);
+            var end = centre + direction * Mathf.Min(distance, 17 * scale);
+            // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.
+            for (var layer = 3; layer > 0; layer--)
+            {
+                var shade = colors.BeadShadow;
+                shade.a *= (4 - layer) / 5f;
+                Tip(pen, centre, direction, side, end, scale, shade, layer);
+            }
+            if (distance > 19 * scale)
+            {
+                // Overlap under the opaque tip so antialiasing cannot leave a seam.
+                Leader(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target);
+            }
+            Tip(pen, centre, direction, side, end, scale, colors.BeadTip, 0);
+        }
+
+        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, OrbitColors colors, Color face)
+        {
             for (var pass = 0; pass < 2; pass++)
             {
-                pen.lineWidth = pass == 0 ? 3 : 1.5f;
+                pen.lineWidth = pass == 0 ? 3.4f : 1.5f;
                 pen.strokeColor = pass == 0 ? colors.Rim : face;
                 pen.BeginPath();
-                pen.MoveTo(centre);
+                pen.MoveTo(start);
                 pen.LineTo(mark);
                 pen.Stroke();
             }
+        }
 
-            var direction = (mark - centre).normalized;
-            var side = new Vector2(-direction.y, direction.x) * (6 * scale);
+        private static void Tip(Painter2D pen, Vector2 centre, Vector2 direction, Vector2 side, Vector2 end,
+            float scale, Color color, float spread)
+        {
+            var foot = side * (8.2f * scale + spread);
+            var bend = centre + direction * (11 * scale);
+            var curve = side * (3.4f * scale + spread * 1.5f);
             pen.BeginPath();
-            pen.MoveTo(centre + side);
-            pen.LineTo(Vector2.MoveTowards(centre, mark, _bead.layout.height * 0.81f * scale));
-            pen.LineTo(centre - side);
+            pen.MoveTo(centre + foot);
+            pen.QuadraticCurveTo(bend + curve, end + direction * spread);
+            pen.QuadraticCurveTo(bend - curve, centre - foot);
             pen.ClosePath();
-            pen.fillColor = colors.BeadTip;
+            pen.fillColor = color;
             pen.Fill();
         }
 

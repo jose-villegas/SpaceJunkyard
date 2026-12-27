@@ -56,7 +56,7 @@ namespace SpaceJunkyard.Tests
                 var after = CheckSpaceClock(space, map);
                 Assert.IsFalse(after.worldBound.Overlaps(refusal.worldBound));
                 Assert.AreEqual(left, bridge.Trip.UntilMeeting);
-                Assert.AreEqual(PaletteTests.Named("panel"), (Color32)ClayFaces.Colour(after).Value);
+                CheckSpaceTail(after);
             }
             finally
             {
@@ -75,13 +75,16 @@ namespace SpaceJunkyard.Tests
             var bridge = FlightBridge;
             yield return PauseOnTheWay(bridge);
             var space = _root.Q("space");
+            var tracks = _root.Q("tracks");
             var left = bridge.Trip.UntilMeeting;
             var projections = 0;
             var paints = 0;
+            var mapPaints = 0;
             var frames = 0;
             bridge.Updated += Frame;
             bridge.RingSized += Project;
             space.generateVisualContent += Paint;
+            tracks.generateVisualContent += PaintMap;
             try
             {
                 yield return ZoomOutToMeeting();
@@ -97,6 +100,7 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 space.generateVisualContent -= Paint;
+                tracks.generateVisualContent -= PaintMap;
                 bridge.RingSized -= Project;
                 bridge.Updated -= Frame;
                 bridge.RequestPause(false);
@@ -105,6 +109,7 @@ namespace SpaceJunkyard.Tests
             void Frame() => frames++;
             void Project(float radius) => projections++;
             void Paint(MeshGenerationContext context) => paints++;
+            void PaintMap(MeshGenerationContext context) => mapPaints++;
 
             IEnumerator Rest()
             {
@@ -112,10 +117,10 @@ namespace SpaceJunkyard.Tests
                 var last = frames;
                 yield return Within(5, () =>
                 {
-                    if (projections > 0 || paints > 0)
+                    if (projections > 0 || paints > 0 || mapPaints > 0)
                     {
                         last = frames;
-                        projections = paints = 0;
+                        projections = paints = mapPaints = 0;
                     }
                     return frames - last >= 5;
                 });
@@ -136,6 +141,9 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(5, () => Figures(map) == "10:00");
             // A simulated second can take less real time than the drum turn after the jump.
             yield return Seconds(UiMotion.Long);
+            var before = CheckSpaceTail(CheckSpaceClock(space, map));
+            Assert.AreEqual(7, before.Padding, 1);
+            var mapWidth = map.Q(className: "whole").layout.width;
             var previous = 600;
             try
             {
@@ -155,6 +163,15 @@ namespace SpaceJunkyard.Tests
                         return ++frames >= 10 && previous < start;
                     }, 1f / 12);
                     Assert.AreEqual(speed == 1, carry, $"Minute carry at {speed}x");
+                    if (speed == 1)
+                    {
+                        var clock = CheckSpaceClock(space, map);
+                        var after = CheckSpaceTail(clock);
+                        Assert.AreEqual(before.Width, after.Width, 1);
+                        Assert.AreEqual(before.Padding + 8, after.Padding, 1);
+                        Assert.AreEqual(8, clock.Q(className: "whole").layout.width, 1);
+                        Assert.AreEqual(mapWidth, map.Q(className: "whole").layout.width);
+                    }
                 }
             }
             finally
@@ -259,6 +276,21 @@ namespace SpaceJunkyard.Tests
             }
             CollectionAssert.AreEquivalent(new[] { "10", "00" }, Outgoing(map));
             return true;
+        }
+
+        private static (float Width, float Padding) CheckSpaceTail(FloatingLabel label)
+        {
+            var tail = label.Q(className: "tail");
+            Assert.IsNotNull(tail);
+            Assert.IsNull(ClayFaces.Colour(label));
+            Assert.AreEqual(PaletteTests.Named("panel"), (Color32)ClayFaces.Colour(tail).Value);
+            var bead = label.Query<Label>(className: "bead").Last().layout;
+            Assert.AreEqual(21, bead.height, 1);
+            Assert.AreEqual(18, tail.layout.height, 1);
+            Assert.AreEqual(bead.center.x, tail.layout.xMin, 1);
+            Assert.AreEqual(bead.center.y, tail.layout.center.y, 1);
+            Assert.AreEqual(4, label.Q(className: "whole").layout.xMin - bead.xMax, 1);
+            return (tail.layout.width, tail.layout.xMax - label.Q(className: "fraction").layout.xMax);
         }
 
         private static FloatingLabel CheckSpaceClock(VisualElement space, VisualElement mapClock)
