@@ -25,6 +25,8 @@ namespace SpaceJunkyard.Presentation
         private const float FadeSeconds = 0.15f;
         // More than two lines of the title, and less than three.
         private const float MostLines = 2.5f;
+        // The words are laid out in whole pixels.
+        private const float Rounding = 1;
 
         private readonly VisualElement _dim = new() { name = "ask-dim" };
         private readonly VisualElement _card = new();
@@ -69,12 +71,13 @@ namespace SpaceJunkyard.Presentation
             _box = new QuestionBox(_dim, _cancel, SettleSeconds, FadeSeconds);
             _box.Closed += Uncover;
             _do.clicked += Do;
-            // Another screen or size has another width for the title.
-            heading.RegisterCallback<GeometryChangedEvent>(evt =>
+            // Another screen has another width for the title, and another language may have another font, which comes later
+            // than its words.
+            _title.RegisterCallback<GeometryChangedEvent>(_ =>
             {
-                if (evt.oldRect.width != evt.newRect.width)
+                if (IsOpen)
                 {
-                    Refresh();
+                    SayTitle(_text());
                 }
             });
         }
@@ -135,7 +138,7 @@ namespace SpaceJunkyard.Presentation
         {
             var name = text.Name;
             _title.Say(text.Title(RoleText.Literal(name)));
-            var width = _title.contentRect.width;
+            var width = _title.contentRect.width - Rounding;
             if (!(width > 0))
             {
                 return;

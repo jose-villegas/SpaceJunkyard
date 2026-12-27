@@ -37,6 +37,8 @@ namespace SpaceJunkyard.Presentation
         private readonly SafeArea _area;
         private readonly IVisualElementScheduledItem _reveal;
         private VisualElement _shown;
+        // From the corner of the screen to that of the panel, and the size of the screen.
+        private (Vector2 Corner, Vector2 Area) _measured;
         private int _cells = 1;
         private bool _scrolls;
         private float _ran = float.NegativeInfinity;
@@ -66,6 +68,7 @@ namespace SpaceJunkyard.Presentation
             _list.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
             _list.RegisterCallback<FocusInEvent>(FollowKeys);
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
+            _panel.RegisterCallback<GeometryChangedEvent>(Measure);
         }
 
         public void Dispose()
@@ -75,6 +78,7 @@ namespace SpaceJunkyard.Presentation
             _list.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
             _list.UnregisterCallback<FocusInEvent>(FollowKeys);
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
+            _panel.UnregisterCallback<GeometryChangedEvent>(Measure);
         }
 
         // The tile that buys counts too.
@@ -104,26 +108,32 @@ namespace SpaceJunkyard.Presentation
             button.RegisterCallback<NavigationSubmitEvent>(_ => _stray = false, TrickleDown.TrickleDown);
         }
 
+        // A phone has narrower margins, which the panel only has once its style sheet knows of the phone.
         private void Measure(GeometryChangedEvent evt)
         {
-            Fit(true);
+            var area = _area.worldBound;
+            var now = (area.max - _panel.worldBound.max, area.size);
+            if (_panel.layout.width > 0 && now != _measured)
+            {
+                _measured = now;
+                Fit(true);
+            }
         }
 
         private void Fit(bool atOnce)
         {
-            var width = _area.layout.width;
+            var (corner, area) = _measured;
             var tree = _panel.panel?.visualTree;
-            if (tree == null || !(width > 0))
+            if (tree == null || !(area.x > 0))
             {
                 return;
             }
-            var bottom = _panel.resolvedStyle.bottom;
             var ship = _area.ClassListContains("slim") ? SlimShip : _area.Compact ? CompactShip : RoomyShip;
-            var room = width - 2 * _panel.resolvedStyle.right - ship - Gap - Rim - IconColumn;
+            var room = area.x - 2 * corner.x - ship - Gap - Rim - IconColumn;
             var columns = Mathf.Clamp(Mathf.FloorToInt(room / Pitch), LeastColumns, MostColumns);
             var all = Rim + Pitch * ((_cells + columns - 1) / columns);
             var middle = tree.layout.height / 2;
-            var most = _area.worldBound.yMax - bottom - middle - ShipShare * middle - Clear;
+            var most = _area.worldBound.yMax - corner.y - middle - ShipShare * middle - Clear;
             _scrolls = all > most + Slack;
             Height = _scrolls ? Mathf.Max(Rim + Pitch, Cut(most)) : all;
             _list.EnableInClassList("at-once", atOnce);

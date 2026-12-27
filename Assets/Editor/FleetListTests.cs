@@ -43,7 +43,6 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             _root = _flight;
             var first = Ship(World);
-            HoldBattery(first);
             SetSale(first);
             SetCash(2500);
             var again = _flight.Q<Button>("again");
@@ -72,7 +71,7 @@ namespace SpaceJunkyard.Tests
             Tap(new Vector2(4, 4));
             Assert.IsFalse(Asked.ClassListContains("seen"), "A tap beside it changes nothing");
             yield return Within(2, () => !Asked.ClassListContains("open"));
-            Assert.AreEqual((2600, 0), (Cash(World), Launches()));
+            Assert.AreEqual((2600L, 0), (Cash(World), Launches()));
 
             yield return AskToBuy();
             SetCash(100);
@@ -83,7 +82,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => again.enabledSelf);
             yield return AskToBuy();
             Tap(buy.worldBound.center);
-            yield return Within(10, () => Ship(World) != first);
+            yield return TestClock.Trip(10, () => Ship(World) != first);
             Assert.AreEqual(1700, Cash(World));
             // The number of its own is not part of the name.
             yield return Within(5, () => again.ClassListContains(ButtonRole.Refused));

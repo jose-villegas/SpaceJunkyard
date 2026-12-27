@@ -371,6 +371,7 @@ namespace SpaceJunkyard.Tests
                             var dear = state.EndsWith("dear");
                             var possible = !dear && state != "no berth" && state != "buying";
                             price.text = "$12345";
+                            price.AddToClassList("long");
                             again.EnableInClassList("buying", state == "buying");
                             dots.Waiting = state == "buying";
                             ButtonRole.Give(again, possible || state == "buying" ? ButtonRole.Trade : ButtonRole.Refused);
@@ -899,7 +900,8 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(Shared.Haptics.HapticPrimitive.LowTick, motor.Pulses.Single().Item1, button.name);
             }
             yield return Pass(Question.SettleSeconds);
-            AnswerBuy();
+            // By finger, or the refusal is not felt.
+            Tap(Asked.Q("ask-do").worldBound.center);
             yield return Hear("the answer", "Tap");
             motor.Pulses.Clear();
             SetCash(100);
