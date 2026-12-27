@@ -143,7 +143,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void APlanetLeavesTheTargetAndMeetingAtTheirProjectedPositions()
+        public void APlanetHidingTheMeetingJoinsTheClockToTheProjectedTarget()
         {
             var view = View(balls: new[] { (new Vector3(0, 0, 6), 2f), (new Vector3(0, 0, 3), 0.6f) });
             var seats = _places.Place(view, new[]
@@ -152,14 +152,13 @@ namespace SpaceJunkyard.Tests
                 At(0, LabelSign.Fuel, 10, true), At(1, LabelSign.Flame, 25), At(4, LabelSign.Pe, -20)
             }, 4, 0);
             Assert.IsNull(_places.Pointer);
-            Assert.AreEqual(2, seats.Length);
+            Assert.AreEqual(1, seats.Length);
             Assert.AreEqual(Center + new Vector2(10, 0), seats[0].Mark);
             Assert.AreEqual(LabelSign.Fuel, seats[0].First);
             Assert.AreEqual(seats[0].Mark.X, seats[0].Bead.X);
             Assert.Less(seats[0].Bead.Y, seats[0].Mark.Y);
-            Assert.AreEqual(Center - new Vector2(25, 0), seats[1].Mark);
-            Assert.AreEqual(LabelSign.Timer, seats[1].First);
-            Assert.AreEqual(125, seats[1].Number);
+            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
+            Assert.AreEqual(125, seats[0].Number);
             Assert.AreEqual(1, seats[0].Scale);
         }
 

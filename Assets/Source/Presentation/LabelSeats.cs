@@ -313,7 +313,7 @@ namespace SpaceJunkyard.Presentation
                 var item = mark.Candidate;
                 var mayPoint = item.MayPoint && !claimed;
                 claimed |= item.MayPoint;
-                mark.Visible = view.Visible(item.Point, out var point, throughBodies: mayPoint || item.Sign == LabelSign.Timer);
+                mark.Visible = view.Visible(item.Point, out var point, throughBodies: mayPoint);
                 var seat = new LabelSeat
                 {
                     Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number
