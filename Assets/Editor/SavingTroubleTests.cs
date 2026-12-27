@@ -16,7 +16,7 @@ namespace SpaceJunkyard.Tests
     // The game cannot save itself, and the player hears of it once.
     public partial class ShipyardTests
     {
-        private const string CannotSave = "Can't save. Is the storage full?";
+        private const string CannotSave = "Can't save. Storage full?";
 
         private static AutoSaveSystem Saving =>
             Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<AutoSaveSystem>();
