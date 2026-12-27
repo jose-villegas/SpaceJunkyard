@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -127,6 +128,42 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             // Loose tanks would be named here too. So many of them under the hull pull the weight out of line.
             Assert.AreEqual("No balanced push", Status(), "Every tank found a hold");
+        }
+
+        // The first things a player adds to Mochi stay in sight and leave it ready to fly.
+        [UnityTest]
+        public IEnumerator WhatIsTappedOntoMochiFirstIsSeenAndLeavesItReady()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            foreach (var (first, second) in new[]
+                     {
+                         ("tank.standard", "tank.standard"), ("hold.standard", "hold.standard"), ("hold.large", "hold.large"),
+                         ("tank.standard", "hold.large"), ("solar.wing", "hold.large")
+                     })
+            {
+                LoadMochi();
+                Tap(first);
+                Assert.IsTrue(IsSeen(Count() - 1), $"{first} is hidden");
+                Tap(second);
+                yield return Settle();
+                Assert.AreEqual("All systems fitted", Status(), $"{first} and {second}");
+            }
+        }
+
+        // Whether nothing else is in front of the middle of a part, or of the hinge if it is a wing.
+        private bool IsSeen(int index)
+        {
+            var part = Part(index);
+            var middle = part.Id == ShipClay.Wing ? (Vector3)ShipLaunchTests.Mast(part).Hinge.pos : part.Position;
+            var ray = (Ray)typeof(Shipyard).GetMethod("RayAt", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(_yard, new object[] { At(middle) });
+            var depth = ShipClay.Hit(ray, part, 1000);
+            var others = _yard.Draft.Blueprint.Parts.Where(other => other != part && other.Id != ShipClay.Hull);
+            return depth < 1000 && others.All(other => ShipClay.Hit(ray, other, 1000) > depth) && new System.Func<float3, float>[]
+            {
+                ShipSolid.Hull.Distance, ShipSolid.Deck.Distance, ShipSolid.Fin.Distance
+            }.All(clay => ShipClay.March(ray, clay, 1000) > depth);
         }
 
         [Test]

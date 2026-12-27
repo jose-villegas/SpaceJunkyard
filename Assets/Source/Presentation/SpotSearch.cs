@@ -17,9 +17,11 @@ namespace SpaceJunkyard.Presentation
         // A part that had to make way by less still is where it was meant to be.
         private const float Shifted = 0.1f;
 
-        // Where extra modules land. Each spot is near the bare hull.
+        // Where extra modules land. Each spot is near the bare hull. The first two are behind the cabin: the usual view shows
+        // them, and high up a heavy part makes up for the tank under Mochi.
         private static readonly float3[] Spares =
         {
+            new(0.9f, 0.62f, -0.95f), new(0.9f, 0.62f, 0.95f),
             new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f),
             new(0.55f, -1.15f, 0), new(-1.2f, -1.15f, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
             new(-0.3f, -0.95f, -0.95f), new(0.95f, -0.95f, 0.95f), new(0.95f, -0.95f, -0.95f)
