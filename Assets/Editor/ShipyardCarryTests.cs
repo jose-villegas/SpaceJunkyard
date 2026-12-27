@@ -30,6 +30,7 @@ namespace SpaceJunkyard.Tests
             // The outer one carries nothing.
             Drag(At(outer), At(outer + new Vector3(0.4f, 0, -0.4f)));
             Assert.AreEqual(inner, Part(1).Position);
+            Assert.AreNotEqual(outer, Part(2).Position);
             Press("undo");
 
             foreach (var mode in new[] { "offset", "turn" })

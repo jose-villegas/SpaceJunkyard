@@ -196,16 +196,19 @@ namespace SpaceJunkyard.Tests
             return new float2(times[count / 2], times[^1]);
         }
 
-        // Each part beside one that is there already, so that chains and forks grow. Few of them are loose.
+        // Each part farther out beside one of the last two, so that chains and forks grow away from the hull. Closer together
+        // nearly every part is held twice. Few of them are loose.
         private static ShipBlueprint Grown(ref Unity.Mathematics.Random random)
         {
             var ship = Ship();
             ship.Blend = random.NextBool() ? ShipBlueprint.SoftBlend : 0.1f;
             while (ship.Parts.Count < 12)
             {
-                var beside = ship.Parts[random.NextInt(ship.Parts.Count)];
-                var away = ship.Parts.IndexOf(beside) == 0 ? 1.6f : random.NextFloat(0.6f, 1.2f);
-                var place = math.clamp((float3)beside.Position + away * random.NextFloat3Direction(), -ShipBlueprint.Reach, ShipBlueprint.Reach);
+                var beside = random.NextInt(math.max(0, ship.Parts.Count - 2), ship.Parts.Count);
+                float3 from = ship.Parts[beside].Position;
+                var away = math.normalizesafe(new float3(from.x, 0, from.z)) + random.NextFloat3Direction() * new float3(1, 0.5f, 1);
+                var step = beside == 0 ? random.NextFloat(1.6f, 2.4f) : random.NextFloat(0.8f, 1.3f);
+                var place = math.clamp(from + step * math.normalizesafe(away), -ShipBlueprint.Reach, ShipBlueprint.Reach);
                 var wings = random.NextInt(10) == 0;
                 var part = ShipLaunchTests.Part(wings ? "solar.wings" : Ids[random.NextInt(Ids.Length)], place,
                     wings ? Quaternion.identity : (Quaternion)random.NextQuaternionRotation());
