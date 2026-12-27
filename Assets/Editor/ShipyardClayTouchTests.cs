@@ -17,15 +17,13 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         [UnityTest]
-        public IEnumerator Flight_NothingCoversTheHollow_AndSpeedsKeepTheirColoursWhileStopped()
+        public IEnumerator Flight_NothingCoversTheHollow_AndSpeedsComeBackWhileStopped()
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             SetSale(Ship(World));
             yield return Within(5, () => Shown(_root.Q("fleet-toggle")));
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            ClayTouchTests.AssertCorners(_root);
-            ClayTouchTests.AssertCorners(resources);
             foreach (var name in FlightIcons)
             {
                 var button = Icon(resources, name);
@@ -37,54 +35,25 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(faces.All(face => face.resolvedStyle.backgroundColor.a < 0.01f), $"{name}: a picture covers the hollow");
                 Touch(0, button.worldBound.center, TouchPhase.Canceled);
                 yield return Pass(0.6f);
-                Assert.IsTrue(faces.All(face => face.resolvedStyle.backgroundColor.a > 0.99f), $"{name}: a picture rolls on its colour");
             }
 
             yield return OpenTime();
             var speed = _root.Q("speed-1");
+            // The face of the chosen speed.
+            var lump = _root.Q("speeds").Q(className: "choice-lump");
             Tap("speed-1");
             yield return null;
             yield return null;
-            Assert.AreNotEqual(StyleKeyword.Null, speed.style.borderBottomColor.keyword, "Still coming back");
+            Assert.AreNotEqual(StyleKeyword.Null, lump.style.scale.keyword, "Still coming back");
             Tap("pause");
             yield return Within(5, () => speed.ClassListContains("next"));
             yield return null;
             yield return null;
-            Assert.AreEqual(StyleKeyword.Null, speed.style.borderBottomColor.keyword, "Only an outline now, in its own colour");
-            Assert.AreEqual(StyleKeyword.Null, speed.style.borderLeftColor.keyword);
             yield return Pass(0.6f);
-            foreach (var button in new[] { speed, _root.Q("pause") })
+            foreach (var button in new[] { speed, _root.Q("pause"), lump })
             {
                 Assert.AreEqual(StyleKeyword.Null, button.style.scale.keyword, $"{button.name} comes back while the time is stopped");
-                Assert.AreEqual(StyleKeyword.Null, button.style.borderBottomColor.keyword, button.name);
             }
-        }
-
-        [UnityTest]
-        public IEnumerator Launch_KeepsItsEdgeInTheFace_WhenItsColourChangesDuringThePress()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var launch = _root.Q("launch");
-            var own = (Vector4)launch.resolvedStyle.borderBottomColor;
-            Touch(0, launch.worldBound.center, TouchPhase.Began);
-            yield return Pass(0.2f);
-            launch.style.backgroundColor = Color.grey;
-            for (var frame = 0; frame < 5; frame++)
-            {
-                yield return null;
-                var style = launch.resolvedStyle;
-                Assert.Greater(((Vector4)style.borderBottomColor - own).magnitude, 0.3f * ((Vector4)style.backgroundColor - own).magnitude,
-                    $"Frame {frame}: the dark edge is back");
-            }
-            launch.style.backgroundColor = StyleKeyword.Null;
-            Touch(0, launch.worldBound.center, TouchPhase.Ended);
-            for (var frame = 0; launch.style.scale.keyword != StyleKeyword.Null; frame++)
-            {
-                Assert.AreNotEqual(StyleKeyword.Null, launch.style.borderBottomColor.keyword, $"Frame {frame} after the finger");
-                yield return null;
-            }
-            Assert.AreEqual(StyleKeyword.Null, launch.style.borderBottomColor.keyword);
         }
 
         [UnityTest]
@@ -140,6 +109,14 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            // Only a mouse points at a tool before it takes it.
+            var tool = _root.Q("offset");
+            Touch(0, tool.worldBound.center, TouchPhase.Began);
+            yield return Pass(0.2f);
+            Assert.AreNotEqual(StyleKeyword.Null, tool.style.scale.keyword, "The tool gives way");
+            Assert.AreEqual(0, tool.resolvedStyle.backgroundColor.a, "Nothing lies behind it");
+            Touch(0, tool.worldBound.center, TouchPhase.Canceled);
+            yield return Pass(0.6f);
             WriteBrokenShips();
             for (var number = 4; number <= 9; number++)
             {

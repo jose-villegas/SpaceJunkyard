@@ -206,19 +206,49 @@ namespace SpaceJunkyard.Tests
                     spot = At(hold);
                 }
 
-                // So do two fingers that move together, and spreading them zooms about them.
+                // So do two fingers that move together. They do not zoom until one of them lifts.
                 var (a, b) = (spot + new Vector2(-60, 0), spot + new Vector2(60, 0));
-                var move = new Vector2(120, -40);
+                // Not to the right: the next fingers would land on the panel there.
+                var move = new Vector2(-60, -40);
                 Touch(0, a, TouchPhase.Began);
                 Touch(1, b, TouchPhase.Began);
                 (a, b) = MoveFingers(a, b, a + move, b + move);
+                yield return RoomMade();
                 AssertClose(spot + move, At(hold), "Two fingers");
                 size = _camera.orthographicSize;
                 (a, b) = MoveFingers(a, b, a - new Vector2(60, 0), b + new Vector2(60, 0));
+                yield return RoomMade();
+                Assert.AreEqual(size, _camera.orthographicSize, 1e-4f, "A move does not turn into a pinch");
                 Touch(0, a, TouchPhase.Ended);
                 Touch(1, b, TouchPhase.Ended);
-                Assert.Less(_camera.orthographicSize, 0.75f * size, "Spread");
-                AssertClose(spot + move, At(hold), "Spread about the fingers");
+
+                // A pinch keeps what is between the fingers where it was as they began, also beside a thumb that rests and
+                // under a hand that drifts. In and out again leads back to the same view.
+                spot = At(hold);
+                var (kept, usual) = (At(Vector3.zero), _camera.orthographicSize);
+                foreach (var (from, to) in new[] { (120, 150), (150, 120) })
+                {
+                    a = spot - new Vector2(from / 2f, 0);
+                    size = _camera.orthographicSize;
+                    Touch(0, a, TouchPhase.Began);
+                    Touch(1, a + new Vector2(from, 0), TouchPhase.Began);
+                    for (var step = 1; step <= 10; step++)
+                    {
+                        var drift = new Vector2(0, step);
+                        Touch(0, a + drift, TouchPhase.Moved);
+                        Touch(1, a + drift + new Vector2(Mathf.Lerp(from, to, step / 10f), 0), TouchPhase.Moved);
+                        yield return null;
+                        Assert.Less(Vector2.Distance(spot, At(hold)), 1, $"Pinch from {from} to {to}, step {step}");
+                    }
+                    Assert.AreEqual(size * from / to, _camera.orthographicSize, 0.01f * size, "Spread");
+                    MoveFingers(a, a + new Vector2(to, 0), a + move, a + move + new Vector2(to, 0));
+                    yield return RoomMade();
+                    Assert.Less(Vector2.Distance(spot, At(hold)), 1, "A pinch does not turn into a move");
+                    Touch(0, a + move, TouchPhase.Ended);
+                    Touch(1, a + move + new Vector2(to, 0), TouchPhase.Ended);
+                }
+                Assert.AreEqual(usual, _camera.orthographicSize, 1e-3f);
+                Assert.Less(Vector2.Distance(kept, At(Vector3.zero)), 1, "In and out again");
                 Assert.AreEqual(Count(), LargerAreaTests.Outrigger().Parts.Count, "Fingers that pan move no part");
 
                 // Looking elsewhere, the view leaves the framing to the player.
@@ -453,6 +483,20 @@ namespace SpaceJunkyard.Tests
                         Touch(0, fingers[0] + by, TouchPhase.Ended);
                         Touch(1, fingers[1] + by, TouchPhase.Ended);
                         Assert.AreEqual(size, _camera.orthographicSize, 1e-4f, $"Zoomed {(notches < 0 ? "in" : "out")}, finger {first} first");
+
+                        // One is late, which looks like a pinch at first.
+                        Touch(0, fingers[0], TouchPhase.Began);
+                        Touch(1, fingers[1], TouchPhase.Began);
+                        for (var way = 8; way <= 80; way += 8)
+                        {
+                            Touch(first, fingers[first] + way * Vector2.left, TouchPhase.Moved);
+                            Touch(1 - first, fingers[1 - first] + Mathf.Max(0, way - 14) * Vector2.left, TouchPhase.Moved);
+                            yield return null;
+                        }
+                        Touch(first, fingers[first] + 80 * Vector2.left, TouchPhase.Ended);
+                        Touch(1 - first, fingers[1 - first] + 66 * Vector2.left, TouchPhase.Ended);
+                        yield return RoomMade();
+                        Assert.AreEqual(size, _camera.orthographicSize, 1e-4f, $"Zoomed {(notches < 0 ? "in" : "out")}, the other finger late");
                     }
                 }
             }
@@ -654,19 +698,24 @@ namespace SpaceJunkyard.Tests
         // The whole of every part, wings too, as far as the camera sees it, is between the panels.
         private void AssertWholePartsInSight(Rect free, string moment)
         {
-            var (right, up) = (Eye.right, Eye.up);
-            var middle = At(LookPoint());
-            var scale = _root.panel.visualTree.layout.size.y / (2 * _camera.orthographicSize);
-            var look = LookPoint();
             for (var i = 1; i < Count(); i++)
             {
-                var across = ShipClay.Span(Part(i), right) - Vector3.Dot(look, right);
-                var along = ShipClay.Span(Part(i), up) - Vector3.Dot(look, up);
-                var outline = Rect.MinMaxRect(middle.x + across.x * scale, middle.y - along.y * scale, middle.x + across.y * scale,
-                    middle.y - along.x * scale);
+                var outline = Outline(Part(i));
                 Assert.IsTrue(Grown(free, 1).Contains(outline.min) && Grown(free, 1).Contains(outline.max),
                     $"{moment}: {Part(i).Id} at {Part(i).Position} covers {outline}, outside {free}");
             }
+        }
+
+        // What a part takes of the panel.
+        private Rect Outline(ShipPart part)
+        {
+            var look = LookPoint();
+            var middle = At(look);
+            var scale = _root.panel.visualTree.layout.size.y / (2 * _camera.orthographicSize);
+            var across = ShipClay.Span(part, Eye.right) - Vector3.Dot(look, Eye.right);
+            var along = ShipClay.Span(part, Eye.up) - Vector3.Dot(look, Eye.up);
+            return Rect.MinMaxRect(middle.x + across.x * scale, middle.y - along.y * scale, middle.x + across.y * scale,
+                middle.y - along.x * scale);
         }
 
         // Two fingers on their way, a little at a time and one after the other, as a screen reports them.

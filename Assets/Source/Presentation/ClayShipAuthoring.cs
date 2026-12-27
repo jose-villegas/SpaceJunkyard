@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private GameObject _shell;
         [SerializeField] private GameObject _wings;
         [SerializeField] private GameObject _plume;
-        [SerializeField, Tooltip("Nozzle position along a booster.")] private float _nozzleX = 1.05f;
+        [SerializeField, Tooltip("Where the plume is modelled to leave a nozzle, along x.")] private float _nozzleX = 1.05f;
 
         private sealed class Baker : Baker<ClayShipAuthoring>
         {
@@ -76,6 +76,12 @@ namespace SpaceJunkyard.Presentation
             CoreUtils.Destroy(Mesh.Value);
             CoreUtils.Destroy(Picture.Value);
         }
+    }
+
+    // The clay of a ship that is there already, as after loading.
+    internal struct LoadedClay : IComponentData
+    {
+        public Entity Ship;
     }
 
     // Outlives its ship so the mesh can be released after the scene unloads. Paint knows where this ship's pieces are.
@@ -135,6 +141,7 @@ namespace SpaceJunkyard.Presentation
         internal static void Send(EntityManager manager, in ShipLaunch launch, ShipBlueprint blueprint, Mesh clay,
             Texture2D picture = null)
         {
+            manager.World.GetExistingSystemManaged<GameLoadSystem>()?.Cancel();
             // A launch that never reached its ship still owns a mesh.
             using (var waiting = manager.CreateEntityQuery(typeof(YardClay)))
             {
@@ -144,7 +151,7 @@ namespace SpaceJunkyard.Presentation
                     unused.Destroy();
                 }
             }
-            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs.Price, clay, picture);
+            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs, clay, picture);
         }
 
         // The habitat may refuse, so the yard owns the mesh until the request is accepted.
@@ -152,7 +159,7 @@ namespace SpaceJunkyard.Presentation
             Texture2D picture = null)
         {
             var request = ShipRefit.Request(manager, refit);
-            Pack(manager, request, blueprint, refit.Specs.Price, clay, picture);
+            Pack(manager, request, blueprint, refit.Specs, clay, picture);
             return request;
         }
 
@@ -160,17 +167,40 @@ namespace SpaceJunkyard.Presentation
         internal static Entity SendTwin(EntityManager manager, Entity model, StationId station)
         {
             var request = ShipLaunch.RequestTwin(manager, model, station);
-            foreach (var piece in manager.GetBuffer<ReplacedClay>(model, true))
+            if (TryGetClay(manager, model, out var worn))
             {
-                if (manager.HasComponent<OwnedClay>(piece.Value))
-                {
-                    var clay = UnityEngine.Object.Instantiate(manager.GetComponentData<OwnedClay>(piece.Value).Mesh.Value);
-                    clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                    manager.AddComponentData(request, new YardClay { Mesh = clay });
-                    break;
-                }
+                var clay = UnityEngine.Object.Instantiate(worn);
+                clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                manager.AddComponentData(request, new YardClay { Mesh = clay });
             }
             return request;
+        }
+
+        // Without it a ship cannot be copied: a request that brings no clay would wait for ever.
+        internal static bool TryGetClay(EntityManager manager, Entity ship, out Mesh clay)
+        {
+            clay = null;
+            if (manager.HasBuffer<ReplacedClay>(ship))
+            {
+                foreach (var piece in manager.GetBuffer<ReplacedClay>(ship, true))
+                {
+                    if (manager.HasComponent<OwnedClay>(piece.Value))
+                    {
+                        clay = manager.GetComponentData<OwnedClay>(piece.Value).Mesh.Value;
+                        break;
+                    }
+                }
+            }
+            return clay != null;
+        }
+
+        // The ship has its design but none of its clay. It wears it from the same step on.
+        internal static void Fit(EntityManager manager, Entity ship, Mesh clay, Texture2D picture)
+        {
+            var request = manager.CreateEntity();
+            manager.AddComponentData(request, new LoadedClay { Ship = ship });
+            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
+            ShipDesign.Copy(manager, ship, request);
         }
 
         // A refused ship leaves nothing behind.
@@ -247,7 +277,6 @@ namespace SpaceJunkyard.Presentation
             }
             if (SystemAPI.TryGetComponent<ShipLaunch>(request, out var launch) && launch.NewGame)
             {
-                // It counts its designs from the start again.
                 ForgetPictures();
             }
             if (SystemAPI.HasComponent<ClayShip>(ship))
@@ -276,16 +305,18 @@ namespace SpaceJunkyard.Presentation
             ForgetPictures();
         }
 
-        private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, int price, Mesh clay,
+        private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, in ShipSpecs specs, Mesh clay,
             Texture2D picture)
         {
             // The yard closes before the ship wears the mesh. Nothing else keeps it loaded in between.
             clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
             manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
-            ShipDesign.Store(manager, request, blueprint, price, ShipClay.FlightReach(ShipClay.Build(blueprint)));
+            ShipDesign.Store(manager, request, blueprint, specs.Price, ShipClay.FlightReach(ShipClay.Build(blueprint)),
+                burnSeconds: specs.BurnSeconds);
         }
 
-        private void ForgetPictures()
+        // Another game numbers its designs on its own.
+        internal void ForgetPictures()
         {
             foreach (var picture in _pictures.Values)
             {
@@ -333,6 +364,10 @@ namespace SpaceJunkyard.Presentation
             {
                 return launch.Ship;
             }
+            if (SystemAPI.TryGetComponent<LoadedClay>(request, out var loaded))
+            {
+                return loaded.Ship;
+            }
             var refit = SystemAPI.GetComponent<ShipRefit>(request);
             return refit.Accepted ? refit.Ship : Entity.Null;
         }
@@ -373,9 +408,10 @@ namespace SpaceJunkyard.Presentation
                 {
                     fitted.Add(AddWings(ship, rig, pose));
                 }
-                else if (part.Id == ShipClay.Booster)
+                else if (PartLibrary.TryFindNozzle(part.Id.ToString(), out var nozzle))
                 {
-                    var flame = Attach(rig.Plume, rig.Frame, pose);
+                    // The plume moves to the nozzle as a whole, and still stretches from where it is modelled to begin.
+                    var flame = Attach(rig.Plume, rig.Frame, pose.Translate(math.rotate(pose.Rotation, new float3(nozzle - rig.NozzleX, 0, 0))));
                     fitted.Add(flame);
                     plumes.Add(new ExhaustPlume { Flame = flame, NozzleX = rig.NozzleX });
                 }

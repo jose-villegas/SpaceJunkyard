@@ -98,7 +98,7 @@ namespace SpaceJunkyard.Presentation
                 var id = kinds[ship.Parts.Count % kinds.Count];
                 ship.Parts.Add(new ShipPart
                 {
-                    Id = id, Position = FreeSpot(id, ship, example, out _), Rotation = Quaternion.identity, Join = ship.Join
+                    Id = id, Position = FreeSpot(catalog, id, ship, example, out _), Rotation = Quaternion.identity, Join = ship.Join
                 });
             }
         }

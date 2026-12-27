@@ -1,4 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Palette.uss" />
+    <Style src="Buttons.uss" />
     <Style src="Launcher.uss" />
     <SpaceJunkyard.Presentation.SafeArea name="menu">
         <ui:VisualElement name="home">
@@ -6,13 +8,15 @@
                 <ui:Label text="SPACE" name="space" />
                 <ui:Label text="JUNKYARD" name="junkyard" />
             </ui:VisualElement>
-            <ui:Button name="play" class="action" />
-            <ui:Button name="settings" class="action" />
+            <ui:Button name="continue" class="does-go" />
+            <ui:Label name="continue-reason" />
+            <ui:Button name="play" class="does-go" />
+            <ui:Button name="settings" class="plain" />
         </ui:VisualElement>
         <ui:VisualElement name="sheet">
             <ui:VisualElement name="header">
                 <ui:Label name="heading" />
-                <ui:Button name="back" class="action" />
+                <ui:Button name="back" class="plain" />
             </ui:VisualElement>
             <ui:VisualElement name="volumes">
                 <ui:VisualElement class="volume">
@@ -30,18 +34,33 @@
             </ui:VisualElement>
             <ui:VisualElement name="languages">
                 <ui:Label name="language" />
-                <ui:Button name="language-choice" />
+                <ui:Button name="language-choice" class="plain" />
             </ui:VisualElement>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
     <ui:VisualElement name="language-popup">
         <SpaceJunkyard.Presentation.SafeArea name="language-safe">
             <ui:VisualElement name="language-card">
+                <ui:ScrollView name="choices" />
+                <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
                 <ui:VisualElement name="language-header">
                     <ui:Label name="language-title" />
-                    <ui:Button name="language-close" class="action" />
+                    <ui:Button name="language-close" tabindex="1" class="plain" />
                 </ui:VisualElement>
-                <ui:ScrollView name="choices" />
+            </ui:VisualElement>
+        </SpaceJunkyard.Presentation.SafeArea>
+    </ui:VisualElement>
+    <!-- Asked before a new game takes the place of one that is not saved. -->
+    <ui:VisualElement name="question">
+        <SpaceJunkyard.Presentation.SafeArea name="question-safe">
+            <ui:VisualElement name="question-card">
+                <ui:Label name="question-ask" />
+                <ui:Label name="question-note" />
+                <ui:VisualElement name="question-answers">
+                    <ui:Button name="question-save" class="does-go" />
+                    <ui:Button name="question-cancel" class="plain" />
+                    <ui:Button name="question-lose" class="does-take" />
+                </ui:VisualElement>
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>
     </ui:VisualElement>

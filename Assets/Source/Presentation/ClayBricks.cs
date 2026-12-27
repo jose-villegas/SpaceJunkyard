@@ -3,6 +3,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
+using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
 using Unity.Profiling;
 
@@ -251,6 +252,8 @@ namespace SpaceJunkyard.Presentation
                 CellVertex = _cellVertex, CellIndex = _cellIndex, New = _new, Changed = _changed, Refinish = _refinish,
                 Remesh = _remesh
             }.Schedule(measure);
+            // Not temporary memory, as a large build can take many frames. It goes as soon as the bricks are meshed.
+            var scratch = new ClayScratch(BlockSide * BlockSide, JobsUtility.ThreadIndexCount, Allocator.Persistent);
             var sample = new SampleJob
             {
                 Field = field, Active = _active.AsDeferredJobArray(), Places = _places.AsDeferredJobArray(),
@@ -259,7 +262,7 @@ namespace SpaceJunkyard.Presentation
                 Finished = _finished.AsDeferredJobArray(), Moved = _moved,
                 Changes = _changes.AsDeferredJobArray(), Nearest = _nearest.AsDeferredJobArray(),
                 Soft = _soft.AsDeferredJobArray(),
-                Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray()
+                Changed = _changed.AsDeferredJobArray(), Refinish = _refinish.AsDeferredJobArray(), Scratch = scratch
             }.Schedule(_active, 4, slots);
             var mark = new MarkJob
             {
@@ -273,8 +276,9 @@ namespace SpaceJunkyard.Presentation
                 FinishedBlocks = _finishedBlocks.AsDeferredJobArray(), Moved = _moved,
                 Meshes = _meshes.AsDeferredJobArray(),
                 Lines = _lines.AsDeferredJobArray(), CellVertex = _cellVertex.AsDeferredJobArray(),
-                Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray()
+                Refinish = _refinish.AsDeferredJobArray(), Remesh = _remesh.AsDeferredJobArray(), Scratch = scratch
             }.Schedule(_active, 2, mark);
+            scratch.Dispose(mesh);
             var units = new UnitMarkJob
             {
                 Active = _active, Places = _places, Removed = _removed, Refinish = _refinish, Remesh = _remesh,
@@ -541,6 +545,7 @@ namespace SpaceJunkyard.Presentation
         {
             private static readonly ProfilerMarker Marker = new("Clay.Sample");
             public ClayField Field;
+            public ClayScratch Scratch;
             [ReadOnly] public NativeArray<int> Active;
             [ReadOnly] public NativeArray<int3> Places;
             [ReadOnly] public NativeArray<byte> New;
@@ -641,11 +646,20 @@ namespace SpaceJunkyard.Presentation
             // The samples of one block.
             private bool Fill(int first, int3 corner, int3 low, in ClayField near)
             {
-                var changed = false;
-                for (var i = 0; i < BlockSide * BlockSide * BlockSide; i++)
+                // A row along x in each entry, which is as long as a block is wide.
+                const int rows = BlockSide * BlockSide;
+                var run = Scratch.Run(near, rows, JobsUtility.ThreadIndex);
+                var points = run.Points;
+                for (var row = 0; row < rows; row++)
                 {
-                    var local = low + InBlock(i);
-                    changed |= Set(first + Index(local), near.Distance((float3)(corner + local) * Step));
+                    var from = corner + low + InBlock(row * BlockSide);
+                    points[row] = new float4x3((float4)(from.x + new int4(0, 1, 2, 3)) * Step, from.y * Step, from.z * Step);
+                }
+                run.Measure();
+                var changed = false;
+                for (var i = 0; i < rows * BlockSide; i++)
+                {
+                    changed |= Set(first + Index(low + InBlock(i)), run.Distances[i / BlockSide][i % BlockSide]);
                 }
                 return changed;
             }
@@ -729,6 +743,7 @@ namespace SpaceJunkyard.Presentation
         {
             private static readonly ProfilerMarker SurfaceNetsMarker = new("Clay.SurfaceNets");
             private static readonly ProfilerMarker FinishMarker = new("Clay.Finish");
+            public ClayScratch Scratch;
             [ReadOnly] public NativeArray<int> Active;
             [ReadOnly] public NativeArray<int3> Places;
             [ReadOnly] public NativeHashMap<int3, int> Slots;
@@ -874,10 +889,11 @@ namespace SpaceJunkyard.Presentation
                     }
                     return;
                 }
+                var run = Scratch.Run(brick, 2, JobsUtility.ThreadIndex);
                 for (var i = 0; i < mesh.Vertices.Length; i++)
                 {
                     ref var vertex = ref mesh.Vertices.ElementAt(i);
-                    vertex.Owner = Original(kept, Paint(ref vertex, brick));
+                    vertex.Owner = Original(kept, Paint(ref vertex, brick, run));
                 }
                 for (var block = 0; block < 8; block++)
                 {
@@ -891,8 +907,10 @@ namespace SpaceJunkyard.Presentation
             {
                 const float edge = BlockSide / 2f;
                 var near = default(ClayField);
+                var run = default(ClayRun);
                 var pieces = NearPieces.Unknown;
                 var made = false;
+                var ready = false;
                 var same = false;
                 var old = 0;
                 for (var i = 0; i < mesh.Vertices.Length; i++)
@@ -917,7 +935,10 @@ namespace SpaceJunkyard.Presentation
                     }
                     if (!same || !Keep(ref vertex, before, ref old))
                     {
-                        vertex.Owner = Original(pieces.Kept, Paint(ref vertex, near));
+                        // Most blocks of an edit keep every vertex and never need it.
+                        run = ready ? run : Scratch.Run(near, 2, JobsUtility.ThreadIndex);
+                        ready = true;
+                        vertex.Owner = Original(pieces.Kept, Paint(ref vertex, near, run));
                     }
                 }
                 FinishedBlocks[slot * 8 + block] = pieces;
@@ -943,10 +964,10 @@ namespace SpaceJunkyard.Presentation
             }
 
             // Gives the vertex its normal and paint, and returns the place in this field of the piece it is painted by.
-            private static int Paint(ref BrickVertex vertex, in ClayField near)
+            private static int Paint(ref BrickVertex vertex, in ClayField near, in ClayRun run)
             {
-                vertex.Normal = near.Normal(vertex.Position);
-                vertex.Weight = math.abs(near.PaintCoordinates(vertex.Position, out var owner).w);
+                vertex.Normal = run.Normal(vertex.Position);
+                vertex.Weight = near.PaintCoordinates(vertex.Position, out var owner).w;
                 return owner;
             }
 

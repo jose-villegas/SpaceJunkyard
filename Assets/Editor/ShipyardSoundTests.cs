@@ -252,6 +252,11 @@ namespace SpaceJunkyard.Tests
             SetPhase(ship, CollectionPhase.Idle);
             yield return Hear("giving up");
 
+            yield return SetCharge(ship, 0.1);
+            yield return SetCharge(ship, 0);
+            yield return Hear("a long shadow at rest");
+            yield return SetCharge(ship, 0.9);
+            Work(ship);
             yield return SetCharge(ship, 0.19);
             yield return SetCharge(ship, 0.25);
             yield return SetCharge(ship, 0.19);
@@ -260,6 +265,7 @@ namespace SpaceJunkyard.Tests
             yield return Hear("an empty battery", "BatteryEmpty");
             yield return SetCharge(ship, 0.5);
             yield return Hear("a battery that recovers");
+            SetPhase(ship, CollectionPhase.Idle);
 
             // Another ship brings its own state along. That is no news either.
             using var query = World.CreateEntityQuery(typeof(ShipSelection));
@@ -291,11 +297,11 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(World);
             PressFlight("collect");
             PressFlight("speed-120");
-            yield return Within(120, () => Burning(ship, 60));
+            yield return TestClock.Trip(120, () => Burning(ship, 60));
             PressFlight("speed-20");
-            yield return Within(120, () => Burning(ship, 12));
+            yield return TestClock.Trip(120, () => Burning(ship, 12));
             PressFlight("speed-1");
-            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return TestClock.Trip(30, () => World.GetComponentData<OrbitTransfer>(ship).Burning);
             Time.timeScale = 0.05f;
             yield return Within(5, () => Source("Burn") != null);
             var engine = Source("Burn");
@@ -329,7 +335,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(3, () => Source("Burn") != null);
             Assert.IsTrue(World.GetComponentData<OrbitTransfer>(ship).Burning, "It was the same burn all along");
             Time.timeScale = 1;
-            yield return Within(30, () => !World.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return TestClock.Trip(30, () => !World.GetComponentData<OrbitTransfer>(ship).Burning);
             yield return Within(5, () => Source("Burn") == null);
 
             PressFlight("speed-120");
@@ -354,9 +360,9 @@ namespace SpaceJunkyard.Tests
             yield return FlyBetweenBurns(ship);
             // The burn takes 8 s. A step is at most 40 s long at 120x and 7 s at 20x, so neither can skip its goal.
             PressFlight("speed-120");
-            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn < 120);
+            yield return TestClock.Trip(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn < 120);
             PressFlight("speed-20");
-            yield return Within(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn is > 10 and < 25);
+            yield return TestClock.Trip(30, () => World.GetComponentData<OrbitTransfer>(ship).UntilBurn is > 10 and < 25);
             PressFlight("speed-1");
             yield return Within(5, () => Source("Burn") == null && Clock(World).ValueRO.Speed == 1);
             Assert.Greater(World.GetComponentData<OrbitTransfer>(ship).UntilBurn, 0, "It has not braked yet");
@@ -392,7 +398,8 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return SceneManager.LoadSceneAsync("SampleScene");
             yield return EnterFlight();
-            yield return CollectPocket();
+            // In real time on purpose, see TestClockTests.
+            yield return CollectPocket(realTime: true);
             PressFlight("sell");
             var ship = Ship(World);
             yield return Within(120, () => Sales(ship) == 1);
@@ -649,6 +656,15 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(ship, fuel);
         }
 
+        // At work without a place to go to, so that nothing in the simulation ends it.
+        private static void Work(Entity ship)
+        {
+            var order = World.GetComponentData<Collector>(ship);
+            order.Finish();
+            World.SetComponentData(ship, order);
+            SetPhase(ship, CollectionPhase.Collecting);
+        }
+
         private static void SetPhase(Entity ship, CollectionPhase phase)
         {
             var order = World.GetComponentData<Collector>(ship);
@@ -670,9 +686,9 @@ namespace SpaceJunkyard.Tests
         private IEnumerator FlyBetweenBurns(Entity ship)
         {
             PressFlight("speed-120");
-            yield return Within(120, () => Burning(ship, 120));
+            yield return TestClock.Trip(120, () => Burning(ship, 120));
             PressFlight("speed-20");
-            yield return Within(60, () => World.GetComponentData<ShipEnergy>(ship).Kept > 0 &&
+            yield return TestClock.Trip(60, () => World.GetComponentData<ShipEnergy>(ship).Kept > 0 &&
                 !World.GetComponentData<OrbitTransfer>(ship).Burning);
         }
 

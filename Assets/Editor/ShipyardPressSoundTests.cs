@@ -238,7 +238,7 @@ namespace SpaceJunkyard.Tests
             yield return Retry(ship);
             yield return Hear("a retry without a buyer");
             OpenBuyers(true);
-            yield return Within(10, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
+            yield return TestClock.Trip(10, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
             yield return null;
             Assert.AreEqual(0, Count("Tap") + Count("Refuse"), "A retry that works out is no press");
             if (speed == 1)
@@ -246,7 +246,7 @@ namespace SpaceJunkyard.Tests
                 yield break;
             }
             OpenBuyers(false);
-            yield return Within(120, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
+            yield return TestClock.Trip(120, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
             yield return null;
             yield return null;
             Assert.AreEqual((0, 1), (Count("Tap"), Count("Refuse")), "The buyer left during the trip");
@@ -329,13 +329,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator BurnWithinOneStepIsOneShortPuff()
-        {
-            yield return new EnterPlayMode();
-            yield return HearShortPuff();
-        }
-
-        [UnityTest]
         public IEnumerator SavedVolumeNeitherChangesATestNorIsLost([Values(0, 0.7f)] float saved)
         {
             yield return new EnterPlayMode();
@@ -363,6 +356,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, Count("Tap"));
         }
 
+        // A burn within one step is one short puff.
         private IEnumerator HearShortPuff()
         {
             UseDefaultSettings();
@@ -419,6 +413,8 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             using var query = World.CreateEntityQuery(typeof(ShipSelection));
             var other = AddShip(ship);
+            Work(ship);
+            Work(other);
             yield return SetCharge(other, 0.15);
             yield return SetCharge(ship, 0.25);
             yield return Hear("two ships");
@@ -560,7 +556,7 @@ namespace SpaceJunkyard.Tests
         private static IEnumerator Retry(Entity ship)
         {
             var next = World.GetComponentData<Collector>(ship).NextAction;
-            yield return Within(15, () => World.GetComponentData<Collector>(ship).NextAction > next);
+            yield return TestClock.Trip(15, () => World.GetComponentData<Collector>(ship).NextAction > next);
         }
 
         private static void OpenBuyers(bool open)

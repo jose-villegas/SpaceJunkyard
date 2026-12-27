@@ -8,8 +8,8 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Looks for loose parts and blocked wings on the workers: the clay on one, the wings' tasks on any. Wings that nearly
-    // touch can take many frames.
+    // Looks for loose parts, blocked wings and the balance on the workers: the clay on one, the balance on one, the wings'
+    // tasks on any. Wings that nearly touch can take many frames.
     internal struct ShipCheck : IDisposable
     {
         private NativeReference<Fit> _fit;
@@ -17,12 +17,14 @@ namespace SpaceJunkyard.Presentation
         private NativeArray<int2> _wings;
         // A task that found them blocked, the first as far as the others know.
         private NativeArray<int> _blocked;
+        private ShipBalanceJob _balance;
         private JobHandle _job;
+        private bool _stopped;
 
         internal bool Running => _fit.IsCreated;
         internal bool Done => Running && _job.IsCompleted;
 
-        internal ShipCheck(ShipBlueprint blueprint)
+        internal ShipCheck(ShipBlueprint blueprint, ShipCatalog catalog)
         {
             _fit = new NativeReference<Fit>(Allocator.Persistent);
             var field = ShipClay.Build(blueprint);
@@ -39,8 +41,22 @@ namespace SpaceJunkyard.Presentation
             _blocked = new NativeArray<int>(1, Allocator.Persistent) { [0] = int.MaxValue };
             var tasks = new ClearanceJob { Clearance = clearance, Results = _wings, Blocked = _blocked }.Schedule(_wings.Length, 1);
             var clay = new FitJob { Field = field, Wings = wings, Result = _fit }.Schedule();
-            _job = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
+            _balance = new ShipBalanceJob(blueprint, catalog);
+            var verdict = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
+            _job = JobHandle.CombineDependencies(verdict, _balance.Schedule());
+            PartLibrary.Watch(_job);
+            _stopped = false;
             JobHandle.ScheduleBatchedJobs();
+        }
+
+        // Nobody wants the result any more. What is under way ends as early as it can.
+        internal void Stop()
+        {
+            if (Running)
+            {
+                _stopped = true;
+                _balance.Stop();
+            }
         }
 
         // Forgets the result without waiting for it.
@@ -48,9 +64,11 @@ namespace SpaceJunkyard.Presentation
         {
             if (Running)
             {
+                Stop();
                 _fit.Dispose(_job);
                 _wings.Dispose(_job);
                 _blocked.Dispose(_job);
+                _balance.Dispose(_job);
             }
             this = default;
         }
@@ -58,8 +76,13 @@ namespace SpaceJunkyard.Presentation
         // Expects the blueprint that the check started with.
         internal void Finish(ShipBlueprint blueprint, ref ShipInspection inspection)
         {
+            if (_stopped)
+            {
+                throw new InvalidOperationException("A check that was stopped has no result.");
+            }
             _job.Complete();
             var fit = _fit.Value;
+            inspection.Balance = _balance.Result;
             Dispose();
             inspection.Loose = FindLoose(blueprint, fit);
             inspection.WingsBlocked = fit.Blocked;
@@ -202,14 +225,19 @@ namespace SpaceJunkyard.Presentation
                 _starts = new NativeList<int>(count + 1, Allocator.Temp);
                 _near = new NativeList<int>(8 * count, Allocator.Temp);
                 _met = new NativeHashMap<int, bool>(8 * count, Allocator.Temp);
+                var extents = new NativeArray<float3>(count, Allocator.Temp);
+                for (var i = 0; i < count; i++)
+                {
+                    extents[i] = field.Pieces[i].Extents();
+                }
                 for (var i = 0; i < count; i++)
                 {
                     _starts.Add(_near.Length);
+                    var a = field.Pieces[i];
                     for (var j = 0; j < count; j++)
                     {
-                        var a = field.Pieces[i];
                         var b = field.Pieces[j];
-                        if (j != i && Apart(a.Center, a.Extents(), b.Center, b.Extents()) <= Reach(a, b) + Slack)
+                        if (j != i && Apart(a.Center, extents[i], b.Center, extents[j]) <= Reach(a, b) + Slack)
                         {
                             _near.Add(j);
                         }

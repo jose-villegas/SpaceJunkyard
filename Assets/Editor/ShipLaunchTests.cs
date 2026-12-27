@@ -192,7 +192,7 @@ namespace SpaceJunkyard.Tests
                     {
                         gap = math.min(gap, piece.Distance(vertex));
                     }
-                    var hull = new ShipSolid(ClayField.HullCenter, ClayField.HullBlock);
+                    var hull = new ShipSolid(ShapeReference.HullCenter, ShapeReference.HullBlock);
                     if (SurfaceGapTests.Reaches(new ShipSolid { Piece = piece }, hull, 0.05f))
                     {
                         continue;
@@ -430,10 +430,11 @@ namespace SpaceJunkyard.Tests
         {
             var ship = ShipBlueprintTests.Mochi();
             ship.Name = "Traveller";
+            // Its one booster pushes past the hold at the tail, in line with the middle of the weight.
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
             ship.Parts.AddRange(new List<ShipPart>
             {
-                Part("drive.booster", new Vector3(0.55f, -0.2f, 1.7f), Quaternion.Euler(0, 12, 0)),
+                Part("drive.booster", new Vector3(3, -0.2f, -0.9f), Quaternion.Euler(0, 12, 0)),
                 Part("tank.standard", new Vector3(-0.2f, -0.75f, 0)),
                 Part("tank.standard", new Vector3(-1.25f, -0.2f, -1.55f)),
                 Part("solar.wings", new Vector3(0, 0.36f, 0), Quaternion.Euler(0, 8, 0)),
@@ -472,6 +473,8 @@ namespace SpaceJunkyard.Tests
             if (count > 2)
             {
                 ship.Parts.Remove(ship.Parts.Find(part => part.Id == "drive.booster"));
+                // Behind the hold, so that the one left pushes in balance.
+                ship.Parts.Find(part => part.Id == "drive.booster").Position = new Vector3(3.2f, -0.14f, 0);
             }
             for (var i = 0; i < count; i++)
             {
@@ -547,7 +550,17 @@ namespace SpaceJunkyard.Tests
         private static ShipInspection Check(ShipBlueprint blueprint, in ShipSpecs specs, int funds)
         {
             var inspection = ShipInspection.Of(specs, new YardBudget(funds));
-            new ShipCheck(blueprint).Finish(blueprint, ref inspection);
+            new ShipCheck(blueprint, ShipBlueprintTests.Catalog()).Finish(blueprint, ref inspection);
+            var balanced = specs;
+            if (inspection.Balance.BurnSeconds > 0)
+            {
+                balanced.Balance(inspection.Balance.BurnSeconds);
+            }
+            else
+            {
+                balanced.Unbalance();
+            }
+            inspection.Judge(balanced);
             return inspection;
         }
 

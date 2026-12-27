@@ -1,31 +1,103 @@
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // One message: the icon of its level, then its words in the same colour. Signs.uss gives it its look on every screen.
+    // One message: the icon of its level, then its words, and an amount if there is one. Signs.uss gives it its look and its
+    // colours on every screen.
     internal sealed class MessageRow : VisualElement
     {
-        private readonly Label _words = new();
+        // Words that are too long for one line wait, run past their end at this speed in points per second, wait and go back.
+        private const float Waits = 2;
+        private const float Speed = 30;
+        private const float WaitsAtEnd = 1.5f;
+        private const float GoesBack = 0.3f;
+        // Between the last letter and the soft edge, in points.
+        private const float Air = 4;
+        private const float Slack = 0.5f;
 
-        internal MessageRow()
+        private readonly RoleText _words = new();
+        private readonly RoleText _value = new();
+        private readonly VisualElement _window;
+        // Where the words go on out of sight.
+        private readonly VisualElement _before;
+        private readonly VisualElement _after;
+        private float _ran;
+
+        private float Hidden => _words.layout.width - _window.layout.width;
+        // So far that the last letter stands clear of the soft edge.
+        private float Way => Hidden + _after.layout.width + Air;
+        // When the words have rested at their end and go back.
+        private float Rested => Waits + Way / Speed + WaitsAtEnd;
+        // The seconds until all of its words have been in sight, the last ones for a moment.
+        internal float Unseen => _window != null && Hidden > Slack ? Mathf.Max(0, Rested - _ran) : 0;
+        internal bool SeenWhole => Unseen <= 0;
+
+        internal MessageRow(bool oneLine = false)
         {
             AddToClassList("message");
             var mark = new VisualElement();
             mark.AddToClassList("mark");
             Add(mark);
             _words.AddToClassList("words");
-            Add(_words);
+            if (oneLine)
+            {
+                _window = new VisualElement();
+                _window.AddToClassList("window");
+                _window.Add(_words);
+                _before = EdgeFades.Add(_window, "fade-left", EdgeFades.Edge.Left);
+                _after = EdgeFades.Add(_window, "fade-right", EdgeFades.Edge.Right);
+                _words.usageHints = UsageHints.DynamicTransform;
+                // The soft edges are there from the start, and also while somebody holds the message.
+                _window.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
+                _words.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
+            }
+            Add(_window ?? _words);
+            _value.AddToClassList("value");
+            _value.style.display = DisplayStyle.None;
+            Add(_value);
         }
 
         // Nothing to say hides it.
-        internal void Show(YardMessage? message)
+        internal void Show(MessageLevel? level, string words = "", string value = "")
         {
-            style.display = message.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
-            _words.text = message?.Text ?? "";
-            foreach (var (level, look) in MessageBox.Levels)
+            style.display = level.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
+            _words.Say(words);
+            _value.Say(value);
+            _value.style.display = value.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            foreach (var (each, look) in MessageLevels.Looks)
             {
-                EnableInClassList(look, message?.Level == level);
+                EnableInClassList(look, each == level);
             }
+            _ran = 0;
+            Run(0);
+        }
+
+        // Real seconds, for as long as nobody holds the message. If it leaves once they are read, they stay at their end.
+        internal void Run(float seconds, bool leaves = false)
+        {
+            if (_window == null)
+            {
+                return;
+            }
+            _ran = leaves && !SeenWhole ? Mathf.Min(_ran + seconds, Rested) : _ran + seconds;
+            var hidden = Hidden;
+            var x = hidden > Slack ? -Along(_ran, Way) : 0;
+            _before.EnableInClassList("shown", x < -Slack);
+            _after.EnableInClassList("shown", hidden + x > Slack);
+            if (_words.style.translate.value.x.value != x)
+            {
+                _words.style.translate = new Translate(x, 0);
+            }
+        }
+
+        // How far the words have run after this time.
+        private static float Along(float seconds, float way)
+        {
+            var runs = way / Speed;
+            var at = Mathf.Repeat(seconds, Waits + runs + WaitsAtEnd + GoesBack);
+            var back = (at - Waits - runs - WaitsAtEnd) / GoesBack;
+            return way * Mathf.Min(Mathf.Clamp01((at - Waits) / runs), 1 - Mathf.Clamp01(back));
         }
     }
 }

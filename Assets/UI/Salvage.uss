@@ -8,8 +8,9 @@
 }
 .panel {
     position: absolute;
-    background-color: rgba(17, 22, 52, 0.94);
-    border-radius: 22px;
+    --kind: "panel";
+    --face: var(--panel);
+    border-radius: var(--round-panel);
 }
 .row {
     flex-direction: row;
@@ -19,7 +20,7 @@
     width: 21px;
     height: 21px;
     margin-right: 6px;
-    -unity-background-image-tint-color: rgb(137, 235, 222);
+    -unity-background-image-tint-color: var(--sign);
 }
 /* Beside the corner, which belongs to the menu, and up to the edge of its column. */
 #resources-panel {
@@ -33,20 +34,23 @@
     background-image: url("Lucide/coins.png");
 }
 #resources-panel .closed-face > .fold-picture {
-    -unity-background-image-tint-color: rgb(255, 198, 93);
+    -unity-background-image-tint-color: var(--money);
 }
 #resources-panel .fold-value {
-    color: rgb(255, 198, 93);
+    color: var(--money);
 }
-#resources-panel.open > .fold-icon {
-    background-color: rgb(255, 198, 93);
-    border-color: rgb(184, 96, 59);
+/* The widest number needs the round button where it is wider. */
+#resources-panel .closed-face .fold-value {
+    bottom: 3px;
+}
+#resources-panel .closed-face > .fold-picture {
+    bottom: 2px;
 }
 #cash {
     height: 100%;
     margin: 0;
     padding: 0 8px 0 56px;
-    color: rgb(255, 198, 93);
+    color: var(--money);
     font-size: 21px;
     -unity-text-align: middle-left;
 }
@@ -61,16 +65,22 @@
 }
 #fleet-row {
     height: 48px;
-    padding: 0 50px 0 2px;
+    padding: 0 50px 0 0;
+    padding-left: var(--room-fleet);
+}
+/* Digits end above their line, so the pair would stand too high. */
+#fleet-toggle .fold-value {
+    top: 1.25px;
 }
 #fleet-toggle .fold-picture {
     background-image: url("Lucide/layout-grid.png");
     /* In the middle in both faces, and small enough to stay clear of the badge. */
     width: 20px;
     height: 20px;
+    top: 1.25px;
 }
-.open-face > .fold-value {
-    color: rgb(17, 22, 52);
+#fleet-toggle .open-face > .fold-picture {
+    top: 2.25px;
 }
 .tile {
     flex-shrink: 0;
@@ -79,14 +89,7 @@
     margin: 0 2px 0 0;
     padding: 0;
     border-width: 0;
-    border-radius: 14px;
-    background-color: rgb(26, 35, 70);
-}
-/* The ship in view. */
-.tile.chosen {
-    border-width: 2px;
-    border-color: rgb(137, 235, 222);
-    background-color: rgb(36, 64, 106);
+    border-radius: var(--round-tile);
 }
 .tile-picture {
     position: absolute;
@@ -96,22 +99,15 @@
     height: 36px;
     -unity-background-scale-mode: scale-to-fit;
 }
-/* The outline must not move what is inside. */
-.tile.chosen > .tile-picture {
-    left: 2px;
-    bottom: 2px;
-}
 .tile.unknown > .tile-picture {
     left: 12px;
     bottom: 16px;
     width: 20px;
     height: 20px;
     background-image: url("Lucide/rocket.png");
-    -unity-background-image-tint-color: rgb(137, 235, 222);
 }
-.tile.unknown.chosen > .tile-picture {
-    left: 10px;
-    bottom: 14px;
+.choice.unknown > .tile-picture {
+    -unity-background-image-tint-color: var(--sign);
 }
 .tile-number {
     position: absolute;
@@ -120,28 +116,18 @@
     bottom: 1px;
     margin: 0;
     padding: 0;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     font-size: 12px;
     -unity-text-align: lower-center;
-}
-.tile.chosen > .tile-number {
-    bottom: -1px;
-}
-/* In the same place as on every icon, whatever the outline. */
-.tile.chosen > .badge {
-    top: -5px;
-    right: -5px;
 }
 #again {
     align-items: center;
     justify-content: flex-start;
-    padding: 0 4px;
+    padding: 0;
+    padding-left: var(--room-price);
+    padding-right: var(--room-price);
 }
-#again:disabled {
-    background-color: rgb(53, 62, 96);
-    opacity: 1;
-}
-/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so of any ship at most 21 units show. */
+/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so at most about 21 units of a ship show. */
 #again > #again-picture {
     position: relative;
     left: 0;
@@ -158,22 +144,7 @@
 #again-price {
     margin: 0;
     padding: 0;
-    color: rgb(255, 198, 93);
     font-size: 13px;
-}
-#again:disabled > #again-picture {
-    opacity: 0.5;
-}
-#again:disabled > #again-price {
-    color: rgb(179, 187, 216);
-}
-/* It is the money that is missing, not a free berth. */
-#again.over:disabled > #again-price {
-    color: var(--over);
-}
-/* The dots take the place of the price, which keeps its width. */
-#again:disabled > #again-price.buying {
-    color: rgba(179, 187, 216, 0);
 }
 #again-buying {
     position: absolute;
@@ -194,7 +165,10 @@
     height: auto;
 }
 #ship-details {
-    padding: 10px 12px 6px;
+    padding-top: var(--room-ship-top);
+    padding-left: var(--room-ship-side);
+    padding-right: var(--room-ship-side);
+    padding-bottom: var(--room-ship-bottom);
 }
 .fold.line > .fold-details {
     display: none;
@@ -220,26 +194,37 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 20px;
-    color: rgb(255, 242, 204);
+    color: var(--text);
     margin: 0;
 }
 #status {
     font-size: 15px;
-    color: rgb(137, 235, 222);
+    color: var(--sign);
     margin: 0;
     /* The longest words for what the ship is doing have to shrink. */
     white-space: nowrap;
     -unity-text-auto-size: best-fit 11px 15px;
+    transition: color 0.15s;
+}
+/* What stops the ship, in the colour of its badge. */
+#status.kind-energy {
+    color: var(--energy);
+}
+#status.stuck {
+    color: var(--error-text);
 }
 #ship-values {
     flex-shrink: 0;
+    margin-left: var(--room-values);
+    margin-right: var(--room-values);
 }
 #meters {
     flex-shrink: 0;
 }
 .meter {
-    margin: 4px 3px 0;
-    color: rgb(255, 242, 204);
+    margin: 4px 0 0;
+    margin-left: var(--room-meter);
+    margin-right: var(--room-meter);
     font-size: 15px;
 }
 .meter .unity-label {
@@ -253,23 +238,47 @@
     width: 17px;
     height: 17px;
     margin-right: 2px;
-    -unity-background-image-tint-color: rgb(255, 242, 204);
 }
 #tank {
     background-image: url("Lucide/fuel.png");
 }
-#energy {
-    color: rgb(180, 193, 255);
-}
-#cargo {
-    color: rgb(255, 193, 169);
-}
 #package {
     background-image: url("Lucide/package.png");
-    -unity-background-image-tint-color: rgb(255, 193, 169);
+}
+#fuel-fill {
+    --tone: "fuel";
+    --face: var(--fuel-bar);
+}
+#fuel-fill > .beat {
+    background-color: var(--fuel-beat);
+}
+#tank > .beat {
+    background-image: url("Lucide/fuel.png");
+    -unity-background-image-tint-color: var(--fuel-beat);
+}
+#energy-fill > .beat {
+    background-color: var(--energy-beat);
+}
+#eclipse > .beat {
+    background-image: url("Lucide/eclipse.png");
+    -unity-background-image-tint-color: var(--shadow-beat);
+}
+.fill > .beat {
+    border-radius: var(--round-bar);
+}
+/* At the right end of the bar, which is nearly empty then. */
+.meter > .low-mark {
+    display: none;
+    top: 50%;
+    right: 58px;
+    margin-top: -8px;
+}
+.low-still > .low-mark {
+    display: flex;
 }
 #cargo-fill {
-    background-color: rgb(255, 148, 112);
+    --tone: "cargo";
+    --face: var(--cargo);
 }
 .drum {
     overflow: hidden;
@@ -283,14 +292,11 @@
 }
 #eclipse {
     background-image: url("Lucide/eclipse.png");
-    -unity-background-image-tint-color: rgb(180, 193, 255);
-}
-#energy.sunlit {
-    color: rgb(255, 213, 122);
+    -unity-background-image-tint-color: var(--shadow);
 }
 #sun {
     background-image: url("Lucide/sun.png");
-    -unity-background-image-tint-color: rgb(255, 213, 122);
+    -unity-background-image-tint-color: var(--sunlight);
 }
 #fuel-label, #energy-label, #cargo-label {
     flex-grow: 1;
@@ -300,18 +306,18 @@
     flex-shrink: 0;
     height: 9px;
     margin: 0 7px;
-    border-radius: 5px;
-    background-color: rgb(62, 70, 105);
+    border-radius: var(--round-bar);
+    --kind: "bar";
+    --face: var(--bar);
 }
 .fill {
     height: 100%;
-    border-radius: 5px;
+    border-radius: var(--round-bar);
+    --kind: "fill";
 }
 #energy-fill {
-    background-color: rgb(161, 177, 255);
-}
-#energy.sunlit #energy-fill {
-    background-color: rgb(255, 207, 100);
+    --tone: "energy";
+    --face: var(--energy);
 }
 .percent {
     width: 50px;
@@ -321,9 +327,8 @@
 #selection-panel Button {
     height: 44px;
     margin: 0;
-    border-radius: 16px;
+    border-radius: var(--round-button);
     border-width: 0;
-    border-bottom-width: 4px;
 }
 #selection-panel .fold-icon {
     height: 48px;
@@ -332,86 +337,117 @@
     flex-grow: 1;
     flex-basis: 0;
     min-width: 0;
-    padding: 0 6px;
-    background-color: rgb(255, 190, 84);
-    color: rgb(36, 27, 55);
-    border-color: rgb(184, 96, 59);
-    font-size: 17px;
-    -unity-text-auto-size: best-fit 11px 17px;
-    white-space: nowrap;
+}
+#collect {
+    background-image: url("Lucide/magnet.png");
+}
+#sell {
+    background-image: url("Lucide/coins.png");
+}
+#refit {
+    background-image: url("Lucide/pencil-ruler.png");
 }
 #selection-panel #sell {
     margin-left: 6px;
-    background-color: rgb(137, 235, 222);
-    border-color: rgb(51, 151, 151);
 }
 #selection-panel #refit {
     display: none;
     margin-left: 6px;
-    background-color: rgb(255, 148, 112);
-    border-color: rgb(176, 78, 66);
 }
-#selection-panel #collect:disabled, #selection-panel #sell:disabled, #selection-panel #refit:disabled {
-    background-color: rgb(53, 62, 96);
-    border-color: rgb(34, 41, 72);
-    color: rgb(179, 187, 216);
+/* The messages stand on the ship's panel, whatever its size. The icon alone gives the panel its size, and the lines beside it
+   reach up from there to the edge of the column. */
+#message-panel, #message-panel.open {
+    left: 0;
+    bottom: 100%;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 6px;
+    --kind: "none";
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+#message-panel.here {
     opacity: 1;
 }
-/* As wide as its column, also above the closed icon. */
-#tip {
+#message-toggle .fold-picture {
+    background-image: url("Lucide/message-square.png");
+    width: 20px;
+    height: 20px;
+}
+#messages {
     position: absolute;
-    display: none;
+    left: 54px;
+    bottom: 0;
+    width: 222px;
+}
+/* As high as its lines. The box around it shrinks to what the list shows of them. */
+#message-lines {
+    flex-shrink: 0;
+}
+/* A place that opens and closes moves the lines above it. */
+.message-place {
+    flex-shrink: 0;
+    height: 0;
+    transition: height 0.17s;
+}
+.message-place.taken {
+    height: 52px;
+}
+#messages .pop-up {
+    position: absolute;
     left: 0;
-    width: 276px;
-    bottom: 100%;
-    margin-bottom: 6px;
-    padding: 8px 14px;
-    border-radius: 16px;
-    background-color: rgba(17, 22, 52, 0.94);
-    color: rgb(255, 242, 204);
+    right: 0;
+    bottom: 0;
+    height: 48px;
+    min-height: 48px;
+    padding: 0 12px 0 10px;
     font-size: 15px;
 }
-/* It gave its room to the ship. */
-#tip.waits {
-    visibility: hidden;
+#messages .pop-up.closable {
+    padding-right: 36px;
 }
-#tip.paid {
-    border-left-width: 4px;
-    border-left-color: rgb(255, 198, 93);
+#selection-panel .pop-up .out {
+    right: 1px;
+    height: 34px;
+    margin: -17px 0 0;
+    border-radius: var(--round-close);
 }
-#tip.error {
-    color: var(--error-text);
+/* The messages of another ship are there with it. */
+#message-panel.at-once .message-place {
+    transition-duration: 0s;
 }
-#tip-mark {
-    display: none;
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    margin-right: 6px;
-    background-image: url("Lucide/octagon-x.png");
-    -unity-background-image-tint-color: var(--error-text);
+/* With less motion the words wrap, and a line is as high as they need. */
+#message-panel.still .message-place {
+    transition-duration: 0s;
 }
-#tip.error #tip-mark {
-    display: flex;
+#message-panel.still .message-place.taken {
+    height: auto;
+    margin-top: 4px;
 }
-#tip-message {
-    flex-grow: 1;
+#message-panel.still .pop-up {
+    position: relative;
+    height: auto;
+}
+#message-panel.still .window {
+    height: auto;
+}
+#message-panel.still .window > .words {
+    position: relative;
     flex-shrink: 1;
-    margin: 0;
-    padding: 0;
     white-space: normal;
 }
-#tip-amount {
-    flex-shrink: 0;
-    margin: 0 0 0 10px;
-    padding: 0;
-    font-size: 22px;
-    color: rgb(255, 198, 93);
+/* Why there is no new ship, as wide as the column. */
+#refusal {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    width: 276px;
+    margin-bottom: 6px;
 }
 #orbit-panel {
     top: 72px;
     right: 18px;
-    color: rgb(137, 235, 222);
+    color: var(--text);
     font-size: 14px;
     -unity-text-align: middle-center;
 }
@@ -421,23 +457,83 @@
 #orbit-panel .fold-picture {
     background-image: url("Lucide/orbit.png");
 }
-#arrival-time {
+/* Closed, it tells the time of arrival, which has no colour of its own. */
+#orbit-panel #folded-clock {
+    display: none;
+    color: var(--text);
+    font-size: 11px;
+}
+#orbit-panel #folded-clock.flying {
+    display: flex;
+}
+#folded-clock.long {
+    scale: 0.68 1;
+}
+#folded-clock.extended {
+    scale: 0.5 1;
+}
+#orbit-panel #folded-clock > .unity-label {
+    height: 16px;
+}
+#folded-clock .fraction {
+    width: 14px;
+    -unity-text-align: middle-left;
+}
+#orbit-panel .closed-face > .fold-picture {
+    -unity-background-image-tint-color: var(--text);
+}
+#arrival {
     height: 48px;
-    margin: 0;
     padding: 0 56px 0 8px;
-    color: rgb(255, 193, 91);
+    justify-content: flex-end;
+}
+#arrival-time {
+    margin: 0;
+    padding: 0;
     font-size: 16px;
     -unity-text-align: middle-right;
+}
+#arrival.flying > #arrival-time, #arrival > #map-clock {
+    display: none;
+}
+#arrival.flying > #map-clock {
+    display: flex;
+}
+#map-clock .fraction {
+    width: 17px;
 }
 #tracks {
     height: 202px;
     margin-top: -6px;
 }
+#tracks > .floating-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0;
+}
+#tracks.live > .floating-label {
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+#tracks > .floating-label.shown {
+    opacity: 1;
+}
+#radii > .absent {
+    display: none;
+}
+#radii {
+    height: 21px;
+    justify-content: center;
+}
+#ap-value {
+    margin-left: 14px;
+}
 #orbit-key {
     margin: 6px 12px 0;
     padding-top: 6px;
     border-top-width: 1px;
-    border-top-color: rgb(62, 70, 105);
+    border-top-color: var(--line);
     justify-content: center;
 }
 #light-key {
@@ -451,38 +547,36 @@
 }
 #sun-icon {
     background-image: url("Lucide/sun.png");
-    -unity-background-image-tint-color: rgb(110, 239, 239);
+    -unity-background-image-tint-color: var(--sunlight);
 }
 #shadow-icon {
     margin-left: 14px;
     background-image: url("Lucide/eclipse.png");
-    -unity-background-image-tint-color: rgb(161, 177, 255);
+    -unity-background-image-tint-color: var(--shadow);
 }
 #shadow-key {
-    color: rgb(161, 177, 255);
+    color: var(--shadow);
 }
-#current, #sun-key {
-    color: rgb(110, 239, 239);
+#sun-key {
+    color: var(--sunlight);
 }
 #target-line {
     margin: 0 5px 0 14px;
     width: 22px;
     height: 2px;
-    background-color: rgb(255, 193, 91);
+    background-color: var(--target);
 }
-#target {
-    color: rgb(255, 193, 91);
-}
-/* A panel that shrinks to its icon. The icon keeps its corner; open, the panel is as wide as the others on its side. */
+/* A panel that shrinks to its icon, and then has no clay of its own. The icon keeps its corner; open, the panel is as wide as the
+   others on its side. */
 .panel.fold {
     width: 48px;
     height: 48px;
-    border-radius: 16px;
-    background-color: rgba(17, 22, 52, 0);
+    border-radius: var(--round-panel);
+    --kind: "none";
 }
 .panel.fold.open {
     width: 276px;
-    background-color: rgba(17, 22, 52, 0.94);
+    --kind: "panel";
 }
 /* At the left and at the bottom the icon stands in that corner of its panel, with its badge. */
 .fold.left > .fold-icon {
@@ -510,52 +604,75 @@
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: 4px;
-    border-radius: 16px;
-    background-color: rgb(50, 64, 101);
-    border-color: rgb(29, 38, 72);
+    border-radius: var(--round-button);
 }
-.open > .fold-icon {
-    background-color: rgb(137, 235, 222);
-    border-color: rgb(51, 151, 151);
+/* Two pictures turn in it. What hides outside its edge would hide its shadow too, so a window in it does. */
+.panel > .fold-icon {
+    overflow: visible;
+}
+.fold-window {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: var(--round-button);
+}
+.fold-window.turning {
+    overflow: hidden;
 }
 .closed-face, .open-face {
     align-items: center;
     justify-content: center;
 }
-.closed-face {
-    background-color: rgb(50, 64, 101);
-}
-.open-face {
-    background-color: rgb(137, 235, 222);
-}
-.gold .open-face {
-    background-color: rgb(255, 198, 93);
-}
-/* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
-.fold-icon:active > .face {
-    background-color: rgba(0, 0, 0, 0);
-}
 .closed-face > .fold-picture {
     width: 22px;
     height: 22px;
-    -unity-background-image-tint-color: rgb(137, 235, 222);
+    -unity-background-image-tint-color: var(--sign);
 }
+/* Pushed in, the sign lies a little lower and further away. */
 .open-face > .fold-picture {
-    width: 26px;
-    height: 26px;
-    -unity-background-image-tint-color: rgb(17, 22, 52);
+    width: 24.7px;
+    height: 24.7px;
+    top: 1px;
+}
+.fold-picture {
+    --kind: "sign";
+    --face: rgba(0, 0, 0, 0);
 }
 .fold-sum {
+    /* Digits end above their line, so the pair would stand too high. */
+    margin-bottom: -2.5px;
     flex-direction: row;
     align-items: center;
-    color: rgb(137, 235, 222);
+    color: var(--sign);
 }
+/* Below the digits a line is empty, which would push the pair up. */
 .fold-value {
-    margin: 0;
+    margin: 0 0 -2px;
     padding: 0;
-    color: rgb(137, 235, 222);
+    color: var(--sign);
     font-size: 11px;
+}
+/* Phones have no margin at a label, so these two have none anywhere: their pair stands the same in every layout. */
+.fold-sum > .fold-value, #fleet-toggle .fold-value {
+    margin-bottom: 0;
+}
+/* The button has its new colour from the first moment of a turn, so what leaves it has the ink of that too: light on the shut one,
+   dark on mint. */
+.open-face > .fold-picture {
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.open-face > .fold-value {
+    color: var(--button-ink);
+}
+.open > .fold-icon .fold-picture, #resources-panel.open .closed-face > .fold-picture,
+#orbit-panel.open .closed-face > .fold-picture {
+    -unity-background-image-tint-color: var(--chosen-ink);
+    --kind: "none";
+}
+.open > .fold-icon .fold-sum, .open > .fold-icon .fold-value, #resources-panel.open .fold-value, #orbit-panel.open #folded-clock {
+    color: var(--chosen-ink);
 }
 .fold-body {
     display: none;
@@ -567,16 +684,27 @@
     right: 18px;
     top: 18px;
 }
+/* Open, it is the floor under the speeds. */
+#simulation-panel.open {
+    --kind: "groove";
+    --face: var(--groove);
+}
 #simulation-panel .fold-picture {
     background-image: url("Lucide/timer.png");
 }
 #speeds {
     height: 100%;
     margin: 0 51px 0 3px;
+    /* Of a bare sign. That of a covered one is the lump's. */
+    color: var(--sign);
+}
+/* The lump under the chosen speed, which slides from one to the next. */
+#speeds .choice-lump {
+    border-radius: var(--round-speed);
 }
 #speeds Button {
     flex-grow: 1;
-    /* More than the outline of a button takes, or the one that has it gets wider than the others. */
+    /* Not by its words, so that all are equally wide. */
     flex-basis: 8px;
     flex-direction: column;
     align-items: center;
@@ -585,22 +713,38 @@
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: 4px;
-    border-radius: 14px;
-    border-color: rgba(17, 22, 52, 0);
-    background-color: rgba(17, 22, 52, 0);
-    color: rgb(137, 235, 222);
+    border-radius: var(--round-speed);
+    --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
+    background-color: rgba(0, 0, 0, 0);
+    color: var(--sign);
 }
 #speeds Button.chosen {
-    border-color: rgb(51, 151, 151);
-    background-color: rgb(137, 235, 222);
-    color: rgb(17, 22, 52);
+    color: var(--chosen-ink);
 }
-/* The padding keeps its sign level with the others. */
-#speeds Button.next {
-    padding-bottom: 4px;
+/* Around the speed that the time goes on with, over the whole button. */
+.next-ring {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
     border-width: 2px;
-    border-color: rgb(137, 235, 222);
+    border-radius: var(--round-speed);
+    border-color: var(--sign);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.next > .next-ring {
+    opacity: 1;
+}
+/* It never lies across the lump: it comes once the lump has left, and is gone when the lump arrives. No fade goes on
+   below, or its rest would show once the lump has passed. */
+.under-lump > .next-ring {
+    opacity: 0;
+    visibility: hidden;
+    transition-property: none;
 }
 #speeds .time-sign {
     height: 16px;
@@ -633,9 +777,6 @@
 }
 
 /* Phones, and larger UI sizes: everything takes less room. */
-.compact .panel {
-    border-radius: 16px;
-}
 .compact .unity-label {
     margin: 0;
     padding: 0;
@@ -653,9 +794,6 @@
 .compact #selection-panel {
     left: 8px;
     bottom: 8px;
-}
-.compact #ship-details {
-    padding: 6px 8px 4px;
 }
 .compact #fleet-panel {
     right: 8px;
@@ -677,17 +815,20 @@
 .compact .percent {
     width: 42px;
 }
-.compact #selection-panel #collect, .compact #selection-panel #sell, .compact #selection-panel #refit {
-    font-size: 15px;
-    -unity-text-auto-size: best-fit 11px 15px;
+.compact .meter > .low-mark {
+    right: 48px;
 }
-.compact #tip {
-    width: 236px;
-    padding: 6px 10px;
+.compact #messages {
+    width: 182px;
+}
+.compact #messages .pop-up {
     font-size: 13px;
 }
-.compact #tip-amount {
-    font-size: 18px;
+.compact #messages .value {
+    margin-left: 5px;
+}
+.compact #refusal {
+    width: 236px;
 }
 .compact #simulation-panel {
     top: 8px;
@@ -705,13 +846,36 @@
     font-size: 12px;
 }
 .compact #orbit-panel > .fold-body {
-    padding-bottom: 8px;
+    padding-bottom: 5px;
 }
 .compact #arrival-time {
     font-size: 14px;
 }
 .compact #tracks {
     height: 92px;
+}
+.compact #orbit-panel .two-places {
+    width: 15px;
+}
+.compact #orbit-panel .three-places {
+    width: 22px;
+}
+.compact #map-clock .fraction {
+    width: 16px;
+}
+.compact #orbit-panel .floating-label {
+    font-size: 12px;
+}
+.compact #orbit-panel .bead {
+    width: 26px;
+    height: 19px;
+}
+.compact #orbit-panel .bead.symbol {
+    width: 19px;
+    font-size: 13px;
+}
+.compact #radii {
+    height: 19px;
 }
 .compact #orbit-key {
     margin: 4px 8px 0;
@@ -727,18 +891,27 @@
 /* A small phone, or a larger size on one: the left column keeps clear of the followed ship. The ship's panel folds its
    name, as the fleet outlines which one it is, and the words and bars of its meters, which keep their icons and figures on a single
    line. The orbit folds its key. Sell and Refit, the longer words in most languages, take more of their row than Collect. */
-.compact.slim .panel.fold.left.open, .compact.slim #tip {
+.compact.slim .panel.fold.left.open, .compact.slim #refusal {
     width: 206px;
 }
+/* Three lines still leave the icon of the map in sight. */
+.compact.slim #refusal {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 13px;
+}
+.compact.slim #refusal.closable {
+    padding-right: 36px;
+}
 .compact.slim #resources-panel.open {
+    width: 152px;
+}
+.compact.slim #messages {
     width: 152px;
 }
 /* Room for a million. */
 .compact.slim #cash {
     padding: 0 2px 0 53px;
-}
-.compact.slim #ship-details {
-    padding: 6px 6px 4px;
 }
 .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge, .compact.slim #orbit-key, .compact.slim #light-key {
@@ -750,17 +923,21 @@
     justify-content: space-between;
 }
 .compact.slim .meter {
-    margin: 0;
+    margin-top: 0;
 }
 .compact.slim .percent {
     width: auto;
     margin-left: 3px;
 }
-.compact.slim #selection-panel #collect, .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
-    padding: 0 3px;
+/* Without a bar, at the corner of the sign. */
+.compact.slim .meter > .low-mark {
+    top: -6px;
+    left: 9px;
+    right: auto;
+    margin-top: 0;
 }
 .compact.slim #selection-panel #sell, .compact.slim #selection-panel #refit {
-    flex-grow: 1.2;
+    flex-grow: 1.05;
     margin-left: 2px;
 }
 .compact.slim #tracks {
@@ -780,13 +957,32 @@
 .compact.narrow #tracks {
     height: 56px;
 }
-.compact.narrow #orbit-panel > .fold-body {
-    padding-bottom: 6px;
+.compact.narrow #orbit-panel .one-place, #orbit-panel #folded-clock .one-place {
+    width: 7px;
 }
-.compact.narrow #tip {
-    padding: 4px 10px;
+.compact.narrow #orbit-panel .two-places {
+    width: 13.5px;
+}
+#orbit-panel #folded-clock .two-places {
+    width: 14px;
+}
+.compact.narrow #orbit-panel .three-places, #orbit-panel #folded-clock .three-places {
+    width: 20px;
+}
+.compact.narrow #map-clock .fraction {
+    width: 15px;
+}
+.compact.narrow #orbit-panel .floating-label {
+    font-size: 11px;
+}
+.compact.narrow #orbit-panel .bead {
+    width: 24px;
+    height: 18px;
+}
+.compact.narrow #orbit-panel .bead.symbol {
+    width: 18px;
     font-size: 12px;
 }
-.compact.narrow #tip-amount {
-    font-size: 16px;
+.compact.narrow #orbit-panel > .fold-body {
+    padding-bottom: 3px;
 }

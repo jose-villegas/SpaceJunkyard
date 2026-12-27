@@ -44,10 +44,6 @@ namespace SpaceJunkyard.Tests
 
     public class SpaceJunkyardTests
     {
-        // How far a pixel moves from the empty view where clay covers it, and at most where only space shows.
-        private const float Clay = 0.1f;
-        private const float Space = 0.05f;
-
         [Test]
         public void MobileRotation_OnlyAllowsBothLandscapeOrientations()
         {
@@ -59,7 +55,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator MobileProjection_PinchAndDragUseSmallAtlas()
+        public IEnumerator ClayWorkshop_PinchesAndDragsByTouch()
         {
             yield return new EnterPlayMode();
             var previous = QualitySettings.GetQualityLevel();
@@ -69,7 +65,7 @@ namespace SpaceJunkyard.Tests
                 var mobile = System.Array.IndexOf(QualitySettings.names, "Mobile");
                 Assert.GreaterOrEqual(mobile, 0);
                 QualitySettings.SetQualityLevel(mobile);
-                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayWorkshop.unity",
                     new LoadSceneParameters(LoadSceneMode.Single));
                 Assert.IsTrue(Camera.main.GetComponent<UniversalAdditionalCameraData>().renderPostProcessing, "Phones have the curve too");
                 yield return WithInput(CheckTouch);
@@ -97,151 +93,6 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayWorkshop.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return WithInput(CheckWorkshop);
-        }
-
-        [UnityTest]
-        public IEnumerator ClayProjection_ZoomsAndRebakesAfterEdit()
-        {
-            yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return WithInput(CheckProjection);
-        }
-
-        [UnityTest]
-        public IEnumerator ClayProjection_DrawsTheBlueprintHoldAndRotation()
-        {
-            yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return null;
-            var camera = Camera.main;
-            camera.GetComponent<ClayWorkshop>().enabled = false;
-            camera.transform.SetPositionAndRotation(Vector3.up * 20, Quaternion.Euler(90, 0, 0));
-            camera.orthographicSize = 5;
-            var target = RenderTexture.GetTemporary(1280, 800, 24);
-            camera.targetTexture = target;
-            try
-            {
-                var stern = new Vector3(3, 0, 0);
-                var side = new Vector3(0.55f, 0, 2.95f);
-                var blueprint = ShipBlueprintTests.Mochi();
-                var before = RenderBlueprint(camera, blueprint, stern, side);
-                Assert.Less(math.cmax(before), 0.3f, "The reference should leave both points empty");
-                blueprint = ShipBlueprintTests.Mochi("hold.large");
-                blueprint.Parts[1].Rotation = Quaternion.Euler(0, 90, 0);
-                var after = RenderBlueprint(camera, blueprint, stern, side);
-                Assert.Greater(after.x, 0.4f, "Missing large hold");
-                Assert.Greater(after.y, 0.4f, "Missing rotated booster");
-            }
-            finally
-            {
-                camera.targetTexture = null;
-                RenderTexture.ReleaseTemporary(target);
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator ClayProjection_MeltsOnlySoftNeighboursTogether()
-        {
-            yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return null;
-            var camera = Camera.main;
-            camera.GetComponent<ClayWorkshop>().enabled = false;
-            camera.transform.SetPositionAndRotation(Vector3.up * 20, Quaternion.Euler(90, 0, 0));
-            camera.orthographicSize = 5;
-            var target = RenderTexture.GetTemporary(1280, 800, 24);
-            camera.targetTexture = target;
-            try
-            {
-                // An arm hangs over one of the gaps.
-                GameObject.Find("Projected ship").transform.Find("Solar wings").gameObject.SetActive(false);
-                var ship = PartJoinTests.Chain(out var first, out var second);
-                var inner = PartJoinTests.Inner(first);
-                var outer = PartJoinTests.Outer(first);
-                // The gaps lie on the tanks' dark caps, so clay is told from space by how far it moves the pixel.
-                var soft = Coverage(camera, ship, inner, outer);
-                TestContext.WriteLine($"soft {soft}");
-                Assert.Greater(math.cmin(soft), Clay, "Soft clay fills both gaps");
-                second.Join = World.Ships.ClayJoin.Hard;
-                var mixed = Coverage(camera, ship, inner, outer);
-                TestContext.WriteLine($"mixed {mixed}");
-                Assert.Greater(mixed.x, Clay, "The soft seam stays");
-                Assert.Less(mixed.y, Space, "The hard part stands clear");
-                Assert.Greater(RenderPixel(camera, second.Position).r, 0.4f, "It is still drawn");
-                first.Join = World.Ships.ClayJoin.Hard;
-                second.Join = World.Ships.ClayJoin.Soft;
-                mixed = Coverage(camera, ship, inner, outer);
-                TestContext.WriteLine($"split {mixed}");
-                Assert.Less(math.cmax(mixed), Space, "A hard part in the middle splits both seams");
-            }
-            finally
-            {
-                camera.targetTexture = null;
-                RenderTexture.ReleaseTemporary(target);
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator ClayProjection_PaintsEachSurfaceOfAMixedShip()
-        {
-            yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/ClayProjection.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return null;
-            var camera = Camera.main;
-            camera.GetComponent<ClayWorkshop>().enabled = false;
-            camera.transform.SetPositionAndRotation(Vector3.up * 20, Quaternion.Euler(90, 0, 0));
-            camera.orthographicSize = 5;
-            var target = RenderTexture.GetTemporary(1280, 800, 24);
-            camera.targetTexture = target;
-            try
-            {
-                GameObject.Find("Projected ship").transform.Find("Solar wings").gameObject.SetActive(false);
-                var ship = PartJoinTests.SeamBesideBooster(out var booster);
-                // High enough that the camera sees the part of the seam it nearly touches.
-                ship.Parts[1].Position.z = 1;
-                booster.Position = new Vector3(0, 0.24f, 2.099f);
-                var side = booster.Position + 0.3f * Vector3.right;
-                var painted = SeamHues(camera, ship);
-                var barrel = Hue(RenderPixel(camera, side));
-                RenderBlueprint(camera, ShipBlueprintTests.Harden(ship), side, side);
-                Assert.Less(math.distance(Hue(RenderPixel(camera, side)), barrel), 0.02f, "The booster keeps its paint");
-                ship.Parts.Remove(booster);
-                ship.Parts[1].Join = World.Ships.ClayJoin.Soft;
-                var alone = SeamHues(camera, ship);
-                var farthest = 0f;
-                for (var i = 0; i < painted.Length; i++)
-                {
-                    farthest = math.max(farthest, math.distance(painted[i], alone[i]));
-                }
-                Debug.Log($"The booster changes the colour of the seam by up to {farthest}");
-                Assert.Less(farthest, 0.2f, "The soft seam keeps its paint");
-            }
-            finally
-            {
-                camera.targetTexture = null;
-                RenderTexture.ReleaseTemporary(target);
-            }
-        }
-
-        private static float3[] SeamHues(Camera camera, World.Ships.ShipBlueprint ship)
-        {
-            RenderBlueprint(camera, ship, default, default);
-            var hues = new float3[5];
-            for (var i = 0; i < hues.Length; i++)
-            {
-                hues[i] = Hue(RenderPixel(camera, new Vector3(0.1f * (i - 2), 0, 1.44f)));
-            }
-            return hues;
-        }
-
-        // A neighbour also darkens the clay, so compare colour without brightness. Bright clay still shifts a little.
-        private static float3 Hue(Color color)
-        {
-            return math.normalizesafe(new float3(color.r, color.g, color.b));
         }
 
         [UnityTest]
@@ -278,11 +129,7 @@ namespace SpaceJunkyard.Tests
             // Earth's longest spawn interval is 20 seconds.
             Time.timeScale = 10;
             var end = world.Time.ElapsedTime + 21;
-            while (world.Time.ElapsedTime < end)
-            {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "Waiting for ECS simulation time");
-                yield return null;
-            }
+            yield return TestClock.Trip(15, () => world.Time.ElapsedTime >= end);
             Time.timeScale = 1;
 
             var position = manager.GetComponentData<LocalToWorld>(target).Position;
@@ -312,7 +159,7 @@ namespace SpaceJunkyard.Tests
             var initial = math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
                 manager.GetComponentData<LocalToWorld>(station).Position);
             Assert.Less(initial, 2, "The first cell should start inside the station");
-            yield return AwaitChange(() => math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
+            yield return TestClock.Trip(15, () => math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
                 manager.GetComponentData<LocalToWorld>(station).Position) > 3);
             Assert.AreEqual(anchor, manager.GetComponentData<Parent>(cell).Value);
         }
@@ -445,26 +292,30 @@ namespace SpaceJunkyard.Tests
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
             Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
-            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
             CheckPanels(manager, ship, false);
             Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed, "Collect must leave the clock alone");
             var status = panel.Q<Label>("status");
-            yield return AwaitChange(() => status.text == "Matching orbit" && MaximumRadius(current) > 30);
+            yield return TestClock.Trip(15, () => status.text == "Matching orbit" && MaximumRadius(current) > 30);
             Assert.AreNotEqual("100%", percent.text);
             Assert.Less(MaximumRadius(current), 44);
             Assert.IsFalse(details.ClassListContains("open"));
             Submit(toggle);
-            yield return AwaitChange(() => details.ClassListContains("open") &&
-                details.Q<Label>("arrival-time").text.StartsWith("Arrival"));
+            var mapClock = details.Q("map-clock");
+            yield return AwaitChange(() => details.ClassListContains("open") && mapClock.layout.width > 0);
             Assert.AreEqual(DisplayStyle.Flex, details.Q("target-key").resolvedStyle.display);
-            Assert.That(details.Q<Label>("arrival-time").text, Does.Match(@"^Arrival \d+:\d{2}$"));
+            Assert.AreEqual(FloatingLabel.Timer, mapClock.Q<Label>(className: "bead").text);
+            Assert.That(mapClock.Q<Label>(className: "whole").text, Does.Match(@"^\d+$"));
+            Assert.AreEqual(":", mapClock.Q<Label>(className: "separator").text);
+            Assert.That(mapClock.Q<Label>(className: "fraction").text, Does.Match(@"^\d{2}$"));
             text.Use(text.Set.Find("fr"));
-            yield return AwaitChange(() => details.Q<Label>("arrival-time").text.StartsWith("Arrivée"));
-            Assert.That(details.Q<Label>("radii").text, Does.StartWith("Périgée"));
+            yield return AwaitChange(() => details.Q("pe-value").Q<Label>(className: "separator").text == ",");
+            Assert.AreEqual("Pe", details.Q("pe-value").Q<Label>(className: "bead").text);
+            Assert.AreEqual("Ap", details.Q("ap-value").Q<Label>(className: "bead").text);
             Assert.AreEqual("Cible", details.Q<Label>("target").text);
             Assert.AreEqual("À l’ombre", details.Q<Label>("shadow-key").text);
             text.Use(text.Source);
-            yield return AwaitChange(() => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return TestClock.Trip(15, () => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
             yield return AwaitChange(() => status.text == "Matching orbit");
             Assert.IsTrue(current.loop);
             Submit(simulation.Q<Button>("speed-120"));
@@ -474,7 +325,7 @@ namespace SpaceJunkyard.Tests
             yield return CheckCameraLock(manager, ship, camera);
             CheckPanels(manager, ship, true);
             Submit(simulation.Q<Button>("speed-20"));
-            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
+            yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
             CheckPanels(manager, ship, false);
             Assert.AreEqual("Matching orbit", status.text);
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
@@ -482,7 +333,7 @@ namespace SpaceJunkyard.Tests
             var source = manager.GetComponentData<GarbageSpawnControl>(order.Target);
             Assert.AreEqual(order.Target, manager.GetComponentData<Parent>(source.Station).Value);
             var first = manager.GetBuffer<GarbageInstanceEntry>(order.Target)[0].Entity;
-            yield return AwaitChange(() => manager.GetComponentData<ShipCargo>(ship).Count > 0);
+            yield return TestClock.Trip(15, () => manager.GetComponentData<ShipCargo>(ship).Count > 0);
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
             yield return AwaitChange(() => current.loop && !marker.enabled);
             Assert.IsFalse(target.enabled);
@@ -943,141 +794,44 @@ namespace SpaceJunkyard.Tests
         private static IEnumerator CheckTouch(Keyboard keyboard, Mouse mouse)
         {
             var camera = Camera.main;
-            var material = GameObject.Find("Projected ship").GetComponent<MeshRenderer>().sharedMaterial;
-            yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
-            Assert.AreEqual(864, material.GetTexture("_PaintAtlas").width);
-            Assert.AreEqual(26f, camera.orthographicSize, 0.01f);
-            var root = camera.GetComponent<UIDocument>().rootVisualElement;
-            var toolbar = root.Q("touch-controls");
-            Assert.AreEqual(7, toolbar.childCount);
-            var panels = (Button)toolbar[5];
-            Assert.AreEqual("Panels", panels.text);
-            Submit(panels);
-            var tip = GameObject.Find("Projected ship").transform.Find("Solar wings/Port/Pleat 4");
-            yield return AwaitChange(() => tip.localPosition.magnitude > 1);
-            Assert.AreEqual(1, material.GetFloat("_Fade"));
+            var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
+            yield return AwaitChange(() => mesh.vertexCount > 0);
+            Assert.AreEqual(6, camera.GetComponent<UIDocument>().rootVisualElement.Q("touch-controls").childCount);
+            var size = camera.orthographicSize;
+            yield return Pinch(camera, 0.05f, 0.3f, () => camera.orthographicSize < 0.6f * size);
+            yield return Pinch(camera, 0.3f, 0.05f, () => camera.orthographicSize > 1.3f * size);
             var screen = Touchscreen.current;
-            var center = new Vector2(camera.pixelWidth, camera.pixelHeight) * 0.5f;
-            var step = Vector2.right * camera.pixelWidth * 0.05f;
-            Touch(screen, 1, TouchPhase.Began, center - step);
-            Touch(screen, 2, TouchPhase.Began, center + step);
-            yield return null;
-            Touch(screen, 1, TouchPhase.Moved, center - step * 6);
-            Touch(screen, 2, TouchPhase.Moved, center + step * 6);
-            yield return AwaitChange(() => camera.orthographicSize < 5);
-            Touch(screen, 1, TouchPhase.Ended, center - step * 6);
-            yield return null;
-            Touch(screen, 2, TouchPhase.Ended, center + step * 6);
-            yield return null;
-            var start = camera.WorldToScreenPoint(new Vector3(0.55f, -0.13f, 1.84f));
-            var end = camera.WorldToScreenPoint(new Vector3(-1, -0.13f, 1.84f));
+            var start = camera.WorldToScreenPoint(new Vector3(0.55f, -0.13f, -1.84f));
+            var end = camera.WorldToScreenPoint(new Vector3(-0.5f, -0.13f, -2.6f));
             Touch(screen, 3, TouchPhase.Began, start);
             yield return null;
             Touch(screen, 3, TouchPhase.Moved, end);
             yield return null;
             Touch(screen, 3, TouchPhase.Ended, end);
+            yield return AwaitChange(() => mesh.bounds.min.z < -3.1f);
+        }
+
+        // Two fingers move evenly from the middle, by shares of the width of the screen.
+        private static IEnumerator Pinch(Camera camera, float from, float to, System.Func<bool> done)
+        {
+            var screen = Touchscreen.current;
+            var center = new Vector2(camera.pixelWidth, camera.pixelHeight) * 0.5f;
+            var across = Vector2.right * camera.pixelWidth;
+            Touch(screen, 1, TouchPhase.Began, center - from * across);
+            Touch(screen, 2, TouchPhase.Began, center + from * across);
             yield return null;
-            Assert.AreEqual(-1, material.GetVectorArray("_Pieces")[0].x, 0.05f);
+            Touch(screen, 1, TouchPhase.Moved, center - to * across);
+            Touch(screen, 2, TouchPhase.Moved, center + to * across);
+            yield return AwaitChange(done);
+            Touch(screen, 1, TouchPhase.Ended, center - to * across);
+            yield return null;
+            Touch(screen, 2, TouchPhase.Ended, center + to * across);
+            yield return null;
         }
 
         private static void Touch(Touchscreen screen, int id, TouchPhase phase, Vector2 position)
         {
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = id, phase = phase, position = position });
-        }
-
-        private static IEnumerator CheckProjection(Keyboard keyboard, Mouse mouse)
-        {
-            var camera = Camera.main;
-            var target = RenderTexture.GetTemporary(1280, 800, 24);
-            camera.targetTexture = target;
-            try
-            {
-                var ship = GameObject.Find("Projected ship");
-                var material = ship.GetComponent<MeshRenderer>().sharedMaterial;
-                Assert.IsTrue(material.shader.isSupported);
-                Assert.AreEqual(4, ship.GetComponent<MeshFilter>().sharedMesh.vertexCount);
-                yield return AwaitChange(() => material.GetFloat("_Count") == 2);
-                Assert.AreEqual(0, material.GetFloat("_Fade"));
-                Assert.Greater(RenderPixel(camera, Vector3.zero).r, 0.4f, "Missing direct ship");
-                for (var i = 0; i < 7; i++)
-                {
-                    InputSystem.QueueStateEvent(mouse, new MouseState { scroll = Vector2.down * 120 });
-                    yield return null;
-                    if (i == 3)
-                    {
-                        yield return AwaitChange(() => material.GetFloat("_Fade") > 0);
-                        Assert.Less(material.GetFloat("_Fade"), 1);
-                    }
-                }
-                yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
-                Assert.Greater(RenderPixel(camera, Vector3.zero).r, 0.4f, "Missing angled impostor");
-                yield return PressKey(keyboard, Key.G, () => camera.transform.forward.y < -0.99f);
-                Assert.AreEqual(80.12f, camera.orthographicSize, 0.01f);
-                Assert.AreEqual(1, material.GetFloat("_Fade"));
-                var outer = ship.transform.Find("Solar wings/Starboard/Pleat 4");
-                yield return PressKey(keyboard, Key.P, () => outer.localPosition.magnitude > 1);
-                Assert.AreEqual(1, material.GetFloat("_Fade"), "Folding should keep the existing hull atlas");
-                var light = -RenderSettings.sun.transform.forward;
-                yield return AwaitChange(() => Vector3.Dot(outer.up, light) > 0.9999f);
-                Assert.AreEqual(1, material.GetFloat("_Fade"));
-                Assert.Greater(RenderPixel(camera, outer.position).b, 0.35f, "Missing panel beside the impostor");
-                var tank = Vector3.right * 2.7f;
-                Assert.Less(RenderPixel(camera, tank).r, 0.3f);
-                InputSystem.QueueStateEvent(mouse, new MouseState { position = camera.WorldToScreenPoint(tank) });
-                yield return PressKey(keyboard, Key.Digit2, () => material.GetFloat("_Count") == 3);
-                Assert.AreEqual(0, material.GetFloat("_Fade"), "Stale atlas visible after edit");
-                yield return AwaitChange(() => material.GetFloat("_Fade") == 1);
-                Assert.Greater(RenderPixel(camera, tank).r, 0.5f, "Missing tank in rebaked overhead view");
-            }
-            finally
-            {
-                camera.targetTexture = null;
-                RenderTexture.ReleaseTemporary(target);
-            }
-        }
-
-        // How far the clay moves each pixel from the empty view: clay of any colour against nothing but the backdrop.
-        private static float2 Coverage(Camera camera, World.Ships.ShipBlueprint blueprint, Vector3 a, Vector3 b)
-        {
-            var bare = JsonUtility.FromJson<World.Ships.ShipBlueprint>(JsonUtility.ToJson(blueprint));
-            bare.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
-            var projection = Object.FindAnyObjectByType<ClayProjection>();
-            projection.Render(camera, ShipClay.Build(bare), true, true, new Label());
-            var (emptyA, emptyB) = (RenderPixel(camera, a), RenderPixel(camera, b));
-            projection.Render(camera, ShipClay.Build(blueprint), true, true, new Label());
-            return new float2(Apart(RenderPixel(camera, a), emptyA), Apart(RenderPixel(camera, b), emptyB));
-        }
-
-        private static float Apart(Color one, Color other)
-        {
-            return Mathf.Max(Mathf.Abs(one.r - other.r), Mathf.Max(Mathf.Abs(one.g - other.g), Mathf.Abs(one.b - other.b)));
-        }
-
-        private static float2 RenderBlueprint(Camera camera, World.Ships.ShipBlueprint blueprint, Vector3 a, Vector3 b)
-        {
-            // Dragging holds back the atlas, so this reads the field directly.
-            Object.FindAnyObjectByType<ClayProjection>().Render(camera, ShipClay.Build(blueprint), true, true, new Label());
-            return new float2(RenderPixel(camera, a).r, RenderPixel(camera, b).r);
-        }
-
-        private static Color RenderPixel(Camera camera, Vector3 point)
-        {
-            // Read the final frame: a valid bake can still fail to display on the quad.
-            var screen = camera.WorldToScreenPoint(point);
-            var previous = RenderTexture.active;
-            var pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
-            try
-            {
-                camera.Render();
-                RenderTexture.active = camera.targetTexture;
-                pixel.ReadPixels(new Rect(Mathf.Floor(screen.x), Mathf.Floor(screen.y), 1, 1), 0, 0);
-                return pixel.GetPixel(0, 0);
-            }
-            finally
-            {
-                RenderTexture.active = previous;
-                Object.Destroy(pixel);
-            }
         }
 
         private static IEnumerator Drag(Mouse mouse, Vector3 start, Vector3 end)

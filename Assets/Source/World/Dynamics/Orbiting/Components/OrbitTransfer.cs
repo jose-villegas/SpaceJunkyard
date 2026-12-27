@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Saves;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -18,6 +19,15 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             _axis = axis;
             _eccentricity = eccentricity;
             _angle = angle;
+        }
+
+        internal OrbitShape(in SavedShape saved) : this(saved.Axis, saved.Eccentricity, saved.Angle)
+        {
+        }
+
+        internal SavedShape Store()
+        {
+            return new SavedShape { Axis = _axis, Eccentricity = _eccentricity, Angle = _angle };
         }
 
         internal bool SamePath(OrbitShape other)
@@ -60,9 +70,43 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public OrbitShape Shape { get; private set; }
         public double Speed { get; private set; }
         public double BurnDeltaV { get; private set; }
+        // Of the burn under way, whenever it began.
+        internal double Impulse => !Burning ? 0 : Circularizing ? _impulses.y : _impulses.x;
         public double TotalDeltaV => math.csum(math.abs(_impulses));
         public double Heading { get; private set; }
         public Orbiter Arrival => _arrival;
+        // When the ship would be at the point where Arrival is, had its second burn taken no time.
+        internal double UntilArrival => _duration - _elapsed;
+
+        // Speed, heading and shape are only worked out while time passes, so a paused game needs them from the save.
+        internal OrbitTransfer(in SavedFlight saved)
+        {
+            this = default;
+            _halfBurn = saved.HalfBurn;
+            _duration = saved.Duration;
+            _elapsed = saved.Elapsed;
+            _departure = saved.Departure;
+            _arrival = new Orbiter(saved.Arrival);
+            _axis = saved.Axis;
+            _eccentricity = saved.Eccentricity;
+            _sweep = saved.Sweep;
+            _impulses = new double2(saved.FirstImpulse, saved.SecondImpulse);
+            _ignited = saved.Ignited;
+            Shape = new OrbitShape(saved.Shape);
+            Speed = saved.Speed;
+            Heading = saved.Heading;
+        }
+
+        internal readonly SavedFlight Store()
+        {
+            return new SavedFlight
+            {
+                HalfBurn = _halfBurn, Duration = _duration, Elapsed = _elapsed, Departure = _departure,
+                Arrival = _arrival.Store(), Axis = _axis, Eccentricity = _eccentricity, Sweep = _sweep,
+                FirstImpulse = _impulses.x, SecondImpulse = _impulses.y, Ignited = _ignited,
+                Shape = Shape.Store(), Speed = Speed, Heading = Heading
+            };
+        }
 
         public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8,
             double preparation = 0)
@@ -116,7 +160,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 _arrival = target,
                 _sweep = sweep
             };
-            plan._impulses = new double2(plan.Impulse(false, mass), plan.Impulse(true, mass));
+            plan._impulses = new double2(plan.FindImpulse(false, mass), plan.FindImpulse(true, mass));
             return plan;
         }
 
@@ -201,7 +245,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return math.clamp(burnSeconds * 0.5, 0, duration * 0.02);
         }
 
-        private readonly double Impulse(bool arrival, double mass)
+        private readonly double FindImpulse(bool arrival, double mass)
         {
             // Vis-viva in the same distance and time units as Orbiter.Period.
             var point = arrival ? _arrival : new Orbiter(_axis * (1 - _eccentricity));

@@ -11,7 +11,6 @@ namespace SpaceJunkyard.World.Ships
     internal sealed class ShipDraft
     {
         internal const int MaxSteps = 64;
-        private const string Hull = "hull.command";
 
         private readonly ShipCatalog _catalog;
         // Each step as the ship was before it, whether another design took its place, and whether it was on trial.
@@ -25,9 +24,15 @@ namespace SpaceJunkyard.World.Ships
         private bool _changed;
         // Revision that the last comparison with the start was about.
         private int _compared;
+        private ShipSpecs _plain;
+        // The burn time of the last balance, which stays until the next is worked out. Zero if there was no
+        // push, null for a design that never had a balance.
+        private float? _balanced;
 
         internal ShipBlueprint Blueprint { get; private set; }
+        // With the last balance. A design that never had one counts every engine at full.
         internal ShipSpecs Specs { get; private set; }
+        internal bool Balanced => _balanced != null;
         // Goes up with every edit, so work done for an older design can be told apart.
         internal int Revision { get; private set; }
         internal bool CanUndo => _history.Count > 0;
@@ -48,17 +53,25 @@ namespace SpaceJunkyard.World.Ships
         }
         internal bool Full => Blueprint.Parts.Count >= ShipBlueprint.MaxParts;
 
-        internal ShipDraft(ShipCatalog catalog, string name) : this(catalog, Bare(Fit(name)))
+        internal ShipDraft(ShipCatalog catalog, string name) : this(catalog, Bare(catalog.Hull(), Fit(name)))
         {
             _named = true;
         }
 
-        internal ShipDraft(ShipCatalog catalog, ShipBlueprint start)
+        // Burn seconds are from an earlier balance of the same design, zero if there was none.
+        internal ShipDraft(ShipCatalog catalog, ShipBlueprint start, float burnSeconds = 0)
         {
             _catalog = catalog;
+            _balanced = burnSeconds > 0 ? burnSeconds : null;
             _start = JsonUtility.ToJson(start);
             Blueprint = start;
             Derive();
+        }
+
+        internal void Balance(in ShipBalance balance)
+        {
+            _balanced = balance.BurnSeconds;
+            Fit();
         }
 
         // Everything between Begin and End is undone in one step.
@@ -186,6 +199,7 @@ namespace SpaceJunkyard.World.Ships
             _history[^1] = (_history[^1].Ship, true, Trial);
             Blueprint = blueprint;
             Trial = false;
+            _balanced = null;
             Derive();
             End();
         }
@@ -203,6 +217,7 @@ namespace SpaceJunkyard.World.Ships
             Blueprint = JsonUtility.FromJson<ShipBlueprint>(ship);
             _history.RemoveAt(_history.Count - 1);
             Revision++;
+            _balanced = replaced ? null : _balanced;
             Derive();
             return replaced;
         }
@@ -236,6 +251,21 @@ namespace SpaceJunkyard.World.Ships
             {
                 throw new InvalidOperationException(error);
             }
+            _plain = specs;
+            Fit();
+        }
+
+        private void Fit()
+        {
+            var specs = _plain;
+            if (_balanced > 0)
+            {
+                specs.Balance(_balanced.Value);
+            }
+            else if (_balanced != null)
+            {
+                specs.Unbalance();
+            }
             Specs = specs;
         }
 
@@ -264,13 +294,13 @@ namespace SpaceJunkyard.World.Ships
             return name.TrimEnd();
         }
 
-        private static ShipBlueprint Bare(string name)
+        private static ShipBlueprint Bare(string hull, string name)
         {
             return new ShipBlueprint
             {
                 Version = ShipBlueprint.CurrentVersion,
                 Name = name,
-                Parts = { new ShipPart { Id = Hull, Position = Vector3.zero, Rotation = Quaternion.identity } }
+                Parts = { new ShipPart { Id = hull, Position = Vector3.zero, Rotation = Quaternion.identity } }
             };
         }
     }

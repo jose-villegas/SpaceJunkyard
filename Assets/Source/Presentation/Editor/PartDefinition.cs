@@ -18,11 +18,16 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const int MostBytes = 8 * 1024;
 
         public int Version;
+        // For ever: designs and saved games name their parts by it. One that is renamed or gone keeps them from opening.
         public string Id;
+        // Hull for the one part that all others hang on. It never moves, so it may be larger than they.
+        public string Role;
         public string Color;
         // The first one is the body. The others join it in this order.
         public DefinitionShape[] Shapes;
         public DefinitionStamp[] Stamps;
+        // Where the exhaust of an engine leaves it, along x.
+        public double[] Flame;
 
         // Throws a FormatException that says what is wrong.
         internal static PartDefinition Read(string text)
@@ -86,14 +91,15 @@ namespace SpaceJunkyard.Presentation.Editor
     [Serializable]
     internal sealed class DefinitionShape
     {
-        // Box, ball, or capsule along x.
+        // Box, ball, or capsule, cylinder and ring along x.
         public string Shape;
         // Add, unless it says cut or melt.
         public string Does;
         public double[] Place;
-        // Three sizes of a box, the width of a ball, or length and width of a capsule.
+        // Three sizes of a box, the width of a ball, length and width of a capsule or a cylinder, or width and thickness of
+        // a ring.
         public double[] Size;
-        // Corner radius of a box.
+        // Corner radius of a box or a cylinder.
         public double Round;
         // How far a melt flows, or how far the rim of a cut is rounded.
         public double Soft;

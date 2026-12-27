@@ -3,8 +3,7 @@
         <ui:VisualElement picking-mode="Ignore" style="position: absolute; top: 4%; left: 4%; align-items: flex-start; color: rgb(255, 242, 210);">
             <ui:Label name="title" text="CLAY WORKSHOP" style="font-size: 15px; letter-spacing: 3px; -unity-font-style: bold; color: rgb(118, 232, 214);" />
             <ui:Label name="status" style="font-size: 23px; -unity-font-style: bold;" />
-            <ui:Label name="projection" style="display: none; font-size: 17px; color: rgb(255, 192, 88);" />
-            <ui:Label name="navigation" text="P   Panels     •     G   Gameplay scale     •     Left / right to orbit" style="display: none; font-size: 14px;" />
+            <ui:Label name="navigation" style="display: none; font-size: 14px;" />
         </ui:VisualElement>
         <ui:VisualElement name="desktop" picking-mode="Ignore" style="position: absolute; bottom: 4%; left: 4%; right: 4%; flex-direction: row; justify-content: space-between; flex-wrap: wrap; color: rgb(255, 242, 210); font-size: 15px;">
             <ui:VisualElement>

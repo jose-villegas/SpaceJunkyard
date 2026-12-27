@@ -21,10 +21,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return cost <= Remaining + 1e-9;
         }
 
-        // Keeps the level, not the amount, so trading tanks back and forth never produces fuel.
+        // Keeps the level, not the amount, so trading tanks back and forth never produces fuel. A ship from a saved game may
+        // have more aboard than its tank holds.
         internal readonly ShipFuel Resize(double capacity)
         {
-            return new ShipFuel(capacity) { Remaining = Capacity > 0 ? capacity * (Remaining / Capacity) : 0 };
+            return new ShipFuel(capacity) { Remaining = Capacity > 0 ? capacity * math.min(1, Remaining / Capacity) : 0 };
         }
 
         internal void Refill(double seconds, double fullTankSeconds)

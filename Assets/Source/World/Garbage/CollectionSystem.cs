@@ -38,8 +38,14 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
                 var reach = StationBerth.Reach(state.EntityManager, ship);
+                var committed = flight.ValueRO.Remaining > 0 && !flight.ValueRO.AwaitsIgnition;
+                if (SystemAPI.HasComponent<Grounded>(ship))
+                {
+                    var berthed = StationBerth.Waiting(state.EntityManager, ship, reach);
+                    GoHome(ref order, ref request.ValueRW, !committed && !berthed);
+                }
                 // Short of energy for both burns, a ship keeps its order and leaves once it has charged.
-                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime) && energy.ValueRO.CanDepart)
+                if (ShouldPlan(ref order, ref request.ValueRW, cargo, clock.ElapsedTime, committed) && energy.ValueRO.CanDepart)
                 {
                     var craft = new CollectionRoute.Craft
                     {
@@ -99,8 +105,25 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
-        private static bool ShouldPlan(ref Collector order, ref CollectRequest request, ShipCargo cargo, double now)
+        // A ship that can no longer fly takes no orders. It still goes to a habitat, the only place that can refit it.
+        private static void GoHome(ref Collector order, ref CollectRequest request, bool stray)
         {
+            request = default;
+            if (stray && order.Phase == CollectionPhase.Idle)
+            {
+                order.Selling = true;
+                order.Phase = CollectionPhase.Searching;
+            }
+        }
+
+        // Only a loaded game has an idle ship in flight: the place it was bound for is gone since an update. Once ignited, both
+        // burns are committed, so an order waits until it arrives.
+        private static bool ShouldPlan(ref Collector order, ref CollectRequest request, ShipCargo cargo, double now, bool committed)
+        {
+            if (order.Phase == CollectionPhase.Idle && committed)
+            {
+                return false;
+            }
             var accepted = request.Pending && (!request.Sell || cargo.Count > 0);
             if (order.Phase == CollectionPhase.Idle && (accepted || cargo.Full))
             {
@@ -268,16 +291,8 @@ namespace SpaceJunkyard.World.Garbage
         private bool TryDepot(ref SystemState state, Entity anchor, float reach, out CollectionRoute.Dock dock,
             out FuelDepot depot)
         {
-            dock = default;
-            depot = default;
-            if (!StationBerth.Online(state.EntityManager, anchor, out var source) ||
-                !SystemAPI.TryGetComponent<FuelDepot>(source.Station, out depot) || depot.FullTankSeconds <= 0)
-            {
-                return false;
-            }
-            dock.Anchor = anchor;
-            dock.Orbit = depot.Berth(SystemAPI.GetComponent<Orbiter>(anchor), reach);
-            return true;
+            dock = new CollectionRoute.Dock { Anchor = anchor };
+            return StationBerth.TryDepot(state.EntityManager, anchor, reach, out dock.Orbit, out depot);
         }
 
         private void VisitDepot(ref SystemState state, ref Collector order, ref ShipFuel fuel,

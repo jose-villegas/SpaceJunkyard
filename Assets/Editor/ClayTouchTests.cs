@@ -32,41 +32,38 @@ namespace SpaceJunkyard.Tests
             var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
                 () => Assert.Fail("The menu never opened"));
-            AssertCorners(menu);
-            foreach (var name in new[] { "play", "settings" })
+            // Its colours come softly as it opens.
+            yield return new WaitUntil(() => menu.Q(className: "locking") == null, TimeSpan.FromSeconds(5), () => Assert.Fail("Still opening"));
+            foreach (var (name, light) in new[] { ("play", "go-light"), ("settings", "button-light") })
             {
                 var button = menu.Q<Button>(name);
-                var face = button.resolvedStyle.backgroundColor;
+                var face = PaletteTests.Face(button);
                 Hover(button, button.worldBound.center);
                 yield return Wait(0.1f);
-                Assert.Greater(button.resolvedStyle.backgroundColor.grayscale, face.grayscale, $"{name} answers the pointer");
+                Assert.AreEqual(PaletteTests.Named(light), (Color32)PaletteTests.Face(button), $"{name} answers the pointer");
                 Hover(button, new Vector2(-100, -100));
                 yield return Wait(0.1f);
-                Assert.AreEqual(face, button.resolvedStyle.backgroundColor, name);
+                Assert.AreEqual(face, PaletteTests.Face(button), name);
             }
             var settings = menu.Q<Button>("settings");
             var play = menu.Q<Button>("play");
-            var lip = settings.resolvedStyle.borderBottomColor;
             var neighbour = play.worldBound;
-            var rest = settings.resolvedStyle.backgroundColor;
+            // The mouse goes back over it, and then a finger lands there.
+            Hover(settings, settings.worldBound.center);
+            yield return Wait(0.1f);
+            var pictures = FacePictures.Count;
             Send(settings, TouchPhase.Began);
             CollectionAssert.AreEqual(Pressed, _motor.Pulses);
             yield return Wait(0.3f);
             Assert.Less(settings.resolvedStyle.scale.value.y, 0.95f, "It gives way");
-            foreach (var edge in new[] { settings.resolvedStyle.borderBottomColor, settings.resolvedStyle.borderLeftColor, settings.resolvedStyle.borderRightColor })
-            {
-                Assert.AreEqual((Color32)settings.resolvedStyle.backgroundColor, (Color32)edge, "Its lower edge and corners go into the face");
-            }
+            Assert.AreEqual(PaletteTests.Named("button"), (Color32)PaletteTests.Face(settings), "A finger points at nothing");
+            Assert.AreEqual(pictures, FacePictures.Count, "Pictures made for a touch");
             Assert.AreEqual(neighbour, play.worldBound, "Nothing around it moves");
             Send(settings, TouchPhase.Ended);
             Assert.AreEqual(DisplayStyle.Flex, menu.Q("sheet").style.display.value, "The work is done at once");
             Assert.AreEqual(2, _motor.Pulses.Count, "Nothing on release");
             yield return Wait(0.6f);
             Assert.AreEqual(StyleKeyword.Null, settings.style.scale.keyword);
-            Assert.AreEqual(StyleKeyword.Null, settings.style.borderBottomColor.keyword);
-            Assert.AreEqual(StyleKeyword.Null, settings.style.borderLeftColor.keyword);
-            Assert.AreNotEqual(settings.resolvedStyle.backgroundColor, lip);
-            Assert.AreEqual(rest, settings.resolvedStyle.backgroundColor, "No finger is left over it");
             yield return new ExitPlayMode();
         }
 
@@ -79,7 +76,6 @@ namespace SpaceJunkyard.Tests
             yield return null;
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
             var root = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
-            AssertCorners(root);
             var pressed = 0;
             foreach (var button in root.Query<Button>().ToList().Where(Shown))
             {
@@ -92,7 +88,6 @@ namespace SpaceJunkyard.Tests
                 Send(button, TouchPhase.Ended, new Vector2(-500, -500));
                 yield return Wait(0.6f);
                 Assert.AreEqual(StyleKeyword.Null, face.style.scale.keyword, button.name + " comes back");
-                Assert.AreEqual(StyleKeyword.Null, face.style.borderBottomColor.keyword, button.name + " has its colours back");
             }
             Assert.Greater(pressed, 10);
             _motor.Pulses.Clear();
@@ -110,20 +105,6 @@ namespace SpaceJunkyard.Tests
             GameSound.Act(GameSound.Book.Refuse);
             Assert.IsEmpty(_motor.Pulses, "Keys are not felt");
             yield return new ExitPlayMode();
-        }
-
-        // The round lower corners take the colour of the sides, though these have no width.
-        internal static void AssertCorners(VisualElement root)
-        {
-            var buttons = root.Query<Button>().ToList().Select(button => button.Q(className: Presses.FaceClass) ?? button).Where(face =>
-                face.resolvedStyle.borderBottomWidth > 0 && face.resolvedStyle.borderLeftWidth <= 0).ToList();
-            Assert.IsNotEmpty(buttons);
-            foreach (var button in buttons)
-            {
-                var style = button.resolvedStyle;
-                Assert.AreEqual((style.borderBottomColor, style.borderBottomColor), (style.borderLeftColor, style.borderRightColor),
-                    button.name + " has corners of another colour");
-            }
         }
 
         private static bool Shown(VisualElement element)

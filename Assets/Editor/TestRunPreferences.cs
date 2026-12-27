@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Shared.Persistence;
 using SpaceJunkyard.Presentation;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -8,9 +9,9 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Tests
 {
-    // The game's saved settings are shared by every worktree and by the editor of the person at this machine. So the
-    // whole run, the packages' tests too, keeps them in memory: each test starts as a new player, at the usual size, and
-    // reads or changes nobody's settings. Until the run ends the real store refuses all work, so a test that reaches it
+    // The game's saved settings and games are shared by every worktree and by the editor of the person at this machine.
+    // So the whole run, the packages' tests too, keeps them in memory: each test starts as a new player, at the usual
+    // size, and reads or changes nobody's settings or games. Until the run ends the real store refuses all work, so a test that reaches it
     // fails.
     [InitializeOnLoad]
     internal sealed class TestRunPreferences : ICallbacks
@@ -53,6 +54,7 @@ namespace SpaceJunkyard.Tests
             if (!test.IsSuite)
             {
                 Memory.Clear();
+                GameStore.Use(new MemoryBackend());
             }
         }
 
@@ -79,6 +81,7 @@ namespace SpaceJunkyard.Tests
         private static void Use()
         {
             Memory.Clear();
+            GameStore.Use(new MemoryBackend());
             Preferences.Store = Memory;
             PlayerPreferences.Refused = true;
             SessionState.SetBool(Isolated, true);
@@ -91,6 +94,7 @@ namespace SpaceJunkyard.Tests
             EditorApplication.update -= WatchEachFrame;
             SessionState.EraseBool(Isolated);
             PlayerPreferences.Refused = false;
+            GameStore.Use(null);
             // After a domain reload the editor's own store is a new one.
             Preferences.Store = _game ?? new PlayerPreferences();
             _game = null;

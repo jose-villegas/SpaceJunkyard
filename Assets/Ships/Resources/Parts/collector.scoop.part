@@ -1,0 +1,9 @@
+{
+  "Version": 1,
+  "Id": "collector.scoop",
+  "Color": "mint",
+  "Shapes": [
+    {"Shape": "box", "Size": [0.64, 0.52, 0.92], "Round": 0.16},
+    {"Shape": "box", "Does": "cut", "Place": [0, 0.36, 0], "Size": [0.36, 0.52, 0.68], "Round": 0.06}
+  ]
+}

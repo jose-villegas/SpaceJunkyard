@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
             var coins = _flight.Q("again-state");
             var struck = coins.Q(className: "badge-sign").resolvedStyle;
             Assert.IsNotNull(struck.backgroundImage.texture, "Coins struck through");
-            AssertReadable(struck.unityBackgroundImageTintColor, coins.resolvedStyle.backgroundColor, "The coins");
+            AssertReadable(struck.unityBackgroundImageTintColor, PaletteTests.Face(coins), "The coins");
             CollectionAssert.AreEqual(new[] { "Mochi" }, ShipTiles().Select(tile => tile.tooltip));
             Assert.IsFalse(Shown(state), "One ship, and no way to a second");
             SetCash(850);
@@ -85,13 +85,19 @@ namespace SpaceJunkyard.Tests
             // The ship out of view still warns, and so does the other one right after.
             Assert.IsTrue(Says(state, "info", "well"));
             yield return SetCharge(second, 0.1);
+            yield return SetCharge(first, 0.1);
+            yield return Hear("one is on its way and one at rest, so the dark does no harm");
+            Assert.IsTrue(Says(Sign(0), "info", "idle") && Says(state, "info", "well"));
+            yield return SetCharge(first, 0.9);
+            Work(second);
             yield return Hear("the other ship runs low", "BatteryLow");
+            Work(first);
             yield return SetCharge(first, 0.1);
             yield return Hear("and this one too", "BatteryLow");
             yield return SetCharge(second, 0);
             yield return Hear("the other ship is empty", "BatteryEmpty");
-            Assert.IsTrue(Says(Sign(0), "warning") && Says(Sign(1), "warning"), "Each on its picture");
-            Assert.IsTrue(Says(state, "warning"));
+            Assert.IsTrue(Says(Sign(0), "warning", "energy") && Says(Sign(1), "warning", "energy"), "Each on its picture");
+            Assert.IsTrue(Says(state, "warning", "energy"));
             var badge = Sign(1);
             var sign = badge.Q(className: "badge-sign");
             // Edges fall on whole pixels.
@@ -99,12 +105,24 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(16, badge.layout.height, 1);
             Assert.AreEqual(12, sign.layout.width, 1.6f);
             Assert.IsNotNull(sign.resolvedStyle.backgroundImage.texture, "The warning has a sign");
-            AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, badge.resolvedStyle.backgroundColor, "The badge");
+            AssertReadable(sign.resolvedStyle.unityBackgroundImageTintColor, PaletteTests.Face(badge), "The badge");
+
+            // At rest it still takes no orders, and says so without a beat.
+            World.SetComponentData(second, default(OrbitTransfer));
+            SetPhase(second, CollectionPhase.Idle);
+            yield return Within(5, () => Says(Sign(1), "warning", "empty") && Says(state, "warning", "empty"));
+            AssertColour(PaletteTests.Named("energy"), sign.resolvedStyle.unityBackgroundImageTintColor, "Empty");
+            // The beat under way is finished first.
+            yield return Within(5, () => !((PanelBadge)badge).Moving && !((PanelBadge)state).Moving);
+            Assert.IsNotNull(badge.Q(className: "beat").resolvedStyle.backgroundImage.texture, "It kept its brighter sign to the end");
+            Work(second);
+            yield return Within(5, () => Says(state, "warning", "energy"));
 
             // The icon tells only of the ships out of view, the worst first.
+            SetPhase(first, CollectionPhase.Idle);
             yield return SetCharge(first, 0.9);
             yield return Within(5, () => Says(Sign(0), "info", "idle"));
-            Assert.IsTrue(Says(state, "warning"), "The other one is still empty");
+            Assert.IsTrue(Says(state, "warning", "energy"), "The other one is still empty");
             PressTile("Mochi 2");
             yield return Within(5, () => Says(state, "info", "well"));
             foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
@@ -154,24 +172,29 @@ namespace SpaceJunkyard.Tests
             SetCash(100);
             world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
             yield return Hear("a refusal", "Refuse");
-            Assert.AreEqual("Not enough money for this ship", Tip());
-            Assert.IsTrue(Shown(_flight.Q("tip-mark")) && _flight.Q("tip").ClassListContains("error"));
+            Assert.AreEqual("Not enough money for this ship", Refused());
+            Assert.IsTrue(_flight.Q("refusal").Q(className: "message").ClassListContains("error"));
             yield return Within(5, () => !_flight.Q<WaitingDots>("again-buying").Moving);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf, "Out of reach, but there");
             CheckMoney(false);
             Assert.AreEqual(100, Cash(World));
             Assert.AreEqual(0, Launches());
 
-            // A sale in the meantime gets its turn.
+            // A sale in the meantime is about the ship, and shows there.
             var order = World.GetComponentData<Collector>(Ship(World));
             order.LastSale = new CargoSale { Number = 2, Cells = 7, Paid = 70 };
             World.SetComponentData(Ship(World), order);
             yield return null;
             yield return null;
-            Assert.AreEqual("Not enough money for this ship", Tip());
-            yield return Within(8, () => Tip() == "Cells sold: 7");
-            Assert.IsFalse(Shown(_flight.Q("tip-mark")) || _flight.Q("tip").ClassListContains("error"));
-            yield return Within(8, () => Tip() == "");
+            Assert.AreEqual(("Not enough money for this ship", "Cells sold: 7", "+$70"), (Refused(), Said(), Amount()));
+            yield return Within(8, () => Said() == "");
+            yield return Within(12, () => Refused() == "");
+            // It came for a refit with an empty hold.
+            order.LastSale = new CargoSale { Number = 3 };
+            World.SetComponentData(Ship(World), order);
+            yield return null;
+            yield return null;
+            Assert.AreEqual("", Said());
             using var ships = World.CreateEntityQuery(typeof(ShipNumber));
             Assert.AreEqual(1, ships.CalculateEntityCount());
 
@@ -182,12 +205,123 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             PressFlight("again");
             yield return Hear("a copy that cannot fly", "Tap", "Refuse");
-            Assert.AreEqual("The habitat could not build this ship", Tip());
+            Assert.AreEqual("The habitat could not build this ship", Refused());
             Assert.AreEqual((true, "$800"), (_flight.Q("again").enabledSelf, _flight.Q<Label>("again-price").text));
             Assert.AreEqual(900, Cash(World));
         }
 
-        // The row with one ship and one more in all its states, and a refusal, on every phone, at every size and in every language.
+        // On a small phone they share a column, and whichever came last has it.
+        [UnityTest]
+        public IEnumerator ARefusalAndTheMapNeverCoverEachOther()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var refusal = _root.Q<PopUp>("refusal");
+            var map = _root.Q("orbit-panel");
+            var words = LocalizerHost.Current.Get("tip.refused");
+            HoldBattery(Ship(World));
+            // The fleet is there from the first sale on, and the refusal stands on it.
+            SetSale(Ship(World));
+            yield return Within(5, () => Shown(_root.Q("fleet-panel")));
+            refusal.Closable = false;
+            try
+            {
+                var smallest = FlightScreens().Where(screen => screen.Cutout == 0).OrderBy(screen => screen.Height / screen.Dpi / screen.Size).First();
+                yield return UseFlightScreen(smallest, resources);
+                yield return Fold(resources, "orbit-toggle", PanelSize.Icon);
+                refusal.Show(MessageLevel.Error, words);
+                yield return LayoutSettles();
+                Assert.Greater(refusal.worldBound.height, 20, "Something to measure");
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Beside the closed map");
+
+                SpaceJunkyardTests.Submit(Icon(resources, "orbit-toggle"));
+                yield return Within(2, () => !refusal.Shown);
+                yield return Seconds(0.3f);
+                yield return LayoutSettles();
+                Assert.AreEqual((PanelSize.Open, false), (SizeOf(map), Shown(refusal)), "The map came last");
+
+                refusal.Show(MessageLevel.Error, words);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return LayoutSettles();
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "The refusal came last");
+
+                // The same words again before the last ones are gone, so nothing changes its size.
+                refusal.Leave(MessageEnd.Aside);
+                Assert.AreEqual(PanelSize.Open, SizeOf(map), "It has its place back");
+                refusal.Show(MessageLevel.Error, words);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.5f);
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Once more");
+
+                // A tap opens the map, and the next refusal comes at once: nobody has seen it yet, so it stays.
+                SpaceJunkyardTests.Submit(Icon(resources, "orbit-toggle"));
+                refusal.Show(MessageLevel.Error, words);
+                yield return Holds(() => refusal.Shown, "Gone unseen");
+                Assert.AreEqual(PanelSize.Icon, SizeOf(map));
+                Assert.IsFalse(refusal.worldBound.Overlaps(map.worldBound), "It came last");
+
+                // On a large screen a short one has room beside the open map, also right after a long one or in its place.
+                refusal.Leave(MessageEnd.Aside, true);
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96f, 0f, 100), resources);
+                yield return Fold(resources, "orbit-toggle", PanelSize.Open);
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Holds(() => SizeOf(map) == PanelSize.Open, "No room for a short one alone");
+                Assert.Greater(refusal.worldBound.height, 20, "Something to measure on the large one");
+                var tall = string.Concat(Enumerable.Repeat("money ", 120));
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.3f);
+                refusal.Leave(MessageEnd.Aside);
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Holds(() => SizeOf(map) == PanelSize.Open, "Folded for the words before");
+                Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Room for both");
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Seconds(0.3f);
+                refusal.Show(MessageLevel.Error, "No");
+                yield return Within(2, () => SizeOf(map) == PanelSize.Open);
+                yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Open, "Room again");
+                Assert.IsFalse(refusal.worldBound.Overlaps(map.worldBound), "Room for both again");
+
+                // Another layout opens its own map while the refusal still shows.
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return UseFlightScreen(smallest, resources);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                yield return Holds(() => refusal.Shown && SizeOf(map) == PanelSize.Icon, "No room in the other layout");
+                refusal.Leave(MessageEnd.Aside);
+                Assert.AreEqual(PanelSize.Open, SizeOf(map), "It was open there");
+
+                // Nothing changes its looks while the whole screen goes.
+                refusal.Show(MessageLevel.Error, tall);
+                yield return Within(2, () => SizeOf(map) == PanelSize.Icon);
+                _flight.RemoveFromHierarchy();
+                Assert.AreEqual((false, PanelSize.Icon), (refusal.Shown, SizeOf(map)), "The screen went");
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // In every frame, for as long as a pop-up takes to leave and the next one to come.
+        private static IEnumerator Holds(System.Func<bool> what, string otherwise)
+        {
+            for (var end = Time.realtimeSinceStartup + 0.8f; Time.realtimeSinceStartup < end;)
+            {
+                Assert.IsTrue(what(), otherwise);
+                yield return null;
+            }
+        }
+
+        // The row with one ship and one more in all its states, and a refusal, on every phone and at every size. What has words
+        // is there in every language.
         [UnityTest]
         public IEnumerator FleetControlsFitPhonesAtEverySize()
         {
@@ -200,12 +334,14 @@ namespace SpaceJunkyard.Tests
             var camera = Camera.main;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
-            var again = _root.Q("again");
-            var tip = _root.Q<Label>("tip-message");
+            var again = _root.Q<Button>("again");
+            var refusal = _root.Q<PopUp>("refusal");
             var price = _root.Q<Label>("again-price");
             var badge = _root.Q<PanelBadge>("again-state");
             var picture = _root.Q("again-picture");
             var dots = _root.Q<WaitingDots>("again-buying");
+            // Each state is looked at once it is there.
+            again.style.transitionDuration = new System.Collections.Generic.List<TimeValue> { 0 };
             var states = new[] { "again", "dear", "refused", "no berth", "buying", "no photo", "no photo, dear" };
             var checks = 0;
             HoldBattery(Ship(World));
@@ -213,8 +349,12 @@ namespace SpaceJunkyard.Tests
             SetCash(1234567);
             yield return Within(5, () => Shown(again) && again.enabledSelf);
             // The receipt of that sale.
-            yield return Within(8, () => Tip() == "");
+            yield return Within(8, () => Said() == "");
             var photo = picture.style.backgroundImage;
+            // A phone has no x, so the words have its room.
+            refusal.Closable = false;
+            // A refusal is in its place at once.
+            UiMotion.Reduced = true;
             try
             {
                 foreach (var screen in FlightScreens())
@@ -226,21 +366,31 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
-                        foreach (var state in states)
+                        // Only a refusal has words, and only without one the ship's panel has its full height.
+                        foreach (var state in states.Where(state => language == text.Source || state is "again" or "refused"))
                         {
                             var dear = state.EndsWith("dear");
                             var possible = !dear && state != "no berth" && state != "buying";
                             price.text = "$12345";
-                            price.EnableInClassList("buying", state == "buying");
+                            again.EnableInClassList("buying", state == "buying");
                             dots.Waiting = state == "buying";
-                            again.EnableInClassList("over", dear);
+                            ButtonRole.Give(again, dear ? ButtonRole.Refused : ButtonRole.Trade);
                             again.EnableInClassList("unknown", state.StartsWith("no photo"));
                             picture.style.backgroundImage = state.StartsWith("no photo") ? StyleKeyword.Null : photo;
                             badge.Show(dear ? MessageLevel.Error : possible ? MessageLevel.Info : null, dear ? BadgeSign.Money : BadgeSign.More);
                             again.SetEnabled(possible);
-                            tip.text = text.Get("tip.refused");
-                            tip.parent.style.display = state == "refused" ? DisplayStyle.Flex : DisplayStyle.None;
-                            tip.parent.EnableInClassList("error", state == "refused");
+                            again.EnableInClassList(ButtonLock.Locked, !possible);
+                            if (state == "refused")
+                            {
+                                refusal.Show(MessageLevel.Error, text.Get("tip.refused"));
+                                refusal.Kept = true;
+                                yield return null;
+                                yield return null;
+                            }
+                            else
+                            {
+                                refusal.Leave(MessageEnd.Aside, true);
+                            }
                             yield return null;
                             yield return null;
                             var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
@@ -253,17 +403,19 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
+                UiMotion.Reduced = false;
                 text.Use(text.Source);
                 commands.panelSettings.targetTexture = null;
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count * states.Length, checks);
+            Assert.AreEqual(FlightScreens().Count() * (2 * text.Set.All.Count + states.Length - 2), checks);
         }
 
-        // However a ship is built, its picture on the tile for one more keeps clear of the edges, the price and the badge.
+        // Whether a ship is wide, tall, small or has its hull at the edge of its photo, its picture on the tile for one more keeps
+        // clear of the edges, the price and the badge.
         [UnityTest]
-        public IEnumerator AnyShipFitsTheTileForOneMore()
+        public IEnumerator ShipsOfManyShapesFitTheTileForOneMore()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
@@ -284,6 +436,8 @@ namespace SpaceJunkyard.Tests
             SetSale(Ship(World));
             SetCash(2480);
             yield return Within(5, () => _flight.Q("again").enabledSelf);
+            // The button is bright at once, and its picture comes back softly.
+            yield return Within(5, () => _flight.Q("again-picture").resolvedStyle.opacity == 1);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
@@ -383,7 +537,7 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             foreach (var state in states)
                             {
-                                status.text = text.Get("hud." + state);
+                                status.text = RoleText.Bare(text.Get("hud." + state));
                                 yield return null;
                                 var room = status.contentRect.width;
                                 var wide = status.MeasureTextSize(status.text, 0, VisualElement.MeasureMode.Undefined, 0,
@@ -412,7 +566,7 @@ namespace SpaceJunkyard.Tests
         {
             var tile = _flight.Q("again");
             var badge = _flight.Q("again-state");
-            Assert.AreEqual(!enough, tile.ClassListContains("over"), "The price");
+            Assert.AreEqual(!enough, tile.ClassListContains(ButtonRole.Refused), "The price");
             Assert.AreEqual(enough && !possible ? DisplayStyle.None : DisplayStyle.Flex, badge.style.display.value, "The badge");
             Assert.IsTrue(enough ? !possible || Says(badge, "info", "more") : Says(badge, "error", "money"));
         }
@@ -426,7 +580,11 @@ namespace SpaceJunkyard.Tests
             var picture = shape.worldBound;
             var tile = _root.Q("again").worldBound;
             Assert.IsNotNull(shape.resolvedStyle.backgroundImage.texture, $"{where}: no picture");
-            Assert.AreEqual(possible ? 1 : 0.5f, shape.resolvedStyle.opacity, 0.01f, $"{where}: faded while it cannot be had");
+            // Only the photo fades, so that the price and its badge can be read. The sign in its place turns light, as on any grey
+            // button, and on its way nothing fades.
+            var whole = possible || new[] { "buying", "unknown" }.Any(_root.Q("again").ClassListContains);
+            Assert.AreEqual((whole ? 1 : 0.5f, true), (shape.resolvedStyle.opacity, _root.Q("again").resolvedStyle.opacity > 0.99f),
+                $"{where}: faded while it cannot be had");
             // Of the ship itself, as its photo leaves a rim.
             var drawn = Drawn(shape).ToList();
             var ship = Rect.MinMaxRect(drawn.Min(at => at.x), drawn.Min(at => at.y), drawn.Max(at => at.x), drawn.Max(at => at.y));
@@ -456,12 +614,13 @@ namespace SpaceJunkyard.Tests
             var at = fleet.worldBound;
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, at), $"{where}: {at}");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: {at} covers the ship at {ship}");
-            Assert.LessOrEqual(at.width, panels[1].worldBound.width, $"{where}: wider than its column");
-            foreach (var other in refused ? panels.Append(_root.Q("tip")) : panels)
+            // The open map gives way to a refusal, which is as wide as the column.
+            Assert.LessOrEqual(at.width, (refused ? _root.Q("refusal") : panels[1]).worldBound.width, $"{where}: wider than its column");
+            foreach (var other in refused ? panels.Append(_root.Q("refusal")) : panels)
             {
                 Assert.IsFalse(at.Overlaps(other.worldBound), $"{where}: {at} covers {other.name} at {other.worldBound}");
             }
-            var buttons = fleet.Query<Button>().Where(Shown).ToList();
+            var buttons = fleet.Query<Button>().Where(button => Shown(button) && button.name != "pop-up-out").ToList();
             Assert.AreEqual(3, buttons.Count, $"{where}: the ship, one more and the icon");
             foreach (var button in buttons)
             {
@@ -472,7 +631,7 @@ namespace SpaceJunkyard.Tests
             CheckFit(fleet, where);
             if (refused)
             {
-                CheckTip(_root.Q("tip"), ship, panels, where);
+                CheckRefusal(_root.Q("refusal"), ship, panels, where);
             }
             CheckFingers(_root, where);
         }
@@ -614,11 +773,46 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Hidden<YardGizmo>("_gizmo").Visible);
             var turned = TakePhoto();
             Assert.AreEqual(turn, ShipRoot.rotation, "It is back as the player left it");
-            var other = Pixels(turned);
-            var most = Pixels(usual).Select((pixel, i) => Mathf.Max(Mathf.Abs(pixel.a - other[i].a),
-                pixel.a < 128 ? 0 : Mathf.Max(Mathf.Abs(pixel.r - other[i].r), Mathf.Abs(pixel.g - other[i].g), Mathf.Abs(pixel.b - other[i].b)))).Max();
+            var most = Difference(usual, turned);
             Object.DestroyImmediate(usual);
             Object.DestroyImmediate(turned);
+            Assert.LessOrEqual(most, 3);
+        }
+
+        private static int Difference(Texture2D one, Texture2D another)
+        {
+            var other = Pixels(another);
+            return Pixels(one).Select((pixel, i) => Mathf.Max(Mathf.Abs(pixel.a - other[i].a),
+                pixel.a < 128 ? 0 : Mathf.Max(Mathf.Abs(pixel.r - other[i].r), Mathf.Abs(pixel.g - other[i].g), Mathf.Abs(pixel.b - other[i].b)))).Max();
+        }
+
+        // The start screen has no yard, only its light.
+        [UnityTest]
+        public IEnumerator TheStartScreenTakesTheSamePictureAsTheYard()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            yield return Settle();
+            Assert.Less(Quaternion.Angle(Hidden<Quaternion>("_usual"), ShipPicture.Facing), 0.01f);
+            var expected = TakePhoto();
+            var design = _yard.Draft.Blueprint;
+            var clay = Object.Instantiate(Hidden<Mesh>("_mesh"));
+            clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            yield return SceneManager.LoadSceneAsync(0);
+            yield return null;
+            var launcher = Object.FindAnyObjectByType<Launcher>();
+            var picture = (Texture2D)typeof(Launcher).GetMethod("Photograph", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).Invoke(launcher, new object[] { design, clay });
+            CheckPhoto(picture);
+            var most = Difference(expected, picture);
+            yield return null;
+            Assert.IsNull(GameObject.Find("Ship for its picture"), "Nothing stays behind");
+            Object.DestroyImmediate(expected);
+            Object.DestroyImmediate(picture);
+            Object.DestroyImmediate(clay);
             Assert.LessOrEqual(most, 3);
         }
 
@@ -667,10 +861,10 @@ namespace SpaceJunkyard.Tests
             SetSale(Ship(World));
             using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
             World.RemoveComponent<ShipBuilder>(builders);
-            yield return Within(5, () => _flight.Q("again").ClassListContains("over"));
+            yield return Within(5, () => _flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(false);
             SetCash(2000);
-            yield return Within(5, () => !_flight.Q("again").ClassListContains("over"));
+            yield return Within(5, () => !_flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(true, false);
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
             Assert.IsFalse(Shown(_flight.Q("fleet-state")), "No second ship to be had now");
@@ -748,20 +942,67 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("again")), "There is no design to build again");
         }
 
-        [TestCase(CollectionPhase.NoFuelRoute, true, 0, false, MessageLevel.Error, BadgeSign.Level)]
-        [TestCase(CollectionPhase.NoBuyer, false, 90, false, MessageLevel.Error, BadgeSign.Level)]
-        [TestCase(CollectionPhase.Searching, true, 90, false, MessageLevel.Warning, BadgeSign.Level)]
-        [TestCase(CollectionPhase.Collecting, false, 20, false, MessageLevel.Warning, BadgeSign.Level)]
-        [TestCase(CollectionPhase.Collecting, false, 21, false, MessageLevel.Info, BadgeSign.Collecting)]
-        [TestCase(CollectionPhase.FlyingToBuyer, false, 90, true, MessageLevel.Info, BadgeSign.Selling)]
-        [TestCase(CollectionPhase.FlyingToDepot, false, 90, true, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.FlyingToDepot, false, 90, false, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.Refueling, false, 90, false, MessageLevel.Info, BadgeSign.Refueling)]
-        [TestCase(CollectionPhase.Searching, false, 90, true, MessageLevel.Info, BadgeSign.Flying)]
-        [TestCase(CollectionPhase.Idle, false, 90, false, MessageLevel.Info, BadgeSign.Idle)]
-        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool low, int charge, bool flying, object level, object doing)
+        [TestCase(CollectionPhase.NoFuelRoute, true, true, false, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.NoBuyer, false, false, false, false, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Searching, true, false, false, false, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Collecting, true, true, false, false, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Collecting, false, true, false, false, MessageLevel.Warning, BadgeSign.Fuel)]
+        [TestCase(CollectionPhase.Idle, false, true, false, false, MessageLevel.Warning, BadgeSign.Fuel)]
+        [TestCase(CollectionPhase.NoBuyer, false, false, false, true, MessageLevel.Error, BadgeSign.Level)]
+        [TestCase(CollectionPhase.Collecting, true, false, false, true, MessageLevel.Warning, BadgeSign.Energy)]
+        [TestCase(CollectionPhase.Idle, false, false, false, true, MessageLevel.Warning, BadgeSign.Empty)]
+        [TestCase(CollectionPhase.Idle, false, true, false, true, MessageLevel.Warning, BadgeSign.Empty)]
+        [TestCase(CollectionPhase.WaitingForBurn, false, false, true, true, MessageLevel.Warning, BadgeSign.Empty)]
+        [TestCase(CollectionPhase.FlyingToBuyer, false, true, true, true, MessageLevel.Warning, BadgeSign.Empty)]
+        [TestCase(CollectionPhase.Collecting, false, false, false, false, MessageLevel.Info, BadgeSign.Collecting)]
+        [TestCase(CollectionPhase.FlyingToBuyer, false, false, true, false, MessageLevel.Info, BadgeSign.Selling)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, false, true, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.FlyingToDepot, false, false, false, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Refueling, false, false, false, false, MessageLevel.Info, BadgeSign.Refueling)]
+        [TestCase(CollectionPhase.Searching, false, false, true, false, MessageLevel.Info, BadgeSign.Flying)]
+        [TestCase(CollectionPhase.Idle, false, false, false, false, MessageLevel.Info, BadgeSign.Idle)]
+        public void AShipsSignTellsTheWorstOrWhatItDoes(object phase, bool energy, bool fuel, bool flying, bool empty, object level, object doing)
         {
-            Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing), FleetShip.State((CollectionPhase)phase, low, charge, flying));
+            Assert.AreEqual(((MessageLevel)level, (BadgeSign)doing),
+                FleetShip.State((CollectionPhase)phase, energy, fuel, flying, empty));
+        }
+
+        [Test]
+        public void AnEmptyBatteryStopsAShipUntilItsFirstBurn()
+        {
+            var waiting = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), 59721, 8, 3);
+            var underWay = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), 59721);
+            Assert.IsTrue(waiting.Coasting);
+            Assert.IsTrue(!underWay.Coasting && underWay.Remaining > 0);
+            Assert.AreEqual((true, true, false), (FleetShip.Empty(false, default), FleetShip.Empty(false, waiting), FleetShip.Empty(false, underWay)));
+            Assert.IsFalse(FleetShip.Empty(true, default) || FleetShip.Empty(true, waiting) || FleetShip.Empty(true, underWay));
+        }
+
+        [TestCase(MessageLevel.Warning, BadgeSign.Energy, BadgeSign.Fuel, BadgeSign.Empty, BadgeSign.Energy)]
+        [TestCase(MessageLevel.Warning, BadgeSign.Empty, BadgeSign.Fuel, BadgeSign.Empty, BadgeSign.Idle)]
+        [TestCase(MessageLevel.Warning, BadgeSign.Fuel, BadgeSign.Fuel, BadgeSign.Collecting, BadgeSign.Idle)]
+        [TestCase(MessageLevel.Error, BadgeSign.Level, BadgeSign.Energy, BadgeSign.Level, BadgeSign.Fuel)]
+        [TestCase(MessageLevel.Info, BadgeSign.Well, BadgeSign.Idle, BadgeSign.Flying, BadgeSign.Collecting)]
+        public void TheFleetTellsTheWorstOutOfViewInAnyOrder(object level, object expected, object one, object two, object three)
+        {
+            var signs = new[] { (BadgeSign)one, (BadgeSign)two, (BadgeSign)three };
+            foreach (var order in new[] { new[] { 0, 1, 2 }, new[] { 0, 2, 1 }, new[] { 1, 0, 2 }, new[] { 1, 2, 0 }, new[] { 2, 0, 1 }, new[] { 2, 1, 0 } })
+            {
+                // The one in view is stuck, which its own panel says.
+                var ships = order.Select(place => Showing(place + 2, signs[place])).Prepend(Showing(1, BadgeSign.Level)).ToList();
+                Assert.AreEqual(((MessageLevel)level, (BadgeSign)expected), FleetControls.Worst(ships, ships[0].Ship), string.Join(", ", order));
+            }
+        }
+
+        private static FleetShip Showing(int number, BadgeSign sign)
+        {
+            var level = sign switch
+            {
+                BadgeSign.Level => MessageLevel.Error,
+                BadgeSign.Energy or BadgeSign.Fuel or BadgeSign.Empty => MessageLevel.Warning,
+                _ => MessageLevel.Info
+            };
+            return new FleetShip(new Entity { Index = number, Version = 1 }, number, null, (level, sign));
         }
 
         private System.Collections.Generic.List<Button> ShipTiles()
@@ -852,9 +1093,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator LaunchMochi()
         {
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return EnterYard();
+            yield return OpenYard();
             LoadMochi();
             Press("launch");
             yield return EnterFlight();

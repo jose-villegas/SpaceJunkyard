@@ -4,6 +4,7 @@ using System.Diagnostics;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -556,7 +557,7 @@ namespace SpaceJunkyard.Tests
         // The weight a vertex hands the shader: signed by the piece's paint, a booster's up and a tank's down.
         internal static float Signed(float weight, int piece, in ClayField field)
         {
-            return piece < field.Pieces.Length && field.Pieces[piece].Shape != ClayShape.Booster ? -weight : weight;
+            return piece < field.Pieces.Length && ShapeReference.Of(field.Pieces[piece]) != ClayShape.Booster ? -weight : weight;
         }
 
         // What the shader shows for a signed weight it has interpolated: hull paint at 0, the piece's own at 1 either way.
@@ -670,7 +671,7 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < 65; i++)
             {
                 var paint = field.PaintCoordinates(i == 0 ? point : point + random.NextFloat3Direction() * 0.003f, out var owner);
-                if (math.max(owner, 0) == vertex.Piece && math.abs(math.abs(paint.w) - vertex.Weight) < 0.03f)
+                if (math.max(owner, 0) == vertex.Piece && math.abs(paint.w - vertex.Weight) < 0.03f)
                 {
                     return true;
                 }
@@ -681,20 +682,39 @@ namespace SpaceJunkyard.Tests
         // How far the middle of a triangle or one of its edges strays from the clay, at most.
         private static float Farthest(ClayField field, Mesh mesh)
         {
-            var vertices = mesh.vertices;
-            var indices = mesh.triangles;
+            using var vertices = new NativeArray<Vector3>(mesh.vertices, Allocator.TempJob);
+            using var indices = new NativeArray<int>(mesh.triangles, Allocator.TempJob);
+            using var strays = new NativeArray<float>(indices.Length / 3, Allocator.TempJob);
+            new StrayJob { Field = field, Vertices = vertices, Indices = indices, Strays = strays }.Schedule(strays.Length, 256).Complete();
             var farthest = 0f;
-            for (var t = 0; t < indices.Length; t += 3)
+            foreach (var stray in strays)
             {
-                float3 a = vertices[indices[t]];
-                float3 b = vertices[indices[t + 1]];
-                float3 c = vertices[indices[t + 2]];
-                foreach (var point in new[] { (a + b + c) / 3, (a + b) / 2, (b + c) / 2, (a + c) / 2 })
-                {
-                    farthest = math.max(farthest, math.abs(field.Distance(point)));
-                }
+                farthest = math.max(farthest, stray);
             }
             return farthest;
+        }
+
+        [BurstCompile]
+        private struct StrayJob : IJobParallelFor
+        {
+            [ReadOnly] public ClayField Field;
+            [ReadOnly] public NativeArray<Vector3> Vertices;
+            [ReadOnly] public NativeArray<int> Indices;
+            [WriteOnly] public NativeArray<float> Strays;
+
+            public void Execute(int triangle)
+            {
+                float3 a = Vertices[Indices[3 * triangle]];
+                float3 b = Vertices[Indices[3 * triangle + 1]];
+                float3 c = Vertices[Indices[3 * triangle + 2]];
+                Strays[triangle] = math.max(math.max(Stray((a + b + c) / 3), Stray((a + b) / 2)),
+                    math.max(Stray((b + c) / 2), Stray((a + c) / 2)));
+            }
+
+            private float Stray(float3 point)
+            {
+                return math.abs(Field.Distance(point));
+            }
         }
 
         // Where Surface Nets itself leaves the surface less than perfect: triangles folded against the clay's normals
@@ -1027,13 +1047,10 @@ namespace SpaceJunkyard.Tests
             // Sorted distances. Anything farther than a cell counts as a cell.
             internal List<float> Distances(List<float3> points)
             {
-                var distances = new List<float>(points.Count);
-                foreach (var point in points)
-                {
-                    distances.Add(Nearest(point, out _));
-                }
-                distances.Sort();
-                return distances;
+                var distances = new float[points.Count];
+                System.Threading.Tasks.Parallel.For(0, distances.Length, i => distances[i] = Nearest(points[i], out _));
+                Array.Sort(distances);
+                return new List<float>(distances);
             }
 
             internal float Nearest(float3 point, out float paint)

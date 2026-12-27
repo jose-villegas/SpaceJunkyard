@@ -9,6 +9,8 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Presentation.Editor;
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEditor.Build;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 using Random = Unity.Mathematics.Random;
 
@@ -16,7 +18,7 @@ namespace SpaceJunkyard.Tests
 {
     public class PartDefinitionTests
     {
-        private const string Folder = "Assets/Ships/Parts/";
+        private const string Folder = "Assets/Ships/Resources/Parts/";
         private const string Box = "{\"Shape\":\"box\",\"Size\":[1,1,1]}";
         private const string RoundedBox = "{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":0.1}";
         private const string Beam = "{\"Shape\":\"box\",\"Size\":[2.38,0.3,0.3],\"Round\":0.09}," +
@@ -28,15 +30,21 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("hold.large", ClayShape.LargeHold)]
         [TestCase("tank.standard", ClayShape.Tank)]
+        [TestCase("hold.standard", ClayShape.Hold)]
+        [TestCase("frame.beam", ClayShape.Beam)]
+        [TestCase("drive.booster", ClayShape.Booster)]
+        [TestCase("collector.scoop", ClayShape.Collector)]
         public void APartIsBakedToTheNumbersOfTheCode(string id, object shape)
         {
             var part = Load(id);
-            var piece = new ClayPiece { Shape = (ClayShape)shape, Rotation = quaternion.identity };
+            var piece = new ShapeReference { Shape = (ClayShape)shape };
             Assert.AreEqual(id, part.name);
-            Assert.AreEqual(piece.Size(), part.Size);
-            Assert.AreEqual(piece.Bound(), part.Bound);
-            Assert.AreEqual(piece.Reach(), part.Spine + part.Thickness);
-            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Part), part.Solids);
+            // The code has some of these typed in, so the last digit may differ. Whoever reads them allows far more.
+            const float digit = 2.5e-7f;
+            Assert.LessOrEqual(math.cmax(math.abs(piece.Size() - part.Size)), digit);
+            Assert.AreEqual(piece.Bound(), part.Bound, digit);
+            Assert.AreEqual(piece.Reach(), part.Spine + part.Thickness, digit);
+            CollectionAssert.AreEqual(Enumerable.Range(0, piece.Parts()).Select(piece.Solid), part.Solids);
             var halves = piece.Banded ? piece.HalfFilledParts() : 0;
             CollectionAssert.AreEqual(Enumerable.Range(0, halves).Select(piece.HalfFilled), part.HalfFilled);
             var random = new Random(7);
@@ -45,6 +53,116 @@ namespace SpaceJunkyard.Tests
                 var point = random.NextFloat3(-1.6f, 1.6f);
                 Assert.AreEqual(piece.Distance(point), Distance(part, point), 1e-6f, point.ToString());
             }
+        }
+
+        [Test]
+        public void TheHullIsBakedToTheNumbersOfTheCode()
+        {
+            var part = Load("hull.command");
+            var shape = part.Shapes.Single();
+            Assert.AreEqual(ShapeReference.HullCenter, shape.Place);
+            Assert.AreEqual(ShapeReference.HullBlock, new float4(shape.Inner, shape.Round));
+        }
+
+        [Test]
+        public void OnlyTheBoosterBurns()
+        {
+            foreach (var path in Directory.GetFiles(Folder, "*.part"))
+            {
+                var part = AssetDatabase.LoadAssetAtPath<BakedPart>(path);
+                // Where the scenes have the nozzle.
+                Assert.AreEqual(new float3(part.name == "drive.booster" ? 1.05f : 0, 0, 0), part.Flame, path);
+            }
+        }
+
+        [Test]
+        public void AFlameCannotTurnYet()
+        {
+            var definition = PartDefinition.Read(Text(Box, ""));
+            definition.Flame = new double[] { 0.8, 0, 0 };
+            Assert.AreEqual(0.8f, Keep(PartBake.Bake(definition)).Flame.x);
+            definition.Flame[0] = -1;
+            StringAssert.Contains("below zero", Assert.Throws<FormatException>(() => PartBake.Bake(definition)).Message);
+        }
+
+        // Saves and pictures go by the Id, the build check and whoever looks for it by the file.
+        [Test]
+        public void AFileWithAnotherIdIsRefusedAndStopsTheBuild()
+        {
+            const string folder = "Assets/PartImportTest";
+            AssetDatabase.CreateFolder("Assets", "PartImportTest");
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                Assert.IsNotNull(Import("a"));
+                PartBuildCheck.Check();
+                Assert.IsNull(Import("other"));
+                StringAssert.Contains(folder + "/other.part", Assert.Throws<BuildFailedException>(PartBuildCheck.Check).Message);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+                LogAssert.ignoreFailingMessages = false;
+            }
+            PartBuildCheck.Check();
+
+            BakedPart Import(string name)
+            {
+                var path = $"{folder}/{name}.part";
+                File.WriteAllText(path, Text(Box, ""));
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                return AssetDatabase.LoadAssetAtPath<BakedPart>(path);
+            }
+        }
+
+        // Only a hull may be larger than what travels through the yard, and only up to the space for ships.
+        [Test]
+        public void AHullMayBeLarger()
+        {
+            const string large = "{\"Shape\":\"box\",\"Size\":[4.3,1.81,2.54],\"Round\":0.81}";
+            StringAssert.Contains("1.45", Refusal(large));
+            Assert.IsNotNull(Bake(large, role: "hull"));
+            StringAssert.Contains("2.7 is the most", Refusal("{\"Shape\":\"box\",\"Size\":[4.6,3,2]}", role: "hull"));
+            StringAssert.Contains("single", Refusal($"{Box},{Box}", role: "hull"));
+            StringAssert.Contains("single", Refusal(RoundedBox, Dented, "hull"));
+            StringAssert.Contains("captain", Refusal(Box, role: "captain"));
+        }
+
+        // Points of the clay itself, for shapes off their axis and with holes: none may lie outside of the bounds or solids.
+        [TestCase("{\"Shape\":\"cylinder\",\"Place\":[0.2,0.3,-0.4],\"Size\":[0.8,0.9],\"Round\":0.1}")]
+        [TestCase("{\"Shape\":\"ring\",\"Place\":[0.1,-0.3,0.35],\"Size\":[1,0.2]}")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,0.8,0.6],\"Round\":0.1},{\"Shape\":\"ring\",\"Does\":\"melt\",\"Soft\":0.3,\"Place\":[0.3,0.1,0],\"Size\":[1.1,0.2]}")]
+        public void NoClayLiesOutsideOfTheBounds(string shapes)
+        {
+            var part = Bake(shapes);
+            var random = new Random(11);
+            var inside = 0;
+            for (var i = 0; i < 40000; i++)
+            {
+                var point = random.NextFloat3(-1.45f, 1.45f);
+                if (Distance(part, point) >= 0)
+                {
+                    continue;
+                }
+                inside++;
+                Assert.IsTrue(math.all(math.abs(point) <= part.Size), point.ToString());
+                Assert.LessOrEqual(math.length(point), part.Bound);
+                Assert.LessOrEqual(math.length(point.yz), part.Thickness);
+                Assert.IsTrue(part.Solids.Any(solid => Within(solid, point)), point.ToString());
+            }
+            Assert.Greater(inside, 100);
+        }
+
+        // Any other cut would leave clay that no convex part stands for.
+        [TestCase("0.36", "", 6, TestName = "A bowl is split")]
+        [TestCase("0.36", ",\"Soft\":0.05", 1, TestName = "A bowl with a soft rim counts as filled")]
+        [TestCase("0", "", 1, TestName = "A hole without an opening counts as filled")]
+        public void OnlyACrispBowlIsSplit(string height, string soft, int solids)
+        {
+            var part = Bake("{\"Shape\":\"box\",\"Size\":[0.8,0.8,0.8],\"Round\":0.1}," +
+                $"{{\"Shape\":\"box\",\"Does\":\"cut\",\"Place\":[0,{height},0],\"Size\":[0.4,0.5,0.4],\"Round\":0.05{soft}}}");
+            Assert.AreEqual(solids, part.Solids.Length);
+            Assert.AreEqual(new float3(0.4f), part.Size, "Its walls go on as they were");
         }
 
         [Test]
@@ -114,8 +232,8 @@ namespace SpaceJunkyard.Tests
         public void EveryCopyCountsInTheReach()
         {
             var part = Bake(Beam.Replace("STEP", "0.55"));
-            var beam = new ClayPiece { Shape = ClayShape.Beam, Rotation = quaternion.identity };
-            CollectionAssert.AreEqual(Enumerable.Range(0, beam.Parts()).Select(beam.Part), part.Solids);
+            var beam = new ShapeReference { Shape = ClayShape.Beam };
+            CollectionAssert.AreEqual(Enumerable.Range(0, beam.Parts()).Select(beam.Solid), part.Solids);
             // Its first band alone, or the row's middle, would fit.
             StringAssert.Contains("shape 2 reaches 1.5", Refusal(Beam.Replace("STEP", "0.7")));
         }
@@ -150,6 +268,9 @@ namespace SpaceJunkyard.Tests
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":0.6}", "too small")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Round\":-0.1}", "")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[2.8,2.8,2.8]}", "1.45")]
+        [TestCase("{\"Shape\":\"ring\",\"Size\":[0.2,0.3]}", "too small")]
+        [TestCase("{\"Shape\":\"ring\",\"Size\":[1,0.2],\"Repeat\":2,\"Step\":[0.3,0,0]}", "repeat")]
+        [TestCase("{\"Shape\":\"cylinder\",\"Size\":[1,0.5],\"Round\":0.3}", "too small")]
         [TestCase("{\"Shape\":\"knot\",\"Size\":[1]}", "knot")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1],\"Turn\":[0,0,45]}", "Shapes[0].Turn")]
         [TestCase("{\"Shape\":\"box\",\"Size\":[1,1,1]},{\"Shape\":\"ball\",\"Does\":\"explode\",\"Size\":[1]}", "explode")]
@@ -290,9 +411,9 @@ namespace SpaceJunkyard.Tests
             return part;
         }
 
-        private BakedPart Bake(string shapes, string stamps = "")
+        private BakedPart Bake(string shapes, string stamps = "", string role = "")
         {
-            return Keep(PartBake.Bake(PartDefinition.Read(Text(shapes, stamps))));
+            return Keep(PartBake.Bake(PartDefinition.Read(Text(shapes, stamps, role: role))));
         }
 
         private static BakedPart Load(string id)
@@ -302,14 +423,14 @@ namespace SpaceJunkyard.Tests
             return part;
         }
 
-        private static string Text(string shapes, string stamps, string id = "a")
+        private static string Text(string shapes, string stamps, string id = "a", string role = "")
         {
-            return $"{{\"Version\":1,\"Id\":\"{id}\",\"Color\":\"mint\",\"Shapes\":[{shapes}],\"Stamps\":[{stamps}]}}";
+            return $"{{\"Version\":1,\"Id\":\"{id}\",\"Role\":\"{role}\",\"Color\":\"mint\",\"Shapes\":[{shapes}],\"Stamps\":[{stamps}]}}";
         }
 
-        private static string Refusal(string shapes, string stamps = "")
+        private static string Refusal(string shapes, string stamps = "", string role = "")
         {
-            return Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(Text(shapes, stamps)))).Message;
+            return Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(Text(shapes, stamps, role: role)))).Message;
         }
 
         private static void Refused(Action<PartDefinition> change)
@@ -326,11 +447,26 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < part.Shapes.Length; i++)
             {
                 var shape = part.Shapes[i];
-                var next = Blocks(shape.Place, shape.Inner, shape.Round, shape.Step, shape.Copies, point);
+                var next = shape.Disc + shape.Ring > 0 ? Round(shape, point - shape.Place)
+                    : Blocks(shape.Place, shape.Inner, shape.Round, shape.Step, shape.Copies, point);
                 distance = i == 0 ? Pressed(part, point, next)
                     : shape.Cuts ? -ClayField.Melt(-distance, next, shape.Soft) : ClayField.Melt(distance, next, shape.Soft);
             }
             return distance;
+        }
+
+        private static float Round(PartShape shape, float3 p)
+        {
+            Assert.AreEqual(1, shape.Copies);
+            var q = new float2(math.abs(p.x) - shape.Inner.x, math.abs(math.length(p.yz) - shape.Ring) - shape.Disc);
+            return math.length(math.max(q, 0)) + math.min(math.cmax(q), 0) - shape.Round;
+        }
+
+        private static bool Within(SolidPart solid, float3 point)
+        {
+            var p = math.abs(point - solid.Center);
+            p = solid.Disc > 0 ? new float3(p.x, math.max(math.length(p.yz) - solid.Disc, 0), 0) : p;
+            return math.length(math.max(p - solid.Inner, 0)) <= solid.Radius;
         }
 
         private static float Pressed(BakedPart part, float3 point, float distance)

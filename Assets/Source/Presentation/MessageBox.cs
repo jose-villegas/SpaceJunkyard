@@ -10,12 +10,6 @@ namespace SpaceJunkyard.Presentation
         // The rest show up as these are dealt with. Until then their number shows.
         private const int Most = 2;
 
-        // The style of each level.
-        internal static readonly Dictionary<MessageLevel, string> Levels = new()
-        {
-            [MessageLevel.Info] = "info", [MessageLevel.Warning] = "warning", [MessageLevel.Error] = "error"
-        };
-
         private readonly List<MessageRow> _rows = new();
         private readonly Label _more = new() { name = "more" };
 
@@ -34,7 +28,14 @@ namespace SpaceJunkyard.Presentation
         {
             for (var i = 0; i < _rows.Count; i++)
             {
-                _rows[i].Show(i < messages.Count ? messages[i] : null);
+                if (i < messages.Count)
+                {
+                    _rows[i].Show(messages[i].Level, messages[i].Text);
+                }
+                else
+                {
+                    _rows[i].Show(null);
+                }
             }
             var shown = Math.Min(messages.Count, _rows.Count);
             var hidden = messages.Count - shown + left;

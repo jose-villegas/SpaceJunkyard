@@ -16,12 +16,16 @@ namespace SpaceJunkyard.World.Ships
         public int Price;
         // How far its clay reaches from its centre in orbit. Larger ships berth farther from a station.
         public float Reach;
+        // The burn time its engines were balanced to. Zero if nobody has worked it out. A grounded ship flies with another.
+        public float BurnSeconds;
 
-        internal static void Store(EntityManager manager, Entity entity, ShipBlueprint blueprint, int price, float reach = 0)
+        internal static void Store(EntityManager manager, Entity entity, ShipBlueprint blueprint, int price, float reach = 0,
+            int number = 0, float burnSeconds = 0)
         {
             manager.AddComponentData(entity, new ShipDesign
             {
-                Blend = blueprint.Blend, Join = blueprint.Join, Price = price, Reach = reach
+                Number = number, Blend = blueprint.Blend, Join = blueprint.Join, Price = price, Reach = reach,
+                BurnSeconds = burnSeconds
             });
             var parts = manager.AddBuffer<DesignPart>(entity);
             parts.Clear();

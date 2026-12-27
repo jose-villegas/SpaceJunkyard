@@ -1,5 +1,97 @@
 /* The signs both screens share. Palette.uss comes before it. */
 
+/* The colours of the words that carry a meaning, by role. RoleText.cs lists the roles. */
+.role-text {
+    --word-money: var(--money);
+    --word-over: var(--over);
+    --word-fault: var(--error-text);
+}
+.warning .role-text {
+    --word-fault: var(--warning);
+}
+
+/* A value has the colour of its kind: sign, label and number alike. The class stands on what holds them, and label and number
+   take the colour from there, so no other sheet may give them one. */
+.effect {
+    color: var(--text);
+    -unity-background-image-tint-color: var(--text);
+}
+.kind-money {
+    color: var(--money);
+}
+.kind-money .icon {
+    -unity-background-image-tint-color: var(--money);
+}
+.kind-energy, .kind-sunlight {
+    color: var(--energy);
+}
+.kind-energy .icon {
+    -unity-background-image-tint-color: var(--energy);
+}
+/* The sun brings energy: its sign, and a number in the colour of what it brings. */
+.kind-sunlight .icon, .effect.kind-sunlight {
+    -unity-background-image-tint-color: var(--sunlight);
+}
+.kind-fuel {
+    color: var(--fuel);
+}
+.kind-fuel .icon, .effect.kind-fuel {
+    -unity-background-image-tint-color: var(--fuel);
+}
+.kind-cargo {
+    color: var(--cargo);
+}
+.kind-cargo .icon, .effect.kind-cargo {
+    -unity-background-image-tint-color: var(--cargo);
+}
+.kind-weight {
+    color: var(--weight);
+}
+.kind-weight .icon {
+    -unity-background-image-tint-color: var(--weight);
+}
+.kind-collect {
+    color: var(--collect);
+}
+.kind-collect .icon, .effect.kind-collect {
+    -unity-background-image-tint-color: var(--collect);
+}
+.kind-time {
+    color: var(--text);
+}
+.kind-time .icon, .effect.kind-time {
+    -unity-background-image-tint-color: var(--text);
+}
+/* Without a colour of its own, the label is the quiet one of the two. */
+.kind-collect .caption, .kind-time .caption {
+    color: var(--text-quiet);
+}
+
+/* A button with its sign above its word, which has one size in every language. Both have the ink of the button's role, also
+   locked and on the way there. The sheet of its screen gives it the picture. */
+/* Sign and word are one pair in the middle of a button 44 high: 18 for the sign, 4.5 between, then the capitals, 0.7 of the letters.
+   Half of what is left goes above. A smaller word needs its own two numbers. SignAndWordTests measures them. */
+.sign-above {
+    padding: 24px 2px 0;
+    background-size: 18px 18px;
+    background-position-x: center;
+    background-position-y: top 5.8px;
+    background-repeat: no-repeat;
+    font-size: 14px;
+    white-space: nowrap;
+    -unity-text-align: upper-center;
+}
+.compact .sign-above {
+    padding-top: 24.7px;
+    background-position-y: top 6.2px;
+    font-size: 13px;
+}
+.compact.slim .sign-above {
+    padding-top: 26px;
+    background-position-y: top 6.9px;
+    font-size: 11px;
+}
+
 /* A message: the icon of its level, then its words. */
 .message {
     flex-direction: row;
@@ -19,6 +111,34 @@
     flex-shrink: 1;
     white-space: normal;
 }
+/* On one line. MessageRow runs what does not fit. Only out of the row do the words get their full width, so the window needs
+   a height of its own. */
+.message .window {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    height: 26px;
+    overflow: hidden;
+}
+.message .window > .words {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    flex-grow: 0;
+    flex-shrink: 0;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+}
+/* Money, in its colour. An amount is never cut in two. */
+.message .value {
+    flex-shrink: 0;
+    white-space: nowrap;
+    margin: 0 0 0 8px;
+    padding: 0;
+    color: var(--money);
+}
 .warning .words {
     color: var(--warning);
 }
@@ -34,6 +154,107 @@
     -unity-background-image-tint-color: var(--error-text);
 }
 
+/* A message that pops up, on its own piece of clay. Whoever shows it says where and how wide. */
+.pop-up {
+    flex-direction: row;
+    align-items: center;
+    min-height: 52px;
+    padding: 8px 18px 8px 15px;
+    border-radius: var(--round-panel);
+    --kind: "panel";
+    --face: var(--panel);
+    color: var(--text);
+    font-size: 17px;
+}
+.compact .pop-up {
+    min-height: 46px;
+    padding: 7px 14px 7px 12px;
+    font-size: 14px;
+}
+.pop-up .message {
+    flex-grow: 1;
+    flex-shrink: 1;
+    align-items: center;
+    margin: 0;
+}
+/* The icon and the marked word say the level, so the others stay easy to read. */
+.pop-up .words {
+    color: var(--text);
+    margin: 0;
+    padding: 0;
+}
+.pop-up .tick {
+    width: 16px;
+    height: 16px;
+    background-image: url("Lucide/check.png");
+    -unity-background-image-tint-color: var(--done);
+    opacity: 0;
+}
+/* Only on the way there: the next message starts without a trace of it. */
+.pop-up.done .mark {
+    -unity-background-image-tint-color: var(--done-clear);
+    transition: -unity-background-image-tint-color 0.15s;
+}
+.pop-up.done .tick {
+    opacity: 1;
+    transition: opacity 0.15s;
+}
+/* What stays waits to be pushed away. */
+.pop-up .handle {
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 30px;
+    height: 3px;
+    margin-left: -15px;
+    border-radius: var(--round-handle);
+    background-color: var(--error-text);
+    opacity: 0.6;
+    display: none;
+}
+.pop-up.lasts .handle {
+    display: flex;
+}
+.pop-up.done .handle {
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+/* Its room is always there, so nothing jumps when the mouse shows it. */
+.pop-up.closable {
+    padding-right: 48px;
+}
+.pop-up .out {
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    width: 34px;
+    height: 34px;
+    margin: -17px 0 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: var(--round-close);
+    --kind: "none";
+    background-color: var(--close-clear);
+    background-image: url("Lucide/x.png");
+    background-size: 20px 20px;
+    -unity-background-image-tint-color: var(--button-ink);
+    opacity: 0;
+    transition: opacity 0.15s, background-color 0.15s;
+    display: none;
+}
+.pop-up.closable .out {
+    display: flex;
+}
+.pop-up.closable.mouse .out {
+    opacity: 1;
+}
+.with-mouse .pop-up .out:hover {
+    background-color: var(--button);
+}
+.pop-up.closable.done .out {
+    opacity: 0;
+}
+
 /* On the top right corner of an icon. The same dark plate for every level; only the sign has a colour. */
 .badge {
     position: absolute;
@@ -41,8 +262,9 @@
     right: -3px;
     width: 16px;
     height: 16px;
-    border-radius: 8px;
-    background-color: rgb(14, 20, 44);
+    border-radius: var(--round-plate);
+    --kind: "badge";
+    --face: var(--badge);
 }
 /* Drawn for this size: stronger lines and no detail inside. */
 .badge-sign {
@@ -92,6 +314,97 @@
     background-image: url("Icons/badge-money.png");
 }
 
+/* Running low, in the colour of what is short. */
+.badge.energy .badge-sign, .badge.empty .badge-sign {
+    background-image: url("Icons/badge-energy.png");
+    -unity-background-image-tint-color: var(--energy);
+}
+/* A beat that is under way as the work ends goes on over the still sign. */
+.badge.energy .beat, .badge.empty .beat {
+    background-image: url("Icons/badge-energy.png");
+    -unity-background-image-tint-color: var(--energy-beat);
+}
+.badge.fuel .badge-sign {
+    background-image: url("Icons/badge-refueling.png");
+    -unity-background-image-tint-color: var(--fuel);
+}
+.badge.fuel .beat {
+    background-image: url("Icons/badge-refueling.png");
+    -unity-background-image-tint-color: var(--fuel-beat);
+}
+.badge.low-still .badge-sign {
+    background-image: url("Icons/badge-warning.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+/* Over what beats, in its brighter colour. Pulse.cs shows it. */
+.beat {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+/* One face for a sign beside a point and the same sign beside a number. */
+.floating-label {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    font-size: 13px;
+    -unity-font-definition: url("Nunito-ExtraBold.ttf");
+    -unity-text-align: middle-center;
+    color: var(--text);
+}
+.floating-label > .unity-label {
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.floating-label > .bead {
+    width: 28px;
+    height: 21px;
+    border-radius: var(--round-tag);
+    --kind: "bead";
+    --face: var(--text);
+    color: var(--bead-ink);
+}
+.floating-label > .bead.symbol {
+    width: 21px;
+    font-size: 14px;
+}
+.floating-label > .whole, .floating-label > .thousands, .floating-label > .millions {
+    height: 19px;
+    -unity-text-align: middle-right;
+}
+/* Nunito's digits advance by 0.6 of the font size. Round up once per group. */
+.floating-label > .one-place {
+    width: 8px;
+}
+.floating-label > .two-places {
+    width: 16px;
+}
+.floating-label > .three-places {
+    width: 24px;
+}
+.floating-label > .separator {
+    width: 5px;
+    height: 19px;
+}
+.floating-label > .fraction {
+    width: 9px;
+    height: 19px;
+}
+.floating-label > .thousands, .floating-label > .millions {
+    display: none;
+}
+.floating-label.long > .thousands, .floating-label.extended > .millions {
+    display: flex;
+}
+.floating-label > .unity-label.numbered {
+    margin-right: 5px;
+}
+
 /* The game is working on it. */
 .waiting-dots {
     opacity: 0;
@@ -107,24 +420,41 @@
     width: 16.7%;
     height: 16.7%;
     border-radius: 50%;
-    background-color: rgb(179, 187, 216);
+    background-color: var(--button-ink-quiet);
 }
 
-/* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
+/* Where more of a panel goes on out of sight, a soft edge in place of a scroll bar. It is a piece of the panel's own clay, and has
+   this colour only until that is there: EdgeFades.cs. */
 .fade {
     position: absolute;
     left: 0;
     right: 0;
     height: 28px;
-    color: rgb(17, 22, 52);
+    color: var(--panel);
     opacity: 0;
-    transition: opacity 0.15s;
 }
 .fade-top {
     top: 0;
 }
 .fade-bottom {
     bottom: 0;
+}
+/* Beside words that run on one line, in the colour of the pop-up. Narrower in a small window, so that a number stands clear
+   between them. */
+.fade-left, .fade-right {
+    top: 0;
+    bottom: 0;
+    width: 20%;
+    max-width: 16px;
+    height: auto;
+    color: var(--panel);
+    transition: opacity 0.15s;
+}
+.fade-left {
+    right: auto;
+}
+.fade-right {
+    left: auto;
 }
 .fade.shown {
     opacity: 1;

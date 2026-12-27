@@ -290,8 +290,8 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void ClayHiddenBehindOtherClayIsLeftOut()
         {
-            var soft = new ClayPiece { Center = new float3(4, 0, 0), Shape = ClayShape.LargeHold, Rotation = quaternion.identity };
-            var hard = new ClayPiece { Center = new float3(4, 0, 0), Shape = ClayShape.Collector, Hard = true, Rotation = quaternion.identity };
+            var soft = new ClayPiece { Center = new float3(4, 0, 0), Part = ShapeReference.Part(ClayShape.LargeHold), Rotation = quaternion.identity };
+            var hard = new ClayPiece { Center = new float3(4, 0, 0), Part = ShapeReference.Part(ClayShape.Collector), Hard = true, Rotation = quaternion.identity };
             var field = new ClayField { Blend = ShipBlueprint.SoftBlend };
             field.Pieces.Add(soft);
             field.Pieces.Add(hard);
@@ -299,8 +299,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("{0}", kept.ToString(), "The small hard piece lies deep inside the soft one");
 
             field = new ClayField { Blend = ShipBlueprint.SoftBlend };
-            soft.Shape = ClayShape.Collector;
-            hard.Shape = ClayShape.LargeHold;
+            soft.Part = ShapeReference.Part(ClayShape.Collector);
+            hard.Part = ShapeReference.Part(ClayShape.LargeHold);
             field.Pieces.Add(soft);
             field.Pieces.Add(hard);
             var near = field.Near(new float3(4, 0.64f, 0), 0.1f, out kept);
@@ -308,10 +308,10 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(near.ClearOfHull);
 
             field = new ClayField { Blend = ShipBlueprint.SoftBlend };
-            hard.Shape = ClayShape.Collector;
-            hard.Center = ClayField.HullCenter;
+            hard.Part = ShapeReference.Part(ClayShape.Collector);
+            hard.Center = ShapeReference.HullCenter;
             field.Pieces.Add(hard);
-            field.Near(ClayField.HullCenter + new float3(0, 0.9f, 0), 0.1f, out kept);
+            field.Near(ShapeReference.HullCenter + new float3(0, 0.9f, 0), 0.1f, out kept);
             Assert.AreEqual("{0}", kept.ToString(), "Nothing else can own the paint");
         }
 

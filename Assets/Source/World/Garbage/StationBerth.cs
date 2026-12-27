@@ -92,6 +92,19 @@ namespace SpaceJunkyard.World.Garbage
             return buyer.Price > 0;
         }
 
+        internal static bool TryDepot(EntityManager manager, Entity anchor, float reach, out Orbiter berth, out FuelDepot depot)
+        {
+            berth = default;
+            depot = default;
+            if (!Online(manager, anchor, out var source) || !manager.HasComponent<FuelDepot>(source.Station))
+            {
+                return false;
+            }
+            depot = manager.GetComponentData<FuelDepot>(source.Station);
+            berth = depot.Berth(manager.GetComponentData<Orbiter>(anchor), reach);
+            return depot.FullTankSeconds > 0;
+        }
+
         internal static bool Online(EntityManager manager, Entity anchor, out GarbageSpawnControl source)
         {
             source = default;

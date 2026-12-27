@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Shared.Baiyuandian;
 using Shared.Localization;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
@@ -42,6 +42,8 @@ namespace SpaceJunkyard.Presentation
         private Button _automatic;
         private SliderInt _effects;
         private SliderInt _ambience;
+        private Button[] _sizes;
+        private ChoiceRow _size;
         private ClayTouch _touch;
         private float _nextPreview;
         private IDisposable _language;
@@ -50,7 +52,7 @@ namespace SpaceJunkyard.Presentation
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
             _menu = root.Q("menu");
-            _menu.SetEnabled(_intro == null || !_intro.gameObject.activeInHierarchy);
+            ButtonLock.Set(_menu, _intro == null || !_intro.gameObject.activeInHierarchy);
             if (_intro != null)
             {
                 _intro.Ended += RevealMenu;
@@ -80,8 +82,10 @@ namespace SpaceJunkyard.Presentation
             _effects = ShowVolume("effects", GameSound.Effects, ChangeEffects);
             _ambience = ShowVolume("ambience", GameSound.Ambience, ChangeAmbience);
             // The pop-up lies over the menu, not in it.
-            _touch = new ClayTouch(root);
+            _touch = new ClayTouch(root, gameObject.scene);
             _play.clicked += Play;
+            EnterQuestion(root);
+            EnterGame();
             _settings.clicked += OpenSettings;
             _back.clicked += CloseSettings;
             _choice.clicked += OpenLanguages;
@@ -89,10 +93,8 @@ namespace SpaceJunkyard.Presentation
             _close.clicked += CloseLanguages;
             _safe.RegisterCallback<GeometryChangedEvent>(FitColumns);
             _menu.RegisterCallback<GeometryChangedEvent>(FrameShip);
-            foreach (var percent in UiSize.Choices)
-            {
-                _sheet.Q("sizes").Add(new Button(() => ChooseSize(percent)) { name = $"size-{percent}", userData = percent });
-            }
+            _sizes = UiSize.Choices.Select(AddSize).ToArray();
+            _size = new ChoiceRow(_sheet.Q("sizes"), _sizes);
             MarkSize();
             // Auto first, then each language in its own name and script.
             _automatic = AddChoice(null);
@@ -106,6 +108,7 @@ namespace SpaceJunkyard.Presentation
                 entries.Add(button);
             }
             _carousel.SetEntries(entries);
+            ClayFaces.Dress(_choices);
             MarkSelection();
             CloseSettings();
             EnterCheats();
@@ -140,8 +143,11 @@ namespace SpaceJunkyard.Presentation
             ForgetKeys();
             _refit.Pause();
             _safe.UnregisterCallback<GeometryChangedEvent>(FitColumns);
+            _size.Dispose();
             _sheet.Q("sizes").Clear();
             _play.clicked -= Play;
+            LeaveGame();
+            LeaveQuestion();
             _settings.clicked -= OpenSettings;
             _back.clicked -= CloseSettings;
             GameSound.SaveVolumes();
@@ -153,12 +159,18 @@ namespace SpaceJunkyard.Presentation
             if (paused)
             {
                 GameSound.SaveVolumes();
+                GameStore.Flush();
             }
+        }
+
+        private void OnApplicationQuit()
+        {
+            GameStore.Flush();
         }
 
         private void RevealMenu()
         {
-            _menu.SetEnabled(true);
+            ButtonLock.Set(_menu, true);
             // Leaves the studio intro its silence. Other scenes carry on with the same ambience.
             GameSound.StartAmbience();
         }
@@ -198,7 +210,9 @@ namespace SpaceJunkyard.Presentation
 
         private Button AddChoice(Language language)
         {
-            return new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
+            var button = new Button(() => Choose(language)) { name = language?.Code ?? "auto", userData = language };
+            button.AddToClassList(ButtonRole.Choice);
+            return button;
         }
 
         // A tap on a language picks it and closes the pop-up.
@@ -219,7 +233,7 @@ namespace SpaceJunkyard.Presentation
             _popup.style.display = DisplayStyle.Flex;
             // Keys stay in the pop-up, and Settings doesn't show through around it. Clear rather than hidden, so that the
             // language button can take the keys back the moment the pop-up closes.
-            _sheet.SetEnabled(false);
+            ButtonLock.Set(_sheet, false);
             _sheet.style.opacity = 0;
             ForgetKeys();
             _keys = _popup.panel.visualTree;
@@ -239,7 +253,7 @@ namespace SpaceJunkyard.Presentation
             _open = false;
             ForgetKeys();
             _popup.style.display = DisplayStyle.None;
-            _sheet.SetEnabled(true);
+            ButtonLock.Set(_sheet, true);
             _sheet.style.opacity = StyleKeyword.Null;
             _choice.Focus();
         }
@@ -303,6 +317,17 @@ namespace SpaceJunkyard.Presentation
             return 0;
         }
 
+        private Button AddSize(int percent)
+        {
+            var button = new Button(() => ChooseSize(percent))
+            {
+                name = $"size-{percent}", userData = percent, usageHints = UsageHints.DynamicColor
+            };
+            button.AddToClassList(ButtonRole.Choice);
+            _sheet.Q("sizes").Add(button);
+            return button;
+        }
+
         // Bigger buttons and words everywhere, saved at once.
         private void ChooseSize(int percent)
         {
@@ -312,10 +337,11 @@ namespace SpaceJunkyard.Presentation
 
         private void MarkSize()
         {
-            foreach (var button in _sheet.Q("sizes").Children())
+            foreach (var button in _sizes)
             {
-                button.EnableInClassList("selected", (int)button.userData == UiSize.Percent);
+                ButtonRole.Mark(button, "selected", (int)button.userData == UiSize.Percent);
             }
+            _size.Choose(Array.IndexOf(UiSize.Choices, UiSize.Percent));
         }
 
         // The chosen language is marked in the list, and its button in Settings shows it in its own name and script.
@@ -329,7 +355,7 @@ namespace SpaceJunkyard.Presentation
             var choice = GameLanguage.Selection.Choice;
             foreach (var button in _carousel.Entries)
             {
-                button.EnableInClassList("selected", button.userData == choice);
+                ButtonRole.Mark(button, "selected", button.userData == choice);
             }
             _choice.text = ((TextElement)_carousel.Entries[Chosen()]).text;
             if (choice == null)
@@ -347,7 +373,9 @@ namespace SpaceJunkyard.Presentation
         {
             GameLanguage.ApplyFont(_menu, text.Language);
             GameLanguage.ApplyFont(_popup, text.Language);
-            _play.text = text.Get("menu.play");
+            GameLanguage.ApplyFont(_card, text.Language);
+            ShowQuestion();
+            ShowGame();
             _settings.text = text.Get("menu.settings");
             _sheet.Q<Label>("heading").text = text.Get("menu.settings");
             _sheet.Q<Label>("effects-label").text = text.Get("menu.effects");
@@ -356,7 +384,7 @@ namespace SpaceJunkyard.Presentation
             _popup.Q<Label>("language-title").text = text.Get("menu.language");
             _close.text = text.Get("menu.back");
             _sheet.Q<Label>("size-label").text = text.Get("menu.size");
-            foreach (var button in _sheet.Q("sizes").Query<Button>().ToList())
+            foreach (var button in _sizes)
             {
                 button.text = text.Format("menu.percent", "n", (int)button.userData);
             }
@@ -379,12 +407,6 @@ namespace SpaceJunkyard.Presentation
             _sheet.style.display = DisplayStyle.None;
             _home.style.display = DisplayStyle.Flex;
             GameSound.SaveVolumes();
-        }
-
-        private void Play()
-        {
-            _menu.SetEnabled(false);
-            SceneManager.LoadSceneAsync("Shipyard");
         }
     }
 }

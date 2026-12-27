@@ -184,6 +184,30 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // What the bake would write for a part that only came as data.
+        [Test]
+        public void APartMadeOnlyOfDataHasAPicture()
+        {
+            DataParts.PutIn();
+            try
+            {
+                using var studio = new ThumbnailStudio();
+                var fills = PartThumbnailBake.Fills(studio);
+                foreach (var id in DataParts.Ids)
+                {
+                    using var subject = studio.Place(id);
+                    var pixels = Pixels(studio.Photograph(subject, 2 * PartThumbnailBake.Pixels, fills.Single(item => item.Id == id).Fill, 2));
+                    var solid = pixels.Count(pixel => pixel.a == 255) / (float)pixels.Length;
+                    Assert.That(solid, Is.InRange(0.05f, 0.8f), id);
+                    Assert.AreEqual(0, pixels[0].a, id);
+                }
+            }
+            finally
+            {
+                DataParts.TakeOut();
+            }
+        }
+
         [Test]
         public void AHiddenMeshChangesNothing()
         {

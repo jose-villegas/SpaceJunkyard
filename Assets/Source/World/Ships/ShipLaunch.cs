@@ -22,6 +22,20 @@ namespace SpaceJunkyard.World.Ships
         public int MostShips;
         // The scene has had its first ship.
         public bool Used;
+
+        internal readonly Entity Build(EntityManager manager, Orbiter start, int number)
+        {
+            var ship = manager.Instantiate(Prefab);
+            manager.AddComponentData(ship, start);
+            manager.AddComponentData(ship, new OrbiterPoint(Body));
+            manager.AddComponentData(ship, new ShipNumber { Value = number });
+            return ship;
+        }
+    }
+
+    // A stored game is on its way into the flight that opens, and brings all of its ships.
+    internal struct ComingGame : IComponentData
+    {
     }
 
     // A new ship. It waits in the ECS world, which outlives the scene change.
@@ -58,7 +72,9 @@ namespace SpaceJunkyard.World.Ships
         {
             var request = Add(manager, new ShipLaunch
             {
-                Name = manager.GetComponentData<ShipName>(model), Specs = ShipSpecs.Of(manager, model), Station = station
+                Name = manager.GetComponentData<ShipName>(model), Station = station,
+                // A design that no longer flies is refused.
+                Specs = manager.HasComponent<Grounded>(model) ? default : ShipSpecs.Of(manager, model)
             });
             ShipDesign.Copy(manager, model, request);
             return request;
@@ -131,7 +147,7 @@ namespace SpaceJunkyard.World.Ships
                 }
             }
             // The flight opened without a launch, as from the editor. It comes with the ship as authored.
-            if (requests.Length == 0 && !SystemAPI.GetSingleton<ShipSlip>().Used)
+            if (requests.Length == 0 && !SystemAPI.GetSingleton<ShipSlip>().Used && !SystemAPI.HasSingleton<ComingGame>())
             {
                 Build(ref state, SystemAPI.GetSingleton<ShipSlip>().Start);
             }
@@ -139,15 +155,11 @@ namespace SpaceJunkyard.World.Ships
 
         private Entity Build(ref SystemState state, Orbiter start)
         {
-            var manager = state.EntityManager;
             var slip = SystemAPI.GetSingleton<ShipSlip>();
             slip.Used = true;
             SystemAPI.SetSingleton(slip);
             var number = ++SystemAPI.GetSingletonRW<Ledger>().ValueRW.LastShip;
-            var ship = manager.Instantiate(slip.Prefab);
-            manager.AddComponentData(ship, start);
-            manager.AddComponentData(ship, new OrbiterPoint(slip.Body));
-            manager.AddComponentData(ship, new ShipNumber { Value = number });
+            var ship = slip.Build(state.EntityManager, start, number);
             SystemAPI.SetSingleton(new ShipSelection { Ship = ship });
             return ship;
         }

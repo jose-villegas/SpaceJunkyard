@@ -14,7 +14,15 @@ namespace SpaceJunkyard.World.Ships
         Fuel = 2,
         Power = 4,
         Collector = 8,
-        Hold = 16
+        Hold = 16,
+        // It has engines, but no way to push without turning the ship.
+        Balance = 32
+    }
+
+    // A ship from a saved game whose parts no longer make one that can fly, since the game was updated. It ends its flight and
+    // goes to a habitat with borrowed equipment, then waits there for a refit.
+    internal struct Grounded : IComponentData
+    {
     }
 
     // Authored ships and player blueprints both become flight components here.
@@ -34,6 +42,7 @@ namespace SpaceJunkyard.World.Ships
         public float ShadowDrainPerSecond;
         public float PanelFoldSeconds;
         public float IgnitionEnergy;
+        public bool Unbalanced;
 
         internal readonly ShipCargo Cargo => new() { Capacity = CargoCapacity };
         internal readonly ShipFuel Fuel => new(FuelCapacity);
@@ -43,7 +52,7 @@ namespace SpaceJunkyard.World.Ships
 
         // A draft may still lack a capability that the simulation divides by or waits for.
         internal readonly ShipNeeds Missing =>
-            (BurnSeconds > 0 ? 0 : ShipNeeds.Drive) |
+            (BurnSeconds > 0 ? 0 : Unbalanced ? ShipNeeds.Balance : ShipNeeds.Drive) |
             (FuelCapacity > 0 ? 0 : ShipNeeds.Fuel) |
             // A battery too small for the two burns of a trip would never let the ship leave.
             (EnergyCapacity > 0 && EnergyCapacity >= 2 * IgnitionEnergy && SolarChargePerSecond > 0 && ShadowDrainPerSecond > 0 ? 0 : ShipNeeds.Power) |
@@ -68,7 +77,7 @@ namespace SpaceJunkyard.World.Ships
             var collector = manager.GetComponentData<Collector>(ship);
             return new ShipSpecs
             {
-                Price = manager.GetComponentData<ShipDesign>(ship).Price,
+                Price = manager.HasComponent<ShipDesign>(ship) ? manager.GetComponentData<ShipDesign>(ship).Price : 0,
                 Weight = manager.GetComponentData<ShipWeight>(ship),
                 CargoCapacity = manager.GetComponentData<ShipCargo>(ship).Capacity,
                 SecondsPerPiece = collector.SecondsPerPiece,
@@ -80,6 +89,37 @@ namespace SpaceJunkyard.World.Ships
                 PanelFoldSeconds = (float)energy.FoldSeconds,
                 IgnitionEnergy = (float)energy.Ignition
             };
+        }
+
+        // Whatever this ship lacks comes from another one.
+        internal readonly ShipSpecs Borrow(in ShipSpecs other)
+        {
+            var missing = Missing;
+            var specs = this;
+            if ((missing & (ShipNeeds.Drive | ShipNeeds.Balance)) != 0)
+            {
+                specs.BurnSeconds = other.BurnSeconds;
+                specs.Unbalanced = false;
+            }
+            if ((missing & ShipNeeds.Fuel) != 0)
+            {
+                specs.FuelCapacity = other.FuelCapacity;
+            }
+            if ((missing & ShipNeeds.Power) != 0)
+            {
+                specs.EnergyCapacity = other.EnergyCapacity;
+                specs.SolarChargePerSecond = other.SolarChargePerSecond;
+                specs.ShadowDrainPerSecond = other.ShadowDrainPerSecond;
+            }
+            if ((missing & ShipNeeds.Collector) != 0)
+            {
+                specs.SecondsPerPiece = other.SecondsPerPiece;
+            }
+            if ((missing & ShipNeeds.Hold) != 0)
+            {
+                specs.CargoCapacity = other.CargoCapacity;
+            }
+            return specs;
         }
 
         internal void Add(in ShipModule module)
@@ -94,6 +134,23 @@ namespace SpaceJunkyard.World.Ships
             SolarChargePerSecond += module.SolarChargePerSecond;
             ShadowDrainPerSecond += module.ShadowDrainPerSecond;
             PanelFoldSeconds = math.max(PanelFoldSeconds, module.PanelFoldSeconds);
+        }
+
+        // Added up, the engines all push at full. Balanced they take longer. A ship without an engine stays one.
+        internal void Balance(float burnSeconds)
+        {
+            if (!(burnSeconds > 0 && math.isfinite(burnSeconds)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(burnSeconds), burnSeconds, "No burn takes this long.");
+            }
+            BurnSeconds = BurnSeconds > 0 ? burnSeconds : 0;
+        }
+
+        // The engines cannot push without turning the ship.
+        internal void Unbalance()
+        {
+            Unbalanced = BurnSeconds > 0;
+            BurnSeconds = 0;
         }
 
         // Start a fresh flight with full tanks, an empty hold and no orders. Orbit and visuals stay with the caller.
@@ -124,6 +181,7 @@ namespace SpaceJunkyard.World.Ships
             collector.SecondsPerPiece = SecondsPerPiece;
             collector.BurnSeconds = BurnSeconds;
             manager.SetComponentData(ship, collector);
+            manager.RemoveComponent<Grounded>(ship);
         }
 
         private readonly void CheckFlightworthy(string name)

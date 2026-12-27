@@ -78,6 +78,48 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheLastBalanceStaysUntilTheNextAndAnotherDesignStartsAfresh()
+        {
+            var draft = new ShipDraft(ShipBlueprintTests.Catalog(), ShipBlueprintTests.Mochi());
+            Assert.AreEqual(8, draft.Specs.BurnSeconds, "Every engine at full until the first balance");
+            Assert.IsFalse(draft.Balanced);
+            var known = new ShipDraft(ShipBlueprintTests.Catalog(), ShipBlueprintTests.Mochi(), 9);
+            Assert.AreEqual((9f, true), (known.Specs.BurnSeconds, known.Balanced), "Worked out before");
+            draft.Balance(new ShipBalance { BurnSeconds = 10 });
+            Assert.AreEqual(10, draft.Specs.BurnSeconds);
+            Assert.IsTrue(draft.TryAdd("drive.booster", Vector3.up));
+            Assert.AreEqual(10, draft.Specs.BurnSeconds);
+            draft.Balance(default);
+            Assert.AreEqual(ShipNeeds.Balance, draft.Specs.Missing);
+            Assert.IsFalse(draft.Specs.Flightworthy);
+            draft.Undo();
+            Assert.AreEqual(ShipNeeds.Balance, draft.Specs.Missing);
+            draft.Load(ShipBlueprintTests.Mochi("hold.large"));
+            Assert.AreEqual(8, draft.Specs.BurnSeconds);
+            draft.Balance(default);
+            draft.Undo();
+            Assert.AreEqual(8, draft.Specs.BurnSeconds, "Another design came back");
+
+            // Without an engine it is the engine that is missing.
+            for (var i = draft.Blueprint.Parts.Count - 1; i > 0; i--)
+            {
+                draft.Remove(i);
+            }
+            draft.Balance(default);
+            Assert.AreEqual(ShipNeeds.Drive, draft.Specs.Missing & (ShipNeeds.Drive | ShipNeeds.Balance));
+        }
+
+        [Test]
+        public void TheFirstPartThatMeetsANeedStandsForIt()
+        {
+            var catalog = ShipBlueprintTests.Catalog();
+            CollectionAssert.AreEqual(new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard" },
+                catalog.Fillers(Everything));
+            CollectionAssert.AreEqual(new[] { "solar.wings", "hold.standard" }, catalog.Fillers(ShipNeeds.Power | ShipNeeds.Hold));
+            CollectionAssert.IsEmpty(catalog.Fillers(ShipNeeds.None));
+        }
+
+        [Test]
         public void AWholeDragIsOneUndoStep()
         {
             var draft = Draft(true);

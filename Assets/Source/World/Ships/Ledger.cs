@@ -1,3 +1,4 @@
+using System;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Collections;
@@ -6,6 +7,7 @@ using Unity.Transforms;
 
 namespace SpaceJunkyard.World.Ships
 {
+    // The numbers of both are in player saves: add new ones at the end.
     internal enum DealState : byte
     {
         None,
@@ -43,9 +45,23 @@ namespace SpaceJunkyard.World.Ships
     // The numbers given out so far. Deals never share one, ships and designs only within a game.
     internal struct Ledger : IComponentData
     {
+        // Tells one game from another. Drawn when a game begins, zero before.
+        public long Game;
+        // A cheat changed this game, for good.
+        public bool Cheated;
+        // The player's save that this game was last saved to or loaded from. Zero without one.
+        public int OwnSave;
         public long LastDeal;
         public int LastShip;
         public int LastDesign;
+        // The part of the cash that a cheat has lent. It goes on from one game to the next, and into no save.
+        public long Lent;
+
+        internal static long DrawGame()
+        {
+            // Never zero, as part of it is always set.
+            return BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0) | 1;
+        }
 
         internal Deal Ask()
         {
@@ -146,7 +162,9 @@ namespace SpaceJunkyard.World.Ships
             if (launch.NewGame)
             {
                 ref var ledger = ref SystemAPI.GetSingletonRW<Ledger>().ValueRW;
-                ledger.LastShip = ledger.LastDesign = 0;
+                ledger.LastShip = ledger.LastDesign = ledger.OwnSave = 0;
+                ledger.Game = Ledger.DrawGame();
+                ledger.Cheated = ledger.Lent != 0;
                 ref var clock = ref SystemAPI.GetSingletonRW<GameDynamics>().ValueRW;
                 clock.RequestedSpeed = GameDynamics.Speeds[0];
                 clock.Paused = false;
@@ -283,9 +301,11 @@ namespace SpaceJunkyard.World.Ships
             }
             var paid = (long)cargo.Count * buyer.Price;
             SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash += paid;
+            // A ship that only comes for a refit may have an empty hold. That is no sale, but it waits in this berth.
+            var sales = cargo.Count > 0 ? 1 : 0;
             order.LastSale = new CargoSale
             {
-                Number = order.LastSale.Number + 1, Cells = cargo.Count, Paid = paid, Buyer = order.Target
+                Number = order.LastSale.Number + sales, Cells = cargo.Count, Paid = paid, Buyer = order.Target
             };
             cargo.Count = 0;
             manager.SetComponentData(ship, cargo);

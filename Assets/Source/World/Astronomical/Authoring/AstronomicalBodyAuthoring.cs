@@ -6,7 +6,7 @@ namespace SpaceJunkyard.World.Astronomical
 {
     public class AstronomicalBodyAuthoring : MonoBehaviour
     {
-        [SerializeField] private string _name = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
+        [SerializeField, Tooltip("Written to player saves. Never rename or reuse a name.")] private string _name = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
         [SerializeField] private float _mass = 0;
         [SerializeField, Min(0)] private float _lightRange;
 

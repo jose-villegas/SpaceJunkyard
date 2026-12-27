@@ -274,6 +274,7 @@ namespace SpaceJunkyard.Presentation
             _more = 0;
             _busy = true;
             _running = _job.Schedule();
+            PartLibrary.Watch(_running);
             JobHandle.ScheduleBatchedJobs();
         }
 

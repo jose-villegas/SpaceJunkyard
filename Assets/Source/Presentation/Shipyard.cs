@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Presentation
         private const float Underneath = -1.15f;
 
         // The ship turns around this point.
-        private static readonly Vector3 Middle = Vector3.up * 0.26f;
+        internal static readonly Vector3 Middle = Vector3.up * 0.26f;
 
         // Where extra modules land when tapped. Each spot touches the bare hull.
         private static readonly Vector3[] SpareSpots =
@@ -97,6 +97,8 @@ namespace SpaceJunkyard.Presentation
         // The player looks elsewhere than the hull, and frames the ship by hand.
         private bool Panned => _pivot != Middle;
         internal ShipDraft Draft => _draft;
+        internal static bool Mobile => Application.isMobilePlatform ||
+            QualitySettings.names[QualitySettings.GetQualityLevel()] == "Mobile";
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
@@ -106,6 +108,7 @@ namespace SpaceJunkyard.Presentation
         private void Awake()
         {
             DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
+            GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
             _pitch = transform.eulerAngles.x;
@@ -121,7 +124,7 @@ namespace SpaceJunkyard.Presentation
             _mesh = new Mesh { name = "Yard clay", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;
-            if (ClayProjection.Mobile)
+            if (Mobile)
             {
                 _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
             }
@@ -158,7 +161,7 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_ghost.Root);
             ListenForHands();
             Refresh();
-            _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement);
+            _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
             GameSound.StartAmbience();
             EnterCheats();
         }
@@ -166,6 +169,7 @@ namespace SpaceJunkyard.Presentation
         private void Update()
         {
             FinishCheck();
+            FollowTwo(Time.unscaledDeltaTime);
             TurnBack();
             MakeRoom();
             FrameShip();
@@ -176,7 +180,7 @@ namespace SpaceJunkyard.Presentation
             _dirty = _surface.Update(_mesh, _field, _dirty, rest);
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
-            ShowTag();
+            ShowTag(Time.unscaledDeltaTime);
             AwaitRefit();
         }
 
@@ -339,7 +343,7 @@ namespace SpaceJunkyard.Presentation
         // the whole area and every part.
         private Vector3 Roam()
         {
-            return ShipBlueprint.Reach * Mathf.Clamp01(2 - 2 * _zoom / FarthestZoom());
+            return ShipBlueprint.Reach * YardView.Roam(_zoom / FarthestZoom());
         }
 
         // Zoomed out as far as it goes, the whole build area is in sight.
@@ -386,8 +390,7 @@ namespace SpaceJunkyard.Presentation
             if (_draft.Revision != _inspected)
             {
                 _inspected = _draft.Revision;
-                _inspection = ShipInspection.Of(_draft.Specs, _budget, Refitting ? _tank : null, _cells,
-                    ShipClay.FlightReach(_field));
+                _inspection = ShipInspection.Of(_draft.Specs, _budget);
                 // A launch that waits is about another design.
                 _launching = _departing = false;
                 StartCheck();
@@ -395,14 +398,18 @@ namespace SpaceJunkyard.Presentation
             _hud.Show(_draft, _inspection, _selected, _holding);
         }
 
-        // A check cannot be stopped halfway, so never let more than one run.
+        // Never lets more than one run. One about an older design gives up early, and the next starts once it has ended.
         private void StartCheck()
         {
             if (!_check.Running || _check.Done)
             {
                 _check.Dispose();
-                _check = new ShipCheck(_draft.Blueprint);
+                _check = new ShipCheck(_draft.Blueprint, _catalog);
                 _checked = _draft.Revision;
+            }
+            else if (_checked != _draft.Revision)
+            {
+                _check.Stop();
             }
         }
 
@@ -425,7 +432,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _check.Finish(_draft.Blueprint, ref _inspection);
-            _hud.Judge(_draft.Blueprint, _inspection);
+            _draft.Balance(_inspection.Balance);
+            _inspection.Judge(_draft.Specs, Refitting ? _tank : null, _cells, ShipClay.FlightReach(_field));
+            _hud.Judge(_draft, _inspection);
             if (_launching)
             {
                 _launching = false;
@@ -479,11 +488,11 @@ namespace SpaceJunkyard.Presentation
 
         private Vector3 FreeSpot(string id)
         {
-            return FreeSpot(id, _draft.Blueprint, _example, out _);
+            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _);
         }
 
         // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at.
-        internal static Vector3 FreeSpot(string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
+        internal static Vector3 FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
         {
             tried = 0;
             if (ship.Parts.Count >= ShipBlueprint.MaxParts)
@@ -491,13 +500,12 @@ namespace SpaceJunkyard.Presentation
                 // Nothing more fits, so it does not matter where.
                 return Vector3.zero;
             }
-            var kind = id[..(id.IndexOf('.') + 1)];
-            if (example != null)
+            if (example != null && catalog.TryFind(id, out var module))
             {
                 foreach (var part in example.Parts)
                 {
                     tried++;
-                    if (part.Id.StartsWith(kind) && IsFree(ship, part.Position))
+                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && IsFree(ship, part.Position))
                     {
                         return part.Position;
                     }
@@ -786,6 +794,7 @@ namespace SpaceJunkyard.Presentation
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
             _hud.Ask(new YardQuestion
             {
+                ForGood = true,
                 Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
                 Agreed = () => Delete(file), Name = name, Time = time, InList = true
             });
