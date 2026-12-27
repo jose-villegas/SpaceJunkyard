@@ -70,7 +70,7 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             SetFuel(ship, 0);
             yield return Within(5, () => _root.Q("collect").enabledInHierarchy);
-            // So quick that the stronger press still runs when the answer comes.
+            // The press may be over when the answer comes. ClayTouchTests covers an answer during it.
             Tap("collect");
             Assert.AreEqual(HapticPrimitive.LowTick, motor.Pulses.First().Item1, "The press");
             yield return Within(5, () => Count("Refuse") == 1);
@@ -122,6 +122,8 @@ namespace SpaceJunkyard.Tests
             {
                 File.WriteAllText(CopyPath(number), "damaged");
             }
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             Press("open");
             yield return null;
             yield return null;
@@ -134,9 +136,11 @@ namespace SpaceJunkyard.Tests
                 var button = _root.Q(name);
                 Assert.IsTrue(Shown(button), name);
                 var at = button.worldBound.center;
+                motor.Pulses.Clear();
                 Touch(0, at, TouchPhase.Began);
                 yield return Pass(0.2f);
                 Assert.AreNotEqual(StyleKeyword.Null, button.style.scale.keyword, $"{name} gives way");
+                Assert.AreEqual(1, motor.Pulses.Count, $"{name} is felt once");
                 for (var step = 1; step <= 6; step++)
                 {
                     Touch(0, at + 10 * step * Vector2.down, TouchPhase.Moved);
@@ -152,6 +156,21 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Shown(_root.Q("ask")), $"{name}: sliding asks nothing");
                 Assert.AreEqual(bench, JsonUtility.ToJson(_yard.Draft.Blueprint), name);
             }
+
+            // Last, as a list keeps its speed at its end and swallows the next tap.
+            list.scrollOffset = Vector2.zero;
+            yield return Pass(0.1f);
+            var start = _root.Q("design-kept-1").worldBound.center;
+            motor.Pulses.Clear();
+            Touch(0, start, TouchPhase.Began);
+            Touch(0, start + 30 * Vector2.down, TouchPhase.Moved);
+            yield return null;
+            Touch(0, start + 60 * Vector2.down, TouchPhase.Moved);
+            yield return Pass(0.2f);
+            Assert.Greater(list.scrollOffset.y, 0, "The list slides");
+            Touch(0, start + 60 * Vector2.down, TouchPhase.Ended);
+            yield return Pass(0.1f);
+            Assert.IsEmpty(motor.Pulses, "A quick slide is not felt");
         }
 
         // The press runs on this time, also while the game is stopped.

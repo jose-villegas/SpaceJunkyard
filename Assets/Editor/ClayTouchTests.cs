@@ -16,9 +16,6 @@ namespace SpaceJunkyard.Tests
     // The press that every screen shares: seen, felt and never in the way of the work.
     public class ClayTouchTests
     {
-        // What the motor gets for one press.
-        internal static readonly (HapticPrimitive, float)[] Pressed = { (HapticPrimitive.LowTick, 1), (HapticPrimitive.Click, 0.35f) };
-
         private readonly Motor _motor = new();
 
         [UnityTest]
@@ -53,7 +50,7 @@ namespace SpaceJunkyard.Tests
             yield return Wait(0.1f);
             var pictures = FacePictures.Count;
             Send(settings, TouchPhase.Began);
-            CollectionAssert.AreEqual(Pressed, _motor.Pulses);
+            Assert.AreEqual((HapticPrimitive.LowTick, 1f), _motor.Pulses.Single());
             yield return Wait(0.3f);
             Assert.Less(settings.resolvedStyle.scale.value.y, 0.95f, "It gives way");
             Assert.AreEqual(PaletteTests.Named("button"), (Color32)PaletteTests.Face(settings), "A finger points at nothing");
@@ -61,9 +58,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(neighbour, play.worldBound, "Nothing around it moves");
             Send(settings, TouchPhase.Ended);
             Assert.AreEqual(DisplayStyle.Flex, menu.Q("sheet").style.display.value, "The work is done at once");
-            Assert.AreEqual(2, _motor.Pulses.Count, "Nothing on release");
+            Assert.AreEqual(1, _motor.Pulses.Count, "Nothing on release");
             yield return Wait(0.6f);
             Assert.AreEqual(StyleKeyword.Null, settings.style.scale.keyword);
+            Assert.AreEqual(PaletteTests.Named("button"), (Color32)PaletteTests.Face(settings), "No finger is left over it");
             yield return new ExitPlayMode();
         }
 
@@ -93,6 +91,13 @@ namespace SpaceJunkyard.Tests
             _motor.Pulses.Clear();
             GameSound.Act(GameSound.Book.Refuse);
             Assert.AreEqual((HapticPrimitive.Thud, 0.8f), _motor.Pulses.Single());
+            yield return Wait(0.2f);
+            _motor.Pulses.Clear();
+            GameHaptics.Press();
+            GameSound.Act(GameSound.Book.Refuse);
+            GameHaptics.Press();
+            CollectionAssert.AreEqual(new[] { (HapticPrimitive.LowTick, 1f), (HapticPrimitive.Thud, 0.8f) }, _motor.Pulses,
+                "Felt though the stronger press still runs, and the next press does not cut it short");
             _motor.Pulses.Clear();
             GameSound.Play(GameSound.Book.Refuse);
             Assert.IsEmpty(_motor.Pulses, "Nobody asked for this one");
@@ -153,14 +158,6 @@ namespace SpaceJunkyard.Tests
             public void Play(HapticPrimitive primitive, float scale, int milliseconds)
             {
                 Pulses.Add((primitive, Mathf.Round(scale * 1000) / 1000));
-            }
-
-            public void Play(HapticPattern pattern, float scale)
-            {
-                foreach (var pulse in pattern.Pulses)
-                {
-                    Play(pulse.Primitive, pulse.Strength * scale, pulse.Milliseconds);
-                }
             }
         }
     }

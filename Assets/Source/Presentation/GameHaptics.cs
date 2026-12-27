@@ -6,9 +6,8 @@ namespace SpaceJunkyard.Presentation
     // What the hand feels, where the device has a motor. The phone's own switch for touch feedback does not silence it.
     internal static class GameHaptics
     {
-        // Chosen by hand on a phone, at full intensity. Clay gives way, then ends in a small click.
-        private static readonly HapticPattern Pressed = new(new HapticPulse(HapticPrimitive.LowTick, 1, 14),
-            new HapticPulse(HapticPrimitive.Click, 0.35f, 12));
+        // Chosen by hand on a phone, at full intensity. Clay gives way softly, without a click.
+        private static readonly HapticPulse Pressed = new(HapticPrimitive.LowTick, 1, 14);
         private static readonly HapticPulse Refused = new(HapticPrimitive.Thud, 0.8f, 60);
 
         private static Haptics _haptics;

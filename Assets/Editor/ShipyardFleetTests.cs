@@ -898,7 +898,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreNotEqual(StyleKeyword.Null, button.style.scale.keyword, $"{button.name} gives way");
                 Touch(0, button.worldBound.center, TouchPhase.Ended);
                 yield return Hear(button.name, "Tap");
-                CollectionAssert.AreEqual(ClayTouchTests.Pressed, motor.Pulses, button.name);
+                Assert.AreEqual(Shared.Haptics.HapticPrimitive.LowTick, motor.Pulses.Single().Item1, button.name);
             }
             motor.Pulses.Clear();
             SetCash(100);
@@ -920,7 +920,7 @@ namespace SpaceJunkyard.Tests
             World.RemoveComponent<ShipBuilder>(builders);
             Touch(0, again.worldBound.center, TouchPhase.Ended);
             yield return Hear("no berth after all", "Refuse");
-            CollectionAssert.AreEqual(ClayTouchTests.Pressed.Select(pulse => pulse.Item1).Append(Shared.Haptics.HapticPrimitive.Thud),
+            CollectionAssert.AreEqual(new[] { Shared.Haptics.HapticPrimitive.LowTick, Shared.Haptics.HapticPrimitive.Thud },
                 motor.Pulses.Select(pulse => pulse.Item1));
             Assert.AreEqual(900, Cash(World));
             Assert.AreEqual(0, Launches());
