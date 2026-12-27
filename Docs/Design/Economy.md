@@ -1,0 +1,71 @@
+# Economy
+
+```mermaid
+flowchart TB
+    Bring["Ships bring trash"] --> Grow["The place grows"]
+    Grow --> Better["It does its job better"]
+    Grow --> More["It makes more trash"]
+    More -->|"hauled away"| Bring
+    More -->|"left lying"| Shrink["It shrinks"]
+```
+
+| | |
+|---|---|
+| **Built** | Every station throws out debris at a fixed pace, up to 20 cells. A habitat pays $10 per cell. Nothing grows |
+| **Decided** | A place grows only through deliveries. A grown place does its job better and makes more trash. Trash left lying makes it shrink. Fuel costs money |
+| **Open** | All amounts, and the list at the end |
+
+## The model: A-Train
+
+The player runs the railway, and the town builds itself. Here trash plays both cargo and passengers: hauled away it keeps one place clean, delivered it builds the next.
+
+| In A-Train | Here |
+|---|---|
+| Freight trains carry building material. It costs money, but towns grow from it [1] | Ships carry trash, and places are built from it |
+| A town also needs people who use the station [1] | No passengers: a grown place makes more **trash** instead |
+| Passengers bring the income [1] | A grown place pays more or sells cheaper |
+| Taxes and loans fall due on a date [1] | Left out: a date punishes whoever looks away |
+
+## How a place grows
+
+First values, all **guess**:
+
+| | Start | Step 1 | Step 2 | Step 3 |
+|---|---|---|---|---|
+| Cells to bring for this step | | 60 | 120 | 180 |
+| Trash it makes per hour | 4 | 8 | 14 | 20 |
+| A habitat pays per cell | $10 | $12 | $14 | $16 |
+| A depot asks per unit of fuel | $600 | $300 | $150 | $50 |
+
+**Only the pile counts.** At 60 cells the place stops growing and shows a sign. At 150 it loses a step, and another for every 90 more, but never falls below its start. A pile only rises when a place makes more than the ships carry, so nothing happens by chance.
+
+**Trash has to become scarce.** Pockets refill within minutes today. For the pile to mean anything, trash has to come about 100 times slower.
+
+## What the simulation showed
+
+A **model** of standing routes, with a player who reacts to every sign. Hours are game time, minutes are real time at 120×.
+
+| | 1 ship | 2 ships | 10 ships, all places grown |
+|---|---|---|---|
+| Runs without a touch | Until you expand, then 1 to 8 min | 16 min, then mostly 5 to 13 | 6 min |
+| From the sign to a lost step | 5 to 7 min | 2 to 17 min | 17 min |
+| New routes alone were enough | 1 of 4 times | 3 of 11 | 0 of 2 |
+
+- **The rhythm works.** Every break came from a grown place that made more trash than the ships carried.
+- **A small correction is often too small,** because the fleet is. The honest answers are another ship or letting one step go. The sign should offer both.
+- **Sold trash has to build too.** When it did not, one and two ships ran for 200 hours without a break.
+- **Money is too loose.** A flight almost always earns more than it costs. Maintenance alone never led to debt. With a rent on top that rises with each further ship, 18 of 24 runs that grew in haste and ignored the sign ended in debt.
+- **It is fragile.** The balance fails with half that rent, double pay or plentiful trash.
+
+## Open
+
+- Does trash that is sold also build the place? The model needs it.
+- What makes a growing fleet cost more: rent, or something else? Wages for stations only slowed the game down and gave the player nothing to decide.
+- Maintenance: ships will wear and need service, by hand at first. What wear does and costs is not decided.
+- What a grown solar relay is good for. Charging ships faster was the idea, but a stop costs at least 24 minutes and saves seconds.
+- While you are away: piles should stop at the sign and nothing should shrink. This is a proposal.
+- Stations of your own, for example a depot. They will come; how they earn is open.
+
+[1] A-Train manual for the PlayStation, North America, in [this collection](https://archive.org/details/SonyPlaystationManuals). More in the [Japanese manual](https://archive.org/details/ps1jpmanuals) and on [Wikipedia](https://en.wikipedia.org/wiki/A-Train). No source gives the formula behind its growth.
+
+[Design](README.md) · [Places and fuel](Places.md) · [Rescue](Rescue.md)
