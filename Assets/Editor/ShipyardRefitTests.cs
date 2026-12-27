@@ -340,7 +340,7 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            OpenDesign(ShipLaunchTests.SideBySide(2.4f, 0, false));
+            OpenDesign(ShipLaunchTests.SideBySide(2, 1.6f, 0, false));
             yield return Settle();
             Press("launch");
             yield return EnterFlight();

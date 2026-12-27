@@ -4,7 +4,7 @@ using Unity.Mathematics;
 namespace SpaceJunkyard.Presentation
 {
     // Whether anything gets in the way of the solar panels: the drum of each stack against the ship, and then against the
-    // drums of the wings after it. A piece of the drum is done once its middle is farther from everything than its corners
+    // drums of the wings after it, unless both turn alike and need less. A piece of the drum is done once its middle is farther from everything than its corners
     // are. Otherwise it is split. Each stack is a task of its own that may run on any thread.
     internal struct WingClearance
     {
@@ -13,6 +13,8 @@ namespace SpaceJunkyard.Presentation
 
         // A point in the drum that is inside the ship. Means something only once Hits found one.
         internal float3 Contact;
+        // The stack that Meets found, always one of later wings and so never zero.
+        internal int Other;
         internal ClayField Field;
         internal FixedList4096Bytes<ClayPiece> Wings;
         // Distance calculations so far. Unlike time, this is the same on every device.
@@ -35,19 +37,7 @@ namespace SpaceJunkyard.Presentation
         // Whether this task finds panels that hit something. Adds what it took to the work.
         internal bool Blocks(int task)
         {
-            if (Hits(task))
-            {
-                return true;
-            }
-            var drum = new PanelDrum(Wings[task / 2], task);
-            for (var other = 2 * (task / 2 + 1); other < Tasks; other++)
-            {
-                if (Finds(drum, -1, new PanelDrum(Wings[other / 2], other)))
-                {
-                    return true;
-                }
-            }
-            return false;
+            return Hits(task) || Meets(task);
         }
 
         // Whether the panels on one side hit the ship or the arms of other wings. The first half of Blocks.
@@ -55,6 +45,21 @@ namespace SpaceJunkyard.Presentation
         {
             var drum = new PanelDrum(Wings[side / 2], side);
             return Finds(drum, side / 2, drum);
+        }
+
+        // Whether the panels on one side hit those of the wings after them. The other half of Blocks.
+        internal bool Meets(int side)
+        {
+            var drum = new PanelDrum(Wings[side / 2], side);
+            for (Other = 2 * (side / 2 + 1); Other < Tasks; Other++)
+            {
+                var other = new PanelDrum(Wings[Other / 2], Other);
+                if (Finds(drum, -1, other) && (!drum.TurnsWith(other) || drum.Meets(other)))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // Looks for a point of the drum in everything around this set of wings, or in the other drum if there is none.

@@ -580,7 +580,7 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             yield return Settle();
-            var ready = ShipLaunchTests.SideBySide(2.4f, 0, true);
+            var ready = ShipLaunchTests.SideBySide(3, 1.58f, 0, true);
             OpenDesign(ready);
             Assert.IsTrue(_yard.Checking, "The check must not hold up the edit");
             Assert.AreEqual("Checking", Status());
@@ -618,7 +618,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             Assert.AreEqual(1, Launches());
             yield return EnterOrbit();
-            Assert.AreEqual(50, Cash(Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager));
+            Assert.AreEqual(25, Cash(Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager));
         }
 
         [UnityTest]
@@ -685,7 +685,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_root.Q("remove").enabledSelf);
             Assert.IsFalse(_yard.Checking, "Pinch that starts on a part");
 
-            OpenDesign(ShipLaunchTests.SideBySide(2.4f, 0, true));
+            OpenDesign(ShipLaunchTests.SideBySide(3, 1.58f, 0, true));
             Press("launch");
             Drag(empty, empty + Vector2.right * 20);
             Assert.AreEqual(0, Launches());
@@ -1074,21 +1074,25 @@ namespace SpaceJunkyard.Tests
             using var lights = manager.CreateEntityQuery(typeof(World.Astronomical.Sunlight), typeof(LocalToWorld));
             var sun = lights.GetSingleton<LocalToWorld>().Position;
             var direction = math.normalize(sun - manager.GetComponentData<LocalToWorld>(ship).Position);
+            var judged = 0;
             foreach (var entity in leaves)
             {
-                AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.999f);
+                judged += AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.999f) ? 1 : 0;
             }
+            Assert.Greater(judged, 0, "The Sun is in line with every arm, so this says nothing");
         }
 
         // Open panels only roll about their arm, so the blue faces look to the Sun as far as it stands beside the arm.
-        internal static void AssertRolledToSun(LocalToWorld panel, float3 direction, float least)
+        // Close to the arm they rest, and soon after they may still be rolling over. Says whether there was anything to check.
+        internal static bool AssertRolledToSun(LocalToWorld panel, float3 direction, float least)
         {
             var across = direction - math.project(direction, panel.Forward);
-            // Close to the arm they rest, and soon after they may still be rolling over.
-            if (math.length(across) > 0.2f)
+            if (math.length(across) <= 0.2f)
             {
-                Assert.Greater(math.dot(math.normalize(panel.Up), math.normalize(across)), least, "A turned mount must still face the Sun");
+                return false;
             }
+            Assert.Greater(math.dot(math.normalize(panel.Up), math.normalize(across)), least, "A turned mount must still face the Sun");
+            return true;
         }
 
         private static void AssertSame(float4x4 expected, float4x4 actual)

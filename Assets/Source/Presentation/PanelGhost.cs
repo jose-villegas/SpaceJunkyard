@@ -318,7 +318,8 @@ namespace SpaceJunkyard.Presentation
             _found = found;
             _sure = !late;
             _spaceUntil = now + (_judging ? RefusedSeconds : LingerSeconds);
-            _markUntil = !found.Inside ? now : _judging ? float.PositiveInfinity : _spaceUntil;
+            // Stripes go on clay, not on other panels.
+            _markUntil = !found.Inside || found.Other > 0 ? now : _judging ? float.PositiveInfinity : _spaceUntil;
             _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);
             _space.RecalculateBounds();
         }

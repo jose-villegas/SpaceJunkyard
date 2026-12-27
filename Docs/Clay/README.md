@@ -37,7 +37,7 @@ The remaining $200 covers one $150 upgrade: a second tank for six flights with a
 
 - it has a booster, fuel tank, solar wings, collector and hold, all within budget
 - every part touches the hull or another attached part
-- the solar panels have room to unfold and roll, which is a drum 1.15 around the line of each arm; two sets side by side need 2.3 between them
+- the solar panels have room to unfold and roll, which is a drum 1.15 around the line of each arm; two sets side by side need 2.3 between them, or 1.6 if they are turned alike and so roll alike
 - its fuel covers a first pickup and sale, with refills on the way
 
 ## Refit at a habitat

@@ -27,6 +27,35 @@ namespace SpaceJunkyard.Presentation
             Hinge = new RigidTransform(turn, wing.Center + math.rotate(turn, new float3(0, 0, ShipClay.HingeDistance)));
         }
 
+        // Whether the other stack is turned the same way, but for rounding. Then both always open and roll alike.
+        internal bool TurnsWith(in PanelDrum other)
+        {
+            return math.length(math.mul(math.conjugate(Hinge.rot), other.Hinge.rot).value.xyz) < 0.0003f;
+        }
+
+        // Whether two stacks that open and roll alike ever touch. Seen along the line each is a box: as wide as a pleat, and
+        // as high as the pleats stand. At most the arms' distance turns against that box as far as the panels roll.
+        internal bool Meets(in PanelDrum other)
+        {
+            const int steps = 64;
+            var apart = math.abs(math.rotate(math.conjugate(Hinge.rot), other.Hinge.pos - Hinge.pos));
+            var far = math.max(math.length(apart.xy), 1e-6f);
+            var angle = math.atan2(apart.y, apart.x);
+            var least = math.acos(math.min(2 * SolarLeaf.Size.x / far, 1));
+            for (var i = 1; i <= steps; i++)
+            {
+                math.sincos(SolarLeaf.FoldAngle((i - 1f) / steps), out var rise, out var run);
+                // Beside each other the same pleats lean the same way. Shifted along the arm they meet sooner.
+                var high = math.min(SolarLeaf.DefaultPitch * rise + 2 * SolarLeaf.Size.y * run, (2 * SolarLeaf.Size.y + apart.z * rise) / run);
+                var most = math.asin(math.min(high / far, 1));
+                if (least <= most && math.max(least - angle, angle - most) <= math.PI * SolarAim.RollShare((float)i / steps))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // The nearest place inside, both seen from the hinge.
         internal static float3 Clamp(float3 place)
         {

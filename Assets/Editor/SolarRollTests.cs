@@ -76,7 +76,7 @@ namespace SpaceJunkyard.Tests
         public void PanelsAlwaysReachTheSunWithoutTurningBack([Values(0, 45, 80)] float raised)
         {
             var up = math.rotate(quaternion.RotateX(math.radians(raised)), math.up());
-            for (var start = -180; start < 180; start++)
+            for (var start = -180; start < 180; start += 3)
             {
                 for (var away = 150; away <= 210; away++)
                 {

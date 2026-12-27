@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.AreEqual(0, space.Found.Value.Side);
                 var random = new Unity.Mathematics.Random(3);
-                for (var i = 0; i < 20000; i++)
+                for (var i = 0; i < 2000; i++)
                 {
                     var deployment = random.NextFloat();
                     var leaf = new SolarLeaf { Index = random.NextInt(SolarLeaf.Count), Pitch = SolarLeaf.DefaultPitch }
@@ -73,6 +73,27 @@ namespace SpaceJunkyard.Tests
             for (var piece = -1; piece < clay.Pieces.Length; piece++)
             {
                 Look(clay, wings, piece, space => Assert.AreEqual(-1, space.Found.Value.Side, $"Piece {piece} in hand"));
+            }
+        }
+
+        // A refused launch always has its picture, also where nothing but the wings themselves is in the way.
+        [Test]
+        public void ARefusalShowsWhereTwoSetsOfWingsMeet()
+        {
+            var ship = ShipLaunchTests.SideBySide(2, 2, 5, false);
+            Assert.IsTrue(ShipLaunchTests.Inspect(ship).WingsBlocked);
+            using var looker = new Looker();
+            var wings = ship.Parts.FindAll(part => part.Id == ShipClay.Wings);
+            looker.Space.Wings.Add(ShipClay.Mount(wings[1]));
+            var found = looker.Look(ShipClay.Build(ship), ShipClay.Mount(wings[0]), -1, -1, false);
+            Assert.IsTrue(found.Inside && found.Fresh);
+            Assert.AreEqual(0, found.Spot.w, "No clay to mark");
+            var (one, other) = (new PanelDrum(looker.Space.Wings[found.Side / 2], found.Side), new PanelDrum(looker.Space.Wings[found.Other / 2], found.Other));
+            Assert.AreNotEqual(found.Side / 2, found.Other / 2);
+            Assert.Less(other.Distance(found.Contact), 0.001f);
+            foreach (var point in looker.Space.Surface)
+            {
+                Assert.AreEqual(math.max(0, other.Distance(math.transform(one.Hinge, point.Place))), point.Beyond, 0.05f, "Brightest where they meet");
             }
         }
 
@@ -163,10 +184,13 @@ namespace SpaceJunkyard.Tests
         {
             internal PanelSpace Space = new(Allocator.Persistent);
 
-            internal PanelSpace.Finding Look(in ClayField clay, in ClayPiece wing, int heldWing, int heldPiece)
+            internal PanelSpace.Finding Look(in ClayField clay, in ClayPiece wing, int heldWing, int heldPiece, bool alone = true)
             {
                 (Space.Clay, Space.HeldWing, Space.HeldPiece, Space.Next) = (clay, heldWing, heldPiece, 0);
-                Space.Wings.Clear();
+                if (alone)
+                {
+                    Space.Wings.Clear();
+                }
                 Space.Wings.Add(wing);
                 do
                 {

@@ -75,7 +75,7 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, new Vector3(x, y, z)));
             }
-            foreach (var place in new[] { new Vector3(-1.9f, 0.5f, 0), new Vector3(-0.1f, -1.7f, 0), new Vector3(1.7f, 0.5f, 0) })
+            foreach (var place in new[] { new Vector3(-0.14f, 0.31f, 0), new Vector3(1.91f, -1.19f, 0), new Vector3(-2.21f, -0.15f, 0) })
             {
                 ship.Parts.Add(ShipLaunchTests.Part("solar.wings", place));
             }
@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Tests
             var ship = ManyWings();
             ship.Name = "Crowded wings";
             var random = new Unity.Mathematics.Random(7);
-            // The panels unfold from hinges three units along each arm.
+            // The pleats unfold about 1.7 outwards from hinges three units along each arm.
             for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
             {
                 var column = i % 15;
