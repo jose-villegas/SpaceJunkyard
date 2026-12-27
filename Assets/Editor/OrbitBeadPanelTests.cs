@@ -519,7 +519,7 @@ namespace SpaceJunkyard.Tests
                 var digits = onLine.parent.Q(className: "whole");
                 Assert.AreEqual(5, digits.worldBound.xMin - onLine.worldBound.xMax, 0.6f);
                 Assert.AreEqual(11, onTrack.resolvedStyle.fontSize);
-                Assert.GreaterOrEqual(PaletteTests.Contrast(onTrack.resolvedStyle.color, onTrack.resolvedStyle.backgroundColor), 4.5f);
+                Assert.GreaterOrEqual(PaletteTests.Contrast(onTrack.resolvedStyle.color, PaletteTests.Face(onTrack)), 4.5f);
                 Assert.IsTrue(Inside(panel.worldBound, onTrack.worldBound));
                 Assert.Less(onTrack.worldBound.yMax, onLine.worldBound.yMin);
                 Assert.AreEqual(PickingMode.Ignore, onTrack.pickingMode);

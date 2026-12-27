@@ -13,12 +13,121 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
+        private static SalvageHudSystem FlightBridge =>
+            Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+
+        private static FlightLook MeetingView => Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight").Look;
+
+        [UnityTest]
+        public IEnumerator TheMeetingClockMakesRoomForARefusalWhilePaused()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = FlightBridge;
+            yield return PauseOnTheWay(bridge);
+            SetSale(bridge.Selected);
+            yield return TestClock.Trip(5, () => Shown(_root.Q("fleet-panel")));
+            yield return ZoomOutToMeeting();
+            var space = _root.Q("space");
+            var map = _root.Q("map-clock");
+            var refusal = _root.Q<PopUp>("refusal");
+            var left = bridge.Trip.UntilMeeting;
+            try
+            {
+                Assert.IsTrue(refusal.Show(MessageLevel.Error, "No", atOnce: true));
+                refusal.Kept = true;
+                yield return Within(5, () => Shown(refusal) && refusal.resolvedStyle.opacity == 1);
+                var view = MeetingView;
+                var distance = 0f;
+                yield return Within(5, () =>
+                {
+                    var stopped = view.Distance == distance;
+                    distance = view.Distance;
+                    return stopped;
+                });
+                yield return Seconds(UiMotion.Long);
+                // Put the real pop-up across the clock's seat, wherever this screen left it.
+                var before = CheckSpaceClock(space, map).worldBound;
+                Assert.IsFalse(before.Overlaps(refusal.worldBound));
+                var shift = refusal.parent.WorldToLocal(before.center) - refusal.parent.WorldToLocal(refusal.worldBound.center);
+                refusal.style.translate = new Translate(shift.x, shift.y);
+                yield return LayoutSettles();
+                Assert.IsTrue(refusal.worldBound.Contains(before.center));
+                var after = CheckSpaceClock(space, map);
+                Assert.IsFalse(after.worldBound.Overlaps(refusal.worldBound));
+                Assert.AreEqual(left, bridge.Trip.UntilMeeting);
+                Assert.AreEqual(PaletteTests.Named("panel"), (Color32)ClayFaces.Colour(after).Value);
+            }
+            finally
+            {
+                refusal.style.translate = StyleKeyword.Null;
+                refusal.Kept = false;
+                refusal.Leave(MessageEnd.Aside, true);
+                bridge.RequestPause(false);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StillMeetingMarksRestUntilTheCameraOrTheTripMoves()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = FlightBridge;
+            yield return PauseOnTheWay(bridge);
+            var space = _root.Q("space");
+            var left = bridge.Trip.UntilMeeting;
+            var projections = 0;
+            var paints = 0;
+            var frames = 0;
+            bridge.Updated += Frame;
+            bridge.RingSized += Project;
+            space.generateVisualContent += Paint;
+            try
+            {
+                yield return ZoomOutToMeeting();
+                yield return Within(5, () => projections > 0 && paints > 0);
+                yield return Rest();
+                MeetingView.Turn(new Vector2(32, 0));
+                yield return Within(5, () => projections > 0 && paints > 0);
+                Assert.AreEqual(left, bridge.Trip.UntilMeeting);
+                yield return Rest();
+                bridge.RequestPause(false);
+                yield return TestClock.Trip(5, () => bridge.Trip.UntilMeeting < left && projections > 0 && paints > 0);
+            }
+            finally
+            {
+                space.generateVisualContent -= Paint;
+                bridge.RingSized -= Project;
+                bridge.Updated -= Frame;
+                bridge.RequestPause(false);
+            }
+
+            void Frame() => frames++;
+            void Project(float radius) => projections++;
+            void Paint(MeshGenerationContext context) => paints++;
+
+            IEnumerator Rest()
+            {
+                // Let the zoom and any real-time glide end. The HUD must still receive updates.
+                var last = frames;
+                yield return Within(5, () =>
+                {
+                    if (projections > 0 || paints > 0)
+                    {
+                        last = frames;
+                        projections = paints = 0;
+                    }
+                    return frames - last >= 5;
+                });
+            }
+        }
+
         [UnityTest]
         public IEnumerator BothMeetingClocksCountDownTogetherAtEverySpeed()
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
-            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            var bridge = FlightBridge;
             yield return PauseOnTheWay(bridge);
             yield return ZoomOutToMeeting();
             var map = _root.Q("map-clock");
@@ -59,7 +168,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
-            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            var bridge = FlightBridge;
             yield return PauseOnTheWay(bridge);
             var ship = bridge.Selected;
             var anchor = World.GetComponentData<Collector>(ship).Target;
@@ -126,9 +235,9 @@ namespace SpaceJunkyard.Tests
 
         private static IEnumerator ZoomOutToMeeting()
         {
-            var camera = Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight");
-            camera.Look.Zoom(10);
-            yield return TestClock.Trip(5, () => camera.Look.Distance > 120);
+            var view = MeetingView;
+            view.Zoom(10);
+            yield return TestClock.Trip(5, () => view.Distance > 120);
             yield return LayoutSettles();
         }
 
@@ -152,9 +261,9 @@ namespace SpaceJunkyard.Tests
             return true;
         }
 
-        private static void CheckSpaceClock(VisualElement space, VisualElement mapClock)
+        private static FloatingLabel CheckSpaceClock(VisualElement space, VisualElement mapClock)
         {
-            var clocks = 0;
+            FloatingLabel clock = null;
             var targets = 0;
             foreach (var label in space.Query<FloatingLabel>(className: "shown").ToList())
             {
@@ -169,7 +278,8 @@ namespace SpaceJunkyard.Tests
                     {
                         Assert.AreEqual(Figures(mapClock), Figures(label));
                         CollectionAssert.AreEquivalent(Outgoing(mapClock), Outgoing(label));
-                        clocks++;
+                        Assert.IsNull(clock, "Two meeting clocks in space");
+                        clock = label;
                     }
                     if (bead.text == mapClock.Q<Label>(className: "prefix").text)
                     {
@@ -178,7 +288,8 @@ namespace SpaceJunkyard.Tests
                 }
             }
             Assert.AreEqual(1, targets);
-            Assert.AreEqual(1, clocks);
+            Assert.IsNotNull(clock);
+            return clock;
         }
 
         private static void AdvanceToMeeting(SalvageHudSystem bridge, OrbitTransfer flight, double remaining)

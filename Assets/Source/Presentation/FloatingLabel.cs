@@ -61,6 +61,7 @@ namespace SpaceJunkyard.Presentation
                 _numbered = true;
             }
             parent.Add(this);
+            ClayFaces.Dress(this);
         }
 
         public void Dispose()
@@ -165,7 +166,7 @@ namespace SpaceJunkyard.Presentation
         // The caller paints this behind the objects the line might cross.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1)
         {
-            var face = _bead.resolvedStyle.backgroundColor;
+            var face = ClayFaces.Colour(_bead) ?? colors.BeadTip;
             for (var pass = 0; pass < 2; pass++)
             {
                 pen.lineWidth = pass == 0 ? 3 : 1.5f;

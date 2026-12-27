@@ -87,6 +87,7 @@ yard.save = Kaydet
 yard.open = Aç
 yard.builtIn = Hazır
 yard.parts = Parçalar
+yard.filter = Filtre: {kind}
 filter.all = Tümü
 filter.drive = İtici
 filter.tanks = Depo
