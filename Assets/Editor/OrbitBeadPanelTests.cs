@@ -85,6 +85,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(number, Figures(panel.Q("ap-value")));
                 }
                 yield return CheckChangingMap(panel, map, exposure, prediction);
+                CheckMapMargin(tracks);
                 yield return CheckReopening(panel);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
@@ -285,6 +286,21 @@ namespace SpaceJunkyard.Tests
             exposure.Begin(shape, default, 0, new MapEnds(92, null));
             map.Show(ship, default, trip, exposure, true);
             Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
+        }
+
+        // A bad fill can join either tip to the map's origin even when every layout rect is right.
+        private void CheckMapMargin(VisualElement tracks)
+        {
+            var strip = tracks.worldBound;
+            strip.x += strip.width * 0.1f;
+            strip.width *= 0.1f;
+            foreach (var pixel in Pixels(strip))
+            {
+                if (pixel.r > 160 && pixel.g > 160)
+                {
+                    Assert.Fail("A connector crosses the empty left margin of the map");
+                }
+            }
         }
 
         private static IEnumerator CheckReopening(VisualElement panel)

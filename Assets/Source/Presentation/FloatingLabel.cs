@@ -229,13 +229,28 @@ namespace SpaceJunkyard.Presentation
             var foot = side * (8.2f * scale + spread);
             var bend = centre + direction * (11 * scale);
             var curve = side * (3.4f * scale + spread * 1.5f);
+            var point = end + direction * spread;
             pen.BeginPath();
             pen.MoveTo(centre + foot);
-            pen.QuadraticCurveTo(bend + curve, end + direction * spread);
-            pen.QuadraticCurveTo(bend - curve, centre - foot);
+            TipEdge(pen, centre + foot, bend + curve, point);
+            TipEdge(pen, point, bend - curve, centre - foot);
             pen.ClosePath();
             pen.fillColor = color;
             pen.Fill();
+        }
+
+        // Painter2D can fill a pair of quadratic curves all the way to (0, 0).
+        // Six straight segments keep even a short, steep tip within a tenth of a point.
+        private static void TipEdge(Painter2D pen, Vector2 start, Vector2 control, Vector2 end)
+        {
+            const int segments = 6;
+            for (var i = 1; i < segments; i++)
+            {
+                var t = (float)i / segments;
+                var u = 1 - t;
+                pen.LineTo(start * (u * u) + control * (2 * u * t) + end * (t * t));
+            }
+            pen.LineTo(end);
         }
 
         private static void Sign(Label label, LabelSign sign)
