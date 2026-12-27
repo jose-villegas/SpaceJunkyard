@@ -15,7 +15,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 
 ## Build a first ship
 
-**Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
+**Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it, or else at the next place on the hull where it may stay. **Try Mochi** loads the $800 reference.
 
 - Each part in the tray shows its picture, the one thing it adds and its price. The design panel shows each figure as an icon and number with its name under it, in pairs: cost and funds left, cargo and collection time, flights per tank, weight and burn time, energy and sunlight charge. Flights, weight and burn time are those of the ship with full tanks and a full hold. A tank's card shows how many flights it would add to this ship. **< 1** flight means that the ship has to refuel on its first trip. A part's icon in the tray is the icon of the line it adds to.
 - Point at a part or its icon, touch it or move the focus to it, and its name shows beside the tray. A long press on a part only names it. A selected part also has its name next to it on the bench, but not while you carry it.

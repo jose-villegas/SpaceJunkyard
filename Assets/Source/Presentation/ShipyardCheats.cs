@@ -75,7 +75,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Takes the last parts off, or adds one of each kind of part in turn, until there are this many. Wings are never added,
-        // as so many would stand in each other's way. Once every good spot is taken the parts overlap.
+        // as so many would stand in each other's way. Once no place is left the parts overlap.
         internal static void Fill(ShipBlueprint ship, ShipBlueprint example, ShipCatalog catalog, int size)
         {
             var kinds = new List<string>();
@@ -93,14 +93,31 @@ namespace SpaceJunkyard.Presentation
                     ship.Parts.RemoveAt(i);
                 }
             }
+            var room = true;
             while (ship.Parts.Count < size)
             {
                 var id = kinds[ship.Parts.Count % kinds.Count];
-                ship.Parts.Add(new ShipPart
-                {
-                    Id = id, Position = FreeSpot(catalog, id, ship, example, out _).position, Rotation = Quaternion.identity, Join = ship.Join
-                });
+                var pose = Pose.identity;
+                room = room && SpotSearch.TryFind(catalog, id, ship, example, out pose);
+                pose = room ? pose : new Pose(Crowded(ship), Quaternion.identity);
+                ship.Parts.Add(new ShipPart { Id = id, Position = pose.position, Rotation = pose.rotation, Join = ship.Join });
             }
+        }
+
+        // The spot on the hull that is the farthest from the middles of all other parts.
+        private static Vector3 Crowded(ShipBlueprint ship)
+        {
+            var (best, most) = (Vector3.zero, 0f);
+            foreach (Vector3 spot in SpotSearch.OnHull())
+            {
+                var nearest = float.MaxValue;
+                foreach (var part in ship.Parts)
+                {
+                    nearest = part.Id == ShipClay.Hull ? nearest : Mathf.Min(nearest, Vector3.Distance(part.Position, spot));
+                }
+                (best, most) = nearest > most ? (spot, nearest) : (best, most);
+            }
+            return best;
         }
 
         private void LoadForCheats(int index)

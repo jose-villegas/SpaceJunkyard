@@ -1,33 +1,130 @@
+using System.Collections.Generic;
+using System.Linq;
 using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Tries places on a ship for one more part that is tapped on the tray. A wing stands on the clay there.
+    // Looks for a place for one more part that is tapped on the tray: on the hull, no deeper than it may be in anything, and
+    // with room for all solar wings, unless something is in their way already.
     internal readonly struct SpotSearch
     {
+        // As close to each other as the middles of two parts may be.
+        private const float Apart = 0.5f;
+        private const float Grid = 0.25f;
+
+        // Where extra modules land. Each spot is near the bare hull.
+        private static readonly float3[] Spares =
+        {
+            new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f),
+            new(0.55f, -1.15f, 0), new(-1.2f, -1.15f, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
+            new(-0.3f, -0.95f, -0.95f), new(0.95f, -0.95f, 0.95f), new(0.95f, -0.95f, -0.95f)
+        };
+
         private readonly ShipBlueprint _ship;
         private readonly string _id;
-        private readonly bool _stands;
         private readonly PartStand _stand;
         // The ship as it is.
         private readonly WingClearance _wings;
         private readonly bool _openWings;
 
-        internal SpotSearch(ShipBlueprint ship, string id, bool openWings)
+        private SpotSearch(ShipBlueprint ship, string id)
         {
             _ship = ship;
             _id = id;
-            _stands = PartLibrary.TryFindStand(id, out _stand) && _stand.Rig;
+            PartLibrary.TryFindStand(id, out _stand);
             _wings = new WingClearance { Field = ShipClay.Build(ship), Wings = ShipClay.Masts(ship) };
             var wings = _wings;
-            _openWings = openWings && !wings.Blocked();
+            _openWings = !wings.Blocked();
         }
 
-        // Free, and with room for the solar wings.
-        internal bool Fits(Vector3 spot, out Pose pose)
+        // Prefer where Mochi carries the same kind of module. False if the ship is full, or if no place is left.
+        internal static bool TryFind(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out Pose pose)
         {
-            if (!IsFree(spot, out pose))
+            pose = Pose.identity;
+            if (ship.Parts.Count >= ShipBlueprint.MaxParts)
+            {
+                return false;
+            }
+            var search = new SpotSearch(ship, id);
+            if (example != null)
+            {
+                foreach (var part in example.Parts)
+                {
+                    if (search.FitsLike(part, catalog, out pose))
+                    {
+                        return true;
+                    }
+                }
+            }
+            foreach (var spot in Spares.Concat(OnHull()))
+            {
+                if (search.Fits(spot, out pose))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // For the ships that run out of good spots. Only close to the hull, however large the build area, and not in the
+        // flight deck.
+        internal static IEnumerable<float3> OnHull()
+        {
+            var half = ClayField.HullBlock.xyz + ClayField.HullBlock.w + Grid;
+            var low = math.floor((ClayField.HullCenter - half) / Grid) * Grid;
+            var high = ClayField.HullCenter + half;
+            for (var y = low.y; y <= high.y; y += Grid)
+            {
+                for (var x = low.x; x <= high.x; x += Grid)
+                {
+                    for (var z = low.z; z <= high.z; z += Grid)
+                    {
+                        var spot = new float3(x, y, z);
+                        if (math.abs(ShipSolid.Hull.Distance(spot)) <= Grid / 2 && ShipSolid.Deck.Distance(spot) > 0)
+                        {
+                            yield return spot;
+                        }
+                    }
+                }
+            }
+        }
+
+        // The very same part stands just as this one does, and another of its kind at the same spot.
+        private bool FitsLike(ShipPart part, ShipCatalog catalog, out Pose pose)
+        {
+            if (part.Id == _id)
+            {
+                return Fits(new Pose(part.Position, part.Rotation), out pose);
+            }
+            pose = Pose.identity;
+            return catalog.TryFind(_id, out var own) && catalog.TryFind(part.Id, out var other) && other.Kind == own.Kind &&
+                Fits(part.Position, out pose);
+        }
+
+        private bool Fits(float3 spot, out Pose pose)
+        {
+            var stance = Stance.New(_stand);
+            pose = new Footing().At(spot, ref stance, _stand);
+            return Fits(stance, ref pose);
+        }
+
+        private bool Fits(Pose part, out Pose pose)
+        {
+            pose = part;
+            return Fits(new Footing().Hold(part, _stand), ref pose);
+        }
+
+        private bool Fits(in Stance stance, ref Pose pose)
+        {
+            if (!IsFree(pose.position))
+            {
+                return false;
+            }
+            var part = new ShipPart { Id = _id, Position = pose.position, Rotation = pose.rotation, Join = _ship.Join };
+            if (!new Footing { Clay = _wings.Field }.TrySeat(ShipClay.Alone(part).Value.Pieces[0], stance, _stand, ref pose) ||
+                !IsFree(pose.position))
             {
                 return false;
             }
@@ -35,7 +132,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return true;
             }
-            var part = new ShipPart { Id = _id, Position = pose.position, Rotation = pose.rotation, Join = _ship.Join };
+            part.Position = pose.position;
             var wings = _wings;
             wings.Field.Pieces.Add(ShipClay.Alone(part).Value.Pieces[0]);
             wings.Field.Blend = part.Join == ClayJoin.Soft ? _ship.Blend : wings.Field.Blend;
@@ -47,17 +144,12 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Away from the middles of all other parts.
-        internal bool IsFree(Vector3 spot, out Pose pose)
+        private bool IsFree(Vector3 spot)
         {
-            pose = new Pose(spot, Quaternion.identity);
-            if (_stands)
-            {
-                pose = new Footing { Clay = _wings.Field }.At(spot, pose.rotation, _stand);
-            }
             foreach (var part in _ship.Parts)
             {
                 // Every part sits on the hull, so its centre does not count.
-                if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, pose.position) < 0.5f)
+                if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, spot) < Apart)
                 {
                     return false;
                 }

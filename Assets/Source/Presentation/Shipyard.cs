@@ -18,19 +18,9 @@ namespace SpaceJunkyard.Presentation
     {
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
-        // The height of parts that sit under the middle of the hull.
-        private const float Underneath = -1.15f;
 
         // The ship turns around this point.
         internal static readonly Vector3 Middle = Vector3.up * 0.26f;
-
-        // Where extra modules land when tapped. Each spot touches the bare hull.
-        private static readonly Vector3[] SpareSpots =
-        {
-            new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f),
-            new(0.55f, Underneath, 0), new(-1.2f, Underneath, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
-            new(-0.3f, -0.95f, -0.95f), new(0.95f, -0.95f, 0.95f), new(0.95f, -0.95f, -0.95f)
-        };
 
         [SerializeField] private MeshFilter _shell;
         [SerializeField] private Transform _sky;
@@ -477,8 +467,8 @@ namespace SpaceJunkyard.Presentation
         private void AddAtFreeSpot(string id)
         {
             LetGo();
-            var pose = FreeSpot(id);
-            if (!_draft.TryAdd(id, pose.position, pose.rotation))
+            if (!SpotSearch.TryFind(_catalog, id, _draft.Blueprint, _example, out var pose) ||
+                !_draft.TryAdd(id, pose.position, pose.rotation))
             {
                 _hud.NotifyFull();
                 return;
@@ -486,78 +476,6 @@ namespace SpaceJunkyard.Presentation
             _selected = _draft.Blueprint.Parts.Count - 1;
             GameSound.Act(GameSound.Book.Place);
             Refresh();
-        }
-
-        private Pose FreeSpot(string id)
-        {
-            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _, true);
-        }
-
-        // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at. With open wings, the
-        // part keeps out of the way of all solar wings, unless something is in their way already.
-        internal static Pose FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried,
-            bool openWings = false)
-        {
-            tried = 0;
-            if (ship.Parts.Count >= ShipBlueprint.MaxParts)
-            {
-                // Nothing more fits, so it does not matter where.
-                return Pose.identity;
-            }
-            var search = new SpotSearch(ship, id, openWings);
-            if (example != null && catalog.TryFind(id, out var module))
-            {
-                foreach (var part in example.Parts)
-                {
-                    tried++;
-                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && search.Fits(part.Position, out var pose))
-                    {
-                        return pose;
-                    }
-                }
-            }
-            foreach (var spot in SpareSpots)
-            {
-                tried++;
-                if (search.Fits(spot, out var pose))
-                {
-                    return pose;
-                }
-            }
-            var best = SpotOnHull(search, out var searched);
-            tried += searched;
-            return best;
-        }
-
-        // For the few ships that run out of good spots. The other parts cannot cover the hull, so there always is one. Only
-        // the hull and a little around it are searched, however large the build area.
-        private static Pose SpotOnHull(in SpotSearch search, out int tried)
-        {
-            tried = 0;
-            var best = Pose.identity;
-            var least = float.MaxValue;
-            // The hull's outer half size, with room for a part half sunk into it. On the same grid as always.
-            var half = ClayField.HullBlock.xyz + ClayField.HullBlock.w + 0.4f;
-            var low = math.max(-(float3)ShipBlueprint.Reach, math.floor((ClayField.HullCenter - half) / 0.25f) * 0.25f);
-            var high = math.min(ShipBlueprint.Reach, ClayField.HullCenter + half);
-            for (var y = low.y; y <= high.y; y += 0.25f)
-            {
-                for (var x = low.x; x <= high.x; x += 0.25f)
-                {
-                    for (var z = low.z; z <= high.z; z += 0.25f)
-                    {
-                        var spot = new Vector3(x, y, z);
-                        tried++;
-                        // Half sunk into the clay, and not inside the flight deck.
-                        var miss = math.abs(ShipSolid.Hull.Distance(spot)) + math.max(0, 0.5f - ShipSolid.Deck.Distance(spot));
-                        if (miss < least && search.IsFree(spot, out var pose))
-                        {
-                            (best, least) = (pose, miss);
-                        }
-                    }
-                }
-            }
-            return best;
         }
 
         private void Rename(string name)

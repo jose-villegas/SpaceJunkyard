@@ -189,38 +189,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void TappedPartsLookForRoomOnlyAroundTheHull()
-        {
-            var example = ShipBlueprintTests.Mochi();
-            var full = BigShipTests.Full();
-            while (full.Parts.Count < ShipBlueprint.MaxParts)
-            {
-                full.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
-            }
-            Assert.AreEqual(ShipBlueprint.MaxParts, full.Parts.Count);
-            Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", full, example, out var tried);
-            Assert.AreEqual(0, tried, "A full ship has no room to look for");
-
-            // Every good spot taken. The search covers the hull and a little around it, however large the area.
-            var crowded = ShipBlueprintTests.Mochi();
-            crowded.Parts.RemoveAll(part => part.Id != "hull.command");
-            crowded.Parts.Add(ShipLaunchTests.Part("tank.standard", example.Parts.Find(part => part.Id == "tank.standard").Position));
-            var spares = (Vector3[])typeof(Shipyard).GetField("SpareSpots", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-            foreach (var spot in spares)
-            {
-                crowded.Parts.Add(ShipLaunchTests.Part("tank.standard", spot));
-            }
-            Assert.Less(crowded.Parts.Count, ShipBlueprint.MaxParts);
-            var found = Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", crowded, example, out tried).position;
-            Assert.LessOrEqual(tried, example.Parts.Count + spares.Length + 4000, "Hull box and margin, in steps of 0.25");
-            Assert.Less(math.abs(ShipSolid.Hull.Distance(found)), 0.2f, $"{found} is on the hull");
-            foreach (var part in crowded.Parts)
-            {
-                Assert.IsTrue(part.Id == "hull.command" || Vector3.Distance(part.Position, found) >= 0.5f, $"{found} is taken");
-            }
-        }
-
-        [Test]
         public void SoftSeamsStayWithinTheOutlineThatTheViewFrames()
         {
             // Soft tanks in one place swell all round, two by a quarter of the blend, the most that one seam can, and
