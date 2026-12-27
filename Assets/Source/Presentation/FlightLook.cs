@@ -237,7 +237,7 @@ namespace SpaceJunkyard.Presentation
             return planet.magnitude - clear >= _near && (_side < 0 || distance * distance < planet.sqrMagnitude - clear * clear);
         }
 
-        private static float Clearance(float radius) => Mathf.Max(ClearRadii * radius, radius + ClearHeight);
+        internal static float Clearance(float radius) => Mathf.Max(ClearRadii * radius, radius + ClearHeight);
 
         // An offset says something about one ship, and nothing about the next.
         internal void Centre()
