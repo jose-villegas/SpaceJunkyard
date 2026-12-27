@@ -90,7 +90,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
-        internal bool Settled => !_check.Running && !_dirty && (_surface.Light || _launched);
+        internal bool Settled => !_check.Running && !_dirty && !Looking && (_surface.Light || _launched);
         internal string DraftPath { get; set; }
 
         private void Awake()
@@ -147,6 +147,8 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_gizmo.Root);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
+            _handClay = new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab);
+            MoveToYard(_handClay.Root);
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
@@ -163,9 +165,11 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
             Slide();
             AimGizmo();
+            ShowHand(Time.unscaledDeltaTime);
             // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
-            var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
-            _dirty = _surface.Update(_mesh, _field, _dirty, rest);
+            var rest = _holding || Looking ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
+            _dirty = _surface.Update(_mesh, _drawn, _dirty, rest);
+            JoinHand();
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
             ShowTag(Time.unscaledDeltaTime);
@@ -193,6 +197,7 @@ namespace SpaceJunkyard.Presentation
             _surface?.Dispose();
             _gizmo?.Dispose();
             _ghost?.Dispose();
+            _handClay?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -434,31 +439,8 @@ namespace SpaceJunkyard.Presentation
         // Dragging changes only the shape. Prices and capabilities follow the module list.
         private void Reshape()
         {
-            var field = ShipClay.Build(_draft.Blueprint);
-            // A rebuild already waiting for the workers must still happen.
-            _dirty |= field.Blend != _field.Blend || field.Pieces != _field.Pieces;
-            _field = field;
-            var count = 0;
-            foreach (var part in _draft.Blueprint.Parts)
-            {
-                if (!ShipClay.TryMount(part, out var mast))
-                {
-                    continue;
-                }
-                if (count == _wings.Count)
-                {
-                    var wing = Instantiate(_wingPrefab, _ship).transform;
-                    MoveToYard(wing.gameObject);
-                    _wings.Add(wing);
-                }
-                _wings[count].gameObject.SetActive(true);
-                ShipClay.Hang(_wings[count], mast);
-                count++;
-            }
-            for (; count < _wings.Count; count++)
-            {
-                _wings[count].gameObject.SetActive(false);
-            }
+            _field = ShipClay.Build(_draft.Blueprint);
+            Redraw();
         }
 
         // Another finger may still hold a part. Every edit finishes that drag first, as its own undo step.
@@ -609,7 +591,7 @@ namespace SpaceJunkyard.Presentation
         // lighter clay follows the ship once made.
         private void Depart()
         {
-            if (!_departing || _dirty || !_surface.Built || Closed || _holding || _check.Running ||
+            if (!_departing || _dirty || Looking || !_surface.Built || Closed || _holding || _check.Running ||
                 _draft.Revision != _inspected)
             {
                 return;
@@ -636,7 +618,7 @@ namespace SpaceJunkyard.Presentation
         // Whatever the player last looked at, every design is seen the same way.
         private Texture2D Photograph()
         {
-            return ShipPicture.Take(_camera, _ship, new[] { _ghost.Root.transform, _gizmo.Root.transform }, _usual, Middle,
+            return ShipPicture.Take(_camera, _ship, new[] { _ghost.Root.transform, _gizmo.Root.transform, _handClay.Root.transform }, _usual, Middle,
                 PartsInView(_draft.Blueprint, _usual, true));
         }
 

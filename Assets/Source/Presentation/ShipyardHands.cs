@@ -163,7 +163,10 @@ namespace SpaceJunkyard.Presentation
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
-            Carry(Follow(position));
+            // It has no way behind it that it could be seen on.
+            _held = Follow(position);
+            _pointed = _points;
+            Carry(_held);
             Refresh();
         }
 
@@ -266,11 +269,14 @@ namespace SpaceJunkyard.Presentation
         {
             Load();
             var ray = RayAt(position);
+            _points = ray.origin;
             return _seat.Follow(_held, ray.origin + _grabOffset, ray.direction, (_held.OnClay ? Freed : Caught) * PerPoint());
         }
 
         private void Carry(in Held held)
         {
+            _look.Follow(_held.Pose, held.Pose, _points - _pointed, _eye.forward, PerPoint());
+            _pointed = _points;
             _held = held;
             if (_draft.Place(Load(), held.Pose.position, held.Pose.rotation))
             {
@@ -321,6 +327,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (_holding && !handle && _hud.OverTray(evt.position))
             {
+                EndLook();
                 // What hangs on it stays where it was.
                 _draft.Place(Load(), Load().From.position, Load().From.rotation);
                 _draft.Remove(_selected);
@@ -354,6 +361,7 @@ namespace SpaceJunkyard.Presentation
         private void LetGo()
         {
             DropPart(false);
+            EndLook();
             EndTwo();
             foreach (var pointer in new List<int>(_fingers.Keys))
             {
@@ -384,16 +392,19 @@ namespace SpaceJunkyard.Presentation
             {
                 _draft.Cancel();
                 _selected = _new ? -1 : _selected;
+                ReturnHand();
                 Reshape();
             }
             else
             {
                 changed = _draft.End();
             }
+            _lookedIn = _draft.Revision;
             NoteDrag(changed);
             if (heard && back)
             {
                 GameSound.Act(GameSound.Book.Refuse);
+                GameHaptics.Refuse();
             }
             // Back on the tray there is nothing selected. A part that never moved was only looked at.
             else if (heard && (_selected < 0 || (_handle < 0 ? _moved : changed)))
@@ -572,6 +583,7 @@ namespace SpaceJunkyard.Presentation
         // What the part carries is looked up while the finger has not moved yet.
         private void PickUp(bool fresh)
         {
+            EndLook();
             PutDown();
             _new = fresh;
             _held = default;
@@ -595,6 +607,8 @@ namespace SpaceJunkyard.Presentation
                 _held = _new ? _seat.New(Middle) : _seat.Take(ray.direction);
                 var from = (Vector3)_held.Stance.Place - ray.origin;
                 _grabOffset = _new ? Vector3.zero : from - Vector3.Project(from, ray.direction);
+                _pointed = ray.origin;
+                TakeLook(_load);
             }
             return _load;
         }
@@ -668,7 +682,7 @@ namespace SpaceJunkyard.Presentation
         private void ShowTag(float seconds)
         {
             // The name would cover the mark on blocked clay, and where a part in hand goes.
-            if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
+            if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0) && _look.Told <= 0)
             {
                 var part = _draft.Blueprint.Parts[_selected];
                 if (_hud.ShowTag(part.Id, out var size))

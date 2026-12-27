@@ -178,6 +178,22 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void WhereItMayNotStayItSaysWhy()
+        {
+            var ship = Bare();
+            var (seat, eye) = (Take(ship, Add(ship, ShipClay.Tank)), new Eye(new float2(5, 0)));
+            var held = seat.New(eye.Middle);
+            Assert.AreEqual(PlaceFault.Apart, seat.Follow(held, eye.At(0, 1.7f), eye.Sight, Caught).Fault, "Over empty space");
+            Assert.AreEqual(PlaceFault.Outside, seat.Follow(held, eye.At(9, 0), eye.Sight, Caught).Fault);
+            held = seat.Follow(held, eye.At(0, -0.4f), eye.Sight, Caught);
+            Assert.AreEqual(PlaceFault.None, held.Fault);
+            held.Burns = true;
+            Assert.AreEqual(PlaceFault.Overlap, held.Fault);
+            held.Check.Outside.Add(0);
+            Assert.AreEqual(PlaceFault.Outside, held.Fault, "One sign, and the first reason counts");
+        }
+
+        [Test]
         public void OnTheFarSideItStaysThere()
         {
             var ship = Bare();

@@ -8,6 +8,18 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
+    // Why a part in hand may not stay where it is.
+    internal enum PlaceFault
+    {
+        None,
+        // Out of the build area.
+        Outside,
+        // Too deep in other clay, or an engine that would burn it.
+        Overlap,
+        // Over empty space, or holding on to nothing.
+        Apart
+    }
+
     // Where a part in hand is, and how it is held.
     internal struct Held
     {
@@ -27,6 +39,22 @@ namespace SpaceJunkyard.Presentation
 
         internal readonly bool Corrected => math.any(Off != 0);
         internal readonly bool Fits => OnClay && !Burns && Check.Valid;
+
+        internal readonly PlaceFault Fault
+        {
+            get
+            {
+                if (Fits)
+                {
+                    return PlaceFault.None;
+                }
+                if (!Check.Outside.IsEmpty || math.any(math.abs(Pose.position) > ShipBlueprint.Reach))
+                {
+                    return PlaceFault.Outside;
+                }
+                return Burns || !Check.TooDeep.IsEmpty ? PlaceFault.Overlap : PlaceFault.Apart;
+            }
+        }
     }
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
