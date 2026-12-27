@@ -36,7 +36,6 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _window = new() { pickingMode = PickingMode.Ignore };
         private readonly IVisualElementScheduledItem _rest;
         private bool _givesWay;
-        private bool _answers;
 
         // The player tapped the icon.
         internal event Action Tapped;
@@ -63,22 +62,9 @@ namespace SpaceJunkyard.Presentation
         // Something of the open panel went by itself. The next tap brings it back instead of closing the panel.
         internal Func<bool> Missing { private get; set; }
 
-        // Open for an answer that the player asked for, whatever was chosen. A tap ends it.
-        internal bool Answers
-        {
-            set
-            {
-                if (_answers != value)
-                {
-                    _answers = value;
-                    Show(!UiMotion.Reduced);
-                }
-            }
-        }
-
         // What the player chose, and what there is room for.
         internal PanelSize Chosen { get; private set; }
-        internal PanelSize Size => _answers ? PanelSize.Open : _givesWay && Chosen == PanelSize.Open ? Smaller : Chosen;
+        internal PanelSize Size => _givesWay && Chosen == PanelSize.Open ? Smaller : Chosen;
 
         private PanelSize Smaller => _line ? PanelSize.Line : PanelSize.Icon;
         private string Key => _key + (_area.Compact ? ".compact" : ".usual");
@@ -141,7 +127,7 @@ namespace SpaceJunkyard.Presentation
                 Preferences.Store.SetInt(Key, (int)Chosen);
                 Preferences.Store.Save();
             }
-            _givesWay = _answers = false;
+            _givesWay = false;
             Show(!UiMotion.Reduced);
             Tapped?.Invoke();
         }
@@ -149,7 +135,7 @@ namespace SpaceJunkyard.Presentation
         private void Restore()
         {
             Chosen = (PanelSize)Preferences.Store.GetInt(Key, (int)_first);
-            _givesWay = _answers = false;
+            _givesWay = false;
             Show(false);
         }
 

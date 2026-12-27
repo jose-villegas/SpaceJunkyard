@@ -219,37 +219,18 @@ namespace SpaceJunkyard.Tests
             SetFuel(ship, 0);
             yield return Hear("getting ready", "Tap", "Cell");
 
+            // No place is in reach, so the ship stays. The list of places will say so before the press.
             PressFlight("collect");
-            yield return Hear("Collect without fuel", "Refuse");
-            Assert.AreEqual(CollectionPhase.NoFuelRoute, World.GetComponentData<Collector>(ship).Phase);
-            yield return Retry(ship);
-            yield return Hear("a retry without fuel");
-            var order = World.GetComponentData<Collector>(ship);
-            order.Finish();
-            World.SetComponentData(ship, order);
+            yield return Hear("Collect without fuel", "Tap");
+            Assert.AreEqual(CollectionPhase.Idle, World.GetComponentData<Collector>(ship).Phase);
             SetFuel(ship, 1);
             yield return Within(2, () => _flight.Q("sell").enabledSelf);
             yield return null;
             _heard.Clear();
-
-            OpenBuyers(false);
             PressFlight("sell");
-            yield return Hear("Sell without a buyer", "Refuse");
-            yield return Retry(ship);
-            yield return Hear("a retry without a buyer");
-            OpenBuyers(true);
-            yield return TestClock.Trip(10, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
-            yield return null;
-            Assert.AreEqual(0, Count("Tap") + Count("Refuse"), "A retry that works out is no press");
-            if (speed == 1)
-            {
-                yield break;
-            }
-            OpenBuyers(false);
-            yield return TestClock.Trip(120, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
-            yield return null;
-            yield return null;
-            Assert.AreEqual((0, 1), (Count("Tap"), Count("Refuse")), "The buyer left during the trip");
+            yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
+            yield return Within(2, () => Count("Tap") == 1);
+            Assert.AreEqual(0, Count("Refuse"));
         }
 
         [UnityTest]
@@ -269,7 +250,7 @@ namespace SpaceJunkyard.Tests
             yield return Hear("nobody there to answer", "Tap");
             SetFuel(ship, 0);
             world.ResolveSystemStateRef(orders).Enabled = true;
-            yield return Hear("a late refusal", "Refuse");
+            yield return Hear("the ship cannot go");
 
             var order = World.GetComponentData<Collector>(ship);
             order.Finish();
@@ -551,24 +532,6 @@ namespace SpaceJunkyard.Tests
             energy.ChargeRate = energy.DrainRate = 0;
             energy.Remaining = energy.Capacity * 0.9;
             World.SetComponentData(ship, energy);
-        }
-
-        private static IEnumerator Retry(Entity ship)
-        {
-            var next = World.GetComponentData<Collector>(ship).NextAction;
-            yield return TestClock.Trip(15, () => World.GetComponentData<Collector>(ship).NextAction > next);
-        }
-
-        private static void OpenBuyers(bool open)
-        {
-            foreach (var anchor in Anchors(World))
-            {
-                var station = World.GetComponentData<GarbageSpawnControl>(anchor).Station;
-                if (World.HasComponent<CargoBuyer>(station))
-                {
-                    World.SetEnabled(station, open);
-                }
-            }
         }
 
         // Enough of a ship for the panels to show it.

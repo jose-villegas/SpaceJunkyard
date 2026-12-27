@@ -852,14 +852,14 @@ namespace SpaceJunkyard.Tests
             yield return Refresh(module, click);
         }
 
-        // Why the ship in view is stuck, in its place and there to stay.
+        // That the ship in view has no energy, in its place and there to stay.
         private IEnumerator ShowMessage(System.Action<PopUp> shown)
         {
             var ship = _tracker.TrackedEntity;
-            var order = Manager.GetComponentData<Collector>(ship);
-            order.Phase = CollectionPhase.NoFuelRoute;
-            order.NextAction = double.MaxValue;
-            Manager.SetComponentData(ship, order);
+            var energy = Manager.GetComponentData<ShipEnergy>(ship);
+            energy.ChargeRate = energy.DrainRate = 0;
+            energy.Remaining = 0;
+            Manager.SetComponentData(ship, energy);
             // The open panel says it, so the message has to be asked for.
             var icon = _hud.Q<Button>("message-toggle");
             yield return SpaceJunkyardTests.AwaitChange(() => icon.worldBound.width > 0);

@@ -239,8 +239,8 @@
     }
    },
    "Order": {
-    "Phase": 3,
-    "Selling": true,
+    "Phase": 11,
+    "Action": 1,
     "PickupCutoff": {
      "Bits": 4662330073758564352
     },
@@ -252,13 +252,16 @@
      "Ring": 0,
      "Slot": 16
     },
-    "ReturnPocket": {
+    "FuelDue": {
+     "Bits": 4589168020290535424
+    },
+    "Pending": true,
+    "Asked": 3,
+    "Place": {
      "Body": "Earth",
      "Ring": 0,
      "Slot": 24
-    },
-    "Pending": true,
-    "Sell": true
+    }
    },
    "LastSale": {
     "Number": 3,

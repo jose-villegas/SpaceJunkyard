@@ -245,7 +245,7 @@ namespace SpaceJunkyard.Tests
             return new Visitor
             {
                 Body = Earth, Mass = Mass, Orbit = new Orbiter(radius),
-                Craft = new CollectionRoute.Craft
+                Craft = new Craft
                 {
                     Weight = CollectionTests.Immense, Cargo = new ShipCargo { Capacity = 3 }, RatedBurnSeconds = 8,
                     Fuel = new ShipFuel(tank) { Remaining = math.min(tank, fuel) }

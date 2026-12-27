@@ -35,8 +35,6 @@ namespace SpaceJunkyard.Tests
         [TestCase(CollectionPhase.WaitingForBurn, false)]
         [TestCase(CollectionPhase.Transferring, false)]
         [TestCase(CollectionPhase.FlyingToDepot, false)]
-        [TestCase(CollectionPhase.NoFuelRoute, false)]
-        [TestCase(CollectionPhase.NoBuyer, false)]
         public void EnergyIsShortOnlyWhereWorkWaitsForIt(object at, bool waits)
         {
             var phase = (CollectionPhase)at;

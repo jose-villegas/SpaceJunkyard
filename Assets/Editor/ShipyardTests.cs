@@ -740,7 +740,7 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(60, () => manager.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
             var count = manager.GetComponentData<ShipCargo>(ship).Count;
-            manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = true });
+            manager.SetComponentData(ship, new CollectRequest { Pending = true, Action = OrderAction.Sell });
             yield return TestClock.Trip(60, () => Cash(manager) > 75);
             Assert.AreEqual(75 + count * 10, Cash(manager));
             Assert.Greater(manager.GetComponentData<ShipFuel>(ship).Remaining, 0);
@@ -1127,6 +1127,7 @@ namespace SpaceJunkyard.Tests
                 if (manager.HasComponent<FuelDepot>(station))
                 {
                     depots.Add(i);
+                    Assert.AreEqual(600, manager.GetComponentData<FuelDepot>(station).Price, "What the depot charges");
                     AssertAngle(FirstTrip.Berth(i).CurrentAngle,
                         manager.GetComponentData<FuelDepot>(station).Berth(orbit).CurrentAngle - first);
                 }

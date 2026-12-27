@@ -247,10 +247,6 @@ namespace SpaceJunkyard.Tests
             }
             SetFuel(ship, 1);
             yield return Hear("a refill", "Refuel");
-            SetPhase(ship, CollectionPhase.NoBuyer);
-            yield return Hear("an order nobody can take", "Refuse");
-            SetPhase(ship, CollectionPhase.Idle);
-            yield return Hear("giving up");
 
             yield return SetCharge(ship, 0.1);
             yield return SetCharge(ship, 0);

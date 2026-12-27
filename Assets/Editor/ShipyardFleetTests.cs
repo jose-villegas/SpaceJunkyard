@@ -125,13 +125,6 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Says(state, "warning", "energy"), "The other one is still empty");
             PressTile("Mochi 2");
             yield return Within(5, () => Says(state, "info", "well"));
-            foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
-            {
-                SetPhase(first, phase);
-                yield return Within(5, () => Says(state, "error") && Says(Sign(0), "error"));
-                SetPhase(first, CollectionPhase.Idle);
-                yield return Within(5, () => Says(state, "info", "well") && Says(Sign(0), "info", "idle"));
-            }
 
             // Only the icon, with the number of ships and the sign.
             PressFlight("fleet-toggle");
@@ -517,8 +510,7 @@ namespace SpaceJunkyard.Tests
             var status = _root.Q<Label>("status");
             var states = new[]
             {
-                "idle", "search", "wait", "collecting", "matching", "depot", "refueling", "buyer", "noFuelRoute", "noBuyer", "noEnergy",
-                "lowBattery"
+                "idle", "full", "search", "wait", "collecting", "matching", "depot", "refueling", "buyer", "noEnergy", "lowBattery"
             };
             var misfits = new System.Collections.Generic.List<string>();
             try
@@ -942,13 +934,10 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(_flight.Q("again")), "There is no design to build again");
         }
 
-        [TestCase(CollectionPhase.NoFuelRoute, true, true, false, false, MessageLevel.Error, BadgeSign.Level)]
-        [TestCase(CollectionPhase.NoBuyer, false, false, false, false, MessageLevel.Error, BadgeSign.Level)]
         [TestCase(CollectionPhase.Searching, true, false, false, false, MessageLevel.Warning, BadgeSign.Energy)]
         [TestCase(CollectionPhase.Collecting, true, true, false, false, MessageLevel.Warning, BadgeSign.Energy)]
         [TestCase(CollectionPhase.Collecting, false, true, false, false, MessageLevel.Warning, BadgeSign.Fuel)]
         [TestCase(CollectionPhase.Idle, false, true, false, false, MessageLevel.Warning, BadgeSign.Fuel)]
-        [TestCase(CollectionPhase.NoBuyer, false, false, false, true, MessageLevel.Error, BadgeSign.Level)]
         [TestCase(CollectionPhase.Collecting, true, false, false, true, MessageLevel.Warning, BadgeSign.Energy)]
         [TestCase(CollectionPhase.Idle, false, false, false, true, MessageLevel.Warning, BadgeSign.Empty)]
         [TestCase(CollectionPhase.Idle, false, true, false, true, MessageLevel.Warning, BadgeSign.Empty)]

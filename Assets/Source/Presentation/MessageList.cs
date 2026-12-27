@@ -191,10 +191,6 @@ namespace SpaceJunkyard.Presentation
             Least = count > 0 ? Row + Below : 0;
             // Without a line there is only the icon, though the player left the list open.
             var empty = !_lines.Exists(line => line.Shown);
-            if (empty)
-            {
-                _toggle.Answers = false;
-            }
             _toggle.GiveWay(empty);
             Changed?.Invoke();
         }
@@ -311,11 +307,9 @@ namespace SpaceJunkyard.Presentation
                 return _owed && _reason == reason;
             }
 
-            // The same reason again only follows the language. News is over with its line. An answer to the player shows even
-            // while the list is closed. A quiet one only counts on the icon: it comes when it is no longer quiet, or when the
-            // player taps the icon.
-            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool answer = false,
-                bool quiet = false)
+            // The same reason again only follows the language. News is over with its line. A quiet one only counts on the
+            // icon: it comes when it is no longer quiet, or when the player taps the icon.
+            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool quiet = false)
             {
                 var known = _reason == reason;
                 (_reason, Level, _news) = (reason, level, news);
@@ -329,7 +323,7 @@ namespace SpaceJunkyard.Presentation
                     if (_owed && !quiet)
                     {
                         _owed = false;
-                        Come(false);
+                        Come();
                     }
                     return;
                 }
@@ -344,17 +338,12 @@ namespace SpaceJunkyard.Presentation
                     _list.Follow();
                     return;
                 }
-                Come(answer);
+                Come();
             }
 
-            private void Come(bool answer)
+            private void Come()
             {
-                if (answer)
-                {
-                    _list._toggle.Answers = true;
-                }
-                // In a closed list, only an answer shows. What it turns into is still the answer.
-                if (_list._toggle.Chosen == PanelSize.Open || answer || Shown)
+                if (_list._toggle.Chosen == PanelSize.Open || Shown)
                 {
                     Say();
                 }

@@ -49,7 +49,7 @@ namespace SpaceJunkyard.Tests
         public void EveryPartOfATripGoesOnBitForBit()
         {
             var game = Working();
-            // Just enough for the pocket it is bound for and a depot after that, so it cannot go to a buyer first.
+            // Just enough for the pocket it is bound for and a depot after that, so it soon has to refuel.
             var first = game.ShipAt(1);
             var fuel = game.Manager.GetComponentData<ShipFuel>(first);
             fuel.Remaining = SafeFuel.Find(game.Manager, first, false) + 1e-4;
@@ -111,6 +111,59 @@ namespace SpaceJunkyard.Tests
             game.Moor(ship, game.Buyer);
             Refit(game, ship, ShipBlueprintTests.Mochi("hold.large"));
             AssertGoesOn(game);
+        }
+
+        [TestCase(OrderAction.Collect, 48)]
+        [TestCase(OrderAction.Refuel, 32)]
+        public void AnOrderKeepsItsPlaceThroughASave(object asked, int slot)
+        {
+            var action = (OrderAction)asked;
+            var game = Fleet();
+            var ship = game.Launch();
+            game.Manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0.14 });
+            var place = game.Manager.GetBuffer<OrbitalAreaBufferEntry>(game.Body)[slot].Entity;
+            Assert.IsTrue(game.Manager.HasComponent<GarbageSpawnControl>(place));
+            game.Order(ship, action, place);
+            // Once as a tap that the ship has yet to follow, and once on its way.
+            foreach (var seconds in new[] { 0, 1 })
+            {
+                if (seconds > 0)
+                {
+                    CollectionTests.SolarTick(game.World, seconds);
+                }
+                var copy = Load(Stored(game));
+                CollectionTests.SolarTick(copy.World, 1);
+                var order = copy.Work(copy.ShipAt(1));
+                Assert.AreEqual((action, copy.Manager.GetBuffer<OrbitalAreaBufferEntry>(copy.Body)[slot].Entity), (order.Action, order.Target));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PaidFuelArrivesAfterASaveWithoutAnotherBill(bool gone)
+        {
+            var game = Fleet();
+            var ship = game.Launch();
+            var station = CollectionTests.DepotStation(game.Manager, game.Body, 8);
+            var depot = game.Manager.GetComponentData<FuelDepot>(station);
+            depot.Price = 600;
+            game.Manager.SetComponentData(station, depot);
+            game.Cash = 500;
+            game.Manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0 });
+            game.Manager.SetComponentData(ship, CollectionTests.DepotBerth(game.Manager, game.Body, 8));
+            game.Order(ship, OrderAction.Refuel);
+            Until(game, () => game.Manager.GetComponentData<ShipFuel>(ship).Remaining > 0, false);
+            Assert.AreEqual(410, game.Cash);
+            var save = Stored(game);
+            if (gone)
+            {
+                save.Ships[0].Order.Target.Ring = 7;
+            }
+            var copy = Load(save);
+            var loaded = copy.ShipAt(1);
+            Until(copy, () => copy.Work(loaded).Phase == CollectionPhase.Idle, false);
+            Assert.AreEqual(0.15, copy.Manager.GetComponentData<ShipFuel>(loaded).Remaining, 1e-9);
+            Assert.AreEqual(410, copy.Cash);
         }
 
         // As the cheat that fills the pockets leaves them early in a game.
@@ -262,7 +315,7 @@ namespace SpaceJunkyard.Tests
             RefitBay.Close(game.Manager);
 
             game.Load(first, 7);
-            game.Order(first, true);
+            game.Order(first, OrderAction.Sell);
             game.Answering(false);
             Until(game, () => game.Work(first).Offer.Deal.Waiting, false);
             AssertMoment(game, SaveMoment.Settling);
@@ -301,20 +354,14 @@ namespace SpaceJunkyard.Tests
             hud.ShowShip(ship);
             hud.Update();
             Assert.AreEqual(ship, hud.Selected);
-            Assert.IsFalse(hud.CanCollect, "The full ship will sell automatically after arrival");
-            Assert.IsFalse(hud.CanSell, "The committed transfer must finish first");
-            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Collect, out var collect, out _));
-            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Sell, out var sell, out _));
-            Assert.AreEqual((OrderBlock.Busy, OrderBlock.Busy), (collect, sell));
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Collect, out var collect));
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Sell, out var sell));
+            Assert.AreEqual((OrderBlock.HoldFull, OrderBlock.None), (collect, sell));
             Assert.IsFalse(hud.RequestCollection());
-            Assert.IsFalse(hud.RequestSale());
-            Assert.IsFalse(copy.Manager.GetComponentData<CollectRequest>(ship).Pending);
-
-            copy.Order(ship, true);
+            Assert.IsTrue(hud.RequestSale());
             CollectionTests.SolarTick(copy.World, 1);
             Assert.IsTrue(copy.Manager.GetComponentData<CollectRequest>(ship).Pending, "An order waits until it arrives");
             Assert.AreEqual(flight.Remaining - 1, copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6, "Not turned round in flight");
-            copy.Manager.SetComponentData(ship, default(CollectRequest));
             Until(copy, () => copy.Work(ship).LastSale.Number > saved.LastSale.Number, false);
         }
 
@@ -345,7 +392,7 @@ namespace SpaceJunkyard.Tests
             manager.SetComponentData(ship, cargo);
             Assert.IsFalse(hud.RequestSale(), "The accepted request is still pending");
             var request = manager.GetComponentData<CollectRequest>(ship);
-            Assert.IsTrue(request.Pending && !request.Sell);
+            Assert.IsTrue(request.Pending && request.Action == OrderAction.Collect);
 
             hud.ShowShip(game.ShipAt(2));
             Assert.IsFalse(hud.RequestCollection(), "The displayed ship is no longer selected");
@@ -542,7 +589,7 @@ namespace SpaceJunkyard.Tests
             copy.Cash = 10000;
             Refit(copy, ship, ShipBlueprintTests.Mochi());
             Assert.IsFalse(copy.Manager.HasComponent<Grounded>(ship));
-            copy.Order(ship, false);
+            copy.Order(ship, CollectionTests.Next(copy.Manager, ship));
             CollectionTests.SolarTick(copy.World, 1);
             Assert.AreNotEqual(Entity.Null, copy.Work(ship).Target, "Works again");
         }
@@ -654,7 +701,11 @@ namespace SpaceJunkyard.Tests
                 save => save.Ships[0].Charge = double.PositiveInfinity,
                 save => save.Ships[0].Kept = -1,
                 save => save.Ships[0].Kept = (double)save.Ships[0].Charge + 1,
-                save => save.Ships[0].Order.Phase = CollectionPhase.NoBuyer + 1,
+                save => save.Ships[0].Order.Phase = CollectionPhase.FlyingToBuyer + 1,
+                save => save.Ships[0].Order.Phase = (CollectionPhase)8,
+                save => (save.Ships[0].Order.Phase, save.Ships[0].Order.Action) = (CollectionPhase.Refueling, OrderAction.Collect),
+                save => save.Ships[0].Order.Asked = OrderAction.None,
+                save => save.Ships[0].Order.FuelDue = -1,
                 save => save.Ships[0].Orbit.Radius = 0,
                 save => save.Ships[0].Flight = new SavedFlight { Duration = 5 },
                 save => save.Ships[0].Flight.Heading = double.NaN,
@@ -859,8 +910,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0.375f, copy.Manager.GetComponentData<LocalTransform>(cell).Scale);
             Assert.AreEqual(1000.25, copy.Manager.GetComponentData<Orbiter>(copy.Buyer).Time);
             var order = copy.Work(copy.ShipAt(1));
-            Assert.AreEqual((CollectionPhase.Transferring, copy.Buyer, copy.Buyer), (order.Phase, order.Target, order.LastSale.Buyer));
-            Assert.AreEqual("Earth/0/24", copy.Manager.GetComponentData<StationId>(order.ReturnPocket).ToString());
+            Assert.AreEqual((CollectionPhase.FlyingToBuyer, copy.Buyer, copy.Buyer), (order.Phase, order.Target, order.LastSale.Buyer));
+            var asked = copy.Manager.GetComponentData<CollectRequest>(copy.ShipAt(1));
+            Assert.AreEqual((OrderAction.Refuel, "Earth/0/24"), (asked.Action, copy.Manager.GetComponentData<StationId>(asked.Place).ToString()));
+            Assert.AreEqual(0.0625, order.Refill.Due);
             Work(copy, 0, false);
             Assert.AreEqual((copy.Buyer, true), (copy.Work(copy.ShipAt(2)).LastSale.Buyer, copy.Work(copy.ShipAt(2)).Berthed));
         }
@@ -1052,7 +1105,7 @@ namespace SpaceJunkyard.Tests
                 var ship = ordering ? fleet.ShipAt(number) : Entity.Null;
                 if (ship != Entity.Null && fleet.Work(ship).Phase == CollectionPhase.Idle)
                 {
-                    fleet.Order(ship, false);
+                    fleet.Order(ship, CollectionTests.Next(fleet.Manager, ship));
                 }
             }
             CollectionTests.SolarTick(fleet.World, seconds);

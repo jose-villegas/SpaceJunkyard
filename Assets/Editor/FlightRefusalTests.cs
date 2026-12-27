@@ -150,7 +150,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator Flight_AStoppedShipExplainsItsGreyOrdersAndRefitWithoutOpeningTheYard()
+        public IEnumerator Flight_AFullOrStoppedShipExplainsItsGreyOrdersAndRefitWithoutOpeningTheYard()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -165,13 +165,14 @@ namespace SpaceJunkyard.Tests
             try
             {
                 UiMotion.Reduced = true;
-                SetPhase(ship, CollectionPhase.NoBuyer);
+                yield return SetCells(ship, World.GetComponentData<ShipCargo>(ship).Capacity);
                 var collect = _flight.Q<Button>("collect");
                 yield return Within(5, () => Shown(collect) && !collect.enabledSelf);
                 yield return LayoutSettles();
+                Assert.AreEqual("Hold full", _flight.Q<Label>("status").text);
+                Assert.IsTrue(_flight.Q("sell").enabledSelf);
                 TapRefusal(collect);
-                Assert.AreEqual("No buyer. The ship keeps trying", toast.Q<RoleText>(className: "words").Words);
-                Assert.IsFalse(PulseOf("_statusBeat").Moving);
+                Assert.AreEqual("The hold is full. Sell first", toast.Q<RoleText>(className: "words").Words);
 
                 toast.Leave(MessageEnd.SentAway, true);
                 world.Unmanaged.ResolveSystemStateRef(collection).Enabled = false;
@@ -277,7 +278,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator Flight_AnErrorRefreshesFromEitherButtonAndNeverQueuesAnAnswer()
+        public IEnumerator Flight_AWarningRefreshesFromEitherButtonAndNeverQueuesAnAnswer()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -293,7 +294,7 @@ namespace SpaceJunkyard.Tests
                 UiMotion.Reduced = true;
                 var phone = FlightScreens().Single(each => each.Name == "Pixel 9 Pro" && each.Size == 100);
                 yield return UseFlightScreen(phone, resources);
-                SetPhase(ship, CollectionPhase.NoBuyer);
+                yield return SetCharge(ship, 0);
                 var collect = _flight.Q<Button>("collect");
                 var sell = _flight.Q<Button>("sell");
                 yield return Within(5, () => Shown(collect) && !collect.enabledSelf && !sell.enabledSelf);
@@ -301,7 +302,7 @@ namespace SpaceJunkyard.Tests
                 var message = _flight.Q<PopUp>("screen-toast");
                 var shown = new List<string>();
                 message.Comes += () => shown.Add(message.Q<RoleText>(className: "words").Words);
-                const string error = "No buyer. The ship keeps trying";
+                const string warning = "The battery recharges in sunlight";
                 const string latest = "Collect cells before selling";
                 TapRefusal(collect);
                 Assert.IsTrue(message.Shown);
@@ -313,20 +314,22 @@ namespace SpaceJunkyard.Tests
                 var before = message.SecondsLeft;
                 TapRefusal(sell);
                 Assert.Greater(message.SecondsLeft, before, "the same words from Sell restart the reading time");
-                CollectionAssert.AreEqual(new[] { error }, shown, "the error stays in place");
+                CollectionAssert.AreEqual(new[] { warning }, shown, "the warning stays in place");
 
-                SetPhase(ship, CollectionPhase.Idle);
+                var energy = World.GetComponentData<ShipEnergy>(ship);
+                energy.Remaining = energy.Capacity;
+                World.SetComponentData(ship, energy);
                 TapRefusal(sell);
-                CollectionAssert.AreEqual(new[] { error }, shown, "different words cannot cut off the error");
+                CollectionAssert.AreEqual(new[] { warning }, shown, "different words cannot cut off the warning");
                 for (var i = 0; i < 80 && message.Shown; i++)
                 {
                     message.Pass(0.25);
                 }
-                Assert.IsTrue(!message.Shown && message.Running, "the error is still fading out");
-                CollectionAssert.AreEqual(new[] { error }, shown, "the suppressed answer never arrives");
+                Assert.IsTrue(!message.Shown && message.Running, "the warning is still fading out");
+                CollectionAssert.AreEqual(new[] { warning }, shown, "the suppressed answer never arrives");
                 TapRefusal(sell);
                 Assert.IsTrue(message.Shown, "a tap during the fade has its own answer");
-                CollectionAssert.AreEqual(new[] { error, latest }, shown);
+                CollectionAssert.AreEqual(new[] { warning, latest }, shown);
             }
             finally
             {
@@ -643,8 +646,7 @@ namespace SpaceJunkyard.Tests
                 (MessageLevel.Info, text.Get("hud.orderBusy")),
                 (MessageLevel.Warning, text.Get("hud.orderBattery")),
                 (MessageLevel.Info, text.Get("hud.orderEmpty")),
-                (MessageLevel.Error, text.Format("hud.orderRetries", "reason", text.Get("hud.noBuyer"))),
-                (MessageLevel.Error, text.Format("hud.orderRetries", "reason", text.Get("hud.noFuelRoute")))
+                (MessageLevel.Info, text.Get("hud.orderFull"))
             };
         }
     }

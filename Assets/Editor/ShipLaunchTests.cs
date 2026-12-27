@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Tests
             specs.FuelCapacity = 0.0295f;
             Assert.IsFalse(FirstTrip.CanFinish(specs), "Cannot even reach the ring");
             specs.FuelCapacity = 0.0305f;
-            Assert.IsTrue(FirstTrip.CanFinish(specs), "Refuels on the way");
+            Assert.IsFalse(FirstTrip.CanFinish(specs), "Reaches the ring, but no depot after a pickup");
             specs.FuelCapacity = 0.15f;
             Assert.IsTrue(FirstTrip.CanFinish(specs));
             var inspection = Check(ShipBlueprintTests.Mochi(), new ShipSpecs

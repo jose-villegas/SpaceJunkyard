@@ -102,11 +102,12 @@ namespace SpaceJunkyard.Tests
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Comet"), Clay());
             yield return CheckLanguages("a refit");
 
-            // The old hold left for the buyer by itself at 24 cells. This one keeps loading, up to 40.
+            // The old hold was full at 24 cells. This one keeps loading, up to 40.
             PressFlight("speed-120");
             var load = 0;
-            while (Sales(ship) == 1 && load <= 24)
+            while (load <= 24)
             {
+                SetFuel(ship, 1);
                 yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
                 var aboard = World.GetComponentData<ShipCargo>(ship).Count;
                 PressFlight("collect");
@@ -114,17 +115,14 @@ namespace SpaceJunkyard.Tests
                 {
                     var count = World.GetComponentData<ShipCargo>(ship).Count;
                     load = math.max(load, count);
-                    return Sales(ship) == 2 ||
-                        count > aboard && World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle;
+                    return count > aboard && World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle;
                 });
             }
             Debug.Log($"First trip sold {cells} cells. After the refit the same ship loaded {load}.");
-            if (Sales(ship) == 1)
-            {
-                yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
-                PressFlight("sell");
-                yield return TestClock.Trip(120, () => Sales(ship) == 2);
-            }
+            SetFuel(ship, 1);
+            yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
+            PressFlight("sell");
+            yield return TestClock.Trip(120, () => Sales(ship) == 2);
             var sale = World.GetComponentData<Collector>(ship).LastSale;
             Assert.AreEqual(load, sale.Cells);
             Assert.Greater(sale.Cells, 24, "More than the old hold could sell at once");
@@ -253,42 +251,6 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => energy.Q<Label>("energy-percent").text == "5%" && !energy.ClassListContains("sunlit"));
             Assert.AreEqual("Matching orbit", _flight.Q<Label>("status").text);
             Assert.AreEqual("", Said());
-        }
-
-        // Paid with cells left in its pocket, the ship wants to go back at once but braked on its reserve.
-        [UnityTest]
-        public IEnumerator ASaleIsShownWhileTheShipIsTooLowToGoBack()
-        {
-            yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return EnterYard();
-            LoadMochi();
-            Press("launch");
-            yield return EnterFlight();
-            var ship = Ship(World);
-            HoldBattery(ship);
-            // Full, so it leaves for the buyer by itself.
-            yield return SetCells(ship, 24);
-            yield return FlyBetweenBurns(ship);
-            var order = World.GetComponentData<Collector>(ship);
-            Assert.AreEqual(CollectionPhase.FlyingToBuyer, order.Phase);
-            order.ReturnPocket = Anchors(World)[0];
-            order.PickupCutoff = double.MaxValue;
-            World.SetComponentData(ship, order);
-            var battery = World.GetComponentData<ShipEnergy>(ship);
-            battery.Remaining = battery.Kept + 8;
-            World.SetComponentData(ship, battery);
-
-            PressFlight("speed-120");
-            yield return TestClock.Trip(120, () => Sales(ship) == 1);
-            PressFlight("speed-1");
-            yield return Within(2, () => _flight.Q<Label>("status").text == "Low battery");
-            Assert.AreEqual(CollectionPhase.Searching, World.GetComponentData<Collector>(ship).Phase, "It would leave if it could");
-            Assert.AreEqual("Cells sold: 24", Said());
-            yield return Within(2, () => Amount() == "+$240");
-            yield return Within(10, () => Said() == "");
-            Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
         }
 
         [UnityTest]

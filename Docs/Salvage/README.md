@@ -41,11 +41,11 @@ On the map and in space, **long cyan dashes** show sunlight and **short blue-vio
 
 Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to fly to a habitat with a partial load. Once Mochi matches the buyer’s berth with power and folded wings, the habitat buys the entire load for **$10 per cell**.
 
-At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
+Mochi only does what you order. With a full hold, or once the cells that lay there are aboard, it stops and keeps its load. **Hold full** means that it can take no more until you sell. Later arrivals wait for another **Collect** order.
 
-Messages about the ship stand on its panel: what a sale paid, an empty battery, or why an order is stuck. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
+Messages about the ship stand on its panel: what a sale paid, or an empty battery. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
 
-Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
+Fuel depots sell fuel. Habitats buy cargo. If a station closes before Mochi gets there, the order ends and Mochi keeps its load.
 
 Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Keys **1** to **3** choose a speed too.
 
@@ -74,7 +74,9 @@ At **0%**, new commands are rejected. If power runs out during service, Mochi pa
 
 Each ship starts full. Both acceleration and braking use fuel, more for a heavier ship. Parts, fuel and cargo all weigh something, so a full hold makes the way to the buyer dearer than the way to the pocket, and every further tank adds a little less range. Heavy ships also burn longer, and more boosters shorten that. A burn lasts at most 4% of the flight, so a very heavy ship with few boosters burns shorter than its weight asks for, for the same fuel. Coasting and pickup are free. The first trip uses about a quarter of Mochi’s tank.
 
-**Collect** keeps enough fuel to reach a depot after pickup, even with a full hold. If no stocked pocket fits that budget, **To depot** marks the trip to a refueling berth. Mochi fills up for free, then resumes the order automatically. **No fuel route** means the ship is holding its orbit and checking again for a safe route.
+**Collect** and **Sell** only go where enough fuel is left to reach a depot afterwards, for a pickup even with a full hold. Without such a place the ship stays where it is.
+
+Mochi refuels only when you order it. Each depot has its own price, **$90** for an empty standard tank. It takes the money when the ship is in its berth, then fills the tank, or as much of it as your cash buys. What you have paid for reaches the tank even if the depot closes meanwhile. Without cash there is no fuel.
 
 ## Station releases
 
@@ -89,18 +91,16 @@ When a station goes offline, cells already in flight keep drifting. The station 
 ```mermaid
 flowchart LR
     Order["Collect"] --> Scan["Find a pocket with fuel to spare"]
-    Scan -->|Needs fuel| Depot["Fly to depot"]
-    Depot --> Refill["Refuel"] --> Scan
+    Refuel["Refuel"] --> Depot["Fly to a depot"]
+    Depot --> Refill["Pay and fill the tank"]
     Scan -->|Different radius| Burn["Departure burn"]
     Burn --> Transfer["Half ellipse"]
     Scan -->|Same radius| Phase["One phasing orbit"]
     Phase --> Match["Circularization burn"]
     Transfer --> Match
     Match --> Pickup["Recover cells"]
-    Pickup -->|Full| Buyer["Fly to a habitat"]
-    Sell["Sell partial load"] --> Buyer
+    Sell["Sell"] --> Buyer["Fly to a habitat"]
     Buyer --> Paid["Unload and receive cash"]
-    Paid -->|Original cells remain| Phase
 ```
 
 Later trips change the ship’s period for one revolution. [OrbitTransfer](../../Assets/Source/World/Dynamics/Orbiting/Components/OrbitTransfer.cs) solves Kepler’s equation during coast and approximates each short burn with a cubic curve matching the position and velocity at both ends.
@@ -111,7 +111,7 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 - **Player → Collector** sets the ship name, cargo capacity, pickup interval, burn duration, fuel capacity (0.15 is one standard tank), dry weight in tonnes, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
 - [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station and price per cell.
 - [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
-- [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
+- [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station, the time to fill an empty tank (120 simulation seconds) and the price per unit of fuel ($600, and 0 is free).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
 - [FlightView](../../Assets/Source/Presentation/FlightView.cs) holds the zoom limits. The near limit follows the selected ship's size. The far limit follows the ship's orbit, the orbit it is heading for and the ring of stations and pockets: about 149 units in the parking orbit and 186 at the stations. The usual view is 34 units.
 - [Economy](../../Assets/Settings/Economy.asset) sets what cells and fuel weigh, the exhaust speed, the weight boosters are rated for and the energy each burn takes. [Modules](../../Assets/Ships/Resources/Modules.asset) sets what each part weighs.

@@ -1,0 +1,237 @@
+using NUnit.Framework;
+using SpaceJunkyard.World.Astronomical;
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Ships;
+using SpaceJunkyard.World.Spacing;
+using Unity.Entities;
+
+namespace SpaceJunkyard.Tests
+{
+    // A ship does what the player orders, where the player orders it, and pays for its fuel.
+    public class OrderTests
+    {
+        private const int Depot = 8;
+        private const int Buyer = 16;
+
+        private Unity.Entities.World _world;
+        private EntityManager _manager;
+        private Entity _body;
+
+        private long Cash
+        {
+            get => CollectionTests.Cash(_manager);
+            set
+            {
+                using var query = _manager.CreateEntityQuery(typeof(GameResources));
+                query.SetSingleton(new GameResources { Cash = value });
+            }
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new Unity.Entities.World("Orders");
+            _manager = _world.EntityManager;
+            _body = CollectionTests.CreateRing(_world);
+            CollectionTests.AddBuyer(_manager, _body);
+            CollectionTests.AddBuyer(_manager, _body, 40);
+            _manager.AddComponentData(CollectionTests.CreateBody(_manager, 1000), new Sunlight { Range = 1100 });
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _world.Dispose();
+        }
+
+        [Test]
+        public void NothingStartsWithoutAnOrder([Values(0, 0.15)] double fuel, [Values(0, 5, 24)] int cells,
+            [Values(0.5, 180)] double charge, [Values(0, Depot, Buyer)] int at)
+        {
+            var place = at == Depot ? CollectionTests.DepotBerth(_manager, _body, Depot) : at == Buyer ? BuyerBerth(Buyer) : new Orbiter(26, 0.88);
+            var ship = Ship(place, fuel);
+            _manager.SetComponentData(ship, new ShipCargo { Count = cells, Capacity = 24 });
+            _manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8) { Remaining = charge });
+            Cash = 1000;
+            for (var i = 0; i < 20; i++)
+            {
+                CollectionTests.SolarTick(_world, 60);
+                Assert.AreEqual((CollectionPhase.Idle, Entity.Null), (Work(ship).Phase, Work(ship).Target));
+            }
+            Assert.AreEqual((fuel, cells, 1000L), (Fuel(ship), _manager.GetComponentData<ShipCargo>(ship).Count, Cash));
+            Assert.AreEqual(0, _manager.GetComponentData<OrbitTransfer>(ship).Remaining);
+        }
+
+        [TestCase(OrderAction.Collect, 0, 8, 16, 24, 32, 40, 48, 56, 64)]
+        [TestCase(OrderAction.Refuel, 8, 32, 56)]
+        [TestCase(OrderAction.Sell, 16, 40)]
+        public void AnOrderGoesToThePlaceItNames(object action, params int[] slots)
+        {
+            foreach (var slot in slots)
+            {
+                var ship = Ship(new Orbiter(26, 0.88), 0.14);
+                _manager.SetComponentData(ship, new ShipCargo { Count = 5, Capacity = 24 });
+                Order(ship, (OrderAction)action, slot);
+                CollectionTests.SolarTick(_world, 1);
+                Assert.AreEqual(Anchor(slot), Work(ship).Target, $"Slot {slot}");
+                var flight = _manager.GetComponentData<OrbitTransfer>(ship);
+                Assert.Greater(flight.Remaining, 0);
+                CollectionTests.StepOrbits(_world, (float)flight.Remaining + 1);
+                var station = _manager.GetComponentData<Orbiter>(Anchor(slot));
+                var goal = (OrderAction)action switch
+                {
+                    OrderAction.Collect => _manager.GetComponentData<GarbagePatch>(Anchor(slot)).PocketOrbit(station),
+                    OrderAction.Refuel => CollectionTests.DepotBerth(_manager, _body, slot),
+                    _ => BuyerBerth(slot)
+                };
+                Assert.IsTrue(StationBerth.InFormation(_manager.GetComponentData<Orbiter>(ship), goal), $"Slot {slot}");
+                _manager.DestroyEntity(ship);
+            }
+        }
+
+        // Without a role for the order, or closed, a place is not swapped for another one.
+        [TestCase(OrderAction.Refuel, Buyer, false)]
+        [TestCase(OrderAction.Sell, Depot, false)]
+        [TestCase(OrderAction.Refuel, Depot, true)]
+        [TestCase(OrderAction.Sell, Buyer, true)]
+        [TestCase(OrderAction.Collect, 24, true)]
+        public void APlaceThatCannotServeTheOrderIsNotReplaced(object action, int slot, bool closed)
+        {
+            var ship = Ship(new Orbiter(26, 0.88), 0.14);
+            _manager.SetComponentData(ship, new ShipCargo { Count = 5, Capacity = 24 });
+            _manager.SetEnabled(Station(slot), !closed);
+            Order(ship, (OrderAction)action, slot);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual((CollectionPhase.Idle, Entity.Null), (Work(ship).Phase, Work(ship).Target));
+        }
+
+        [Test]
+        public void ATankIsPaidOnceAtAnySpeedAndThroughABlackout([Values(1, 7, 120)] int step, [Values] bool blackout)
+        {
+            Charge(Depot, 600);
+            Cash = 1000;
+            var ship = Ship(CollectionTests.DepotBerth(_manager, _body, Depot), 0.05);
+            Order(ship, OrderAction.Refuel, Depot);
+            CollectionTests.SolarTick(_world, step);
+            Assert.AreEqual((940L, 0.05), (Cash, Fuel(ship)), "Paid first");
+            if (blackout)
+            {
+                var energy = _manager.GetComponentData<ShipEnergy>(ship);
+                energy.Remaining = 0;
+                _manager.SetComponentData(ship, energy);
+            }
+            for (var i = 0; i < 600 / step && Work(ship).Phase != CollectionPhase.Idle; i++)
+            {
+                CollectionTests.SolarTick(_world, step);
+            }
+            Assert.AreEqual(CollectionPhase.Idle, Work(ship).Phase);
+            Assert.AreEqual(0.15, Fuel(ship), 1e-9);
+            Assert.AreEqual(940, Cash);
+        }
+
+        [TestCase(30, 0.05, 0)]
+        [TestCase(1, 1 / 600d, 0)]
+        [TestCase(0, 0, 0)]
+        [TestCase(-50, 0, -50)]
+        public void ADepotFillsWhatTheCashBuys(long cash, double bought, long left)
+        {
+            Charge(Depot, 600);
+            Cash = cash;
+            var ship = Ship(CollectionTests.DepotBerth(_manager, _body, Depot), 0.02);
+            Order(ship, OrderAction.Refuel, Depot);
+            for (var i = 0; i < 20; i++)
+            {
+                CollectionTests.SolarTick(_world, 10);
+            }
+            Assert.AreEqual((CollectionPhase.Idle, left), (Work(ship).Phase, Cash));
+            Assert.AreEqual(0.02 + bought, Fuel(ship), 1e-9);
+        }
+
+        [TestCase(Depot, 600, 910)]
+        [TestCase(32, 0, 1000)]
+        [TestCase(56, 100, 985)]
+        public void EachDepotChargesItsOwnPrice(int slot, int price, long left)
+        {
+            Charge(Depot, 600);
+            Charge(32, 0);
+            Charge(56, 100);
+            Assert.AreEqual(price, _manager.GetComponentData<FuelDepot>(Station(slot)).Price);
+            Cash = 1000;
+            var ship = Ship(CollectionTests.DepotBerth(_manager, _body, slot), 0);
+            Order(ship, OrderAction.Refuel, slot);
+            CollectionTests.SolarTick(_world, 1);
+            CollectionTests.SolarTick(_world, 121);
+            Assert.AreEqual(left, Cash);
+            Assert.AreEqual(0.15, Fuel(ship), 1e-9);
+        }
+
+        [Test]
+        public void OneStationCanBuyAndRefuel()
+        {
+            _manager.AddComponentData(Station(Buyer), new FuelDepot { DockDistance = 5, FullTankSeconds = 60, Price = 600 });
+            Cash = 0;
+            var ship = Ship(BuyerBerth(Buyer), 0.05);
+            _manager.SetComponentData(ship, new ShipCargo { Count = 5, Capacity = 24 });
+            Order(ship, OrderAction.Sell, Buyer);
+            CollectionTests.SolarTick(_world, 1);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual((65L, CollectionPhase.Idle), (Cash, Work(ship).Phase));
+            Order(ship, OrderAction.Refuel, Buyer);
+            CollectionTests.SolarTick(_world, 1);
+            CollectionTests.SolarTick(_world, (float)_manager.GetComponentData<OrbitTransfer>(ship).Remaining + 1);
+            Assert.AreEqual(Anchor(Buyer), Work(ship).Target);
+            CollectionTests.SolarTick(_world, 61);
+            Assert.AreEqual(CollectionPhase.Idle, Work(ship).Phase);
+            Assert.Greater(Fuel(ship), 0.13);
+            Assert.Less(Cash, 65);
+        }
+
+        // Idle, in full charge unless told otherwise.
+        private Entity Ship(Orbiter orbit, double fuel)
+        {
+            var ship = CollectionTests.RequestShip(_manager, _body, orbit);
+            _manager.SetComponentData(ship, default(CollectRequest));
+            _manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = fuel });
+            return ship;
+        }
+
+        private void Order(Entity ship, OrderAction action, int slot)
+        {
+            _manager.SetComponentData(ship, new CollectRequest { Pending = true, Action = action, Place = Anchor(slot) });
+        }
+
+        private void Charge(int slot, float price)
+        {
+            var depot = _manager.GetComponentData<FuelDepot>(Station(slot));
+            depot.Price = price;
+            _manager.SetComponentData(Station(slot), depot);
+        }
+
+        private Entity Anchor(int slot)
+        {
+            return _manager.GetBuffer<OrbitalAreaBufferEntry>(_body)[slot].Entity;
+        }
+
+        private Entity Station(int slot)
+        {
+            return CollectionTests.DepotStation(_manager, _body, slot);
+        }
+
+        private Orbiter BuyerBerth(int slot)
+        {
+            return _manager.GetComponentData<CargoBuyer>(Station(slot)).Berth(_manager.GetComponentData<Orbiter>(Anchor(slot)));
+        }
+
+        private Collector Work(Entity ship)
+        {
+            return _manager.GetComponentData<Collector>(ship);
+        }
+
+        private double Fuel(Entity ship)
+        {
+            return _manager.GetComponentData<ShipFuel>(ship).Remaining;
+        }
+    }
+}

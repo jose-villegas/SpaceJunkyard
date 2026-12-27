@@ -174,10 +174,9 @@ namespace SpaceJunkyard.Tests
                             var low = stranded && phase == CollectionPhase.Searching;
                             var empty = percent == 0 && (!flying || coasting);
                             var badge = FleetShip.State(phase, RunningLow.Energy(phase, flying, percent, low, false), thirsty, flying, empty);
-                            var state = SalvageHud.Activity(true, badge.Level, empty, low, flying, phase);
+                            var state = SalvageHud.Activity(true, empty, low, flying, false, phase);
                             // A battery or a tank that only runs low has its badge, and the line goes on telling what the ship does.
-                            var expected = badge.Level == MessageLevel.Error ? SalvageHud.Stuck :
-                                badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low) ? SalvageHud.OutOfEnergy : null;
+                            var expected = badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low) ? SalvageHud.OutOfEnergy : null;
                             var where = $"{phase} at {percent}%, stranded {low}, flying {flying}, coasting {coasting}: {state} beside {badge}";
                             Assert.AreEqual(expected, SalvageHud.Trouble(state), where);
                             Assert.IsFalse((empty || low) && expected == null, where);
@@ -185,7 +184,7 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
-            Assert.IsNull(SalvageHud.Trouble(SalvageHud.Activity(false, MessageLevel.Info, false, false, false, CollectionPhase.Idle)), "No ship");
+            Assert.IsNull(SalvageHud.Trouble(SalvageHud.Activity(false, false, false, false, false, CollectionPhase.Idle)), "No ship");
         }
 
         [UnityTest]
@@ -200,9 +199,7 @@ namespace SpaceJunkyard.Tests
             foreach (var (phase, charge, words, colour, trouble) in new[]
                 {
                     (CollectionPhase.Idle, 0.9, "In orbit", "sign", false), (CollectionPhase.Idle, 0, "No energy", "energy", true),
-                    (CollectionPhase.NoFuelRoute, 0.9, "No fuel route", "error-text", true), (CollectionPhase.Idle, 0.9, "In orbit", "sign", false),
-                    (CollectionPhase.NoFuelRoute, 0, "No fuel route", "error-text", true), (CollectionPhase.NoBuyer, 0, "No buyer", "error-text", true),
-                    (CollectionPhase.NoBuyer, 0.9, "No buyer", "error-text", true), (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
+                    (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
                 })
             {
                 SetPhase(ship, phase);

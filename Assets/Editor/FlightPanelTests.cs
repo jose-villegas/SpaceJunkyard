@@ -192,7 +192,7 @@ namespace SpaceJunkyard.Tests
             HoldBattery(Ship(World));
             SetSale(Ship(World));
             // Something to say all the time.
-            SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
+            yield return SetCharge(Ship(World), 0);
             SetCash(2480);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
@@ -440,19 +440,8 @@ namespace SpaceJunkyard.Tests
             var arrival = _flight.Q("folded-clock");
             yield return Within(5, () => Says(badge, "info", "idle"));
             Assert.IsFalse(Shown(arrival));
-            foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
-            {
-                SetPhase(ship, phase);
-                yield return Within(5, () => Says(badge, "error"));
-            }
-            // What does not work comes before what is low.
-            foreach (var charge in new[] { 0.1, 0 })
-            {
-                yield return SetCharge(ship, charge);
-                Assert.IsTrue(Says(badge, "error"), $"At {charge:P0}");
-            }
             // It takes no order until it has charged a little. Nothing waits for that, so the sign keeps still.
-            SetPhase(ship, CollectionPhase.Idle);
+            yield return SetCharge(ship, 0);
             yield return Within(5, () => Says(badge, "warning", "empty"));
             AssertColour(PaletteTests.Named("energy"), badge.Q(className: "badge-sign").resolvedStyle.unityBackgroundImageTintColor, "Empty");
             Assert.IsFalse(((PanelBadge)badge).Moving, "No work waits");

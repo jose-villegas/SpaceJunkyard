@@ -205,7 +205,8 @@ namespace SpaceJunkyard.Tests
                 yield return Listed(CheckTurns("orbit-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 yield return Listed(CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Line, PanelSize.Icon));
                 yield return Listed(CheckTurns("fleet-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
-                SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
+                HoldBattery(Ship(World));
+                yield return SetCharge(Ship(World), 0);
                 yield return Within(5, () => Shown(MessageIcon));
                 yield return Listed(CheckTurns("message-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 // The money is a document of its own.
@@ -509,15 +510,14 @@ namespace SpaceJunkyard.Tests
             var lines = _root.Q("message-lines");
             try
             {
-                // Here three messages cut the values. At the largest size they stand in one row, which is never cut.
+                // Here two messages cut the values. At the largest size they stand in one row, which is never cut.
                 UiSize.Choose(115);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                SetPhase(entity, CollectionPhase.NoFuelRoute);
                 yield return SetCharge(entity, 0);
                 SetSale(entity);
-                yield return Within(5, () => MessageCount == "3");
-                if (Lines().Count < 3)
+                yield return Within(5, () => MessageCount == "2");
+                if (Lines().Count < 2)
                 {
                     SpaceJunkyardTests.Submit(MessageIcon);
                 }

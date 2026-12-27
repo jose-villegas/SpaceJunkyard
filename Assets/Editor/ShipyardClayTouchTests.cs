@@ -56,40 +56,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator Flight_ARefusalIsFelt_OnlyWhenItAnswersAFinger()
-        {
-            yield return new EnterPlayMode();
-            Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
-            yield return EnterFlight();
-            _root = _flight;
-            var motor = new ClayTouchTests.Motor();
-            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
-            var ship = Ship(World);
-            HoldBattery(ship);
-            SetFuel(ship, 0);
-            yield return Within(5, () => _root.Q("collect").enabledInHierarchy);
-            // As long as a finger rests at least. A thud during the stronger tick is dropped.
-            var collect = _root.Q("collect").worldBound.center;
-            Touch(0, collect, TouchPhase.Began);
-            yield return Pass(0.05f);
-            Assert.AreEqual(HapticPrimitive.LowTick, motor.Pulses.Single().Item1, "The press");
-            Touch(0, collect, TouchPhase.Ended);
-            yield return Within(5, () => Count("Refuse") == 1);
-            yield return null;
-            Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud), "Collect without fuel");
-
-            motor.Pulses.Clear();
-            SetPhase(ship, CollectionPhase.Idle);
-            yield return Pass(0.3f);
-            _heard.Clear();
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => Count("Refuse") == 1);
-            yield return null;
-            Assert.IsEmpty(motor.Pulses, "The ship got stuck by itself");
-        }
-
-        [UnityTest]
         public IEnumerator ShipsInTheList_GiveWay_AndLetGoWhenItSlides()
         {
             yield return new EnterPlayMode();

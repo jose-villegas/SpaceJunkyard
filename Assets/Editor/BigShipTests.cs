@@ -591,7 +591,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(flights, specs.FlightsPerRefuel);
             Assert.AreEqual(cargo, specs.CargoCapacity);
             Assert.IsTrue(specs.Flightworthy);
-            Assert.IsTrue(FirstTrip.CanFinish(specs));
+            Assert.AreEqual(id != "hold.large", FirstTrip.CanFinish(specs), "A full tank has to take a full hold to a buyer");
             Assert.AreEqual(8, specs.PanelFoldSeconds);
             Assert.Greater(specs.BurnSeconds, 1);
             Assert.Greater(specs.SecondsPerPiece, 0.02f);

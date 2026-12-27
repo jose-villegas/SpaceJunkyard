@@ -272,7 +272,7 @@ namespace SpaceJunkyard.Tests
                 CollectionTests.SolarTick(fleet.World, 1);
             }
             Assert.AreEqual(mark, snapshot.Mark());
-            fleet.Order(ship, false);
+            fleet.Order(ship, OrderAction.Collect);
             var ordered = snapshot.Mark();
             Assert.AreNotEqual(mark, ordered);
             fleet.Cash = 1000;
@@ -370,7 +370,7 @@ namespace SpaceJunkyard.Tests
             {
                 if (fleet.Work(ship).Phase == CollectionPhase.Idle)
                 {
-                    fleet.Order(ship, false);
+                    fleet.Order(ship, CollectionTests.Next(fleet.Manager, ship));
                 }
                 CollectionTests.SolarTick(fleet.World, 0.5f);
                 var flight = fleet.Manager.GetComponentData<OrbitTransfer>(ship);

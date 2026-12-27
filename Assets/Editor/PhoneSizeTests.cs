@@ -340,7 +340,7 @@ namespace SpaceJunkyard.Tests
             var settings = commands.panelSettings;
             _flight = _root;
             HoldBattery(tracker.TrackedEntity);
-            SetPhase(tracker.TrackedEntity, CollectionPhase.NoFuelRoute);
+            yield return SetCharge(tracker.TrackedEntity, 0);
             yield return Within(5, () => Shown(MessageIcon) && MessageCount == "1");
             SpaceJunkyardTests.Submit(MessageIcon);
             yield return Within(5, () => Lines().Count == 1);
@@ -367,7 +367,7 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(resources.rootVisualElement, where);
                         }
 
-                        Assert.AreEqual(RoleText.Bare(text.Get("hud.noFuelRoute")), Said(), where);
+                        Assert.AreEqual(RoleText.Bare(text.Get("hud.noEnergy")), Said(), where);
                         CheckLine(Lines()[0], ship, panels, where);
                         Assert.IsTrue(Shown(_root.Q("fuel-percent")), $"{where}: the ship had to give way");
                         messages++;
@@ -384,7 +384,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count, messages);
         }
 
-        // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
+        // On the smallest phone at the largest size, the slim ship panel still says that the hold is full or why the ship waits,
         // in every language, readable and clear of the other panels and the ship. An empty ship in its berth shows Collect and
         // Refit with their words whole.
         [UnityTest]
@@ -417,29 +417,9 @@ namespace SpaceJunkyard.Tests
                 yield return OpenTime();
                 HoldBattery(ship);
 
-                // Collect with an empty tank finds no route to fuel.
+                yield return SetCells(ship, World.GetComponentData<ShipCargo>(ship).Capacity);
+                yield return CheckSlimFlight("hud.full", resources, camera, tracker, () => checks++);
                 yield return SetCells(ship, 5);
-                SetFuel(ship, 0);
-                PressFlight("collect");
-                yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoFuelRoute);
-                SetPhase(ship, CollectionPhase.NoFuelRoute);
-                yield return CheckSlimFlight("hud.noFuelRoute", resources, camera, tracker, () => checks++);
-
-                // Sell with every buyer closed finds no buyer.
-                var order = World.GetComponentData<Collector>(ship);
-                order.Finish();
-                World.SetComponentData(ship, order);
-                SetFuel(ship, 1);
-                yield return Within(5, () => _flight.Q("sell").enabledSelf);
-                OpenBuyers(false);
-                PressFlight("sell");
-                yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
-                SetPhase(ship, CollectionPhase.NoBuyer);
-                yield return CheckSlimFlight("hud.noBuyer", resources, camera, tracker, () => checks++);
-                order = World.GetComponentData<Collector>(ship);
-                order.Finish();
-                World.SetComponentData(ship, order);
-                OpenBuyers(true);
 
                 // A flat battery, as after a long eclipse.
                 yield return SetCharge(ship, 0);
@@ -451,7 +431,7 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => _flight.Q<Label>("status").text == LocalizerHost.Current.Get("hud.lowBattery"));
                 Assert.AreEqual("", Said(), "The status says it");
                 yield return CheckSlimFlight("hud.lowBattery", resources, camera, tracker, () => checks++);
-                order = World.GetComponentData<Collector>(ship);
+                var order = World.GetComponentData<Collector>(ship);
                 order.Finish();
                 World.SetComponentData(ship, order);
                 yield return SetCharge(ship, 0.9);
@@ -468,7 +448,7 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(5 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
+            Assert.AreEqual(4 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
         }
 
         private IEnumerator CheckSlimFlight(string why, VisualElement resources, Camera camera,
@@ -482,7 +462,7 @@ namespace SpaceJunkyard.Tests
                 camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
             yield return null;
             yield return null;
-            if (why is "hud.noFuelRoute" or "hud.noBuyer" or "hud.noEnergy")
+            if (why == "hud.noEnergy")
             {
                 yield return Within(5, () => _flight.Q("message-panel").ClassListContains("here"));
                 Assert.AreEqual("", Said(), "The state line says it");
