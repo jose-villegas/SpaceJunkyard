@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
-        private static readonly Vector3 Blocking = new(-1.2f, -0.2f, -3.2f);
+        private static readonly Vector3 Blocking = new(-2.36f, -0.65f, -3.2f);
 
         // One drag from the free place up to the refusal. PanelSpaceTests has more places like this one.
         [UnityTest]
@@ -32,7 +32,7 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            var place = new Vector3(-0.5f, 0.8f, 2.4f);
+            var place = new Vector3(-2.5f, 0.35f, 2.4f);
             OpenDesign(WithTank(new Vector3(3.4f, place.y, -2.2f), ClayJoin.Soft));
             yield return Settle();
             // The finger has to land on the tank.
@@ -175,8 +175,7 @@ namespace SpaceJunkyard.Tests
             var ship = new GameObject("Ship", typeof(MeshFilter)).GetComponent<MeshFilter>();
             var ghost = new PanelGhost(AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Panel ghost.mat"), ship);
             var design = WithTank(Blocking, ClayJoin.Soft);
-            var wings = new FixedList4096Bytes<ClayPiece>();
-            wings.Add(ShipClay.Mount(design.Parts.Find(part => part.Id == ShipClay.Wings)));
+            var wings = ShipClay.Masts(design);
             JobHandle Running() => (JobHandle)typeof(PanelGhost).GetField("_running", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ghost);
             HoldUp.Go = false;
             HoldUp.Held = 0;
@@ -448,7 +447,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator PanelGhostFindsAContactBehindOneThatComesAndGoes()
         {
             yield return new EnterPlayMode();
-            var places = Enumerable.Repeat(new Vector3(-1, 0, 5), 12).Prepend(new Vector3(-2.9f, 0, 2.75f)).Append(new Vector3(-4.5f, 0, -0.5f));
+            var places = Enumerable.Repeat(new Vector3(-1, 0, 5), 12).Prepend(new Vector3(-2.4f, 0, 2.75f)).Append(new Vector3(-4.5f, 0, -0.5f));
             using var hand = new Hand(places);
             var heights = new[] { 5.2f, 5.21f, 5.2f, 5 };
             var step = 0;
@@ -517,7 +516,7 @@ namespace SpaceJunkyard.Tests
         private sealed class Hand : IDisposable
         {
             private readonly GameObject _ship = new("Ship", typeof(MeshFilter));
-            private FixedList4096Bytes<ClayPiece> _wings;
+            private FixedList4096Bytes<SolarMast> _wings;
             private readonly ClayJoin _join = ClayJoin.Soft;
             private float _now = 1;
 
@@ -538,7 +537,7 @@ namespace SpaceJunkyard.Tests
                 _join = ClayJoin.Hard;
                 foreach (var place in places)
                 {
-                    _wings.Add(new ClayPiece { Center = place, Rotation = Quaternion.identity });
+                    Add(ShipLaunchTests.Wings(place));
                 }
             }
 
@@ -546,7 +545,15 @@ namespace SpaceJunkyard.Tests
             {
                 for (var i = 0; i < sets; i++)
                 {
-                    _wings.Add(new ClayPiece { Rotation = Quaternion.Euler(0, 0, 1 + 6f * i / 13) });
+                    Add(ShipLaunchTests.Wings(Vector3.zero, Quaternion.Euler(0, 0, 1 + 6f * i / 13)));
+                }
+            }
+
+            private void Add(ShipPart[] wings)
+            {
+                foreach (var wing in wings)
+                {
+                    _wings.Add(ShipLaunchTests.Mast(wing));
                 }
             }
 
@@ -557,7 +564,7 @@ namespace SpaceJunkyard.Tests
 
             internal void DeleteFirstWings()
             {
-                _wings.RemoveAt(0);
+                _wings.RemoveRange(0, 2);
                 Forget();
             }
 
@@ -662,7 +669,7 @@ namespace SpaceJunkyard.Tests
                     }
                     if (Ghost.MarkVisible)
                     {
-                        TestContext.WriteLine($"{_wings.Length} sets of wings: red after {frame} frames");
+                        TestContext.WriteLine($"{_wings.Length} wings: red after {frame} frames");
                         return frame;
                     }
                     // As the yard does at the end of every frame.

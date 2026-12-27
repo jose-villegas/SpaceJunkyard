@@ -106,7 +106,7 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // How much of its picture each module fills. Clay parts keep their order of size, softened by a square root so
-        // that the smallest still reads. The wings are far wider than any clay and fill theirs on their own.
+        // that the smallest still reads. A wing is far longer than any of them and fills its own.
         internal static List<(string Id, float Fill)> Fills(ThumbnailStudio studio)
         {
             var sides = new List<(string Id, float Side, bool Clay)>();
@@ -114,7 +114,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 if (!module.Root)
                 {
-                    sides.Add((module.Id, studio.Side(module.Id), ShipClay.Alone(Part(module.Id)) != null));
+                    sides.Add((module.Id, studio.Side(module.Id), module.Id != ShipClay.Wing));
                 }
             }
             var largest = sides.Where(item => item.Clay).Max(item => item.Side);
@@ -190,9 +190,8 @@ namespace SpaceJunkyard.Presentation.Editor
 
         internal string Id { get; }
         internal GameObject Root { get; }
-        internal bool Clay => _mesh != null;
 
-        internal ThumbnailSubject(string id, GameObject root, Mesh mesh = null, ClaySurface surface = null)
+        internal ThumbnailSubject(string id, GameObject root, Mesh mesh, ClaySurface surface)
         {
             Id = id;
             Root = root;
@@ -202,12 +201,9 @@ namespace SpaceJunkyard.Presentation.Editor
 
         public void Dispose()
         {
-            _surface?.Dispose();
+            _surface.Dispose();
             Object.DestroyImmediate(Root);
-            if (_mesh != null)
-            {
-                Object.DestroyImmediate(_mesh);
-            }
+            Object.DestroyImmediate(_mesh);
         }
 
         // Each renderer that shows, where it sits, what it draws and with what.
@@ -238,7 +234,7 @@ namespace SpaceJunkyard.Presentation.Editor
         }
     }
 
-    // The light, camera angle, clay material and wings of the yard, on an empty stage of their own.
+    // The light, camera angle, clay material and wing of the yard, on an empty stage of their own.
     internal sealed class ThumbnailStudio : IDisposable
     {
         // Pictures are rendered and checked at this quality level, whichever one the editor shows, and the editor's
@@ -263,7 +259,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly int _level;
 
         internal Material Clay { get; }
-        internal GameObject Wings { get; }
+        internal GameObject Wing { get; }
         internal Light Light { get; }
         internal Camera Camera { get; }
         // A soft shadow straight below each part, on a floor that is never drawn: how dark it is under the part, and
@@ -294,7 +290,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 var fields = new SerializedObject(shipyard);
                 var shell = (MeshFilter)fields.FindProperty("_shell").objectReferenceValue;
                 Clay = shell.GetComponent<MeshRenderer>().sharedMaterial;
-                Wings = (GameObject)fields.FindProperty("_wingsPrefab").objectReferenceValue;
+                Wing = (GameObject)fields.FindProperty("_wingPrefab").objectReferenceValue;
                 Light = Copy(objects.SelectMany(item => item.GetComponentsInChildren<Light>()).Single());
                 // URP gives a light its extra data on the first render otherwise, which would change the source.
                 Light.GetUniversalAdditionalLightData();
@@ -367,11 +363,7 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             var root = new GameObject(id);
             SceneManager.MoveGameObjectToScene(root, _stage);
-            if (ShipClay.Alone(PartThumbnailBake.Part(id)) is not { } field)
-            {
-                ShowNearWing(ShipClay.HangWings(Wings, root.transform).GetChild(0));
-                return new ThumbnailSubject(id, root);
-            }
+            var part = PartThumbnailBake.Part(id);
             // The renderer first, for a surface that hands it what it paints with, and the mesh keeps the bounds the
             // surface gives it.
             var filter = root.AddComponent<MeshFilter>();
@@ -385,7 +377,11 @@ namespace SpaceJunkyard.Presentation.Editor
             var subject = new ThumbnailSubject(id, root, mesh, surface);
             try
             {
-                surface.Finish(mesh, field, true);
+                surface.Finish(mesh, ShipClay.Alone(part).Value, true);
+                if (ShipClay.TryMount(part, out var mast))
+                {
+                    ShipClay.Hang(Object.Instantiate(Wing, root.transform).transform, mast);
+                }
             }
             catch
             {
@@ -399,7 +395,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // soft shadow of its own.
         internal Texture2D Photograph(ThumbnailSubject subject, int size, float fill, int supersampling)
         {
-            var (across, along) = subject.Clay ? Spans(subject.Id) : Seen(subject.Root);
+            var (across, along) = Spans(subject.Id);
             var pixels = size / supersampling;
             Color[] print;
             float blur;
@@ -546,21 +542,6 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             SceneManager.MoveGameObjectToScene(copy.gameObject, _stage);
             return copy;
-        }
-
-        // The pair is far wider than any clay part and would leave each panel too small to read, so only the wing
-        // nearer the camera is shown.
-        private void ShowNearWing(Transform wings)
-        {
-            var forward = Camera.transform.forward;
-            var sides = Enumerable.Range(0, wings.childCount).Select(wings.GetChild)
-                .Where(side => side.GetComponentInChildren<MeshRenderer>() != null).ToList();
-            var near = sides.OrderBy(side => Vector3.Dot(side.GetComponentInChildren<MeshRenderer>().bounds.center,
-                forward)).First();
-            foreach (var side in sides)
-            {
-                side.gameObject.SetActive(side == near);
-            }
         }
 
         // From the meshes that show, as the camera of the yard sees them.

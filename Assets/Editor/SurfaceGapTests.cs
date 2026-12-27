@@ -202,7 +202,7 @@ namespace SpaceJunkyard.Tests
             // A quarter of the pairs are hard, which hold only where they touch.
             var bridge = random.NextFloat(0, 0.45f * ShipBlueprint.MaxBlend);
             var gap = random.NextFloat(0, Farthest);
-            var solid = n % 4 == 3 ? Fixed(random.NextInt(4)) : Solid(first, default, turn);
+            var solid = n % 4 == 3 ? Fixed(random.NextInt(3)) : Solid(first, default, turn);
             return new Pair
             {
                 First = solid,
@@ -219,13 +219,11 @@ namespace SpaceJunkyard.Tests
 
         private static ShipSolid Fixed(int index)
         {
-            var wing = new ClayPiece { Rotation = quaternion.identity };
             return index switch
             {
                 0 => ShipSolid.Hull,
                 1 => ShipSolid.Deck,
-                2 => ShipSolid.Fin,
-                _ => ShipSolid.Spar(wing, 1)
+                _ => ShipSolid.Fin
             };
         }
 

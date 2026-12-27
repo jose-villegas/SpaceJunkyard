@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private Transform _sky;
         [SerializeField] private ShipCatalog _catalog;
         [SerializeField] private TextAsset _reference;
-        [SerializeField] private GameObject _wingsPrefab;
+        [SerializeField] private GameObject _wingPrefab;
         [SerializeField] private Material _handleClay;
         [SerializeField] private Economy _economy;
 
@@ -295,7 +295,7 @@ namespace SpaceJunkyard.Presentation
 
         private static bool Melts(ShipPart part)
         {
-            return part.Id != ShipClay.Hull && part.Id != ShipClay.Wings && part.Join == ClayJoin.Soft;
+            return part.Id != ShipClay.Hull && part.Join == ClayJoin.Soft;
         }
 
         // How far this many soft pieces, melted one after another, swell past the nearest of them at most. That is when
@@ -453,18 +453,18 @@ namespace SpaceJunkyard.Presentation
             var count = 0;
             foreach (var part in _draft.Blueprint.Parts)
             {
-                if (part.Id != ShipClay.Wings)
+                if (!ShipClay.TryMount(part, out var mast))
                 {
                     continue;
                 }
                 if (count == _wings.Count)
                 {
-                    var mount = ShipClay.HangWings(_wingsPrefab, _ship);
-                    MoveToYard(mount.gameObject);
-                    _wings.Add(mount);
+                    var wing = Instantiate(_wingPrefab, _ship).transform;
+                    MoveToYard(wing.gameObject);
+                    _wings.Add(wing);
                 }
                 _wings[count].gameObject.SetActive(true);
-                _wings[count].SetLocalPositionAndRotation(part.Position, part.Rotation);
+                ShipClay.Hang(_wings[count], mast);
                 count++;
             }
             for (; count < _wings.Count; count++)
@@ -477,7 +477,12 @@ namespace SpaceJunkyard.Presentation
         private void AddAtFreeSpot(string id)
         {
             LetGo();
-            if (!_draft.TryAdd(id, FreeSpot(id)))
+            var pose = new Pose(FreeSpot(id), Quaternion.identity);
+            if (PartLibrary.TryFindMast(id, out var mast))
+            {
+                pose = new Footing { Clay = _field }.At(pose.position, pose.rotation, mast);
+            }
+            if (!_draft.TryAdd(id, pose.position, pose.rotation))
             {
                 _hud.NotifyFull();
                 return;

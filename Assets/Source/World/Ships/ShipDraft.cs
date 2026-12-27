@@ -94,7 +94,7 @@ namespace SpaceJunkyard.World.Ships
             return changed;
         }
 
-        internal bool TryAdd(string id, Vector3 position)
+        internal bool TryAdd(string id, Vector3 position, Quaternion? rotation = null)
         {
             if (Full || !_catalog.TryFind(id, out var module) || module.Root)
             {
@@ -103,7 +103,7 @@ namespace SpaceJunkyard.World.Ships
             Record();
             Blueprint.Parts.Add(new ShipPart
             {
-                Id = id, Position = Constrain(position), Rotation = Quaternion.identity,
+                Id = id, Position = Constrain(position), Rotation = rotation ?? Quaternion.identity,
                 Join = module.HasJoin ? Blueprint.Join : ClayJoin.Soft
             });
             Derive();

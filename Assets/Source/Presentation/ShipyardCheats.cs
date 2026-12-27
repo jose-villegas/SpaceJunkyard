@@ -74,14 +74,14 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Takes the last parts off, or adds one of each kind of clay part in turn, until there are this many. Wings are not
-        // clay and are never added. Once every good spot is taken the parts overlap.
+        // Takes the last parts off, or adds one of each kind of part in turn, until there are this many. Wings are never added,
+        // as so many would stand in each other's way. Once every good spot is taken the parts overlap.
         internal static void Fill(ShipBlueprint ship, ShipBlueprint example, ShipCatalog catalog, int size)
         {
             var kinds = new List<string>();
             foreach (var module in catalog.Modules)
             {
-                if (module.HasJoin)
+                if (module.HasJoin && module.Id != ShipClay.Wing)
                 {
                     kinds.Add(module.Id);
                 }

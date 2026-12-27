@@ -31,7 +31,7 @@ namespace SpaceJunkyard.Tests
     {
         private static readonly string[] Essentials =
         {
-            "drive.booster", "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard"
+            "drive.booster", "drive.booster", "tank.standard", "solar.wing", "solar.wing", "collector.scoop", "hold.standard"
         };
 
         private string _folder;
@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$0", "$1000", "0", "0");
             Assert.IsFalse(_root.Q("undo").enabledSelf);
             Assert.IsFalse(_root.Q("remove").enabledSelf);
-            StringAssert.Contains("Missing: Booster, Fuel tank, Solar wings, Collector, Hold", Status());
+            StringAssert.Contains("Missing: Booster, Fuel tank, Solar wing, Collector, Hold", Status());
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
             yield return SpaceJunkyardTests.AwaitChange(() => mesh.vertexCount > 0);
             var bare = mesh.bounds.size;
@@ -270,7 +270,7 @@ namespace SpaceJunkyard.Tests
                             {
                                 if (winged)
                                 {
-                                    Tap("solar.wings");
+                                    Tap("solar.wing");
                                 }
                                 yield return null;
                                 yield return null;
@@ -526,7 +526,7 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            yield return AssertRejected("Drag parts onto the hull, or open Mochi\nMissing: Booster, Fuel tank, Solar wings, Collector, Hold");
+            yield return AssertRejected("Drag parts onto the hull, or open Mochi\nMissing: Booster, Fuel tank, Solar wing, Collector, Hold");
             LoadMochi();
             Tap("hold.large");
             yield return AssertRejected("$50 over budget");
@@ -938,7 +938,8 @@ namespace SpaceJunkyard.Tests
             {
                 Tap(i < boosters ? "drive.booster" : "tank.standard");
             }
-            Tap("solar.wings");
+            Tap("solar.wing");
+            Tap("solar.wing");
             Tap("collector.scoop");
             foreach (var hold in holds)
             {
@@ -1048,11 +1049,11 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
             }
 
-            var wings = design.Parts.FindAll(part => part.Id == "solar.wings");
+            var wings = design.Parts.FindAll(part => part.Id == ShipClay.Wing);
             var leavesOf = new int[wings.Count];
             using var query = manager.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalToWorld));
             using var leaves = query.ToEntityArray(Allocator.Temp);
-            Assert.AreEqual(8 * wings.Count, leaves.Length, "The authored wings are gone");
+            Assert.AreEqual(4 * wings.Count, leaves.Length, "The authored wings are gone");
             foreach (var entity in leaves)
             {
                 Assert.AreEqual(ship, manager.GetComponentData<SolarLeaf>(entity).Ship);
@@ -1060,12 +1061,10 @@ namespace SpaceJunkyard.Tests
                 var side = math.transform(math.inverse(frame), hinge);
                 for (var i = 0; i < wings.Count; i++)
                 {
-                    var port = wings[i].Position + wings[i].Rotation * Vector3.back * 3;
-                    var starboard = wings[i].Position + wings[i].Rotation * Vector3.forward * 3;
-                    leavesOf[i] += math.min(math.distance(side, port), math.distance(side, starboard)) < 0.02f ? 1 : 0;
+                    leavesOf[i] += math.distance(side, ShipLaunchTests.Mast(wings[i]).Hinge.pos) < 0.02f ? 1 : 0;
                 }
             }
-            Assert.That(leavesOf, Is.All.EqualTo(8), "Panels hang from their own wings");
+            Assert.That(leavesOf, Is.All.EqualTo(4), "Panels hang from their own wing");
             AssertFacesSun(manager, ship, leaves);
         }
 

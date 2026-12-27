@@ -5,7 +5,7 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Finds the side of a set of wings whose panels hit something, or are about to, and the drum that they pass through.
+    // Finds the wing whose panels or mast hit something, or whose panels are about to, and the drum that they pass through.
     // Whether they hit is up to WingClearance, as at launch. Here the drum is a coarse map of how far it reaches from the
     // hinge in each direction, which only tells what is close to it and what to draw.
     [BurstCompile]
@@ -25,8 +25,8 @@ namespace SpaceJunkyard.Presentation
         // clay that belongs to one.
         private const float Patch = 0.25f;
         private const float Beside = 0.6f;
-        // Two for every set of wings that fits the list.
-        private const int Sides = 256;
+        // As many as fit the list.
+        private const int Most = 128;
 
         // What one step of a look does. Hits are quick to rule out, so they come before how close the space is.
         private enum Step
@@ -48,7 +48,7 @@ namespace SpaceJunkyard.Presentation
 
         internal struct Finding
         {
-            // Two for each set of wings, or -1 if nothing comes close to any.
+            // The place of the wing in the list, or -1 if nothing comes close to any.
             internal int Side;
             internal bool Inside;
             // Where the look goes on, or -1 once it is done.
@@ -67,8 +67,8 @@ namespace SpaceJunkyard.Presentation
         }
 
         internal ClayField Clay;
-        internal FixedList4096Bytes<ClayPiece> Wings;
-        // The set of wings or the piece of clay in hand, or -1. With neither, looks for whatever the launch check found.
+        internal FixedList4096Bytes<SolarMast> Wings;
+        // The wing or the piece of clay in hand, or -1. With neither, looks for whatever the launch check found.
         internal int HeldWing;
         internal int HeldPiece;
         // Looked at first, so that the picture does not jump between sides. Can be -1.
@@ -97,8 +97,8 @@ namespace SpaceJunkyard.Presentation
             }
             Found = new NativeReference<Finding>(allocator);
             Surface = new NativeArray<Point>(Count, allocator);
-            _steps = new NativeArray<int2>(2 * Sides, allocator);
-            _waited = new NativeArray<int>(Sides, allocator);
+            _steps = new NativeArray<int2>(2 * Most, allocator);
+            _waited = new NativeArray<int>(Most, allocator);
         }
 
         // Once this job is done with them, without waiting for it.
@@ -171,7 +171,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Wait(bool over)
         {
-            for (var i = 0; i < Sides; i++)
+            for (var i = 0; i < Most; i++)
             {
                 _waited[i] = over ? 0 : _waited[i] + 1;
             }
@@ -183,15 +183,15 @@ namespace SpaceJunkyard.Presentation
         {
             var order = new FixedList4096Bytes<float3>();
             var closest = new float2(float.MaxValue, -1);
-            var first = math.max(2 * HeldWing, 0);
-            var end = HeldWing < 0 ? 2 * Wings.Length : first + 2;
+            var first = math.max(HeldWing, 0);
+            var end = HeldWing < 0 ? Wings.Length : first + 1;
             for (var side = first; side < end; side++)
             {
                 var far = 0f;
                 if (HeldPiece >= 0)
                 {
                     var piece = Clay.Pieces[HeldPiece];
-                    far = piece.Distance(new PanelDrum(Wings[side / 2], side).Hinge.pos) - Clay.Margin(piece);
+                    far = piece.Distance(new PanelDrum(Wings[side]).Hinge.pos) - Clay.Margin(piece);
                     if (far > Farthest + Close)
                     {
                         continue;
@@ -221,7 +221,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Judge(int side, Step step, ref Finding found)
         {
-            var mount = new PanelDrum(Wings[side / 2], side).Hinge;
+            var mount = new PanelDrum(Wings[side]).Hinge;
             // Only what is near makes a difference, down to the last bit.
             var clay = Clay.Near(mount.pos, Farthest);
             var rest = Clay;
@@ -361,10 +361,10 @@ namespace SpaceJunkyard.Presentation
 
         private void Draw(ref Finding found)
         {
-            var mount = new PanelDrum(Wings[found.Side / 2], found.Side).Hinge;
+            var mount = new PanelDrum(Wings[found.Side]).Hinge;
             // The space shows around the part in hand, around the whole ship, or around the other panels.
             var clay = HeldPiece < 0 ? Clay.Near(mount.pos, Farthest) : ClayField.Lone(Clay.Pieces[HeldPiece]);
-            var other = new PanelDrum(Wings[found.Other / 2], found.Other);
+            var other = new PanelDrum(Wings[found.Other]);
             var closest = float.MaxValue;
             var deepest = float.MaxValue;
             for (var i = 0; i < Count; i++)

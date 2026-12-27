@@ -25,11 +25,11 @@ MonoBehaviour:
     Source: ceb86c203290c5a2094f5a218e7cac17e1b283b73244df09ea5209beeb6d4aaf
     PicturePath: Assets/UI/Parts/tank.standard.png
     Output: 50872602501a610d48fa1665a20a9a860b0041bbe630cb405134f298a0e6a2a0
-  - Id: solar.wings
+  - Id: solar.wing
     Size: 1
     Picture: {fileID: 21300000, guid: 3d8895012c4413e47ae4879f003cb443, type: 3}
     Source: 73a7c00af59abffd873ccc6689bd68a99e75953a3630b22e005f9cf036db40df
-    PicturePath: Assets/UI/Parts/solar.wings.png
+    PicturePath: Assets/UI/Parts/solar.wing.png
     Output: 0d47685e8f20714275921b751420211865fe86b17805c7ba1273244b07dee433
   - Id: collector.scoop
     Size: 1

@@ -29,7 +29,7 @@ namespace SpaceJunkyard.Presentation
     }
 
     // Where a piece of clay may sit on a ship: never too deep in another one, and never apart from the rest. Bowls count as
-    // filled for the depth, but nothing holds on to an empty one. Wings are no clay and are never asked.
+    // filled for the depth, but nothing holds on to an empty one. Of a wing only the foot counts.
     internal static class Seat
     {
         // Clay that two pieces share at least, or they do not hold.

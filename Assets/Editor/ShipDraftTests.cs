@@ -63,7 +63,7 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("drive.booster", ShipNeeds.Drive)]
         [TestCase("tank.standard", ShipNeeds.Fuel)]
-        [TestCase("solar.wings", ShipNeeds.Power)]
+        [TestCase("solar.wing", ShipNeeds.Power)]
         [TestCase("collector.scoop", ShipNeeds.Collector)]
         [TestCase("hold.standard", ShipNeeds.Hold)]
         [TestCase("hold.large", ShipNeeds.Hold)]
@@ -113,9 +113,9 @@ namespace SpaceJunkyard.Tests
         public void TheFirstPartThatMeetsANeedStandsForIt()
         {
             var catalog = ShipBlueprintTests.Catalog();
-            CollectionAssert.AreEqual(new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard" },
+            CollectionAssert.AreEqual(new[] { "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard" },
                 catalog.Fillers(Everything));
-            CollectionAssert.AreEqual(new[] { "solar.wings", "hold.standard" }, catalog.Fillers(ShipNeeds.Power | ShipNeeds.Hold));
+            CollectionAssert.AreEqual(new[] { "solar.wing", "hold.standard" }, catalog.Fillers(ShipNeeds.Power | ShipNeeds.Hold));
             CollectionAssert.IsEmpty(catalog.Fillers(ShipNeeds.None));
         }
 
@@ -293,9 +293,7 @@ namespace SpaceJunkyard.Tests
             foreach (var module in ShipBlueprintTests.Catalog().Modules)
             {
                 var part = new ShipPart { Id = module.Id, Position = new Vector3(1, 0, 0), Rotation = Quaternion.Euler(0, 90, 0) };
-                // Turning the wings by 90 degrees swings the spars from the sides to the bow and stern.
-                var offset = module.Id == ShipClay.Wings ? new Vector3(2, 0, 0) : Vector3.zero;
-                var ray = new Ray(part.Position + offset + Vector3.up * 10, Vector3.down);
+                var ray = new Ray(part.Position + Vector3.up * 10, Vector3.down);
                 Assert.AreEqual(!module.Root, ShipClay.Hit(ray, part, 40) < 40, module.Id);
                 ray.origin += Vector3.forward * 4;
                 Assert.AreEqual(40, ShipClay.Hit(ray, part, 40), module.Id);
@@ -321,7 +319,7 @@ namespace SpaceJunkyard.Tests
                 () => draft.End(),
                 () => draft.ToggleJoin(part),
                 () => draft.ToggleJoin(-1),
-                () => draft.ToggleJoin(draft.Blueprint.Parts.FindIndex(item => item.Id == ShipClay.Wings)),
+                () => draft.ToggleJoin(draft.Blueprint.Parts.FindIndex(item => item.Id == ShipClay.Wing)),
                 () => draft.Rename("Comet"),
                 () => draft.Remove(part),
                 () => Assert.IsTrue(draft.TryAdd("hold.standard", Vector3.one)),

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using SpaceJunkyard.World.Ships;
 using Unity.Mathematics;
 using UnityEngine;
@@ -144,8 +145,7 @@ namespace SpaceJunkyard.Presentation
             _draft.Begin();
             _returning = false;
             var spot = FreeSpot(id);
-            // Wings belong in the middle of the ship, and reach out past it to both sides.
-            _landing = YardView.IsShallow(_eye.forward) && id != ShipClay.Wings;
+            _landing = YardView.IsShallow(_eye.forward);
             if (_landing)
             {
                 // Level with the middle, until the finger first comes over clay.
@@ -256,8 +256,8 @@ namespace SpaceJunkyard.Presentation
         {
             if (_handle < 0)
             {
-                var part = _draft.Blueprint.Parts[_selected];
-                _draft.Place(Load(), SpotAt(position), part.Rotation);
+                var pose = PoseAt(position);
+                _draft.Place(Load(), pose.position, pose.rotation);
                 Reshape();
             }
             else if (_moved)
@@ -266,9 +266,50 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Where the part in hand goes. A part from the tray that is seen from the side keeps to the front of the clay under
-        // the finger, or it would vanish in or behind the ship. Past the clay it stays as near as
-        // it was there, which helps to hang it beside another part.
+        // Where the part in hand goes, and how it turns: a wing stands on the clay under it. Past the clay it keeps its turn.
+        private Pose PoseAt(Vector2 position)
+        {
+            var part = _draft.Blueprint.Parts[_selected];
+            if (!PartLibrary.TryFindMast(part.Id, out var mast))
+            {
+                return new Pose(SpotAt(position), part.Rotation);
+            }
+            var ray = RayAt(position);
+            var footing = Ground();
+            var over = new Ray(ray.origin + _grabOffset, ray.direction);
+            var depth = footing.Depth(over, _camera.farClipPlane);
+            if (depth >= _camera.farClipPlane)
+            {
+                return new Pose(YardView.PointAt(ray, _bench) + _grabOffset, part.Rotation);
+            }
+            var pose = footing.At(over.GetPoint(depth), part.Rotation, mast);
+            _bench = YardView.DragPlane(_eye.rotation, pose.position - _grabOffset);
+            return pose;
+        }
+
+        // The clay without the part in hand and what hangs on it.
+        private Footing Ground()
+        {
+            var footing = new Footing { Clay = new ClayField { Blend = _field.Blend } };
+            var piece = 0;
+            for (var i = 0; i < _draft.Blueprint.Parts.Count; i++)
+            {
+                if (_draft.Blueprint.Parts[i].Id == ShipClay.Hull)
+                {
+                    continue;
+                }
+                if (piece < _field.Pieces.Length && !Load().Parts.Contains(i))
+                {
+                    footing.Clay.Pieces.Add(_field.Pieces[piece]);
+                }
+                piece++;
+            }
+            return footing;
+        }
+
+        // Where a part goes that lies any way round. One from the tray that is seen from the side keeps to the front of the
+        // clay under the finger, or it would vanish in or behind the ship. Past the clay it stays as near as it was there,
+        // which helps to hang it beside another part.
         private Vector3 SpotAt(Vector2 position)
         {
             var ray = RayAt(position);
@@ -291,7 +332,7 @@ namespace SpaceJunkyard.Presentation
             var parts = _draft.Blueprint.Parts;
             for (var i = 0; i < parts.Count; i++)
             {
-                if (parts[i].Id != ShipClay.Wings && !(_holding && i == _selected))
+                if (!(_holding && i == _selected))
                 {
                     depth = ShipClay.Hit(ray, parts[i], depth);
                 }
@@ -516,8 +557,8 @@ namespace SpaceJunkyard.Presentation
             var from = _pivot;
             var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
             LookAt(_pivot + (_eye.right * push.x + _eye.up * push.y) * step);
-            var spot = SpotAt(position);
-            if (!Load().TryKeep(spot, _draft.Blueprint.Parts[_selected].Rotation, out var kept) || (Vector3)kept != spot)
+            var pose = PoseAt(position);
+            if (!Load().TryKeep(pose.position, pose.rotation, out var kept) || (Vector3)kept != pose.position)
             {
                 LookAt(from);
                 return;

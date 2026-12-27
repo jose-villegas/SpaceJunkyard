@@ -19,24 +19,17 @@ namespace SpaceJunkyard.Presentation
         internal CarryCheck(ShipBlueprint blueprint, int part)
         {
             _part = part;
-            _answer = default;
-            _job = default;
-            if (!IsClay(blueprint.Parts[part]))
-            {
-                // Wings hold nothing.
-                return;
-            }
             var piece = 0;
             for (var i = 0; i < part; i++)
             {
-                piece += IsClay(blueprint.Parts[i]) ? 1 : 0;
+                piece += blueprint.Parts[i].Id != ShipClay.Hull ? 1 : 0;
             }
             var without = new PartSet();
             without.Add(piece);
             _answer = new NativeReference<Answer>(Allocator.Persistent);
             _job = new CarryJob
             {
-                Field = ShipClay.Build(blueprint), Wings = AttachedParts.WingsOf(blueprint), Without = without, Result = _answer
+                Field = ShipClay.Build(blueprint), Without = without, Result = _answer
             }.Schedule();
             PartLibrary.Watch(_job);
             JobHandle.ScheduleBatchedJobs();
@@ -50,7 +43,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _job.Complete();
                 var answer = _answer.Value;
-                var parts = answer.Without.Loose(blueprint) & ~answer.With.Loose(blueprint);
+                var parts = ShipAttachment.Loose(blueprint, answer.Without) & ~ShipAttachment.Loose(blueprint, answer.With);
                 for (var i = parts.Next(-1); i < PartSet.Capacity; i = parts.Next(i))
                 {
                     if (i != _part)
@@ -73,29 +66,23 @@ namespace SpaceJunkyard.Presentation
             this = default;
         }
 
-        private static bool IsClay(ShipPart part)
-        {
-            return part.Id != ShipClay.Hull && part.Id != ShipClay.Wings;
-        }
-
         private struct Answer
         {
-            internal AttachedParts With;
-            internal AttachedParts Without;
+            internal PartSet With;
+            internal PartSet Without;
         }
 
         [BurstCompile]
         private struct CarryJob : IJob
         {
             internal ClayField Field;
-            internal FixedList4096Bytes<ClayPiece> Wings;
             internal PartSet Without;
             internal NativeReference<Answer> Result;
 
             public void Execute()
             {
                 var attachment = new ShipAttachment(Field);
-                Result.Value = new Answer { With = attachment.Attach(Wings), Without = attachment.Attach(Wings, Without) };
+                Result.Value = new Answer { With = attachment.Attach(), Without = attachment.Attach(Without) };
             }
         }
     }

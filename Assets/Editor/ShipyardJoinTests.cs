@@ -72,11 +72,10 @@ namespace SpaceJunkyard.Tests
             AssertJoin(false);
             Assert.AreEqual(ClayJoin.Hard, Part(3).Join);
 
-            // Wings have no join, and neither they nor the hull touch what is remembered.
-            Tap("solar.wings");
-            AssertJoin(null);
-            Tap("blend");
-            Assert.AreEqual(ClayJoin.Soft, Part(4).Join);
+            // The foot of a wing is clay like any other. The hull has no join.
+            Tap("solar.wing");
+            AssertJoin(false);
+            Assert.AreEqual(ClayJoin.Hard, Part(4).Join);
             Assert.AreEqual(ClayJoin.Soft, Part(0).Join);
             Tap("collector.scoop");
             AssertJoin(false);

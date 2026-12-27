@@ -103,7 +103,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(3000);
-            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
+            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
             {
                 StartOver();
                 for (var i = 1; i <= 15; i++)
@@ -148,7 +148,7 @@ namespace SpaceJunkyard.Tests
         // Parallel rays just outside the outline miss the part, and some just inside hit it.
         [Test]
         public void PartsReachExactlyAsFarAsRaysHitThem([Values("drive.booster", "tank.standard", "collector.scoop",
-            "hold.standard", "hold.large", "solar.wings", "frame.beam")] string id)
+            "hold.standard", "hold.large", "solar.wing", "frame.beam")] string id)
         {
             var random = new Unity.Mathematics.Random(7);
             for (var i = 0; i < 8; i++)
@@ -247,7 +247,7 @@ namespace SpaceJunkyard.Tests
             for (var i = 1; i < Count(); i++)
             {
                 var part = Part(i);
-                if (part.Id == "solar.wings")
+                if (part.Id == "solar.wing")
                 {
                     continue;
                 }

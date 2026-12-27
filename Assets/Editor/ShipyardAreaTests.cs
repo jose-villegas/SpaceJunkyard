@@ -27,9 +27,9 @@ namespace SpaceJunkyard.Tests
                 try
                 {
                     yield return UsePhone(screen);
-                    // Folded wings at the far corner and a booster on end at the opposite one.
+                    // A folded wing at the far corner and a booster on end at the opposite one.
                     var design = Bare();
-                    design.Parts.Add(ShipLaunchTests.Part("solar.wings", reach));
+                    design.Parts.Add(ShipLaunchTests.Part("solar.wing", reach));
                     design.Parts.Add(Far("drive.booster", -reach.x, -reach.y, -reach.z));
                     OpenDesign(design);
                     // Each screen starts from the usual view.

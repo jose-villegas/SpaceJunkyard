@@ -4,44 +4,6 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The clay modules and wings that reach the hull, each in the order they have in the design.
-    internal struct AttachedParts
-    {
-        internal PartSet Clay;
-        internal PartSet Wings;
-
-        internal static FixedList4096Bytes<ClayPiece> WingsOf(ShipBlueprint blueprint)
-        {
-            var wings = new FixedList4096Bytes<ClayPiece>();
-            foreach (var part in blueprint.Parts)
-            {
-                if (part.Id == ShipClay.Wings)
-                {
-                    wings.Add(ShipClay.Mount(part));
-                }
-            }
-            return wings;
-        }
-
-        // The parts of the design that do not reach the hull.
-        internal readonly PartSet Loose(ShipBlueprint blueprint)
-        {
-            var loose = new PartSet();
-            var clay = 0;
-            var wings = 0;
-            for (var i = 0; i < blueprint.Parts.Count; i++)
-            {
-                var id = blueprint.Parts[i].Id;
-                var attached = id == ShipClay.Hull || (id == ShipClay.Wings ? Wings.Contains(wings++) : Clay.Contains(clay++));
-                if (!attached)
-                {
-                    loose.Add(i);
-                }
-            }
-            return loose;
-        }
-    }
-
     // Which pieces hold on to the hull, directly or through each other. A piece is only ever compared with the pieces
     // whose bounds come within reach of its own, and each pair only once.
     internal struct ShipAttachment
@@ -91,23 +53,24 @@ namespace SpaceJunkyard.Presentation
             _starts.Add(_near.Length);
         }
 
-        internal AttachedParts Attach(in FixedList4096Bytes<ClayPiece> wings, PartSet without = default)
+        // The parts of the design whose pieces are not among those that reach the hull.
+        internal static PartSet Loose(ShipBlueprint blueprint, PartSet attached)
         {
-            var attached = new AttachedParts { Clay = AttachClay(without) };
-            for (var i = 0; i < wings.Length; i++)
+            var loose = new PartSet();
+            var piece = 0;
+            for (var i = 0; i < blueprint.Parts.Count; i++)
             {
-                // Both arms need a hold. Wings never hold up other parts.
-                if (HoldsArm(ShipSolid.Spar(wings[i], 1), attached.Clay) && HoldsArm(ShipSolid.Spar(wings[i], -1), attached.Clay))
+                if (blueprint.Parts[i].Id != ShipClay.Hull && !attached.Contains(piece++))
                 {
-                    attached.Wings.Add(i);
+                    loose.Add(i);
                 }
             }
-            return attached;
+            return loose;
         }
 
         // Soft pieces that hold each other form a group with one surface. A hard piece stands alone. Starting from the
         // hull, groups and hard pieces then hold each other in any order. The pieces left out neither hold nor are held.
-        private PartSet AttachClay(PartSet without)
+        internal PartSet Attach(PartSet without = default)
         {
             var soft = new PartSet();
             var attached = new PartSet();
@@ -160,11 +123,6 @@ namespace SpaceJunkyard.Presentation
             return attached;
         }
 
-        private bool HoldsArm(in ShipSolid arm, PartSet attached)
-        {
-            return HoldsHull(arm) || Rests(arm, -1, attached, true);
-        }
-
         // All soft pieces that the given ones reach through each other.
         private PartSet Grow(PartSet group, PartSet soft)
         {
@@ -196,7 +154,7 @@ namespace SpaceJunkyard.Presentation
             var hard = isSoft ? attached & ~soft : loose;
             for (var i = hard.Next(-1); i < PartSet.Capacity; i = hard.Next(i))
             {
-                if (Rests(Solid(i), i, isSoft ? loose : attached, !isSoft))
+                if (Rests(i, isSoft ? loose : attached, !isSoft))
                 {
                     return true;
                 }
@@ -204,11 +162,11 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        // Only attached clay may count on the hull. The index is the hard piece's place, or -1 for a wing's arm.
-        private bool Rests(in ShipSolid hard, int index, PartSet on, bool hull)
+        // Only attached clay may count on the hull.
+        private bool Rests(int hard, PartSet on, bool hull)
         {
             // Surfaces take longer to search, and most parts are close to the middle of another.
-            return Meets(hard, index, on) || Touches(hard, on, false, hull) || Touches(hard, on, true, false);
+            return Meets(hard, on) || Touches(Solid(hard), on, false, hull) || Touches(Solid(hard), on, true, false);
         }
 
         // Hard pieces keep their own shape, so they count as clay that does not blend. A melted surface swells past
@@ -224,7 +182,7 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             // The first box of the search, as in ShipSolid.Meets.
-            var box = Box(hard.Piece.Rotation, (hard.Block.w == 0 ? hard.Piece.Size() : hard.Block.xyz + hard.Block.w) + Contact);
+            var box = Box(hard.Piece.Rotation, hard.Piece.Size() + Contact);
             var swell = clay.Pieces.Length * clay.Blend / 4 + Slack;
             var hullBox = ClayField.HullBlock.xyz + ClayField.HullBlock.w;
             var within = hull && Apart(hard.Piece.Center, box, ClayField.HullCenter, hullBox) <= swell;
@@ -250,26 +208,11 @@ namespace SpaceJunkyard.Presentation
             return Apart(part.Piece.Center, part.Extents(), other.Piece.Center, other.Extents()) <= reach + Slack;
         }
 
-        // A piece by its place, or a wing's arm, against the others within reach.
-        private bool Meets(in ShipSolid part, int index, PartSet others)
+        private bool Meets(int index, PartSet others)
         {
-            if (index >= 0)
+            for (var k = _starts[index]; k < _starts[index + 1]; k++)
             {
-                for (var k = _starts[index]; k < _starts[index + 1]; k++)
-                {
-                    if (others.Contains(_near[k]) && Meets(index, _near[k]))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            }
-            var extents = part.Extents();
-            for (var i = others.Next(-1); i < PartSet.Capacity; i = others.Next(i))
-            {
-                var other = _field.Pieces[i];
-                if (Apart(part.Piece.Center, extents, other.Center, other.Extents()) <= Contact + Slack &&
-                    Meets(part, Solid(i)))
+                if (others.Contains(_near[k]) && Meets(index, _near[k]))
                 {
                     return true;
                 }

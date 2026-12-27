@@ -56,7 +56,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            foreach (var id in new[] { "drive.booster", "solar.wings" })
+            foreach (var id in new[] { "drive.booster" })
             {
                 StartOver();
                 Tap(id);
@@ -99,7 +99,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            foreach (var id in new[] { "drive.booster", "solar.wings" })
+            foreach (var id in new[] { "drive.booster" })
             {
                 StartOver();
                 Tap(id);

@@ -32,20 +32,20 @@ namespace SpaceJunkyard.Tests
         {
             var ship = ShipBlueprintTests.Mochi();
             ship.Name = "Outrigger";
-            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "hold.standard" or "solar.wings");
+            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "hold.standard" or ShipClay.Wing);
             foreach (var (id, place, turn) in new[]
                      {
                          ("frame.beam", new Vector3(1.5f, -0.15f, 2.3f), Across), ("frame.beam", new Vector3(1.5f, -0.15f, -2.3f), Across),
                          ("drive.booster", new Vector3(2.1f, -0.15f, 4f), Quaternion.identity),
                          ("drive.booster", new Vector3(2.1f, -0.15f, -4f), Quaternion.identity),
                          ("frame.beam", new Vector3(3.1f, -0.2f, 0), Quaternion.identity),
-                         // Across, so both arms of the wings rest on it.
-                         ("hold.large", new Vector3(5.1f, -0.2f, 0), Across),
-                         ("solar.wings", new Vector3(5.1f, 0.3f, 0), Quaternion.identity)
+                         // Across, so that both wings stand on it.
+                         ("hold.large", new Vector3(5.1f, -0.2f, 0), Across)
                      })
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, place, turn));
             }
+            ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(5.1f, 0.3f, 0)));
             return ship;
         }
 

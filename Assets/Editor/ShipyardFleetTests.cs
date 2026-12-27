@@ -476,7 +476,7 @@ namespace SpaceJunkyard.Tests
         private static ShipBlueprint SmallShip()
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Parts.RemoveAll(part => part.Id != "hull.command" && part.Id != "solar.wings");
+            ship.Parts.RemoveAll(part => part.Id != "hull.command" && part.Id != ShipClay.Wing);
             return ship;
         }
 

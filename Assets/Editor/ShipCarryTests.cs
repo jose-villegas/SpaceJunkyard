@@ -53,15 +53,15 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void WingsGoAlongAndCarryNothing()
+        public void WingsGoAlongWithWhatTheyStandOn()
         {
-            // Behind the hull, on a beam across that reaches both arms.
+            // Behind the hull, at both ends of a beam across.
             var ship = Ship(ShipLaunchTests.Part("frame.beam", new Vector3(2.4f, -0.15f, 0)),
-                ShipLaunchTests.Part("frame.beam", new Vector3(3, -0.15f, 0), Quaternion.Euler(0, 90, 0)),
-                ShipLaunchTests.Part("solar.wings", new Vector3(3, 0.1f, 0)));
+                ShipLaunchTests.Part("frame.beam", new Vector3(3, -0.15f, 0), Quaternion.Euler(0, 90, 0)));
+            ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(3, 0.1f, 0)));
             Assert.IsTrue(Loose(ship).IsEmpty);
-            CollectionAssert.AreEqual(new[] { 2, 3 }, Carried(ship, 1));
-            CollectionAssert.AreEqual(new[] { 3 }, Carried(ship, 2));
+            CollectionAssert.AreEqual(new[] { 2, 3, 4 }, Carried(ship, 1));
+            CollectionAssert.AreEqual(new[] { 3, 4 }, Carried(ship, 2));
             CollectionAssert.IsEmpty(Carried(ship, 3));
         }
 
@@ -71,7 +71,7 @@ namespace SpaceJunkyard.Tests
         {
             var ships = new List<(ShipBlueprint Ship, int Step)> { (BigShipTests.ManyWings(), 1), (BigShipTests.Frame(), 9) };
             var loaded = BigShipTests.Loaded();
-            loaded.Parts.RemoveAll(part => part.Id == ShipClay.Wings);
+            loaded.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
             ships.Add((loaded, 9));
             var random = new Unity.Mathematics.Random(215);
             for (var i = 0; i < 20; i++)
@@ -209,10 +209,9 @@ namespace SpaceJunkyard.Tests
                 var away = math.normalizesafe(new float3(from.x, 0, from.z)) + random.NextFloat3Direction() * new float3(1, 0.5f, 1);
                 var step = beside == 0 ? random.NextFloat(1.6f, 2.4f) : random.NextFloat(0.8f, 1.3f);
                 var place = math.clamp(from + step * math.normalizesafe(away), -ShipBlueprint.Reach, ShipBlueprint.Reach);
-                var wings = random.NextInt(10) == 0;
-                var part = ShipLaunchTests.Part(wings ? "solar.wings" : Ids[random.NextInt(Ids.Length)], place,
-                    wings ? Quaternion.identity : (Quaternion)random.NextQuaternionRotation());
-                part.Join = !wings && random.NextBool() ? ClayJoin.Hard : ClayJoin.Soft;
+                var part = ShipLaunchTests.Part(random.NextInt(10) == 0 ? ShipClay.Wing : Ids[random.NextInt(Ids.Length)], place,
+                    random.NextQuaternionRotation());
+                part.Join = random.NextBool() ? ClayJoin.Hard : ClayJoin.Soft;
                 ship.Parts.Add(part);
                 if (random.NextInt(20) != 0 && Loose(ship).Contains(ship.Parts.Count - 1))
                 {

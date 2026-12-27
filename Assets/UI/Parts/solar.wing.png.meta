@@ -4,7 +4,7 @@ TextureImporter:
   internalIDToNameTable:
   - first:
       213: 6278785019478745054
-    second: solar.wings_0
+    second: solar.wing_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -141,7 +141,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: solar.wings_0
+      name: solar.wing_0
       rect:
         serializedVersion: 2
         x: 0

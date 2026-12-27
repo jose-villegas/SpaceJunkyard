@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
         public void FullShipsStayWithinTheirBudget(string name)
         {
             var field = ShipClay.Build(Design(name));
-            Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length + Wings(Design(name)), "Every part but the hull");
+            Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length, "Every part but the hull");
             WithLight(field, mesh =>
             {
                 var bytes = 12L * mesh.vertexCount + 2L * mesh.GetIndexCount(0);
@@ -78,11 +78,6 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat);
                 Assert.AreEqual(12, mesh.GetVertexBufferStride(0));
             });
-        }
-
-        private static int Wings(ShipBlueprint ship)
-        {
-            return ship.Parts.FindAll(part => part.Id == ShipClay.Wings).Count;
         }
 
         [TestCase("starter")]
