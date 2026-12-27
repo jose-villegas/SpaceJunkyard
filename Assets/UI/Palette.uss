@@ -14,7 +14,6 @@
     /* Panels and what lies in them. Clay lets nothing through. */
     --panel: rgb(38, 45, 102);
     --state-beat: rgb(36, 96, 124);
-    --state-error-beat: rgb(76, 35, 80);
     /* The floor under a row of choices. */
     --groove: rgb(23, 28, 71);
     /* What the player writes, and the notes about a design. */
