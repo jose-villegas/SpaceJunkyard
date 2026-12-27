@@ -319,6 +319,99 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void LosingTheFallbackDoesNotLetTheTargetReturnAboveEarly()
+        {
+            var labels = StartBlocked(Vector2.UnitX, out _);
+            _places.Place(View(), labels, 4, 1);
+            var panel = new[] { new LabelBox(Center + new Vector2(45, 0), new Vector2(52, 18)) };
+            for (var i = 1; i < 60; i++)
+            {
+                var seat = _places.Place(View(panel), labels, 4, 1 + i / 60.0)[0];
+                Assert.IsFalse(seat.Box.Overlaps(panel[0], 6));
+                Assert.IsFalse(seat.Bead.Y < Center.Y && Math.Abs(seat.Bead.X - Center.X) < 1);
+                Assert.AreEqual(2, _places.RecheckAt);
+            }
+        }
+
+        [Test]
+        public void AGapAboveBetweenPanelsDoesNotShortenTheHold()
+        {
+            var labels = StartBlocked(Vector2.UnitX, out _);
+            var gap = new[]
+            {
+                new LabelBox(Center + new Vector2(130, 0), new Vector2(212, 320)),
+                new LabelBox(Center - new Vector2(130, 0), new Vector2(212, 320)),
+                new LabelBox(Center + new Vector2(0, 85), new Vector2(52, 136))
+            };
+            for (var i = 0; i < 60; i++)
+            {
+                var seat = _places.Place(View(gap), labels, 4, 1 + i / 60.0)[0];
+                Assert.GreaterOrEqual(Math.Abs(seat.Bead.X - Center.X), 1);
+                Assert.AreEqual(2, _places.RecheckAt);
+            }
+        }
+
+        [Test]
+        public void ReturningFromBelowGoesAroundTheTarget()
+        {
+            var labels = StartBlocked(Vector2.UnitY, out var last);
+            _places.Place(View(), labels, 4, 1);
+            for (var i = 0; i <= 13; i++)
+            {
+                var seat = _places.Place(View(), labels, 4, 2 + i / 60.0)[0];
+                Assert.Less(Vector2.Distance(last.Bead, seat.Bead), 30);
+                var outside = Vector2.Max(Vector2.Zero, Vector2.Abs(seat.Box.Center - Center) - seat.Box.Half);
+                Assert.GreaterOrEqual(outside.Length(), 20);
+                last = seat;
+            }
+            Assert.AreEqual(Center.X, last.Bead.X);
+            Assert.Less(last.Bead.Y, Center.Y);
+            Assert.IsFalse(_places.Gliding);
+        }
+
+        [Test]
+        public void ABlockedReturnWaitsAndResumesFromTheVisibleBead()
+        {
+            var labels = StartBlocked(Vector2.UnitY, out _);
+            var walls = new[]
+            {
+                new LabelBox(Center + new Vector2(25, 0), new Vector2(12, 160)),
+                new LabelBox(Center - new Vector2(25, 0), new Vector2(12, 160))
+            };
+            _places.Place(View(walls), labels, 4, 1);
+            for (var i = 0; i <= 20; i++)
+            {
+                var seat = _places.Place(View(walls), labels, 4, 2 + i / 60.0)[0];
+                Assert.Greater(seat.Bead.Y, Center.Y);
+            }
+            Assert.IsFalse(_places.Gliding);
+            var resume = _places.Place(View(), labels, 4, 10)[0];
+            Assert.Greater(resume.Bead.Y, Center.Y);
+            Assert.IsTrue(_places.Gliding);
+            var end = _places.Place(View(), labels, 4, 10.21)[0];
+            Assert.Less(end.Bead.Y, Center.Y);
+        }
+
+        [Test]
+        public void TheTargetSlidesAsideAsTheShipPasses()
+        {
+            var labels = new[] { At(0, LabelSign.Coins, 0, true) };
+            var ship = new LabelBox[1];
+            var last = _places.Place(View(), labels, 4, 0)[0];
+            for (var i = 0; i <= 240; i++)
+            {
+                ship[0] = new LabelBox(Center + new Vector2(60 - i, -32), new Vector2(16));
+                var seat = _places.Place(View(protect: ship), labels, 4, i / 60.0)[0];
+                Assert.IsFalse(seat.Box.Overlaps(ship[0], 6));
+                Assert.Less(Vector2.Distance(last.Bead, seat.Bead), 30, $"Frame {i}");
+                last = seat;
+            }
+            Assert.AreEqual(Center.X, last.Bead.X);
+            Assert.Less(last.Bead.Y, Center.Y);
+            Assert.IsFalse(_places.Gliding);
+        }
+
+        [Test]
         public void AClampedClockAtTheRightEdgeDoesNotSkipTheHold()
         {
             var target = At(0, LabelSign.Magnet, 225, true);
@@ -502,6 +595,17 @@ namespace SpaceJunkyard.Tests
                 labels[1].Number = 600 - i;
                 _places.Place(View(), labels, 4, i / 60.0);
             });
+        }
+
+        private LabelCandidate[] StartBlocked(Vector2 side, out LabelSeat first)
+        {
+            var labels = new[] { At(0, LabelSign.Magnet, 0, true) };
+            labels[0].Outward = side;
+            var panel = new[] { new LabelBox(Center - new Vector2(0, 48), new Vector2(14, 54)) };
+            first = _places.Place(View(panel), labels, 4, 0)[0];
+            Assert.AreEqual(side, Vector2.Normalize(first.Bead - Center));
+            labels[0].Outward = -Vector2.UnitY;
+            return labels;
         }
 
         private static LabelView View(LabelBox[] panels = null, LabelBox[] protect = null,

@@ -123,11 +123,21 @@ namespace SpaceJunkyard.Presentation
             internal double Since;
             internal Vector2 Offset;
             internal Vector2? From;
+
+            internal void Start(int side, double now)
+            {
+                From = Side < 0 || UiMotion.Reduced ? null : Offset;
+                Side = side;
+                Since = now;
+            }
         }
 
         private const float Gap = 6;
         private const double HoldTime = 1;
+        private const float StepLimit = 24;
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144 };
+        // Offsets in one octant around the bead. Try nearby places only if its path is cut off.
+        private static readonly Vector2[] Detours = { new(4, 0), new(4, 4), new(14, 0), new(14, 14), new(22, 0), new(22, 4), new(21, 11) };
         private readonly Mark[] _marks;
         private readonly LabelSeat[] _seats;
         private Hold[] _last;
@@ -136,6 +146,8 @@ namespace SpaceJunkyard.Presentation
         private int _previous;
         private int _total;
         private Hold _target = new() { Side = -1 };
+        private double _lastMove;
+        private bool _waiting;
         private (Vector2 Here, Vector2 There)? _directions;
 
         internal LabelPointer? Pointer { get; private set; }
@@ -193,6 +205,7 @@ namespace SpaceJunkyard.Presentation
         private void ResetTarget()
         {
             _target = new Hold { Side = -1 };
+            _waiting = false;
             RecheckAt = double.PositiveInfinity;
         }
 
@@ -224,14 +237,16 @@ namespace SpaceJunkyard.Presentation
             {
                 side = NearestSide(view, ref seat);
             }
-            Follow(view, ref seat, side, ref _target, now, true);
+            MoveTarget(view, ref seat, side, now);
         }
 
         private int NearestSide(LabelView view, ref LabelSeat seat)
         {
-            // Keep the reserved place on ties, including the last resort beside a wide panel.
+            // A radial seat can itself be above, or become so when a clamped label clears an edge.
+            // Keep it as a last resort, but never let it end the hold.
             var side = _next[0].Side;
-            var nearest = CoversDirection(seat.Box) ? float.PositiveInfinity : Vector2.DistanceSquared(seat.Bead, seat.Mark);
+            var nearest = side == LabelBox.Around.Length || Above(seat, seat.Box) || CoversDirection(seat.Box)
+                ? float.PositiveInfinity : Vector2.DistanceSquared(seat.Bead, seat.Mark);
             for (var i = 0; i < LabelBox.Around.Length; i++)
             {
                 if (LabelBox.Around[i] == -Vector2.UnitY || TargetBox(view, seat, i) is not LabelBox box)
@@ -248,12 +263,24 @@ namespace SpaceJunkyard.Presentation
                     seat = test;
                 }
             }
-            return side;
+            if (Above(seat, seat.Box) && !double.IsPositiveInfinity(RecheckAt))
+            {
+                // In a narrow strip between panels there may be room only a little to one side.
+                seat.Box = Slide(view, seat, seat.Box.Center, seat.Box.Center + _target.Offset);
+            }
+            return side == LabelBox.Around.Length ? LabelBox.Around.IndexOf(-Vector2.UnitY) : side;
+        }
+
+        private static bool Above(LabelSeat seat, LabelBox box)
+        {
+            var offset = box.Center - seat.BeadOffset(box.Half) - seat.Mark;
+            return offset.Y < 0 && Math.Abs(offset.X) < 1;
         }
 
         private LabelBox? TargetBox(LabelView view, LabelSeat seat, int side)
         {
             var half = seat.Box.Half;
+            var up = side == LabelBox.Around.Length;
             foreach (var extra in Steps)
             {
                 if (extra > 34)
@@ -261,9 +288,9 @@ namespace SpaceJunkyard.Presentation
                     break;
                 }
                 var offset = Offset(side, half + new Vector2(seat.Radius + Gap + 1 + extra), seat.BeadOffset(half));
-                var box = side == LabelBox.Around.Length ? new LabelBox(seat.Mark + offset, half * 2) :
+                var box = up ? new LabelBox(seat.Mark + offset, half * 2) :
                     Clamp(view.Sky, seat.Mark + offset, half * 2);
-                if (Free(view, box, true))
+                if ((up || !Above(seat, box)) && Free(view, box, true))
                 {
                     return box;
                 }
@@ -508,13 +535,11 @@ namespace SpaceJunkyard.Presentation
             return new Hold { Key = key, Side = -1 };
         }
 
-        private void Follow(LabelView view, ref LabelSeat seat, int side, ref Hold hold, double now, bool target = false)
+        private void Follow(LabelView view, ref LabelSeat seat, int side, ref Hold hold, double now)
         {
             if (hold.Side != side)
             {
-                hold.From = hold.Side < 0 ? null : hold.Offset;
-                hold.Side = side;
-                hold.Since = now;
+                hold.Start(side, now);
             }
             var t = (float)((now - hold.Since) / UiMotion.Middle);
             if (UiMotion.Reduced || t >= 1)
@@ -524,9 +549,8 @@ namespace SpaceJunkyard.Presentation
             if (hold.From.HasValue)
             {
                 var from = seat.Mark + hold.From.Value;
-                var at = Glide(from, seat.Box.Center, t, target && side == LabelBox.Around.Length);
-                var glide = new LabelBox(at, seat.Box.Half * 2);
-                if (Free(view, glide, target))
+                var glide = new LabelBox(Vector2.Lerp(from, seat.Box.Center, Ease(t)), seat.Box.Half * 2);
+                if (Free(view, glide))
                 {
                     seat.Box = glide;
                     Gliding = true;
@@ -539,16 +563,108 @@ namespace SpaceJunkyard.Presentation
             hold.Offset = seat.Box.Center - seat.Mark;
         }
 
-        private static Vector2 Glide(Vector2 from, Vector2 to, float t, bool above)
+        private static float Ease(float t) => t * t * (3 - 2 * t);
+
+        private void MoveTarget(LabelView view, ref LabelSeat seat, int side, double now)
         {
-            t = t * t * (3 - 2 * t);
-            if (!above)
+            // Hold the first bead, even as the clock joins it or leaves.
+            var origin = seat.Mark + seat.BeadOffset(seat.Box.Half);
+            var last = origin + _target.Offset;
+            if (_target.Side != side || !_target.From.HasValue && Vector2.DistanceSquared(last, seat.Box.Center) > 100)
             {
-                return Vector2.Lerp(from, to, t);
+                _target.Start(side, now);
+                _waiting = false;
             }
-            // Lift before moving across so the bead rounds the target's corners.
-            var left = 1 - t;
-            return new Vector2(from.X + (to.X - from.X) * t * t * t, to.Y + (from.Y - to.Y) * left * left * left);
+            if (_target.From is Vector2 offset && !UiMotion.Reduced)
+            {
+                Advance(view, ref seat, now, origin + offset, last);
+            }
+            else
+            {
+                _target.From = null;
+            }
+            _target.Offset = seat.Box.Center - origin;
+            _lastMove = now;
+        }
+
+        private void Advance(LabelView view, ref LabelSeat seat, double now, Vector2 from, Vector2 last)
+        {
+            if (_waiting)
+            {
+                // A still view sleeps here. Try the first stretch again only when something moves.
+                from = last;
+                _target.From = _target.Offset;
+                _target.Since = now - UiMotion.Middle / 5;
+            }
+            var t = Math.Min(1, (float)((now - _target.Since) / UiMotion.Middle));
+            var aim = RoundTarget(seat, from, Ease(t));
+            // A long frame can legitimately span most of the turn.
+            var step = Math.Max(StepLimit, (float)(now - _lastMove) * 150 / UiMotion.Middle);
+            var next = new LabelBox(aim, seat.Box.Half * 2);
+            if (Vector2.DistanceSquared(aim, last) > step * step || !CanGlide(view, seat, next))
+            {
+                next = Slide(view, seat, last, aim);
+            }
+            if (next.Center == seat.Box.Center || !CanGlide(view, seat, next))
+            {
+                _target.From = null;
+                _waiting = false;
+                return;
+            }
+            _waiting = (_waiting || t >= 1) && next.Center == last;
+            Gliding |= !_waiting;
+            seat.Box = next;
+        }
+
+        // Sweep around the rectangle a label must leave clear for the target, including when coming from below.
+        private static Vector2 RoundTarget(LabelSeat seat, Vector2 from, float t)
+        {
+            if (t <= 0 || t >= 1)
+            {
+                return t <= 0 ? from : seat.Box.Center;
+            }
+            var reach = seat.Box.Half + new Vector2(seat.Radius + Gap + 1);
+            var start = (from - seat.Mark) / reach;
+            var end = (seat.Box.Center - seat.Mark) / reach;
+            var angle = MathF.Atan2(start.Y, start.X);
+            var sweep = MathF.Atan2(start.X * end.Y - start.Y * end.X, Vector2.Dot(start, end));
+            var turn = angle + sweep * t;
+            var way = new Vector2(MathF.Cos(turn), MathF.Sin(turn));
+            return seat.Mark + reach * way * ((Extent(start) * (1 - t) + Extent(end) * t) / Extent(way));
+
+            static float Extent(Vector2 v) => Math.Max(Math.Abs(v.X), Math.Abs(v.Y));
+        }
+
+        private bool CanGlide(LabelView view, LabelSeat seat, LabelBox box)
+        {
+            return (double.IsPositiveInfinity(RecheckAt) || !Above(seat, box)) && Free(view, box, true);
+        }
+
+        private LabelBox Slide(LabelView view, LabelSeat seat, Vector2 last, Vector2 aim)
+        {
+            var size = seat.Box.Half * 2;
+            var best = new LabelBox(last, size);
+            var distance = CanGlide(view, seat, best) ? Vector2.DistanceSquared(aim, last) : float.PositiveInfinity;
+            foreach (var direction in LabelBox.Around.Slice(4))
+            {
+                foreach (var step in Detours)
+                {
+                    Consider(view, direction * step);
+                    Consider(view, direction * new Vector2(step.Y, step.X));
+                }
+            }
+            return best;
+
+            void Consider(LabelView screen, Vector2 by)
+            {
+                var box = Clamp(screen.Sky, last + by, size);
+                var cost = Vector2.DistanceSquared(aim, box.Center);
+                if (cost < distance && CanGlide(screen, seat, box))
+                {
+                    distance = cost;
+                    best = box;
+                }
+            }
         }
 
         private bool CoversDirection(LabelBox box)
