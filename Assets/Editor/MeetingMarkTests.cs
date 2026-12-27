@@ -90,6 +90,8 @@ namespace SpaceJunkyard.Tests
                 yield return ZoomOutToMeeting();
                 yield return Within(5, () => projections > 0 && paints > 0);
                 yield return Rest();
+                CheckRingDepth(bridge);
+                projections = 0;
                 MeetingView.Turn(new Vector2(32, 0));
                 yield return Within(5, () => projections > 0 && paints > 0);
                 Assert.AreEqual(left, bridge.Trip.UntilMeeting);
@@ -107,7 +109,7 @@ namespace SpaceJunkyard.Tests
             }
 
             void Frame() => frames++;
-            void Project(float radius) => projections++;
+            void Project(float radius, MarkReveal reveal) => projections++;
             void Paint(MeshGenerationContext context) => paints++;
             void PaintMap(MeshGenerationContext context) => mapPaints++;
 
@@ -239,6 +241,28 @@ namespace SpaceJunkyard.Tests
             }
             yield return TestClock.Trip(5, () => trip.Approaching && ring.enabled && Shown(_root.Q("map-clock")));
             Assert.IsTrue(targetPath.enabled && shipPath.enabled);
+        }
+
+        private static void CheckRingDepth(SalvageHudSystem bridge)
+        {
+            var ring = GameObject.Find("Rendezvous").GetComponent<LineRenderer>();
+            var orbit = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
+            var radius = ring.transform.localScale.x;
+            var properties = new MaterialPropertyBlock();
+            var reveal = new MarkReveal();
+            reveal.Show(true, 0);
+            bridge.SizeRing(radius, reveal);
+            Assert.AreEqual((int)UnityEngine.Rendering.CompareFunction.Always, ring.sharedMaterial.GetInt("_DepthTest"));
+            Assert.AreEqual((int)UnityEngine.Rendering.CompareFunction.LessEqual, orbit.sharedMaterial.GetInt("_DepthTest"));
+            ring.GetPropertyBlock(properties);
+            Assert.AreEqual(0.4f, properties.GetFloat("_Strength"));
+            reveal.Show(false, 1);
+            reveal.Show(false, 1.21);
+            bridge.SizeRing(radius, reveal);
+            Assert.AreSame(orbit.sharedMaterial, ring.sharedMaterial);
+            ring.GetPropertyBlock(properties);
+            Assert.AreEqual(1, properties.GetFloat("_Strength"));
+            Assert.AreEqual(1, properties.GetFloat("_Marker"));
         }
 
         private IEnumerator PauseOnTheWay(SalvageHudSystem bridge)

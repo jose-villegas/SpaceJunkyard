@@ -48,7 +48,7 @@ namespace SpaceJunkyard.Presentation
         internal FacePaint(FaceKind kind, FaceTone? wanted, Color face, Color rim, Vector2 size, float pixel)
         {
             var tone = wanted?.On(face);
-            Corner = kind.Name == "corner";
+            Corner = kind.Name is "corner" or "corner-ghost";
             (_pixel, _roll, _through) = (pixel, kind.Roll, kind.Shade == FaceShade.Through);
             _face = Plain(face);
             _light = tone is { } lit ? math.lerp(_face, Plain(lit.Light), kind.Broad) : _face;

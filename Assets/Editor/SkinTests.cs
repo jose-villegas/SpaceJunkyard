@@ -294,11 +294,26 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void BothTargetPicturesStayOffThePagesAndLeaveWithTheirAlbum()
+        public void PaleCornersKeepTheSameLightWithOnlyAThinContour()
+        {
+            var face = PaletteTests.Named("bead-tip");
+            var ghost = new FacePaint(Skin.Find("corner-ghost"), null, face, Color.clear, 34 * Vector2.one, 1f / 3);
+            var lit = new FacePaint(Skin.Find("corner"), null, face, Color.clear, 34 * Vector2.one, 1f / 3);
+            Assert.IsTrue(ghost.Corner);
+            foreach (var way in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+            {
+                Assert.AreEqual(lit.Inside(Vector2.zero, 1, way), ghost.Inside(Vector2.zero, 1, way));
+                Assert.Greater(ghost.Outside(1, way).a, 0);
+                Assert.AreEqual(0, ghost.Outside(1.5f, way).a);
+            }
+        }
+
+        [Test]
+        public void TargetPicturesStayOffThePagesAndLeaveWithTheirAlbum()
         {
             var budget = FacePictures.Budget;
             var album = FacePictures.Open(default);
-            Texture2D small = null, large = null;
+            Texture2D small = null, large = null, pale = null;
             try
             {
                 var kind = Skin.Find("corner");
@@ -308,17 +323,24 @@ namespace SpaceJunkyard.Tests
                 FacePictures.Budget = double.PositiveInfinity;
                 var map = FacePictures.Corners(album, kind, face, true);
                 var space = FacePictures.Corners(album, kind, face, false);
-                // Finish both jobs before checking how the album publishes them.
+                var ghost = FacePictures.Corners(album, Skin.Find("corner-ghost"), face, false);
+                // Finish the jobs before checking how the album publishes them.
                 map.Work.Complete();
                 space.Work.Complete();
+                ghost.Work.Complete();
                 album.Watch(1, "en");
                 small = map.Single;
                 large = space.Single;
+                pale = ghost.Single;
                 Assert.IsTrue(small != null && large != null && small != large);
+                Assert.IsTrue(pale != null && pale != large);
+                Assert.IsNull(ghost.Page);
                 Assert.IsNull(map.Page);
                 Assert.IsNull(space.Page);
                 Assert.AreSame(map, FacePictures.Corners(album, kind, face, true));
                 Assert.AreSame(space, FacePictures.Corners(album, kind, face, false));
+                Assert.AreSame(ghost, FacePictures.Corners(album, Skin.Find("corner-ghost"), face, false));
+                Assert.LessOrEqual(4 * pale.width * pale.height, 52 * 1024);
                 Assert.LessOrEqual(4 * (small.width * small.height + large.width * large.height), 80 * 1024);
             }
             finally
@@ -326,7 +348,7 @@ namespace SpaceJunkyard.Tests
                 FacePictures.Budget = budget;
                 FacePictures.Close(album);
             }
-            Assert.IsTrue(small == null && large == null);
+            Assert.IsTrue(small == null && large == null && pale == null);
         }
 
         // The rows work out four pixels at a time, with the colours that the tests above ask for one by one.

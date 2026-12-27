@@ -3,6 +3,40 @@ using System.Numerics;
 
 namespace SpaceJunkyard.Presentation
 {
+    // Both marks come back into the light in real time, even while the trip is paused.
+    internal struct MarkReveal
+    {
+        internal const float Pale = 0.4f;
+        private double? _since;
+        private float _from;
+
+        internal bool Behind { get; private set; }
+        internal float Full { get; private set; }
+        internal bool Moving => _since.HasValue && Full != (Behind ? 0 : 1);
+        internal float Strength => Pale + (1 - Pale) * Full;
+
+        internal void Show(bool behind, double now)
+        {
+            var to = behind ? 0 : 1;
+            if (!_since.HasValue || UiMotion.Reduced)
+            {
+                Full = to;
+                _since = now;
+            }
+            if (Behind != behind)
+            {
+                Behind = behind;
+                _from = Full;
+                _since = now;
+            }
+            if (Moving)
+            {
+                var t = (float)((now - _since.Value) / UiMotion.Middle);
+                Full = t >= 1 ? to : _from + (to - _from) * LabelMotion.Ease(t);
+            }
+        }
+    }
+
     internal struct LabelHold
     {
         internal int Key;

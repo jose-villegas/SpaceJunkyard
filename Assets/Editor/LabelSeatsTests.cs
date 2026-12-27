@@ -113,15 +113,13 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void NearestOfTwoBallsHidesOnlyMarksBeyondItsNearSurface()
+        public void EitherBodyHidesOnlyMarksBeyondItsNearSurface()
         {
             var view = View(balls: new[] { (new Vector3(0, 0, 7), 2f), (new Vector3(0, 0, 4), 1f) });
-            Assert.IsTrue(view.Visible(new Vector3(0, 0, 2), out _, out _));
-            Assert.IsFalse(view.Visible(new Vector3(0, 0, 10), out _, out var hit));
-            Assert.AreEqual(1, hit);
-            Assert.IsFalse(view.Visible(new Vector3(2.8f, 0, 10), out _, out hit));
-            Assert.AreEqual(0, hit);
-            Assert.IsTrue(view.Visible(new Vector3(3.2f, 0, 10), out _, out _));
+            Assert.IsTrue(view.Visible(new Vector3(0, 0, 2), out _));
+            Assert.IsFalse(view.Visible(new Vector3(0, 0, 4), out _));
+            Assert.IsFalse(view.Visible(new Vector3(2.8f, 0, 10), out _));
+            Assert.IsTrue(view.Visible(new Vector3(3.2f, 0, 10), out _));
         }
 
         [Test]
@@ -145,24 +143,63 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void HiddenClockTravelsWithTheOnlyPointerAtTheNearerLimb()
+        public void APlanetLeavesTheTargetAndMeetingAtTheirProjectedPositions()
         {
             var view = View(balls: new[] { (new Vector3(0, 0, 6), 2f), (new Vector3(0, 0, 3), 0.6f) });
             var seats = _places.Place(view, new[]
             {
-                At(3, LabelSign.Coins, 500, true), At(2, LabelSign.Timer, -15, number: 125),
+                At(3, LabelSign.Coins, 500, true), At(2, LabelSign.Timer, -25, number: 125),
                 At(0, LabelSign.Fuel, 10, true), At(1, LabelSign.Flame, 25), At(4, LabelSign.Pe, -20)
             }, 4, 0);
-            Assert.AreEqual(1, seats.Length);
-            var pointer = _places.Pointer.Value;
-            Assert.IsTrue(pointer.Slashed);
-            Assert.AreEqual(-1, pointer.Direction.X);
-            Assert.That(pointer.Point.X - Center.X, Is.InRange(40, 41));
-            Assert.AreEqual(pointer.Point, seats[0].Mark);
+            Assert.IsNull(_places.Pointer);
+            Assert.AreEqual(2, seats.Length);
+            Assert.AreEqual(Center + new Vector2(10, 0), seats[0].Mark);
             Assert.AreEqual(LabelSign.Fuel, seats[0].First);
-            Assert.AreEqual(LabelSign.Timer, seats[0].Second);
-            Assert.AreEqual(125, seats[0].Number);
+            Assert.AreEqual(seats[0].Mark.X, seats[0].Bead.X);
+            Assert.Less(seats[0].Bead.Y, seats[0].Mark.Y);
+            Assert.AreEqual(Center - new Vector2(25, 0), seats[1].Mark);
+            Assert.AreEqual(LabelSign.Timer, seats[1].First);
+            Assert.AreEqual(125, seats[1].Number);
             Assert.AreEqual(1, seats[0].Scale);
+        }
+
+        [Test]
+        public void APlanetCrossingCanReverseAndComesToRest()
+        {
+            var reveal = new MarkReveal();
+            Assert.IsFalse(reveal.Moving);
+            reveal.Show(true, 1);
+            Assert.AreEqual(0.4f, reveal.Strength);
+            Assert.IsFalse(reveal.Moving);
+            reveal.Show(false, 2);
+            Assert.IsTrue(reveal.Moving);
+            reveal.Show(false, 2.1);
+            Assert.AreEqual(0.7f, reveal.Strength, 0.001f);
+            reveal.Show(true, 2.1);
+            Assert.AreEqual(0.7f, reveal.Strength, 0.001f);
+            reveal.Show(true, 2.31);
+            Assert.AreEqual(0, reveal.Full);
+            reveal.Show(false, 3);
+            reveal.Show(false, 3.21);
+            Assert.AreEqual(1, reveal.Full);
+            Assert.IsFalse(reveal.Moving);
+        }
+
+        [Test]
+        public void CrossingThePlanetDoesNotMoveTheSignOrChangeItsScale()
+        {
+            var target = At(0, LabelSign.Magnet, 30, true);
+            target.Point.Z = 20;
+            var labels = new[] { target, At(1, LabelSign.Timer, 15, number: 121) };
+            var first = _places.Place(View(), labels, 4, 0)[0];
+            var planet = View(balls: new[] { (new Vector3(0, 0, 5), 2f) });
+            var behind = _places.Place(planet, labels, 4, 0.1)[0];
+            Assert.IsNull(_places.Pointer);
+            Assert.AreEqual(first.Mark, behind.Mark);
+            Assert.AreEqual(first.Scale, behind.Scale);
+            Assert.AreEqual(LabelSign.Timer, behind.Second);
+            Assert.IsTrue(first.Box.Same(behind.Box));
+            Assert.IsTrue(first.Box.Same(_places.Place(View(), labels, 4, 0.2)[0].Box));
         }
 
         [TestCase(400, 10)]
@@ -176,7 +213,6 @@ namespace SpaceJunkyard.Tests
             target.Point.Z = depth;
             var seats = _places.Place(view, new[] { target, At(2, LabelSign.Timer, 220, number: 8) }, 4, 0);
             var pointer = _places.Pointer.Value;
-            Assert.IsFalse(pointer.Slashed);
             Assert.That(pointer.Point.X, Is.InRange(424, 430));
             Assert.AreEqual(Vector2.UnitX, pointer.Direction);
             Assert.AreEqual(1, seats.Length);
@@ -681,7 +717,7 @@ namespace SpaceJunkyard.Tests
             var labels = new[] { At(0, LabelSign.Pe, 0, number: 260), At(1, LabelSign.Ap, 160) };
             Assert.AreEqual(2, _places.Place(View(), labels, 4, 0).Length);
             var view = View(panels);
-            Assert.IsTrue(view.Visible(labels[0].Point, out _, out _));
+            Assert.IsTrue(view.Visible(labels[0].Point, out _));
             var seats = _places.Place(view, labels, 4, 1);
             Assert.AreEqual(1, seats.Length);
             Assert.AreEqual(LabelSign.Ap, seats[0].First);
@@ -690,22 +726,21 @@ namespace SpaceJunkyard.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void AMapCoveringTheLimbKeepsThePointerAndClockOnACompactPhone(bool fleet)
+        public void AMapCoveringTheProjectedTargetKeepsThePointerAndClockOnACompactPhone(bool fleet)
         {
             var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
             var panels = CompactPanels();
             var ship = new LabelBox(sky.Center, new Vector2(12));
             var target = At(0, LabelSign.Magnet, 0, true);
-            target.Point = fleet ? new Vector3(11, 19, 164) : new Vector3(27, -4, 164);
-            var planet = fleet ? new Vector3(8, 14, 120) : new Vector3(20, 0, 120);
+            target.Point = fleet ? new Vector3(65, 72, 164) : new Vector3(27, -4, 164);
+            var planet = target.Point * 0.7f;
             var view = new LabelView(sky, sky.Center, 220, 120, panels.AsSpan(0, fleet ? 5 : 4),
                 new[] { ship }, new[] { (planet, 10f) });
             var clock = At(1, LabelSign.Timer, 0, number: 1001);
-            clock.Point = new Vector3(13, 4, 76);
+            clock.Point = target.Point;
             var seats = _places.Place(view, new[] { target, clock }, 4, 0);
             Assert.IsTrue(_places.Pointer.HasValue);
             var pointer = _places.Pointer.Value;
-            Assert.IsTrue(pointer.Slashed);
             Assert.IsTrue(view.Clear(new LabelBox(pointer.Point, new Vector2(2 * LabelPointer.Radius)), 6));
             Assert.AreEqual(Vector2.Normalize(view.Project(target.Point) - pointer.Point), pointer.Direction);
             Assert.AreEqual(1, seats.Length);

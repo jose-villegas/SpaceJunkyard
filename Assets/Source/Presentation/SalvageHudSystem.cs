@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Presentation
         // Every frame of the flight, once everything here is up to date.
         internal event System.Action Updated;
         internal event System.Action<float> ViewScaled;
-        internal event Action<float> RingSized;
+        internal event Action<float, MarkReveal> RingSized;
         internal event Action FleetChanged;
         // Why there is no new ship, or None if there is.
         internal event Action<Refusal> Bought;
@@ -177,9 +177,9 @@ namespace SpaceJunkyard.Presentation
             clock.Paused = false;
         }
 
-        internal void SizeRing(float radius)
+        internal void SizeRing(float radius, MarkReveal reveal)
         {
-            RingSized?.Invoke(radius);
+            RingSized?.Invoke(radius, reveal);
         }
 
         internal void RequestPause(bool paused)

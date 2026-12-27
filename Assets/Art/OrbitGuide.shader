@@ -7,6 +7,7 @@ Shader "SpaceJunkyard/Orbit Guide"
         _Marker ("Rendezvous marker", Float) = 0
         _Route ("Remaining path", Float) = 0
         _Strength ("Opacity", Float) = 1
+        [HideInInspector] _DepthTest ("Depth test", Float) = 4
         _Rim ("Rim", Color) = (0,0,0,1)
         _Hole ("Meeting centre and radius", Vector) = (0,0,0,0)
         _Exposure ("Orbit sunlight", 2D) = "white" {}
@@ -22,6 +23,7 @@ Shader "SpaceJunkyard/Orbit Guide"
             Blend SrcAlpha OneMinusSrcAlpha
             Cull Off
             ZWrite Off
+            ZTest [_DepthTest]
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment

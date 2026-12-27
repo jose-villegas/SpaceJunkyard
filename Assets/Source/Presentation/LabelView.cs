@@ -69,13 +69,11 @@ namespace SpaceJunkyard.Presentation
         internal const float Radius = 14;
         internal readonly Vector2 Point;
         internal readonly Vector2 Direction;
-        internal readonly bool Slashed;
 
-        internal LabelPointer(Vector2 point, Vector2 direction, bool slashed)
+        internal LabelPointer(Vector2 point, Vector2 direction)
         {
             Point = point;
             Direction = direction;
-            Slashed = slashed;
         }
     }
 
@@ -141,25 +139,35 @@ namespace SpaceJunkyard.Presentation
             return Vector2.DistanceSquared(at, mark) <= reach * reach;
         }
 
-        internal bool Visible(Vector3 point, out Vector2 mark, out int blocker)
+        internal bool Visible(Vector3 point, out Vector2 mark, bool throughBodies = false)
         {
-            blocker = -1;
             mark = Project(point);
-            if (point.Z <= 0)
-            {
-                return false;
-            }
-            blocker = FirstHit(point);
             var middle = new LabelBox(mark, default);
-            return blocker < 0 && Sky.Fits(middle) && ClearOf(middle, _panels, 0);
+            return point.Z > 0 && Sky.Fits(middle) && ClearOf(middle, _panels, 0) && (throughBodies || !BehindBody(point));
         }
 
-        internal LabelPointer? Pointer(Vector3 point, Vector2 mark, int blocker)
+        internal bool BehindBody(Vector3 point)
         {
-            if (blocker >= 0 && TryLimb(point, blocker, out var limb) && FitsPointer(limb.Point))
+            var distance = point.Length();
+            var ray = point / distance;
+            foreach (var (center, radius) in _balls)
             {
-                return limb;
+                var along = Vector3.Dot(center, ray);
+                var chord = radius * radius - (center - along * ray).LengthSquared();
+                if (chord > 0)
+                {
+                    var half = MathF.Sqrt(chord);
+                    if (along + half > 0 && along - half < distance)
+                    {
+                        return true;
+                    }
+                }
             }
+            return false;
+        }
+
+        internal LabelPointer? Pointer(Vector3 point, Vector2 mark)
+        {
             var direction = Unit(point.Z > 0 ? mark - Sky.Center : new Vector2(point.X, point.Y));
             var reach = Sky.Half - new Vector2(LabelPointer.Radius);
             var limit = Vector2.Abs(reach / direction);
@@ -186,7 +194,7 @@ namespace SpaceJunkyard.Presentation
             return Arrow(where);
 
             // The free spot can be farther from the middle than the target behind a panel.
-            LabelPointer Arrow(Vector2 at) => new(at, point.Z > 0 ? Unit(mark - at) : direction, blocker >= 0);
+            LabelPointer Arrow(Vector2 at) => new(at, point.Z > 0 ? Unit(mark - at) : direction);
         }
 
         private void FindEdge(ReadOnlySpan<LabelBox> boxes, Vector2 direction, Vector2 aim,
@@ -239,53 +247,6 @@ namespace SpaceJunkyard.Presentation
         private bool FitsPointer(Vector2 point)
         {
             return Clear(new LabelBox(point, new Vector2(2 * LabelPointer.Radius)), 6);
-        }
-
-        private int FirstHit(Vector3 point)
-        {
-            var distance = point.Length();
-            var ray = point / distance;
-            var first = -1;
-            for (var i = 0; i < _balls.Length; i++)
-            {
-                var (center, radius) = _balls[i];
-                var along = Vector3.Dot(center, ray);
-                var chord = radius * radius - (center - along * ray).LengthSquared();
-                if (chord <= 0)
-                {
-                    continue;
-                }
-                var half = MathF.Sqrt(chord);
-                if (along + half > 0 && along - half < distance)
-                {
-                    first = i;
-                    distance = along - half;
-                }
-            }
-            return first;
-        }
-
-        private bool TryLimb(Vector3 point, int blocker, out LabelPointer pointer)
-        {
-            pointer = default;
-            var (center, radius) = _balls[blocker];
-            if (center.Z <= 0 || center.LengthSquared() <= radius * radius)
-            {
-                return false;
-            }
-            // Project the tangent in the plane through the eye, the centre and the hidden mark.
-            var axis = Vector3.Normalize(center);
-            var across = point - Vector3.Dot(point, axis) * axis;
-            var side = across.LengthSquared() > 1e-8f ? across : Vector3.Cross(Vector3.UnitY, axis);
-            var tangent = axis * MathF.Sqrt(center.LengthSquared() - radius * radius) + Vector3.Normalize(side) * radius;
-            if (tangent.Z <= 0)
-            {
-                return false;
-            }
-            var edge = Project(tangent);
-            var outward = Unit(edge - Project(center));
-            pointer = new LabelPointer(edge + outward * (LabelPointer.Radius + 6), -outward, true);
-            return true;
         }
     }
 }
