@@ -734,14 +734,14 @@ namespace SpaceJunkyard.Tests
             // Give the ship a whole trip: collect, then sell.
             Clock(manager).ValueRW.RequestedSpeed = 120;
             manager.SetComponentData(ship, new CollectRequest { Pending = true });
-            yield return Within(30, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return TestClock.Trip(30, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
             var flame = manager.GetBuffer<ExhaustPlume>(ship)[0].Flame;
             yield return Within(5, () => manager.GetComponentData<PostTransformMatrix>(flame).Value.c0.x > 1);
-            yield return Within(60, () => manager.GetComponentData<ShipCargo>(ship).Count > 0 &&
+            yield return TestClock.Trip(60, () => manager.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
             var count = manager.GetComponentData<ShipCargo>(ship).Count;
             manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = true });
-            yield return Within(60, () => Cash(manager) > 75);
+            yield return TestClock.Trip(60, () => Cash(manager) > 75);
             Assert.AreEqual(75 + count * 10, Cash(manager));
             Assert.Greater(manager.GetComponentData<ShipFuel>(ship).Remaining, 0);
 

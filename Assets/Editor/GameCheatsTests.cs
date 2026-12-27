@@ -124,10 +124,10 @@ namespace SpaceJunkyard.Tests
             FlightCheats.SetEnergy(manager, ship, 1);
             Press("flight.buyer", "Go to the buyer's berth");
             Assert.AreEqual(0, manager.GetComponentData<ShipEnergy>(ship).Kept, "The next trip pays for both burns");
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Berthed);
+            yield return TestClock.Trip(15, () => bridge.Berthed);
             Assert.IsTrue(StationBerth.Waiting(manager, ship));
             Press("flight.cargo", "Full");
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Sale.Number > 0);
+            yield return TestClock.Trip(15, () => bridge.Sale.Number > 0);
             var earned = GameCheats.Cash;
             Assert.Greater(earned, 0, "A full hold sells where it is");
 
@@ -455,7 +455,7 @@ namespace SpaceJunkyard.Tests
             // Both cheats and sales are for the ship in view.
             var other = World.GetComponentData<ShipCargo>(first).Count;
             FlightCheats.SetCargo(World, second, true);
-            yield return Within(20, () => Sales(second) > 0);
+            yield return TestClock.Trip(20, () => Sales(second) > 0);
             Assert.AreEqual(other, World.GetComponentData<ShipCargo>(first).Count);
             var paid = World.GetComponentData<Collector>(second).LastSale.Paid;
             Assert.Greater(paid, 0);
