@@ -87,6 +87,7 @@ yard.save = Opslaan
 yard.open = Openen
 yard.builtIn = Standaard
 yard.parts = Onderdelen
+yard.filter = Filter: {kind}
 filter.all = Alles
 filter.drive = Motor
 filter.tanks = Tanks

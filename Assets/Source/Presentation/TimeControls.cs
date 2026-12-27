@@ -103,7 +103,7 @@ namespace SpaceJunkyard.Presentation
 
         private static void Mark(VisualElement button, bool chosen, bool next)
         {
-            button.EnableInClassList("chosen", chosen);
+            ButtonRole.Mark(button, "chosen", chosen);
             button.EnableInClassList("next", next);
             button.Q<TimeSign>().MarkDirtyRepaint();
         }

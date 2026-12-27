@@ -95,8 +95,9 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsTrue(clay == null, "The old clay is released");
             // The sale folded the wings, and they carry on opening where the refit found them.
-            yield return Within(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
-                World.GetComponentData<SolarAim>(ship).Deployment == 1);
+            // In steps as short as this machine's own frames, which must not lose their fractions.
+            yield return TestClock.Trip(30, () => World.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
+                World.GetComponentData<SolarAim>(ship).Deployment == 1, step: 1f / 240);
             yield return null;
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Comet"), Clay());
             yield return CheckLanguages("a refit");
@@ -106,10 +107,10 @@ namespace SpaceJunkyard.Tests
             var load = 0;
             while (Sales(ship) == 1 && load <= 24)
             {
-                yield return Within(60, () => _flight.Q("collect").enabledSelf);
+                yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
                 var aboard = World.GetComponentData<ShipCargo>(ship).Count;
                 PressFlight("collect");
-                yield return Within(120, () =>
+                yield return TestClock.Trip(120, () =>
                 {
                     var count = World.GetComponentData<ShipCargo>(ship).Count;
                     load = math.max(load, count);
@@ -120,9 +121,9 @@ namespace SpaceJunkyard.Tests
             Debug.Log($"First trip sold {cells} cells. After the refit the same ship loaded {load}.");
             if (Sales(ship) == 1)
             {
-                yield return Within(60, () => _flight.Q("sell").enabledSelf);
+                yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
                 PressFlight("sell");
-                yield return Within(120, () => Sales(ship) == 2);
+                yield return TestClock.Trip(120, () => Sales(ship) == 2);
             }
             var sale = World.GetComponentData<Collector>(ship).LastSale;
             Assert.AreEqual(load, sale.Cells);
@@ -280,7 +281,7 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(ship, battery);
 
             PressFlight("speed-120");
-            yield return Within(120, () => Sales(ship) == 1);
+            yield return TestClock.Trip(120, () => Sales(ship) == 1);
             PressFlight("speed-1");
             yield return Within(2, () => _flight.Q<Label>("status").text == "Low battery");
             Assert.AreEqual(CollectionPhase.Searching, World.GetComponentData<Collector>(ship).Phase, "It would leave if it could");
@@ -340,16 +341,17 @@ namespace SpaceJunkyard.Tests
             yield return null;
         }
 
-        private IEnumerator CollectPocket()
+        private IEnumerator CollectPocket(bool realTime = false)
         {
+            IEnumerator Await(float seconds, System.Func<bool> done) => realTime ? Within(seconds, done) : TestClock.Trip(seconds, done);
             var ship = Ship(World);
             var before = World.GetComponentData<ShipCargo>(ship).Count;
             PressFlight("speed-120");
-            yield return Within(60, () => _flight.Q("collect").enabledSelf);
+            yield return Await(60, () => _flight.Q("collect").enabledSelf);
             PressFlight("collect");
-            yield return Within(120, () => World.GetComponentData<ShipCargo>(ship).Count > before &&
+            yield return Await(120, () => World.GetComponentData<ShipCargo>(ship).Count > before &&
                 World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
-            yield return Within(60, () => _flight.Q("sell").enabledSelf);
+            yield return Await(60, () => _flight.Q("sell").enabledSelf);
         }
 
         // Skips the pickup, which has its own tests.
@@ -359,7 +361,7 @@ namespace SpaceJunkyard.Tests
             cargo.Count = cells;
             World.SetComponentData(ship, cargo);
             PressFlight("speed-120");
-            yield return Within(60, () => _flight.Q("sell").enabledSelf);
+            yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
             PressFlight("sell");
             yield return AwaitBerth();
         }
@@ -371,7 +373,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator AwaitBerth()
         {
-            yield return Within(120, () => _flight.Q("refit").resolvedStyle.display == DisplayStyle.Flex &&
+            yield return TestClock.Trip(120, () => _flight.Q("refit").resolvedStyle.display == DisplayStyle.Flex &&
                 _flight.Q("refit").enabledSelf);
             PressFlight("speed-1");
             yield return Within(5, () => Clock(World).ValueRO.Speed == 1);

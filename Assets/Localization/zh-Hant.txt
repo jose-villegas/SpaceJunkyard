@@ -87,6 +87,7 @@ yard.save = 儲存
 yard.open = 開啟
 yard.builtIn = 內建
 yard.parts = 部件
+yard.filter = 篩選：{kind}
 filter.all = 全部
 filter.drive = 推進器
 filter.tanks = 燃料箱

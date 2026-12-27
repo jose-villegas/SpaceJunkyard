@@ -24,6 +24,7 @@ namespace SpaceJunkyard.Presentation
         private readonly PanelBadge _state;
         private readonly VisualElement _row;
         private readonly List<Tile> _tiles = new();
+        private readonly List<VisualElement> _coming = new();
         private readonly Button _again;
         private readonly Label _price;
         private readonly VisualElement _picture;
@@ -57,6 +58,16 @@ namespace SpaceJunkyard.Presentation
             _picture = _again.Q("again-picture");
             _offer = _again.Q<PanelBadge>("again-state");
             _buying = _again.Q<WaitingDots>("again-buying");
+            // Out of sight in every look that a tile first comes with, so that its face is worked out in a quiet frame before.
+            foreach (var looks in new[] { new[] { ButtonRole.Trade }, new[] { ButtonRole.Choice }, new[] { ButtonRole.Choice, "chosen" } })
+            {
+                var coming = new VisualElement { name = "coming-tile" };
+                coming.style.display = DisplayStyle.None;
+                coming.AddToClassList("tile");
+                Array.ForEach(looks, coming.AddToClassList);
+                _panel.Add(coming);
+                _coming.Add(coming);
+            }
             _again.clicked += Buy;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
@@ -90,6 +101,7 @@ namespace SpaceJunkyard.Presentation
             {
                 tile.Button.RemoveFromHierarchy();
             }
+            _coming.ForEach(tile => tile.RemoveFromHierarchy());
             _toggle.Dispose();
         }
 
@@ -115,6 +127,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var tile = new Tile(_bridge.ShowShip);
                 _row.Insert(_tiles.Count, tile.Button);
+                ClayFaces.Dress(tile.Button);
                 _tiles.Add(tile);
             }
             for (var i = 0; i < _tiles.Count; i++)
@@ -271,7 +284,7 @@ namespace SpaceJunkyard.Presentation
         {
             _came = false;
             _measure.Pause();
-            if (_pushed && why != MessageEnd.Replaced)
+            if (_pushed && why != MessageEnd.Replaced && !_refusal.OffScreen)
             {
                 _pushed = false;
                 _map.GiveWay(false);
@@ -313,7 +326,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _ship = ship.Ship;
                 Button.tooltip = name;
-                Button.EnableInClassList("chosen", chosen);
+                ButtonRole.Mark(Button, "chosen", chosen);
                 ShowPicture(Button, _picture, ship.Picture);
                 _number.text = ship.Picture != null ? "" : $"{ship.Number}";
                 _state.Show(ship.Level, ship.Doing);
