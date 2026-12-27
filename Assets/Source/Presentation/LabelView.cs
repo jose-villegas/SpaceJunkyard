@@ -90,6 +90,18 @@ namespace SpaceJunkyard.Presentation
             return Sky.Fits(box) && ClearOf(box, _panels, gap) && ClearOf(box, _protected, gap);
         }
 
+        internal bool Covers(Vector3 center, float radius, Vector2 mark, float padding)
+        {
+            if (center.Z <= 0)
+            {
+                return false;
+            }
+            var at = Project(center);
+            var focal = MathF.Sqrt(_focal * _focal + Vector2.DistanceSquared(at, _center));
+            var reach = padding + radius * focal / Math.Max(0.001f, center.Z - radius);
+            return Vector2.DistanceSquared(at, mark) <= reach * reach;
+        }
+
         internal bool Visible(Vector3 point, out Vector2 mark, out int blocker)
         {
             blocker = -1;

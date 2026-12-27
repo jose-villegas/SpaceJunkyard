@@ -34,6 +34,23 @@ namespace SpaceJunkyard.Presentation
         internal float Scale;
         internal LabelBox Box;
 
+        internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
+        internal readonly Vector2 Bead => Box.Center - BeadOffset(Box.Half);
+
+        internal readonly Vector2 BeadOffset(Vector2 half)
+        {
+            return new Vector2(half.X - BeadWidth(First) * Scale / 2, 0);
+        }
+
+        internal readonly Vector2 LeaderEnd(bool corners)
+        {
+            var delta = Bead - Mark;
+            // A diagonal hits a square farther out than it would hit a ring. Allow for both strokes.
+            var distance = corners ? Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) : delta.Length();
+            var stop = corners ? Radius + 4 : Radius;
+            return distance <= stop ? Bead : Mark + delta * (stop / distance);
+        }
+
         internal readonly LabelNumber Kind
         {
             get
@@ -88,7 +105,8 @@ namespace SpaceJunkyard.Presentation
         private static readonly Vector2[] Sides =
         {
             new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
-            new(1, -1), new(-1, -1), new(1, 1), new(-1, 1)
+            new(1, -1), new(-1, -1), new(1, 1), new(-1, 1),
+            new(0, -1), new(0, 1)
         };
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144 };
         private readonly Mark[] _marks;
@@ -272,20 +290,23 @@ namespace SpaceJunkyard.Presentation
             }
             var hold = Previous(seat.Key);
             var size = seat.Size();
+            var bead = seat.BeadOffset(size / 2);
             var best = -1;
             var score = float.PositiveInfinity;
             foreach (var extra in Steps)
             {
                 // Only reach around a wide panel if the target or its clock would otherwise disappear.
-                if (extra > 56 && (best >= 0 || !essential))
+                if (best >= 0 || extra > 56 && !essential)
                 {
                     break;
                 }
                 var reach = size / 2 + new Vector2(seat.Radius + Gap + 1 + extra);
                 for (var side = 0; side < Sides.Length; side++)
                 {
-                    var box = Clamp(view.Sky, seat.Mark + Sides[side] * reach, size);
-                    var cost = Cost(box.Center - seat.Mark, outward, side, hold, now) + extra * 0.4f;
+                    // Above and below, try aligning either the whole label or just its first bead.
+                    var center = seat.Mark + Sides[side] * reach;
+                    var box = Clamp(view.Sky, side < 8 ? center : center + bead, size);
+                    var cost = Cost(box.Center - bead - seat.Mark, outward, side, hold, now);
                     if (cost < score && Free(view, box))
                     {
                         best = side;
@@ -343,7 +364,8 @@ namespace SpaceJunkyard.Presentation
         private static float Cost(Vector2 offset, Vector2 outward, int side, Hold hold, double now)
         {
             var keep = hold.Side == side ? now - hold.Since < 1 ? 1000 : 44 : 0;
-            return offset.Length() - 0.7f * Vector2.Dot(offset, outward) - keep;
+            var distance = offset.Length();
+            return distance + Math.Max(0, distance - 35) * 2 - 0.7f * Vector2.Dot(offset, outward) - keep;
         }
 
         private Hold Previous(int key)

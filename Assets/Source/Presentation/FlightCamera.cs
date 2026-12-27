@@ -25,7 +25,8 @@ namespace SpaceJunkyard.Presentation
         private Quaternion _turn;
 
         // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
-        internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, params VisualElement[] others)
+        internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, MeetingClock clock,
+            params VisualElement[] others)
         {
             _camera = camera;
             _rig = camera.GetComponentInParent<CameraTracker>();
@@ -34,7 +35,7 @@ namespace SpaceJunkyard.Presentation
             _tilt = angles.x;
             Look = new FlightLook(angles.x, angles.y, camera.transform.localPosition.magnitude);
             _hands = new FlightHands(root, camera, Look, others);
-            _marks = new SpaceMarks(root, others, camera, bridge);
+            _marks = new SpaceMarks(root, others, camera, bridge, clock);
             _bridge.Updated += Update;
         }
 

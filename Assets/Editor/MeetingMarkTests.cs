@@ -14,6 +14,54 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         [UnityTest]
+        public IEnumerator BothMeetingClocksCountDownTogetherAtEverySpeed()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return Within(60, () => bridge.CanCollect);
+            Assert.IsTrue(bridge.RequestCollection());
+            yield return Within(10, () => bridge.Trip.Approaching);
+            var camera = Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight");
+            camera.Look.Zoom(10);
+            yield return Within(5, () => camera.Look.Distance > 120);
+            yield return LayoutSettles();
+            // Cross a minute at normal speed before advancing several seconds per frame.
+            AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(bridge.Selected), 600.5);
+            var map = _root.Q("map-clock");
+            var space = _root.Q("space");
+            var capture = Time.captureDeltaTime;
+            var previous = int.MaxValue;
+            try
+            {
+                Time.captureDeltaTime = 1f / 24;
+                foreach (var speed in new[] { 1, 20, 120 })
+                {
+                    bridge.RequestSpeed(speed);
+                    yield return Within(5, () => bridge.Speed == speed);
+                    var rolled = false;
+                    for (var i = 0; i < 48; i++)
+                    {
+                        yield return null;
+                        var seconds = (int)math.ceil(bridge.Trip.UntilMeeting);
+                        Assert.Greater(seconds, 0);
+                        Assert.LessOrEqual(seconds, previous);
+                        Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", Figures(map));
+                        CheckSpaceClock(space, map);
+                        rolled |= Rolling(map);
+                        previous = seconds;
+                    }
+                    Assert.AreEqual(speed == 1, rolled, $"Rolling at {speed}x");
+                }
+            }
+            finally
+            {
+                Time.captureDeltaTime = capture;
+                bridge.RequestSpeed(1);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator LosingAStationWhilePausedClearsTheTripInBothViews()
         {
             yield return new EnterPlayMode();
@@ -30,6 +78,7 @@ namespace SpaceJunkyard.Tests
             var orbit = World.GetComponentData<Orbiter>(anchor);
             var pocket = World.GetComponentData<GarbagePatch>(anchor).PocketOrbit(orbit);
             var trip = bridge.Trip;
+            Assert.IsNotEmpty(bridge.Stations);
             Assert.Less(math.distance(trip.Target.Local, pocket.CalculateCurrentEllipticalPosition(default)), 0.0001f);
             Assert.Greater(math.distance(trip.Target.Local, orbit.CalculateCurrentEllipticalPosition(default)), 1);
             var current = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
@@ -91,6 +140,7 @@ namespace SpaceJunkyard.Tests
                     if (bead.text == FloatingLabel.Timer)
                     {
                         Assert.AreEqual(Figures(mapClock), Figures(label));
+                        Assert.AreEqual(Rolling(mapClock), Rolling(label));
                         clocks++;
                     }
                     if (bead.text == mapClock.Q<Label>(className: "prefix").text)

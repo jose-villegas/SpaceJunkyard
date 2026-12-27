@@ -7,6 +7,8 @@ using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine;
 
@@ -49,6 +51,7 @@ namespace SpaceJunkyard.Presentation
         private Entity _inView;
 
         internal OrbitExposure Exposure { get; } = new();
+        internal List<float4> Stations { get; } = new(12);
         // From the screen, for what is drawn in space.
         internal OrbitColors Colors { get; set; }
         internal int Speed { get; private set; } = GameDynamics.Speeds[0];
@@ -295,17 +298,34 @@ namespace SpaceJunkyard.Presentation
             var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
             var moving = flight.Remaining > 0;
             SystemAPI.TryGetComponent<OrbiterPoint>(entity, out var home);
+            var center = SystemAPI.GetComponent<LocalToWorld>(entity).Position + (float3)PlanetFromShip;
+            Stations.Clear();
             var ring = 0.0;
-            foreach (var (pocket, pocketEntity) in SystemAPI.Query<RefRO<Orbiter>>().WithAll<GarbageSpawnControl>()
+            foreach (var (pocket, source, pocketEntity) in SystemAPI.Query<RefRO<Orbiter>, RefRO<GarbageSpawnControl>>()
                 .WithEntityAccess())
             {
                 if (!SystemAPI.TryGetComponent<OrbiterPoint>(pocketEntity, out var point) || point.Body == home.Body)
                 {
                     ring = System.Math.Max(ring, pocket.ValueRO.Radius);
+                    if (Trip.Approaching)
+                    {
+                        IncludeStation(source.ValueRO.Station, center);
+                    }
                 }
             }
             Reach = FlightView.Reach(moving ? flight.Shape : new OrbitShape(orbit.Radius),
                 moving ? System.Math.Max(flight.Arrival.Radius, Trip.ShipPath.Reach) : 0, ring);
+        }
+
+        private void IncludeStation(Entity station, float3 center)
+        {
+            if (!SystemAPI.HasComponent<Disabled>(station) &&
+                SystemAPI.TryGetComponent<RenderBounds>(station, out var bounds) &&
+                SystemAPI.TryGetComponent<LocalToWorld>(station, out var world))
+            {
+                var radius = math.length(bounds.Value.Extents) * math.length(world.Value.c0.xyz);
+                Stations.Add(new float4(math.transform(world.Value, bounds.Value.Center) - center, radius));
+            }
         }
 
         private void UpdateBurn(Entity entity)
@@ -388,7 +408,7 @@ namespace SpaceJunkyard.Presentation
                 trip.TargetBody = target.Body;
                 trip.Destination = ReadDestination(trip.Goal, order.Target, entity);
             }
-            Trip.Update(trip);
+            Trip.Update(trip, Speed);
         }
 
         private Orbiter ReadDestination(TripGoal goal, Entity target, Entity entity)

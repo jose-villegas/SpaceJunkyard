@@ -213,8 +213,11 @@ namespace SpaceJunkyard.Presentation
         internal double UntilBurn { get; private set; }
         internal double UntilMeeting { get; private set; }
         internal double ToCutoff { get; private set; }
+        internal int MeetingSeconds { get; private set; }
+        internal int BurnSeconds { get; private set; }
+        internal bool FastClock { get; private set; }
 
-        internal void Update(in TripSnapshot trip)
+        internal void Update(in TripSnapshot trip, int speed = 1)
         {
             var phase = trip.Phase();
             Changed = Replaced(trip, phase);
@@ -224,6 +227,9 @@ namespace SpaceJunkyard.Presentation
             UntilMeeting = Active ? math.max(0, flight.UntilArrival) : 0;
             UntilBurn = phase == TripPhase.Waiting ? flight.UntilBurn : 0;
             ToCutoff = phase == TripPhase.SecondBurn && UntilMeeting == 0 ? flight.Remaining : 0;
+            MeetingSeconds = (int)math.ceil(UntilMeeting);
+            BurnSeconds = (int)math.ceil(UntilBurn > 0 ? UntilBurn : ToCutoff);
+            FastClock = speed * UiMotion.Middle >= 1;
             Bars = UntilBurn > 0 && !flight.Phasing;
             Ship = new TripPoint(trip.Body, trip.Orbit, UntilMeeting);
             Target = Active ? new TripPoint(trip.TargetBody, trip.Destination, UntilMeeting) : default;

@@ -29,6 +29,7 @@ namespace SpaceJunkyard.Presentation
         private readonly int[] _columns = new int[Capacity];
         private readonly SalvageHudSystem _bridge;
         private readonly Camera _camera;
+        private readonly MeetingClock _clock;
         private (V3, float)[] _balls = new (V3, float)[4];
         private V3 _center;
         private Quaternion _turn;
@@ -47,8 +48,10 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _shipWay;
         private Vector2 _targetWay;
 
-        internal SpaceMarks(VisualElement root, VisualElement[] others, Camera camera, SalvageHudSystem bridge)
+        internal SpaceMarks(VisualElement root, VisualElement[] others, Camera camera, SalvageHudSystem bridge,
+            MeetingClock clock)
         {
+            _clock = clock;
             _bridge = bridge;
             _camera = camera;
             _space = root.Q("space");
@@ -96,12 +99,25 @@ namespace SpaceJunkyard.Presentation
             var view = View(centerFromCamera);
             Candidates(view, trip);
             var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, Time.unscaledTimeAsDouble);
-            if (_pair && (!ClearOfLabels(seats, _here) || !ClearOfLabels(seats, _there)))
+            if (_pair && (!ClearOfLabels(seats, _here) || !ClearOfLabels(seats, _there) || NearStation(view)))
             {
                 _pair = false;
             }
             Show(seats, trip.Changed);
             _space.MarkDirtyRepaint();
+        }
+
+        private bool NearStation(LabelView view)
+        {
+            foreach (var station in _bridge.Stations)
+            {
+                var center = Local(station.xyz);
+                if (view.Covers(center, station.w, Pair(_here), 9) || view.Covers(center, station.w, Pair(_there), 9))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private LabelView View(Vector3 centerFromCamera)
@@ -161,15 +177,16 @@ namespace SpaceJunkyard.Presentation
                 var meeting = Local(trip.Meeting.Local);
                 var ring = Mathf.Clamp(view.Scale(meeting.Z) * 9, 8, 10);
                 _bridge.SizeRing(ring * Mathf.Max(0.01f, meeting.Z) / _focal);
-                Add(view, Clock, LabelSign.Timer, meeting, ring, Seconds(trip.UntilMeeting));
+                _columns[Clock] = _clock.Places;
+                Add(view, Clock, LabelSign.Timer, meeting, ring, trip.MeetingSeconds);
             }
             if (trip.UntilBurn > 0)
             {
-                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), 7, Seconds(trip.UntilBurn));
+                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), 7, trip.BurnSeconds);
             }
             else if (trip.ToCutoff > 0)
             {
-                Add(view, Burn, LabelSign.Flame, Local(trip.Ship.Local), _clearance, Seconds(trip.ToCutoff));
+                Add(view, Burn, LabelSign.Flame, Local(trip.Ship.Local), _clearance, trip.BurnSeconds);
             }
             else
             {
@@ -243,18 +260,24 @@ namespace SpaceJunkyard.Presentation
         {
             var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
             var shown = 0;
+            FloatingLabel clock = null;
             foreach (var seat in seats)
             {
                 var bit = 1 << seat.Key;
                 var label = _labels[seat.Key];
                 _seats[seat.Key] = seat;
-                if (seat.Number.HasValue)
+                if (seat.IsClock)
                 {
-                    _columns[seat.Second == LabelSign.Timer ? Clock : seat.Key] = seat.Places;
+                    clock = label;
                 }
-                label.Follow(seat, separator, changed || (_shown & bit) == 0);
+                else if (seat.Number.HasValue)
+                {
+                    _columns[seat.Key] = seat.Places;
+                }
+                label.Follow(seat, separator, changed || (_shown & bit) == 0 || seat.Key == Burn && _bridge.Trip.FastClock);
                 shown |= bit;
             }
+            _clock.Mirror(clock, changed);
             Reveal(shown);
         }
 
@@ -278,6 +301,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _visible = _pair = false;
+            _clock.Mirror(null, false);
             _places.Reset();
             Reveal(0);
             _space.MarkDirtyRepaint();
@@ -319,14 +343,12 @@ namespace SpaceJunkyard.Presentation
                     continue;
                 }
                 var seat = _seats[key];
-                var start = Point(seat.Box.Center);
-                start.x += LabelSeat.BeadWidth(seat.First) * seat.Scale / 2 - seat.Box.Half.X;
+                var start = seat.Bead;
                 var end = Point(seat.Mark);
-                var delta = start - end;
-                var stop = end + delta.normalized * seat.Radius;
-                if (ClearLine(key, Pair(start), Pair(stop)))
+                var stop = seat.LeaderEnd(key == Target && _visible);
+                if (start != stop && ClearLine(key, start, stop))
                 {
-                    _labels[key].Point(pen, start, stop, colors, seat.Scale);
+                    _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale);
                 }
                 if ((key == Low || key == High) && Vector2.Distance(end, _vessel) > _clearance + 2)
                 {
@@ -337,6 +359,11 @@ namespace SpaceJunkyard.Presentation
 
         private bool ClearLine(int key, V2 start, V2 end)
         {
+            if (key != Target && _visible &&
+                new LabelBox(Pair(_target), new V2(2 * _radius)).Crosses(start, end, 4))
+            {
+                return false;
+            }
             if (_ship[0].Crosses(start, end, 1))
             {
                 return false;
@@ -369,7 +396,6 @@ namespace SpaceJunkyard.Presentation
             return new V3(v.x, -v.y, v.z);
         }
 
-        private static int Seconds(double seconds) => (int)Math.Ceiling(seconds);
         private static Vector2 Point(V2 point) => new(point.X, point.Y);
         private static V2 Pair(Vector2 point) => new(point.x, point.y);
     }

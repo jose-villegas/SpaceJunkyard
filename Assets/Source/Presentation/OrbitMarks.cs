@@ -12,7 +12,20 @@ namespace SpaceJunkyard.Presentation
             var size = radius > 10 ? 2.2f : 1.4f;
             pen.lineJoin = LineJoin.Round;
             pen.lineCap = LineCap.Round;
-            pen.BeginPath();
+            // Rebuild both strokes so the first cap does not keep the rim's width.
+            DrawCorners(pen, center, radius, ship, clearance, joined, colors.Rim, size + 2);
+            DrawCorners(pen, center, radius, ship, clearance, joined, colors.Target, size);
+            if (berth && !joined && Vector2.Distance(center, ship) > clearance + 3)
+            {
+                Dot(pen, center, size, colors.Target);
+            }
+        }
+
+        private static void DrawCorners(Painter2D pen, Vector2 center, float radius, Vector2 ship, float clearance,
+            bool joined, Color color, float width)
+        {
+            pen.strokeColor = color;
+            pen.lineWidth = width;
             for (var i = 0; i < 4; i++)
             {
                 var side = new Vector2((i & 1) == 0 ? 1 : -1, i < 2 ? 1 : -1);
@@ -22,14 +35,11 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
+                pen.BeginPath();
                 pen.MoveTo(corner - new Vector2(side.x * along, 0));
                 pen.LineTo(corner);
                 pen.LineTo(corner - new Vector2(0, side.y * along));
-            }
-            Stroke(pen, colors, size);
-            if (berth && !joined && Vector2.Distance(center, ship) > clearance + 3)
-            {
-                Dot(pen, center, size, colors.Target);
+                pen.Stroke();
             }
         }
 

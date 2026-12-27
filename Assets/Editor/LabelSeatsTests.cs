@@ -18,6 +18,31 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AClockBesideThePanelKeepsItsBeadCloseToTheRing()
+        {
+            var panel = new LabelBox(new Vector2(543, 134), new Vector2(114, 168));
+            var clock = At(1, LabelSign.Timer, 139, number: 1001);
+            clock.Radius = 9;
+            clock.Outward = -Vector2.UnitX;
+            var seat = _places.Place(View(new[] { panel }), new[] { clock }, 4, 0)[0];
+            Assert.Less(Vector2.Distance(seat.Bead, seat.Mark), 39);
+            Assert.IsFalse(seat.Box.Overlaps(panel, 6));
+        }
+
+        [Test]
+        public void DiagonalLeaderStopsOutsideBothCornerStrokes()
+        {
+            var seat = new LabelSeat
+            {
+                First = LabelSign.Magnet, Radius = 14, Scale = 1, Mark = Center,
+                Box = new LabelBox(Center + new Vector2(32), new Vector2(21))
+            };
+            var target = new LabelBox(Center, new Vector2(28));
+            Assert.IsFalse(target.Crosses(seat.Bead, seat.LeaderEnd(true), 3.5f));
+            Assert.AreEqual(14, Vector2.Distance(seat.LeaderEnd(false), Center), 0.001f);
+        }
+
+        [Test]
         public void ALeaderSkipsTheShipAndDoesNotCutThroughAControl()
         {
             var ship = new LabelBox(Center, new Vector2(30, 20));
@@ -27,6 +52,16 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(ship.Crosses(Center + new Vector2(-30, 12), Center + new Vector2(30, 12), 1));
             Assert.IsFalse(ship.Crosses(Center + new Vector2(-40, 4), Center + new Vector2(0, 20), 1));
             Assert.IsTrue(ship.Crosses(Center + new Vector2(-40, 0), Center + new Vector2(0, 16), 1));
+        }
+
+        [Test]
+        public void AStationCanCoverAChevronEvenWhenItsCentreIsClear()
+        {
+            var view = View();
+            var mark = Center + new Vector2(18, 0);
+            Assert.IsTrue(view.Covers(new Vector3(0, 0, 10), 1, mark, 9));
+            Assert.IsFalse(view.Covers(new Vector3(0, 0, 30), 1, mark, 9));
+            Assert.IsFalse(view.Covers(new Vector3(0, 0, -1), 1, Center, 9));
         }
 
         [Test]

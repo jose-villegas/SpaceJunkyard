@@ -25,7 +25,6 @@ namespace SpaceJunkyard.Presentation
         private ILocalizer _text;
         private int _seconds = -1;
         private int _burnPlaces;
-        private int _minutePlaces;
         private int _lowPlaces;
         private int _highPlaces;
         private bool _resizeRadii;
@@ -49,6 +48,8 @@ namespace SpaceJunkyard.Presentation
         private float _scale;
         private bool _drawn;
         private OrbitColors _colors;
+
+        internal MeetingClock Meeting { get; } = new();
 
         // The spoken forms keep the full names in the player's language.
         internal string ArrivalName
@@ -143,7 +144,8 @@ namespace SpaceJunkyard.Presentation
         internal void Folded(TripPrediction trip, bool justFolded)
         {
             Follow(trip);
-            var seconds = (int)math.ceil(trip.UntilMeeting);
+            var seconds = trip.MeetingSeconds;
+            Meeting.Publish(trip, _folded, justFolded);
             if (seconds == _seconds && !justFolded)
             {
                 return;
@@ -151,10 +153,6 @@ namespace SpaceJunkyard.Presentation
             if (justFolded || _seconds <= 0 || seconds == 0)
             {
                 _folded.EnableInClassList("flying", seconds > 0);
-            }
-            if (seconds > 0)
-            {
-                _folded.Show(seconds, LabelNumber.Seconds, ref _minutePlaces, justFolded || _seconds <= 0);
             }
             _seconds = seconds;
             _reader.ArrivalChanged();
@@ -206,7 +204,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _seconds = int.MinValue;
                 _burnTime = -1;
-                _minutePlaces = _burnPlaces = _lowPlaces = _highPlaces = 0;
+                _burnPlaces = _lowPlaces = _highPlaces = 0;
                 _resizeRadii = true;
             }
         }
@@ -238,7 +236,8 @@ namespace SpaceJunkyard.Presentation
 
         private void UpdateArrival(TripPrediction trip)
         {
-            var seconds = trip.Approaching ? (int)math.ceil(trip.UntilMeeting) : trip.Phase == TripPhase.Arrived ? 0 : -1;
+            var seconds = trip.Approaching ? trip.MeetingSeconds : trip.Phase == TripPhase.Arrived ? 0 : -1;
+            Meeting.Publish(trip, _clock, _seconds <= 0 && seconds > 0);
             if (seconds == _seconds && !trip.Changed)
             {
                 return;
@@ -252,7 +251,6 @@ namespace SpaceJunkyard.Presentation
             if (seconds > 0)
             {
                 _clock.Signs(trip.TargetSign, LabelSign.Timer, true);
-                _clock.Show(seconds, LabelNumber.Seconds, ref _minutePlaces, snap);
             }
             else
             {
@@ -263,7 +261,7 @@ namespace SpaceJunkyard.Presentation
 
         private void UpdateBurn(TripPrediction trip)
         {
-            var seconds = (int)math.ceil(trip.UntilBurn > 0 ? trip.UntilBurn : trip.ToCutoff);
+            var seconds = trip.BurnSeconds;
             if (seconds == _burnTime && !trip.Changed)
             {
                 return;
@@ -274,14 +272,14 @@ namespace SpaceJunkyard.Presentation
             }
             if (seconds > 0)
             {
-                _flame.Show(seconds, LabelNumber.Seconds, ref _burnPlaces, _burnTime <= 0 || trip.Changed);
+                _flame.Show(seconds, LabelNumber.Seconds, ref _burnPlaces, _burnTime <= 0 || trip.Changed || trip.FastClock);
             }
             else
             {
                 _burnPlaces = 0;
             }
             _burnTime = seconds;
-            _times.EnableInClassList("long-wait", seconds > 0 && _minutePlaces + _burnPlaces >= 10);
+            _times.EnableInClassList("long-wait", seconds > 0 && Meeting.Places + _burnPlaces >= 10);
             _reader.ArrivalChanged();
         }
 

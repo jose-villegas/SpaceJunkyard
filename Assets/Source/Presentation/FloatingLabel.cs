@@ -117,7 +117,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Signs(seat.First, seat.Second, seat.Number.HasValue);
             }
-            if (seat.Number is int value)
+            if (seat.Number is int value && !seat.IsClock)
             {
                 var places = seat.Places;
                 Show(value, seat.Kind, ref places, snap || changed, separator);
@@ -179,7 +179,7 @@ namespace SpaceJunkyard.Presentation
             var side = new Vector2(-direction.y, direction.x) * (6 * scale);
             pen.BeginPath();
             pen.MoveTo(centre + side);
-            pen.LineTo(centre + direction * (_bead.layout.height * 0.81f * scale));
+            pen.LineTo(Vector2.MoveTowards(centre, mark, _bead.layout.height * 0.81f * scale));
             pen.LineTo(centre - side);
             pen.ClosePath();
             pen.fillColor = colors.BeadTip;
@@ -284,6 +284,66 @@ namespace SpaceJunkyard.Presentation
             {
                 _drum.Show(digits, direction);
             }
+        }
+    }
+
+    // Both faces start the same turn in the same panel update. A new face, a skipped tick or
+    // a change to fast time finishes every outgoing digit together, even across a minute carry.
+    internal sealed class MeetingClock
+    {
+        private FloatingLabel _map;
+        private FloatingLabel _space;
+        private int _seconds;
+        private int _places;
+        private bool _fast;
+        private double _lastTick;
+
+        internal int Places => _places;
+
+        internal void Publish(TripPrediction trip, FloatingLabel map, bool reset)
+        {
+            var seconds = trip.MeetingSeconds;
+            if (trip.Changed)
+            {
+                _places = 0;
+            }
+            if (!reset && !trip.Changed && _map == map && _seconds == seconds && _fast == trip.FastClock)
+            {
+                return;
+            }
+            var now = Time.unscaledTimeAsDouble;
+            var snap = reset || trip.Changed || _map != map || trip.FastClock ||
+                _seconds - seconds != 1 || now - _lastTick < UiMotion.Middle;
+            _map = map;
+            _fast = trip.FastClock;
+            _seconds = seconds;
+            _lastTick = now;
+            if (seconds > 0)
+            {
+                Display(snap);
+            }
+            else
+            {
+                _space = null;
+            }
+        }
+
+        internal void Mirror(FloatingLabel label, bool reset)
+        {
+            if (_space != label || reset)
+            {
+                _space = label;
+                if (label != null && _seconds > 0)
+                {
+                    Display(true);
+                }
+            }
+        }
+
+        private void Display(bool snap)
+        {
+            _map.Show(_seconds, LabelNumber.Seconds, ref _places, snap);
+            _space?.Show(_seconds, LabelNumber.Seconds, ref _places, snap);
         }
     }
 
