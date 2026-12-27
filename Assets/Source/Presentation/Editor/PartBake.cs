@@ -68,12 +68,13 @@ namespace SpaceJunkyard.Presentation.Editor
             var flame = Vector(definition.Flame, "Flame");
             Expect(math.all(flame.yz == 0), "A Flame leaves the part along x.");
             Expect(flame.x >= 0, "A Flame cannot turn yet, so its place along x is not below zero.");
-            var (away, front) = Stand(definition);
-            var (rig, place) = Rig(definition.Rig, away);
+            var stand = Stand(definition, hull, flame.x > 0, bodies);
+            var (rig, place) = Rig(definition.Rig, stand.Out);
             // Only now, because nobody would throw away the asset of a definition that was refused.
             var part = ScriptableObject.CreateInstance<BakedPart>();
             part.Hull = hull;
-            (part.Out, part.Front, part.Rig, part.RigPlace) = (away, front, rig, place);
+            (part.Out, part.Front, part.Pivot, part.Ends) = (stand.Out, stand.Front, stand.Pivot, stand.Ends);
+            (part.Rig, part.RigPlace) = (rig, place);
             (part.Color, part.Shapes, part.Dents, part.Grooves, part.Marks) = (color, bodies, dents, grooves, marks);
             (part.Solids, part.HalfFilled, part.Flame) = (IsBowl(bodies) ? BowlSolids(solids[0], bodies[1]) : solids, halfFilled, flame);
             foreach (var solid in solids)
@@ -87,16 +88,54 @@ namespace SpaceJunkyard.Presentation.Editor
             return part;
         }
 
-        private static (float3 Out, float3 Front) Stand(PartDefinition definition)
+        private static PartStand Stand(PartDefinition definition, bool hull, bool engine, PartShape[] shapes)
         {
-            var (away, front) = (Vector(definition.Out, "Out"), Vector(definition.Front, "Front"));
-            if (math.all(away == 0) && math.all(front == 0))
+            var stand = new PartStand
             {
-                return default;
+                Out = Vector(definition.Out, "Out"), Front = Vector(definition.Front, "Front"), Pivot = Vector(definition.Pivot, "Pivot")
+            };
+            var ends = definition.Ends ?? Array.Empty<double>();
+            if (hull)
+            {
+                Expect(math.all(stand.Out == 0) && math.all(stand.Front == 0) && math.all(stand.Pivot == 0) && ends.Length == 0,
+                    "A hull stands on nothing, so it has no Out, Front, Pivot or Ends.");
+                return stand;
             }
-            Expect(IsAxis(away) && IsAxis(front), "Out and Front are both given, each as 1 or -1 along one axis.");
-            Expect(math.dot(away, front) == 0, "Front is square to Out.");
-            return (away, front);
+            Expect(IsAxis(stand.Out) && IsAxis(stand.Front), "Out and Front are both given, each as 1 or -1 along one axis.");
+            Expect(math.dot(stand.Out, stand.Front) == 0, "Front is square to Out.");
+            // Then the mirror image of a part is a turn of the same part.
+            Expect(stand.Pivot.z == 0 && stand.Out.z == 0 && stand.Front.z == 0, "Out, Front and Pivot have no z, so that both sides of a ship can be alike.");
+            var solids = shapes.Select(shape => new TableShape(shape)).ToArray();
+            ExpectInClay(solids, stand.Pivot, stand.Out, "Pivot");
+            Expect(ends.Length <= 2, $"A part touches with up to two Ends, not {ends.Length}.");
+            Expect(ends.Length == 0 || stand.Front.x != 0, "Only a part whose Front is along x has Ends.");
+            foreach (var number in ends)
+            {
+                var end = Within(number, -Most, Most, "Ends");
+                var side = end < 0 ? 0 : 1;
+                Expect(end != 0 && stand.Ends[side] == 0, "Two Ends lie on either side of the middle.");
+                Expect(!engine || end < 0, "An engine cannot stand on its Flame.");
+                ExpectInClay(solids, new float3(end, 0, 0), new float3(-math.sign(end), 0, 0), "End");
+                stand.Ends[side] = end;
+            }
+            return stand;
+        }
+
+        // A part goes in as deep as there is clay below this point.
+        private static void ExpectInClay(TableShape[] shapes, float3 point, float3 away, string what)
+        {
+            var distance = shapes[0].Distance(point);
+            var (below, above) = (shapes[0].Extent(-away), shapes[0].Extent(away));
+            foreach (var shape in shapes.Skip(1))
+            {
+                distance = shape.Join(distance, shape.Distance(point));
+                below = shape.Cuts ? below : math.max(below, shape.Extent(-away));
+                above = shape.Cuts ? above : math.max(above, shape.Extent(away));
+            }
+            Expect(distance < 0, $"The {what} lies in the clay of the part, not outside of it or in a cut.");
+            var depth = below + math.dot(point, away);
+            Expect(depth >= Seat.Least - Rounding && depth <= Seat.Most * (below + above) + Rounding,
+                $"Below the {what} there is {Say(depth)} of clay. It has to be {Say(Seat.Least)} to {Say(Seat.Most * (below + above))}.");
         }
 
         private static bool IsAxis(float3 way)
@@ -112,7 +151,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 Expect(math.all(place == 0), "A Rig needs a Name.");
                 return ("", 0);
             }
-            Expect(math.any(away != 0), "A part with a Rig needs an Out and a Front.");
+            Expect(math.any(away != 0), "A hull carries no Rig.");
             var height = math.dot(place, away);
             Expect(height >= 0 && math.all(place == height * away), "The Place of a Rig is straight out from the middle of the part.");
             return (rig.Name, place);

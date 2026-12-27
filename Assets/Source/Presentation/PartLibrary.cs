@@ -16,6 +16,7 @@ namespace SpaceJunkyard.Presentation
         private static Dictionary<string, ushort> _places = new();
         private static Dictionary<string, float> _nozzles = new();
         private static Dictionary<string, SolarMast> _masts = new();
+        private static Dictionary<string, PartStand> _stands = new();
         private static JobHandle _reading;
 
         // The Editor has done this before, unless parts could not be loaded then.
@@ -59,12 +60,21 @@ namespace SpaceJunkyard.Presentation
             _places = modules.Select((module, place) => (module.Id, Place: (ushort)place)).ToDictionary(entry => entry.Id, entry => entry.Place);
             _nozzles = modules.Where(module => baked[module.Id].Flame.x != 0).ToDictionary(module => module.Id, module => baked[module.Id].Flame.x);
             _masts = modules.Where(module => !string.IsNullOrEmpty(baked[module.Id].Rig)).ToDictionary(module => module.Id, module => Mast(baked[module.Id]));
+            _stands = modules.Where(module => !module.Root).ToDictionary(module => module.Id, module => Stand(baked[module.Id]));
         }
 
         private static SolarMast Mast(BakedPart part)
         {
-            var turn = new quaternion(new float3x3(part.Front, math.cross(part.Out, part.Front), part.Out));
-            return new SolarMast { Hinge = new RigidTransform(turn, part.RigPlace), Length = math.length(part.RigPlace) };
+            return new SolarMast { Hinge = new RigidTransform(Stand(part).Frame, part.RigPlace), Length = math.length(part.RigPlace) };
+        }
+
+        private static PartStand Stand(BakedPart part)
+        {
+            return new PartStand
+            {
+                Out = part.Out, Front = part.Front, Pivot = part.Pivot, Ends = part.Ends, Engine = part.Flame.x != 0,
+                Rig = !string.IsNullOrEmpty(part.Rig)
+            };
         }
 
         // For jobs that read the table and may be left to end on their own. The game never fills it again, so it need not know.
@@ -90,6 +100,12 @@ namespace SpaceJunkyard.Presentation
         internal static bool TryFindMast(string id, out SolarMast mast)
         {
             return _masts.TryGetValue(id, out mast);
+        }
+
+        // How a part stands on the clay. False for the hull, which stands on nothing.
+        internal static bool TryFindStand(string id, out PartStand stand)
+        {
+            return _stands.TryGetValue(id, out stand);
         }
     }
 }

@@ -77,6 +77,14 @@ namespace SpaceJunkyard.Presentation
             return depth;
         }
 
+        // The middle of the thickest clay that a piece shares with the ship, or null if it does not hold anywhere.
+        internal static float3? Shared(in ClayField ship, in ClayPiece piece)
+        {
+            using var result = new NativeReference<float4>(Allocator.TempJob);
+            new SharedJob { Search = new SeatSearch(ship, default), Piece = piece, Result = result }.Run();
+            return result.Value.w > 0 ? result.Value.xyz : null;
+        }
+
         [BurstCompile]
         private struct FromJob : IJob
         {
@@ -91,6 +99,19 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 Result.Value = Search.From(Along, Piece, Start, Direction, Share);
+            }
+        }
+
+        [BurstCompile]
+        private struct SharedJob : IJob
+        {
+            internal SeatSearch Search;
+            internal ClayPiece Piece;
+            internal NativeReference<float4> Result;
+
+            public void Execute()
+            {
+                Result.Value = Search.Shared(new ShipSolid { Piece = Piece });
             }
         }
 

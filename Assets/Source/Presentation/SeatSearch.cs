@@ -79,6 +79,28 @@ namespace SpaceJunkyard.Presentation
             return check;
         }
 
+        // The middle of the thickest clay that a piece from outside of the field shares with it, and how thick that is.
+        internal float4 Shared(in ShipSolid held)
+        {
+            var best = new float4(0);
+            var extents = held.Extents();
+            for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
+            {
+                var other = Solid(i);
+                for (var j = 0; j < held.FilledParts() && Near(held, extents, other); j++)
+                {
+                    for (var k = 0; k < other.FilledParts(); k++)
+                    {
+                        var (a, b) = (held.FilledPart(j), other.FilledPart(k));
+                        var depth = SolidPart.Depth(a, held.Piece, b, other.Piece, ref _work);
+                        best = depth > best.w
+                            ? new float4(SolidPart.Middle(a, held.Piece, b, other.Piece, depth, ref _work), depth) : best;
+                    }
+                }
+            }
+            return best;
+        }
+
         // The shortest way to where the piece sits as deep in another one as wanted.
         private float Reach(in ShipSolid held, PartSet along, float3 direction, float share)
         {

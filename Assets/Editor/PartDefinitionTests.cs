@@ -89,7 +89,8 @@ namespace SpaceJunkyard.Tests
         public void APartCanStandAndCarryARig()
         {
             var plain = Bake(Box);
-            Assert.AreEqual((float3.zero, float3.zero, "", float3.zero), (plain.Out, plain.Front, plain.Rig, plain.RigPlace));
+            Assert.AreEqual((math.up(), math.left(), "", float3.zero), (plain.Out, plain.Front, plain.Rig, plain.RigPlace));
+            Assert.AreEqual((float3.zero, float2.zero), (plain.Pivot, plain.Ends));
             var definition = PartDefinition.Read("{\"Version\":1,\"Id\":\"a\",\"Color\":\"mint\",\"Shapes\":[{\"Shape\":\"ball\",\"Size\":[0.48]}]," +
                 "\"Out\":[0,1,0],\"Front\":[1,0,0],\"Rig\":{\"Name\":\"solar.wing\",\"Place\":[0,1.73,0]}}");
             foreach (var part in new[] { definition, PartDefinition.Read(UnityEngine.JsonUtility.ToJson(definition)) }.Select(PartBake.Bake))
@@ -105,8 +106,8 @@ namespace SpaceJunkyard.Tests
         [TestCase("\"Out\":[0,0.7,0.7],\"Front\":[1,0,0]", "one axis")]
         [TestCase("\"Out\":[0,2,0],\"Front\":[1,0,0]", "one axis")]
         [TestCase("\"Out\":[0,1,0],\"Front\":[0,-1,0]", "square")]
-        [TestCase("\"Rig\":{\"Name\":\"a\"}", "needs an Out")]
-        [TestCase("\"Rig\":{\"Place\":[0,1,0]}", "needs a Name")]
+        [TestCase("\"Rig\":{\"Name\":\"a\"}", "both given")]
+        [TestCase("\"Out\":[0,1,0],\"Front\":[1,0,0],\"Rig\":{\"Place\":[0,1,0]}", "needs a Name")]
         [TestCase("\"Out\":[0,1,0],\"Front\":[1,0,0],\"Rig\":{\"Name\":\"a\",\"Place\":[0.1,1,0]}", "straight out")]
         [TestCase("\"Out\":[0,1,0],\"Front\":[1,0,0],\"Rig\":{\"Name\":\"a\",\"Place\":[0,-1,0]}", "straight out")]
         [TestCase("\"Rig\":{\"Glow\":1}", "Rig.Glow")]
@@ -115,6 +116,38 @@ namespace SpaceJunkyard.Tests
         {
             var text = $"{{\"Version\":1,\"Id\":\"a\",\"Color\":\"mint\",\"Shapes\":[{Box}],{fields}}}";
             StringAssert.Contains(reason, Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(text))).Message);
+        }
+
+        [TestCase("\"Pivot\":[0,-0.6,0]", "Pivot lies in the clay")]
+        [TestCase("\"Pivot\":[0,-0.48,0]", "0.02 of clay")]
+        [TestCase("\"Pivot\":[0,0.2,0]", "0.7 of clay")]
+        [TestCase("\"Pivot\":[0,0,0.1]", "no z")]
+        [TestCase("\"Ends\":[0.2,0.3]", "either side")]
+        [TestCase("\"Ends\":[0]", "either side")]
+        [TestCase("\"Ends\":[-0.3,0.2,0.3]", "up to two")]
+        [TestCase("\"Ends\":[-0.6]", "End lies in the clay")]
+        [TestCase("\"Ends\":[-0.48]", "Below the End")]
+        [TestCase("\"Flame\":[0.5,0,0],\"Ends\":[0.4]", "Flame")]
+        public void AStandThatCannotHoldIsRefused(string fields, string reason)
+        {
+            StringAssert.Contains(reason, Standing($"\"Out\":[0,1,0],\"Front\":[-1,0,0],{fields}"));
+        }
+
+        [Test]
+        public void APartStandsWhereItHasClay()
+        {
+            StringAssert.Contains("no z", Standing("\"Out\":[0,0,1],\"Front\":[-1,0,0]"));
+            StringAssert.Contains("along x", Standing("\"Out\":[1,0,0],\"Front\":[0,1,0],\"Ends\":[0.3]"));
+            StringAssert.Contains("in a cut", Refusal($"{Box},{{\"Shape\":\"ball\",\"Does\":\"cut\",\"Size\":[0.6]}}"));
+            var definition = PartDefinition.Read(Text(Box, "", role: "hull"));
+            definition.Pivot = new double[] { 0, -0.2, 0 };
+            StringAssert.Contains("stands on nothing", Assert.Throws<FormatException>(() => PartBake.Bake(definition)).Message);
+        }
+
+        private static string Standing(string fields)
+        {
+            var text = $"{{\"Version\":1,\"Id\":\"a\",\"Color\":\"mint\",\"Shapes\":[{Box}],{fields}}}";
+            return Assert.Throws<FormatException>(() => PartBake.Bake(PartDefinition.Read(text))).Message;
         }
 
         // Saves and pictures go by the Id, the build check and whoever looks for it by the file.
@@ -161,12 +194,12 @@ namespace SpaceJunkyard.Tests
         }
 
         // Points of the clay itself, for shapes off their axis and with holes: none may lie outside of the bounds or solids.
-        [TestCase("{\"Shape\":\"cylinder\",\"Place\":[0.2,0.3,-0.4],\"Size\":[0.8,0.9],\"Round\":0.1}")]
-        [TestCase("{\"Shape\":\"ring\",\"Place\":[0.1,-0.3,0.35],\"Size\":[1,0.2]}")]
-        [TestCase("{\"Shape\":\"box\",\"Size\":[1,0.8,0.6],\"Round\":0.1},{\"Shape\":\"ring\",\"Does\":\"melt\",\"Soft\":0.3,\"Place\":[0.3,0.1,0],\"Size\":[1.1,0.2]}")]
-        public void NoClayLiesOutsideOfTheBounds(string shapes)
+        [TestCase("{\"Shape\":\"cylinder\",\"Place\":[0.2,0.3,-0.4],\"Size\":[0.8,0.9],\"Round\":0.1}", "0.2,0.3,0")]
+        [TestCase("{\"Shape\":\"ring\",\"Place\":[0.1,-0.3,0.35],\"Size\":[1,0.2]}", "0.1,-0.494,0")]
+        [TestCase("{\"Shape\":\"box\",\"Size\":[1,0.8,0.6],\"Round\":0.1},{\"Shape\":\"ring\",\"Does\":\"melt\",\"Soft\":0.3,\"Place\":[0.3,0.1,0],\"Size\":[1.1,0.2]}", "")]
+        public void NoClayLiesOutsideOfTheBounds(string shapes, string pivot)
         {
-            var part = Bake(shapes);
+            var part = Bake(shapes, pivot: pivot);
             var random = new Random(11);
             var inside = 0;
             for (var i = 0; i < 40000; i++)
@@ -192,7 +225,7 @@ namespace SpaceJunkyard.Tests
         public void OnlyACrispBowlIsSplit(string height, string soft, int solids)
         {
             var part = Bake("{\"Shape\":\"box\",\"Size\":[0.8,0.8,0.8],\"Round\":0.1}," +
-                $"{{\"Shape\":\"box\",\"Does\":\"cut\",\"Place\":[0,{height},0],\"Size\":[0.4,0.5,0.4],\"Round\":0.05{soft}}}");
+                $"{{\"Shape\":\"box\",\"Does\":\"cut\",\"Place\":[0,{height},0],\"Size\":[0.4,0.5,0.4],\"Round\":0.05{soft}}}", pivot: "0,-0.33,0");
             Assert.AreEqual(solids, part.Solids.Length);
             Assert.AreEqual(new float3(0.4f), part.Size, "Its walls go on as they were");
         }
@@ -276,8 +309,8 @@ namespace SpaceJunkyard.Tests
             const string cut = "{\"Shape\":\"ball\",\"Does\":\"cut\",\"Size\":[0.6]}";
             const string ball = "{\"Shape\":\"ball\",\"Size\":[0.4]}";
             Assert.Less(Distance(Bake($"{Box},{cut},{ball}"), 0), 0, "Added after the cut");
-            Assert.Greater(Distance(Bake($"{Box},{ball},{cut}"), 0), 0, "Cut after it was added");
-            var soft = Bake($"{Box},{cut.Replace("}", ",\"Soft\":0.1}")}");
+            Assert.Greater(Distance(Bake($"{Box},{ball},{cut}", pivot: "0,-0.4,0"), 0), 0, "Cut after it was added");
+            var soft = Bake($"{Box},{cut.Replace("}", ",\"Soft\":0.1}")}", pivot: "0,-0.4,0");
             Assert.AreEqual((true, 0.1f), (soft.Shapes[1].Cuts, soft.Shapes[1].Soft));
             Assert.AreEqual(1, soft.Solids.Length, "A cut is no solid");
             Assert.AreEqual(0, soft.Solids[0].Radius, "Nor does it swell");
@@ -443,9 +476,9 @@ namespace SpaceJunkyard.Tests
             return part;
         }
 
-        private BakedPart Bake(string shapes, string stamps = "", string role = "")
+        private BakedPart Bake(string shapes, string stamps = "", string role = "", string pivot = "")
         {
-            return Keep(PartBake.Bake(PartDefinition.Read(Text(shapes, stamps, role: role))));
+            return Keep(PartBake.Bake(PartDefinition.Read(Text(shapes, stamps, role: role, pivot: pivot))));
         }
 
         private static BakedPart Load(string id)
@@ -455,9 +488,10 @@ namespace SpaceJunkyard.Tests
             return part;
         }
 
-        private static string Text(string shapes, string stamps, string id = "a", string role = "")
+        private static string Text(string shapes, string stamps, string id = "a", string role = "", string pivot = "")
         {
-            return $"{{\"Version\":1,\"Id\":\"{id}\",\"Role\":\"{role}\",\"Color\":\"mint\",\"Shapes\":[{shapes}],\"Stamps\":[{stamps}]}}";
+            var stand = role == "hull" ? "" : $",\"Out\":[0,1,0],\"Front\":[-1,0,0],\"Pivot\":[{pivot}]";
+            return $"{{\"Version\":1,\"Id\":\"{id}\",\"Role\":\"{role}\",\"Color\":\"mint\",\"Shapes\":[{shapes}],\"Stamps\":[{stamps}]{stand}}}";
         }
 
         private static string Refusal(string shapes, string stamps = "", string role = "")

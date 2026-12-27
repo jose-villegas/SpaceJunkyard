@@ -273,7 +273,7 @@ namespace SpaceJunkyard.Presentation
         private Pose PoseAt(Vector2 position)
         {
             var part = _draft.Blueprint.Parts[_selected];
-            if (!PartLibrary.TryFindMast(part.Id, out var mast))
+            if (!PartLibrary.TryFindStand(part.Id, out var stand) || !stand.Rig)
             {
                 return new Pose(SpotAt(position), part.Rotation);
             }
@@ -285,19 +285,19 @@ namespace SpaceJunkyard.Presentation
             var far = _camera.farClipPlane;
             var over = new Ray(ray.origin + _grabOffset, ray.direction);
             over = _behind ? new Ray(over.GetPoint(far), -over.direction) : over;
-            var footing = Ground();
+            var footing = Ground(Load().Parts);
             var depth = footing.Depth(over, far);
             if (depth >= far)
             {
                 return new Pose(YardView.PointAt(ray, _bench) + _grabOffset, part.Rotation);
             }
-            var pose = footing.At(over.GetPoint(depth), part.Rotation, mast);
+            var pose = footing.At(over.GetPoint(depth), part.Rotation, stand);
             _bench = YardView.DragPlane(_eye.rotation, pose.position - _grabOffset);
             return pose;
         }
 
-        // The clay without the part in hand and what hangs on it.
-        private Footing Ground()
+        // The clay without a part and what hangs on it.
+        private Footing Ground(IReadOnlyList<int> without)
         {
             var footing = new Footing { Clay = new ClayField { Blend = _field.Blend } };
             var piece = 0;
@@ -307,7 +307,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                if (piece < _field.Pieces.Length && !Load().Parts.Contains(i))
+                if (piece < _field.Pieces.Length && !without.Contains(i))
                 {
                     footing.Clay.Pieces.Add(_field.Pieces[piece]);
                 }
@@ -668,17 +668,17 @@ namespace SpaceJunkyard.Presentation
             return new Ray(_ship.InverseTransformPoint(ray.origin), _ship.InverseTransformDirection(ray.direction));
         }
 
-        // Where a part shows on the panel.
-        private Vector2 SpotOf(ShipPart part)
+        // Where a place on the ship shows on the panel.
+        private Vector2 SpotOf(Vector3 place)
         {
-            var point = _camera.WorldToViewportPoint(_ship.TransformPoint(part.Position));
+            var point = _camera.WorldToViewportPoint(_ship.TransformPoint(place));
             return new Vector2(point.x, 1 - point.y) * PanelSize();
         }
 
         // What a part takes of the panel, from side to side and from top to bottom.
         private Rect OutlineOf(ShipPart part)
         {
-            var spot = SpotOf(part);
+            var spot = SpotOf(part.Position);
             var across = (ShipClay.Span(part, _eye.right) - Vector3.Dot(part.Position, _eye.right)) / PerPoint();
             var along = (ShipClay.Span(part, _eye.up) - Vector3.Dot(part.Position, _eye.up)) / PerPoint();
             return Rect.MinMaxRect(spot.x + across.x, spot.y - along.y, spot.x + across.y, spot.y - along.x);

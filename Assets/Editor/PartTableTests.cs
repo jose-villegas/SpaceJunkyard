@@ -177,6 +177,21 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void EveryPartButTheHullStands()
+        {
+            foreach (var module in ShipBlueprintTests.Catalog().Modules)
+            {
+                Assert.AreEqual(!module.Root, PartLibrary.TryFindStand(module.Id, out var stand), module.Id);
+                Assert.AreEqual(module.Id == ShipClay.Wing, stand.Rig, module.Id);
+                Assert.AreEqual(module.Id == ShipClay.Booster, stand.Engine, module.Id);
+                Assert.AreEqual(!module.Root && module.Id != ShipClay.Wing, stand.Long, module.Id);
+            }
+            PartLibrary.TryFindStand(ShipClay.Booster, out var booster);
+            Assert.AreEqual((math.up(), math.left()), (booster.Out, booster.Front));
+            Assert.AreEqual((new float3(0, -0.57f, 0), new float2(-1.28f, 0)), (booster.Pivot, booster.Ends));
+        }
+
+        [Test]
         public void OnlyTheWingHasAMast()
         {
             foreach (var module in ShipBlueprintTests.Catalog().Modules)

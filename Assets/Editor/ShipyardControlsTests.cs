@@ -105,6 +105,9 @@ namespace SpaceJunkyard.Tests
                 Tap(id);
                 Press("turn");
                 var start = Part(1).Position;
+                yield return null;
+                var foot = Field<Vector3>(_yard, "_foot");
+                Assert.Less(Presentation.ShipSolid.Hull.Distance(start + foot), 0.01f, "It turns about a point in the clay");
                 for (var axis = 0; axis < 3; axis++)
                 {
                     foreach (var (angle, mouse) in new[] { (40, false), (-110, true), (370, false) })
@@ -113,7 +116,7 @@ namespace SpaceJunkyard.Tests
                         var where = $"{id}, axis {axis}, {angle} degrees";
                         var goal = Quaternion.AngleAxis(angle, ShipAxes[axis]);
                         Assert.Less(Quaternion.Angle(goal, Part(1).Rotation), 4, where);
-                        Assert.AreEqual(start, Part(1).Position, where);
+                        AssertNear(start + foot, Part(1).Position + Part(1).Rotation * foot);
                         Press("undo");
                         Assert.AreEqual(Quaternion.identity, Part(1).Rotation, where);
                         Choose(start);
@@ -147,6 +150,8 @@ namespace SpaceJunkyard.Tests
             {
                 Press(mode);
                 yield return Hear(mode, "Tap");
+                yield return null;
+                var foot = Field<Vector3>(_yard, "_foot");
                 var axes = new HashSet<int>();
                 foreach (var (key, back) in new[] { (KeyCode.RightArrow, KeyCode.LeftArrow), (KeyCode.UpArrow, KeyCode.DownArrow),
                     (KeyCode.PageUp, KeyCode.PageDown) })
@@ -166,7 +171,7 @@ namespace SpaceJunkyard.Tests
                         Part(1).Rotation.ToAngleAxis(out var angle, out var around);
                         Assert.AreEqual(15, angle, 0.01f);
                         axes.Add(Enumerable.Range(0, 3).Single(axis => Mathf.Abs(Mathf.Abs(around[axis]) - 1) < 1e-3f));
-                        Assert.AreEqual(home, Part(1).Position);
+                        AssertNear(home + foot, Part(1).Position + Part(1).Rotation * foot);
                     }
                     yield return Hear($"{key}", "Place");
                     yield return null;

@@ -102,6 +102,22 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheSharedClayIsInBoth()
+        {
+            foreach (var part in new[] { Part(Hold, 2.1f, -0.14f, 0), Part(Booster, -2.9f, -0.13f, 1.7f), Part(Tank, -0.2f, 1.2f, 0.6f) })
+            {
+                var middle = Seat.Shared(new ClayField(), PartJoinTests.Piece(part));
+                Assert.IsNotNull(middle, part.Id);
+                Assert.LessOrEqual(Solid(part).Distance(middle.Value), 0.001f, part.Id);
+                Assert.LessOrEqual(ShipSolid.Hull.Distance(middle.Value), 0.001f, part.Id);
+            }
+            Assert.IsNull(Seat.Shared(new ClayField(), PartJoinTests.Piece(Part(Tank, 0, 0, 4))));
+            var other = Field(Part(Tank, 0, 0, 4.8f));
+            var between = Seat.Shared(other, PartJoinTests.Piece(Part(Tank, 0, 0, 4))).Value;
+            Assert.Less(math.distance(new float3(0, 0, 4.4f), between), 0.23f, "Of two tanks side by side");
+        }
+
+        [Test]
         public void APartInsideAnotherIsAsDeepAsItIsThick()
         {
             var tank = Part(Tank, -0.12f, -0.14f, 0);

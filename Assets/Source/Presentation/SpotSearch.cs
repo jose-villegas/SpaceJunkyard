@@ -9,7 +9,7 @@ namespace SpaceJunkyard.Presentation
         private readonly ShipBlueprint _ship;
         private readonly string _id;
         private readonly bool _stands;
-        private readonly SolarMast _mast;
+        private readonly PartStand _stand;
         // The ship as it is.
         private readonly WingClearance _wings;
         private readonly bool _openWings;
@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Presentation
         {
             _ship = ship;
             _id = id;
-            _stands = PartLibrary.TryFindMast(id, out _mast);
+            _stands = PartLibrary.TryFindStand(id, out _stand) && _stand.Rig;
             _wings = new WingClearance { Field = ShipClay.Build(ship), Wings = ShipClay.Masts(ship) };
             var wings = _wings;
             _openWings = openWings && !wings.Blocked();
@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
             pose = new Pose(spot, Quaternion.identity);
             if (_stands)
             {
-                pose = new Footing { Clay = _wings.Field }.At(spot, pose.rotation, _mast);
+                pose = new Footing { Clay = _wings.Field }.At(spot, pose.rotation, _stand);
             }
             foreach (var part in _ship.Parts)
             {
