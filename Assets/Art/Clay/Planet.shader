@@ -136,6 +136,9 @@ Shader "SpaceJunkyard/Planet"
             half4 PlanetFragment(PlanetSurface input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                // With multisampling a pixel at the edge of a triangle can lie outside it and read a little less than no light, which
+                // would stand for the light of the studio.
+                input.solar.w = _SolarLight.w < 0 ? input.solar.w : max(0, input.solar.w);
                 float3 normal = normalize(input.normalOS.xyz);
                 #if defined(_CLOUDS)
                     half4 paint = half4(_Cloud.rgb, 0.64);

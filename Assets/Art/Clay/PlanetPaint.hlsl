@@ -61,7 +61,7 @@ half3 PlanetAir(float3 outward, float3 toward, float3 sun)
     float rim = past < 1 ? within * within * within : exp((1 - past) / (_Air.w * 0.33));
     float day = dot(normalize(outward), sun);
     float dawn = exp(-day * day * 82.6);
-    float glow = (day - 0.03) * 16.7;
-    return _Air.rgb * (0.75 * saturate((day + 0.12) * 2.5) * rim) + _DayLine.rgb * (0.55 * dawn * rim + 0.022 * exp(-glow * glow));
+    float glow = (day - 0.03) * 8;
+    return _Air.rgb * (0.75 * saturate((day + 0.12) * 2.5) * rim) + _DayLine.rgb * (0.55 * dawn * rim + 0.009 * exp(-glow * glow));
 }
 #endif
