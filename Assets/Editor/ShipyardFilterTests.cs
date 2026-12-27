@@ -27,8 +27,8 @@ namespace SpaceJunkyard.Tests
                         var rows = (count + 2) / 3;
                         Assert.LessOrEqual(grid.Width, width - 12);
                         Assert.GreaterOrEqual(grid.Button, UiSize.SmallestButton);
-                        Assert.AreEqual(Mathf.Min(rows * 52 - 4, height - 4), grid.Height);
-                        Assert.AreEqual(height - 4 - grid.Room < 40, grid.Covers, $"{count} in {width} x {height}");
+                        Assert.AreEqual(Mathf.Min(rows * 52 - 4, height - FilterGrid.End), grid.Height);
+                        Assert.AreEqual(height - FilterGrid.End - grid.Room < 40, grid.Covers, $"{count} in {width} x {height}");
                     }
                 }
             }
@@ -117,7 +117,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(choices[0].worldBound.x, choices[6].worldBound.x, 0.5f);
                 Assert.IsTrue(choices.All(choice => Inside(options.contentViewport.worldBound, choice.worldBound)));
                 var tray = sample.Q("tray");
-                foreach (var height in new[] { 190, 158, 136 })
+                foreach (var height in new[] { 190, 164, 136 })
                 {
                     tray.style.maxHeight = height;
                     yield return null;

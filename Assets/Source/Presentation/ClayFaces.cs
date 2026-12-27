@@ -69,9 +69,9 @@ namespace SpaceJunkyard.Presentation
         {
             _root.Query<VisualElement>().ForEach(element =>
             {
-                if (Faces.TryGetValue(element, out _))
+                if (Faces.TryGetValue(element, out var clay))
                 {
-                    element.MarkDirtyRepaint();
+                    clay.Renew();
                 }
             });
         }

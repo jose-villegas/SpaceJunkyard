@@ -25,7 +25,10 @@ namespace SpaceJunkyard.Presentation
         private const double Soon = 10;
 
         // What the faces of one frame may take of the main thread, in milliseconds. Whatever is over waits for the next one.
-        private const double Budget = 0.6;
+        private const double Budget = 0.4;
+
+        // The size in points of a picture for a folded panel whose faces are not stretched. It stands in until the real size is known.
+        private const float StandIn = 48;
 
         private sealed class Picture
         {
@@ -152,21 +155,55 @@ namespace SpaceJunkyard.Presentation
                 Dropped?.Invoke();
             }
             _for = now;
+            FinishSome();
+        }
+
+        // What is done goes to its page before a panel that opens needs all of it in one frame.
+        private static void FinishSome()
+        {
+            for (var i = Waiting.Count - 1; i >= 0 && Spent() < Budget; i--)
+            {
+                if (Waiting[i].Work.IsCompleted)
+                {
+                    using var _ = Cost.Auto();
+                    var began = Stopwatch.GetTimestamp();
+                    Finish(Waiting[i]);
+                    _spent += Stopwatch.GetTimestamp() - began;
+                }
+            }
         }
 
         // As soon as its look and size are known, so that it is worked out beside everything else before it has to be drawn. A folded
-        // panel has no size yet, but one that is stretched has the same picture in every size.
-        internal static void Prepare(FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale)
+        // panel has no size yet, but one that is stretched has the same picture in every size, and for others one of their kind is
+        // enough. False if this frame has no time left for it.
+        internal static bool Prepare(FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale)
         {
-            var hidden = !(size.x > 0 && size.y > 0);
-            if (hidden && !IsPlain(kind) || Spent() >= Budget)
+            if (Spent() >= Budget)
             {
-                return;
+                return false;
             }
             using var _ = Cost.Auto();
             var began = Stopwatch.GetTimestamp();
-            Find(kind, tone, face, rim, hidden ? new Layout(kind, corners, scale) : new Layout(kind, size, corners, scale), corners, scale);
+            if (size.x > 0 && size.y > 0)
+            {
+                Find(kind, tone, face, rim, new Layout(kind, size, corners, scale), corners, scale);
+            }
+            else if (IsPlain(kind))
+            {
+                Find(kind, tone, face, rim, new Layout(kind, corners, scale), corners, scale);
+            }
+            else if (!Known.Values.Any(each => IsAlike(each, kind, tone, scale)))
+            {
+                var side = Mathf.Max(StandIn, 2 * Mathf.Max(Mathf.Max(corners.x, corners.y), Mathf.Max(corners.z, corners.w)));
+                Find(kind, tone, face, rim, new Layout(kind, side * Vector2.one, corners, scale), corners, scale);
+            }
             _spent += Stopwatch.GetTimestamp() - began;
+            return true;
+        }
+
+        private static bool IsAlike(Picture picture, FaceKind kind, FaceTone? tone, float scale)
+        {
+            return picture.Kind == kind && picture.Tone == tone?.Name && picture.Scale == scale;
         }
 
         // Size and corners in points, and how many pixels a point has. While the element itself is stretched, the same picture is laid
@@ -212,7 +249,7 @@ namespace SpaceJunkyard.Presentation
             var least = float.PositiveInfinity;
             foreach (var each in Known.Values)
             {
-                if (each.Loose != null || each.Kind != kind || each.Tone != tone?.Name || each.Scale != scale)
+                if (each.Loose != null || !IsAlike(each, kind, tone, scale))
                 {
                     continue;
                 }

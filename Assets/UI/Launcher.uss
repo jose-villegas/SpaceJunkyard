@@ -244,7 +244,7 @@
     padding: 2px 4px 0;
 }
 #choices .fade {
-    --side: 8px;
+    --side: 8;
 }
 /* A small title, and a way back that a finger finds. */
 #language-header {

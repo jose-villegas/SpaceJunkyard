@@ -85,7 +85,7 @@ Button {
     overflow: hidden;
 }
 #shelf > .fade {
-    --side: 5px;
+    --side: 5;
 }
 #stock {
     flex-shrink: 0;
@@ -336,7 +336,7 @@ Button.glyph.active {
     padding: 0 5px;
 }
 #details .fade, #choices .fade {
-    --side: 5px;
+    --side: 5;
 }
 /* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
 #details {

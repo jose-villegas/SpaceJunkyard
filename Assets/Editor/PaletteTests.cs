@@ -47,7 +47,7 @@ namespace SpaceJunkyard.Tests
             var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
             var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
             // What a sheet says of its surfaces.
-            read.ExceptWith(new[] { "--kind", "--tone", "--face" });
+            read.ExceptWith(new[] { "--kind", "--tone", "--face", "--side" });
             CollectionAssert.IsEmpty(read.Except(names), "Read by code, but without a value");
             CollectionAssert.IsEmpty(names.Except(used).Except(read), "Used nowhere");
         }

@@ -30,6 +30,7 @@ namespace SpaceJunkyard.Presentation
         private bool _pressed;
         private IVisualElementScheduledItem _follow;
         private IVisualElementScheduledItem _again;
+        private IVisualElementScheduledItem _later;
         private Vector2 _stretch = Vector2.one;
 
         internal static SkinLight Skin { get; set; }
@@ -96,6 +97,13 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Its picture is gone. One in a folded panel is made again before the panel opens.
+        internal void Renew()
+        {
+            Prepare();
+            _element.MarkDirtyRepaint();
+        }
+
         private void Read()
         {
             var style = _element.customStyle;
@@ -135,9 +143,12 @@ namespace SpaceJunkyard.Presentation
 
         private void Prepare()
         {
-            if (_element.panel != null && HasFace(out var size, out var corners))
+            // What this frame has no time for comes in one of the next.
+            if (_element.panel != null && HasFace(out var size, out var corners) &&
+                !FacePictures.Prepare(_kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint))
             {
-                FacePictures.Prepare(_kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint);
+                _later ??= _element.schedule.Execute(Prepare);
+                _later.ExecuteLater(0);
             }
         }
 

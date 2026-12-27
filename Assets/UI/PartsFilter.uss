@@ -3,7 +3,7 @@
 #parts-filter .filter-icon {
     position: absolute;
     left: 11px;
-    top: 9px;
+    top: 11px;
     width: 26px;
     height: 26px;
     transition-property: -unity-background-image-tint-color;
@@ -24,17 +24,6 @@
 }
 #parts-filter.active .filter-icon, #parts-filter.open.active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
-}
-/* Covered by a question it keeps its look, so this asks for its own lock. */
-#parts-filter.open.locked {
-    --kind: "none";
-}
-#parts-filter.active.locked, #parts-filter.open.active.locked {
-    --kind: "pushed-locked";
-    --face: var(--locked);
-}
-#parts-filter.locked .filter-icon, #parts-filter.open.locked .filter-icon, #parts-filter.open.active.locked .filter-icon {
-    -unity-background-image-tint-color: var(--locked-ink);
 }
 #filter-options {
     display: none;
@@ -91,7 +80,4 @@
 }
 .active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
-}
-.locked .filter-icon {
-    -unity-background-image-tint-color: var(--locked-ink);
 }

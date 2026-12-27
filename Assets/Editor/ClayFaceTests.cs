@@ -31,7 +31,8 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             yield return AssertClay(_flight, "ship-toggle", "ship-state", "fuel-fill", "energy-fill", "cargo-fill");
-            // Pushed in like the round button that is on. On its way it uses the one picture it has.
+            // Pushed in like the round button that is on. On its way it uses the picture it has. A place may be a pixel wider than
+            // another, which takes one more.
             var lump = _flight.Q("speeds").Q(className: "choice-lump");
             Assert.AreEqual(PaletteTests.Named("chosen"), (Color32)ClayFaces.Colour(lump).Value);
             _root = _flight;
@@ -39,10 +40,10 @@ namespace SpaceJunkyard.Tests
             PressFlight("speed-1");
             yield return Seconds(0.5f);
             var face = ClayFaces.Colour(lump).Value;
-            var pictures = FacePictures.CountOf(face);
+            var (pictures, wide) = (FacePictures.CountOf(face), Wide());
             PressFlight("speed-20");
             yield return Seconds(0.5f);
-            Assert.AreEqual(pictures, FacePictures.CountOf(face), "Pictures of the lump made for the slide");
+            Assert.AreEqual(pictures + (Wide() == wide ? 0 : 1), FacePictures.CountOf(face), $"Pictures of the lump, which was {wide} and is {Wide()} pixels wide");
             foreach (var (name, colour) in new[] { ("speed-1", "groove-dent-light"), ("speed-20", "dent-light"), ("ship-toggle", "dent-light") })
             {
                 ClayTouch.Tint(_flight.Q(name));
@@ -51,6 +52,8 @@ namespace SpaceJunkyard.Tests
             // It comes to the row later than the screen.
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
+
+            int Wide() => Mathf.RoundToInt(lump.layout.width * lump.scaledPixelsPerPoint);
         }
 
         // Of another size or language they are of no use, and what the graphics chip has lost comes back.
@@ -126,7 +129,6 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             var worst = new List<(string What, double Most)>();
-            Preferences.Store.SetInt("SpaceJunkyard.Panel.Fleet.compact", 0);
             yield return OpenMenu();
             yield return Watch(worst, "Settings", () => SpaceJunkyardTests.Submit(_root.Q<Button>("settings")));
             yield return OpenYard();
@@ -142,6 +144,15 @@ namespace SpaceJunkyard.Tests
             yield return Watch(worst, "Parts", () => Press("tray-toggle"));
             yield return Watch(worst, "Designs", () => Press("open"));
             LeavePhone(null);
+            AssertQuick(worst);
+        }
+
+        [UnityTest]
+        public IEnumerator NewFacesOfTheFlightLeaveAFrameItsTime()
+        {
+            yield return new EnterPlayMode();
+            var worst = new List<(string What, double Most)>();
+            Preferences.Store.SetInt("SpaceJunkyard.Panel.Fleet.compact", 0);
             yield return LaunchMochi();
             _root = _flight;
             var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
@@ -156,6 +167,11 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(null);
             }
+            AssertQuick(worst);
+        }
+
+        private static void AssertQuick(List<(string What, double Most)> worst)
+        {
             Assert.IsEmpty(worst.Where(each => each.Most > 1), "Milliseconds of the main thread in one frame");
         }
 
