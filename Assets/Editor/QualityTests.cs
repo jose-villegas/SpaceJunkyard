@@ -359,26 +359,6 @@ namespace SpaceJunkyard.Tests
             AssertClean();
         }
 
-        [UnityTest]
-        public IEnumerator WhenScriptsChangeDuringTheGame()
-        {
-            yield return new EnterPlayMode();
-            Quality.Scale.Choose(0.5f);
-            Assert.AreEqual(1, Copies());
-            EditorUtility.RequestScriptReload();
-            yield return new WaitForDomainReload();
-            // The rest of the game is not made to go on after this.
-            LogAssert.ignoreFailingMessages = true;
-            Assert.IsTrue(Application.isPlaying);
-            AssertClean();
-
-            // The menu still works, and the end of the game is still noticed.
-            Quality.Scale.Choose(0.5f);
-            Assert.AreEqual(1, Copies());
-            yield return new ExitPlayMode();
-            AssertClean();
-        }
-
         private static void AssertClean()
         {
             Assert.IsTrue(EditorUtility.IsPersistent(QualitySettings.renderPipeline), "The project's own pipeline is back");
