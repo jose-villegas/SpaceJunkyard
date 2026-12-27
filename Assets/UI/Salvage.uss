@@ -68,6 +68,10 @@
     padding: 0 50px 0 0;
     padding-left: var(--room-fleet);
 }
+/* Digits end above their line, so the pair would stand too high. */
+#fleet-toggle .fold-value {
+    margin-bottom: -4.5px;
+}
 #fleet-toggle .fold-picture {
     background-image: url("Lucide/layout-grid.png");
     /* In the middle in both faces, and small enough to stay clear of the badge. */
@@ -633,6 +637,8 @@
     --face: rgba(0, 0, 0, 0);
 }
 .fold-sum {
+    /* Digits end above their line, so the pair would stand too high. */
+    margin-bottom: -2.5px;
     flex-direction: row;
     align-items: center;
     color: var(--sign);

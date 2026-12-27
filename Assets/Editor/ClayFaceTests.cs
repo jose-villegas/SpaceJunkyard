@@ -229,6 +229,13 @@ namespace SpaceJunkyard.Tests
                 yield return CheckTurns("orbit-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
                 yield return CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Line, PanelSize.Icon);
                 yield return CheckTurns("fleet-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
+                yield return Within(5, () => Shown(MessageIcon));
+                yield return CheckTurns("message-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                // The money is a document of its own.
+                _root.style.backgroundColor = StyleKeyword.Null;
+                resources.style.backgroundColor = Color.gray;
+                yield return CheckTurns("money-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
             }
             finally
             {
@@ -243,7 +250,7 @@ namespace SpaceJunkyard.Tests
                 yield return Fold(resources, name, sizes[0]);
                 foreach (var size in sizes.Skip(1))
                 {
-                    yield return CheckTurn(_root.Q<Button>(name), size);
+                    yield return CheckTurn((Button)Icon(resources, name), size);
                 }
             }
         }
@@ -260,6 +267,13 @@ namespace SpaceJunkyard.Tests
             // From its open size to a line the button stays mint, and nothing turns.
             if (size == PanelSize.Line)
             {
+                for (var until = Time.realtimeSinceStartup + 0.5f; Time.realtimeSinceStartup < until;)
+                {
+                    yield return null;
+                    Assert.AreEqual((0f, 1f), (closed.resolvedStyle.opacity, open.resolvedStyle.opacity), $"{where}: nothing turns");
+                    AssertColour(PaletteTests.Named("chosen"), PaletteTests.Face(icon), where);
+                }
+                Assert.IsFalse(window.ClassListContains("turning"), $"{where}: no window at rest");
                 yield break;
             }
             var (turned, weakest) = (0, float.MaxValue);
@@ -283,6 +297,7 @@ namespace SpaceJunkyard.Tests
                 }
             }
             Assert.Greater(turned, 0, $"{where}: it turns");
+            Assert.Less(weakest, float.MaxValue, $"{where}: no frame showed the sign that leaves");
             Assert.GreaterOrEqual(weakest, 3, $"{where}: the sign that leaves");
             Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest again");
 

@@ -41,7 +41,12 @@ namespace SpaceJunkyard.Tests
                     {
                         CheckPair(_root.Q(name), $"{screen.Item1}, {name}", PairGap);
                     }
-                    CheckPair(_root.Q("fleet-toggle"), $"{screen.Item1}, fleet");
+                    foreach (var size in new[] { PanelSize.Open, PanelSize.Icon })
+                    {
+                        yield return Fold(resources, "fleet-toggle", size);
+                        yield return Pass(0.5f);
+                        CheckPair(_root.Q("fleet-toggle"), $"{screen.Item1}, fleet, {size}");
+                    }
                     yield return Fold(resources, "time-toggle", PanelSize.Icon);
                     yield return Pass(0.5f);
                     CheckPair(_root.Q("time-toggle"), $"{screen.Item1}, time");
@@ -107,10 +112,14 @@ namespace SpaceJunkyard.Tests
             RenderTexture.active = active;
             var pixels = picture.GetPixels32();
             Object.DestroyImmediate(picture);
-            // From the top down.
-            var inks = button.Query<VisualElement>().ToList().Where(Shown).SelectMany(part => new Color32[] { part.resolvedStyle.color, part.resolvedStyle.unityBackgroundImageTintColor })
+            // Only what can be seen: the other face of a button that turns has other inks.
+            var hidden = button.Query(className: "face").ToList().Where(face => face.resolvedStyle.opacity == 0).ToList();
+            var parts = button.Query<VisualElement>().ToList().Where(part => Shown(part) && !hidden.Any(face => face == part || face.Contains(part)));
+            var inks = parts.SelectMany(part => new Color32[] { part.resolvedStyle.color, part.resolvedStyle.unityBackgroundImageTintColor })
                 .Where(ink => PaletteTests.Contrast(ink, PaletteTests.Face(button).a > 0 ? PaletteTests.Face(button) : PaletteTests.Named("chosen")) > 2.5f).Distinct().ToList();
-            var drawn = Enumerable.Range(0, high).Select(row => Enumerable.Range((high - 1 - row) * wide, wide).Any(at => inks.Any(ink => Near(pixels[at], ink)))).ToList();
+            // From the top down, without the round corners, where a dark sky looks like dark ink.
+            var edge = Mathf.CeilToInt(3 * scale);
+            var drawn = Enumerable.Range(0, high).Select(row => row >= edge && row < high - edge && Enumerable.Range((high - 1 - row) * wide, wide).Any(at => inks.Any(ink => Near(pixels[at], ink)))).ToList();
             var (first, last) = (drawn.IndexOf(true), drawn.LastIndexOf(true));
             Assert.GreaterOrEqual(first, 0, $"{where}: nothing drawn");
             Assert.AreEqual(area.height / 2, (first + last + 1) / 2f / scale, 1, $"{where}: the pair is off the middle");
