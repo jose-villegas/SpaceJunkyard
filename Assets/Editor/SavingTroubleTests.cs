@@ -208,7 +208,8 @@ namespace SpaceJunkyard.Tests
                 SetPhase(entity, CollectionPhase.Idle);
                 yield return Within(5, () => Lines().Count == 3 && place.layout.height < 0.5f);
                 var opened = false;
-                EventCallback<TransitionEndEvent> open = evt => opened |= evt.target == place;
+                // The end of its closing may still come, and does not count.
+                EventCallback<TransitionEndEvent> open = evt => opened |= evt.target == place && place.layout.height > 51;
                 place.RegisterCallback(open);
                 place.style.transitionDuration = new List<TimeValue> { new(2) };
                 SetPhase(entity, CollectionPhase.NoFuelRoute);
