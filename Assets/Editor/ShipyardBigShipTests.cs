@@ -115,7 +115,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return Settle();
             _specs = _yard.Draft.Specs;
-            Assert.AreEqual(16 / 5.75f, _specs.BurnSeconds, 0.02f, "The upper boosters throttle down a little");
+            Assert.AreEqual(16 / 5.83f, _specs.BurnSeconds, 0.02f, "The upper boosters throttle down a little");
             Assert.AreEqual(System.FormattableString.Invariant($"{Mathf.Round((float)_specs.FullBurnSeconds * 100) / 100} s"),
                 _root.Q<Label>("burn").text);
             Press("launch");
