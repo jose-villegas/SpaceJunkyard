@@ -202,6 +202,27 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // What the weakest phones draw.
+        [Test]
+        public void WithEverythingOffTheEarthIsStillTheEarth()
+        {
+            using var view = new View();
+            var none = Only(default);
+            var (sahara, atlantic, congo) = (view.At(22, 5), view.At(25, -42), view.At(-2, 20));
+            Assert.Greater(sahara.r, sahara.b + 0.1f, $"The Sahara {sahara}");
+            Assert.Greater(atlantic.b, atlantic.r + 0.1f, $"The Atlantic {atlantic}");
+            Assert.Greater(congo.g, congo.b, $"The Congo {congo}");
+            Assert.Greater(Changed(none, Only(new PlanetEffects { Map = true })), 100, "The map alone");
+            Assert.Greater(Changed(none, Only(new PlanetEffects { Water = true })), 100, "Water alone");
+            Assert.Greater(Changed(none, Only(new PlanetEffects { Air = true })), 100, "Air alone");
+
+            Color[] Only(PlanetEffects effects)
+            {
+                PlanetEffects.Current = effects;
+                return view.Draw(10, -20);
+            }
+        }
+
         // The air is lit by the sun and by nothing else.
         [Test]
         public void InTheShadowOfAMoonTheAirIsDark()
