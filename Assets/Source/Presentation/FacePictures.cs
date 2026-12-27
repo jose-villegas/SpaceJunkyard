@@ -16,7 +16,7 @@ namespace SpaceJunkyard.Presentation
     internal static partial class FacePictures
     {
         private const double UsualBudget = 0.4;
-        // For so many frames a face may show its plain colour while its picture is on the way.
+        // After so many frames with its plain colour a face goes first, past the budget. Its job is not waited for even then.
         internal const int MostFlat = 2;
 
         // The size in points of a picture for a folded panel whose faces are not stretched. It stands in until the real size is known.
@@ -185,9 +185,9 @@ namespace SpaceJunkyard.Presentation
         // Size and corners in points, and how many pixels a point has. While the element itself is stretched, the same picture is laid
         // out for the size that is seen, so nothing new is worked out on the way. False while it is still on its way, and the nearest
         // one there is stands in for it. Null if there is none, and the face has to show its plain colour: flat says for how many
-        // frames it already has.
+        // frames it already has. Refused if its scene has no room for it, so that asking again is of no use until pictures are dropped.
         internal static bool? Draw(MeshGenerationContext context, Album album, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners,
-            float scale, Vector2 stretch, int flat)
+            float scale, Vector2 stretch, int flat, out bool refused)
         {
             using var _ = Work.Begin();
             var opens = album.Opens;
@@ -195,19 +195,21 @@ namespace SpaceJunkyard.Presentation
             var own = Seek(album, Key(kind, tone, face, rim, layout, corners, scale));
             var there = own is { Loose: null };
             var near = there ? null : Nearest(album, kind, tone, face, layout, corners, scale);
+            refused = false;
             if (!there)
             {
-                // Nothing moves yet while a scene opens. In one that goes on, only a face that was plain for too long is waited for.
-                var now = near == null && (opens || flat >= MostFlat);
+                // Nothing moves yet while a scene opens, so only then a job is waited for.
+                var now = near == null && opens;
                 if (own == null && (now || flat > 0 || Spent() < Budget))
                 {
                     own = Find(album, kind, tone, face, rim, layout, corners, scale);
+                    refused = own == null;
                 }
                 if (own != null && near == null)
                 {
                     own.Wanted = true;
                     // With another in its place it goes to its page when the next frame begins, and not beside all that is drawn in this one.
-                    if (now || own.Work.IsCompleted && Spent() < Budget)
+                    if (now || own.Work.IsCompleted && (flat >= MostFlat || Spent() < Budget))
                     {
                         Finish(own);
                         there = true;
@@ -217,6 +219,10 @@ namespace SpaceJunkyard.Presentation
             var seen = there ? own : near;
             if (seen == null)
             {
+                if (refused)
+                {
+                    album.TellFull();
+                }
                 return null;
             }
             Lay(context, seen, layout, scale, stretch);

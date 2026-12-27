@@ -764,9 +764,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(0, _flat, "Frames in which a tile or anything else was flat");
 
                 // A look that nothing on this screen has asked for before.
-                var cold = new VisualElement { name = "cold" };
-                cold.AddToClassList(ButtonRole.Take);
-                (cold.style.position, cold.style.width, cold.style.height) = (Position.Absolute, 80, 40);
+                var cold = Cold();
                 yield return Watch(slow, "A cold face", () =>
                 {
                     _root.Add(cold);
@@ -815,7 +813,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // The most frames in a row in which one face in sight had only its plain colour, when it was last watched.
+        // The most frames in which one face in sight had only its plain colour, when it was last watched.
         private int _flat;
 
         // Adds every frame that takes more than it may.

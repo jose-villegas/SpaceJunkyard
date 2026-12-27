@@ -89,6 +89,7 @@ namespace SpaceJunkyard.Presentation
             private int? _opened;
             // A face had no room on the last page there may be. Another like it stands in, or its plain colour.
             private bool _full;
+            private bool _told;
 
             internal int Screens { get; set; }
             internal bool Closed => Screens <= 0;
@@ -133,6 +134,17 @@ namespace SpaceJunkyard.Presentation
                 }
             }
 
+            // Once, however many faces go without.
+            internal void TellFull()
+            {
+                if (!_told)
+                {
+                    _told = true;
+                    Debug.LogWarning($"Clay: all {_pages.Count} pages of {Scene.name} are full, and a face has only its plain colour.");
+                }
+            }
+
+            // Whoever still needs them gets them in one slow frame, as when a scene opens: rare, and the player's own change or nobody's choice.
             internal void Forget()
             {
                 foreach (var picture in Waiting)

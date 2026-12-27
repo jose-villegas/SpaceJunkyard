@@ -200,8 +200,17 @@ namespace SpaceJunkyard.Presentation
                 if (clay != null && drawn != true)
                 {
                     // Its picture is still on its way.
-                    _again ??= schedule.Execute(MarkDirtyRepaint);
-                    _again.ExecuteLater(0);
+                    _again ??= schedule.Execute(Ask).Every(0);
+                    _again.Resume();
+                }
+            }
+
+            private void Ask()
+            {
+                if (ClayFaces.Behind(this, out _) is not { Refused: true })
+                {
+                    _again.Pause();
+                    MarkDirtyRepaint();
                 }
             }
         }
