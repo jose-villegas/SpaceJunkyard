@@ -168,10 +168,10 @@ namespace SpaceJunkyard.Presentation
                 var at = Sky.Center + direction * distance;
                 if (FitsPointer(at))
                 {
-                    return new LabelPointer(at, direction, blocker >= 0);
+                    return Arrow(at);
                 }
             }
-            // The ship can fill the gap on this ray. Slide along an edge on the same side.
+            // The ship can fill the gap on this ray. Slide along a free edge.
             var nearest = float.PositiveInfinity;
             var where = default(Vector2);
             var aim = point.Z > 0 && Sky.Fits(new LabelBox(mark, default)) ? mark : Sky.Center + direction * edge;
@@ -181,7 +181,10 @@ namespace SpaceJunkyard.Presentation
             {
                 return null;
             }
-            return new LabelPointer(where, point.Z > 0 ? Unit(mark - where) : direction, blocker >= 0);
+            return Arrow(where);
+
+            // The free spot can be farther from the middle than the target behind a panel.
+            LabelPointer Arrow(Vector2 at) => new(at, point.Z > 0 ? Unit(mark - at) : direction, blocker >= 0);
         }
 
         private void FindEdge(ReadOnlySpan<LabelBox> boxes, Vector2 direction, Vector2 aim,
@@ -195,7 +198,12 @@ namespace SpaceJunkyard.Presentation
                 {
                     var at = box.Center + half * side;
                     var cost = Vector2.DistanceSquared(at, aim);
-                    if (cost < nearest && Vector2.Dot(at - Sky.Center, direction) > 0 && FitsPointer(at))
+                    // Prefer the target's half of the sky unless the fleet and map fill it.
+                    if (Vector2.Dot(at - Sky.Center, direction) <= 0)
+                    {
+                        cost += 4 * Sky.Half.LengthSquared();
+                    }
+                    if (cost < nearest && FitsPointer(at))
                     {
                         nearest = cost;
                         where = at;

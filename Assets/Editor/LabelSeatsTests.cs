@@ -257,6 +257,20 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AnArrowBeyondACoveredTargetPointsBackTowardsIt()
+        {
+            var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
+            var panel = new LabelBox(new Vector2(138, 32), new Vector2(152, 48));
+            var view = new LabelView(sky, sky.Center, 100, 100, new[] { panel }, default, default);
+            var target = At(0, LabelSign.Magnet, 0, true);
+            target.Point = new Vector3(new Vector2(66, 30) - sky.Center, 100);
+            _places.Place(view, new[] { target }, 4, 0);
+            var pointer = _places.Pointer.Value;
+            Assert.Less(pointer.Point.X, 66);
+            Assert.AreEqual(Vector2.Normalize(view.Project(target.Point) - pointer.Point), pointer.Direction);
+        }
+
+        [Test]
         public void AnApsisInAGapBetweenPanelsNeedsAVisibleLeader()
         {
             var panels = new[]
@@ -274,8 +288,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, _places.Place(View(), labels, 4, 2).Length);
         }
 
-        [Test]
-        public void AMapCoveringTheLimbKeepsThePointerAndClockOnACompactPhone()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AMapCoveringTheLimbKeepsThePointerAndClockOnACompactPhone(bool fleet)
         {
             var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
             var panels = new[]
@@ -283,13 +298,15 @@ namespace SpaceJunkyard.Tests
                 new LabelBox(new Vector2(138, 32), new Vector2(152, 48)),
                 new LabelBox(new Vector2(419, 32), new Vector2(48)),
                 new LabelBox(new Vector2(111, 199), new Vector2(206, 94)),
-                new LabelBox(new Vector2(340, 122), new Vector2(206, 120))
+                new LabelBox(new Vector2(340, 122), new Vector2(206, 120)),
+                new LabelBox(new Vector2(340, 222), new Vector2(206, 48))
             };
             var ship = new LabelBox(sky.Center, new Vector2(12));
-            var planet = new Vector3(20, 0, 120);
-            var view = new LabelView(sky, sky.Center, 220, 120, panels, new[] { ship }, new[] { (planet, 10f) });
             var target = At(0, LabelSign.Magnet, 0, true);
-            target.Point = new Vector3(27, -4, 164);
+            target.Point = fleet ? new Vector3(11, 19, 164) : new Vector3(27, -4, 164);
+            var planet = fleet ? new Vector3(8, 14, 120) : new Vector3(20, 0, 120);
+            var view = new LabelView(sky, sky.Center, 220, 120, panels.AsSpan(0, fleet ? 5 : 4),
+                new[] { ship }, new[] { (planet, 10f) });
             var clock = At(1, LabelSign.Timer, 0, number: 1001);
             clock.Point = new Vector3(13, 4, 76);
             var seats = _places.Place(view, new[] { target, clock }, 4, 0);
