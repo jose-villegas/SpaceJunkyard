@@ -22,6 +22,7 @@ namespace SpaceJunkyard.Presentation
         private readonly FloatingLabel _pe;
         private readonly FloatingLabel _ap;
         private readonly MapReader _reader;
+        private readonly TargetMark _targetMark;
         private ILocalizer _text;
         private int _seconds = -1;
         private int _burnPlaces;
@@ -82,6 +83,7 @@ namespace SpaceJunkyard.Presentation
         internal OrbitMap(VisualElement panel)
         {
             _tracks = panel.Q("tracks");
+            _targetMark = new TargetMark(_tracks, map: true);
             _arrivalRow = panel.Q("arrival");
             _state = panel.Q<Label>("arrival-time");
             _folded = new FloatingLabel(panel.Q("orbit-toggle").Q(className: "closed-face"), "folded-clock", null, true);
@@ -112,6 +114,7 @@ namespace SpaceJunkyard.Presentation
             _times.UnregisterCallback<GeometryChangedEvent>(FitTimes);
             _arrivalRow.UnregisterCallback<GeometryChangedEvent>(FitTimes);
             _reader.Dispose();
+            _targetMark.Dispose();
             _pe.Dispose();
             _ap.Dispose();
             _low.Dispose();
@@ -380,7 +383,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var target = Project(_trip.Target.Local);
                 var joined = _trip.Phase == TripPhase.Arrived;
-                Corners(pen, _colors, target, joined ? 8 : 5, ship, 7, joined, _trip.Goal != TripGoal.Pocket);
+                _targetMark.Draw(context, _colors, target, joined ? 8 : 5, ship, 7, joined, _trip.Goal != TripGoal.Pocket);
             }
             Dot(pen, ship, 7, _burning ? _colors.Target : _sunlit ? _colors.Orbit : _colors.Shadow);
             Dot(pen, ship, 4, _colors.Ship);

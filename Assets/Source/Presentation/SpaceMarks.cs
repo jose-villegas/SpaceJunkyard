@@ -26,6 +26,7 @@ namespace SpaceJunkyard.Presentation
         private readonly List<float4> _stations = new(12);
         private readonly FloatingLabel[] _labels = new FloatingLabel[Capacity];
         private readonly LabelSeats _places = new(Capacity);
+        private readonly OrbitMarks.TargetMark _targetMark;
         private readonly LabelCandidate[] _candidates = new LabelCandidate[Capacity];
         private readonly LabelSeat[] _seats = new LabelSeat[Capacity];
         private readonly int[] _columns = new int[Capacity];
@@ -63,6 +64,7 @@ namespace SpaceJunkyard.Presentation
             _bridge = bridge;
             _camera = camera;
             _space = root.Q("space");
+            _targetMark = new OrbitMarks.TargetMark(_space, map: false);
             _area = root.Q<SafeArea>();
             var panels = root.Query(className: "panel").ToList();
             if (root.Q("refusal") is VisualElement refusal)
@@ -89,6 +91,7 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _space.generateVisualContent -= Draw;
+            _targetMark.Dispose();
             foreach (var label in _labels)
             {
                 var place = label.parent;
@@ -370,7 +373,7 @@ namespace SpaceJunkyard.Presentation
             Leaders(pen, colors);
             if (_visible)
             {
-                OrbitMarks.Corners(pen, colors, _target, _radius, _vessel, _clearance,
+                _targetMark.Draw(context, colors, _target, _radius, _vessel, _clearance,
                     trip.Phase == TripPhase.Arrived, trip.Goal != TripGoal.Pocket);
             }
             else if (_places.Pointer is LabelPointer pointer)

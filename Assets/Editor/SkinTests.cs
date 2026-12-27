@@ -73,6 +73,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("tile-chosen")]
         [TestCase("badge")]
         [TestCase("bead")]
+        [TestCase("corner")]
         public void ClayIsLitFromTheUpperLeft(string name)
         {
             foreach (var layer in Skin.Find(name).Layers.Where(layer => layer.Offset != Vector2.zero))
@@ -263,6 +264,69 @@ namespace SpaceJunkyard.Tests
                 Assert.Greater(far, 0);
                 Assert.AreEqual(0, paint.Outside((pixels - 0.5f) / scale, way).a);
             }
+        }
+
+        [TestCase(1)]
+        [TestCase(3)]
+        public void AllFourTargetCornersTakeTheSameLight(int scale)
+        {
+            var size = 34 * scale;
+            var paint = new FacePaint(Skin.Find("corner"), null, PaletteTests.Named("bead-tip"), Color.clear, 34 * Vector2.one, 1f / scale);
+            using var pixels = new NativeArray<uint>(size * size, Allocator.Temp);
+            var square = Vector2Int.one * size;
+            var rows = new FaceRows(pixels, paint, false, square, Vector2Int.zero, square, Vector4.zero, scale);
+            for (var y = 0; y < size; y++)
+            {
+                rows.Execute(y);
+            }
+            foreach (var x in new[] { 10, 24 })
+            {
+                foreach (var y in new[] { 3, 31 })
+                {
+                    Assert.Greater(Red(x, y - 1), Red(x, y + 1), $"Light above at {x},{y}");
+                    Assert.Greater(Red(y - 1, x), Red(y + 1, x), $"Light at the left at {y},{x}");
+                    Assert.AreEqual(0, Red(17, y), "A gap between rolls");
+                    Assert.AreEqual(0, Red(y, 17), "A gap between rolls");
+                }
+            }
+
+            uint Red(int x, int y) => pixels[(size - y * scale) * size + x * scale] & 255;
+        }
+
+        [Test]
+        public void BothTargetPicturesStayOffThePagesAndLeaveWithTheirAlbum()
+        {
+            var budget = FacePictures.Budget;
+            var album = FacePictures.Open(default);
+            Texture2D small = null, large = null;
+            try
+            {
+                var kind = Skin.Find("corner");
+                var face = PaletteTests.Named("bead-tip");
+                FacePictures.Budget = 0;
+                Assert.IsNull(FacePictures.Corners(album, kind, face, true));
+                FacePictures.Budget = double.PositiveInfinity;
+                var map = FacePictures.Corners(album, kind, face, true);
+                var space = FacePictures.Corners(album, kind, face, false);
+                // Finish both jobs before checking how the album publishes them.
+                map.Work.Complete();
+                space.Work.Complete();
+                album.Watch(1, "en");
+                small = map.Single;
+                large = space.Single;
+                Assert.IsTrue(small != null && large != null && small != large);
+                Assert.IsNull(map.Page);
+                Assert.IsNull(space.Page);
+                Assert.AreSame(map, FacePictures.Corners(album, kind, face, true));
+                Assert.AreSame(space, FacePictures.Corners(album, kind, face, false));
+                Assert.LessOrEqual(4 * (small.width * small.height + large.width * large.height), 80 * 1024);
+            }
+            finally
+            {
+                FacePictures.Budget = budget;
+                FacePictures.Close(album);
+            }
+            Assert.IsTrue(small == null && large == null);
         }
 
         // The rows work out four pixels at a time, with the colours that the tests above ask for one by one.
