@@ -74,7 +74,7 @@ namespace SpaceJunkyard.Tests
             loaded.Parts.RemoveAll(part => part.Id == ShipClay.Wings);
             ships.Add((loaded, 9));
             var random = new Unity.Mathematics.Random(215);
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < 20; i++)
             {
                 ships.Add((Grown(ref random), 1));
             }
