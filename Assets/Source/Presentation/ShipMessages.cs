@@ -194,7 +194,7 @@ namespace SpaceJunkyard.Presentation
             }
             else if (!_covered)
             {
-                _unsaved.Tell(1, MessageLevel.Warning, _text.Get("hud.cannotSave"));
+                _unsaved.Tell(1, MessageLevel.Error, _text.Get("hud.cannotSave"));
             }
         }
     }

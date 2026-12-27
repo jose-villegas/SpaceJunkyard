@@ -702,6 +702,7 @@ namespace SpaceJunkyard.Tests
         internal sealed class StubbornBackend : ISaveBackend
         {
             private readonly MemoryBackend _memory = new();
+            private volatile bool _writing;
 
             internal bool Full { get; set; }
             internal int Refused { get; private set; }
@@ -710,6 +711,10 @@ namespace SpaceJunkyard.Tests
             internal bool Breaks { get; set; }
             // As a real disk, which a worker writes to. Counts for what is opened from then on.
             internal bool Slow { get; set; }
+            // A slow disk keeps what it writes for as long as this is closed.
+            internal System.Threading.ManualResetEventSlim Gate { get; } = new(true);
+            internal bool Writing => _writing;
+            internal int Written { get; private set; }
             public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
@@ -725,9 +730,14 @@ namespace SpaceJunkyard.Tests
                 }
                 if (Slow)
                 {
+                    _writing = true;
                     System.Threading.Thread.Sleep(300);
+                    // Never for good, as the end of the Play Mode waits for the disk.
+                    Gate.Wait(10000);
+                    _writing = false;
                 }
                 Refused += Full ? 1 : 0;
+                Written += Full ? 0 : 1;
                 return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
             }
 

@@ -22,6 +22,9 @@ namespace SpaceJunkyard.Tests
         private static AutoSaveSystem Saving =>
             Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<AutoSaveSystem>();
 
+        // How far the clock of the saves is ahead of the real one.
+        private static double _ahead;
+
         [UnityTest]
         public IEnumerator TheFlightSaysOnceThatItCannotSave()
         {
@@ -37,9 +40,9 @@ namespace SpaceJunkyard.Tests
             yield return FailOnce(disk);
             yield return null;
             Assert.AreEqual((1, false, ""), (disk.Refused, Saving.Failing, Said()), "Once may be chance");
-            yield return Within(15, () => Said() == CannotSave);
+            yield return NextTry(() => Said() == CannotSave);
             Assert.AreEqual(2, disk.Refused);
-            Assert.IsTrue(Says(badge, "warning"));
+            Assert.IsTrue(Says(badge, "error"));
             Assert.AreEqual("1", MessageCount);
 
             // The words leave, and their sign stays.
@@ -48,21 +51,22 @@ namespace SpaceJunkyard.Tests
             Release();
             PassLines(20);
             Assert.AreEqual(("", "1"), (Said(), MessageCount));
-            yield return Within(20, () => disk.Refused >= 4);
+            yield return NextTry(() => disk.Refused == 3);
+            yield return NextTry(() => disk.Refused == 4);
             yield return null;
             Assert.AreEqual("", Said(), "Not at every try");
-            Assert.IsTrue(Shown(panel) && Says(badge, "warning"));
+            Assert.IsTrue(Shown(panel) && Says(badge, "error"));
             SpaceJunkyardTests.Submit(MessageIcon);
             Assert.AreEqual(CannotSave, Said());
 
             // It is over with the first save that works, and the next time is news again.
             disk.Full = false;
-            yield return Within(15, () => !Saving.Failing);
+            yield return NextTry(() => !Saving.Failing);
             Assert.AreEqual("", Said());
             yield return Within(5, () => !Shown(panel));
             yield return FailOnce(disk);
             Assert.AreEqual("", Said());
-            yield return Within(15, () => Said() == CannotSave);
+            yield return NextTry(() => Said() == CannotSave);
 
             // It is about the game, so another ship in view changes nothing.
             yield return Arrive();
@@ -101,13 +105,13 @@ namespace SpaceJunkyard.Tests
                 yield return Within(30, () => _flight.Q("refit").enabledSelf);
                 yield return FailOnce(disk);
                 yield return OpenBay();
-                yield return Within(15, () => Saving.Failing);
+                yield return NextTry(() => Saving.Failing);
                 yield return null;
                 StringAssert.DoesNotContain(CannotSave, Said());
                 if (mended)
                 {
                     disk.Full = false;
-                    yield return Within(15, () => !Saving.Failing);
+                    yield return NextTry(() => !Saving.Failing);
                 }
                 Press("cancel");
                 yield return LeaveBay();
@@ -122,10 +126,13 @@ namespace SpaceJunkyard.Tests
         public IEnumerator ThatItCannotSaveFitsInEveryLanguage()
         {
             yield return new EnterPlayMode();
-            GameStore.Use(new GameAutoSaveTests.StubbornBackend { Full = true });
+            var disk = new GameAutoSaveTests.StubbornBackend();
+            GameStore.Use(disk);
             yield return LaunchMochi();
             _root = _flight;
             HoldBattery(Ship(World));
+            yield return FailOnce(disk);
+            yield return NextTry(() => Saving.Failing);
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var tracker = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Tools.Camera.CameraTrackerSystem>();
@@ -139,7 +146,6 @@ namespace SpaceJunkyard.Tests
                 yield return UsePanelScreen(commands.panelSettings, camera, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "orbit-toggle", PanelSize.Open);
                 yield return OpenTime();
-                yield return Within(20, () => Saving.Failing);
                 if (Said() == "")
                 {
                     SpaceJunkyardTests.Submit(MessageIcon);
@@ -186,7 +192,7 @@ namespace SpaceJunkyard.Tests
                 // A phone has no x, so the words have its room.
                 _flight.Query<PopUp>().ForEach(message => message.Closable = false);
                 yield return FailOnce(disk);
-                yield return Within(15, () => Said() == CannotSave);
+                yield return NextTry(() => Said() == CannotSave);
                 yield return Arrive();
                 Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One line always has room");
                 SetSale(entity);
@@ -269,7 +275,8 @@ namespace SpaceJunkyard.Tests
             yield return LayoutSettles();
         }
 
-        // The app loses the focus while a save is under way, and a flight ends before its last save has an answer.
+        // The app loses the focus while a save is under way, and again once there is room. Then a flight ends before its last save
+        // has an answer, which comes only in the next one.
         [UnityTest]
         public IEnumerator AnswersOfOneMomentCountOnceAndOnlyInTheirFlight()
         {
@@ -296,32 +303,36 @@ namespace SpaceJunkyard.Tests
                 yield return null;
             }
             Assert.IsFalse(Saving.Failing, "One moment is one failure");
-            yield return Within(15, () => Saving.Failing);
+
+            // The app may end now, so this does not wait for the next try.
             disk.Full = false;
-            yield return Within(15, () => !Saving.Failing);
+            Saving.SaveNow();
+            Assert.AreEqual(1, disk.Written, "There is room again");
+            yield return Within(5, () => Saving.Problem == null);
 
             disk.Full = true;
-            var refused = disk.Refused;
-            yield return Within(15, () =>
-            {
-                Saving.SaveNow();
-                if (disk.Refused == refused)
-                {
-                    return false;
-                }
-                Saving.Enabled = false;
-                Saving.Update();
-                return true;
-            });
-            yield return Within(5, () => Saving.Problem != null);
+            disk.Gate.Reset();
+            Saving.Clock = () => Time.realtimeSinceStartupAsDouble + SaveRhythm.Usual;
+            yield return Within(5, () => disk.Writing);
+            Saving.Enabled = false;
+            Saving.Update();
             Saving.Enabled = true;
             Saving.Update();
+            disk.Gate.Set();
+            yield return Within(5, () => !GameStore.Auto.IsFree);
             Assert.IsNull(Saving.Problem, "Of the flight before");
         }
 
-        // The next try comes by itself, a few seconds later.
+        // The next try comes by itself, a few seconds later. Nobody waits for these here.
+        private static IEnumerator NextTry(System.Func<bool> done)
+        {
+            _ahead += SaveRhythm.Soon;
+            yield return Within(5, done);
+        }
+
         private static IEnumerator FailOnce(GameAutoSaveTests.StubbornBackend disk)
         {
+            Saving.Clock = () => Time.realtimeSinceStartupAsDouble + _ahead;
             disk.Full = true;
             yield return Within(10, () =>
             {
