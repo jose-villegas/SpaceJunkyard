@@ -17,6 +17,8 @@ namespace SpaceJunkyard.Presentation
     {
         // Stands for a < that begins no role, whatever follows. No font and no keyboard has it.
         private const char Bracket = '\uE000';
+        // More than two lines, and less than three.
+        private const float MostLines = 2.5f;
         // In Signs.ttf, with the code it has at Lucide.
         internal const char Coins = '\uE097';
 
@@ -54,6 +56,26 @@ namespace SpaceJunkyard.Presentation
             Paint();
         }
 
+        // A question about something with a name the player wrote, on two lines of this width at most, so that its answers stay on
+        // a small phone. A longer name loses its end, never the question.
+        internal void SayAbout(Func<string, string> words, string name, float width)
+        {
+            Say(words(Literal(name)));
+            if (!(width > 0))
+            {
+                return;
+            }
+            var most = MostLines * Height("A", width);
+            for (var length = name.Length - 1; length > 0 && Height(text, width) > most; length--)
+            {
+                // Never half a character.
+                if (!char.IsHighSurrogate(name[length - 1]))
+                {
+                    Say(words(Literal(name[..length].TrimEnd()) + "\u2026"));
+                }
+            }
+        }
+
         // For whatever shows or measures the words without colours.
         internal static string Bare(string words)
         {
@@ -64,6 +86,11 @@ namespace SpaceJunkyard.Presentation
         internal static string Literal(string name)
         {
             return name.Replace('<', Bracket);
+        }
+
+        private float Height(string words, float width)
+        {
+            return MeasureTextSize(words, width, MeasureMode.AtMost, 0, MeasureMode.Undefined).y;
         }
 
         private void Paint()

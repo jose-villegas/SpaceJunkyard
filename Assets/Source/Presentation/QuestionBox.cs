@@ -23,6 +23,8 @@ namespace SpaceJunkyard.Presentation
         internal event Action Closed;
 
         internal bool IsOpen { get; private set; }
+        // Neither before it has settled nor on its way out. Also for a finger that was already down.
+        internal bool TakesAnswers => IsOpen && Time.realtimeSinceStartupAsDouble >= _answersFrom;
 
         internal QuestionBox(VisualElement dim, Button cancel, float settles = 0, float fades = 0)
         {
@@ -104,10 +106,9 @@ namespace SpaceJunkyard.Presentation
             Closed?.Invoke();
         }
 
-        // Neither before it has settled nor on its way out.
         private void Wait(EventBase evt)
         {
-            _early = !IsOpen || Time.realtimeSinceStartupAsDouble < _answersFrom;
+            _early = !TakesAnswers;
             if (_early)
             {
                 evt.StopImmediatePropagation();

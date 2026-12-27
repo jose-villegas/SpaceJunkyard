@@ -23,8 +23,6 @@ namespace SpaceJunkyard.Presentation
         // A second tap of the finger that asked must not answer.
         internal const float SettleSeconds = 0.3f;
         private const float FadeSeconds = 0.15f;
-        // More than two lines of the title, and less than three.
-        private const float MostLines = 2.5f;
         // The words are laid out a little narrower than their box, less than half a point, and measured without that.
         private const float Rounding = 1;
 
@@ -135,34 +133,17 @@ namespace SpaceJunkyard.Presentation
             _box.Close();
         }
 
-        // On two lines at most, so that the answers stay on a small phone. A longer name loses its end, never the question.
         private void SayTitle(in QuestionText text)
         {
-            var name = text.Name;
-            _title.Say(text.Title(RoleText.Literal(name)));
-            var width = _title.contentRect.width - Rounding;
-            if (!(width > 0))
-            {
-                return;
-            }
-            var most = MostLines * Height("A", width);
-            for (var length = name.Length - 1; length > 0 && Height(_title.text, width) > most; length--)
-            {
-                // Never half a character.
-                if (!char.IsHighSurrogate(name[length - 1]))
-                {
-                    _title.Say(text.Title(RoleText.Literal(name[..length].TrimEnd()) + "\u2026"));
-                }
-            }
-        }
-
-        private float Height(string words, float width)
-        {
-            return _title.MeasureTextSize(words, width, VisualElement.MeasureMode.AtMost, 0, VisualElement.MeasureMode.Undefined).y;
+            _title.SayAbout(text.Title, text.Name, _title.contentRect.width - Rounding);
         }
 
         private void Do()
         {
+            if (!_box.TakesAnswers)
+            {
+                return;
+            }
             var chosen = _chosen;
             _box.Close();
             chosen();

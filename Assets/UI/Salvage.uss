@@ -68,16 +68,13 @@
 #fleet-list {
     height: 50px;
     margin-top: -2px;
-    transition: height 0.17s;
+    transition-property: height;
 }
 /* Its soft edges end at the round corners of the panel. */
 #fleet-list.scrolls {
     margin: 1px 0;
     border-radius: var(--round-panel);
     overflow: hidden;
-}
-#fleet-list.at-once {
-    transition-duration: 0s;
 }
 /* A point less at the right than the icon needs, or rounding takes the last picture of a row to the next. */
 #fleet-row {

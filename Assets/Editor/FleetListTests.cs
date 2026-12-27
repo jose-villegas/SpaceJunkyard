@@ -7,6 +7,7 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -100,6 +101,44 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip));
         }
 
+        // Buy is only pressed once the finger lifts. By then the question may be gone, or ask for another price.
+        [UnityTest]
+        public IEnumerator AFingerHeldOnBuyOnlyAnswersWhatItWasPutOn([Values] bool closed)
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            SetSale(ship);
+            SetCash(2500);
+            yield return Within(5, () => _flight.Q("again").enabledSelf);
+            yield return LayoutSettles();
+            yield return AskToBuy();
+            var buy = Asked.Q<Button>("ask-do");
+            var at = buy.worldBound.center;
+            Touch(0, at, TouchPhase.Began);
+            if (closed)
+            {
+                SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-no"));
+            }
+            else
+            {
+                var design = World.GetComponentData<ShipDesign>(ship);
+                design.Price += 100;
+                World.SetComponentData(ship, design);
+                yield return Within(5, () => buy.text == "Buy $900");
+            }
+            Touch(0, at, TouchPhase.Ended);
+            Assert.AreEqual((0, 2500L, !closed), (Launches(), Cash(World), Asked.ClassListContains("seen")), "It was paid for");
+            if (!closed)
+            {
+                // The flight goes with the question still there.
+                yield return SceneManager.LoadSceneAsync(0);
+                yield return Within(25, () => GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement.Q("play").enabledInHierarchy);
+                Assert.AreEqual(0, Launches());
+            }
+        }
+
         // Rows from the left, as many as the ships need, until the panel comes close to the ship in view. Then it scrolls, and
         // neither a drag nor the tap that stops it picks a ship.
         [UnityTest]
@@ -121,19 +160,26 @@ namespace SpaceJunkyard.Tests
             var screens = FlightScreens().Where(screen => screen.Name.Contains("Pixel") && screen.Size == 100)
                 .Append(FlightScreens().Where(screen => screen.Cutout == 0).OrderBy(screen => screen.Height / screen.Dpi / screen.Size).First()).ToList();
             var ships = 1;
+            var glides = 0;
+            list.RegisterCallback<TransitionRunEvent>(evt => glides += evt.target == list ? 1 : 0);
             try
             {
-                foreach (var count in new[] { 1, 2, 7, 18 })
+                foreach (var count in new[] { 2, 7, 9, 10, 18 })
                 {
                     for (; ships < count; ships++)
                     {
                         World.AddComponentData(AddShip(first), new ShipNumber { Value = ships + 1 });
                     }
                     yield return Within(5, () => ShipTiles().Count == count);
+                    yield return LayoutSettles();
+                    // Still open from the screen before.
+                    Assert.IsTrue(count != 7 || glides > 0, "New rows are there at once");
                     foreach (var screen in screens)
                     {
                         var where = $"{count} ships, {screen.Name} at {screen.Size}%";
+                        glides = 0;
                         yield return UseFlightScreen(screen, resources);
+                        Assert.AreEqual(0, glides, $"{where}: it glides to its size on another screen");
                         yield return Fold(resources, "orbit-toggle", PanelSize.Icon);
                         yield return Fold(resources, "fleet-toggle", PanelSize.Open);
                         yield return Seconds(0.3f);
@@ -169,6 +215,7 @@ namespace SpaceJunkyard.Tests
                         Assert.IsFalse(panel.worldBound.Overlaps(map.worldBound), $"{where}: the list came last");
                     }
                 }
+                yield return CheckStart(commands);
             }
             finally
             {
@@ -176,6 +223,27 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(null);
             }
+        }
+
+        // The panels are built anew, as when a flight begins, with the list open and the last ship in view.
+        private IEnumerator CheckStart(UIDocument commands)
+        {
+            using var numbers = World.CreateEntityQuery(typeof(ShipNumber));
+            using var fleet = numbers.ToEntityArray(Unity.Collections.Allocator.Temp);
+            using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+            selection.SetSingleton(new ShipSelection { Ship = fleet.OrderBy(ship => World.GetComponentData<ShipNumber>(ship).Value).Last() });
+            var money = GameObject.Find("Resources");
+            commands.gameObject.SetActive(false);
+            money.SetActive(false);
+            yield return null;
+            money.SetActive(true);
+            commands.gameObject.SetActive(true);
+            _root = _flight = commands.rootVisualElement;
+            yield return Within(5, () => ShipTiles().Count == 18);
+            yield return LayoutSettles();
+            var list = _root.Q<ScrollView>("fleet-list");
+            Assert.AreEqual(PanelSize.Open, SizeOf(_root.Q("fleet-panel")));
+            Assert.IsTrue(ShipTiles()[17].ClassListContains("chosen") && Inside(list.worldBound, ShipTiles()[17].worldBound), "It begins far from the ship in view");
         }
 
         private static int Columns(ScrollView list)
@@ -212,7 +280,10 @@ namespace SpaceJunkyard.Tests
 
             var other = ShipTiles().First(tile => tile.worldBound.yMin > list.worldBound.yMin + 4 && !tile.ClassListContains("chosen"));
             var offset = list.scrollOffset.y;
-            Tap(other.worldBound.center);
+            // A finger drifts a little, and it is still a tap.
+            Touch(0, other.worldBound.center, TouchPhase.Began);
+            Touch(0, other.worldBound.center + 6 * Vector2.right, TouchPhase.Moved);
+            Touch(0, other.worldBound.center + 6 * Vector2.right, TouchPhase.Ended);
             yield return Within(5, () => Ship(World) != ship);
             yield return LayoutSettles();
             Assert.AreEqual(offset, list.scrollOffset.y, 0.6f, $"{where}: it moved under the finger");
@@ -229,7 +300,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inside(list.worldBound, ShipTiles()[0].worldBound), $"{where}: opened far from the ship in view");
         }
 
-        // Every language, with a name that is far too long, on every phone at every size.
+        // Every language, with a name that is far too long, on every phone at every size. A short one needs less of everything.
         [UnityTest]
         public IEnumerator TheQuestionFitsEveryPhone()
         {
@@ -244,38 +315,35 @@ namespace SpaceJunkyard.Tests
             SetSale(ship);
             SetCash(12345678);
             yield return Within(5, () => _flight.Q("again").enabledSelf);
-            var names = new[] { "Mochi", "The <b>longest</b> junk hauler of all the seven seas ever" };
+            const string name = "The <b>longest</b> junk hauler of all the seven seas ever";
             var misses = new List<string>();
             try
             {
-                foreach (var name in names)
+                World.SetComponentData(ship, ShipName.From(name));
+                PressFlight("again");
+                foreach (var screen in FlightScreens())
                 {
-                    World.SetComponentData(ship, ShipName.From(name));
-                    PressFlight("again");
-                    foreach (var screen in FlightScreens())
+                    yield return UseFlightScreen(screen, resources);
+                    foreach (var language in text.Set.All)
                     {
-                        yield return UseFlightScreen(screen, resources);
-                        foreach (var language in text.Set.All)
+                        text.Use(language);
+                        yield return null;
+                        yield return null;
+                        var where = $"{screen.Name} at {screen.Size}%, {language.Code}";
+                        var card = Asked.Q(className: "question-card");
+                        var title = Asked.Q<TextElement>("ask-title");
+                        Check(misses, () => Assert.IsTrue(Inside(card.panel.visualTree.worldBound, card.worldBound), $"{where}: the card"));
+                        Check(misses, () => Assert.IsTrue(Inside(card.worldBound, Asked.Q(className: "question-answers").worldBound), $"{where}: the answers"));
+                        Check(misses, () => Assert.LessOrEqual(title.layout.height, 2.6f * 1.4f * title.resolvedStyle.fontSize, $"{where}: three lines"));
+                        CheckFit(card, where, misses);
+                        foreach (var answer in card.Query<Button>().ToList())
                         {
-                            text.Use(language);
-                            yield return null;
-                            yield return null;
-                            var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {name[..5]}";
-                            var card = Asked.Q(className: "question-card");
-                            var title = Asked.Q<TextElement>("ask-title");
-                            Check(misses, () => Assert.IsTrue(Inside(card.panel.visualTree.worldBound, card.worldBound), $"{where}: the card"));
-                            Check(misses, () => Assert.IsTrue(Inside(card.worldBound, Asked.Q(className: "question-answers").worldBound), $"{where}: the answers"));
-                            Check(misses, () => Assert.LessOrEqual(title.layout.height, 2.6f * 1.4f * title.resolvedStyle.fontSize, $"{where}: three lines"));
-                            CheckFit(card, where, misses);
-                            foreach (var answer in card.Query<Button>().ToList())
-                            {
-                                Check(misses, () => Assert.GreaterOrEqual(answer.layout.height, 47.4f, $"{where}: {answer.name}"));
-                            }
+                            Check(misses, () => Assert.GreaterOrEqual(answer.layout.height, 47.4f, $"{where}: {answer.name}"));
                         }
                     }
-                    SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-no"));
-                    yield return Within(2, () => !Asked.ClassListContains("open"));
                 }
+                SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-no"));
+                yield return Within(2, () => !Asked.ClassListContains("open"));
             }
             finally
             {

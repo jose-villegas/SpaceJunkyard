@@ -62,7 +62,7 @@ namespace SpaceJunkyard.Presentation
                 Level = MessageLevel.Info,
                 Title = name => _text.Format("fleet.buyAsk", "name", name),
                 // The new ship gets a number of its own.
-                Name = ShipLaunch.Unnumbered(_bridge.NameOf(_ship)),
+                Name = _bridge.ModelNameOf(_ship),
                 Reason = _text.Format("fleet.buyLeaves", "n", _bridge.Cash - _price),
                 Cancel = _text.Get("yard.dismiss"),
                 Do = _text.Format("fleet.buy", "n", _price)

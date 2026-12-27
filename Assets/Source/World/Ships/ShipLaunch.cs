@@ -72,7 +72,7 @@ namespace SpaceJunkyard.World.Ships
         {
             var request = Add(manager, new ShipLaunch
             {
-                Name = manager.GetComponentData<ShipName>(model), Station = station,
+                Name = ShipName.From(ModelName(manager, model)), Station = station,
                 // A design that no longer flies is refused.
                 Specs = manager.HasComponent<Grounded>(model) ? default : ShipSpecs.Of(manager, model)
             });
@@ -83,7 +83,6 @@ namespace SpaceJunkyard.World.Ships
         // Mochi, Mochi 2, Mochi 3. Long names give way so that the number always shows.
         internal static string Number(string name, int number)
         {
-            name = Unnumbered(name);
             var suffix = $" {number}";
             while (Encoding.UTF8.GetByteCount(name + suffix) > FixedString64Bytes.UTF8MaxLengthInBytes)
             {
@@ -92,10 +91,19 @@ namespace SpaceJunkyard.World.Ships
             return name + suffix;
         }
 
-        internal static string Unnumbered(string name)
+        // What a ship and its twins are called without their numbers.
+        internal static string ModelName(EntityManager manager, Entity ship)
         {
-            var space = name.LastIndexOf(' ');
-            return space > 0 && int.TryParse(name[(space + 1)..], out _) ? name[..space] : name;
+            var name = manager.GetComponentData<ShipName>(ship).Value.ToString();
+            return manager.HasComponent<ShipNumber>(ship) ? Unnumbered(name, manager.GetComponentData<ShipNumber>(ship).Value) : name;
+        }
+
+        // Takes off only what Number put there. The first ship of a game gets none, and any other is part of what the player wrote.
+        internal static string Unnumbered(string name, int number)
+        {
+            var suffix = $" {number}";
+            return number > 1 && name.Length > suffix.Length && name.EndsWith(suffix, System.StringComparison.Ordinal)
+                ? name[..^suffix.Length] : name;
         }
 
         private static Entity Add(EntityManager manager, ShipLaunch launch)

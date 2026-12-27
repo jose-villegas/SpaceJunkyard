@@ -107,7 +107,7 @@ namespace SpaceJunkyard.Presentation
         internal bool FleetKnown { get; private set; }
         // The charge of the player's other ships in percent, and whether their work waits for more.
         internal List<(Entity Ship, int Charge, bool Short)> Others { get; } = new();
-        // For one more ship like the one in view, or 0 if there is no such thing, or no room in the fleet.
+        // For one more ship like the one in view, or 0 without a design to build from. A full fleet has one too.
         internal int AgainPrice { get; private set; }
         // There is the money and a free berth for it.
         internal bool CanBuyAgain { get; private set; }
@@ -403,6 +403,12 @@ namespace SpaceJunkyard.Presentation
             return EntityManager.HasComponent<ShipName>(ship)
                 ? EntityManager.GetComponentData<ShipName>(ship).Value.ToString()
                 : "";
+        }
+
+        // Without the number the game gave it.
+        internal string ModelNameOf(Entity ship)
+        {
+            return EntityManager.HasComponent<ShipName>(ship) ? ShipLaunch.ModelName(EntityManager, ship) : "";
         }
 
         internal void BuyAgain()

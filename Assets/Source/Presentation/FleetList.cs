@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -35,6 +36,10 @@ namespace SpaceJunkyard.Presentation
         // A list that moved this long ago was still running when the finger stopped it.
         private const float RunningSeconds = 0.1f;
 
+        // Set together with the height, which takes the time it finds. That of a class would only come after it.
+        private static readonly List<TimeValue> Grows = new() { new TimeValue(0.17f, TimeUnit.Second) };
+        private static readonly List<TimeValue> AtOnce = new() { new TimeValue(0, TimeUnit.Second) };
+
         private readonly VisualElement _panel;
         private readonly ScrollView _list;
         private readonly SafeArea _area;
@@ -65,7 +70,7 @@ namespace SpaceJunkyard.Presentation
             _area = panel.GetFirstAncestorOfType<SafeArea>();
             // The keys bring a picture into sight, a finger on a cut row does not.
             EdgeFades.Watch(_list, false);
-            _reveal = _list.schedule.Execute(() => _list.ScrollTo(_shown));
+            _reveal = _list.schedule.Execute(Bring);
             _reveal.Pause();
             _list.verticalScroller.valueChanged += Follow;
             _list.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
@@ -104,6 +109,21 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        private void Bring()
+        {
+            if (_shown.panel == null || !_panel.ClassListContains("open"))
+            {
+                return;
+            }
+            if (!(_measured.Area.x > 0 && _shown.layout.height > 0))
+            {
+                // The flight has only just begun.
+                _reveal.ExecuteLater(0);
+                return;
+            }
+            _list.ScrollTo(_shown);
+        }
+
         // A button of this list, which hears its finger before the button does.
         internal void Watch(Button button)
         {
@@ -139,9 +159,9 @@ namespace SpaceJunkyard.Presentation
             var most = _area.worldBound.yMax - corner.y - middle - ShipShare * middle - Clear;
             _scrolls = all > most + Slack;
             Height = _scrolls ? Mathf.Max(Rim + Pitch, Cut(most)) : all;
-            _list.EnableInClassList("at-once", atOnce);
             _list.EnableInClassList("scrolls", _scrolls);
             _list.style.width = Side + Pitch * columns + IconColumn;
+            _list.style.transitionDuration = atOnce ? AtOnce : Grows;
             _list.style.height = _scrolls ? Height - 2 * Inset : Height + Overhang;
             Changed?.Invoke();
         }
@@ -165,9 +185,10 @@ namespace SpaceJunkyard.Presentation
             _stray = _scrolls && Time.realtimeSinceStartup - _ran < RunningSeconds;
         }
 
+        // As far as a press goes on feeling like one.
         private void Lift(PointerUpEvent evt)
         {
-            _stray |= _scrolls && (Vector2.Distance(evt.position, _landed) > ViewHands.TapSlop ||
+            _stray |= _scrolls && (Vector2.Distance(evt.position, _landed) > ClayTouch.Soft.SlideReach ||
                 Mathf.Abs(_list.scrollOffset.y - _offset) > Slack);
         }
 

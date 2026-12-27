@@ -47,6 +47,8 @@ namespace SpaceJunkyard.Presentation
         private bool _mapLast;
         private int _count;
         private Entity _inView;
+        // The list has been at the ship in view, or was closed when the flight began.
+        private bool _found;
 
         // As long as the question before buying covers the flight.
         internal event Action<bool> Covers
@@ -54,6 +56,8 @@ namespace SpaceJunkyard.Presentation
             add => _question.Covers += value;
             remove => _question.Covers -= value;
         }
+
+        private Button InView => _tiles.Find(tile => tile.Button.ClassListContains("chosen"))?.Button;
 
         // The question lies in the document on top, or the money would stay bright.
         internal FleetControls(VisualElement root, VisualElement top, SalvageHudSystem bridge, IconToggle map)
@@ -173,6 +177,11 @@ namespace SpaceJunkyard.Presentation
             }
             ShowState(ships);
             ShowOffer();
+            if (!_found && _bridge.FleetKnown && InView != null)
+            {
+                _found = true;
+                Reveal();
+            }
         }
 
         // The worst of the ships out of view. The one in view tells its own on its icon. A single ship has nothing to report
@@ -343,15 +352,23 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // It opens at the ship in view.
         private void PreferList()
         {
             if (_toggle.Size == PanelSize.Open)
             {
                 _mapLast = false;
-                _list.Reveal(_tiles.Find(tile => tile.Button.ClassListContains("chosen"))?.Button);
+                Reveal();
             }
             MakeRoom();
+        }
+
+        // It opens at the ship in view, also when the flight begins with it open.
+        private void Reveal()
+        {
+            if (_toggle.Size == PanelSize.Open)
+            {
+                _list.Reveal(InView);
+            }
         }
 
         // A ship's picture with its sign. Without a picture, a rocket and the ship's number.
