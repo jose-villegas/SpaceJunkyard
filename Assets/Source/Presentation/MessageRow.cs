@@ -63,6 +63,7 @@ namespace SpaceJunkyard.Presentation
                 _receipt.Add(_value);
                 Add(_receipt);
                 _receipt.RegisterCallback<GeometryChangedEvent>(_ => FitReceipt());
+                _words.RegisterCallback<GeometryChangedEvent>(_ => FitReceipt());
                 _value.RegisterCallback<GeometryChangedEvent>(_ => FitReceipt());
             }
             else
@@ -90,16 +91,23 @@ namespace SpaceJunkyard.Presentation
 
         private void FitReceipt()
         {
-            if (_receipt == null || !(_receipt.layout.width > 0) || !(_value.layout.width > 0))
+            if (_receipt == null || !(_receipt.layout.width > 0) || !(_value.layout.width > 0 && _value.layout.height > 0))
             {
                 return;
             }
             var width = _receipt.layout.width - _value.layout.width - _value.resolvedStyle.marginLeft;
             var words = _words.Words;
             var line = RoleText.SizeOf(_words, words).y;
+            var inline = RoleText.SizeOf(_words, words, Mathf.Max(1, width)).y;
             var below = width < RoleText.WidestWord(_words, words) + Slack ||
-                RoleText.SizeOf(_words, words, width).y > 2 * line + Slack;
+                inline > 2 * line + Slack;
             _receipt.EnableInClassList("stacked", below);
+
+            // The words wrap after flex gives them a width. Reserve their wrapped height and the amount's line if it moved below.
+            var height = below
+                ? RoleText.SizeOf(_words, words, _receipt.layout.width).y + _value.layout.height
+                : Mathf.Max(inline, _value.layout.height);
+            _receipt.style.minHeight = Mathf.Ceil(height);
         }
 
         // Real seconds, for as long as nobody holds the message. If it leaves once they are read, they stay at their end.

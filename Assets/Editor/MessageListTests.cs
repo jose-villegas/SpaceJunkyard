@@ -962,7 +962,8 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.AreEqual(inline, words.layout.width, 1, $"{where}: use the space beside the amount");
             }
-            Assert.IsTrue(Inside(receipt.worldBound, words.worldBound) && Inside(receipt.worldBound, amount.worldBound), where);
+            Assert.IsTrue(Inside(receipt.worldBound, words.worldBound) && Inside(receipt.worldBound, amount.worldBound),
+                $"{where}: receipt at {receipt.worldBound} clips words at {words.worldBound} or amount at {amount.worldBound}");
         }
 
         // As a line it does not show its state, so every trouble comes as a message.
