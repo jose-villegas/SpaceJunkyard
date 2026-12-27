@@ -32,6 +32,10 @@ namespace SpaceJunkyard.Tests
                     yield return UseFlightScreen(screen, resources);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);
                     yield return Pass(0.5f);
+                    foreach (var name in new[] { "fuel-fill", "energy-fill" })
+                    {
+                        CheckFilled(_root.Q(name), $"{screen.Item1}, {name}");
+                    }
                     foreach (var name in new[] { "collect", "sell" })
                     {
                         CheckPair(_root.Q(name), $"{screen.Item1}, {name}", PairGap);
@@ -71,6 +75,21 @@ namespace SpaceJunkyard.Tests
             {
                 LeavePhone(null);
             }
+        }
+
+        // Its colour stands on the screen, not only in the sheet.
+        private void CheckFilled(VisualElement fill, string where)
+        {
+            var at = fill.worldBound.center * (_screen.width / fill.panel.visualTree.layout.width);
+            var picture = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            var active = RenderTexture.active;
+            RenderTexture.active = _screen;
+            picture.ReadPixels(new Rect(Mathf.Floor(at.x), _screen.height - 1 - Mathf.Floor(at.y), 1, 1), 0, 0);
+            RenderTexture.active = active;
+            Color32 seen = picture.GetPixel(0, 0);
+            Object.DestroyImmediate(picture);
+            Color32 face = PaletteTests.Face(fill);
+            Assert.Less(Mathf.Abs(seen.r - face.r) + Mathf.Abs(seen.g - face.g) + Mathf.Abs(seen.b - face.b), 110, $"{where}: {seen} for {face}");
         }
 
         private void CheckPair(VisualElement button, string where, float? gap = null)
