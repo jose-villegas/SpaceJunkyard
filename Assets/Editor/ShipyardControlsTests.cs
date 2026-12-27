@@ -428,7 +428,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             OpenDesign(ShipLaunchTests.Traveller());
-            SelectPart("drive.booster", 0.6f);
+            SelectPart("drive.booster");
             Press("offset");
             yield return null;
             yield return null;
@@ -528,8 +528,11 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenYard()
         {
+            // The test goes on before the scene is there. Until then a yard that was open is still found.
+            var before = GameObject.Find("Shipyard");
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
+            yield return Within(60, () => before == null);
             yield return EnterYard();
         }
 

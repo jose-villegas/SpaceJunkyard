@@ -12,8 +12,8 @@ namespace SpaceJunkyard.Presentation
         {
             internal Rect Part;
             internal Rect Bench;
-            // It sticks out of the tray, over the bench.
-            internal Rect Button;
+            // What can be done with the part, over the bench, or nothing.
+            internal Rect Actions;
             internal Vector2 Handles;
             internal float Arrow;
             internal float Ring;
@@ -142,7 +142,7 @@ namespace SpaceJunkyard.Presentation
                 ? Shared(name, Rect.MinMaxRect(handles.x - around.Arrow, around.Bench.yMin, handles.x + around.Arrow, handles.y)) : 0;
             var closest = Vector2.Max(name.min, Vector2.Min(name.max, handles));
             var ring = Mathf.Max(around.Ring - Vector2.Distance(closest, handles), 0) * name.width;
-            return Shared(name, around.Part) + Pressable * (Shared(name, around.Button) + arrow) + ring;
+            return Shared(name, around.Part) + Pressable * (Shared(name, around.Actions) + arrow) + ring;
         }
 
         // The area that two of them have in common.

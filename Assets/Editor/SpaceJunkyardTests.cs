@@ -131,11 +131,7 @@ namespace SpaceJunkyard.Tests
             // Earth's longest spawn interval is 20 seconds.
             Time.timeScale = 10;
             var end = world.Time.ElapsedTime + 21;
-            while (world.Time.ElapsedTime < end)
-            {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "Waiting for ECS simulation time");
-                yield return null;
-            }
+            yield return TestClock.Trip(15, () => world.Time.ElapsedTime >= end);
             Time.timeScale = 1;
 
             var position = manager.GetComponentData<LocalToWorld>(target).Position;
@@ -200,7 +196,7 @@ namespace SpaceJunkyard.Tests
             var initial = math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
                 manager.GetComponentData<LocalToWorld>(station).Position);
             Assert.Less(initial, 2, "The first cell should start inside the station");
-            yield return AwaitChange(() => math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
+            yield return TestClock.Trip(15, () => math.distance(manager.GetComponentData<LocalToWorld>(cell).Position,
                 manager.GetComponentData<LocalToWorld>(station).Position) > 3);
             Assert.AreEqual(anchor, manager.GetComponentData<Parent>(cell).Value);
         }
@@ -333,26 +329,30 @@ namespace SpaceJunkyard.Tests
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
             Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
-            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
             CheckPanels(manager, ship, false);
             Assert.AreEqual(1, clock.GetSingleton<GameDynamics>().Speed, "Collect must leave the clock alone");
             var status = panel.Q<Label>("status");
-            yield return AwaitChange(() => status.text == "Matching orbit" && MaximumRadius(current) > 30);
+            yield return TestClock.Trip(15, () => status.text == "Matching orbit" && MaximumRadius(current) > 30);
             Assert.AreNotEqual("100%", percent.text);
             Assert.Less(MaximumRadius(current), 44);
             Assert.IsFalse(details.ClassListContains("open"));
             Submit(toggle);
-            yield return AwaitChange(() => details.ClassListContains("open") &&
-                details.Q<Label>("arrival-time").text.StartsWith("Arrival"));
+            var mapClock = details.Q("map-clock");
+            yield return AwaitChange(() => details.ClassListContains("open") && mapClock.layout.width > 0);
             Assert.AreEqual(DisplayStyle.Flex, details.Q("target-key").resolvedStyle.display);
-            Assert.That(details.Q<Label>("arrival-time").text, Does.Match(@"^Arrival \d+:\d{2}$"));
+            Assert.AreEqual(FloatingLabel.Timer, mapClock.Q<Label>(className: "bead").text);
+            Assert.That(mapClock.Q<Label>(className: "whole").text, Does.Match(@"^\d+$"));
+            Assert.AreEqual(":", mapClock.Q<Label>(className: "separator").text);
+            Assert.That(mapClock.Q<Label>(className: "fraction").text, Does.Match(@"^\d{2}$"));
             text.Use(text.Set.Find("fr"));
-            yield return AwaitChange(() => details.Q<Label>("arrival-time").text.StartsWith("Arrivée"));
-            Assert.That(details.Q<Label>("radii").text, Does.StartWith("Périgée"));
+            yield return AwaitChange(() => details.Q("pe-value").Q<Label>(className: "separator").text == ",");
+            Assert.AreEqual("Pe", details.Q("pe-value").Q<Label>(className: "bead").text);
+            Assert.AreEqual("Ap", details.Q("ap-value").Q<Label>(className: "bead").text);
             Assert.AreEqual("Cible", details.Q<Label>("target").text);
             Assert.AreEqual("À l’ombre", details.Q<Label>("shadow-key").text);
             text.Use(text.Source);
-            yield return AwaitChange(() => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
+            yield return TestClock.Trip(15, () => !manager.GetComponentData<OrbitTransfer>(ship).Burning);
             yield return AwaitChange(() => status.text == "Matching orbit");
             Assert.IsTrue(current.loop);
             Submit(simulation.Q<Button>("speed-120"));
@@ -362,7 +362,7 @@ namespace SpaceJunkyard.Tests
             yield return CheckCameraLock(manager, ship, camera);
             CheckPanels(manager, ship, true);
             Submit(simulation.Q<Button>("speed-20"));
-            yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
+            yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
             CheckPanels(manager, ship, false);
             Assert.AreEqual("Matching orbit", status.text);
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
@@ -370,7 +370,7 @@ namespace SpaceJunkyard.Tests
             var source = manager.GetComponentData<GarbageSpawnControl>(order.Target);
             Assert.AreEqual(order.Target, manager.GetComponentData<Parent>(source.Station).Value);
             var first = manager.GetBuffer<GarbageInstanceEntry>(order.Target)[0].Entity;
-            yield return AwaitChange(() => manager.GetComponentData<ShipCargo>(ship).Count > 0);
+            yield return TestClock.Trip(15, () => manager.GetComponentData<ShipCargo>(ship).Count > 0);
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
             yield return AwaitChange(() => current.loop && !marker.enabled);
             Assert.IsFalse(target.enabled);

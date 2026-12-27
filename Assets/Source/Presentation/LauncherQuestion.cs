@@ -79,21 +79,21 @@ namespace SpaceJunkyard.Presentation
             {
                 return true;
             }
-            _menu.SetEnabled(false);
+            ButtonLock.Set(_menu, false);
             await _finding;
             if (this == null || !isActiveAndEnabled)
             {
                 return false;
             }
-            _menu.SetEnabled(true);
+            ButtonLock.Set(_menu, true);
             return true;
         }
 
         private async void SaveFirst()
         {
             // Cancel still works, and then the player stays here.
-            _save.SetEnabled(false);
-            _lose.SetEnabled(false);
+            ButtonLock.Set(_save, false);
+            ButtonLock.Set(_lose, false);
             try
             {
                 _result = await GameStore.Own.SaveAsync(_stored.Save, _catalog);
@@ -107,8 +107,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _save.SetEnabled(true);
-            _lose.SetEnabled(true);
+            ButtonLock.Set(_save, true);
+            ButtonLock.Set(_lose, true);
             _unsaved = _result != OwnSaveResult.Done;
             if (!_question.IsOpen)
             {
@@ -142,6 +142,8 @@ namespace SpaceJunkyard.Presentation
             _card.Q<Label>("question-note").text = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note;
             _card.Q<Button>("question-cancel").text = text.Get("menu.cancel");
             _lose.text = text.Get(_unread ? "menu.newGame" : "menu.dontSave");
+            // What nobody could read stays stored, so nothing is lost.
+            ButtonRole.Give(_lose, _unread ? ButtonRole.Plain : ButtonRole.Take);
             _save.text = text.Get("menu.save");
             // Trying again would change nothing, and what nobody could read cannot be saved.
             _save.style.display = full || _unread ? DisplayStyle.None : DisplayStyle.Flex;
@@ -150,7 +152,7 @@ namespace SpaceJunkyard.Presentation
         private void OpenYard()
         {
             _question.Close();
-            _menu.SetEnabled(false);
+            ButtonLock.Set(_menu, false);
             SceneManager.LoadSceneAsync("Shipyard");
         }
     }
