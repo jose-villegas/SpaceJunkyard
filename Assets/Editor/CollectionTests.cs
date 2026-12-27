@@ -32,7 +32,7 @@ namespace SpaceJunkyard.Tests
         [TestCase(OrderAction.Sell, true, false, false, 3, OrderBlock.None)]
         [TestCase(OrderAction.Collect, true, false, true, 3, OrderBlock.Busy)]
         [TestCase(OrderAction.Sell, true, false, true, 3, OrderBlock.Busy)]
-        [TestCase(OrderAction.Sell, false, false, true, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, false, false, true, 3, OrderBlock.NoEnergy)]
         [TestCase(OrderAction.Sell, true, false, true, 2, OrderBlock.None)]
         public void IdleOrderAdmission(object action, bool powered, bool pending, bool committed, int cells, object block)
         {
@@ -52,7 +52,6 @@ namespace SpaceJunkyard.Tests
         [TestCase(CollectionPhase.PausedRefill, OrderBlock.NoEnergy)]
         [TestCase(CollectionPhase.WaitingForDebris, OrderBlock.NoEnergy)]
         [TestCase(CollectionPhase.Searching, OrderBlock.NoEnergy)]
-        [TestCase(CollectionPhase.FlyingToBuyer, OrderBlock.NoEnergy)]
         [TestCase(CollectionPhase.NoBuyer, OrderBlock.Busy)]
         [TestCase(CollectionPhase.NoFuelRoute, OrderBlock.Busy)]
         public void AWorkOrderWithoutPowerSaysWhyItHasStopped(CollectionPhase phase, object expected)

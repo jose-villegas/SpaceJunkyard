@@ -30,6 +30,7 @@ namespace SpaceJunkyard.Presentation
         internal MessageList List { get; }
         internal bool HasReceipt => _paid.Counts;
         internal PopUp Receipt => _paid.View;
+        internal bool ReceiptLeaving => !Receipt.Shown && (Receipt.Running || _paid.Place.layout.height > 0.5f);
 
         internal ShipMessages(MessageList list, SalvageHudSystem bridge, Func<string> stateLine)
         {

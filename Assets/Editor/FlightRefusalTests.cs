@@ -389,6 +389,7 @@ namespace SpaceJunkyard.Tests
                 clock.style.width = safe.layout.width;
                 clock.style.height = safe.layout.height;
                 yield return LayoutSettles();
+                Assert.IsFalse(presenter.Say(MessageLevel.Info, words, () => true), "an info toast does not wait behind a panel");
                 Assert.IsTrue(presenter.Say(MessageLevel.Warning, words, () => true));
                 Assert.IsFalse(message.Shown, "a new warning also waits for room");
                 clock.style.width = width;
@@ -505,13 +506,17 @@ namespace SpaceJunkyard.Tests
             var reduced = UiMotion.Reduced;
             try
             {
-                UiMotion.Reduced = true;
-                yield return OpenCrowdedReceipt(resources);
                 var ship = Ship(World);
+                HoldBattery(ship);
+                UiMotion.Reduced = false;
+                text.Use(text.Set.Find("de"));
+                yield return OpenCrowdedReceipt(resources);
                 var messages = _flight.Q("messages");
                 var receipt = Lines().Single();
                 var presenter = FlightToast();
                 var message = _flight.Q<PopUp>("screen-toast");
+                yield return SecondSellTapWithReceipt(text, presenter, receipt, message);
+                UiMotion.Reduced = true;
                 var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
                     _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
 
@@ -524,17 +529,7 @@ namespace SpaceJunkyard.Tests
                     yield return LayoutSettles();
                     foreach (var (level, words) in FlightRefusalWords(text))
                     {
-                        var seated = presenter.Say(level, words, () => true);
-                        var yielded = !receipt.Shown;
-                        if (!seated && level == MessageLevel.Info)
-                        {
-                            Assert.IsTrue(receipt.Shown, "an info toast cannot displace the receipt");
-                            SpaceJunkyardTests.Submit(MessageIcon);
-                            yield return Within(3, () => !receipt.Running);
-                            yield return LayoutSettles();
-                            seated = presenter.Say(level, words);
-                        }
-                        if (!seated)
+                        if (!presenter.Say(level, words, () => true))
                         {
                             missing.Add($"{language.Code}: {words}");
                             continue;
@@ -566,7 +561,7 @@ namespace SpaceJunkyard.Tests
                         presenter.Hide();
                         if (!receipt.Shown)
                         {
-                            deferred += yielded ? 1 : 0;
+                            deferred++;
                             Assert.AreEqual("1", MessageCount, "the receipt is still on the message icon");
                             SpaceJunkyardTests.Submit(MessageIcon);
                             yield return Within(3, () => receipt.Shown);
@@ -583,6 +578,32 @@ namespace SpaceJunkyard.Tests
                 text.Use(text.Set.Source);
                 UiMotion.Reduced = reduced;
                 LeaveFlightScreen(settings, savedSize);
+            }
+        }
+
+        private IEnumerator SecondSellTapWithReceipt(ILocalizer text, ScreenToast presenter, PopUp receipt, PopUp message)
+        {
+            var sell = _flight.Q<Button>("sell");
+            yield return Within(3, () => Shown(sell) && !sell.enabledSelf);
+            var safe = _flight.Q<SafeArea>();
+            var room = presenter.SideRoom;
+            presenter.SideRoom = () => receipt.Shown ? (default, safe.worldBound, true) : room();
+            try
+            {
+                TapRefusal(sell);
+                Assert.IsTrue(receipt.Shown && !message.Shown && PulseOf("_cargoBeat").Moving, "the first tap pulses beside the receipt");
+                TapRefusal(sell);
+                Assert.IsFalse(receipt.Shown, "the second tap makes the receipt yield to an info toast");
+                yield return Within(3, () => message.Shown);
+                Assert.AreEqual(RoleText.Bare(text.Get("hud.orderEmpty")), message.Q<RoleText>(className: "words").Words);
+                presenter.Hide();
+                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Within(3, () => receipt.Shown);
+                yield return Arrive();
+            }
+            finally
+            {
+                presenter.SideRoom = room;
             }
         }
 

@@ -79,12 +79,12 @@ namespace SpaceJunkyard.Presentation
             {
                 return Show(answer);
             }
-            var yielded = answer.CanWait && YieldReceipt?.Invoke() == true;
+            var yielded = answer.StillTrue != null && YieldReceipt?.Invoke() == true;
             if (!yielded && Seat(words, avoidShip: false))
             {
                 return Show(answer);
             }
-            if (!answer.CanWait)
+            if (!yielded && !answer.CanWaitForPanel)
             {
                 return false;
             }
@@ -144,10 +144,18 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _deliver.Pause();
-            if (LiveWaiting() is { } answer && Reseat(answer.Words, keep: false))
+            if (LiveWaiting() is not { } answer)
+            {
+                return;
+            }
+            if (Reseat(answer.Words, keep: false))
             {
                 _waiting = null;
                 Show(answer);
+            }
+            else if (!answer.CanWaitForPanel)
+            {
+                _waiting = null;
             }
         }
 
@@ -162,7 +170,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            if (_active.CanWait)
+            if (_active.CanWaitForPanel)
             {
                 var answer = new Answer(_active.Level, _active.Words, _active.StillTrue, _message.SecondsLeft);
                 Wait(answer, YieldReceipt?.Invoke() == true);
@@ -361,7 +369,7 @@ namespace SpaceJunkyard.Presentation
             internal readonly Func<bool> StillTrue;
             internal readonly double? Remaining;
 
-            internal bool CanWait => Level != MessageLevel.Info && StillTrue != null;
+            internal bool CanWaitForPanel => Level != MessageLevel.Info && StillTrue != null;
 
             internal Answer(MessageLevel level, string words, Func<bool> stillTrue, double? remaining = null)
             {

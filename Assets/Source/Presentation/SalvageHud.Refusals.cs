@@ -23,7 +23,7 @@ namespace SpaceJunkyard.Presentation
             {
                 SideRoom = () => ReceiptRoom(area, money),
                 YieldReceipt = () => TightPhone(area) && _messages.YieldReceipt(),
-                ReceiptLeaving = () => !_messages.Receipt.Shown && _messages.Receipt.Running
+                ReceiptLeaving = () => _messages.ReceiptLeaving
             };
             _why = new ReasonLink<FlightRefusal>(_toast);
 
