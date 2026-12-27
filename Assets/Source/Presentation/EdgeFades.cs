@@ -131,6 +131,8 @@ namespace SpaceJunkyard.Presentation
             private readonly Edge _edge;
             private readonly List<VisualElement> _above = new();
             private IVisualElementScheduledItem _again;
+            // Until its clay has room for a picture.
+            private bool _rests;
             // From the edge, in points, as far as the sheet lets it reach.
             private float _length = float.PositiveInfinity;
 
@@ -200,18 +202,23 @@ namespace SpaceJunkyard.Presentation
                 if (clay != null && drawn != true)
                 {
                     // Its picture is still on its way.
-                    _again ??= schedule.Execute(Ask).Every(0);
-                    _again.Resume();
+                    _again ??= schedule.Execute(MarkDirtyRepaint);
+                    if (!clay.Refused)
+                    {
+                        _again.ExecuteLater(0);
+                    }
+                    else if (!_rests)
+                    {
+                        _rests = true;
+                        clay.Served += Wake;
+                    }
                 }
             }
 
-            private void Ask()
+            private void Wake()
             {
-                if (ClayFaces.Behind(this, out _) is not { Refused: true })
-                {
-                    _again.Pause();
-                    MarkDirtyRepaint();
-                }
+                _rests = false;
+                _again.ExecuteLater(0);
             }
         }
     }

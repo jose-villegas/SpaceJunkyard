@@ -163,14 +163,16 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(root.Q<Button>("settings"));
             yield return null;
             yield return null;
-            var slider = root.Q<SliderInt>("effects");
-            var before = slider.value;
-            Land(root, 0, slider.worldBound.center);
-            slider.value = before > 0 ? 0 : slider.highValue;
+            var less = root.Q<Button>("effects-less");
+            var before = GameSound.Player.GetVolume(GameSound.Effects);
+            Assert.AreEqual(1, before, 0.01f);
+            Land(root, 0, less.worldBound.center);
+            SpaceJunkyardTests.Submit(less);
+            Assert.AreEqual(0.8f, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
             Land(root, 1, root.worldBound.center);
             yield return ThreeFingers(true);
-            Assert.AreEqual(before, slider.value);
-            Assert.AreEqual((float)before / slider.highValue, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
+            Assert.AreEqual(before, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
+            Assert.AreEqual(100 * before, root.Q("effects").Q(className: "loud").style.width.value.value, 0.01f, "Seen too");
         }
 
         private static void Land(VisualElement root, int finger, Vector2 position)

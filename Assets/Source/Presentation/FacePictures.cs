@@ -177,6 +177,17 @@ namespace SpaceJunkyard.Presentation
             return InReach(album).Any(each => each.Loose == null && IsAlike(each, kind, tone, scale));
         }
 
+        // One that can stand in is still being painted, and goes first from now on.
+        private static bool IsComing(Album album, FaceKind kind, FaceTone? tone, float scale)
+        {
+            var coming = InReach(album).FirstOrDefault(each => each.Loose != null && IsAlike(each, kind, tone, scale));
+            if (coming != null)
+            {
+                coming.Wanted = true;
+            }
+            return coming != null;
+        }
+
         private static bool IsAlike(Picture picture, FaceKind kind, FaceTone? tone, float scale)
         {
             return picture.Kind == kind && picture.Tone == tone?.Name && picture.Scale == scale;
@@ -203,7 +214,7 @@ namespace SpaceJunkyard.Presentation
                 if (own == null && (now || flat > 0 || Spent() < Budget))
                 {
                     own = Find(album, kind, tone, face, rim, layout, corners, scale);
-                    refused = own == null;
+                    refused = own == null && (near != null || !IsComing(album, kind, tone, scale));
                 }
                 if (own != null && near == null)
                 {

@@ -137,6 +137,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("fuel")]
         [TestCase("energy")]
         [TestCase("cargo")]
+        [TestCase("volume")]
         public void LightKeepsTheHueOfTheFace(string name)
         {
             var tone = Skin.Tone(name).Value;
@@ -211,6 +212,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("fuel")]
         [TestCase("energy")]
         [TestCase("cargo")]
+        [TestCase("volume")]
         public void TheLightOfABarIsTheSameAllAlongIt(string name)
         {
             var tone = Skin.Tone(name).Value;

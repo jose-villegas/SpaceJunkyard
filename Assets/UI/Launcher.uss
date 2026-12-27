@@ -83,14 +83,10 @@
     align-items: center;
     justify-content: space-between;
 }
-#volumes {
-    flex-direction: row;
-    justify-content: space-between;
-}
 .volume {
     flex-direction: row;
     align-items: center;
-    width: 48%;
+    height: 56px;
 }
 .volume Label {
     width: 104px;
@@ -99,38 +95,57 @@
     margin: 0 8px 0 4px;
     padding: 0;
 }
-.volume SliderInt {
+/* Less, how loud it is, more: as wide as the language below. */
+.volume-steps {
     flex-grow: 1;
-    flex-shrink: 1;
+    flex-direction: row;
+    align-items: center;
+    margin: 0 6px;
+}
+#menu #volumes Button {
+    width: 46px;
+    min-width: 0;
+    height: 44px;
+    flex-shrink: 0;
     margin: 0;
+    padding: 0;
+    background-size: 22px 22px;
 }
-/* The whole height answers to a finger, not just the thin track. */
-.volume #unity-drag-container {
-    height: 70px;
+#menu #volumes .less {
+    background-image: url("Lucide/minus.png");
 }
-.volume #unity-tracker {
-    height: 12px;
-    margin-top: -6px;
+#menu #volumes .more {
+    background-image: url("Lucide/plus.png");
 }
-.volume #unity-dragger {
-    width: 32px;
-    height: 32px;
-    margin-top: -16px;
-    border-radius: var(--round-knob);
+#volumes .plain {
+    -unity-background-image-tint-color: var(--sign);
 }
-#sheet #unity-tracker, #sheet #unity-dragger {
-    background-image: none;
-    border-width: 0;
+#volumes .plain.locked {
+    -unity-background-image-tint-color: var(--locked-ink);
 }
-.volume #unity-tracker {
+.volume-bar {
+    flex-grow: 1;
+    height: 16px;
+    margin: 0 8px;
     border-radius: var(--round-bar-menu);
-    background-color: var(--bar);
+    --kind: "bar";
+    --face: var(--bar);
 }
-.volume #unity-dragger {
-    background-color: var(--knob);
+.loud {
+    height: 100%;
+    border-radius: var(--round-bar-menu);
+    --kind: "fill";
+    --tone: "volume";
+    --face: var(--sign);
 }
-.with-keys .volume SliderInt:focus #unity-dragger {
-    background-color: var(--focus);
+/* From one step to the next. */
+.notch {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    width: 1px;
+    margin-left: -1px;
+    background-color: var(--notch);
 }
 #heading {
     font-size: 28px;
@@ -202,8 +217,8 @@
     height: 50px;
     font-size: 18px;
 }
-/* Where the keys come back to once the languages close. */
-.with-keys #menu #language-choice:focus {
+/* Where the keys come back to once the languages close, and the volume, where they stay for some presses. */
+.with-keys #menu #language-choice:focus, .with-keys #menu #volumes Button:focus {
     border-width: 3px;
     border-color: var(--focus);
 }
@@ -249,7 +264,8 @@
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
-    padding: 0 10px 0 13px;
+    /* The way back ends where the right column of the list does. */
+    padding: 0 4px 0 13px;
 }
 #language-title, #question-ask {
     font-size: 22px;
@@ -319,6 +335,8 @@
 #sizes {
     flex-grow: 1;
     flex-direction: row;
+    /* As wide as the language below. */
+    margin: 0 6px;
     border-radius: var(--round-panel);
     --kind: "groove";
     --face: var(--groove);
@@ -406,8 +424,11 @@
 #menu.compact #back {
     min-width: 120px;
 }
-#menu.compact .volume #unity-drag-container {
+#menu.compact .volume {
     height: 48px;
+}
+#menu.compact .volume-steps, #menu.compact #sizes {
+    margin: 0 4px;
 }
 #menu.compact .volume Label, #menu.compact #size-label, #menu.compact #language {
     font-size: 16px;
@@ -421,6 +442,26 @@
 }
 #menu.compact.slim #sheet {
     padding: 6px 10px;
+}
+/* One row more would not fit, so both volumes share one, and each word stands above its bar. */
+#menu.compact.slim #volumes {
+    flex-direction: row;
+    justify-content: space-between;
+}
+#menu.compact.slim .volume {
+    width: 50%;
+}
+#menu.compact.slim .volume Label {
+    position: absolute;
+    left: 52px;
+    right: 52px;
+    top: 2px;
+    width: auto;
+    margin: 0;
+    -unity-text-align: middle-center;
+}
+#menu.compact.slim .volume-bar {
+    margin-top: 20px;
 }
 #menu.compact #sizes Button, #menu.compact #language-choice {
     min-width: 0;
