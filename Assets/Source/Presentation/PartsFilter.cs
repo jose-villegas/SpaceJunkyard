@@ -413,7 +413,7 @@ namespace SpaceJunkyard.Presentation
         private const int Side = 6;
         // Between the choices and the cards, and between the cards and the end of the panel.
         private const int Below = 6;
-        internal const int End = 10;
+        internal const int End = 13;
         // Less than this of the cards is no use to anyone.
         private const int LeastCards = 40;
 

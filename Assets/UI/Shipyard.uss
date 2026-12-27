@@ -82,7 +82,7 @@ Button {
 /* It cuts at its edge, so the shadows of the cards need a little room. It ends before the shaded rim of the panel: FilterGrid.End. */
 #shelf {
     flex-grow: 1;
-    margin: 0 7px 10px;
+    margin: 0 7px 13px;
     padding: 0 5px;
     overflow: hidden;
 }
@@ -772,14 +772,14 @@ Button.glyph.active {
 }
 /* The windows of the lists end inside the round corners of the panel, whose soft edge would show twice under a soft end. */
 .compact #shelf {
-    margin: 0 4px 10px;
-    padding: 0 4px;
+    margin: 0 3px 13px;
 }
+/* The shadows fall to the right and need more room there. */
 .compact #details, .compact #choices {
-    margin: 0 -4px;
+    margin: 0 -5px 0 -4px;
 }
 .compact #details #unity-content-container, .compact #choices #unity-content-container {
-    padding: 0 4px;
+    padding: 0 5px 0 4px;
 }
 .compact .fold {
     display: flex;
@@ -869,7 +869,7 @@ Button.glyph.active {
     -unity-text-auto-size: best-fit 12px 17px;
 }
 .compact #designs {
-    padding: 10px 8px;
+    padding: 10px 9px 10px 8px;
 }
 /* A small panel has no room for a title; Open, pressed a moment ago, says what this is. */
 .compact #designs-title, .compact #designs-cancel {
