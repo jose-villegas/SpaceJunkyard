@@ -188,6 +188,61 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator Flight_TheReceiptClosesBeforeOnlyTheNewestWaitingAnswerShows()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var savedSize = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 100) : (int?)null;
+            var reduced = UiMotion.Reduced;
+            try
+            {
+                UiMotion.Reduced = false;
+                yield return OpenCrowdedReceipt(resources);
+                var receipt = Lines().Single();
+                var place = receipt.parent;
+                var closing = 0;
+                place.RegisterCallback<TransitionStartEvent>(evt =>
+                {
+                    if (evt.target == place && evt.stylePropertyNames.Contains(new StylePropertyName("height")))
+                    {
+                        closing++;
+                    }
+                });
+                Assert.GreaterOrEqual(place.layout.height, receipt.layout.height, "the receipt fits at its measured height");
+
+                var presenter = FlightToast();
+                var message = _flight.Q<PopUp>("screen-toast");
+                var shown = new List<string>();
+                message.Comes += () => shown.Add(message.Q<RoleText>(className: "words").Words);
+                Assert.IsTrue(presenter.Say(MessageLevel.Error, "No fuel route. The ship keeps trying"));
+                Assert.IsTrue(!receipt.Shown && receipt.Running, "the receipt is on its way out");
+                Assert.IsTrue(presenter.Say(MessageLevel.Info, "Collect cells before selling"));
+                Assert.IsFalse(message.Shown, "the second answer also waits for the receipt");
+
+                yield return Within(3, () => message.Shown);
+                CollectionAssert.AreEqual(new[] { "Collect cells before selling" }, shown);
+                yield return Within(3, () => !receipt.Running && place.layout.height <= 0.5f);
+                Assert.Greater(closing, 0, "the receipt's place closes with a height transition");
+
+                // A ship crossing the already free seat is no reason to hide or move a visible answer.
+                var seat = message.parent.layout;
+                var room = presenter.SideRoom().Value;
+                presenter.SideRoom = () => (room.Space, _flight.Q<SafeArea>().worldBound, room.TwoLines);
+                yield return LayoutSettles();
+                Assert.IsTrue(message.Shown);
+                Assert.AreEqual(seat, message.parent.layout);
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
+                LeaveFlightScreen(settings, savedSize);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Flight_AnswersFitTheSmallestPhoneWithAReceiptInEveryLanguage()
         {
             yield return new EnterPlayMode();
@@ -195,28 +250,16 @@ namespace SpaceJunkyard.Tests
             _root = _flight;
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
-            var screen = FlightScreens().Single(each => each.Name == "iPhone SE" && each.Size == 130);
             var text = (Localizer)LocalizerHost.Current;
             var savedSize = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 100) : (int?)null;
             var reduced = UiMotion.Reduced;
             try
             {
                 UiMotion.Reduced = true;
-                yield return UseFlightScreen(screen, resources);
-                yield return Fold(resources, "orbit-toggle", PanelSize.Open);
-                yield return OpenTime();
-                var ship = Ship(World);
-                var rig = Camera.main.GetComponentInParent<Tools.Camera.CameraTracker>();
-                var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
-                yield return TestClock.Trip(10, () => !rig.Gliding && bridge.Selected == ship && bridge.ShipRadius > 0);
-                SetSale(ship);
+                yield return OpenCrowdedReceipt(resources);
                 var messages = _flight.Q("messages");
-                yield return Within(5, () => messages.Query<PopUp>().ToList().Any(line => line.Shown));
-                yield return Arrive();
-                var receipt = messages.Query<PopUp>().ToList().Single(line => line.Shown);
-                var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
-                var field = typeof(SalvageHud).GetField("_toast", BindingFlags.Instance | BindingFlags.NonPublic);
-                var presenter = (ScreenToast)field.GetValue(hud);
+                var receipt = Lines().Single();
+                var presenter = FlightToast();
                 var message = _flight.Q<PopUp>("screen-toast");
                 var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
                     _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
@@ -255,7 +298,7 @@ namespace SpaceJunkyard.Tests
                                 Assert.IsFalse(message.worldBound.Overlaps(panel.worldBound), $"{language.Code}: {words} covers {panel.name}");
                             }
                             Assert.AreEqual(RoleText.Bare(words), line.Words);
-                            Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, ship)), language.Code);
+                            Assert.IsTrue(Inside(message.worldBound, line.worldBound), $"{language.Code}: {words} leaves the toast");
                         }
                         if (!receipt.Shown)
                         {
@@ -278,6 +321,28 @@ namespace SpaceJunkyard.Tests
                 UiMotion.Reduced = reduced;
                 LeaveFlightScreen(settings, savedSize);
             }
+        }
+
+        private IEnumerator OpenCrowdedReceipt(VisualElement resources)
+        {
+            var screen = FlightScreens().Single(each => each.Name == "iPhone SE" && each.Size == 130);
+            yield return UseFlightScreen(screen, resources);
+            yield return Fold(resources, "orbit-toggle", PanelSize.Open);
+            yield return OpenTime();
+            var ship = Ship(World);
+            var rig = Camera.main.GetComponentInParent<Tools.Camera.CameraTracker>();
+            var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return TestClock.Trip(10, () => !rig.Gliding && bridge.Selected == ship && bridge.ShipRadius > 0);
+            SetSale(ship);
+            yield return Within(5, () => Lines().Count == 1);
+            yield return Arrive();
+        }
+
+        private static ScreenToast FlightToast()
+        {
+            var hud = GameObject.Find("Commands").GetComponent<SalvageHud>();
+            var field = typeof(SalvageHud).GetField("_toast", BindingFlags.Instance | BindingFlags.NonPublic);
+            return (ScreenToast)field.GetValue(hud);
         }
 
         private void TapRefusal(VisualElement control)

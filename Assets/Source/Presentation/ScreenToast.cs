@@ -23,11 +23,12 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _seat;
         private readonly PopUp _message;
         private readonly Label _words;
-        private readonly IVisualElementScheduledItem _watchShip;
+        private Rect _placed;
         private string _shown;
 
-        internal Func<(Rect Space, Rect Ship, bool TwoLines)?> SideRoom { get; set; }
+        internal Func<(Rect Space, Rect? Ship, bool TwoLines)?> SideRoom { get; set; }
         internal Func<MessageLevel, string, bool> Crowded { get; set; }
+        internal Func<MessageLevel, string, bool> ReplaceWaiting { get; set; }
 
         internal ScreenToast(VisualElement area, params VisualElement[] panels)
         {
@@ -43,8 +44,6 @@ namespace SpaceJunkyard.Presentation
             _seat.Add(_message);
             _area.Add(_seat);
             _message.Left += Left;
-            _watchShip = _seat.schedule.Execute(KeepShipClear).Every(0);
-            _watchShip.Pause();
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
             foreach (var panel in _panels)
             {
@@ -66,9 +65,21 @@ namespace SpaceJunkyard.Presentation
 
         internal bool Say(MessageLevel level, string words)
         {
-            if (!Seat(words))
+            if (ReplaceWaiting?.Invoke(level, words) == true)
             {
-                return Crowded?.Invoke(level, words) == true;
+                return true;
+            }
+            if (!Seat(words, avoidShip: true))
+            {
+                if (Crowded?.Invoke(level, words) == true)
+                {
+                    Hide();
+                    return true;
+                }
+                if (!Seat(words, avoidShip: false))
+                {
+                    return false;
+                }
             }
             _message.Leave(MessageEnd.Replaced, true);
             if (!_message.Show(level, words))
@@ -76,7 +87,6 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             _shown = words;
-            WatchShip();
             return true;
         }
 
@@ -86,18 +96,18 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            if (_shown != words)
+            var same = _shown == words;
+            if (!same)
             {
                 _shown = words;
                 _message.Reword(words);
             }
             _message.Extend();
-            if (!Seat(words))
+            if (!Reseat(words, same))
             {
                 Hide();
                 return false;
             }
-            WatchShip();
             return true;
         }
 
@@ -109,45 +119,22 @@ namespace SpaceJunkyard.Presentation
         private void Left(MessageEnd reason)
         {
             _shown = null;
-            _watchShip.Pause();
         }
 
         private void Measure(GeometryChangedEvent evt)
         {
-            if (_shown != null)
-            {
-                if (!Seat(_shown))
-                {
-                    Hide();
-                }
-                else
-                {
-                    WatchShip();
-                }
-            }
-        }
-
-        private void WatchShip()
-        {
-            if (SideRoom?.Invoke() != null)
-            {
-                _watchShip.Resume();
-            }
-        }
-
-        private void KeepShipClear()
-        {
-            if (SideRoom?.Invoke() is not { } side)
-            {
-                _watchShip.Pause();
-            }
-            else if (side.Ship.Overlaps(_seat.worldBound))
+            if (_shown != null && !Reseat(_shown, keep: true))
             {
                 Hide();
             }
         }
 
-        private bool Seat(string words)
+        private bool Reseat(string words, bool keep)
+        {
+            return Seat(words, avoidShip: true, keep: keep) || Seat(words, avoidShip: false);
+        }
+
+        private bool Seat(string words, bool avoidShip, bool keep = false)
         {
             _occupied.Clear();
             foreach (var panel in _panels)
@@ -156,6 +143,10 @@ namespace SpaceJunkyard.Presentation
                 {
                     _occupied.Add(_area.WorldToLocal(panel.worldBound));
                 }
+            }
+            if (keep && KeepsSeat())
+            {
+                return true;
             }
             var bare = RoleText.Bare(words);
             var style = _message.resolvedStyle;
@@ -170,9 +161,13 @@ namespace SpaceJunkyard.Presentation
             var second = MinimumHeight + 2 * Gap;
             var size = new Vector2(natural, firstHeight);
             var side = SideRoom?.Invoke();
-            if (side.HasValue)
+            if (avoidShip && side?.Ship is { } ship)
             {
-                _occupied.Add(_area.WorldToLocal(side.Value.Ship));
+                _occupied.Add(_area.WorldToLocal(ship));
+            }
+            if (side is { TwoLines: true } above && PlaceBeside(bare, horizontal, above.Space, twoLines: true))
+            {
+                return true;
             }
             if (TrySeat(_area.contentRect, _occupied, size, Gap, out var seat) ||
                 TrySeat(_area.contentRect, _occupied, size, second, out seat) ||
@@ -181,16 +176,34 @@ namespace SpaceJunkyard.Presentation
                 Place(seat, MinimumHeight);
                 return true;
             }
-            if (side is { } room && TrySide(bare, horizontal, _area.WorldToLocal(room.Space), room.TwoLines, out seat))
+            return side is { TwoLines: false } room && PlaceBeside(bare, horizontal, room.Space, twoLines: false);
+        }
+
+        private bool KeepsSeat()
+        {
+            var area = _area.contentRect;
+            var current = _placed;
+            if (_seat.layout.height > current.height)
             {
-                Place(seat, CompactHeight, atReceipt: !room.TwoLines);
-                return true;
+                current.height = _seat.layout.height;
             }
-            return false;
+            return current.xMin >= area.xMin && current.yMin >= area.yMin && current.xMax <= area.xMax &&
+                current.yMax <= area.yMax && Free(_occupied, current, 0);
+        }
+
+        private bool PlaceBeside(string words, float chrome, Rect room, bool twoLines)
+        {
+            if (!TrySide(words, chrome, _area.WorldToLocal(room), twoLines, out var seat))
+            {
+                return false;
+            }
+            Place(seat, CompactHeight, atReceipt: !twoLines);
+            return true;
         }
 
         private void Place(Rect seat, float minimumHeight, bool atReceipt = false)
         {
+            _placed = seat;
             _message.EnableInClassList("in-receipt-space", atReceipt);
             _message.style.minHeight = minimumHeight;
             _seat.style.left = seat.x;
@@ -277,19 +290,24 @@ namespace SpaceJunkyard.Presentation
         private static void TakeSeat(IReadOnlyList<Rect> occupied, Rect proposed, float gap, float centre, ref Rect seat, ref float best)
         {
             var distance = Mathf.Abs(centre - proposed.x);
-            if (distance >= best)
+            if (distance >= best || !Free(occupied, proposed, gap))
             {
                 return;
             }
+            best = distance;
+            seat = proposed;
+        }
+
+        private static bool Free(IReadOnlyList<Rect> occupied, Rect proposed, float gap)
+        {
             foreach (var panel in occupied)
             {
                 if (proposed.Overlaps(new Rect(panel.x - gap, panel.y, panel.width + 2 * gap, panel.height)))
                 {
-                    return;
+                    return false;
                 }
             }
-            best = distance;
-            seat = proposed;
+            return true;
         }
     }
 }

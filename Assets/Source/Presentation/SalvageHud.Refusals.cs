@@ -23,7 +23,8 @@ namespace SpaceJunkyard.Presentation
                 _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"))
             {
                 SideRoom = () => ReceiptRoom(area, money),
-                Crowded = AnswerAfterReceipt
+                Crowded = AnswerAfterReceipt,
+                ReplaceWaiting = ReplaceWaiting
             };
             _afterReceipt = commands.schedule.Execute(AfterReceipt).Every(0);
             _afterReceipt.Pause();
@@ -53,7 +54,7 @@ namespace SpaceJunkyard.Presentation
             _statusBeat.Dispose();
         }
 
-        private (Rect Space, Rect Ship, bool TwoLines)? ReceiptRoom(VisualElement area, VisualElement money)
+        private (Rect Space, Rect? Ship, bool TwoLines)? ReceiptRoom(VisualElement area, VisualElement money)
         {
             if (!_messages.HasReceipt || !TightPhone(area) || _flight == null)
             {
@@ -76,12 +77,22 @@ namespace SpaceJunkyard.Presentation
 
         private bool AnswerAfterReceipt(MessageLevel level, string words)
         {
-            if (!_afterReceipt.isActive && (!TightPhone(_selection.parent) || !_flight.HasShipBounds || !_messages.YieldReceipt()))
+            if (!TightPhone(_selection.parent) || !_messages.YieldReceipt())
             {
                 return false;
             }
             _waitingToast = (level, words);
             _afterReceipt.Resume();
+            return true;
+        }
+
+        private bool ReplaceWaiting(MessageLevel level, string words)
+        {
+            if (!_afterReceipt.isActive)
+            {
+                return false;
+            }
+            _waitingToast = (level, words);
             return true;
         }
 
