@@ -20,7 +20,9 @@ namespace SpaceJunkyard.Presentation
         private const int Gap = 2;
 
         // One screen in all its states fits on two. More are left over from sizes that are gone.
-        private const int MostPages = 3;
+        private const int UsualPages = 3;
+        // A screen that fills all pages again this soon after they went needs one more, in seconds.
+        private const double Soon = 10;
 
         // What the faces of one frame may take of the main thread, in milliseconds. Whatever is over waits for the next one.
         private const double Budget = 0.6;
@@ -89,8 +91,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly List<Picture> Waiting = new();
         private static readonly float[] ToX = new float[4], ToY = new float[4], FromX = new float[4], FromY = new float[4];
         private static int _x, _y, _high;
-        private static int _limit;
-        private static bool _counts;
+        private static double _dropped = double.NegativeInfinity;
         private static (float Scale, string Language) _for;
         private static int _frame;
         private static long _spent;
@@ -98,12 +99,21 @@ namespace SpaceJunkyard.Presentation
         internal static int Count => Known.Count;
         internal static int CountOf(Color face) => Known.Keys.Count(key => key.Item3 == face);
 
+        // Grows for a screen that needs more.
+        internal static int MostPages { get; set; } = UsualPages;
+
         // Every picture has to be drawn anew.
         internal static event Action Dropped;
 
         // An Editor may keep them from one play to the next.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        internal static void Forget()
+        private static void Begin()
+        {
+            Forget();
+            (MostPages, _dropped) = (UsualPages, double.NegativeInfinity);
+        }
+
+        private static void Forget()
         {
             foreach (var picture in Waiting)
             {
@@ -121,23 +131,24 @@ namespace SpaceJunkyard.Presentation
             }
             Pages.Clear();
             Known.Clear();
-            (_limit, _counts, _for) = (MostPages, false, default);
+            _for = default;
         }
 
         // Called by every screen before it lays itself out, as pictures cannot go while it draws. Those of another size or language
         // are of no use any more.
         internal static void Watch(float scale, string language)
         {
-            if (_counts)
-            {
-                (_counts, _limit) = (false, Mathf.Max(MostPages, Pages.Count + 1));
-            }
             var now = (scale, language);
+            var time = Time.realtimeSinceStartupAsDouble;
+            if (Pages.Count > MostPages && time - _dropped < Soon)
+            {
+                MostPages++;
+            }
             // The graphics chip may lose what only it has.
-            if (Known.Count > 0 && (now != _for && _for != default || Pages.Count > _limit || Pages.Exists(page => !page.IsCreated())))
+            if (Known.Count > 0 && (now != _for && _for != default || Pages.Count > MostPages || Pages.Exists(page => !page.IsCreated())))
             {
                 Forget();
-                _counts = true;
+                _dropped = time;
                 Dropped?.Invoke();
             }
             _for = now;

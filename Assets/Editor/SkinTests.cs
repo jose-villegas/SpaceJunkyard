@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using Unity.Collections;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -232,6 +233,63 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(below, above);
             Assert.Greater(paint.Outside(1, Vector2.up).a, paint.Outside(1, Vector2.down).a);
             Assert.AreEqual(0, paint.Outside(below + 0.1f, Vector2.up).a);
+        }
+
+        // The rows work out four pixels at a time, with the colours that the tests above ask for one by one.
+        [Test]
+        public void TheRowsDrawTheColoursOfThePaint()
+        {
+            var (size, room, scale) = (new Vector2Int(100, 60), new Vector2Int(9, 7), 2f);
+            var whole = size + 2 * room + new Vector2Int(1, 20);
+            var paint = new FacePaint(Skin.Find("panel"), null, PaletteTests.Named("panel"), Color.clear, (Vector2)size / scale, 1 / scale);
+            using var pixels = new NativeArray<uint>(whole.x * whole.y, Allocator.Temp);
+
+            Draw(20 * Vector4.one);
+            Near(paint.Inside(new Vector2(50.5f, 4.5f) / scale, 4.5f / scale, Vector2.down), 50, 4, "Below the upper edge");
+            var way = new Vector2(-9.5f, -9.5f);
+            Near(paint.Inside(new Vector2(10.5f, 10.5f) / scale, (20 - way.magnitude) / scale, way.normalized), 10, 10, "In a corner");
+            var shadow = paint.Outside(3.5f / scale, Vector2.up);
+            Near(Seen(shadow), 50, 63, "The shadow");
+            way = new Vector2(-14.5f, -13.5f);
+            var cover = 0.5f - (way.magnitude - 20);
+            Assert.That(cover, Is.InRange(0.1f, 0.9f));
+            var under = paint.Outside(0, way.normalized) * (1 - cover);
+            var face = paint.Inside(new Vector2(5.5f, 6.5f) / scale, 0, way.normalized).linear;
+            Near(Seen(new Color(face.r * cover, face.g * cover, face.b * cover, cover) + under), 5, 6, "Where the edge of a corner blends");
+
+            Draw(new Vector4(0, 20, 20, 0));
+            Near(Color.clear, -2, 30, "Nothing beyond the side that is joined");
+            var rim = 6.5f / (6 * scale);
+            var light = Color.Lerp(paint.Inside(new Vector2(6.5f, 2.5f) / scale, paint.Deepest, Vector2.down),
+                paint.Inside(new Vector2(6.5f, 2.5f) / scale, 2.5f / scale, Vector2.down), rim);
+            Near(light, 6, 2, "The light ends softly at the side that is joined");
+
+            void Draw(Vector4 corners)
+            {
+                var rows = new FaceRows(pixels, paint, false, whole, room, size, corners, scale);
+                for (var row = 0; row < whole.y; row++)
+                {
+                    rows.Execute(row);
+                }
+            }
+
+            void Near(Color wanted, int x, int y, string where)
+            {
+                var found = pixels[(whole.y - 1 - room.y - y) * whole.x + room.x + x];
+                Color32 want = wanted;
+                for (var i = 0; i < 4; i++)
+                {
+                    Assert.AreEqual(want[i], found >> 8 * i & 255, 1, $"{where}, part {i}");
+                }
+            }
+
+            // From colour times alpha in linear light.
+            static Color Seen(Color sum)
+            {
+                var seen = new Color(sum.r / sum.a, sum.g / sum.a, sum.b / sum.a).gamma;
+                seen.a = sum.a;
+                return seen;
+            }
         }
 
         private static void Same(Color32 wanted, Color32 found)

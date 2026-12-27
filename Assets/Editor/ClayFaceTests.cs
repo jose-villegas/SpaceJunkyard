@@ -7,6 +7,7 @@ using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -95,6 +96,30 @@ namespace SpaceJunkyard.Tests
             return pages;
         }
 
+        // The flight has two screens, so two of them ask in every frame.
+        [UnityTest]
+        public IEnumerator Flight_AScreenThatNeedsMorePagesGetsThem()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            yield return Seconds(0.5f);
+            var drops = 0;
+            Action count = () => drops++;
+            FacePictures.Dropped += count;
+            try
+            {
+                FacePictures.MostPages = 0;
+                yield return Seconds(1);
+            }
+            finally
+            {
+                FacePictures.Dropped -= count;
+            }
+            Assert.AreEqual(1, drops, "Drawn anew once, and not again and again");
+            Assert.AreEqual(Pages().Length, FacePictures.MostPages);
+        }
+
         // The wait for the jobs, the textures and the way to the graphics chip included.
         [UnityTest]
         public IEnumerator NewFacesLeaveAFrameItsTime()
@@ -134,13 +159,32 @@ namespace SpaceJunkyard.Tests
             Assert.IsEmpty(worst.Where(each => each.Most > 1), "Milliseconds of the main thread in one frame");
         }
 
-        private static IEnumerator Watch(List<(string, double)> worst, string what, Action open)
+        // Every kind without a picture waits for its job there. Only written down so far, as nothing moves then.
+        [UnityTest]
+        public IEnumerator TheFirstFacesOfAScreenAreTimed()
+        {
+            yield return new EnterPlayMode();
+            var times = new List<(string, double)>();
+            yield return OpenMenu();
+            yield return Watch(times, "Another size", () => UiSize.Choose(130));
+            var text = (Localizer)LocalizerHost.Current;
+            yield return Watch(times, "Another language", () => text.Use(text.Set.Find("de")));
+            text.Use(text.Source);
+            UiSize.Choose(100);
+            foreach (var scene in new[] { "Shipyard", "SampleScene", "Launcher" })
+            {
+                yield return Watch(times, "Opening " + scene, () => SceneManager.LoadSceneAsync(scene), 4);
+                Assert.AreEqual(scene, SceneManager.GetActiveScene().name);
+            }
+        }
+
+        private static IEnumerator Watch(List<(string, double)> worst, string what, Action open, double seconds = 0.6)
         {
             yield return Seconds(1);
             using var cost = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "Clay faces", 1, ProfilerRecorderOptions.Default);
             var (pictures, frames) = (FacePictures.Count, new List<double>());
             open();
-            var until = Time.realtimeSinceStartupAsDouble + 0.6;
+            var until = Time.realtimeSinceStartupAsDouble + seconds;
             while (Time.realtimeSinceStartupAsDouble < until)
             {
                 yield return null;
