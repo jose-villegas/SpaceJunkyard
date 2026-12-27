@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
@@ -27,6 +28,9 @@ namespace SpaceJunkyard.Tests
     public class GameSaveTests
     {
         private static readonly BindingFlags Everything = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        // Longer than with both engines of Mochi at full.
+        private const float Balanced = 9.3f;
 
         private readonly List<FleetTests> _fleets = new();
         private readonly List<Object> _assets = new();
@@ -422,6 +426,75 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [TestCase("WaitingForBurn")]
+        [TestCase("Transferring first")]
+        [TestCase("Transferring coast")]
+        [TestCase("Transferring second")]
+        public void ABalancedShipGoesOnBitForBitAndSoDoesOneMoreLikeIt(string moment)
+        {
+            var game = Working(Balanced);
+            Until(game, () => Moment(game).Contains(moment));
+            Assert.AreNotEqual(Balanced, ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).BurnSeconds);
+            Assert.AreEqual(Balanced, Stored(game).Designs.Single().BurnSeconds);
+            var copy = Load(Stored(game));
+            AssertBurn(copy, copy.ShipAt(1), Balanced, Balanced);
+            AssertBurn(copy, copy.ShipAt(2), Balanced, Balanced);
+            // Two are all there is room for.
+            copy.Manager.DestroyEntity(copy.ShipAt(2));
+            copy.Cash = 10000;
+            AssertBurn(copy, copy.Buy(copy.ShipAt(1)), Balanced, Balanced);
+            AssertGoesOn(game);
+        }
+
+        [Test]
+        public void ADesignSavedWithoutABurnTimeFliesWithAllItsEnginesAtFull()
+        {
+            var save = Stored(Working(Balanced));
+            var text = Text(save);
+            var older = Regex.Replace(text, "\"BurnSeconds\"\\s*:\\s*[0-9.]+,", "");
+            Assert.AreNotEqual(text, older);
+            var copy = Load(new JsonSaveFormat().Read<GameSave>(Encoding.UTF8.GetBytes(older)));
+            var full = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).BurnSeconds;
+            Assert.IsFalse(copy.Manager.HasComponent<Grounded>(copy.ShipAt(1)));
+            AssertBurn(copy, copy.ShipAt(1), full, 0);
+            Assert.AreEqual(0, Stored(copy).Designs.Single().BurnSeconds, "Still not known");
+        }
+
+        // It flies to its habitat with borrowed engines, whose time must not become its own.
+        [Test]
+        public void AGroundedDesignKeepsItsOwnBurnTime()
+        {
+            var game = Working(Balanced);
+            var without = Catalog((ref ShipModule part) => part.BurnSeconds = 0);
+            var save = Stored(game);
+            for (var i = 0; i < 2; i++)
+            {
+                var copy = Load(save, without);
+                var ship = copy.ShipAt(1);
+                Assert.IsTrue(copy.Manager.HasComponent<Grounded>(ship));
+                Assert.Greater(copy.Work(ship).BurnSeconds, 0);
+                AssertBurn(copy, ship, copy.Manager.GetComponentData<Collector>(GameWorld.Get<ShipSlip>(copy.Manager).Prefab).BurnSeconds,
+                    Balanced);
+                save = Stored(copy);
+            }
+            var mended = Load(save);
+            Assert.IsFalse(mended.Manager.HasComponent<Grounded>(mended.ShipAt(1)));
+            AssertBurn(mended, mended.ShipAt(1), Balanced, Balanced);
+        }
+
+        [Test]
+        public void AShipWithoutABalancedPushBorrowsOne()
+        {
+            var specs = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
+            var other = specs;
+            other.Balance(Balanced);
+            specs.Unbalance();
+            Assert.AreEqual(ShipNeeds.Balance, specs.Missing);
+            var borrowed = specs.Borrow(other);
+            Assert.IsTrue(borrowed.Flightworthy);
+            Assert.AreEqual((Balanced, false), (borrowed.BurnSeconds, borrowed.Unbalanced));
+        }
+
         [TestCase("no drive")]
         [TestCase("no battery")]
         [TestCase("no tank")]
@@ -568,6 +641,9 @@ namespace SpaceJunkyard.Tests
                 save => save.Deals[0].Id = 0,
                 save => save.LastDeal = 0,
                 save => save.Designs[0].Number = 0,
+                save => save.Designs[0].BurnSeconds = -1,
+                save => save.Designs[0].BurnSeconds = float.NaN,
+                save => save.Designs[0].BurnSeconds = float.PositiveInfinity,
                 save => save.Designs = Array.Empty<SavedDesign>(),
                 save => save.Ships = Array.Empty<SavedShip>(),
                 save => save.Ships[1].Number = save.Ships[0].Number,
@@ -771,6 +847,7 @@ namespace SpaceJunkyard.Tests
             var copy = Load(save);
             Assert.AreEqual((1234L, 2, 5000.5), (copy.Cash, copy.Ships(), GameWorld.Get<GameDynamics>(copy.Manager).ElapsedTime));
             Assert.AreEqual(9, copy.Load(copy.ShipAt(2)));
+            Assert.AreEqual(9.3f, copy.Work(copy.ShipAt(2)).BurnSeconds);
             Assert.AreEqual("Mochi 2", copy.Manager.GetComponentData<ShipName>(copy.ShipAt(2)).Value.ToString());
             Assert.AreEqual(copy.ShipAt(2), GameWorld.Get<ShipSelection>(copy.Manager).Ship);
 
@@ -835,6 +912,14 @@ namespace SpaceJunkyard.Tests
             snapshot.TryTake(out var second);
             Assert.AreEqual(1, first.Designs.Length, "Two ships, one design");
             Assert.AreSame(first.Designs[0], second.Designs[0]);
+            foreach (var number in new[] { 1, 2 })
+            {
+                var balanced = game.Manager.GetComponentData<ShipDesign>(game.ShipAt(number));
+                balanced.BurnSeconds = Balanced;
+                game.Manager.SetComponentData(game.ShipAt(number), balanced);
+            }
+            snapshot.TryTake(out var other);
+            Assert.AreEqual(Balanced, other.Designs.Single().BurnSeconds, "The same parts from another game");
             var ship = game.ShipAt(2);
             game.Moor(ship, game.Buyer);
             Refit(game, ship, ShipBlueprintTests.Mochi("hold.large"));
@@ -928,10 +1013,10 @@ namespace SpaceJunkyard.Tests
         }
 
         // Two ships that take one order after another.
-        private FleetTests Working()
+        private FleetTests Working(float burnSeconds = 0)
         {
             var fleet = Fleet();
-            var first = fleet.Launch();
+            var first = fleet.Launch(burnSeconds);
             fleet.Cash = 1000;
             fleet.Buy(first);
             Work(fleet, 1);
@@ -1074,6 +1159,12 @@ namespace SpaceJunkyard.Tests
                 Work(copy, 1);
             }
             Assert.AreEqual(Describe(game), Describe(copy));
+        }
+
+        private static void AssertBurn(FleetTests fleet, Entity ship, float flown, float designed)
+        {
+            Assert.AreEqual((flown, designed),
+                (fleet.Work(ship).BurnSeconds, fleet.Manager.GetComponentData<ShipDesign>(ship).BurnSeconds));
         }
 
         private static void AssertMoment(FleetTests fleet, SaveMoment expected)
