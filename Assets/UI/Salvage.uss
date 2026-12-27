@@ -70,10 +70,11 @@
 #fleet-list.at-once {
     transition-duration: 0s;
 }
+/* A point less at the right than the icon needs, or rounding takes the last picture of a row to the next. */
 #fleet-row {
     flex-wrap: wrap;
     align-items: flex-start;
-    padding: 4px 48px 0 2px;
+    padding: 4px 47px 0 2px;
 }
 #fleet-toggle .fold-picture {
     background-image: url("Lucide/layout-grid.png");

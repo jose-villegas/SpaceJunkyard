@@ -193,7 +193,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ship, Ship(World), $"{where}: a drag picked a ship");
 
             // Still running, and this finger only stops it.
-            list.verticalScroller.value += 1;
+            list.verticalScroller.value += list.scrollOffset.y > 1 ? -1 : 1;
             Tap(ShipTiles().First(tile => tile.worldBound.center.y > list.worldBound.yMin + 10 && !tile.ClassListContains("chosen")).worldBound.center);
             yield return null;
             Assert.AreEqual(ship, Ship(World), $"{where}: the tap that stops it picked a ship");
