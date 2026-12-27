@@ -684,6 +684,11 @@ namespace SpaceJunkyard.Tests
             Submit(button);
             yield return AwaitChange(() => target.enabled && manager.GetComponentData<Collector>(second).Target != Entity.Null);
             Assert.AreEqual(Entity.Null, manager.GetComponentData<Collector>(original).Target);
+            // Only the test disables a ship mid-flight. Its pocket must stop for the same two frames.
+            var bridge = manager.World.GetExistingSystemManaged<SalvageHudSystem>();
+            var anchor = manager.GetComponentData<Collector>(second).Target;
+            var pocketTime = manager.GetComponentData<Orbiter>(anchor).Time;
+            bridge.RequestPause(true);
             manager.SetEnabled(second, false);
             yield return null;
             yield return null;
@@ -692,8 +697,12 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.None, map.style.display.value, "No ship, no orbit");
             Assert.AreEqual(earnings, cash.text);
             Assert.AreEqual(Entity.Null, tracker.TrackedEntity);
+            Assert.AreEqual(pocketTime, manager.GetComponentData<Orbiter>(anchor).Time);
             manager.SetEnabled(second, true);
-            yield return AwaitChange(() => target.enabled && tracker.TrackedEntity == second);
+            bridge.RequestPause(false);
+            yield return AwaitChange(() => current.enabled && tracker.TrackedEntity == second);
+            Assert.AreEqual(anchor, manager.GetComponentData<Collector>(second).Target);
+            Assert.IsTrue(target.enabled, $"Expected the same rendezvous after reactivation, got {bridge.Trip.Phase}");
             manager.SetComponentData(selection, default(ShipSelection));
             yield return AwaitChange(() => !current.enabled && !target.enabled && tracker.TrackedEntity == Entity.Null);
             manager.SetComponentData(selection, new ShipSelection { Ship = original });

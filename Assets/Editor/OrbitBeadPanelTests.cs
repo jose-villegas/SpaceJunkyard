@@ -458,7 +458,10 @@ namespace SpaceJunkyard.Tests
         {
             var separator = number.Q(className: "separator").layout;
             var fraction = number.Q(className: "fraction");
-            Assert.AreEqual(3, separator.width, 0.6f, Figures(number));
+            // Layout snaps both edges to panel pixels before the label scales with depth.
+            var pixel = 1f / number.panel.scaledPixelsPerPoint;
+            Assert.Greater(separator.width, 0, Figures(number));
+            Assert.AreEqual(3, separator.width, pixel, Figures(number));
             Assert.AreEqual(separator.xMin, number.Q(className: "whole").layout.xMax, 0.1f);
             Assert.AreEqual(separator.xMax, fraction.layout.xMin, 0.1f);
             Assert.AreEqual(TextAnchor.MiddleLeft, fraction.resolvedStyle.unityTextAlign);
