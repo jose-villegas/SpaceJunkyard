@@ -5,7 +5,6 @@ using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UIElements;
-using Application = UnityEngine.Device.Application;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -21,7 +20,7 @@ namespace SpaceJunkyard.Presentation
         // It is where a long list or a refusal wants to be on a small screen.
         private readonly IconToggle _map;
         private readonly VisualElement _mapPanel;
-        private readonly PopUp _refusal = new() { name = "refusal", Edge = Vector2.right, Closable = !Application.isMobilePlatform };
+        private readonly PopUp _refusal = new() { name = "refusal", Edge = Vector2.right, Closable = PopUp.UnderAMouse };
         private readonly VisualElement _panel;
         private readonly IconToggle _toggle;
         private readonly PanelBadge _state;

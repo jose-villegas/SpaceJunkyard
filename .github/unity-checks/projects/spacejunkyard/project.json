@@ -1,0 +1,21 @@
+{
+  "title": "SpaceJunkyard",
+  "repositories": [
+    "SpaceJunkyard"
+  ],
+  "source": "Assets/Source",
+  "namespace": "SpaceJunkyard",
+  "namespace_skip_last": [
+    "Systems",
+    "Authoring",
+    "Components",
+    "Aspects"
+  ],
+  "namespace_exceptions": {
+    "World/Spacing/Orbit": "World.Spacing"
+  },
+  "count_old_style": true,
+  "task_pattern": "sj-[a-z0-9]+(\\.\\d+)*",
+  "task_example": "sj-b2z.21",
+  "task_hint": "sj-..."
+}

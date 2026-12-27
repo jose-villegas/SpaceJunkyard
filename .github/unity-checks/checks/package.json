@@ -1,0 +1,8 @@
+{
+  "name": "unity-dev-checks",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jscpd": "5.4.4"
+  }
+}
