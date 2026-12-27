@@ -2,6 +2,7 @@
 
 What differs between projects comes from projects/<name>/project.json, see settings.py."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -103,13 +104,36 @@ def export_files(root, names, ref=""):
         offset += size + 1
 
 
+def left_out(scan, root, scratch):
+    """The C# files jscpd does not read, with the same limits. It drops some without a word, such as files that are not UTF-8."""
+    names = paths("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", PROJECT["source"])
+    # This mode only lists. With 1 and strict it also names files too short to hold a copy, so whatever is missing was dropped.
+    subprocess.run([*scan, "--mode", "strict", "--min-lines", "1", "--min-tokens", "1", "--complexity", "--summary-top", "1000000",
+                    "--reporters", "json", "--output", scratch / "read", PROJECT["source"]],
+                   cwd=root, stdout=subprocess.DEVNULL, check=True)
+    report = json.loads((scratch / "read/jscpd-complexity.json").read_text(encoding="utf-8"))
+    read = {f"{PROJECT['source']}/{file['path']}" for file in report["summary"]["files"]}
+    # jscpd writes a backslash in a name as a slash.
+    return [name for name in sorted(names)
+            if name.endswith(".cs") and name.replace("\\", "/") not in read and (root / name).is_file()
+            and (root / name).read_bytes().strip()]
+
+
 def clones(root, scratch):
     """Compare the full source snapshot against HEAD, including unchanged originals."""
     cli = KIT / "node_modules/jscpd/run-jscpd.js"
     if not cli.exists():
         sys.exit(f"Missing jscpd. Run npm ci --ignore-scripts in {KIT}")
-    args = ["node", cli, "--format", "csharp", "--mode", "weak", "--min-lines", str(PROJECT["clone_lines"]),
-            "--min-tokens", str(PROJECT["clone_tokens"]), "--no-colors", "--output", scratch / "report"]
+    # Far above any source file. By itself jscpd leaves out what is over 1 MB, and a .jscpd.json could set less.
+    scan = ["node", cli, "--format", "csharp", "--no-colors", "--max-size", "100mb", "--max-lines", "10000000"]
+    missing = left_out(scan, root, scratch)
+    for name in missing:
+        print(plain(f"Not compared, so nothing is proved: {name}"))
+    if missing:
+        print("jscpd left these files out. They are no UTF-8 text, or a setting of the project hides them.")
+        return True
+    args = [*scan, "--mode", "weak", "--min-lines", str(PROJECT["clone_lines"]),
+            "--min-tokens", str(PROJECT["clone_tokens"]), "--output", scratch / "report"]
     before = scratch / "before"
     has_head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"],
                               stdout=subprocess.DEVNULL).returncode == 0

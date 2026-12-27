@@ -131,6 +131,24 @@ def words(text):
     return len(re.findall(r"[^\s`*_]+", text))
 
 
+def table_rows(text):
+    """The number of rows of each table; 0 also when GitHub would not show it as one: no head, or no line of the same width."""
+    text = re.sub(r"```.*?```|<!--.*?-->", "", text, flags=re.S)
+    sizes = []
+    for table in re.findall(r"(?:^\|.*\|[ \t]*(?:\n|$))+", text, re.M):
+        lines = table.replace("\\|", "").splitlines()
+        shown = (len(lines) > 1 and re.fullmatch(r"\|(\s*:?-+:?\s*\|)+\s*", lines[1])
+                 and lines[0].count("|") == lines[1].count("|"))
+        sizes.append(len(lines) - 2 if shown else 0)
+    return sizes
+
+
+def last_words(text):
+    """The last line that shows words; pictures, tags and comments have none."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    return next((line for line in reversed(text.splitlines()) if re.sub(r"!\[[^\]]*\]\([^)]*\)|<[^>]+>", "", line).strip()), "")
+
+
 def visual_change(base):
     names = git("diff", "--name-only", "-z", f"{base}...HEAD").split("\0")
     return [name for name in names if VISUAL.search(name)]
@@ -147,12 +165,12 @@ def check(file, base, visual):
     if not summary or sentences > 3 or words(summary) > SUMMARY_WORDS:
         problems.append(f"open with one paragraph of 1-3 sentences, at most {SUMMARY_WORDS} words "
                         f"(found {sentences} sentences, {words(summary)} words)")
-    tables = [block.splitlines() for block in re.findall(r"(?:^\|.*\|[ \t]*(?:\n|$))+", text, re.M)]
-    if not tables:
-        problems.append("add a table (Piece | Before | After)")
-    # Header and separator rows aside.
-    sizes = [len(table) - 2 for table in tables]
+    sizes = table_rows(text)
     rows = sum(sizes)
+    if not sizes:
+        problems.append("add a table (Piece | Before | After)")
+    elif 0 in sizes:
+        problems.append("a table needs its head, the line under it and a row")
     if any(size > MAX_ROWS for size in sizes):
         problems.append(f"a table has {max(sizes)} rows; at most {MAX_ROWS}, split or trim it")
     prose, checks = strip_blocks(text)
@@ -160,7 +178,7 @@ def check(file, base, visual):
         problems.append(f"{words(prose)} words of prose; at most {PROSE_WORDS}. Move comparisons into the table")
     if words(checks) > CHECKS_WORDS:
         problems.append(f"{words(checks)} words in Checks; at most {CHECKS_WORDS}")
-    if PROJECT["task_pattern"] and not re.search(rf"^Task: {PROJECT['task_pattern']}\s*$", text, re.M):
+    if PROJECT["task_pattern"] and not re.fullmatch(rf"Task: (?:{PROJECT['task_pattern']})\s*", last_words(text)):
         problems.append(f"end with 'Task: {PROJECT['task_hint']}'")
     if re.search(r"(?<![A-Za-z])[A-Za-z]:[\\/]|AppData|/Temp/|\\Temp\\", text):
         problems.append("a local file path is in the text; link pictures through `media` instead")
