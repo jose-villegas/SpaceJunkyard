@@ -6,6 +6,9 @@ namespace SpaceJunkyard.Presentation
     // Tries places on a ship for one more part that is tapped on the tray. A wing stands on the clay there.
     internal readonly struct SpotSearch
     {
+        // Half as long as the longest part, a booster.
+        private const float Room = 1.4f;
+
         private readonly ShipBlueprint _ship;
         private readonly string _id;
         private readonly bool _stands;
@@ -44,6 +47,20 @@ namespace SpaceJunkyard.Presentation
                 wings.Wings.Add(mast);
             }
             return !wings.Blocked();
+        }
+
+        // Too close to a mast or to where panels turn for any part to be sure of its room. Quick, for a search of many places.
+        internal bool IsNearWing(Vector3 spot)
+        {
+            for (var i = 0; _openWings && i < _wings.Wings.Length; i++)
+            {
+                var mast = _wings.Wings[i];
+                if (Mathf.Min(mast.Distance(spot), new PanelDrum(mast).Distance(spot)) < Room)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // Away from the middles of all other parts.

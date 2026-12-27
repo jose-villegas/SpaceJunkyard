@@ -550,6 +550,8 @@ namespace SpaceJunkyard.Presentation
                         tried++;
                         // Half sunk into the clay, and not inside the flight deck.
                         var miss = math.abs(ShipSolid.Hull.Distance(spot)) + math.max(0, 0.5f - ShipSolid.Deck.Distance(spot));
+                        // Close to a wing only if there is nowhere else.
+                        miss += search.IsNearWing(spot) ? 10 : 0;
                         if (miss < least && search.IsFree(spot, out var pose))
                         {
                             (best, least) = (pose, miss);

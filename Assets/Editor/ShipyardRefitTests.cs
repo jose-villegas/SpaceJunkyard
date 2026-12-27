@@ -150,7 +150,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             Tap("tank.standard");
-            Assert.AreEqual(9, Count(), "There is room for more than it left with");
+            Assert.AreEqual(10, Count(), "There is room for more than it left with");
             Press("undo");
 
             // Both holds for one large one: $250 of parts against $200 already aboard.
@@ -158,7 +158,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", "$25", "64", "4");
             StartOver();
             AssertSpecs("$0", "$175", "48", "5");
-            Assert.AreEqual(8, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
+            Assert.AreEqual(9, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
             SwapHold();
             SetCash(149);
             yield return Settle();
