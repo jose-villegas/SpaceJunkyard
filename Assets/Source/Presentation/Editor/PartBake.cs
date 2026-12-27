@@ -5,6 +5,7 @@ using System.Text;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
+using static SpaceJunkyard.Presentation.Editor.DefinitionChecks;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
@@ -431,13 +432,6 @@ namespace SpaceJunkyard.Presentation.Editor
             return new float3(Within(numbers[0], -Most, Most, what), Within(numbers[1], -Most, Most, what), Within(numbers[2], -Most, Most, what));
         }
 
-        // Neither infinite nor NaN is within anything.
-        private static float Within(double number, double least, double most, string what)
-        {
-            Expect(number >= least && number <= most, $"A {what} is between {Say(least)} and {Say(most)}, not {Say(number)}.");
-            return (float)number;
-        }
-
         private static int Axis(string name)
         {
             return name switch
@@ -449,19 +443,6 @@ namespace SpaceJunkyard.Presentation.Editor
         private static float3 Pigment(string name)
         {
             return Pigments.TryGetValue(name ?? "", out var pigment) ? pigment : throw new FormatException($"This game does not know the colour {name}.");
-        }
-
-        private static string Say(double number)
-        {
-            return FormattableString.Invariant($"{number:0.###}");
-        }
-
-        private static void Expect(bool right, string otherwise)
-        {
-            if (!right)
-            {
-                throw new FormatException(otherwise);
-            }
         }
     }
 }
