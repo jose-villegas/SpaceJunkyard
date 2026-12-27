@@ -220,22 +220,22 @@ namespace SpaceJunkyard.Tests
                 yield return UseFlightScreen(("Phone", 2402, 1082, 420, 0, 100), resources);
                 // The world behind the panels never looks quite the same twice.
                 _root.style.backgroundColor = Color.gray;
-                yield return CheckTurns("time-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
-                yield return CheckSecondTap(_root.Q<Button>("time-toggle"));
+                yield return Listed(CheckTurns("time-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
+                yield return Listed(CheckSecondTap(_root.Q<Button>("time-toggle")));
                 yield return OpenTime();
                 // The map stands still, so that only the signs differ between two frames.
                 PressFlight("pause");
                 yield return Within(5, () => Shown(_root.Q("time-stopped")));
-                yield return CheckTurns("orbit-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
-                yield return CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Line, PanelSize.Icon);
-                yield return CheckTurns("fleet-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                yield return Listed(CheckTurns("orbit-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
+                yield return Listed(CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Line, PanelSize.Icon));
+                yield return Listed(CheckTurns("fleet-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
                 yield return Within(5, () => Shown(MessageIcon));
-                yield return CheckTurns("message-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                yield return Listed(CheckTurns("message-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 // The money is a document of its own.
                 _root.style.backgroundColor = StyleKeyword.Null;
                 resources.style.backgroundColor = Color.gray;
-                yield return CheckTurns("money-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon);
+                yield return Listed(CheckTurns("money-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
             }
             finally
             {
@@ -250,7 +250,40 @@ namespace SpaceJunkyard.Tests
                 yield return Fold(resources, name, sizes[0]);
                 foreach (var size in sizes.Skip(1))
                 {
-                    yield return CheckTurn((Button)Icon(resources, name), size);
+                    yield return Listed(CheckTurn((Button)Icon(resources, name), size));
+                }
+            }
+        }
+
+        // What fails in these steps is listed with the other faults, so that whatever comes after them is still looked at.
+        private IEnumerator Listed(IEnumerator steps)
+        {
+            var under = new Stack<IEnumerator>();
+            under.Push(steps);
+            while (under.Count > 0)
+            {
+                object step;
+                try
+                {
+                    if (!under.Peek().MoveNext())
+                    {
+                        under.Pop();
+                        continue;
+                    }
+                    step = under.Peek().Current;
+                }
+                catch (Exception fault)
+                {
+                    Fault(fault.Message.Trim());
+                    yield break;
+                }
+                if (step is IEnumerator deeper)
+                {
+                    under.Push(deeper);
+                }
+                else
+                {
+                    yield return step;
                 }
             }
         }
