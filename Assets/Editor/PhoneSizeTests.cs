@@ -1154,11 +1154,12 @@ namespace SpaceJunkyard.Tests
         // Until a fade that changed has run its course.
         private static IEnumerator FadesSettle()
         {
-            var until = Time.realtimeSinceStartup + 0.35f;
-            yield return null;
-            while (Time.realtimeSinceStartup < until)
+            // A slow frame counts as a short one, as a fade may only begin after it.
+            var left = 0.35f;
+            while (left > 0)
             {
                 yield return null;
+                left -= Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             }
             yield return null;
         }
