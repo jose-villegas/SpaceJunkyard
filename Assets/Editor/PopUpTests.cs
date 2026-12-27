@@ -483,6 +483,8 @@ namespace SpaceJunkyard.Tests
                 _popUp.RemoveFromHierarchy();
                 CollectionAssert.AreEqual(new[] { MessageEnd.Aside }, _popUpLeft);
                 Assert.IsFalse(_popUp.Held || _popUp.Running);
+                Assert.AreEqual((byMouse, DisplayStyle.Flex), (_popUp.ClassListContains("mouse"), _popUp.style.display.value),
+                    "Its looks change while its screen goes");
                 yield return null;
                 if (byMouse)
                 {
@@ -494,6 +496,7 @@ namespace SpaceJunkyard.Tests
                 }
                 Assert.AreEqual(1, _popUpLeft.Count, "Said once");
                 yard.Add(_popUp);
+                Assert.AreEqual((false, DisplayStyle.None), (_popUp.ClassListContains("mouse"), _popUp.style.display.value));
             }
         }
 

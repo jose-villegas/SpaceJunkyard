@@ -148,6 +148,13 @@ namespace SpaceJunkyard.Presentation
                 _root = evt.destinationPanel.visualTree;
                 _root.RegisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
                 ClayFaces.Dress(this);
+                // What it could not change while its last screen went.
+                ShowOut(false);
+                if (_stage == Stage.Away)
+                {
+                    pickingMode = PickingMode.Ignore;
+                    Hide();
+                }
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
@@ -155,7 +162,15 @@ namespace SpaceJunkyard.Presentation
                 _root = null;
                 // Its screen is gone, so there is nothing below to get the finger.
                 LetGo();
-                Leave(MessageEnd.Aside, true);
+                // It keeps its looks until it is on a screen again, for the same reason as at OffScreen.
+                var shown = Shown;
+                _stage = Stage.Away;
+                _length = 0;
+                _frames.Pause();
+                if (shown)
+                {
+                    Left?.Invoke(MessageEnd.Aside);
+                }
             });
         }
 
