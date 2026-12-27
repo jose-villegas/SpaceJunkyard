@@ -142,6 +142,31 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, draft.Blueprint.Parts.Count);
         }
 
+        // As if it had never been picked up, but for the balance, which knows no steps.
+        [Test]
+        public void ACancelledDragLeavesNothingBehind()
+        {
+            var draft = Draft(true);
+            draft.Balance(new ShipBalance { BurnSeconds = 10 });
+            draft.Trial = true;
+            var (before, revision) = (Json(draft), draft.Revision);
+            draft.Begin();
+            draft.Cancel();
+            Assert.AreEqual(revision, draft.Revision, "Nothing moved");
+            foreach (var fresh in new[] { false, true })
+            {
+                draft.Begin();
+                Assert.IsTrue(fresh ? draft.TryAdd("hold.large", Vector3.one) : draft.Place(1, Vector3.one, Quaternion.identity));
+                draft.Cancel();
+                Assert.AreEqual(before, Json(draft));
+                Assert.Greater(draft.Revision, revision, "Work on the cancelled ship is out of date");
+                Assert.AreEqual((800, 10f, true), (draft.Specs.Price, draft.Specs.BurnSeconds, draft.Trial));
+            }
+            Assert.IsFalse(draft.End(), "It is over");
+            draft.Undo();
+            Assert.AreEqual(1, draft.Blueprint.Parts.Count, "The step before the drag");
+        }
+
         [Test]
         public void PuttingANewPartStraightBackLeavesNoUndoStep()
         {

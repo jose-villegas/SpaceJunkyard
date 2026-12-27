@@ -94,6 +94,21 @@ namespace SpaceJunkyard.World.Ships
             return changed;
         }
 
+        // Back to how it was at Begin, as if nothing had happened since.
+        internal void Cancel()
+        {
+            if (_recorded)
+            {
+                var (ship, _, trial) = _history[^1];
+                _history.RemoveAt(_history.Count - 1);
+                Blueprint = JsonUtility.FromJson<ShipBlueprint>(ship);
+                Trial = trial;
+                Revision++;
+                Derive();
+            }
+            _editing = _recorded = false;
+        }
+
         internal bool TryAdd(string id, Vector3 position, Quaternion? rotation = null)
         {
             if (Full || !_catalog.TryFind(id, out var module) || module.Root)
