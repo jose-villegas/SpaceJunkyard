@@ -195,13 +195,14 @@ namespace SpaceJunkyard.Tests
             var parts = root.Query<Button>().ToList().SelectMany(button => button.Query<VisualElement>().ToList())
                 .Concat(root.Query(className: "choice-lump").ToList()).ToList();
             var before = parts.Select(Colours).ToList();
+            var seen = parts.Select(part => part.resolvedStyle.opacity).ToList();
             ButtonLock.Set(root, false);
             yield return Seconds(0.4f);
             Assert.AreEqual(PaletteTests.Covered, root.resolvedStyle.opacity, 0.01f, $"{where} dims as one");
             for (var i = 0; i < parts.Count; i++)
             {
                 AssertSame(before[i], Colours(parts[i]), $"{where}, covered: {parts[i].name}");
-                Assert.IsTrue(parts[i] is not Button || parts[i].resolvedStyle.opacity > 0.99f, $"{where}: {parts[i].name} dims twice");
+                Assert.IsTrue(parts[i] is not Button || Mathf.Abs(parts[i].resolvedStyle.opacity - seen[i]) < 0.01f, $"{where}: {parts[i].name} dims twice");
             }
             AssertLooks(root, $"{where}, covered");
             ButtonLock.Set(root, true);
