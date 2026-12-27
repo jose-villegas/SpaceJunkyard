@@ -376,8 +376,7 @@ namespace SpaceJunkyard.Tests
                         {
                             var dear = state.EndsWith("dear");
                             var possible = !dear && state != "no berth" && state != "buying";
-                            price.text = "$12345";
-                            price.AddToClassList("long");
+                            price.text = "$9999";
                             again.EnableInClassList("buying", state == "buying");
                             dots.Waiting = state == "buying";
                             ButtonRole.Give(again, dear ? ButtonRole.Refused : ButtonRole.Trade);

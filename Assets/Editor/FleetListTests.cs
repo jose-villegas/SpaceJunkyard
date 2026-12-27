@@ -36,6 +36,15 @@ namespace SpaceJunkyard.Tests
             AnswerBuy();
         }
 
+        [TestCase(0, "")]
+        [TestCase(800, "$800")]
+        [TestCase(9999, "$9999")]
+        [TestCase(12999, "$12k")]
+        public void ALongPriceIsShortOnItsTile(int price, string words)
+        {
+            Assert.AreEqual(words, FleetControls.PriceOnTile(price));
+        }
+
         [UnityTest]
         public IEnumerator BuyingAsksFirstAndFollowsWhatChanges()
         {

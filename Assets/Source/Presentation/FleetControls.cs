@@ -13,8 +13,8 @@ namespace SpaceJunkyard.Presentation
     // a purchase came to nothing shows on top of the list.
     internal sealed class FleetControls : IDisposable
     {
-        // Longer ones are smaller, as the tile keeps its size.
-        private const int ShortPrice = 5;
+        // From here on a price is written short, as the tile keeps its size. The question says all of it.
+        private const int LongPrice = 10000;
 
         private readonly SalvageHudSystem _bridge;
         // It is where a long list or a refusal wants to be on a small screen.
@@ -208,9 +208,7 @@ namespace SpaceJunkyard.Presentation
         {
             var dear = _bridge.AgainTooDear && !_bridge.Buying;
             ButtonLock.Set(_again, _bridge.CanBuyAgain && !_bridge.Buying);
-            // A ship without a design has none.
-            _price.text = _bridge.AgainPrice > 0 ? $"${_bridge.AgainPrice}" : "";
-            _price.EnableInClassList("long", _price.text.Length > ShortPrice);
+            _price.text = PriceOnTile(_bridge.AgainPrice);
             _again.EnableInClassList("buying", _bridge.Buying);
             ButtonRole.Give(_again, dear ? ButtonRole.Refused : ButtonRole.Trade);
             _buying.Waiting = _bridge.Buying;
@@ -223,6 +221,12 @@ namespace SpaceJunkyard.Presentation
                 // Without a free berth or with a full fleet there is none to be had either.
                 _offer.Show(_again.enabledSelf ? MessageLevel.Info : null, BadgeSign.More);
             }
+        }
+
+        // A ship without a design has none.
+        internal static string PriceOnTile(int price)
+        {
+            return price <= 0 ? "" : price < LongPrice ? $"${price}" : SalvageHud.Short(price);
         }
 
         // The photo of a design, or a rocket if it has none.
