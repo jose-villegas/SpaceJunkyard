@@ -109,7 +109,7 @@ namespace SpaceJunkyard.Tests
                 var middle = Seat.Shared(new ClayField(), PartJoinTests.Piece(part));
                 Assert.IsNotNull(middle, part.Id);
                 Assert.LessOrEqual(Solid(part).Distance(middle.Value), 0.001f, part.Id);
-                Assert.LessOrEqual(ShipSolid.Hull.Distance(middle.Value), 0.001f, part.Id);
+                Assert.LessOrEqual(math.min(ShipSolid.Hull.Distance(middle.Value), ShipSolid.Deck.Distance(middle.Value)), 0.001f, part.Id);
             }
             Assert.IsNull(Seat.Shared(new ClayField(), PartJoinTests.Piece(Part(Tank, 0, 0, 4))));
             var other = Field(Part(Tank, 0, 0, 4.8f));

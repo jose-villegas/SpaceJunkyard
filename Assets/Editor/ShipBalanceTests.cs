@@ -160,6 +160,20 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(math.max(math.cmax(new double3(alone[0], alone[1], alone[2])), alone[3]), 1.3);
         }
 
+        // One tap must not ground the ship that everybody begins with.
+        [TestCase("tank.standard")]
+        [TestCase("hold.standard")]
+        [TestCase("hold.large")]
+        [TestCase("frame.beam")]
+        [TestCase("drive.booster")]
+        public void APartTappedOntoMochiLeavesItInBalance(string id)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            Assert.IsTrue(Presentation.SpotSearch.TryFind(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi(), out var pose));
+            ship.Parts.Add(ShipLaunchTests.Part(id, pose.position, pose.rotation));
+            Assert.Greater(Of(ship, out _).Push, 0, $"{pose.position}");
+        }
+
         [Test]
         public void OnlyABurnTimeThatCanBeIsTakenAndNeverWithoutAnEngine()
         {
@@ -223,9 +237,9 @@ namespace SpaceJunkyard.Tests
         // Mochi with other boosters: place, and turn about the upright axis in degrees.
         private static ShipBlueprint Boosted(params (float X, float Y, float Z, float Turn)[] boosters)
         {
-            var ship = ShipBlueprintTests.Mochi();
+            var ship = ShipBlueprintTests.FirstMochi();
             ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "solar.wing");
-            // The numbers of these ships were measured with their wings here.
+            // The numbers of these ships were measured with this Mochi and their wings here.
             ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(-0.14f, 0.305f, 0)));
             foreach (var (x, y, z, turn) in boosters)
             {

@@ -60,6 +60,21 @@ namespace SpaceJunkyard.Tests
             return blueprint;
         }
 
+        // With its tank and its collector as deep in the hull as they were at first, and nothing turned but the wings.
+        internal static ShipBlueprint FirstMochi()
+        {
+            var ship = Mochi();
+            foreach (var part in ship.Parts)
+            {
+                part.Rotation = part.Id == Presentation.ShipClay.Wing ? part.Rotation : Quaternion.identity;
+                part.Position = part.Id switch
+                {
+                    "tank.standard" => new Vector3(-0.2f, -0.75f, 0), "collector.scoop" => new Vector3(-2.2f, -0.45f, 0), _ => part.Position
+                };
+            }
+            return ship;
+        }
+
         // Every join hard, as a version 1 save without blending.
         internal static ShipBlueprint Harden(ShipBlueprint blueprint)
         {

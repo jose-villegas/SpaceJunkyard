@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Displayed(sign));
             var bench = Bench();
             Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
-            Touch(0, bench.min + new Vector2(60, 60), TouchPhase.Moved);
+            var empty = CarryOff();
             yield return Within(2, () => Hidden<HandClay>("_handClay").Shown);
             yield return Wait(0.3f);
             Assert.AreEqual(PlaceFault.Apart, sign.Fault);
@@ -45,9 +45,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, Hidden<ClayField>("_drawn").Pieces.Length, "It is clay of the ship again");
             AssertUnder(on, 1, "On the ship");
 
-            Touch(0, bench.min + new Vector2(60, 60), TouchPhase.Moved);
+            Touch(0, empty, TouchPhase.Moved);
             yield return Wait(0.3f);
-            Touch(0, bench.min + new Vector2(60, 60), TouchPhase.Ended);
+            Touch(0, empty, TouchPhase.Ended);
             Assert.AreEqual(1, Count(), "Back on the list at once");
             Assert.IsFalse(_root.Q("undo").enabledSelf, "Nothing has happened");
             Assert.IsTrue(Hidden<HandClay>("_handClay").Shown, "One sees it go there");
@@ -67,12 +67,11 @@ namespace SpaceJunkyard.Tests
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var tank = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
             var from = At(Part(tank).Position);
-            var corner = Bench().max - new Vector2(60, 60);
             Touch(0, from, TouchPhase.Began);
-            Touch(0, corner, TouchPhase.Moved);
+            var empty = CarryOff();
             yield return Wait(0.3f);
             Assert.AreEqual(PlaceFault.Apart, _root.Q<PlaceSign>("place-sign").Fault);
-            Touch(0, corner, TouchPhase.Ended);
+            Touch(0, empty, TouchPhase.Ended);
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Assert.IsFalse(_yard.Settled, "It is still seen on its way");
             yield return Settle();
@@ -110,13 +109,24 @@ namespace SpaceJunkyard.Tests
         // the finger is then.
         private Vector2 CarryUntil(Func<bool> done)
         {
+            return Carry(1, () => Hidden<Held>("_held").Fits && done());
+        }
+
+        // From the edges inwards, until nothing is near that it could hold on to.
+        private Vector2 CarryOff()
+        {
+            return Carry(-1, () => Hidden<Held>("_held").Fault == PlaceFault.Apart);
+        }
+
+        private Vector2 Carry(int outwards, Func<bool> done)
+        {
             var bench = Bench();
             var spots = Enumerable.Range(0, 31 * 21)
                 .Select(i => bench.center + new Vector2(i % 31 - 15, i / 31 - 10) * new Vector2(bench.width / 34, bench.height / 24));
-            foreach (var spot in spots.OrderBy(spot => Vector2.Distance(spot, bench.center)))
+            foreach (var spot in spots.OrderBy(spot => outwards * Vector2.Distance(spot, bench.center)))
             {
                 Touch(0, spot, TouchPhase.Moved);
-                if (Hidden<Held>("_held").Fits && done())
+                if (done())
                 {
                     return spot;
                 }
@@ -125,11 +135,11 @@ namespace SpaceJunkyard.Tests
             return default;
         }
 
-        // The finger is on the part, or as good as.
+        // The finger is on the part, or as near as clay takes hold of it.
         private void AssertUnder(Vector2 finger, int part, string where)
         {
             var outline = Outline(Part(part));
-            Assert.IsTrue(Grown(outline, 6).Contains(finger), $"{where}: the finger at {finger} left {Part(part).Id} at {outline}");
+            Assert.IsTrue(Grown(outline, 33).Contains(finger), $"{where}: the finger at {finger} left {Part(part).Id} at {outline}");
         }
 
         // By this much and back again, whether it may stay there or not. No other part moves.

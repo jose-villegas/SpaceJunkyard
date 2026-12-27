@@ -58,7 +58,12 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _look.Frame(held || _look.Returning ? _held.Pose : PoseOf(_lookedAt), !held || _held.Fits, seconds);
-            if (!_look.Any || !held && !Looking)
+            if (!_look.Any)
+            {
+                ClearLook();
+                return;
+            }
+            if (!held && !Looking)
             {
                 EndLook();
                 return;
@@ -98,6 +103,12 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _look.End();
+            ClearLook();
+        }
+
+        // Nothing of it shows any more, whether it was ended or has come to its own end.
+        private void ClearLook()
+        {
             _handClay.Hide();
             _off = false;
             _hud.Sign.Show(PlaceFault.None, Vector2.zero, 0);

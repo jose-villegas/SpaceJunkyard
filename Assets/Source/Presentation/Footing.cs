@@ -36,6 +36,8 @@ namespace SpaceJunkyard.Presentation
     {
         // The clay faces the way it does over about the width of a foot, so a crease turns nothing over at once.
         private const float Step = 0.16f;
+        // The mast of a wing stands straight out of the very place it is on.
+        private const float Fine = 0.01f;
         // On a floor or below a ceiling neither way round has the folded pleats on top. Then the wing stays as it was.
         private const float Level = 0.1f;
         // Less than this across its length, and the clay does not tell how a part should roll.
@@ -86,7 +88,7 @@ namespace SpaceJunkyard.Presentation
         // and its ends hand over to each other without a jump, whatever lies beside them.
         internal readonly Pose At(float3 place, ref Stance stance, in PartStand stand)
         {
-            stance.Normal = Surface(ref place, stance.Normal);
+            stance.Normal = Surface(ref place, stance.Normal, stand);
             stance.Place = place;
             var frame = Frame(ref stance, stand);
             var turn = math.normalize(math.mul(math.mul(frame, stance.Hand), math.conjugate(stand.Frame)));
@@ -106,7 +108,7 @@ namespace SpaceJunkyard.Presentation
             (stance.Front, stance.Out) = stance.Rolls ? (length, math.rotate(part.rotation, stand.Out)) : (stance.Front, stance.Out);
             TryTouch(part, stand, out var foot);
             var place = (float3)part.position + math.rotate(part.rotation, foot);
-            stance.Normal = Surface(ref place, math.rotate(part.rotation, stand.Out));
+            stance.Normal = Surface(ref place, math.rotate(part.rotation, stand.Out), stand);
             stance.Place = place;
             var frame = Frame(ref stance, stand);
             stance.Hand = math.normalize(math.mul(math.mul(math.conjugate(frame), part.rotation), stand.Frame));
@@ -193,11 +195,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Moves a place to the surface nearest to it. Returns the way the surface faces there.
-        private readonly float3 Surface(ref float3 place, float3 normal)
+        private readonly float3 Surface(ref float3 place, float3 normal, in PartStand stand)
         {
             for (var i = 0; i < 4; i++)
             {
-                normal = Normal(place, normal);
+                normal = Normal(place, normal, stand.Rig ? Fine : Step);
                 place -= normal * Distance(place);
             }
             return normal;
@@ -219,13 +221,13 @@ namespace SpaceJunkyard.Presentation
             return math.min(Clay.Distance(point), math.min(ShipSolid.Deck.Distance(point), ShipSolid.Fin.Distance(point)));
         }
 
-        private readonly float3 Normal(float3 point, float3 otherwise)
+        private readonly float3 Normal(float3 point, float3 otherwise, float width)
         {
             var slope = new float3();
             for (var i = 0; i < 3; i++)
             {
                 var step = new float3();
-                step[i] = Step;
+                step[i] = width;
                 slope[i] = Distance(point + step) - Distance(point - step);
             }
             return math.normalizesafe(slope, otherwise);

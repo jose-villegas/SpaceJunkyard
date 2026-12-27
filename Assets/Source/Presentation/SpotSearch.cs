@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using SpaceJunkyard.World.Ships;
 using Unity.Mathematics;
 using UnityEngine;
@@ -13,6 +12,8 @@ namespace SpaceJunkyard.Presentation
         // As close to each other as the middles of two parts may be.
         private const float Apart = 0.5f;
         private const float Grid = 0.25f;
+        // A part that had to make way by less still is where it was meant to be.
+        private const float Shifted = 0.1f;
 
         // Where extra modules land. Each spot is near the bare hull.
         private static readonly float3[] Spares =
@@ -58,7 +59,11 @@ namespace SpaceJunkyard.Presentation
                     }
                 }
             }
-            foreach (var spot in Spares.Concat(OnHull()))
+            if (search.FitsSpare(out pose))
+            {
+                return true;
+            }
+            foreach (var spot in OnHull())
             {
                 if (search.Fits(spot, out pose))
                 {
@@ -103,10 +108,29 @@ namespace SpaceJunkyard.Presentation
                 Fits(part.Position, out pose);
         }
 
+        // The first good spot that it need not leave, or else the first that it fits near.
+        private bool FitsSpare(out Pose pose)
+        {
+            Pose? shifted = null;
+            foreach (var spot in Spares)
+            {
+                var fits = Fits(spot, out pose);
+                if (fits && (!_stand.Long || math.distance(spot, pose.position) < Shifted))
+                {
+                    return true;
+                }
+                shifted ??= fits ? pose : null;
+            }
+            pose = shifted ?? Pose.identity;
+            return shifted != null;
+        }
+
         private bool Fits(float3 spot, out Pose pose)
         {
             var stance = Stance.New(_stand);
             pose = new Footing().At(spot, ref stance, _stand);
+            // Half sunk into the clay. Hanging from it, a heavy part would pull the weight of a small ship out of line.
+            pose.position = _stand.Long ? spot : pose.position;
             return Fits(stance, ref pose);
         }
 

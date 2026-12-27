@@ -183,7 +183,9 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(goal) + Vector2.up * 50, TouchPhase.Moved);
             AssertNear(goal, parts[1].Position);
 
+            parts = _yard.Draft.Blueprint.Parts;
             Drag(At(goal), card);
+            parts = _yard.Draft.Blueprint.Parts;
             Assert.AreEqual(1, parts.Count, "Dropping a part on the tray returns it");
             Assert.AreEqual("$0", _root.Q<Label>("cost").text);
             Press("undo");

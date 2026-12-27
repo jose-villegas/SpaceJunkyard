@@ -9,11 +9,11 @@ namespace SpaceJunkyard.Tests
     public class CentreOfMassTests
     {
         // Worked out by hand from the parts' places and weights: 7.6 t empty, 2 t of fuel and 2.4 t of cargo.
-        [TestCase(0, 0, 0.162895, -0.099211)]
-        [TestCase(0, 0.15, 0.087292, -0.263958)]
-        [TestCase(24, 0, 0.6278, -0.109)]
-        [TestCase(24, 0.15, 0.489833, -0.239167)]
-        [TestCase(12, 0.075, 0.363061, -0.184898)]
+        [TestCase(0, 0, 0.040789, -0.146053)]
+        [TestCase(0, 0.15, -0.009375, -0.301042)]
+        [TestCase(24, 0, 0.535, -0.1446)]
+        [TestCase(24, 0.15, 0.4125, -0.268833)]
+        [TestCase(12, 0.075, 0.268367, -0.221224)]
         public void MochiBalancesWhereItsPartsAndLoadPutIt(int cells, double fuel, double x, double y)
         {
             AssertNear(new double3(x, y, 0), Of(ShipBlueprintTests.Mochi()).At(cells, fuel));

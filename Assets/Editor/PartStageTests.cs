@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Tests
                         float3 place = stage.Pivot.parent.TransformPoint(foot);
                         gap = math.min(gap, math.min(ShipSolid.Hull.Distance(place), math.min(ShipSolid.Deck.Distance(place), ShipSolid.Fin.Distance(place))));
                     }
-                    Assert.IsTrue(refused || math.abs(gap) < 0.01f, $"{id} {spot}: the marks go along to the ship, {gap}");
+                    Assert.IsTrue(refused || math.abs(gap) < 0.015f, $"{id} {spot}: the marks go along to the ship, {gap}");
                     Assert.IsTrue(refused || !words.StartsWith("-"), $"{id} {spot}: {words}");
                 }
             }

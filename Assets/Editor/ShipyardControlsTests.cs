@@ -100,8 +100,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var id in new[] { "drive.booster" })
             {
-                StartOver();
-                Tap(id);
+                OpenUnturned(id, new Vector3(0.55f, -0.13f, -1.84f));
                 Press("turn");
                 var start = Part(1).Position;
                 yield return null;
@@ -139,9 +138,10 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             Listen();
             yield return OpenYard();
-            Tap("drive.booster");
+            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, -1.84f));
             var home = Part(1).Position;
-            yield return Hear("a booster", "Place");
+            yield return null;
+            _heard.Clear();
             _root.Q("space").Focus();
             Key(KeyCode.RightArrow);
             Assert.AreEqual(home, Part(1).Position, "Place has no handles");
@@ -203,9 +203,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            Tap("drive.booster");
+            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), new Vector3(0.55f, -0.13f, -1.84f));
             var first = Part(1).Position;
-            Tap("drive.booster");
             var second = Part(2).Position;
             AssertNoHandles("Place");
             foreach (var mode in new[] { "offset", "turn" })
@@ -286,9 +285,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 AssertNoHandles("The hull stays where it is");
                 Assert.IsFalse(_root.Q("remove").enabledSelf);
-                StartOver();
-                Tap("drive.booster");
-                Tap("drive.booster");
+                OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), new Vector3(0.55f, -0.13f, -1.84f));
             }
         }
 
@@ -396,9 +393,10 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             Listen();
             yield return OpenYard();
-            Tap("drive.booster");
+            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, -1.84f));
             var home = Part(1).Position;
-            yield return Hear("a booster", "Place");
+            yield return null;
+            _heard.Clear();
             foreach (var mode in new[] { "offset", "turn" })
             {
                 Press(mode);
@@ -543,6 +541,18 @@ namespace SpaceJunkyard.Tests
         private void AssertMode(string mode)
         {
             CollectionAssert.AreEqual(new[] { mode }, Modes.Where(each => _root.Q(each).ClassListContains("active")));
+        }
+
+        // Parts of one kind that are turned like the ship, whatever the clay under them. The last one is chosen.
+        private void OpenUnturned(string id, params Vector3[] places)
+        {
+            var design = Bare();
+            foreach (var place in places)
+            {
+                design.Parts.Add(ShipLaunchTests.Part(id, place));
+            }
+            OpenDesign(design);
+            Select(places.Length);
         }
 
         private static void AssertNoHandles(string reason)

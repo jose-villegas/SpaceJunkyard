@@ -32,7 +32,7 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            OpenDesign(WithTank(new Vector3(3.4f, 0.35f, -2.2f), ClayJoin.Soft));
+            OpenDesign(WithTank(new Vector3(3.4f, Blocking.y, -2.2f), ClayJoin.Soft));
             yield return Settle();
             // The finger has to land on the tank.
             yield return RoomMade();
