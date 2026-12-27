@@ -525,7 +525,23 @@ namespace SpaceJunkyard.Presentation
                     }
                 }
             }
-            return best;
+            return best >= 0 ? best : TightFit(view, ref seat, size);
+        }
+
+        // A joined clock can fit between panels only by using the spare point beyond Gap.
+        private int TightFit(LabelView view, ref LabelSeat seat, Vector2 size)
+        {
+            var reach = size / 2 + new Vector2(seat.Radius + Gap + 0.05f);
+            for (var side = 0; side < 4; side++)
+            {
+                var box = Clamp(view.Sky, seat.Mark + LabelBox.Around[side] * reach, size);
+                if (Free(view, box))
+                {
+                    seat.Box = box;
+                    return side;
+                }
+            }
+            return -1;
         }
 
         private static LabelBox Clamp(LabelBox sky, Vector2 point, Vector2 size)
@@ -592,6 +608,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _target.Start(side, now);
             }
+            var returning = TargetOpacity < 1;
             TargetOpacity = Math.Clamp((float)((now - _returnAt) / UiMotion.Short), 0, 1);
             if (_leaving.HasValue)
             {
@@ -599,7 +616,7 @@ namespace SpaceJunkyard.Presentation
             }
             else if (_target.From is Vector2 offset && !UiMotion.Reduced)
             {
-                Advance(view, ref seat, now, origin + offset, last);
+                Advance(view, ref seat, now, origin + offset, last, returning);
             }
             else
             {
@@ -610,7 +627,7 @@ namespace SpaceJunkyard.Presentation
             _lastMove = now;
         }
 
-        private void Advance(LabelView view, ref LabelSeat seat, double now, Vector2 from, Vector2 last)
+        private void Advance(LabelView view, ref LabelSeat seat, double now, Vector2 from, Vector2 last, bool returning)
         {
             var t = Math.Min(1, (float)((now - _target.Since) / UiMotion.Middle));
             var aim = RoundTarget(seat, from, Ease(t));
@@ -627,35 +644,43 @@ namespace SpaceJunkyard.Presentation
                 _target.From = null;
                 return;
             }
-            var clear = !blocked || CanGlide(view, seat, next);
-            if (blocked && ShouldFade(seat, next, clear, now))
+            if (blocked && !CanGlide(view, seat, next))
             {
-                _returnAt = now + FadeOut;
-                _leaving = clear ? next.Center : last;
-                Fade(view, ref seat, now);
+                Displaced(last, seat.Box.Center, now, returning);
                 return;
             }
-            if (!clear)
+            if (blocked && ShouldFade(seat, next, now))
             {
-                _target.From = null;
+                _returnAt = now + FadeOut;
+                _leaving = next.Center - seat.BeadOffset(seat.Box.Half);
+                Fade(view, ref seat, now);
                 return;
             }
             Gliding = true;
             seat.Box = next;
         }
 
-        private bool ShouldFade(LabelSeat seat, LabelBox next, bool clear, double now)
+        private void Displaced(Vector2 last, Vector2 destination, double now, bool returning)
+        {
+            // Nothing nearby can hold the old picture. Keep the end time of a fade already in progress.
+            _target.From = null;
+            if (Vector2.DistanceSquared(last, destination) > StepLimit * StepLimit)
+            {
+                if (!returning)
+                {
+                    _returnAt = now;
+                }
+                TargetOpacity = 0;
+            }
+        }
+
+        private bool ShouldFade(LabelSeat seat, LabelBox next, double now)
         {
             var gap = Vector2.DistanceSquared(next.Center, seat.Box.Center);
             var visibleFor = now - _returnAt - UiMotion.Short;
             if (gap <= StepLimit * StepLimit)
             {
                 return false;
-            }
-            // Only a disappearing seat can cut the pause short. Never interrupt the fade itself.
-            if (!clear)
-            {
-                return visibleFor >= UiMotion.Short;
             }
             var origin = seat.Mark + seat.BeadOffset(seat.Box.Half);
             var distance = Vector2.Distance(next.Center, origin);
@@ -667,7 +692,7 @@ namespace SpaceJunkyard.Presentation
         {
             // Hold the old picture still while it leaves. Use the live free seat at the invisible frame.
             _target.From = null;
-            var old = new LabelBox(_leaving.Value, seat.Box.Half * 2);
+            var old = new LabelBox(_leaving.Value + seat.BeadOffset(seat.Box.Half), seat.Box.Half * 2);
             var progress = (float)(1 - (_returnAt - now) / FadeOut);
             if (progress < 1 && CanGlide(view, seat, old))
             {
@@ -724,7 +749,9 @@ namespace SpaceJunkyard.Presentation
             {
                 var box = Clamp(screen.Sky, last + by, size);
                 var cost = Vector2.DistanceSquared(aim, box.Center);
-                if (cost < distance && CanGlide(screen, seat, box))
+                // A joining clock can push the whole box back from the edge by more than the step.
+                if (cost < distance && Vector2.DistanceSquared(last, box.Center) <= StepLimit * StepLimit &&
+                    CanGlide(screen, seat, box))
                 {
                     distance = cost;
                     best = box;

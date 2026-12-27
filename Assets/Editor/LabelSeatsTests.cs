@@ -370,14 +370,116 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AClockJoiningAtTheRightEdgeCannotPushTheBeadAcrossTheScreen()
+        {
+            var target = At(0, LabelSign.Magnet, 287, true);
+            var clock = At(1, LabelSign.Timer, 287, number: 725);
+            var first = _places.Place(View(), new[] { target }, 4, 0)[0].Bead;
+            var seat = _places.Place(View(), new[] { target, clock }, 4, 1.0 / 60)[0];
+            Assert.AreEqual(LabelSign.Timer, seat.Second);
+            Assert.IsTrue(Sky.Fits(seat.Box));
+            Assert.Greater(Vector2.Distance(first, seat.Box.Center - seat.BeadOffset(seat.Box.Half)), 30);
+            Assert.AreEqual(0, _places.TargetOpacity);
+        }
+
+        [TestCase(5)]
+        [TestCase(10)]
+        [TestCase(12)]
+        public void APanelClosingOffTheNewSeatCannotMakeTheSignJumpBack(int closeAfter)
+        {
+            var labels = StartBlocked(Vector2.UnitY, out _);
+            var walls = SideWalls();
+            _places.Place(View(walls), labels, 4, 1);
+            var top = new LabelBox(Center - new Vector2(0, 60), new Vector2(100, 80));
+            var blocked = new[] { walls[0], walls[1], top };
+            var last = _places.Place(View(walls), labels, 4, 2)[0].Bead;
+            var moved = -1;
+            var opacity = 1f;
+            for (var i = 1; i < 75; i++)
+            {
+                var close = moved >= 0 && i - moved >= closeAfter;
+                var view = View(close ? blocked : walls);
+                var seat = _places.Place(view, labels, 4, 2 + i / 60.0)[0];
+                Assert.IsTrue(view.Clear(seat.Box, 6));
+                if (seat.Bead.Y < Center.Y && moved < 0)
+                {
+                    moved = i;
+                }
+                if (opacity > 0 && _places.TargetOpacity > 0)
+                {
+                    Assert.Less(Vector2.Distance(last, seat.Bead), 30, $"Frame {i}");
+                }
+                last = seat.Bead;
+                opacity = _places.TargetOpacity;
+                if (close && closeAfter <= 10 && i - moved >= 11)
+                {
+                    Assert.AreEqual(1, opacity, "A forced move restarted the fade");
+                }
+            }
+            Assert.Greater(moved, 0);
+            Assert.Greater(last.Y, Center.Y);
+            Assert.AreEqual(1, opacity);
+            Assert.IsFalse(_places.Gliding);
+        }
+
+        [Test]
+        public void AClockJoiningDuringTheFadeLeavesTheFirstBeadInPlace()
+        {
+            var labels = StartBlocked(Vector2.UnitY, out _);
+            var walls = SideWalls();
+            _places.Place(View(walls), labels, 4, 1);
+            for (var i = 0; i < 60; i++)
+            {
+                var now = 2 + i / 60.0;
+                var old = _places.Place(View(walls), labels, 4, now)[0];
+                if (_places.TargetOpacity >= 1)
+                {
+                    continue;
+                }
+                var pair = new[] { labels[0], At(1, LabelSign.Timer, 0, number: 725) };
+                var joined = _places.Place(View(), pair, 4, now + 1.0 / 60)[0];
+                Assert.AreEqual(LabelSign.Timer, joined.Second);
+                Assert.Greater(_places.TargetOpacity, 0);
+                Assert.AreEqual(old.Bead, joined.Box.Center - joined.BeadOffset(joined.Box.Half));
+                return;
+            }
+            Assert.Fail("The blocked return never faded");
+        }
+
+        [TestCase(24.6f, 104.76f)]
+        [TestCase(28.8f, 104.09f)]
+        [TestCase(35.1f, 103.16f)]
+        public void AMeetingAtPeKeepsItsReservedMinuteColumnBetweenPanels(float x, float y)
+        {
+            var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
+            var panels = CompactPanels();
+            var ship = new LabelBox(sky.Center, new Vector2(20));
+            var view = new LabelView(sky, sky.Center, 100, 125, panels.AsSpan(0, 4), new[] { ship }, default);
+            var target = At(0, LabelSign.Fuel, 0, true);
+            target.Point = new Vector3(new Vector2(211, 112) - sky.Center, 100);
+            target.Radius = 14 * view.Scale(100);
+            target.Outward = -Vector2.UnitX;
+            var clock = At(1, LabelSign.Timer, 0, number: 221);
+            clock.Point = new Vector3(new Vector2(x, y) - sky.Center, 100);
+            clock.Places = 2;
+            clock.Radius = 10;
+            var pe = At(3, LabelSign.Pe, 0);
+            pe.Point = clock.Point;
+            pe.Radius = 2;
+            var seats = _places.Place(view, new[] { target, clock, pe }, 4, 0);
+            Assert.AreEqual(2, seats.Length);
+            Assert.AreEqual(LabelSign.Pe, seats[1].First);
+            Assert.AreEqual(LabelSign.Timer, seats[1].Second);
+            Assert.AreEqual(2, seats[1].Places);
+            Assert.IsTrue(view.Clear(seats[1].Box, 6));
+            Assert.IsFalse(seats[0].Box.Overlaps(seats[1].Box, 6));
+        }
+
+        [Test]
         public void ABlockedReturnFadesOnceAndMovesOnlyWhileInvisible()
         {
             var labels = StartBlocked(Vector2.UnitY, out _);
-            var walls = new[]
-            {
-                new LabelBox(Center + new Vector2(25, 0), new Vector2(12, 160)),
-                new LabelBox(Center - new Vector2(25, 0), new Vector2(12, 160))
-            };
+            var walls = SideWalls();
             _places.Place(View(walls), labels, 4, 1);
             var old = _places.Place(View(walls), labels, 4, 2)[0].Bead;
             var outAt = -1;
@@ -591,14 +693,7 @@ namespace SpaceJunkyard.Tests
         public void AMapCoveringTheLimbKeepsThePointerAndClockOnACompactPhone(bool fleet)
         {
             var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
-            var panels = new[]
-            {
-                new LabelBox(new Vector2(138, 32), new Vector2(152, 48)),
-                new LabelBox(new Vector2(419, 32), new Vector2(48)),
-                new LabelBox(new Vector2(111, 199), new Vector2(206, 94)),
-                new LabelBox(new Vector2(340, 122), new Vector2(206, 120)),
-                new LabelBox(new Vector2(340, 222), new Vector2(206, 48))
-            };
+            var panels = CompactPanels();
             var ship = new LabelBox(sky.Center, new Vector2(12));
             var target = At(0, LabelSign.Magnet, 0, true);
             target.Point = fleet ? new Vector3(11, 19, 164) : new Vector3(27, -4, 164);
@@ -692,6 +787,27 @@ namespace SpaceJunkyard.Tests
                 labels[1].Number = 600 - i;
                 _places.Place(View(), labels, 4, i / 60.0);
             });
+        }
+
+        private static LabelBox[] SideWalls()
+        {
+            return new[]
+            {
+                new LabelBox(Center + new Vector2(25, 0), new Vector2(12, 160)),
+                new LabelBox(Center - new Vector2(25, 0), new Vector2(12, 160))
+            };
+        }
+
+        private static LabelBox[] CompactPanels()
+        {
+            return new[]
+            {
+                new LabelBox(new Vector2(138, 32), new Vector2(152, 48)),
+                new LabelBox(new Vector2(419, 32), new Vector2(48)),
+                new LabelBox(new Vector2(111, 199), new Vector2(206, 94)),
+                new LabelBox(new Vector2(340, 122), new Vector2(206, 120)),
+                new LabelBox(new Vector2(340, 222), new Vector2(206, 48))
+            };
         }
 
         private LabelCandidate[] StartBlocked(Vector2 side, out LabelSeat first)
