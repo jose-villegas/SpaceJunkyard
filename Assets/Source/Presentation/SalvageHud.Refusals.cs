@@ -61,10 +61,11 @@ namespace SpaceJunkyard.Presentation
             }
             var receipt = _messages.Receipt;
             var cash = money.worldBound;
-            var top = cash.yMax;
+            // Leave a physical sliver at the edges when the layout rounds to pixels.
+            var top = cash.yMax + 0.25f;
             var bottom = receipt.Shown ? receipt.worldBound.yMin : _selection.worldBound.yMin;
             var right = ReasonLink.Visible(_orbitPanel) ? _orbitPanel.worldBound.xMin : area.worldBound.center.x;
-            var space = Rect.MinMaxRect(area.worldBound.xMin + 8, top, right - 8, bottom);
+            var space = Rect.MinMaxRect(area.worldBound.xMin + 8, top, right - 1, bottom - 0.25f);
             return (space, _flight.ShipBounds(area), receipt.Shown);
         }
 

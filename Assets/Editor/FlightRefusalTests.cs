@@ -107,8 +107,10 @@ namespace SpaceJunkyard.Tests
             var world = World.World;
             var collection = world.GetExistingSystem<CollectionSystem>();
             var collecting = world.Unmanaged.ResolveSystemStateRef(collection).Enabled;
+            var reduced = UiMotion.Reduced;
             try
             {
+                UiMotion.Reduced = false;
                 world.Unmanaged.ResolveSystemStateRef(collection).Enabled = false;
                 SetPhase(ship, CollectionPhase.Searching);
                 var button = _flight.Q<Button>("collect");
@@ -128,6 +130,7 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
+                UiMotion.Reduced = reduced;
                 world.Unmanaged.ResolveSystemStateRef(collection).Enabled = collecting;
             }
         }
@@ -228,22 +231,28 @@ namespace SpaceJunkyard.Tests
                             missing.Add($"{language.Code}: {words}");
                             continue;
                         }
-                        yield return Within(3, () => message.Shown);
-                        Assert.IsFalse(message.ClassListContains("closable"), "phones dismiss by swiping");
+                        var deadline = Time.realtimeSinceStartup + 1;
+                        while (!message.Shown && Time.realtimeSinceStartup < deadline)
+                        {
+                            yield return null;
+                        }
                         yield return null;
                         yield return null;
                         var line = message.Q<RoleText>(className: "words");
                         if (!message.Shown || !(line.layout.width > 0 && line.layout.height > 0))
                         {
-                            missing.Add($"{language.Code}: {words} lost its seat after layout");
-                            continue;
+                            missing.Add($"{language.Code}: {words} found no readable seat");
                         }
-                        foreach (var panel in panels.Where(ReasonLink.Visible))
+                        else
                         {
-                            Assert.IsFalse(message.worldBound.Overlaps(panel.worldBound), $"{language.Code}: {words} covers {panel.name}");
+                            Assert.IsFalse(message.ClassListContains("closable"), "phones dismiss by swiping");
+                            foreach (var panel in panels.Where(ReasonLink.Visible))
+                            {
+                                Assert.IsFalse(message.worldBound.Overlaps(panel.worldBound), $"{language.Code}: {words} covers {panel.name}");
+                            }
+                            Assert.AreEqual(RoleText.Bare(words), line.Words);
+                            Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, Ship(World))), language.Code);
                         }
-                        Assert.AreEqual(RoleText.Bare(words), line.Words);
-                        Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, Ship(World))), language.Code);
                         if (!receipt.Shown)
                         {
                             deferred++;

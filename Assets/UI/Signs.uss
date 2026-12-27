@@ -181,6 +181,9 @@
     border-radius: var(--round-message);
     font-size: 14px;
 }
+.compact .pop-up.in-receipt-space {
+    padding: 0 12px 0 10px;
+}
 .pop-up .message {
     flex-grow: 1;
     flex-shrink: 1;

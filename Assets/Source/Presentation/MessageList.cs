@@ -365,7 +365,7 @@ namespace SpaceJunkyard.Presentation
 
             internal void Return(bool asked)
             {
-                if (Missing && (asked || !_owed && Elsewhere?.Invoke() != true))
+                if (Missing && (asked || !_keepForReview && !_owed && Elsewhere?.Invoke() != true))
                 {
                     Say();
                 }

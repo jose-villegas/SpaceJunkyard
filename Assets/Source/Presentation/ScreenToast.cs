@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         private const float DesktopWidth = 420;
         private const float MinimumHeight = 48;
         private const float CompactHeight = 46;
+        private const float ReceiptGap = 1;
+        private const float ReceiptChrome = 45;
 
         private readonly VisualElement _area;
         private readonly VisualElement[] _panels;
@@ -179,33 +181,37 @@ namespace SpaceJunkyard.Presentation
                 Place(seat, MinimumHeight);
                 return true;
             }
-            if (side is { } room && TrySide(bare, horizontal, natural, _area.WorldToLocal(room.Space), room.TwoLines, out seat))
+            if (side is { } room && TrySide(bare, horizontal, _area.WorldToLocal(room.Space), room.TwoLines, out seat))
             {
-                Place(seat, CompactHeight);
+                Place(seat, CompactHeight, atReceipt: !room.TwoLines);
                 return true;
             }
             return false;
         }
 
-        private void Place(Rect seat, float minimumHeight)
+        private void Place(Rect seat, float minimumHeight, bool atReceipt = false)
         {
+            _message.EnableInClassList("in-receipt-space", atReceipt);
             _message.style.minHeight = minimumHeight;
             _seat.style.left = seat.x;
             _seat.style.top = seat.y;
             _seat.style.width = seat.width;
         }
 
-        private bool TrySide(string words, float chrome, float natural, Rect room, bool twoLines, out Rect seat)
+        private bool TrySide(string words, float chrome, Rect room, bool twoLines, out Rect seat)
         {
+            var gap = twoLines ? Gap : ReceiptGap;
+            // In the receipt's place use its padding; the letters keep the same size.
+            chrome = twoLines ? chrome : ReceiptChrome;
             var widest = RoleText.WidestWord(_words, words) + chrome + 2;
             var lineHeight = RoleText.SizeOf(_words, words).y;
-            var column = new Rect(room.xMin - Gap, 0, room.width + 2 * Gap, _area.layout.height);
-            for (var width = Mathf.Min(natural, room.width); width >= widest; width -= 4)
+            var column = new Rect(room.xMin - gap, 0, room.width + 2 * gap, _area.layout.height);
+            for (var width = Width(words, chrome, room.width); width >= widest; width -= 2)
             {
                 var lines = RoleText.SizeOf(_words, words, width - chrome).y;
-                var height = Mathf.Max(CompactHeight, Mathf.Ceil(lines + 18));
+                var height = Mathf.Max(CompactHeight, Mathf.Ceil(lines + (twoLines ? 18 : 4)));
                 if (height <= room.height && (!twoLines || lines <= 2 * lineHeight + 0.5f) &&
-                    TrySeat(column, _occupied, new Vector2(width, height), room.yMin, out seat))
+                    TrySeat(column, _occupied, new Vector2(width, height), room.yMin, out seat, gap))
                 {
                     return true;
                 }
@@ -246,29 +252,29 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        internal static bool TrySeat(Rect area, IReadOnlyList<Rect> occupied, Vector2 size, float top, out Rect seat)
+        internal static bool TrySeat(Rect area, IReadOnlyList<Rect> occupied, Vector2 size, float top, out Rect seat, float gap = Gap)
         {
             seat = default;
-            var left = area.xMin + Gap;
-            var right = area.xMax - Gap - size.x;
-            if (!(size.x > 0 && size.y > 0 && right >= left && top + size.y <= area.yMax - Gap))
+            var left = area.xMin + gap;
+            var right = area.xMax - gap - size.x;
+            if (!(size.x > 0 && size.y > 0 && right >= left && top + size.y <= area.yMax - gap))
             {
                 return false;
             }
             var centre = area.center.x - size.x * 0.5f;
             var best = float.PositiveInfinity;
-            TakeSeat(occupied, new Rect(Mathf.Clamp(centre, left, right), top, size.x, size.y), centre, ref seat, ref best);
+            TakeSeat(occupied, new Rect(Mathf.Clamp(centre, left, right), top, size.x, size.y), gap, centre, ref seat, ref best);
             foreach (var panel in occupied)
             {
-                var before = Mathf.Clamp(panel.xMin - Gap - size.x, left, right);
-                var after = Mathf.Clamp(panel.xMax + Gap, left, right);
-                TakeSeat(occupied, new Rect(before, top, size.x, size.y), centre, ref seat, ref best);
-                TakeSeat(occupied, new Rect(after, top, size.x, size.y), centre, ref seat, ref best);
+                var before = Mathf.Clamp(panel.xMin - gap - size.x, left, right);
+                var after = Mathf.Clamp(panel.xMax + gap, left, right);
+                TakeSeat(occupied, new Rect(before, top, size.x, size.y), gap, centre, ref seat, ref best);
+                TakeSeat(occupied, new Rect(after, top, size.x, size.y), gap, centre, ref seat, ref best);
             }
             return !float.IsPositiveInfinity(best);
         }
 
-        private static void TakeSeat(IReadOnlyList<Rect> occupied, Rect proposed, float centre, ref Rect seat, ref float best)
+        private static void TakeSeat(IReadOnlyList<Rect> occupied, Rect proposed, float gap, float centre, ref Rect seat, ref float best)
         {
             var distance = Mathf.Abs(centre - proposed.x);
             if (distance >= best)
@@ -277,7 +283,7 @@ namespace SpaceJunkyard.Presentation
             }
             foreach (var panel in occupied)
             {
-                if (proposed.Overlaps(new Rect(panel.x - Gap, panel.y, panel.width + 2 * Gap, panel.height)))
+                if (proposed.Overlaps(new Rect(panel.x - gap, panel.y, panel.width + 2 * gap, panel.height)))
                 {
                     return;
                 }
