@@ -85,6 +85,18 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(StyleKeyword.Null, _flight.Q("package").parent.style.scale.keyword);
 
                 toast.Leave(MessageEnd.SentAway, true);
+                TapRefusal(sell);
+                toast.Leave(MessageEnd.SentAway, true);
+                var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+                SetPhase(ship, CollectionPhase.Searching);
+                bridge.Update();
+                TapRefusal(sell);
+                Assert.IsTrue(toast.Shown, "the second tap still answers when the near cue changed");
+                Assert.AreEqual("Finishing its order first", toast.Q<RoleText>(className: "words").Words);
+                toast.Leave(MessageEnd.SentAway, true);
+                SetPhase(ship, CollectionPhase.Idle);
+                bridge.Update();
+
                 yield return Fold(resources, "ship-toggle", PanelSize.Line);
                 TapRefusal(sell);
                 Assert.IsTrue(toast.Shown, "the cargo is hidden in the line");
@@ -159,15 +171,19 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual("No buyer. The ship keeps trying", toast.Q<RoleText>(className: "words").Words);
                 Assert.IsFalse(PulseOf("_statusBeat").Moving);
 
-                SetPhase(ship, CollectionPhase.Idle);
+                toast.Leave(MessageEnd.SentAway, true);
+                world.Unmanaged.ResolveSystemStateRef(collection).Enabled = false;
+                SetPhase(ship, CollectionPhase.PausedPickup);
                 yield return SetCharge(ship, 0);
                 TapRefusal(collect);
                 Assert.AreEqual("The battery recharges in sunlight", toast.Q<RoleText>(className: "words").Words);
+                Assert.AreEqual(CollectionPhase.PausedPickup, World.GetComponentData<Collector>(ship).Phase);
+                Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending);
                 Assert.IsFalse(PulseOf("_lowEnergy").Moving);
 
                 toast.Leave(MessageEnd.SentAway, true);
-                world.Unmanaged.ResolveSystemStateRef(collection).Enabled = false;
                 var order = World.GetComponentData<Collector>(ship);
+                order.Finish();
                 order.Berthed = true;
                 World.SetComponentData(ship, order);
                 var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
@@ -217,7 +233,7 @@ namespace SpaceJunkyard.Tests
                 var message = _flight.Q<PopUp>("screen-toast");
                 var shown = new List<string>();
                 message.Comes += () => shown.Add(message.Q<RoleText>(className: "words").Words);
-                Assert.IsTrue(presenter.Say(MessageLevel.Error, "No fuel route. The ship keeps trying"));
+                Assert.IsTrue(presenter.Say(MessageLevel.Info, "Finishing its order first"));
                 Assert.IsTrue(!receipt.Shown && receipt.Running, "the receipt is on its way out");
                 Assert.IsTrue(presenter.Say(MessageLevel.Info, "Collect cells before selling"));
                 Assert.IsFalse(message.Shown, "the second answer also waits for the receipt");
@@ -253,6 +269,53 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 UiMotion.Reduced = reduced;
+                LeaveFlightScreen(settings, savedSize);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_AnErrorHasItsReadingTimeBeforeTheLatestAnswer()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var savedSize = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 100) : (int?)null;
+            try
+            {
+                yield return OpenCrowdedReceipt(resources);
+                var receipt = Lines().Single();
+                var presenter = FlightToast();
+                var message = _flight.Q<PopUp>("screen-toast");
+                var shown = new List<string>();
+                message.Comes += () => shown.Add(message.Q<RoleText>(className: "words").Words);
+                const string error = "No buyer. The ship keeps trying";
+                const string latest = "Collect cells before selling";
+                Assert.IsTrue(presenter.Say(MessageLevel.Error, error));
+                Assert.IsTrue(!receipt.Shown && receipt.Running);
+                Assert.IsTrue(presenter.Say(MessageLevel.Info, "Finishing its order first"));
+                yield return Within(3, () => message.Shown);
+                CollectionAssert.AreEqual(new[] { error }, shown, "an error waiting for the receipt still gets its turn");
+
+                Assert.IsTrue(presenter.Say(MessageLevel.Info, latest));
+                yield return LayoutSettles();
+                for (var i = 0; i < 80 && message.SecondsLeft > 0.5; i++)
+                {
+                    message.Pass(0.25);
+                }
+                Assert.IsTrue(message.Shown);
+                Assert.LessOrEqual(message.SecondsLeft, 0.5);
+                CollectionAssert.AreEqual(new[] { error }, shown, "an answer cannot cut off the reading time");
+                for (var i = 0; i < 8; i++)
+                {
+                    message.Pass(0.25);
+                }
+                yield return Within(3, () => shown.Count == 2);
+                CollectionAssert.AreEqual(new[] { error, latest }, shown);
+            }
+            finally
+            {
                 LeaveFlightScreen(settings, savedSize);
             }
         }
@@ -318,11 +381,11 @@ namespace SpaceJunkyard.Tests
                             Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, ship)),
                                 $"{language.Code}: {words} should use the available seat clear of the ship");
                         }
+                        presenter.Hide();
                         if (!receipt.Shown)
                         {
                             deferred++;
                             Assert.AreEqual("1", MessageCount, "the receipt is still on the message icon");
-                            presenter.Hide();
                             SpaceJunkyardTests.Submit(MessageIcon);
                             yield return Within(3, () => receipt.Shown);
                             yield return Arrive();

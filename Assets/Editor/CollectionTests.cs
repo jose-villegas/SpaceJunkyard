@@ -31,6 +31,7 @@ namespace SpaceJunkyard.Tests
         [TestCase(OrderAction.Sell, true, false, false, 3, OrderBlock.None)]
         [TestCase(OrderAction.Collect, true, false, true, 3, OrderBlock.Busy)]
         [TestCase(OrderAction.Sell, true, false, true, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, false, false, true, 3, OrderBlock.Busy)]
         [TestCase(OrderAction.Sell, true, false, true, 2, OrderBlock.None)]
         public void IdleOrderAdmission(object action, bool powered, bool pending, bool committed, int cells, object block)
         {
@@ -44,6 +45,16 @@ namespace SpaceJunkyard.Tests
             var cargo = new ShipCargo { Capacity = 3 };
             Assert.AreEqual(phase == CollectionPhase.Idle ? OrderBlock.None : OrderBlock.Busy,
                 CollectRequest.Check(OrderAction.Collect, phase, true, cargo, false, false));
+        }
+
+        [TestCase(CollectionPhase.PausedPickup)]
+        [TestCase(CollectionPhase.PausedRefill)]
+        [TestCase(CollectionPhase.WaitingForDebris)]
+        public void AWorkOrderWithoutPowerSaysWhyItHasStopped(CollectionPhase phase)
+        {
+            var cargo = new ShipCargo { Count = 1, Capacity = 3 };
+            Assert.AreEqual(OrderBlock.NoEnergy, CollectRequest.Check(OrderAction.Collect, phase, false, cargo, false, false));
+            Assert.AreEqual(OrderBlock.NoEnergy, CollectRequest.Check(OrderAction.Sell, phase, false, cargo, false, false));
         }
 
         [TestCase(2, false)]

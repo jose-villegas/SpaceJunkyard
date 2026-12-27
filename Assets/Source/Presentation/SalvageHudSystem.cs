@@ -216,14 +216,11 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            var orders = ReadOrders(Selected, ship.Phase, cargo);
+            var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
+            var request = SystemAPI.GetComponent<CollectRequest>(Selected);
+            SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
             phase = ship.Phase;
-            block = action switch
-            {
-                OrderAction.Collect => orders.Collect,
-                OrderAction.Sell => orders.Sell,
-                _ => orders.Refit
-            };
+            block = CollectRequest.Check(action, phase, battery.Powered, cargo, request.Pending, flight.Committed);
             return true;
         }
 
@@ -237,11 +234,10 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) ReadOrders(Entity entity, CollectionPhase phase, ShipCargo cargo)
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) ReadOrders(Entity entity, CollectionPhase phase, ShipCargo cargo,
+            bool powered, bool committed)
         {
-            var powered = SystemAPI.GetComponent<ShipEnergy>(entity).Powered;
             var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
-            var committed = SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight) && flight.Committed;
             return (
                 CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, pending, committed),
                 CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, pending, committed),
@@ -279,10 +275,12 @@ namespace SpaceJunkyard.Presentation
             var available = SystemAPI.TryGetSingletonEntity<Sunlight>(out var sun) &&
                 SystemAPI.TryGetComponent(sun, out source) && source.Available;
             var range = available ? SystemAPI.GetComponent<Sunlight>(sun).Range : 0;
-            UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
+            var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
+            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
+            UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
-            var orders = ReadOrders(entity, ship.Phase, cargo);
+            var orders = ReadOrders(entity, ship.Phase, cargo, battery.Powered, flight.Committed);
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
                 cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)
@@ -302,7 +300,6 @@ namespace SpaceJunkyard.Presentation
                 Destination = ReadDestination(ship, entity);
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
-                var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
                 Exposure.Begin(flight.Remaining > 0 ? flight.Shape : new OrbitShape(orbit.Radius),
                     source.Center - center, range);
                 UpdateExposure(center, range);
@@ -374,7 +371,7 @@ namespace SpaceJunkyard.Presentation
             Exposure.Sample();
         }
 
-        private void UpdateMeters(Entity entity, bool hasSun)
+        private void UpdateMeters(Entity entity, bool hasSun, CollectionPhase phase, in ShipEnergy battery, in OrbitTransfer flight)
         {
             var percent = Percent(SystemAPI.GetComponent<ShipFuel>(entity));
             if (percent != FuelPercent)
@@ -382,12 +379,9 @@ namespace SpaceJunkyard.Presentation
                 FuelPercent = percent;
                 FuelChanged?.Invoke(percent);
             }
-            var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
             var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
-            var phase = SystemAPI.GetComponent<Collector>(entity).Phase;
-            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
             var low = LowFor(phase, battery);
             var wanting = IsShort(entity, phase, battery, flight);
             if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery || wanting != ShortOfEnergy)

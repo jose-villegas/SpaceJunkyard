@@ -41,8 +41,7 @@ namespace SpaceJunkyard.Presentation
 
         private readonly ScreenToast _toast;
         private readonly List<Cue> _cues = new();
-        private (VisualElement Button, T Reason, double At) _last;
-        private (VisualElement Button, T Reason) _answer;
+        private readonly Dictionary<VisualElement, double> _lastTap = new();
 
         internal ReasonLink(ScreenToast toast)
         {
@@ -57,9 +56,9 @@ namespace SpaceJunkyard.Presentation
         internal void Explain(VisualElement button, T reason, MessageLevel level, string words)
         {
             var now = Time.realtimeSinceStartupAsDouble;
-            var key = (button, reason);
-            var repeat = _last.Button == button && Same(_last.Reason, reason) && Repeated(now, _last.At);
-            _last = (button, reason, now);
+            object key = (button, reason);
+            var repeat = _lastTap.TryGetValue(button, out var last) && Repeated(now, last);
+            _lastTap[button] = now;
             var near = false;
             if (!UiMotion.Reduced && TryCue(button, reason, out var cue, out var gap))
             {
@@ -67,20 +66,15 @@ namespace SpaceJunkyard.Presentation
                 near = IsNear(gap, button.panel.scaledPixelsPerPoint, UiSize.Dpi ?? Screen.dpi);
             }
 
-            if (_answer.Button == button && Same(_answer.Reason, reason) && _toast.Repeat(words))
+            if (!_toast.Repeat(key, words) && (!near || repeat))
             {
-                return;
-            }
-            if ((!near || repeat) && _toast.Say(level, words))
-            {
-                _answer = key;
+                _toast.Say(level, words, key);
             }
         }
 
         internal void Clear()
         {
-            _last = default;
-            _answer = default;
+            _lastTap.Clear();
             _toast.Hide();
         }
 

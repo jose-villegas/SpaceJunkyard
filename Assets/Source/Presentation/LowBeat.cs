@@ -56,17 +56,16 @@ namespace SpaceJunkyard.Presentation
             if (Answering)
             {
                 var age = now - _answer;
-                var duration = _strong ? Swing : Round + Swing;
-                if (age < duration)
+                if (age < Swing)
                 {
                     Forced = _strong;
-                    First = !_strong && age < Swing;
+                    First = !_strong;
                     RisingAnswer = age < Swing / 2;
-                    return age < Swing ? SwingAt(age) : SwingAt(age - Round);
+                    return SwingAt(age);
                 }
 
                 // Leave a little air before joining the other bars on their next beat.
-                _round = _met = (long)Math.Ceiling((_answer + duration + 0.2) / Round) - 1;
+                _round = _met = (long)Math.Ceiling((_answer + Swing + 0.2) / Round) - 1;
                 _answer = double.NegativeInfinity;
                 Beating = First = Forced = RisingAnswer = false;
             }

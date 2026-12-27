@@ -12,8 +12,6 @@ namespace SpaceJunkyard.Presentation
         private Pulse _cargoBeat;
         private Pulse _statusBeat;
         private FlightRefusal? _statusReason;
-        private IVisualElementScheduledItem _afterReceipt;
-        private (MessageLevel Level, string Words) _waitingToast;
 
         private void SetUpRefusals(VisualElement commands, VisualElement resources)
         {
@@ -23,11 +21,9 @@ namespace SpaceJunkyard.Presentation
                 _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"))
             {
                 SideRoom = () => ReceiptRoom(area, money),
-                Crowded = AnswerAfterReceipt,
-                ReplaceWaiting = ReplaceWaiting
+                YieldReceipt = () => TightPhone(area) && _messages.YieldReceipt(),
+                ReceiptLeaving = () => !_messages.Receipt.Shown && _messages.Receipt.Running
             };
-            _afterReceipt = commands.schedule.Execute(AfterReceipt).Every(0);
-            _afterReceipt.Pause();
             _why = new ReasonLink<FlightRefusal>(_toast);
 
             _lowFuel = MeterPulse(_fuel.Q<Label>("fuel-label"), _fill, _fuel.Q("tank"));
@@ -46,7 +42,6 @@ namespace SpaceJunkyard.Presentation
 
         private void DisposeRefusals()
         {
-            _afterReceipt.Pause();
             _toast.Dispose();
             _lowFuel.Dispose();
             _lowEnergy.Dispose();
@@ -73,42 +68,6 @@ namespace SpaceJunkyard.Presentation
         private static bool TightPhone(VisualElement area)
         {
             return UiSize.TouchDpi > 0 && UiSize.Percent == 130 && area.ClassListContains("narrow");
-        }
-
-        private bool AnswerAfterReceipt(MessageLevel level, string words)
-        {
-            if (!TightPhone(_selection.parent) || !_messages.YieldReceipt())
-            {
-                return false;
-            }
-            _waitingToast = (level, words);
-            _afterReceipt.Resume();
-            return true;
-        }
-
-        private bool ReplaceWaiting(MessageLevel level, string words)
-        {
-            if (!_afterReceipt.isActive)
-            {
-                return false;
-            }
-            _waitingToast = (level, words);
-            return true;
-        }
-
-        private void AfterReceipt()
-        {
-            if (_messages.Receipt.Shown)
-            {
-                _afterReceipt.Pause();
-                return;
-            }
-            if (_messages.Receipt.Running)
-            {
-                return;
-            }
-            _afterReceipt.Pause();
-            _toast.Say(_waitingToast.Level, _waitingToast.Words);
         }
 
         private static Pulse MeterPulse(Label label, VisualElement fill, VisualElement tint = null)

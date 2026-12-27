@@ -104,7 +104,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void AnAnswerFromRestBeatsTwiceAndStops()
+        public void AnAnswerFromRestBeatsOnceAndStops()
         {
             var beat = new LowBeat();
             var middle = LowBeat.Swing / 2;
@@ -112,10 +112,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, beat.Height(2 + middle), 1e-4);
             Assert.IsTrue(beat.First && !beat.Forced);
             Assert.AreEqual(0, beat.Height(2 + LowBeat.Swing + 0.1));
-            Assert.AreEqual(1, beat.Height(2 + LowBeat.Round + middle), 1e-4);
-            Assert.IsFalse(beat.First || beat.Forced);
-            Assert.AreEqual(0, beat.Height(2 + LowBeat.Round + LowBeat.Swing + 0.01));
             Assert.IsFalse(beat.Answering);
+            Assert.AreEqual(0, beat.Height(2 + LowBeat.Round + middle));
         }
 
         // All the way up, it stays nearest to its own colour, for every kind of eye.

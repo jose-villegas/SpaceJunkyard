@@ -98,6 +98,11 @@ namespace SpaceJunkyard.World.Garbage
         internal static OrderBlock Check(OrderAction action, CollectionPhase phase, bool powered, ShipCargo cargo,
             bool pending, bool committed)
         {
+            if (!powered && phase is (CollectionPhase.Collecting or CollectionPhase.PausedPickup or
+                CollectionPhase.WaitingForDebris or CollectionPhase.Refueling or CollectionPhase.PausedRefill))
+            {
+                return OrderBlock.NoEnergy;
+            }
             if (pending || phase != CollectionPhase.Idle || cargo.Full && committed)
             {
                 return OrderBlock.Busy;

@@ -23,12 +23,16 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _seat;
         private readonly PopUp _message;
         private readonly Label _words;
+        private readonly IVisualElementScheduledItem _deliver;
         private Rect _placed;
-        private string _shown;
+        private Answer _active;
+        // A protected answer keeps its turn even if the receipt has not finished leaving.
+        private Answer? _atReceipt;
+        private Answer? _waiting;
 
         internal Func<(Rect Space, Rect? Ship, bool TwoLines)?> SideRoom { get; set; }
-        internal Func<MessageLevel, string, bool> Crowded { get; set; }
-        internal Func<MessageLevel, string, bool> ReplaceWaiting { get; set; }
+        internal Func<bool> YieldReceipt { get; set; }
+        internal Func<bool> ReceiptLeaving { get; set; }
 
         internal ScreenToast(VisualElement area, params VisualElement[] panels)
         {
@@ -43,6 +47,8 @@ namespace SpaceJunkyard.Presentation
             _seat.Add(_message);
             _area.Add(_seat);
             _message.Left += Left;
+            _deliver = _seat.schedule.Execute(Deliver).Every(0);
+            _deliver.Pause();
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
             foreach (var panel in _panels)
             {
@@ -52,7 +58,7 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            _message.Leave(MessageEnd.Aside, true);
+            Hide();
             _message.Left -= Left;
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
             foreach (var panel in _panels)
@@ -62,67 +68,98 @@ namespace SpaceJunkyard.Presentation
             _seat.RemoveFromHierarchy();
         }
 
-        internal bool Say(MessageLevel level, string words)
+        internal bool Say(MessageLevel level, string words, object key = null)
         {
-            if (ReplaceWaiting?.Invoke(level, words) == true)
+            var answer = new Answer(level, words, key);
+            if (_atReceipt is { } first && (first.Level == MessageLevel.Info || key != null && Equals(first.Key, key)))
             {
+                _atReceipt = answer;
                 return true;
             }
-            if (!Seat(words, avoidShip: true))
+            if (_atReceipt.HasValue || _waiting.HasValue || _message.Running && _active.Level != MessageLevel.Info)
             {
-                if (Crowded?.Invoke(level, words) == true)
-                {
-                    Hide();
-                    return true;
-                }
-                if (!Seat(words, avoidShip: false))
-                {
-                    return false;
-                }
+                _waiting = answer;
+                return true;
             }
-            _message.Leave(MessageEnd.Replaced, true);
-            if (!_message.Show(level, words))
-            {
-                return false;
-            }
-            _shown = words;
-            return true;
+            return Show(answer);
         }
 
-        internal bool Repeat(string words)
+        internal bool Repeat(object key, string words)
         {
-            if (!_message.Shown)
+            if (!_message.Shown || !Equals(_active.Key, key))
             {
                 return false;
             }
-            var same = _shown == words;
-            if (!same)
+            if (_active.Words != words && Reseat(words, keep: false))
             {
-                _shown = words;
+                _active = new Answer(_active.Level, words, key);
                 _message.Reword(words);
             }
             _message.Extend();
-            if (!Reseat(words, same))
-            {
-                Hide();
-                return false;
-            }
             return true;
         }
 
         internal void Hide()
         {
+            _atReceipt = _waiting = null;
+            _deliver.Pause();
             _message.Leave(MessageEnd.Aside, true);
+        }
+
+        private bool Show(Answer answer, bool mayYield = true)
+        {
+            if (!Seat(answer.Words, avoidShip: true))
+            {
+                if (mayYield && YieldReceipt?.Invoke() == true)
+                {
+                    _atReceipt = answer;
+                    _message.Leave(MessageEnd.Replaced, true);
+                    _deliver.Resume();
+                    return true;
+                }
+                if (!Seat(answer.Words, avoidShip: false))
+                {
+                    return false;
+                }
+            }
+            _message.Leave(MessageEnd.Replaced, true);
+            _active = answer;
+            return _message.Show(answer.Level, answer.Words);
+        }
+
+        private void Deliver()
+        {
+            if (_message.Running || _atReceipt.HasValue && ReceiptLeaving?.Invoke() == true)
+            {
+                return;
+            }
+            _deliver.Pause();
+            if (_atReceipt is { } first)
+            {
+                _atReceipt = null;
+                if (Show(first, mayYield: false))
+                {
+                    return;
+                }
+            }
+            if (_waiting is { } latest)
+            {
+                _waiting = null;
+                Show(latest);
+            }
         }
 
         private void Left(MessageEnd reason)
         {
-            _shown = null;
+            if (_waiting.HasValue)
+            {
+                _deliver.Resume();
+            }
         }
 
         private void Measure(GeometryChangedEvent evt)
         {
-            if (_shown != null && !Reseat(_shown, keep: true))
+            if (_message.Shown && !Reseat(_active.Words, keep: true))
             {
                 Hide();
             }
@@ -307,6 +344,18 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return true;
+        }
+
+        private readonly struct Answer
+        {
+            internal readonly MessageLevel Level;
+            internal readonly string Words;
+            internal readonly object Key;
+
+            internal Answer(MessageLevel level, string words, object key)
+            {
+                (Level, Words, Key) = (level, words, key);
+            }
         }
     }
 }

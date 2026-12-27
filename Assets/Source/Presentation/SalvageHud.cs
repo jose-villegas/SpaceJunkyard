@@ -215,7 +215,6 @@ namespace SpaceJunkyard.Presentation
             if (changed)
             {
                 _shownShip = _bridge.Selected;
-                _afterReceipt.Pause();
                 _why.Clear();
                 _map.ResetColumns();
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
@@ -315,7 +314,6 @@ namespace SpaceJunkyard.Presentation
             if (!enabled)
             {
                 _flight.LetGo();
-                _afterReceipt.Pause();
                 _why.Clear();
             }
             ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);
