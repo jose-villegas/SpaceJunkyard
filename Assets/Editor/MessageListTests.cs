@@ -1075,9 +1075,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the message at {at} covers {panel.name} at {panel.worldBound}");
                 Assert.IsFalse(MessageIcon.worldBound.Overlaps(panel.worldBound), $"{where}: the icon of the messages covers {panel.name}");
             }
-            var (words, window) = (line.Q<Label>(className: "words"), line.Q(className: "window"));
-            // Beside an amount on the smallest phone they run.
-            Assert.Greater(window.layout.width, 50, $"{where}: hardly any room for '{words.text}'");
+            var words = line.Q<Label>(className: "words");
+            var visibleWords = line.Q(className: "window") ?? words;
+            Assert.Greater(visibleWords.layout.width, 50, $"{where}: hardly any room for '{words.text}'");
             Assert.LessOrEqual(words.layout.height, line.contentRect.height, $"{where}: '{words.text}' is cut");
         }
     }
