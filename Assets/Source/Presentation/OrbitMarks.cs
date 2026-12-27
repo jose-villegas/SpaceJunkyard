@@ -9,6 +9,7 @@ namespace SpaceJunkyard.Presentation
     {
         internal sealed class TargetMark : IDisposable
         {
+            private const float GhostLight = 178f / 255;
             private readonly VisualElement _owner;
             private readonly bool _map;
             private FacePictures.Picture _picture;
@@ -36,11 +37,11 @@ namespace SpaceJunkyard.Presentation
                 var room = Vector2.Distance(center, ship);
                 if (full < 1)
                 {
-                    Layer(ref _ghost, "corner-ghost", MarkReveal.Pale * (1 - full));
+                    Layer(ref _ghost, "corner-ghost", GhostLight, MarkReveal.Pale * (1 - full));
                 }
                 if (full > 0)
                 {
-                    Layer(ref _picture, "corner", full);
+                    Layer(ref _picture, "corner", 1, full);
                 }
                 if (berth && !joined && room > clearance + 3)
                 {
@@ -49,9 +50,9 @@ namespace SpaceJunkyard.Presentation
                     Dot(context.painter2D, center, _map ? 1.4f : 2.2f, dot);
                 }
 
-                void Layer(ref FacePictures.Picture picture, string kind, float opacity)
+                void Layer(ref FacePictures.Picture picture, string kind, float light, float opacity)
                 {
-                    var tint = new Color(1, 1, 1, opacity);
+                    var tint = new Color(light, light, light, opacity);
                     var ready = Ready(ref picture, kind, colors.BeadTip);
                     if (ready && !joined && room > 1.415f * radius + reach)
                     {
