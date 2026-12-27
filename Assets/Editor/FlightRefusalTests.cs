@@ -205,7 +205,11 @@ namespace SpaceJunkyard.Tests
                 yield return UseFlightScreen(screen, resources);
                 yield return Fold(resources, "orbit-toggle", PanelSize.Open);
                 yield return OpenTime();
-                SetSale(Ship(World));
+                var ship = Ship(World);
+                var rig = Camera.main.GetComponentInParent<Tools.Camera.CameraTracker>();
+                var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+                yield return TestClock.Trip(10, () => !rig.Gliding && bridge.Selected == ship && bridge.ShipRadius > 0);
+                SetSale(ship);
                 var messages = _flight.Q("messages");
                 yield return Within(5, () => messages.Query<PopUp>().ToList().Any(line => line.Shown));
                 yield return Arrive();
@@ -251,7 +255,7 @@ namespace SpaceJunkyard.Tests
                                 Assert.IsFalse(message.worldBound.Overlaps(panel.worldBound), $"{language.Code}: {words} covers {panel.name}");
                             }
                             Assert.AreEqual(RoleText.Bare(words), line.Words);
-                            Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, Ship(World))), language.Code);
+                            Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, ship)), language.Code);
                         }
                         if (!receipt.Shown)
                         {

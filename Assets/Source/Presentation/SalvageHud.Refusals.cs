@@ -76,7 +76,7 @@ namespace SpaceJunkyard.Presentation
 
         private bool AnswerAfterReceipt(MessageLevel level, string words)
         {
-            if (!_afterReceipt.isActive && (!TightPhone(_selection.parent) || !_messages.YieldReceipt()))
+            if (!_afterReceipt.isActive && (!TightPhone(_selection.parent) || !_flight.HasShipBounds || !_messages.YieldReceipt()))
             {
                 return false;
             }

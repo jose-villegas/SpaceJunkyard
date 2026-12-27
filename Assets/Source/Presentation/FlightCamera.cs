@@ -23,6 +23,8 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _place;
         private Quaternion _turn;
 
+        internal bool HasShipBounds => !_rig.Gliding && _bridge.ShipRadius > 0;
+
         // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
         internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, params VisualElement[] others)
         {
@@ -66,7 +68,7 @@ namespace SpaceJunkyard.Presentation
         {
             var screen = area.panel.visualTree.layout.size;
             var radius = _bridge.ShipRadius;
-            if (_rig.Gliding || !(radius > 0))
+            if (!HasShipBounds)
             {
                 return area.worldBound;
             }
