@@ -53,9 +53,9 @@ Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** a
 
 ## Solar energy
 
-![Solar panels folded, partway open and tracking the light](../Rendering/wings.webp)
+![Solar panels folded, partway open and rolled to face the light](../Rendering/wings.webp)
 
-Watch at **1×**. Mochi unfolds its wings while coasting, turns the blue faces toward the Sun and charges only when fully open in sunlight. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
+Watch at **1×**. Mochi unfolds its wings while coasting and charges only when they are fully open in sunlight. The panels open out along their arms and roll about them, so that the blue faces look to the Sun as well as they can. When the Sun crosses the line of the wings, they roll over: half a turn in ten simulation seconds. This is only for the eye, the charge is always the same. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
 
 <img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
 <img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">

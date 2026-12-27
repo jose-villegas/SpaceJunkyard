@@ -278,7 +278,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Sunlight", details.Q<Label>("sun-key").text);
             Assert.AreEqual("Shadow", details.Q<Label>("shadow-key").text);
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
-            CheckPanels(manager, ship, true);
+            var judged = CheckPanels(manager, ship, true);
             Submit(toggle);
             yield return AwaitChange(() => !details.ClassListContains("open") && tracks.contentRect.height == 0);
             Submit(button);
@@ -323,7 +323,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(44, MaximumRadius(current), 0.01);
             CheckOrbitExposure(manager, ship, current);
             yield return CheckCameraLock(manager, ship, camera);
-            CheckPanels(manager, ship, true);
+            judged |= CheckPanels(manager, ship, true);
+            Assert.IsTrue(judged, "The Sun was in line with the wings both times, so this says nothing");
             Submit(simulation.Q<Button>("speed-20"));
             yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
             CheckPanels(manager, ship, false);
@@ -387,7 +388,8 @@ namespace SpaceJunkyard.Tests
             return track;
         }
 
-        private static void CheckPanels(EntityManager manager, Entity ship, bool open)
+        // Says whether the Sun stood where open panels can be checked against it.
+        private static bool CheckPanels(EntityManager manager, Entity ship, bool open)
         {
             Assert.AreEqual(open ? 1f : 0f, manager.GetComponentData<ShipEnergy>(ship).Deployment);
             using var query = manager.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalTransform), typeof(ClaySunlight));
@@ -396,6 +398,7 @@ namespace SpaceJunkyard.Tests
             using var lights = manager.CreateEntityQuery(typeof(Sunlight));
             var light = manager.GetComponentData<LocalToWorld>(lights.GetSingletonEntity()).Position;
             var direction = math.normalize(light - manager.GetComponentData<LocalToWorld>(ship).Position);
+            var judged = false;
             foreach (var entity in leaves)
             {
                 var leaf = manager.GetComponentData<SolarLeaf>(entity);
@@ -403,8 +406,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(ship, leaf.Ship);
                 if (open)
                 {
-                    var world = manager.GetComponentData<LocalToWorld>(entity);
-                    Assert.Greater(math.dot(math.normalize(world.Up), direction), 0.9999f);
+                    judged |= ShipyardTests.AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.9999f);
                     Assert.AreEqual((leaf.Index + 0.5f) * leaf.Pitch, math.length(pose.Position), 0.001);
                 }
                 else
@@ -414,6 +416,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(sign * pose.Forward().y * leaf.Pitch / 2, pose.Position.y, 0.001);
                 }
             }
+            return judged;
         }
 
         private static IEnumerator CheckCameraLock(EntityManager manager, Entity ship, Camera camera)

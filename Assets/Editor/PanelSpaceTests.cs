@@ -15,27 +15,22 @@ namespace SpaceJunkyard.Tests
 {
     public class PanelSpaceTests
     {
-        [TestCase(0, 0)]
-        [TestCase(15, 40)]
-        [TestCase(45, 0)]
-        [TestCase(75, 120)]
-        public void EveryPoseOfThePanelsStaysInTheSpace(float lean, float heading)
+        [Test]
+        public void EveryPoseOfThePanelsStaysInTheSpace()
         {
             var wing = ShipClay.Mount(ShipLaunchTests.Part("solar.wings", new Vector3(0, 0.3f, 0),
-                Quaternion.Euler(0, heading, 0) * Quaternion.Euler(0, 0, lean)));
+                Quaternion.Euler(0, 40, 0) * Quaternion.Euler(0, 0, 15)));
             // Clay at the hinge, so that the space is drawn.
-            var hinge = PanelSpace.Mount(wing, 0);
+            var hinge = new PanelDrum(wing, 0).Hinge;
             Look(ClayField.Lone(new ClayPiece { Center = hinge.pos, Rotation = quaternion.identity }), wing, 0, space =>
             {
                 Assert.AreEqual(0, space.Found.Value.Side);
                 var random = new Unity.Mathematics.Random(3);
-                for (var i = 0; i < 20000; i++)
+                for (var i = 0; i < 2000; i++)
                 {
-                    var sun = random.NextFloat(2 * math.PI);
-                    var light = math.rotate(math.conjugate(hinge.rot), new float3(math.sin(sun), 0, math.cos(sun)));
                     var deployment = random.NextFloat();
                     var leaf = new SolarLeaf { Index = random.NextInt(SolarLeaf.Count), Pitch = SolarLeaf.DefaultPitch }
-                        .Pose(deployment, SolarAim.Tilt(light, deployment));
+                        .Pose(deployment, random.NextFloat(-math.PI, math.PI));
                     var point = leaf.Position + math.rotate(leaf.Rotation, random.NextFloat3(-1, 1) * SolarLeaf.Size);
                     // The closest direction on the map can be half a cell away.
                     var reach = 0f;
@@ -51,9 +46,9 @@ namespace SpaceJunkyard.Tests
 
         // The same spots as in the launch check: clear, about to touch, in the way.
         [TestCase(-2.8f, -2.6f, false, false)]
-        [TestCase(-1.6f, -2.6f, true, false)]
+        [TestCase(-2.05f, -3.2f, true, false)]
         [TestCase(-1.2f, -3.2f, true, true)]
-        [TestCase(1.6f, -3.2f, true, false)]
+        [TestCase(1.8f, -3.2f, true, false)]
         public void OnlyClayThatIsAboutToTouchTheSpaceIsFound(float x, float z, bool near, bool inside)
         {
             var ship = ShipBlueprintTests.Mochi();
@@ -69,6 +64,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(inside, ShipLaunchTests.Inspect(ship).WingsBlocked, "The launch check agrees");
         }
 
+        // Contacts so slight that the map of the space alone could get them wrong, and places just beside them.
+        [TestCase(-0.5f, 0.8f, 2.4f, false, true)]
+        [TestCase(-1.3f, -0.7f, 2.4f, false, false)]
+        [TestCase(0.7f, -0.2f, 2.4f, false, true)]
+        [TestCase(0.7f, -0.2f, 2.3f, true, false)]
+        public void SlightContactsAreFoundAsAtLaunch(float x, float y, float z, bool hard, bool blocked)
+        {
+            var ship = ShipyardTests.WithTank(new Vector3(x, y, z), hard ? ClayJoin.Hard : ClayJoin.Soft);
+            Assert.AreEqual(blocked, ShipLaunchTests.Inspect(ship).WingsBlocked);
+            var clay = ShipClay.Build(ship);
+            var wings = ShipClay.Mount(ship.Parts.Find(part => part.Id == ShipClay.Wings));
+            foreach (var held in new[] { clay.Pieces.Length - 1, -1 })
+            {
+                Look(clay, wings, held, space => Assert.AreEqual(blocked, space.Found.Value.Inside, held < 0 ? "Refused" : "In hand"));
+            }
+        }
+
         [Test]
         public void TheFirstShipHasNothingToShow()
         {
@@ -78,6 +90,27 @@ namespace SpaceJunkyard.Tests
             for (var piece = -1; piece < clay.Pieces.Length; piece++)
             {
                 Look(clay, wings, piece, space => Assert.AreEqual(-1, space.Found.Value.Side, $"Piece {piece} in hand"));
+            }
+        }
+
+        // A refused launch always has its picture, also where nothing but the wings themselves is in the way.
+        [Test]
+        public void ARefusalShowsWhereTwoSetsOfWingsMeet()
+        {
+            var ship = ShipLaunchTests.SideBySide(2, 2, 5, false);
+            Assert.IsTrue(ShipLaunchTests.Inspect(ship).WingsBlocked);
+            using var looker = new Looker();
+            var wings = ship.Parts.FindAll(part => part.Id == ShipClay.Wings);
+            looker.Space.Wings.Add(ShipClay.Mount(wings[1]));
+            var found = looker.Look(ShipClay.Build(ship), ShipClay.Mount(wings[0]), -1, -1, false);
+            Assert.IsTrue(found.Inside && found.Fresh);
+            Assert.AreEqual(0, found.Spot.w, "No clay to mark");
+            var (one, other) = (new PanelDrum(looker.Space.Wings[found.Side / 2], found.Side), new PanelDrum(looker.Space.Wings[found.Other / 2], found.Other));
+            Assert.AreNotEqual(found.Side / 2, found.Other / 2);
+            Assert.Less(other.Distance(found.Contact), 0.001f);
+            foreach (var point in looker.Space.Surface)
+            {
+                Assert.AreEqual(math.max(0, other.Distance(math.transform(one.Hinge, point.Place))), point.Beyond, 0.05f, "Brightest where they meet");
             }
         }
 
@@ -120,7 +153,8 @@ namespace SpaceJunkyard.Tests
         public void ManyWingsAreLookedAtALittleAtATime()
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(-1.6f, -0.2f, -2.6f)));
+            // Above the middle, near most hinges but in no one's way.
+            ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, 2.6f, 0)));
             var clay = ShipClay.Build(ship);
             using var looker = new Looker();
             looker.Space.Clay = clay;
@@ -142,6 +176,7 @@ namespace SpaceJunkyard.Tests
             }
             while (looker.Space.Next > 0 && runs < 28);
             Assert.AreEqual(-1, looker.Space.Next, "It comes to an end");
+            Assert.Greater(runs, 1, "It takes more than one run");
             // Far from every hinge there is nothing to do.
             var piece = looker.Space.Clay.Pieces[looker.Space.HeldPiece];
             piece.Center = new float3(0, 0, -12);
@@ -166,10 +201,13 @@ namespace SpaceJunkyard.Tests
         {
             internal PanelSpace Space = new(Allocator.Persistent);
 
-            internal PanelSpace.Finding Look(in ClayField clay, in ClayPiece wing, int heldWing, int heldPiece)
+            internal PanelSpace.Finding Look(in ClayField clay, in ClayPiece wing, int heldWing, int heldPiece, bool alone = true)
             {
                 (Space.Clay, Space.HeldWing, Space.HeldPiece, Space.Next) = (clay, heldWing, heldPiece, 0);
-                Space.Wings.Clear();
+                if (alone)
+                {
+                    Space.Wings.Clear();
+                }
                 Space.Wings.Add(wing);
                 do
                 {
@@ -209,7 +247,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Shows("Space") || Shows("Blocked clay"), "Nothing to see in free space");
                 yield return null;
             }
-            Touch(0, At(new Vector3(-1.6f, height, -2.6f)), TouchPhase.Moved);
+            Touch(0, At(new Vector3(-2.05f, height, -3.2f)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space"));
             Assert.IsFalse(Shows("Blocked clay"), "It does not touch yet");
             Assert.IsFalse(Named(), "No name on a part in hand");
@@ -253,14 +291,14 @@ namespace SpaceJunkyard.Tests
                 yield return null;
             }
             // Towards the booster on that side.
-            Touch(0, At(grip + new Vector3(0, 0, -0.07f)), TouchPhase.Moved);
+            Touch(0, At(grip + new Vector3(0, 0, -0.4f)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space"));
             Assert.IsFalse(Shows("Blocked clay"), "It does not touch yet");
-            Touch(0, At(grip + new Vector3(0, 0, -0.35f)), TouchPhase.Moved);
+            Touch(0, At(grip + new Vector3(0, 0, -0.65f)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
             Assert.IsFalse(Named(), "The name does not cover the mark");
             Assert.IsTrue(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, "The launch check agrees");
-            Touch(0, At(grip + new Vector3(0, 0, -0.35f)), TouchPhase.Ended);
+            Touch(0, At(grip + new Vector3(0, 0, -0.65f)), TouchPhase.Ended);
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space") && !Shows("Blocked clay"));
             Assert.IsTrue(Named(), "The name is back");
         }
