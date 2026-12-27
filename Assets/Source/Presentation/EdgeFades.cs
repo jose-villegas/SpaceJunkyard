@@ -11,12 +11,15 @@ namespace SpaceJunkyard.Presentation
     {
         // How far past an edge the list must go before that edge fades, in points.
         private const float Slack = 0.5f;
+        // A soft end is this much longer than what has gone past it, up to its full length. So it is there with the first point that is
+        // cut, and comes and goes with the finger.
+        private const float Growth = 3;
 
         private readonly VisualElement _window;
         private readonly VisualElement _content;
         private readonly Func<float> _offset;
-        private readonly VisualElement _top;
-        private readonly VisualElement _bottom;
+        private readonly Shade _top;
+        private readonly Shade _bottom;
         // Measures again once the panel has laid out whatever just changed.
         private readonly IVisualElementScheduledItem _later;
 
@@ -26,8 +29,8 @@ namespace SpaceJunkyard.Presentation
             _window = window;
             _content = content;
             _offset = offset;
-            _top = Add(host, "fade-top", Edge.Top);
-            _bottom = Add(host, "fade-bottom", Edge.Bottom);
+            _top = Put(host, "fade-top", Edge.Top);
+            _bottom = Put(host, "fade-bottom", Edge.Bottom);
             _later = host.schedule.Execute(Update);
             _later.Pause();
             window.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
@@ -71,8 +74,14 @@ namespace SpaceJunkyard.Presentation
         internal void Update()
         {
             var offset = _offset();
-            _top.EnableInClassList("shown", offset > Slack);
-            _bottom.EnableInClassList("shown", Reach() - _window.layout.height - offset > Slack);
+            Show(_top, offset);
+            Show(_bottom, Reach() - _window.layout.height - offset);
+        }
+
+        private static void Show(Shade fade, float beyond)
+        {
+            fade.EnableInClassList("shown", beyond > Slack);
+            fade.Grow(Growth * beyond);
         }
 
         // How far below its top the content goes: to the bottom of its lowest item, which may lie past the content's own box,
@@ -94,6 +103,11 @@ namespace SpaceJunkyard.Presentation
 
         // One soft edge, for whoever knows by itself when something goes on there. The class "shown" shows it.
         internal static VisualElement Add(VisualElement host, string name, Edge edge)
+        {
+            return Put(host, name, edge);
+        }
+
+        private static Shade Put(VisualElement host, string name, Edge edge)
         {
             var fade = new Shade(edge) { name = name, pickingMode = PickingMode.Ignore };
             fade.AddToClassList("fade");
@@ -117,6 +131,8 @@ namespace SpaceJunkyard.Presentation
             private readonly Edge _edge;
             private readonly List<VisualElement> _above = new();
             private IVisualElementScheduledItem _again;
+            // From the edge, in points, as far as the sheet lets it reach.
+            private float _length = float.PositiveInfinity;
 
             internal Shade(Edge edge)
             {
@@ -124,6 +140,16 @@ namespace SpaceJunkyard.Presentation
                 generateVisualContent += Draw;
                 RegisterCallback<AttachToPanelEvent>(_ => Follow());
                 RegisterCallback<DetachFromPanelEvent>(_ => Leave());
+            }
+
+            internal void Grow(float length)
+            {
+                var most = resolvedStyle.height;
+                if (Mathf.Min(length, most) != Mathf.Min(_length, most))
+                {
+                    MarkDirtyRepaint();
+                }
+                _length = length;
             }
 
             // It has to know where on the clay it lies.
@@ -155,6 +181,11 @@ namespace SpaceJunkyard.Presentation
             private void Draw(MeshGenerationContext context)
             {
                 var area = contentRect;
+                if (_length < area.height)
+                {
+                    area.yMin = _edge == Edge.Bottom ? area.yMax - _length : area.yMin;
+                    area.height = _length;
+                }
                 if (area.width <= 0 || area.height <= 0)
                 {
                     return;

@@ -220,8 +220,10 @@ namespace SpaceJunkyard.Tests
                 yield return Within(60, () => _yard.Settled);
                 yield return Open("tray");
                 yield return AssertGone(_root.Q("shelf"), _root.Q("stock"), by => slide.Invoke(Hidden<ShipyardHud>("_hud"), new object[] { by }), "parts");
+                yield return AssertGoneOnReturn("tray-toggle", "shelf", "parts");
                 yield return Open("design");
                 yield return AssertGone(_root.Q<ScrollView>("details"), "figures");
+                yield return AssertGoneOnReturn("design-toggle", "details", "figures");
                 Press("open");
                 yield return AssertGone(_root.Q<ScrollView>("choices"), "designs");
             }
@@ -305,6 +307,8 @@ namespace SpaceJunkyard.Tests
             for (var stop = 0; stop < 3; stop++)
             {
                 scroll(room / 4);
+                yield return TwoFrames();
+                var first = fades.Select(Pixels).ToArray();
                 yield return FadesSettle();
                 Assert.IsTrue(fades.All(fade => fade.ClassListContains("shown")), $"{what}: it goes on at both ends");
                 var seen = fades.Select(Pixels).ToArray();
@@ -321,14 +325,48 @@ namespace SpaceJunkyard.Tests
                     var (where, high) = ($"{what}, {fades[end].name}, stop {stop}", bare[end].GetLength(1));
                     var alone = Apart(strip[end], bare[end], 0, high);
                     var left = Apart(seen[end], bare[end], end == 0 ? 0 : high - rows, end == 0 ? rows : high);
-                    if (alone > 2 || left > 2)
+                    var early = Apart(first[end], bare[end], end == 0 ? 0 : high - rows, end == 0 ? rows : high);
+                    if (alone > 2 || left > 2 || early > 2)
                     {
-                        _ends.Add($"{where}: the strip on the bare panel {alone}, left of the list at the cut {left}");
+                        _ends.Add($"{where}: the strip on the bare panel {alone}, left of the list at the cut {left}, right after scrolling {early}");
                     }
                     covered = Mathf.Max(covered, Apart(seen[end], bare[end], 0, high));
                 }
             }
             Assert.Greater(covered, 20, $"{what}: there was something to cover");
+        }
+
+        // A list that comes back where it was left has its soft ends as soon as it is seen.
+        private IEnumerator AssertGoneOnReturn(string toggle, string name, string what)
+        {
+            var list = _root.Q(name);
+            Press(toggle);
+            yield return Seconds(0.3f);
+            Assert.IsFalse(Shown(list), $"{what}: folded");
+            Press(toggle);
+            yield return TwoFrames();
+            var fades = new[] { list.Q("fade-top"), list.Q("fade-bottom") };
+            Assert.IsTrue(fades.All(fade => fade.ClassListContains("shown")), $"{what}: still where it was left");
+            var first = fades.Select(Pixels).ToArray();
+            yield return FadesSettle();
+            for (var end = 0; end < 2; end++)
+            {
+                var early = Apart(first[end], Pixels(fades[end]), 0, first[end].GetLength(1));
+                if (early > 2)
+                {
+                    _ends.Add($"{what}, {fades[end].name}, opened again: {early} from what it comes to");
+                }
+            }
+        }
+
+        // The player's own, however often the test goes on in between: what was changed now has been drawn.
+        private static IEnumerator TwoFrames()
+        {
+            var until = Time.frameCount + 2;
+            while (Time.frameCount < until)
+            {
+                yield return null;
+            }
         }
 
         // The largest difference of a colour in these rows.

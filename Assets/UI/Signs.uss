@@ -432,7 +432,6 @@
     height: 28px;
     color: var(--panel);
     opacity: 0;
-    transition: opacity 0.15s;
 }
 .fade-top {
     top: 0;
@@ -449,6 +448,7 @@
     max-width: 16px;
     height: auto;
     color: var(--panel);
+    transition: opacity 0.15s;
 }
 .fade-left {
     right: auto;
