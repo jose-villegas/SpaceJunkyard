@@ -86,6 +86,7 @@ yard.save = Speichern
 yard.open = Öffnen
 yard.builtIn = Vorgabe
 yard.parts = Teile
+yard.filter = Filter: {kind}
 filter.all = Alle
 filter.drive = Antrieb
 filter.tanks = Tanks

@@ -158,6 +158,7 @@ namespace SpaceJunkyard.Presentation
                 AddBin(row, file, name);
             }
             _rows.Add(row);
+            ClayFaces.Dress(row);
         }
 
         private VisualElement Words(ShipFile file, string name)

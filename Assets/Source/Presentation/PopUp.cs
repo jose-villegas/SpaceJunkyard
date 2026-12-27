@@ -147,6 +147,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _root = evt.destinationPanel.visualTree;
                 _root.RegisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
+                ClayFaces.Dress(this);
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {

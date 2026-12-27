@@ -45,6 +45,7 @@ namespace SpaceJunkyard.Presentation
                 _fraction = new NumberDrum(Part("fraction"));
             }
             parent.Add(this);
+            ClayFaces.Dress(this);
         }
 
         public void Dispose()
@@ -87,7 +88,7 @@ namespace SpaceJunkyard.Presentation
         // The caller paints this behind the objects the line might cross.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors)
         {
-            var face = _bead.resolvedStyle.backgroundColor;
+            var face = ClayFaces.Colour(_bead) ?? colors.BeadTip;
             pen.BeginPath();
             pen.MoveTo(centre);
             pen.LineTo(mark);
