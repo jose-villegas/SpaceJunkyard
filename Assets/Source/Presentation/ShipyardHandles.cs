@@ -108,7 +108,7 @@ namespace SpaceJunkyard.Presentation
             _fromTurn = part.Rotation;
             _gizmo.Hold(_handle, position);
             _draft.Begin();
-            PickUp();
+            PickUp(false);
             _holding = true;
             _hud.Show(_draft, _inspection, _selected, _holding);
             return true;
@@ -233,7 +233,7 @@ namespace SpaceJunkyard.Presentation
             var part = _draft.Blueprint.Parts[_selected];
             var along = YardGizmo.Axes[axis] * step;
             _draft.Begin();
-            PickUp();
+            PickUp(false);
             if (turning)
             {
                 TurnTo(part.Position, part.Rotation, Quaternion.AngleAxis(TurnStep, along) * part.Rotation);

@@ -35,14 +35,22 @@ namespace SpaceJunkyard.Presentation
             JobHandle.ScheduleBatchedJobs();
         }
 
-        // Expects the blueprint that the check started with. Waits for the answer if it has to.
         internal List<int> Finish(ShipBlueprint blueprint)
         {
+            return Finish(blueprint, out _);
+        }
+
+        // Expects the blueprint that the check started with. Waits for the answer if it has to. Attached are the pieces that
+        // hold without the part.
+        internal List<int> Finish(ShipBlueprint blueprint, out PartSet attached)
+        {
             var carried = new List<int>();
+            attached = default;
             if (_answer.IsCreated)
             {
                 _job.Complete();
                 var answer = _answer.Value;
+                attached = answer.Without;
                 var parts = ShipAttachment.Loose(blueprint, answer.Without) & ~ShipAttachment.Loose(blueprint, answer.With);
                 for (var i = parts.Next(-1); i < PartSet.Capacity; i = parts.Next(i))
                 {

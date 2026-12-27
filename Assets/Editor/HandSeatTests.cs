@@ -1,0 +1,229 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace SpaceJunkyard.Tests
+{
+    // A part in hand stands on the clay under the finger, never in other clay and never apart from it, and does not jump.
+    public class HandSeatTests
+    {
+        // Of the panel, in the opening view.
+        private const float Point = 2 * 3.94f / 900;
+        private const float Caught = 24 * Point;
+        private const float Freed = 32 * Point;
+
+        private static readonly string[] Ids =
+        {
+            ShipClay.Booster, ShipClay.Tank, "collector.scoop", "hold.standard", "hold.large", "frame.beam", ShipClay.Wing
+        };
+        // The opening view, from the side, from below and from the tail.
+        private static readonly float2[] Views = { new(39, 23), new(5, 0), new(-39, 23), new(10, -80) };
+
+        [Test]
+        public void TakenUpAndHeldStillNothingMoves([ValueSource(nameof(Views))] float2 view)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            for (var i = 0; i < ship.Parts.Count; i++)
+            {
+                if (ship.Parts[i].Id == ShipClay.Hull)
+                {
+                    continue;
+                }
+                var (seat, eye) = (Take(ship, i), new Eye(view));
+                var held = seat.Take(eye.Sight);
+                var still = seat.Follow(held, held.Stance.Place - 20 * eye.Sight, eye.Sight, Freed);
+                Assert.Less(math.distance(ship.Parts[i].Position, still.Pose.position), 0.05f, $"{ship.Parts[i].Id} {i}");
+                Assert.Less(Quaternion.Angle(ship.Parts[i].Rotation, still.Pose.rotation), 1, $"{ship.Parts[i].Id} {i}");
+                Assert.IsTrue(still.Fits, $"{ship.Parts[i].Id} {i}");
+            }
+        }
+
+        // All over Mochi: what is let go there passes the check of the whole ship.
+        [Test]
+        public void WhereAPartFitsItMayStay([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var part = Add(ship, id);
+            var (seat, eye) = (Take(ship, part), new Eye(view));
+            var (on, fits) = (0, 0);
+            for (var up = -1.6f; up < 1.7f; up += 0.3f)
+            {
+                var held = seat.New(eye.Middle);
+                for (var across = -3.5f; across < 3.5f; across += 0.1f)
+                {
+                    held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
+                    on += held.OnClay ? 1 : 0;
+                    if (!held.Fits)
+                    {
+                        continue;
+                    }
+                    fits++;
+                    (ship.Parts[part].Position, ship.Parts[part].Rotation) = (held.Pose.position, held.Pose.rotation);
+                    var field = ShipClay.Build(ship);
+                    var moved = new PartSet();
+                    moved.Add(field.Pieces.Length - 1);
+                    var bodies = new FixedList512Bytes<PartSet>();
+                    bodies.Add(moved);
+                    Assert.IsTrue(Seat.Check(field, ~moved, bodies).Valid, $"{across}, {up}");
+                }
+            }
+            Assert.Greater(on, 100);
+            Assert.Greater(fits, on / 3, "Most of the ship takes it");
+        }
+
+        [Test]
+        public void AFingerThatRestsMovesNothing([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var (seat, eye) = (Take(ship, Add(ship, id)), new Eye(view));
+            for (var up = -1.5f; up < 1.6f; up += 0.5f)
+            {
+                var held = seat.New(eye.Middle);
+                for (var across = -3.4f; across < 3.5f; across += 0.2f)
+                {
+                    held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
+                    var next = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
+                    Assert.AreEqual(held.OnClay, next.OnClay, $"{across}, {up}");
+                    Assert.AreEqual(held.Fits, next.Fits, $"{across}, {up}");
+                    Assert.Less(Vector3.Distance(held.Pose.position, next.Pose.position), Point, $"{across}, {up}");
+                    Assert.Less(Quaternion.Angle(held.Pose.rotation, next.Pose.rotation), 1, $"{across}, {up}");
+                }
+            }
+        }
+
+        // Along the flank from the side, two points at a time.
+        [Test]
+        public void AlongTheHullAPartGlides([ValueSource(nameof(Ids))] string id)
+        {
+            var ship = Bare();
+            var (seat, eye) = (Take(ship, Add(ship, id)), new Eye(new float2(5, 0)));
+            var held = seat.New(eye.Middle);
+            for (var across = -0.9f; across < 0.9f; across += 2 * Point)
+            {
+                var next = seat.Follow(held, eye.At(across, -0.4f), eye.Sight, Freed);
+                Assert.IsTrue(next.Fits, $"{across}");
+                if (held.OnClay)
+                {
+                    Assert.Less(Vector3.Distance(held.Pose.position, next.Pose.position), 5 * Point, $"{across}");
+                    Assert.Less(Quaternion.Angle(held.Pose.rotation, next.Pose.rotation), 3, $"{across}");
+                }
+                held = next;
+            }
+        }
+
+        // Beside the ship it is caught a little nearer than it is let go, so it cannot flicker at the edge.
+        [Test]
+        public void PastTheEdgeAPartHoldsOnAndThenStaysUnderTheFinger()
+        {
+            var ship = Bare();
+            var (seat, eye) = (Take(ship, Add(ship, ShipClay.Tank)), new Eye(new float2(5, 0)));
+            var held = seat.Follow(seat.New(eye.Middle), eye.At(0, -1), eye.Sight, Freed);
+            Assert.IsTrue(held.Fits);
+            var (edge, left, caught) = (0f, 0f, 0f);
+            for (var up = -1f; left == 0; up -= Point / 2)
+            {
+                var from = eye.At(0, up);
+                edge = new Footing().Look(from, eye.Sight, 0, 60, out _, out _) ? up : edge;
+                var turn = held.Pose.rotation;
+                held = seat.Follow(held, from, eye.Sight, Freed);
+                left = held.OnClay ? 0 : up;
+                if (left != 0)
+                {
+                    Assert.IsFalse(held.Fits, "Nothing to stand on");
+                    Assert.AreEqual(turn, held.Pose.rotation, "As it was turned");
+                    var off = held.Stance.Place - from;
+                    Assert.Less(math.length(off - math.dot(off, eye.Sight) * eye.Sight), 1e-3f, "Under the finger");
+                }
+            }
+            for (var up = left; caught == 0; up += Point / 2)
+            {
+                held = seat.Follow(held, eye.At(0, up), eye.Sight, Caught);
+                caught = held.OnClay ? up : 0;
+            }
+            Assert.AreEqual(32, (edge - left) / Point, 2);
+            Assert.AreEqual(24, (edge - caught) / Point, 2);
+            Assert.IsTrue(held.Fits, "It stands on the clay beside the finger again");
+        }
+
+        [Test]
+        public void OnTheFarSideItStaysThere()
+        {
+            var ship = Bare();
+            var part = Add(ship, ShipClay.Tank);
+            PartLibrary.TryFindStand(ShipClay.Tank, out var stand);
+            var home = new Footing().At(new float3(0.2f, -0.14f, 3), Quaternion.identity, stand);
+            (ship.Parts[part].Position, ship.Parts[part].Rotation) = (home.position, home.rotation);
+            var (seat, eye) = (Take(ship, part), new Eye(new float2(5, 0)));
+            var held = seat.Take(eye.Sight);
+            Assert.IsTrue(held.Behind);
+            var from = held.Stance.Place - 20 * eye.Sight;
+            for (var i = 1; i <= 20; i++)
+            {
+                held = seat.Follow(held, from + i * 2 * Point * eye.Right, eye.Sight, Freed);
+                Assert.IsTrue(held.Fits, $"{i}");
+                Assert.Greater(held.Pose.position.z, 1, $"{i}");
+            }
+        }
+
+        // The hull alone, and a tank that sits on it with a beam on its far end.
+        [Test]
+        public void WhatHangsOnAPartIsSeatedWithIt()
+        {
+            var ship = Bare();
+            PartLibrary.TryFindStand(ShipClay.Tank, out var stand);
+            var tank = new Footing().At(new float3(0, -0.14f, -3), Quaternion.identity, stand);
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, tank.position, tank.rotation));
+            var beam = tank.position + new Vector3(0, 0, -0.5f);
+            ship.Parts.Add(ShipLaunchTests.Part("frame.beam", beam));
+            var (seat, eye) = (HandSeat.Of(ship, new[] { 1, 2 }, default), new Eye(new float2(5, 0)));
+            var held = seat.Take(eye.Sight);
+            var from = held.Stance.Place - 20 * eye.Sight;
+            held = seat.Follow(held, from + 0.3f * eye.Right, eye.Sight, Freed);
+            Assert.IsTrue(held.Fits, "Both hold, and neither is too deep");
+        }
+
+        private static ShipBlueprint Bare()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            return ship;
+        }
+
+        private static int Add(ShipBlueprint ship, string id)
+        {
+            ship.Parts.Add(ShipLaunchTests.Part(id, Vector3.zero));
+            return ship.Parts.Count - 1;
+        }
+
+        // Alone, with all the others where they are.
+        private static HandSeat Take(ShipBlueprint ship, int part)
+        {
+            return HandSeat.Of(ship, new List<int> { part }, ~default(PartSet));
+        }
+
+        // A view of the ship, and the places where a finger looks from.
+        private readonly struct Eye
+        {
+            internal readonly float3 Middle;
+            internal readonly float3 Sight;
+            internal readonly float3 Right;
+            private readonly float3 _up;
+
+            internal Eye(float2 view)
+            {
+                var turn = quaternion.EulerZXY(math.radians(new float3(view, 0)));
+                Middle = new float3(0, 0.26f, 0);
+                (Sight, Right, _up) = (math.rotate(turn, math.forward()), math.rotate(turn, math.right()), math.rotate(turn, math.up()));
+            }
+
+            internal float3 At(float across, float up)
+            {
+                return Middle - 20 * Sight + across * Right + up * _up;
+            }
+        }
+    }
+}

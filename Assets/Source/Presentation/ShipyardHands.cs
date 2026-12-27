@@ -26,8 +26,11 @@ namespace SpaceJunkyard.Presentation
         private const float ReturnSpeed = 400;
         // Parts can be dragged from this deep in the hull.
         private const float Buried = 0.6f;
-        // How far the middle of a part from the tray stays in front of the clay it lands on. Every part still touches it.
-        private const float Proud = 0.1f;
+        // A part beside the ship is pulled to it from this many points away, and let go a little later.
+        private const float Caught = 24;
+        private const float Freed = 32;
+        // How far one step of the wheel lifts a part in hand.
+        private const float Lift = 0.05f;
 
         private readonly Dictionary<int, Vector2> _fingers = new();
         // The mouse pointer that pans with the right or middle button, or -1.
@@ -50,16 +53,15 @@ namespace SpaceJunkyard.Presentation
         // It has been clear of the edges. A part from the tray comes in over one, and must not push the ship away.
         private bool _inland;
         private Vector2 _pressed;
+        // From the finger to where the part stands on the clay.
         private Vector3 _grabOffset;
-        // The wing in hand stands on the side of the ship that faces away, and stays there.
-        private bool _behind;
+        // Pulled out of the tray, and not on the ship yet.
+        private bool _new;
         private CarryCheck _carry;
-        // Not known before the part first moves.
+        // Not known before the part first moves, nor are the next two.
         private ShipLoad _load;
-        // What the part in hand moves along.
-        private Plane _bench;
-        // A part from the tray, seen from the side: it lands on the clay under the finger.
-        private bool _landing;
+        private HandSeat _seat;
+        private Held _held;
         private readonly YardTag _tag = new();
 
         private void ListenForHands()
@@ -116,13 +118,13 @@ namespace SpaceJunkyard.Presentation
             BeginTwo();
             if (_fingers.Count > 1)
             {
-                // A second finger always moves the view or zooms. Keep what the first one did so far.
+                // A second finger always moves the view or zooms. That ends what the first one did.
                 DropPart();
                 _pinched = true;
                 _returning = false;
                 return;
             }
-            _moved = _carried = _landing = false;
+            _moved = _carried = false;
             _inland = true;
             _pressed = evt.position;
             // Only Place takes hold of the part itself. Elsewhere a drag that misses the handles looks around.
@@ -135,7 +137,9 @@ namespace SpaceJunkyard.Presentation
             if (part >= 0)
             {
                 _selected = part;
-                Grab(ray);
+                _draft.Begin();
+                PickUp(false);
+                _holding = true;
                 GameSound.Act(GameSound.Book.Pick);
                 _hud.Show(_draft, _inspection, _selected, _holding);
             }
@@ -146,35 +150,20 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             _draft.Begin();
             _returning = false;
-            var spot = FreeSpot(id).position;
-            _landing = YardView.IsShallow(_eye.forward);
-            if (_landing)
-            {
-                // Level with the middle, until the finger first comes over clay.
-                spot = Middle;
-            }
-            else if (_eye.forward.y > 0 && !YardView.IsShallow(_eye.forward))
-            {
-                // Seen from below, any higher it would vanish in the hull.
-                spot.y = Underneath;
-            }
-            _bench = YardView.DragPlane(_eye.rotation, spot);
-            _grabOffset = Vector3.zero;
-            _behind = false;
-            if (!_draft.TryAdd(id, SpotAt(position)))
+            if (!_draft.TryAdd(id, Middle))
             {
                 _draft.End();
                 _hud.NotifyFull();
                 return;
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
-            // Nothing hangs on a new part, not even what was loose where it comes by.
-            _load = new ShipLoad(_draft.Blueprint, _selected);
+            PickUp(true);
             _holding = _moved = _carried = true;
             _inland = Push(position) == Vector2.zero;
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
             _fingers[pointer] = position;
+            Carry(Follow(position));
             Refresh();
         }
 
@@ -257,43 +246,36 @@ namespace SpaceJunkyard.Presentation
 
         private void Work(Vector2 position)
         {
+            if (!_moved)
+            {
+                return;
+            }
             if (_handle < 0)
             {
-                var pose = PoseAt(position);
-                _draft.Place(Load(), pose.position, pose.rotation);
-                Reshape();
+                Carry(Follow(position));
             }
-            else if (_moved)
+            else
             {
                 PullHandle(position);
             }
         }
 
-        // Where the part in hand goes, and how it turns: a wing stands on the clay under it. Past the clay it keeps its turn.
-        private Pose PoseAt(Vector2 position)
+        // Where the part in hand goes: onto the clay under the finger, turned as that faces, and as deep as it was. Past the clay
+        // it stays under the finger.
+        private Held Follow(Vector2 position)
         {
-            var part = _draft.Blueprint.Parts[_selected];
-            if (!PartLibrary.TryFindStand(part.Id, out var stand) || !stand.Rig)
-            {
-                return new Pose(SpotAt(position), part.Rotation);
-            }
-            if (!_moved)
-            {
-                return new Pose(part.Position, part.Rotation);
-            }
+            Load();
             var ray = RayAt(position);
-            var far = _camera.farClipPlane;
-            var over = new Ray(ray.origin + _grabOffset, ray.direction);
-            over = _behind ? new Ray(over.GetPoint(far), -over.direction) : over;
-            var footing = Ground(Load().Parts);
-            var depth = footing.Depth(over, far);
-            if (depth >= far)
+            return _seat.Follow(_held, ray.origin + _grabOffset, ray.direction, (_held.OnClay ? Freed : Caught) * PerPoint());
+        }
+
+        private void Carry(in Held held)
+        {
+            _held = held;
+            if (_draft.Place(Load(), held.Pose.position, held.Pose.rotation))
             {
-                return new Pose(YardView.PointAt(ray, _bench) + _grabOffset, part.Rotation);
+                Reshape();
             }
-            var pose = footing.At(over.GetPoint(depth), part.Rotation, stand);
-            _bench = YardView.DragPlane(_eye.rotation, pose.position - _grabOffset);
-            return pose;
         }
 
         // The clay without a part and what hangs on it.
@@ -314,39 +296,6 @@ namespace SpaceJunkyard.Presentation
                 piece++;
             }
             return footing;
-        }
-
-        // Where a part goes that lies any way round. One from the tray that is seen from the side keeps to the front of the
-        // clay under the finger, or it would vanish in or behind the ship. Past the clay it stays as near as it was there,
-        // which helps to hang it beside another part.
-        private Vector3 SpotAt(Vector2 position)
-        {
-            var ray = RayAt(position);
-            var far = _camera.farClipPlane;
-            var clay = _landing ? ClayAt(ray, far) : far;
-            if (clay < far)
-            {
-                _bench = YardView.DragPlane(_eye.rotation, ray.GetPoint(clay - Proud));
-            }
-            return YardView.PointAt(ray, _bench) + _grabOffset;
-        }
-
-        // Depth to the hull, its cabin and fin, and all clay parts but the one in hand.
-        private float ClayAt(Ray ray, float far)
-        {
-            var depth = ShipClay.March(ray, ShipSolid.Hull.Distance, far);
-            // Nothing behind the nearest clay so far matters.
-            depth = ShipClay.March(ray, ShipSolid.Deck.Distance, depth);
-            depth = ShipClay.March(ray, ShipSolid.Fin.Distance, depth);
-            var parts = _draft.Blueprint.Parts;
-            for (var i = 0; i < parts.Count; i++)
-            {
-                if (!(_holding && i == _selected))
-                {
-                    depth = ShipClay.Hit(ray, parts[i], depth);
-                }
-            }
-            return depth;
         }
 
         private void Release(PointerUpEvent evt)
@@ -419,24 +368,42 @@ namespace SpaceJunkyard.Presentation
             _pinched = false;
         }
 
+        // The only way to let go, whatever ends the drag. A part that may not stay where it is goes back to where it was picked
+        // up, or to the tray, and nothing has happened.
         private void DropPart(bool heard = true)
         {
-            if (_holding)
+            if (!_holding)
             {
-                _holding = false;
-                PutDown();
-                var changed = _draft.End();
-                NoteDrag(changed);
-                // Back on the tray there is nothing selected. A part that never moved was only looked at.
-                if (heard && (_selected < 0 || (_handle < 0 ? _moved : changed)))
-                {
-                    GameSound.Act(_selected < 0 ? GameSound.Book.Remove : GameSound.Book.Place);
-                }
-                _handle = -1;
-                _gizmo.Drop();
-                // The finished drag can be undone now, and the moved part needs a check even if a pinch follows.
-                Inspect();
+                return;
             }
+            var back = _handle < 0 && _moved && _selected >= 0 && !_held.Fits;
+            _holding = false;
+            PutDown();
+            var changed = false;
+            if (back)
+            {
+                _draft.Cancel();
+                _selected = _new ? -1 : _selected;
+                Reshape();
+            }
+            else
+            {
+                changed = _draft.End();
+            }
+            NoteDrag(changed);
+            if (heard && back)
+            {
+                GameSound.Act(GameSound.Book.Refuse);
+            }
+            // Back on the tray there is nothing selected. A part that never moved was only looked at.
+            else if (heard && (_selected < 0 || (_handle < 0 ? _moved : changed)))
+            {
+                GameSound.Act(_selected < 0 ? GameSound.Book.Remove : GameSound.Book.Place);
+            }
+            _handle = -1;
+            _gizmo.Drop();
+            // The finished drag can be undone now, and the moved part needs a check even if a pinch follows.
+            Inspect();
         }
 
         private void Scroll(WheelEvent evt)
@@ -444,18 +411,15 @@ namespace SpaceJunkyard.Presentation
             var step = Mathf.Clamp(evt.delta.y, -1, 1);
             if (_holding)
             {
+                if (_handle < 0)
+                {
+                    LiftPart(evt.mousePosition, -step * Lift);
+                    return;
+                }
                 var part = _draft.Blueprint.Parts[_selected];
                 var lifted = _draft.Place(Load(), part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
-                if (_handle >= 0)
-                {
-                    Restart(evt.mousePosition);
-                }
-                else
-                {
-                    // The drag plane moved with the part. Keep the same point under the cursor.
-                    Grab(RayAt(evt.mousePosition));
-                }
+                Restart(evt.mousePosition);
                 if (lifted)
                 {
                     Reshape();
@@ -463,6 +427,21 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             Zoom(1 + 0.08f * step, evt.mousePosition);
+        }
+
+        // Out of the clay or deeper into it, as far as it may go.
+        private void LiftPart(Vector2 position, float by)
+        {
+            Load();
+            var before = _held;
+            _held.Stance.Depth += by;
+            var held = Follow(position);
+            _held = before;
+            if (held.Fits && !held.Corrected)
+            {
+                _moved = true;
+                Carry(held);
+            }
         }
 
         private void ReadKey(KeyDownEvent evt)
@@ -566,13 +545,13 @@ namespace SpaceJunkyard.Presentation
             var from = _pivot;
             var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
             LookAt(_pivot + (_eye.right * push.x + _eye.up * push.y) * step);
-            var pose = PoseAt(position);
-            if (!Load().TryKeep(pose.position, pose.rotation, out var kept) || (Vector3)kept != pose.position)
+            var held = Follow(position);
+            if (!Load().TryKeep(held.Pose.position, held.Pose.rotation, out var kept) || (Vector3)kept != held.Pose.position)
             {
                 LookAt(from);
                 return;
             }
-            Work(position);
+            Carry(held);
         }
 
         // Which way a part carried here slides the view, and how fast. Zero when it is clear of the edges.
@@ -591,37 +570,39 @@ namespace SpaceJunkyard.Presentation
         }
 
         // What the part carries is looked up while the finger has not moved yet.
-        private void PickUp()
+        private void PickUp(bool fresh)
         {
             PutDown();
+            _new = fresh;
+            _held = default;
             _carry = new CarryCheck(_draft.Blueprint, _selected);
         }
 
         // The part in hand and all that hangs on it.
         private ShipLoad Load()
         {
-            return _load ??= new ShipLoad(_draft.Blueprint, _selected, _carry.Finish(_draft.Blueprint));
+            if (_load != null)
+            {
+                return _load;
+            }
+            var carried = _carry.Finish(_draft.Blueprint, out var attached);
+            // Nothing hangs on a new part, not even what was loose where it comes by.
+            _load = new ShipLoad(_draft.Blueprint, _selected, _new ? null : carried);
+            if (_holding && _handle < 0)
+            {
+                var ray = RayAt(_pressed);
+                _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached);
+                _held = _new ? _seat.New(Middle) : _seat.Take(ray.direction);
+                var from = (Vector3)_held.Stance.Place - ray.origin;
+                _grabOffset = _new ? Vector3.zero : from - Vector3.Project(from, ray.direction);
+            }
+            return _load;
         }
 
         private void PutDown()
         {
             _carry.Dispose();
             _load = null;
-        }
-
-        private void Grab(Ray ray)
-        {
-            if (!_holding)
-            {
-                _draft.Begin();
-                PickUp();
-                _holding = true;
-            }
-            var part = _draft.Blueprint.Parts[_selected];
-            var place = part.Position;
-            _behind = ShipClay.TryMount(part, out var mast) && math.dot(math.rotate(mast.Hinge.rot, math.forward()), _eye.forward) > 0;
-            _bench = YardView.DragPlane(_eye.rotation, place);
-            _grabOffset = place - YardView.PointAt(ray, _bench);
         }
 
         // A drag takes what shows, even pressed deep into the clay, or the part chosen before. Elsewhere on the hull it

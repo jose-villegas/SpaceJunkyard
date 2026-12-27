@@ -12,7 +12,8 @@ namespace SpaceJunkyard.Presentation
         // Away from the clay and to its front, along the ship's axes. They last where the clay does not tell.
         internal float3 Out;
         internal float3 Front;
-        // The way the clay faces.
+        // Where on the clay it stands, and the way that faces.
+        internal float3 Place;
         internal float3 Normal;
         // How far the foot that touches is from the surface. Below zero it is in the clay.
         internal float Depth;
@@ -33,7 +34,8 @@ namespace SpaceJunkyard.Presentation
     // Stands parts on the clay, by the pivot and the ends that they were made with.
     internal struct Footing
     {
-        private const float Step = 0.01f;
+        // The clay faces the way it does over about the width of a foot, so a crease turns nothing over at once.
+        private const float Step = 0.16f;
         // On a floor or below a ceiling neither way round has the folded pleats on top. Then the wing stays as it was.
         private const float Level = 0.1f;
         // Less than this across its length, and the clay does not tell how a part should roll.
@@ -45,16 +47,31 @@ namespace SpaceJunkyard.Presentation
         // A foot this close to the surface touches it.
         private const float Touching = 0.01f;
         private const float Close = 0.0005f;
-        // From this far out a part comes in where it cannot stay.
-        private const float Away = 3;
+        // The same for a finger that points at it, and its least step along the clay.
+        private const float Seen = 0.003f;
+        private const float Slow = 0.01f;
 
         // Without the part itself and whatever hangs on it.
         internal ClayField Clay;
 
-        // Depth along the ray to the clay, the deck or the fin, or the limit if it misses them all.
-        internal readonly float Depth(Ray ray, float limit)
+        // How far on this way the clay, the deck or the fin is. If there is none, false, with the nearest point to any of them
+        // and how close that comes.
+        internal readonly bool Look(float3 from, float3 way, float start, float limit, out float at, out float gap)
         {
-            return ShipClay.March(ray, Distance, limit);
+            (at, gap) = (start, float.MaxValue);
+            var next = start;
+            for (var i = 0; i < 128 && next < limit; i++)
+            {
+                var distance = Distance(from + next * way);
+                (at, gap) = distance < gap ? (next, distance) : (at, gap);
+                if (math.abs(distance) < Seen)
+                {
+                    return true;
+                }
+                // A start in the clay goes back out of it.
+                next += distance < 0 ? distance : math.max(distance, Slow);
+            }
+            return false;
         }
 
         // A part with this turn on the surface nearest to this place, standing as it does by itself.
@@ -70,6 +87,7 @@ namespace SpaceJunkyard.Presentation
         internal readonly Pose At(float3 place, ref Stance stance, in PartStand stand)
         {
             stance.Normal = Surface(ref place, stance.Normal);
+            stance.Place = place;
             var frame = Frame(ref stance, stand);
             var turn = math.normalize(math.mul(math.mul(frame, stance.Hand), math.conjugate(stand.Frame)));
             if (!stand.Long)
@@ -77,11 +95,19 @@ namespace SpaceJunkyard.Presentation
                 return new Pose(place + stance.Depth * stance.Normal - math.rotate(turn, stand.Pivot), turn);
             }
             place += math.rotate(frame, stance.Beside);
-            var way = math.max(math.length(stand.Pivot), math.cmax(math.abs(stand.Ends)));
+            var ground = Under(stance.Place);
+            var most = math.max(math.length(stand.Pivot), math.cmax(math.abs(stand.Ends)));
+            var way = most;
             for (var i = 0; i < 48; i++)
             {
-                var gap = Lowest(new Pose(place + way * stance.Normal, turn), stand) - stance.Depth;
+                var gap = Lowest(ground, stance.Place, new Pose(place + way * stance.Normal, turn), stand) - stance.Depth;
                 way -= gap;
+                if (way < -most)
+                {
+                    // It comes past everything, as its middle hangs over an edge. Then only its pivot tells how deep.
+                    way = stance.Depth - math.dot(math.rotate(turn, stand.Pivot), stance.Normal);
+                    break;
+                }
                 if (math.abs(gap) < Close)
                 {
                     break;
@@ -100,9 +126,10 @@ namespace SpaceJunkyard.Presentation
             TryTouch(part, stand, out var foot);
             var place = (float3)part.position + math.rotate(part.rotation, foot);
             stance.Normal = Surface(ref place, math.rotate(part.rotation, stand.Out));
+            stance.Place = place;
             var frame = Frame(ref stance, stand);
             stance.Hand = math.normalize(math.mul(math.mul(math.conjugate(frame), part.rotation), stand.Frame));
-            stance.Depth = Lowest(part, stand);
+            stance.Depth = Lowest(Under(place), place, part, stand);
             var beside = (float3)part.position - place;
             stance.Beside = math.rotate(math.conjugate(frame), beside - math.dot(beside, stance.Normal) * stance.Normal);
             return stance;
@@ -125,11 +152,11 @@ namespace SpaceJunkyard.Presentation
             return math.any(foot != stand.Pivot);
         }
 
-        // Leaves a part where it is if it may stay there. Otherwise it comes in again from outside, only as deep as parts
-        // usually go. False if there is no such place either, or if an engine would burn into the clay.
+        // Leaves a part where it is if it may stay there. Otherwise it goes out or in, no farther than it has to. False if
+        // there is no such place either, or if an engine would burn into the clay.
         internal readonly bool TrySeat(ClayPiece piece, in Stance stance, in PartStand stand, ref Pose part)
         {
-            if (stand.Engine && math.dot(stance.Normal, math.rotate(part.rotation, stand.Front)) > Half)
+            if (stand.Burns(part.rotation, stance.Normal))
             {
                 return false;
             }
@@ -139,14 +166,8 @@ namespace SpaceJunkyard.Presentation
             ship.Pieces.Add(piece);
             var moved = new PartSet();
             moved.Add(last);
-            var bodies = new FixedList512Bytes<PartSet>();
-            bodies.Add(moved);
-            if (Seat.Check(ship, ~moved, bodies).Valid)
-            {
-                return true;
-            }
-            var place = Seat.From(ship, ~moved, moved, last, (float3)part.position + Away * stance.Normal, -stance.Normal);
-            part.position = place.Found ? place.Center : part.position;
+            var place = Seat.Settle(ship, ~moved, moved, last, stance.Normal);
+            part.position = place.Center;
             return place.Valid;
         }
 
@@ -201,14 +222,29 @@ namespace SpaceJunkyard.Presentation
             return normal;
         }
 
-        private readonly float Lowest(Pose part, in PartStand stand)
+        // How far the lowest foot is from the clay that has this place on its surface. Only that counts: an end that passes over
+        // a neighbour would lift the part up on it.
+        private static float Lowest(in ShipSolid ground, float3 place, Pose part, in PartStand stand)
         {
             var lowest = float.MaxValue;
             foreach (var foot in stand.Feet())
             {
-                lowest = math.min(lowest, Distance(Ship(part, foot)));
+                lowest = math.min(lowest, ground.Distance(Ship(part, foot)));
             }
-            return lowest;
+            return lowest - ground.Distance(place);
+        }
+
+        // The piece of the ship that is nearest to this place.
+        private readonly ShipSolid Under(float3 place)
+        {
+            var (under, nearest) = (ShipSolid.Hull, ShipSolid.Hull.Distance(place));
+            for (var i = -2; i < Clay.Pieces.Length; i++)
+            {
+                var solid = i == -2 ? ShipSolid.Deck : i == -1 ? ShipSolid.Fin : new ShipSolid { Piece = Clay.Pieces[i] };
+                var distance = solid.Distance(place);
+                (under, nearest) = distance < nearest ? (solid, distance) : (under, nearest);
+            }
+            return under;
         }
 
         private readonly float Distance(float3 point)

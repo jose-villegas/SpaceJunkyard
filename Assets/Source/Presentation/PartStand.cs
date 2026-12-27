@@ -25,6 +25,12 @@ namespace SpaceJunkyard.Presentation
         // Holds the front along x, and what it stands on below z.
         internal readonly quaternion Frame => new(new float3x3(Front, math.cross(Out, Front), Out));
 
+        // Whether the flame goes into clay that faces this way.
+        internal readonly bool Burns(quaternion turn, float3 normal)
+        {
+            return Engine && math.dot(normal, math.rotate(turn, Front)) > 0.7071f;
+        }
+
         // Every point that may touch, the pivot first.
         internal readonly FixedList128Bytes<float3> Feet()
         {

@@ -17,6 +17,11 @@ namespace SpaceJunkyard.Presentation
         private const float Fine = 0.002f;
         // Where a piece cannot stay, this many more places on its way are tried.
         private const int More = 4;
+        // The most steps and the longest way to a place where a piece may stay.
+        private const int Steps = 12;
+        private const float Farthest = 0.3f;
+        // How far apart two places are that tell which way out is the shortest.
+        private const float Slope = 0.02f;
 
         private ClayField _ship;
         private PartSet _attached;
@@ -59,6 +64,72 @@ namespace SpaceJunkyard.Presentation
                 from += Inwards(along, direction);
             }
             return place;
+        }
+
+        // Out of what it is too deep in by the shortest way, which is often to the side, and in where it does not hold.
+        internal SeatPlace Settle(PartSet along, int piece, float3 away)
+        {
+            var home = Put(along, piece, _ship.Pieces[piece].Center);
+            var place = home;
+            for (var i = 0; i < Steps && !place.Valid; i++)
+            {
+                if (!place.Check.Outside.IsEmpty)
+                {
+                    return home;
+                }
+                // Never past the place, as no depth changes by more than the way.
+                var center = place.Center + (place.Check.TooDeep.IsEmpty
+                    ? Reach(Solid(piece), _attached & ~along, -away, 0, false) * -away
+                    : Out(along, place.Check.TooDeep, away));
+                if (!(math.distance(center, home.Center) < Farthest))
+                {
+                    return home;
+                }
+                place = Put(along, piece, center);
+            }
+            return place.Valid ? place : home;
+        }
+
+        // The way out for the one of these that is the most too deep.
+        private float3 Out(PartSet along, PartSet pieces, float3 away)
+        {
+            var (most, one, other) = (0f, 0, 0);
+            for (var i = pieces.Next(-1); i < _ship.Pieces.Length; i = pieces.Next(i))
+            {
+                var solid = Solid(i);
+                var extents = solid.Extents();
+                for (var j = 0; j < _ship.Pieces.Length + Fixed; j++)
+                {
+                    var next = Solid(j);
+                    if (!along.Contains(j) && Near(solid, extents, next))
+                    {
+                        var excess = Filled(solid, next) - Seat.Most * math.min(solid.Thickness(), next.Thickness());
+                        (most, one, other) = excess > most ? (excess, i, j) : (most, one, other);
+                    }
+                }
+            }
+            var way = new float3();
+            for (var axis = 0; axis < 3 && most > 0; axis++)
+            {
+                var step = new float3();
+                step[axis] = Slope;
+                var (more, less) = (Solid(one), Solid(one));
+                more.Piece.Center += step;
+                less.Piece.Center -= step;
+                way[axis] = Filled(less, Solid(other)) - Filled(more, Solid(other));
+            }
+            return (most + Close) * math.normalizesafe(way, away);
+        }
+
+        private float Filled(in ShipSolid a, in ShipSolid b)
+        {
+            var depth = 0f;
+            var line = new Line { Held = a, Other = b, Filled = true };
+            while (line.Next(out _))
+            {
+                depth = math.max(depth, line.Depth(0, ref _work));
+            }
+            return depth;
         }
 
         private SeatPlace Put(PartSet along, int piece, float3 center)

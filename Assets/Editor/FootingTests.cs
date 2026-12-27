@@ -128,7 +128,8 @@ namespace SpaceJunkyard.Tests
             var home = pose.position;
             pose.position -= new Vector3(0, 0, 0.6f);
             Assert.IsTrue(new Footing().TrySeat(Piece(ShipClay.Tank), stance, stand, ref pose));
-            Assert.Less(Vector3.Distance(home, pose.position), 0.1f);
+            Assert.Greater(home.z - pose.position.z, 0.05f, "No farther than it has to");
+            Assert.Less(home.z - pose.position.z, 0.6f);
         }
 
         // Out leaves the ship on every one of them, so none has a turn of its own.
