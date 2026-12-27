@@ -128,14 +128,16 @@ namespace SpaceJunkyard.World.Saves
     internal struct SavedOrder
     {
         public CollectionPhase Phase;
-        public bool Selling;
+        public OrderAction Action;
         public Exact PickupCutoff;
         public Exact NextAction;
         public SavedStation Target;
-        public SavedStation ReturnPocket;
+        // Fuel that is paid for and not in the tank yet.
+        public Exact FuelDue;
         // A tap that the ship has yet to follow.
         public bool Pending;
-        public bool Sell;
+        public OrderAction Asked;
+        public SavedStation Place;
     }
 
     [Serializable]

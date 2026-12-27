@@ -34,11 +34,9 @@ namespace SpaceJunkyard.Presentation
             _statusBeat = new Pulse(_status.parent).AddPlate(_status.parent.Q("status-beat"));
 
             _why.Speaks(FlightRefusal.Busy, _status, () => BeatStatus(FlightRefusal.Busy), SaysBusy);
-            _why.Speaks(FlightRefusal.NoBuyer, _status, () => BeatStatus(FlightRefusal.NoBuyer), () => StateLine() == "hud.noBuyer");
-            _why.Speaks(FlightRefusal.NoFuelRoute, _status, () => BeatStatus(FlightRefusal.NoFuelRoute),
-                () => StateLine() == "hud.noFuelRoute");
             _why.Speaks(FlightRefusal.NoEnergy, _energy, _lowEnergy.Answer, () => _bridge.EnergyPercent == 0);
             _why.Speaks(FlightRefusal.Empty, _cargoFill.parent.parent, _cargoBeat.Answer, () => _bridge.Cargo.Count == 0);
+            _why.Speaks(FlightRefusal.HoldFull, _cargoFill.parent.parent, _cargoBeat.Answer, () => _bridge.Cargo.Full);
         }
 
         private void DisposeRefusals()
@@ -91,19 +89,13 @@ namespace SpaceJunkyard.Presentation
             _statusBeat.Answer();
         }
 
-        private void FollowStatusBeat(CollectionPhase phase)
+        private void FollowStatusBeat()
         {
             if (_statusReason == null)
             {
                 return;
             }
-            var current = phase switch
-            {
-                CollectionPhase.NoBuyer => FlightRefusal.NoBuyer,
-                CollectionPhase.NoFuelRoute => FlightRefusal.NoFuelRoute,
-                _ => _bridge.Busy ? FlightRefusal.Busy : (FlightRefusal?)null
-            };
-            if (_statusReason != current || !_statusBeat.Moving)
+            if (!_bridge.Busy || !_statusBeat.Moving)
             {
                 ResetStatusBeat();
             }
@@ -144,16 +136,15 @@ namespace SpaceJunkyard.Presentation
 
         private FlightRefusal? OrderReason(OrderAction action)
         {
-            if (!_bridge.TryOrderBlock(action, out var block, out var phase) || block == OrderBlock.None)
+            if (!_bridge.TryOrderBlock(action, out var block) || block == OrderBlock.None)
             {
                 return null;
             }
-            return (block, phase) switch
+            return block switch
             {
-                (OrderBlock.Empty, _) => FlightRefusal.Empty,
-                (OrderBlock.NoEnergy, _) => FlightRefusal.NoEnergy,
-                (_, CollectionPhase.NoBuyer) => FlightRefusal.NoBuyer,
-                (_, CollectionPhase.NoFuelRoute) => FlightRefusal.NoFuelRoute,
+                OrderBlock.Empty => FlightRefusal.Empty,
+                OrderBlock.HoldFull => FlightRefusal.HoldFull,
+                OrderBlock.NoEnergy => FlightRefusal.NoEnergy,
                 _ => FlightRefusal.Busy
             };
         }
@@ -164,26 +155,19 @@ namespace SpaceJunkyard.Presentation
             {
                 FlightRefusal.Busy => (MessageLevel.Info, _text.Get("hud.orderBusy")),
                 FlightRefusal.Empty => (MessageLevel.Info, _text.Get("hud.orderEmpty")),
-                FlightRefusal.NoEnergy => (MessageLevel.Warning, _text.Get("hud.orderBattery")),
-                FlightRefusal.NoBuyer => (MessageLevel.Error, Retry("hud.noBuyer")),
-                _ => (MessageLevel.Error, Retry("hud.noFuelRoute"))
+                FlightRefusal.HoldFull => (MessageLevel.Info, _text.Get("hud.orderFull")),
+                _ => (MessageLevel.Warning, _text.Get("hud.orderBattery"))
             };
             GameSound.Act(GameSound.Book?.Refuse);
             _why.Explain(button, reason, level, words, stillTrue);
-        }
-
-        private string Retry(string state)
-        {
-            return _text.Format("hud.orderRetries", "reason", _text.Get(state));
         }
 
         private enum FlightRefusal : byte
         {
             Busy,
             Empty,
-            NoEnergy,
-            NoBuyer,
-            NoFuelRoute
+            HoldFull,
+            NoEnergy
         }
     }
 }

@@ -28,7 +28,9 @@ namespace SpaceJunkyard.World.Garbage
         // Enough after a refill.
         LowFuel,
         // Not even with a full tank from any depot.
-        TooFar
+        TooFar,
+        // The depot charges, and there is nothing to pay with.
+        NoMoney
     }
 
     // A station as the list needs it, whoever runs it and wherever it is.
@@ -42,20 +44,39 @@ namespace SpaceJunkyard.World.Garbage
         public Orbiter Pocket;
         public bool BerthTaken;
         public bool PocketTaken;
-        // Seconds until the pocket has something to pick up.
+        // Seconds until the pocket has something to pick up. Infinite if nothing is on its way.
         public double PocketReadyIn;
         // For each unit that ShipFuel counts. Free is a price too.
         public double FuelPrice;
         public long CellPrice;
     }
 
+    // What a ship weighs and holds as it sets off.
+    internal struct Craft
+    {
+        public ShipWeight Weight;
+        public ShipFuel Fuel;
+        public ShipCargo Cargo;
+        public double RatedBurnSeconds;
+
+        internal readonly double BurnSeconds => Weight.BurnSeconds(RatedBurnSeconds, Cargo.Count, Fuel.Remaining);
+
+        // Fuel for a leg with what is aboard now.
+        internal readonly double Needed(double deltaV, double left = 0)
+        {
+            return Weight.Needed(deltaV, Cargo.Count, left);
+        }
+    }
+
     // The ship that asks, as it would set off now.
     internal struct Visitor
     {
+        // What its owner can pay.
+        public long Cash;
         public Entity Body;
         public double Mass;
         public Orbiter Orbit;
-        public CollectionRoute.Craft Craft;
+        public Craft Craft;
         public double Preparation;
     }
 
@@ -113,6 +134,19 @@ namespace SpaceJunkyard.World.Garbage
             return best;
         }
 
+        // -1 if this station is not on the list.
+        internal static int Find(in NativeArray<PlaceOffer> offers, Entity station)
+        {
+            for (var i = 0; i < offers.Length; i++)
+            {
+                if (offers[i].Station == station)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         private static bool Serves(StationRoles roles, OrderAction action)
         {
             return action switch
@@ -145,8 +179,7 @@ namespace SpaceJunkyard.World.Garbage
             if ((place.Roles & StationRoles.Refuels) != 0)
             {
                 var left = math.max(0, craft.Fuel.Remaining - offer.Fuel);
-                // Whole dollars, rounded up. The last digits of a sum are no dollar.
-                offer.Price = (long)math.ceil(math.max(0, (craft.Fuel.Capacity - left) * place.FuelPrice - 1e-6));
+                offer.Price = FuelDepot.Bill(craft.Fuel.Capacity - left, place.FuelPrice);
             }
             if ((place.Roles & StationRoles.Buys) != 0)
             {
@@ -155,6 +188,10 @@ namespace SpaceJunkyard.World.Garbage
             // A pocket may fill the hold. Anywhere else the ship may have to leave as it came.
             var cells = action == OrderAction.Collect ? craft.Cargo.Capacity : craft.Cargo.Count;
             offer.Block = place.Open ? FuelBlock(ship, offer.Trip, goal, cells, places) : PlaceBlock.Closed;
+            if (offer.Block == PlaceBlock.None && action == OrderAction.Refuel && offer.Price > 0 && ship.Cash <= 0)
+            {
+                offer.Block = PlaceBlock.NoMoney;
+            }
             return offer;
         }
 

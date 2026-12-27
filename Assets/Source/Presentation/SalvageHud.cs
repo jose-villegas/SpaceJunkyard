@@ -15,7 +15,6 @@ namespace SpaceJunkyard.Presentation
     {
         // The classes of the state line in Salvage.uss.
         internal const string OutOfEnergy = "kind-energy";
-        internal const string Stuck = "stuck";
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
@@ -271,7 +270,6 @@ namespace SpaceJunkyard.Presentation
             }
             GameSound.Await();
             _sounds.AwaitAnswer();
-            _messages.AwaitAnswer();
         }
 
         private void OpenYard()
@@ -371,17 +369,14 @@ namespace SpaceJunkyard.Presentation
             var phase = _bridge.Phase;
             var empty = FleetShip.Empty(_bridge.EnergyPercent > 0, flight);
             var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0, empty);
-            var message = Activity(orbit.Radius != 0, level, empty, _bridge.LowBattery, flight.Remaining > 0, phase);
+            var message = Activity(orbit.Radius != 0, empty, _bridge.LowBattery, flight.Remaining > 0, _bridge.Cargo.Full, phase);
             if (message != _message)
             {
                 _message = message;
                 _status.text = RoleText.Bare(_text.Get(message));
-                var trouble = Trouble(message);
-                _status.EnableInClassList(OutOfEnergy, trouble == OutOfEnergy);
-                _status.EnableInClassList(Stuck, trouble == Stuck);
-                _status.parent.EnableInClassList(Stuck, trouble == Stuck);
+                _status.EnableInClassList(OutOfEnergy, Trouble(message) == OutOfEnergy);
             }
-            FollowStatusBeat(phase);
+            FollowStatusBeat();
             _messages.Follow(empty);
             // It stays when the panel is closed.
             _state.Show(level, doing);
@@ -415,21 +410,15 @@ namespace SpaceJunkyard.Presentation
             return activity switch
             {
                 "hud.noEnergy" or "hud.lowBattery" => OutOfEnergy,
-                "hud.noFuelRoute" or "hud.noBuyer" => Stuck,
                 _ => null
             };
         }
 
-        // The level is that of the badge, from FleetShip.State, so that both speak of the same trouble.
-        internal static string Activity(bool ship, MessageLevel level, bool empty, bool lowBattery, bool flying, CollectionPhase phase)
+        internal static string Activity(bool ship, bool empty, bool lowBattery, bool flying, bool full, CollectionPhase phase)
         {
             if (!ship)
             {
                 return "hud.none";
-            }
-            if (level == MessageLevel.Error)
-            {
-                return phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute";
             }
             if (empty)
             {
@@ -454,7 +443,7 @@ namespace SpaceJunkyard.Presentation
                 CollectionPhase.Collecting => "hud.collecting",
                 CollectionPhase.FlyingToDepot => "hud.depot",
                 CollectionPhase.Refueling => "hud.refueling",
-                _ => "hud.idle"
+                _ => full ? "hud.full" : "hud.idle"
             };
         }
     }

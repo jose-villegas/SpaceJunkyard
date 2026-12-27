@@ -48,7 +48,7 @@ namespace SpaceJunkyard.Presentation
             _bridge.Updated -= Follow;
             _bridge.YardClosed -= Forget;
             StopBurn();
-            Answer(false);
+            Answer();
         }
 
         internal void StopBurn()
@@ -60,7 +60,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The last press ordered something. It is heard as a tap, or as a refusal if that comes right away.
+        // The last press ordered something. It is heard as a tap once the ship has it.
         internal void AwaitAnswer()
         {
             _ordered = _bridge.Selected;
@@ -76,19 +76,9 @@ namespace SpaceJunkyard.Presentation
                 Meet();
             }
             FollowBurn();
-            var refused = known && Stuck(_bridge.Phase) && !Stuck(_phase);
-            if (refused)
+            if (_ordered != _bridge.Selected || Time.unscaledTime >= _answerBy || !_bridge.HasOrder(_ordered))
             {
-                GameSound.Play(GameSound.Book.Refuse);
-                // Not when a ship gets stuck by itself.
-                if (_ordered == _bridge.Selected)
-                {
-                    ClayTouch.Refuse();
-                }
-            }
-            if (refused || _ordered != _bridge.Selected || Time.unscaledTime >= _answerBy || !_bridge.HasOrder(_ordered))
-            {
-                Answer(refused);
+                Answer();
             }
             if (known)
             {
@@ -106,9 +96,9 @@ namespace SpaceJunkyard.Presentation
             Remember();
         }
 
-        private void Answer(bool refused)
+        private void Answer()
         {
-            if (_ordered != Entity.Null && !refused)
+            if (_ordered != Entity.Null)
             {
                 GameSound.Play(GameSound.Book.Tap);
             }
@@ -215,12 +205,6 @@ namespace SpaceJunkyard.Presentation
         private static bool Filling(CollectionPhase phase)
         {
             return phase is CollectionPhase.Refueling or CollectionPhase.PausedRefill;
-        }
-
-        // The order was accepted, but there is no way to carry it out.
-        private static bool Stuck(CollectionPhase phase)
-        {
-            return phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer;
         }
 
         private struct Battery

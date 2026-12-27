@@ -217,15 +217,9 @@
     --face: var(--state-beat);
     opacity: 0;
 }
-#status-cue.stuck > #status-beat {
-    --face: var(--state-error-beat);
-}
 /* What stops the ship, in the colour of its badge. */
 #status.kind-energy {
     color: var(--energy);
-}
-#status.stuck {
-    color: var(--error-text);
 }
 #ship-values {
     flex-shrink: 0;

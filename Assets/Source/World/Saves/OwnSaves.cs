@@ -127,8 +127,8 @@ namespace SpaceJunkyard.World.Saves
         {
             return (one.Number, one.Design, one.Cells, one.Fuel.Bits, one.LastSale.Number) ==
                 (other.Number, other.Design, other.Cells, other.Fuel.Bits, other.LastSale.Number) &&
-                (one.Order.Phase == other.Order.Phase, one.Order.Selling, one.Order.Pending, one.Order.Sell) ==
-                (true, other.Order.Selling, other.Order.Pending, other.Order.Sell);
+                (one.Order.Phase == other.Order.Phase, one.Order.Action, one.Order.Pending, one.Order.Asked, one.Order.Place.ToString()) ==
+                (true, other.Order.Action, other.Order.Pending, other.Order.Asked, other.Order.Place.ToString());
         }
     }
 }

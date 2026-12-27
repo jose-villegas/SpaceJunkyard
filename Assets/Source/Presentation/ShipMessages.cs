@@ -1,23 +1,19 @@
 using System;
 using Shared.Localization;
-using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
-    // What there is to say about the ship in view: why its order is stuck, that its battery is empty, and what a habitat
-    // paid. The list decides how it is shown. What the state line on the ship's panel already says only counts on the icon.
+    // What there is to say about the ship in view: that its battery is empty, and what a habitat paid. The list decides how it is shown. What the state line on the ship's panel already says only counts on the icon.
     internal sealed class ShipMessages : IDisposable
     {
         private readonly SalvageHudSystem _bridge;
-        private readonly MessageList.Line _stuck;
         private readonly MessageList.Line _empty;
         private readonly MessageList.Line _paid;
         private readonly Func<string> _stateLine;
         private ILocalizer _text;
         private Entity _ship;
-        private Entity _ordered;
         private int _sale;
         // The key of what the state line said last, or null while it was out of sight.
         private string _said;
@@ -37,10 +33,8 @@ namespace SpaceJunkyard.Presentation
             List = list;
             _bridge = bridge;
             _stateLine = stateLine;
-            _stuck = list.Add();
             _empty = list.Add();
             _paid = list.Add(receipt: true);
-            _stuck.Elsewhere = () => _stateLine() == StuckKey(_bridge.Phase);
             _empty.Elsewhere = () => _stateLine() == "hud.noEnergy";
         }
 
@@ -51,7 +45,7 @@ namespace SpaceJunkyard.Presentation
 
         internal bool YieldReceipt()
         {
-            if (_stuck.Shown || _empty.Shown || !ReasonLink.Visible(Receipt) || !_paid.YieldReceipt())
+            if (_empty.Shown || !ReasonLink.Visible(Receipt) || !_paid.YieldReceipt())
             {
                 return false;
             }
@@ -63,12 +57,6 @@ namespace SpaceJunkyard.Presentation
         {
             _text = text;
             Refresh();
-        }
-
-        // The player just gave the ship an order. If it cannot be carried out, the player hears why.
-        internal void AwaitAnswer()
-        {
-            _ordered = _bridge.Selected;
         }
 
         // Something about the ship is new. It shows once the state line is up to date as well.
@@ -114,11 +102,6 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private static string StuckKey(CollectionPhase phase)
-        {
-            return phase == CollectionPhase.NoBuyer ? "hud.noBuyer" : "hud.noFuelRoute";
-        }
-
         private void Show()
         {
             var sale = _bridge.Sale;
@@ -161,22 +144,6 @@ namespace SpaceJunkyard.Presentation
             else
             {
                 _empty.End();
-            }
-            var phase = _bridge.Phase;
-            if (phase is CollectionPhase.NoFuelRoute or CollectionPhase.NoBuyer)
-            {
-                var key = StuckKey(phase);
-                _stuck.Tell((int)phase, MessageLevel.Error, _text.Get(key), answer: _ordered == _ship,
-                    quiet: IsSaid(_stuck, (int)phase, key));
-            }
-            else
-            {
-                _stuck.End();
-            }
-            // Under way, or stuck later on, is no answer any more.
-            if (phase != CollectionPhase.Idle)
-            {
-                _ordered = Entity.Null;
             }
         }
     }

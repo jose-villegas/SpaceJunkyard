@@ -1,0 +1,113 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Ships;
+using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace SpaceJunkyard.World.Garbage
+{
+    // Looks up what PlaceList has to know about a ship and the stations around its body.
+    internal readonly struct PlaceSearch
+    {
+        private readonly EntityQuery _ships;
+
+        internal PlaceSearch(EntityManager manager)
+        {
+            _ships = manager.CreateEntityQuery(typeof(Collector), typeof(Orbiter), typeof(OrbitTransfer));
+        }
+
+        // As of now. Whoever asks disposes of the list.
+        internal NativeList<PlaceOffer> List(EntityManager manager, Entity ship, OrderAction action, long cash, double now)
+        {
+            var offers = new NativeList<PlaceOffer>(Allocator.Temp);
+            var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
+            if (!manager.HasBuffer<OrbitalAreaBufferEntry>(body))
+            {
+                return offers;
+            }
+            var visitor = new Visitor
+            {
+                Body = body, Mass = manager.GetComponentData<Orbitable>(body).Mass, Cash = cash,
+                Orbit = manager.GetComponentData<Orbiter>(ship), Preparation = manager.GetComponentData<ShipEnergy>(ship).OpenSeconds,
+                Craft = new Craft
+                {
+                    Weight = manager.GetComponentData<ShipWeight>(ship), Fuel = manager.GetComponentData<ShipFuel>(ship),
+                    Cargo = manager.GetComponentData<ShipCargo>(ship),
+                    RatedBurnSeconds = manager.GetComponentData<Collector>(ship).BurnSeconds
+                }
+            };
+            using var others = FindOthers(manager, ship);
+            using var places = new NativeList<Place>(Allocator.Temp);
+            var reach = StationBerth.Reach(manager, ship);
+            foreach (var area in manager.GetBuffer<OrbitalAreaBufferEntry>(body, true))
+            {
+                if (TrySurvey(manager, area.Entity, body, action, reach, others, now, out var place))
+                {
+                    places.Add(place);
+                }
+            }
+            PlaceList.Fill(visitor, action, places.AsArray(), ref offers);
+            return offers;
+        }
+
+        // False for a slot of the ring without a station.
+        private static bool TrySurvey(EntityManager manager, Entity anchor, Entity body, OrderAction action, float reach,
+            in NativeList<OccupiedPlace> others, double now, out Place place)
+        {
+            place = default;
+            if (!manager.HasComponent<GarbageSpawnControl>(anchor) || !manager.HasComponent<Orbiter>(anchor) ||
+                !manager.HasComponent<GarbagePatch>(anchor) || !manager.GetComponentData<GarbagePatch>(anchor).IsActive)
+            {
+                return false;
+            }
+            var orbit = manager.GetComponentData<Orbiter>(anchor);
+            place.Station = anchor;
+            place.Body = body;
+            place.Open = StationBerth.Online(manager, anchor, out var source);
+            place.Pocket = manager.GetComponentData<GarbagePatch>(anchor).PocketOrbit(orbit);
+            place.PocketTaken = !OccupiedPlace.IsFree(others, anchor, true, place.Pocket, reach);
+            var cells = manager.GetBuffer<GarbageInstanceEntry>(anchor, true);
+            place.PocketReadyIn = cells.IsEmpty ? double.PositiveInfinity : math.max(0, cells[0].ReadyAt - now);
+
+            if (manager.HasComponent<CargoBuyer>(source.Station))
+            {
+                var buyer = manager.GetComponentData<CargoBuyer>(source.Station);
+                place.Roles |= buyer.Price > 0 ? StationRoles.Buys : StationRoles.None;
+                place.Roles |= manager.HasComponent<ShipBuilder>(source.Station) ? StationRoles.Refits : StationRoles.None;
+                place.CellPrice = buyer.Price;
+                place.Berth = buyer.Berth(orbit, reach);
+            }
+            if (manager.HasComponent<FuelDepot>(source.Station))
+            {
+                var depot = manager.GetComponentData<FuelDepot>(source.Station);
+                place.Roles |= depot.FullTankSeconds > 0 ? StationRoles.Refuels : StationRoles.None;
+                place.FuelPrice = depot.Price;
+                // A station that also buys has a distance for each. The order tells which one counts.
+                if (action != OrderAction.Sell || (place.Roles & StationRoles.Buys) == 0)
+                {
+                    place.Berth = depot.Berth(orbit, reach);
+                }
+            }
+            place.BerthTaken = place.Roles != StationRoles.None && !OccupiedPlace.IsFree(others, anchor, false, place.Berth, reach);
+            return true;
+        }
+
+        private NativeList<OccupiedPlace> FindOthers(EntityManager manager, Entity self)
+        {
+            var places = new NativeList<OccupiedPlace>(4, Allocator.Temp);
+            using var ships = _ships.ToEntityArray(Allocator.Temp);
+            foreach (var ship in ships)
+            {
+                if (ship != self)
+                {
+                    OccupiedPlace.Add(ref places, manager.GetComponentData<Collector>(ship),
+                        manager.GetComponentData<Orbiter>(ship), manager.GetComponentData<OrbitTransfer>(ship),
+                        StationBerth.Reach(manager, ship));
+                }
+            }
+            return places;
+        }
+    }
+}

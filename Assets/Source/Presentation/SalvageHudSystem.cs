@@ -180,12 +180,12 @@ namespace SpaceJunkyard.Presentation
 
         internal bool RequestCollection()
         {
-            return Request(false);
+            return Request(OrderAction.Collect);
         }
 
         internal bool RequestSale()
         {
-            return Request(true);
+            return Request(OrderAction.Sell);
         }
 
         // The simulation has not looked at this ship's order yet.
@@ -197,14 +197,13 @@ namespace SpaceJunkyard.Presentation
 
         internal bool OpenYard()
         {
-            return TryOrderBlock(OrderAction.Refit, out var block, out _) && block == OrderBlock.None &&
+            return TryOrderBlock(OrderAction.Refit, out var block) && block == OrderBlock.None &&
                 RefitBay.TryOpen(EntityManager, Selected);
         }
 
-        internal bool TryOrderBlock(OrderAction action, out OrderBlock block, out CollectionPhase phase)
+        internal bool TryOrderBlock(OrderAction action, out OrderBlock block)
         {
             block = OrderBlock.None;
-            phase = CollectionPhase.Idle;
             if (!SystemAPI.TryGetSingleton<ShipSelection>(out var selection) ||
                 selection.Resolve(EntityManager) != Selected || !SystemAPI.HasComponent<CollectRequest>(Selected))
             {
@@ -219,19 +218,18 @@ namespace SpaceJunkyard.Presentation
             var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
             var request = SystemAPI.GetComponent<CollectRequest>(Selected);
             SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
-            phase = ship.Phase;
-            block = CollectRequest.Check(action, phase, battery.Powered, cargo, request.Pending, flight.Committed,
-                FleetShip.Empty(battery.Powered, flight));
+            block = CollectRequest.Check(action, ship.Phase, battery.Powered, cargo, SystemAPI.GetComponent<ShipFuel>(Selected),
+                request.Pending, FleetShip.Empty(battery.Powered, flight));
             return true;
         }
 
-        private bool Request(bool sell)
+        private bool Request(OrderAction action)
         {
-            if (!TryOrderBlock(sell ? OrderAction.Sell : OrderAction.Collect, out var block, out _) || block != OrderBlock.None)
+            if (!TryOrderBlock(action, out var block) || block != OrderBlock.None)
             {
                 return false;
             }
-            SystemAPI.SetComponent(Selected, new CollectRequest { Pending = true, Sell = sell });
+            SystemAPI.SetComponent(Selected, new CollectRequest { Pending = true, Action = action });
             return true;
         }
 
@@ -240,10 +238,11 @@ namespace SpaceJunkyard.Presentation
         {
             var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
             var empty = FleetShip.Empty(powered, flight);
+            var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
             return (
-                CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, pending, flight.Committed, empty),
-                CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, pending, flight.Committed, empty),
-                CollectRequest.Check(OrderAction.Refit, phase, powered, cargo, pending, flight.Committed, empty));
+                CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, fuel, pending, empty),
+                CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, fuel, pending, empty),
+                CollectRequest.Check(OrderAction.Refit, phase, powered, cargo, fuel, pending, empty));
         }
 
         private void UpdateGlobals()
@@ -399,12 +398,12 @@ namespace SpaceJunkyard.Presentation
         private Orbiter ReadDestination(Collector order, Entity entity)
         {
             var target = order.Target;
-            if (target == Entity.Null || !SystemAPI.TryGetComponent<GarbagePatch>(target, out var patch) ||
+            if (target == Entity.Null || order.Phase == CollectionPhase.Searching || !SystemAPI.TryGetComponent<GarbagePatch>(target, out var patch) ||
                 !SystemAPI.TryGetComponent<Orbiter>(target, out var station))
             {
                 return default;
             }
-            if (!order.VisitingDepot && order.Phase != CollectionPhase.FlyingToBuyer)
+            if (!order.ToBerth)
             {
                 return patch.PocketOrbit(station);
             }

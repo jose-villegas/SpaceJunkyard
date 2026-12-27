@@ -6,7 +6,7 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Ships
 {
-    // Plans a new ship's first pickup and sale with the rules the flight uses. WorldSubScene is not loaded in the
+    // Whether a new ship can do its work, by the rules the flight uses. WorldSubScene is not loaded in the
     // yard, so its low Earth orbits are repeated here. The launch test compares them with the real scene.
     internal static class FirstTrip
     {
@@ -23,21 +23,25 @@ namespace SpaceJunkyard.World.Ships
         private const int Depot = 1;
         private const int Buyer = 2;
 
-        // Reach is the ship's, see ShipDesign. It decides how far from a station the ship berths.
+        // Reach is the ship's, see ShipDesign. It decides how far from a station the ship berths. The player refuels it, so each
+        // order has to work on its own from a full tank: the first pickup, and from any depot a sale or the next pickup.
         internal static bool CanFinish(in ShipSpecs specs, float reach = 0)
         {
-            for (var i = 0; i < Stations; i++)
+            using var places = List(reach);
+            // Which pocket comes first depends on when the player leaves, so every one of them has to work.
+            if (Reachable(specs, new Orbiter(ParkingRadius), OrderAction.Collect, places) < places.Length)
             {
-                var ship = new Orbiter(ParkingRadius);
-                var fuel = specs.Fuel;
-                // Which pocket comes first depends on when the player leaves, so every one of them has to work.
-                if (!Visit(specs, ref ship, ref fuel, i, Stations, false, reach) ||
-                    !Visit(specs, ref ship, ref fuel, Buyer, Kinds, true, reach))
+                return false;
+            }
+            foreach (var place in places)
+            {
+                if ((place.Roles & StationRoles.Refuels) != 0 &&
+                    (Reachable(specs, place.Berth, OrderAction.Sell, places) == 0 ||
+                        Reachable(specs, place.Berth, OrderAction.Collect, places) == 0))
                 {
                     return false;
                 }
             }
-            // Each leg kept enough fuel to reach a depot.
             return true;
         }
 
@@ -71,60 +75,48 @@ namespace SpaceJunkyard.World.Ships
             return new Orbiter(RingRadius, 2 * math.PI_DBL * index / Stations);
         }
 
-        private static bool Visit(in ShipSpecs specs, ref Orbiter ship, ref ShipFuel fuel, int first, int step,
-            bool selling, float reach)
+        // To how many places a full tank takes it. It goes for a pocket empty, and sells a full hold, the heaviest it can be.
+        private static int Reachable(in ShipSpecs specs, Orbiter from, OrderAction action, in NativeArray<Place> places)
         {
-            // It goes for the pocket empty and comes away with a full hold, the heaviest it can be.
-            var craft = new CollectionRoute.Craft
+            var ship = new Visitor
             {
-                Weight = specs.Weight, Cargo = specs.Cargo, RatedBurnSeconds = specs.BurnSeconds
+                Mass = Mass, Orbit = from, Preparation = specs.PanelFoldSeconds,
+                Craft = new Craft
+                {
+                    Weight = specs.Weight, Fuel = specs.Fuel, Cargo = specs.Cargo, RatedBurnSeconds = specs.BurnSeconds
+                }
             };
-            craft.Cargo.Count = selling ? craft.Cargo.Capacity : 0;
-            // One refill at each depot is the longest detour the planner can ask for.
-            for (var stop = 0; stop <= Stations / Kinds; stop++)
+            ship.Craft.Cargo.Count = action == OrderAction.Sell ? specs.CargoCapacity : 0;
+            var offers = new NativeList<PlaceOffer>(Stations, Allocator.Temp);
+            PlaceList.Fill(ship, action, places, ref offers);
+            var count = 0;
+            foreach (var offer in offers)
             {
-                var order = new Collector { Selling = selling };
-                craft.Fuel = fuel;
-                var flight = Plan(craft, ship, specs.PanelFoldSeconds, first, step, reach, ref order);
-                if (order.Phase == CollectionPhase.NoFuelRoute)
-                {
-                    return false;
-                }
-                var target = order.Target.Index;
-                if (!order.VisitingDepot)
-                {
-                    fuel.Remaining -= specs.Weight.Spent(flight.TotalDeltaV, craft.Cargo.Count, fuel.Remaining);
-                    ship = selling ? Berth(target, reach) : Pocket(target);
-                    return true;
-                }
-                fuel = specs.Fuel;
-                ship = Berth(target, reach);
+                count += offer.Block == PlaceBlock.None ? 1 : 0;
             }
-            return false;
+            offers.Dispose();
+            return count;
         }
 
-        private static OrbitTransfer Plan(in CollectionRoute.Craft craft, Orbiter ship, double preparation, int first, int step,
-            float reach, ref Collector order)
+        // The stations of the flight. All that the yard knows about where they are and what they do is in here.
+        private static NativeArray<Place> List(float reach)
         {
-            using var docks = new NativeList<CollectionRoute.Dock>(Stations, Allocator.Temp);
-            for (var i = Depot; i < Stations; i += Kinds)
+            var places = new NativeArray<Place>(Stations, Allocator.Temp);
+            for (var i = 0; i < Stations; i++)
             {
-                docks.Add(new CollectionRoute.Dock { Anchor = Anchor(i), Orbit = Berth(i, reach) });
+                places[i] = new Place
+                {
+                    // Only compared. Version 1 keeps station zero apart from Entity.Null.
+                    Station = new Entity { Index = i, Version = 1 }, Open = true, Berth = Berth(i, reach), Pocket = Pocket(i),
+                    Roles = (i % Kinds) switch
+                    {
+                        Depot => StationRoles.Refuels,
+                        Buyer => StationRoles.Buys | StationRoles.Refits,
+                        _ => StationRoles.None
+                    }
+                };
             }
-            var route = new CollectionRoute(ship, Mass, craft, docks, preparation, order.Selling, order.Selling);
-            for (var i = first; i < Stations; i += step)
-            {
-                route.Consider(Anchor(i), order.Selling ? Berth(i, reach) : Pocket(i));
-            }
-            var flight = default(OrbitTransfer);
-            route.Assign(ref order, ref flight);
-            return flight;
-        }
-
-        // The planner only compares these. Version 1 keeps station zero apart from Entity.Null.
-        private static Entity Anchor(int station)
-        {
-            return new Entity { Index = station, Version = 1 };
+            return places;
         }
     }
 }
