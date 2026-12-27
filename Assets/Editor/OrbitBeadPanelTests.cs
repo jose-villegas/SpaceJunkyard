@@ -28,6 +28,7 @@ namespace SpaceJunkyard.Tests
             panel.style.display = DisplayStyle.Flex;
             panel.AddToClassList("open");
             _root.Q<SafeArea>().Add(panel);
+            ClayFaces.Dress(panel);
             using var map = new OrbitMap(panel);
             try
             {
@@ -57,12 +58,15 @@ namespace SpaceJunkyard.Tests
                 var trip = MapTrip(7924.2);
                 var prediction = new TripPrediction();
                 var exposure = new OrbitExposure();
-                exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
                 foreach (var language in text.Languages)
                 {
                     text.Use(language);
                     map.Translate(text);
                     prediction.Update(trip);
+                    exposure.Begin(new OrbitShape(26), default, 0);
+                    map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
+                    Assert.AreEqual(26.0.ToString("0.0", language.Culture), Figures(panel.Q("pe-value")));
+                    exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
                     map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
                     yield return null;
                     yield return null;
@@ -83,9 +87,18 @@ namespace SpaceJunkyard.Tests
                     var number = 144.0.ToString("0.0", language.Culture);
                     Assert.AreEqual(number, Figures(panel.Q("pe-value")));
                     Assert.AreEqual(number, Figures(panel.Q("ap-value")));
+                    CheckSeparator(panel.Q("pe-value"));
+                    CheckSeparator(panel.Q("map-clock"));
                 }
                 yield return CheckChangingMap(panel, map, exposure, prediction);
+                yield return TwoFrames();
                 CheckMapMargin(tracks);
+                var clock = panel.Q("map-clock");
+                var fuel = clock.Q<OrbitBead>(className: "prefix");
+                var timer = clock.Q<OrbitBead>(className: "numbered");
+                Assert.AreEqual(LabelSign.Fuel, fuel.Sign);
+                Assert.AreEqual(LabelSign.Timer, timer.Sign);
+                Assert.IsTrue(Drawn(fuel, "bead-ink") && Drawn(timer, "bead-ink"));
                 yield return CheckReopening(panel);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
@@ -346,7 +359,7 @@ namespace SpaceJunkyard.Tests
         {
             var folded = panel.Q("folded-clock");
             var icon = panel.Q("orbit-toggle");
-            foreach (var seconds in new[] { 60005, 450, 3599 })
+            foreach (var seconds in new[] { 60005, 88, 725, 450, 3599 })
             {
                 panel.RemoveFromClassList("open");
                 icon.Q(className: "open-face").style.display = DisplayStyle.None;
@@ -441,8 +454,19 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        private static void CheckSeparator(VisualElement number)
+        {
+            var separator = number.Q(className: "separator").layout;
+            var fraction = number.Q(className: "fraction");
+            Assert.AreEqual(3, separator.width, 0.6f, Figures(number));
+            Assert.AreEqual(separator.xMin, number.Q(className: "whole").layout.xMax, 0.1f);
+            Assert.AreEqual(separator.xMax, fraction.layout.xMin, 0.1f);
+            Assert.AreEqual(TextAnchor.MiddleLeft, fraction.resolvedStyle.unityTextAlign);
+        }
+
         private static IEnumerator CheckVisibleDigits(VisualElement number, VisualElement icon)
         {
+            CheckSeparator(number);
             var first = number.Q<Label>(className: "whole");
             var last = number.Q<Label>(className: "fraction");
             Assert.AreEqual(WhiteSpace.NoWrap, first.resolvedStyle.whiteSpace);

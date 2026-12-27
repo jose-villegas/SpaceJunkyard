@@ -527,7 +527,6 @@
 }
 #folded-clock .fraction {
     width: 14px;
-    -unity-text-align: middle-left;
 }
 #orbit-panel .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--text);

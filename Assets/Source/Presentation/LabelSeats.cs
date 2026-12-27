@@ -98,8 +98,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (Number.HasValue)
             {
-                // Reserve the tail through carries, even when the clock joins another sign.
-                width += 16 + 8 * (Places + (Kind == LabelNumber.Seconds ? 2 : 1));
+                // Gap, separator and end padding stay fixed through a carry.
+                width += 4 + 3 + 7 + 8 * (Places + (Kind == LabelNumber.Seconds ? 2 : 1));
             }
             return new Vector2(width, 21) * Scale;
         }

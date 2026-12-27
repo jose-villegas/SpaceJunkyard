@@ -304,8 +304,8 @@ namespace SpaceJunkyard.Tests
             var mapClock = details.Q("map-clock");
             yield return AwaitChange(() => details.ClassListContains("open") && mapClock.layout.width > 0);
             Assert.AreEqual(DisplayStyle.Flex, details.Q("target-key").resolvedStyle.display);
-            Assert.AreEqual("<font=\"Signs\">\uE2B5</font>", mapClock.Q<Label>(className: "prefix").text);
-            Assert.AreEqual(FloatingLabel.Timer, mapClock.Query<Label>(className: "bead").Last().text);
+            Assert.AreEqual(LabelSign.Magnet, mapClock.Q<OrbitBead>(className: "prefix").Sign);
+            Assert.AreEqual(LabelSign.Timer, mapClock.Query<OrbitBead>().Last().Sign);
             Assert.That(mapClock.Q<Label>(className: "whole").text, Does.Match(@"^\d+$"));
             Assert.AreEqual(":", mapClock.Q<Label>(className: "separator").text);
             Assert.That(mapClock.Q<Label>(className: "fraction").text, Does.Match(@"^\d{2}$"));

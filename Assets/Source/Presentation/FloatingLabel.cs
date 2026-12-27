@@ -15,10 +15,9 @@ namespace SpaceJunkyard.Presentation
     // A sign can stand alone at a point or beside a rolling value. Only the digits turn.
     internal sealed class FloatingLabel : VisualElement, IDisposable
     {
-        internal const string Timer = "<font=\"Signs\">\uE1E0</font>";
         private readonly VisualElement _tail;
-        private readonly Label _prefix;
-        private readonly Label _bead;
+        private readonly OrbitBead _prefix;
+        private readonly OrbitBead _bead;
         private readonly Label _separator;
         private readonly DigitGroup _whole;
         private readonly Label _fractionLabel;
@@ -32,7 +31,7 @@ namespace SpaceJunkyard.Presentation
         private bool _numbered;
 
         // In space only, the number needs a piece of clay of its own behind it.
-        internal FloatingLabel(VisualElement parent, string id) : this(parent, id, "", true, true)
+        internal FloatingLabel(VisualElement parent, string id) : this(parent, id, LabelSign.None, true, true)
         {
             _tail = new VisualElement { pickingMode = PickingMode.Ignore };
             _tail.AddToClassList("tail");
@@ -40,7 +39,7 @@ namespace SpaceJunkyard.Presentation
             ClayFaces.Dress(_tail);
         }
 
-        internal FloatingLabel(VisualElement parent, string id, string sign, bool numbered = false, bool variable = false)
+        internal FloatingLabel(VisualElement parent, string id, LabelSign? sign, bool numbered = false, bool variable = false)
         {
             name = id;
             pickingMode = PickingMode.Ignore;
@@ -48,18 +47,15 @@ namespace SpaceJunkyard.Presentation
             AddToClassList("floating-label");
             if (variable)
             {
-                _prefix = Part("prefix");
-                _prefix.AddToClassList("bead");
+                _prefix = new OrbitBead(LabelSign.None);
+                _prefix.AddToClassList("prefix");
+                Add(_prefix);
             }
-            if (sign != null)
+            if (sign.HasValue)
             {
-                _bead = Part("bead", sign);
-                _bead.EnableInClassList("symbol", sign == Timer);
+                _bead = new OrbitBead(sign.Value);
                 _bead.EnableInClassList("numbered", numbered);
-            }
-            if (variable)
-            {
-                _bead.generateVisualContent += Flame;
+                Add(_bead);
             }
             if (numbered)
             {
@@ -76,10 +72,6 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
-            if (_prefix != null)
-            {
-                _bead.generateVisualContent -= Flame;
-            }
             _millions?.Dispose();
             _thousands?.Dispose();
             _whole?.Dispose();
@@ -96,10 +88,9 @@ namespace SpaceJunkyard.Presentation
                 EnableInClassList("paired", second != LabelSign.None);
                 if (second != LabelSign.None)
                 {
-                    Sign(_prefix, first);
+                    _prefix.Show(first);
                 }
-                Sign(_bead, second == LabelSign.None ? first : second);
-                _bead.MarkDirtyRepaint();
+                _bead.Show(second == LabelSign.None ? first : second);
             }
             if (_numbered != number)
             {
@@ -253,47 +244,9 @@ namespace SpaceJunkyard.Presentation
             pen.LineTo(end);
         }
 
-        private static void Sign(Label label, LabelSign sign)
+        private Label Part(string kind)
         {
-            label.EnableInClassList("symbol", sign != LabelSign.Pe && sign != LabelSign.Ap);
-            label.text = sign switch
-            {
-                LabelSign.Magnet => "<font=\"Signs\">\uE2B5</font>",
-                LabelSign.Fuel => "<font=\"Signs\">\uE2AF</font>",
-                LabelSign.Coins => "<font=\"Signs\">\uE097</font>",
-                LabelSign.Pe => "Pe",
-                LabelSign.Ap => "Ap",
-                LabelSign.Timer => Timer,
-                _ => ""
-            };
-        }
-
-        // The flame shares the sign font's 24 point grid, stroke and rounded joins.
-        private void Flame(MeshGenerationContext context)
-        {
-            if ((_second == LabelSign.None ? _first : _second) != LabelSign.Flame)
-            {
-                return;
-            }
-            var pen = context.painter2D;
-            var unit = _bead.layout.height * 0.7f / 24;
-            var origin = _bead.contentRect.center - Vector2.one * (12 * unit);
-            pen.strokeColor = _bead.resolvedStyle.color;
-            pen.lineJoin = LineJoin.Round;
-            pen.lineWidth = 2.5f * unit;
-            pen.BeginPath();
-            pen.MoveTo(origin + new Vector2(8, 2) * unit);
-            pen.BezierCurveTo(origin + new Vector2(17, 7) * unit, origin + new Vector2(21, 12) * unit, origin + new Vector2(19, 17) * unit);
-            pen.BezierCurveTo(origin + new Vector2(16, 26) * unit, origin + new Vector2(1, 21) * unit, origin + new Vector2(6, 11) * unit);
-            pen.LineTo(origin + new Vector2(9, 14) * unit);
-            pen.QuadraticCurveTo(origin + new Vector2(12, 10) * unit, origin + new Vector2(8, 2) * unit);
-            pen.ClosePath();
-            pen.Stroke();
-        }
-
-        private Label Part(string kind, string words = "")
-        {
-            var label = new Label(words) { pickingMode = PickingMode.Ignore };
+            var label = new Label { pickingMode = PickingMode.Ignore };
             label.AddToClassList(kind);
             Add(label);
             return label;
@@ -350,6 +303,121 @@ namespace SpaceJunkyard.Presentation
             internal void Show(string digits, int direction)
             {
                 _drum.Show(digits, direction);
+            }
+        }
+    }
+
+    // At 12 to 14 points these signs need a heavier stroke than the same Lucide signs in a line of text.
+    internal sealed class OrbitBead : Label
+    {
+        internal LabelSign Sign { get; private set; }
+
+        internal OrbitBead(LabelSign sign)
+        {
+            pickingMode = PickingMode.Ignore;
+            AddToClassList("bead");
+            generateVisualContent += Draw;
+            Show(sign);
+        }
+
+        internal void Show(LabelSign sign)
+        {
+            if (Sign == sign)
+            {
+                return;
+            }
+            Sign = sign;
+            text = sign switch { LabelSign.Pe => "Pe", LabelSign.Ap => "Ap", _ => "" };
+            EnableInClassList("symbol", text.Length == 0);
+            MarkDirtyRepaint();
+        }
+
+        private void Draw(MeshGenerationContext context)
+        {
+            if (Sign is LabelSign.None or LabelSign.Pe or LabelSign.Ap)
+            {
+                return;
+            }
+            var pen = context.painter2D;
+            var unit = resolvedStyle.fontSize / 24;
+            var origin = contentRect.center - Vector2.one * (12 * unit);
+            pen.strokeColor = resolvedStyle.color;
+            pen.lineCap = LineCap.Round;
+            pen.lineJoin = LineJoin.Round;
+            pen.lineWidth = 2.5f * unit;
+            pen.BeginPath();
+            switch (Sign)
+            {
+                case LabelSign.Timer:
+                    pen.Arc(At(12, 14), 8 * unit, 0, 360);
+                    Line(10, 2, 14, 2);
+                    Line(12, 14, 15, 11);
+                    break;
+                case LabelSign.Fuel:
+                    Fuel();
+                    break;
+                case LabelSign.Magnet:
+                    Magnet();
+                    break;
+                case LabelSign.Coins:
+                    pen.Arc(At(16, 8), 6 * unit, 0, 360);
+                    pen.MoveTo(At(13.74f, 17.74f));
+                    pen.Arc(At(8, 16), 6 * unit, 17, 253);
+                    Line(15, 6, 16, 6);
+                    pen.LineTo(At(16, 10));
+                    Line(6, 15, 7, 14.5f);
+                    pen.LineTo(At(9, 18));
+                    break;
+                case LabelSign.Flame:
+                    pen.MoveTo(At(8, 2));
+                    pen.BezierCurveTo(At(17, 7), At(21, 12), At(19, 17));
+                    pen.BezierCurveTo(At(16, 26), At(1, 21), At(6, 11));
+                    pen.LineTo(At(9, 14));
+                    pen.QuadraticCurveTo(At(12, 10), At(8, 2));
+                    pen.ClosePath();
+                    break;
+            }
+            pen.Stroke();
+
+            Vector2 At(float x, float y) => origin + new Vector2(x, y) * unit;
+
+            void Line(float x, float y, float toX, float toY)
+            {
+                pen.MoveTo(At(x, y));
+                pen.LineTo(At(toX, toY));
+            }
+
+            void Fuel()
+            {
+                Line(2, 21, 15, 21);
+                Line(3, 9, 14, 9);
+                Line(3, 21, 3, 5);
+                pen.QuadraticCurveTo(At(3, 3), At(5, 3));
+                pen.LineTo(At(12, 3));
+                pen.QuadraticCurveTo(At(14, 3), At(14, 5));
+                pen.LineTo(At(14, 21));
+                Line(14, 13, 16, 13);
+                pen.QuadraticCurveTo(At(18, 13), At(18, 15));
+                pen.LineTo(At(18, 17));
+                pen.BezierCurveTo(At(18, 19.7f), At(22, 19.7f), At(22, 17));
+                pen.LineTo(At(22, 10));
+                pen.QuadraticCurveTo(At(22, 9), At(21.4f, 8.6f));
+                pen.LineTo(At(18, 5));
+            }
+
+            void Magnet()
+            {
+                Line(5, 8, 9, 12);
+                Line(12, 15, 16, 19);
+                Line(2, 11, 8.7f, 4.3f);
+                pen.BezierCurveTo(At(11.7f, 1.3f), At(16.7f, 1.3f), At(19.7f, 4.3f));
+                pen.BezierCurveTo(At(22.7f, 7.3f), At(22.7f, 12.3f), At(19.7f, 15.3f));
+                pen.LineTo(At(13, 22));
+                pen.LineTo(At(9, 18));
+                pen.LineTo(At(15.5f, 11.5f));
+                pen.BezierCurveTo(At(17.5f, 9.5f), At(14.5f, 6.5f), At(12.5f, 8.5f));
+                pen.LineTo(At(6, 15));
+                pen.ClosePath();
             }
         }
     }

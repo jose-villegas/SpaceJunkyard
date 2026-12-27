@@ -29,6 +29,18 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(seat.Box.Overlaps(panel, 6));
         }
 
+        [TestCase(260, 2, false, 24)]
+        [TestCase(88, 1, true, 24)]
+        [TestCase(725, 2, true, 32)]
+        public void ASeparatorTakesLessRoomThanADigit(int value, int places, bool clock, int digits)
+        {
+            var seat = new LabelSeat
+            {
+                First = clock ? LabelSign.Timer : LabelSign.Pe, Number = value, Places = places, Scale = 1
+            };
+            Assert.AreEqual(LabelSeat.BeadWidth(seat.First) + 4 + digits + 3 + 7, seat.Size().X);
+        }
+
         [Test]
         public void AJoinedClockPointsFromTheNearerBeadAtEveryDepth()
         {

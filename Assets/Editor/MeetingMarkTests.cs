@@ -290,6 +290,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(bead.center.x, tail.layout.xMin, 1);
             Assert.AreEqual(bead.center.y, tail.layout.center.y, 1);
             Assert.AreEqual(4, label.Q(className: "whole").layout.xMin - bead.xMax, 1);
+            CheckSeparator(label);
             return (tail.layout.width, tail.layout.xMax - label.Q(className: "fraction").layout.xMax);
         }
 
@@ -300,20 +301,20 @@ namespace SpaceJunkyard.Tests
             foreach (var label in space.Query<FloatingLabel>(className: "shown").ToList())
             {
                 Assert.AreEqual(PickingMode.Ignore, label.pickingMode);
-                foreach (var bead in label.Query<Label>(className: "bead").ToList())
+                foreach (var bead in label.Query<OrbitBead>().ToList())
                 {
                     if (!Shown(bead))
                     {
                         continue;
                     }
-                    if (bead.text == FloatingLabel.Timer)
+                    if (bead.Sign == LabelSign.Timer)
                     {
                         Assert.AreEqual(Figures(mapClock), Figures(label));
                         CollectionAssert.AreEquivalent(Outgoing(mapClock), Outgoing(label));
                         Assert.IsNull(clock, "Two meeting clocks in space");
                         clock = label;
                     }
-                    if (bead.text == mapClock.Q<Label>(className: "prefix").text)
+                    if (bead.Sign == mapClock.Q<OrbitBead>(className: "prefix").Sign)
                     {
                         targets++;
                     }
