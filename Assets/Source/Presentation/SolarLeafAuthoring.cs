@@ -1,6 +1,7 @@
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -102,6 +103,7 @@ namespace SpaceJunkyard.Presentation
     [UpdateInGroup(typeof(TransformSystemGroup))]
     [UpdateAfter(typeof(CollectionSystem))]
     [UpdateAfter(typeof(EngineExhaustSystem))]
+    [UpdateBefore(typeof(CargoPaymentSystem))]
     [UpdateBefore(typeof(LocalToWorldSystem))]
     internal partial struct SolarLeafSystem : ISystem
     {

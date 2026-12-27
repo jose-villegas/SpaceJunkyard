@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests
             var names = Regex.Matches(Text(Folder + "Palette.uss"), @"^\s*(--[\w-]+):", RegexOptions.Multiline).Select(name => name.Groups[1].Value).ToHashSet();
             var used = Sheets.SelectMany(path => Regex.Matches(Text(path), @"var\((--[\w-]+)\)").Select(name => name.Groups[1].Value)).ToHashSet();
             CollectionAssert.IsEmpty(used.Except(names), "Without a value");
-            var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
+            var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
             var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
             // What a sheet says of its surfaces.
             read.ExceptWith(new[] { "--kind", "--tone", "--face" });
@@ -102,7 +102,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("SalvageHud")]
         public void CodeThatPaintsReadsTheNames(string file)
         {
-            StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
+            StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText(Directory.GetFiles("Assets/Source/Presentation", file + ".cs", SearchOption.AllDirectories).Single()));
         }
 
         [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]

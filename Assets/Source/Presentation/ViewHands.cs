@@ -11,11 +11,13 @@ namespace SpaceJunkyard.Presentation
         // A finger that stays within this many points only tapped.
         internal const float TapSlop = 4;
         internal const float DegreesPerPoint = 0.5f;
+        // Straight up or down, a turn would no longer tell left from right.
+        internal const float Steepest = 88;
 
         internal static void Turn(ref float yaw, ref float pitch, Vector2 by)
         {
             yaw += by.x * DegreesPerPoint;
-            pitch = Mathf.Clamp(pitch + by.y * DegreesPerPoint, -YardView.Steepest, YardView.Steepest);
+            pitch = Mathf.Clamp(pitch + by.y * DegreesPerPoint, -Steepest, Steepest);
         }
 
         // Whether the device says that this finger, or any button of the mouse, is down.

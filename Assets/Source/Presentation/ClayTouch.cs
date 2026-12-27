@@ -38,6 +38,11 @@ namespace SpaceJunkyard.Presentation
         private static Color _dentDark;
         private static Color _dentLight;
 
+        static ClayTouch()
+        {
+            GameSound.Refused += Refuse;
+        }
+
         internal ClayTouch(VisualElement root, Scene scene)
         {
             _root = root;
