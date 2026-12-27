@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Presentation
         // Less than this of a row does not show that more follows. Then the edge moves up into the row above.
         private const float LeastCut = 0.13f;
         private const float BetterCut = 0.8f;
-        // The badges reach over the top edge.
+        // The badges reach over the top edge, but not of a list that scrolls, or a picture on its way out would show there.
         private const float Overhang = 2;
         private const float Slack = 0.5f;
         // A list that moved this long ago was still running when the finger stopped it.
@@ -140,7 +140,7 @@ namespace SpaceJunkyard.Presentation
             _list.EnableInClassList("at-once", atOnce);
             _list.EnableInClassList("scrolls", _scrolls);
             _list.style.width = Side + Pitch * columns + IconColumn;
-            _list.style.height = Height + Overhang;
+            _list.style.height = _scrolls ? Height : Height + Overhang;
             Changed?.Invoke();
         }
 

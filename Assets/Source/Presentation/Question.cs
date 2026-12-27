@@ -25,7 +25,7 @@ namespace SpaceJunkyard.Presentation
         private const float FadeSeconds = 0.15f;
         // More than two lines of the title, and less than three.
         private const float MostLines = 2.5f;
-        // The words are laid out in whole pixels.
+        // The words are laid out a little narrower than their box, less than half a point, and measured without that.
         private const float Rounding = 1;
 
         private readonly VisualElement _dim = new() { name = "ask-dim" };
@@ -43,7 +43,8 @@ namespace SpaceJunkyard.Presentation
 
         internal bool IsOpen => _box.IsOpen;
 
-        internal Question(VisualElement root)
+        // The role is that of the answer that does it, known from the start, so that its face is there when the card first comes.
+        internal Question(VisualElement root, string role)
         {
             _dim.AddToClassList("question");
             var area = new SafeArea();
@@ -68,6 +69,7 @@ namespace SpaceJunkyard.Presentation
             _dim.Add(area);
             root.Add(_dim);
             ButtonRole.Give(_cancel, ButtonRole.Plain);
+            ButtonRole.Give(_do, role);
             ClayFaces.Dress(_dim);
             _box = new QuestionBox(_dim, _cancel, SettleSeconds, FadeSeconds);
             _box.Closed += Uncover;
@@ -91,7 +93,7 @@ namespace SpaceJunkyard.Presentation
             _dim.RemoveFromHierarchy();
         }
 
-        internal void Ask(Func<QuestionText> text, string role, Action chosen)
+        internal void Ask(Func<QuestionText> text, Action chosen)
         {
             if (IsOpen)
             {
@@ -99,7 +101,6 @@ namespace SpaceJunkyard.Presentation
             }
             _text = text;
             _chosen = chosen;
-            ButtonRole.Give(_do, role);
             _box.Open();
             Refresh();
             Covers?.Invoke(true);

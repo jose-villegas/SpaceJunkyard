@@ -85,8 +85,8 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(10, () => Ship(World) != first);
             Assert.AreEqual(1700, Cash(World));
             // The number of its own is not part of the name.
-            yield return Within(5, () => again.ClassListContains(ButtonRole.Refused));
-            Assert.IsTrue(Shown(again) && !again.enabledSelf && !again.ClassListContains(ButtonRole.Refused), "Two are all there is room for");
+            yield return Within(5, () => !again.enabledSelf && !again.ClassListContains("buying"));
+            Assert.IsTrue(Shown(again) && again.ClassListContains(ButtonLock.Locked) && !again.ClassListContains(ButtonRole.Refused), "Two are all there is room for");
             Assert.AreEqual(0, again.parent.IndexOf(again), "It keeps its place");
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip));
         }
@@ -177,6 +177,7 @@ namespace SpaceJunkyard.Tests
         private IEnumerator CheckScrolling(ScrollView list, string where)
         {
             var ship = Ship(World);
+            Assert.GreaterOrEqual(list.worldBound.yMin, _root.Q("fleet-panel").worldBound.yMin - 0.1f, $"{where}: a picture on its way out shows over the edge");
             var fade = list.hierarchy.Children().Single(child => child.name == "fade-bottom");
             Assert.IsTrue(fade.ClassListContains("shown"), $"{where}: a soft edge says that it goes on");
             // The second ship, not the one in view.

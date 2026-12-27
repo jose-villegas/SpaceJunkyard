@@ -58,7 +58,7 @@ namespace SpaceJunkyard.Tests
             HoldBattery(second);
             yield return Hear("a second ship", "Tap", "Launch");
             Assert.AreEqual(50, Cash(World));
-            Assert.IsTrue(Shown(_flight.Q("again")) && _flight.Q("again").ClassListContains(ButtonRole.Refused), "Two are all there is room for");
+            Assert.IsTrue(Shown(_flight.Q("again")) && _flight.Q("again").ClassListContains(ButtonLock.Locked), "Two are all there is room for");
             CheckMoney(true, false);
             Assert.AreEqual("2", _flight.Q("fleet-toggle").Q<Label>(className: "fold-value").text);
             CheckChosen("Mochi 2");
@@ -870,7 +870,7 @@ namespace SpaceJunkyard.Tests
             SetCash(2000);
             yield return Within(5, () => !_flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(true, false);
-            Assert.IsTrue(_flight.Q("again").ClassListContains(ButtonRole.Refused), "Grey");
+            Assert.IsTrue(_flight.Q("again").ClassListContains(ButtonLock.Locked), "Grey");
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
             Assert.IsFalse(Shown(_flight.Q("fleet-state")), "No second ship to be had now");
         }

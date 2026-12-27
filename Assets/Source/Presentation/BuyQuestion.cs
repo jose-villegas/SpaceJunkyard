@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Presentation
         internal BuyQuestion(VisualElement root, SalvageHudSystem bridge)
         {
             _bridge = bridge;
-            _question = new Question(root);
+            _question = new Question(root, ButtonRole.Trade);
             _bridge.FleetChanged += Follow;
             _bridge.CashChanged += Follow;
         }
@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             (_ship, _price) = (_bridge.Selected, _bridge.AgainPrice);
-            _question.Ask(Say, ButtonRole.Trade, () => GameSound.Press(_bridge.BuyAgain));
+            _question.Ask(Say, () => GameSound.Press(_bridge.BuyAgain));
         }
 
         private QuestionText Say()

@@ -53,8 +53,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(PaletteTests.Named(colour), (Color32)ClayTouch.Soft.DentLight, $"The hollow of a press on {name}");
             }
             // It comes to the row later than the screen.
-            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
-            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
+            Assert.IsNotNull(ClayFaces.Colour(ShipTiles()[0]), "The tile of the ship");
 
             int Wide() => Mathf.RoundToInt(lump.layout.width * lump.scaledPixelsPerPoint);
         }
