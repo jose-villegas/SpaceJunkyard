@@ -8,7 +8,8 @@
 }
 .panel {
     position: absolute;
-    background-color: var(--panel);
+    --kind: "panel";
+    --face: var(--panel);
     border-radius: var(--round-panel);
 }
 .row {
@@ -38,6 +39,13 @@
 #resources-panel .fold-value {
     color: var(--money);
 }
+/* The widest number needs the round button where it is wider. */
+#resources-panel .closed-face .fold-value {
+    bottom: 3px;
+}
+#resources-panel .closed-face > .fold-picture {
+    bottom: 2px;
+}
 #cash {
     height: 100%;
     margin: 0;
@@ -57,16 +65,22 @@
 }
 #fleet-row {
     height: 48px;
-    padding: 0 50px 0 2px;
+    padding: 0 50px 0 0;
+    padding-left: var(--room-fleet);
+}
+/* Digits end above their line, so the pair would stand too high. */
+#fleet-toggle .fold-value {
+    top: 1.25px;
 }
 #fleet-toggle .fold-picture {
     background-image: url("Lucide/layout-grid.png");
     /* In the middle in both faces, and small enough to stay clear of the badge. */
     width: 20px;
     height: 20px;
+    top: 1.25px;
 }
-.open-face > .fold-value {
-    color: var(--chosen-ink);
+#fleet-toggle .open-face > .fold-picture {
+    top: 2.25px;
 }
 .tile {
     flex-shrink: 0;
@@ -77,10 +91,6 @@
     border-width: 0;
     border-radius: var(--round-tile);
 }
-/* The ship in view. */
-.tile.chosen {
-    border-width: 2px;
-}
 .tile-picture {
     position: absolute;
     left: 4px;
@@ -88,11 +98,6 @@
     width: 36px;
     height: 36px;
     -unity-background-scale-mode: scale-to-fit;
-}
-/* The outline must not move what is inside. */
-.tile.chosen > .tile-picture {
-    left: 2px;
-    bottom: 2px;
 }
 .tile.unknown > .tile-picture {
     left: 12px;
@@ -103,10 +108,6 @@
 }
 .choice.unknown > .tile-picture {
     -unity-background-image-tint-color: var(--sign);
-}
-.tile.unknown.chosen > .tile-picture {
-    left: 10px;
-    bottom: 14px;
 }
 .tile-number {
     position: absolute;
@@ -119,22 +120,12 @@
     font-size: 12px;
     -unity-text-align: lower-center;
 }
-.tile.chosen > .tile-number {
-    bottom: -1px;
-}
-/* In the same place as on every icon, whatever the outline. */
-.tile.chosen > .badge {
-    top: -5px;
-    right: -5px;
-}
 #again {
     align-items: center;
     justify-content: flex-start;
-    padding: 0 4px;
-}
-/* The badge and the price say why it is refused. */
-#again.refused {
-    opacity: 1;
+    padding: 0;
+    padding-left: var(--room-price);
+    padding-right: var(--room-price);
 }
 /* The ship it builds, smaller than the ones there are. A photo leaves a rim, so at most about 21 units of a ship show. */
 #again > #again-picture {
@@ -155,13 +146,6 @@
     padding: 0;
     font-size: 13px;
 }
-#again.refused > #again-picture {
-    opacity: 0.5;
-}
-/* It is the money that is missing, not a free berth. */
-#again.refused > #again-price {
-    color: var(--over);
-}
 #again-buying {
     position: absolute;
     left: 50%;
@@ -181,7 +165,10 @@
     height: auto;
 }
 #ship-details {
-    padding: 10px 12px 6px;
+    padding-top: var(--room-ship-top);
+    padding-left: var(--room-ship-side);
+    padding-right: var(--room-ship-side);
+    padding-bottom: var(--room-ship-bottom);
 }
 .fold.line > .fold-details {
     display: none;
@@ -228,12 +215,16 @@
 }
 #ship-values {
     flex-shrink: 0;
+    margin-left: var(--room-values);
+    margin-right: var(--room-values);
 }
 #meters {
     flex-shrink: 0;
 }
 .meter {
-    margin: 4px 3px 0;
+    margin: 4px 0 0;
+    margin-left: var(--room-meter);
+    margin-right: var(--room-meter);
     font-size: 15px;
 }
 .meter .unity-label {
@@ -255,7 +246,8 @@
     background-image: url("Lucide/package.png");
 }
 #fuel-fill {
-    background-color: var(--fuel-bar);
+    --tone: "fuel";
+    --face: var(--fuel-bar);
 }
 #fuel-fill > .beat {
     background-color: var(--fuel-beat);
@@ -285,7 +277,8 @@
     display: flex;
 }
 #cargo-fill {
-    background-color: var(--cargo);
+    --tone: "cargo";
+    --face: var(--cargo);
 }
 .drum {
     overflow: hidden;
@@ -314,30 +307,28 @@
     height: 9px;
     margin: 0 7px;
     border-radius: var(--round-bar);
-    background-color: var(--bar);
+    --kind: "bar";
+    --face: var(--bar);
 }
 .fill {
     height: 100%;
     border-radius: var(--round-bar);
+    --kind: "fill";
 }
 #energy-fill {
-    background-color: var(--energy);
+    --tone: "energy";
+    --face: var(--energy);
 }
 .percent {
     width: 50px;
     flex-shrink: 0;
     -unity-text-align: middle-right;
 }
-/* As it is locked and set free again. */
-Button {
-    transition: opacity 0.15s;
-}
 #selection-panel Button {
     height: 44px;
     margin: 0;
     border-radius: var(--round-button);
     border-width: 0;
-    border-bottom-width: var(--lip);
 }
 #selection-panel .fold-icon {
     height: 48px;
@@ -371,7 +362,7 @@ Button {
     width: 48px;
     height: 48px;
     margin-bottom: 6px;
-    background-color: var(--panel-clear);
+    --kind: "none";
     opacity: 0;
     transition: opacity 0.15s;
 }
@@ -410,7 +401,6 @@ Button {
     height: 48px;
     min-height: 48px;
     padding: 0 12px 0 10px;
-    border-radius: var(--round-message-line);
     font-size: 15px;
 }
 #messages .pop-up.closable {
@@ -421,7 +411,6 @@ Button {
     height: 34px;
     margin: -17px 0 0;
     border-radius: var(--round-close);
-    border-bottom-width: 0;
 }
 /* The messages of another ship are there with it. */
 #message-panel.at-once .message-place {
@@ -577,16 +566,17 @@ Button {
     height: 2px;
     background-color: var(--target);
 }
-/* A panel that shrinks to its icon. The icon keeps its corner; open, the panel is as wide as the others on its side. */
+/* A panel that shrinks to its icon, and then has no clay of its own. The icon keeps its corner; open, the panel is as wide as the
+   others on its side. */
 .panel.fold {
     width: 48px;
     height: 48px;
-    border-radius: var(--round-fold);
-    background-color: var(--panel-clear);
+    border-radius: var(--round-panel);
+    --kind: "none";
 }
 .panel.fold.open {
     width: 276px;
-    background-color: var(--panel);
+    --kind: "panel";
 }
 /* At the left and at the bottom the icon stands in that corner of its panel, with its badge. */
 .fold.left > .fold-icon {
@@ -614,52 +604,75 @@ Button {
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: var(--lip);
     border-radius: var(--round-button);
+}
+/* Two pictures turn in it. What hides outside its edge would hide its shadow too, so a window in it does. */
+.panel > .fold-icon {
+    overflow: visible;
+}
+.fold-window {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: var(--round-button);
+}
+.fold-window.turning {
+    overflow: hidden;
 }
 .closed-face, .open-face {
     align-items: center;
     justify-content: center;
-}
-.closed-face {
-    background-color: var(--button);
-}
-.open-face {
-    background-color: var(--chosen);
-}
-.open-face:disabled {
-    background-color: var(--chosen-locked);
-}
-/* A picture has its own colour only to roll, which it does when the finger lifts. Until then the press shows below it. */
-.fold-icon:active > .face {
-    background-color: rgba(0, 0, 0, 0);
 }
 .closed-face > .fold-picture {
     width: 22px;
     height: 22px;
     -unity-background-image-tint-color: var(--sign);
 }
+/* Pushed in, the sign lies a little lower and further away. */
 .open-face > .fold-picture {
-    width: 26px;
-    height: 26px;
-    -unity-background-image-tint-color: var(--chosen-ink);
+    width: 24.7px;
+    height: 24.7px;
+    top: 1px;
 }
-.open-face:disabled > .fold-picture {
-    -unity-background-image-tint-color: var(--locked-ink);
-}
-.open-face:disabled > .fold-value {
-    color: var(--locked-ink);
+.fold-picture {
+    --kind: "sign";
+    --face: rgba(0, 0, 0, 0);
 }
 .fold-sum {
+    /* Digits end above their line, so the pair would stand too high. */
+    margin-bottom: -2.5px;
     flex-direction: row;
     align-items: center;
     color: var(--sign);
 }
+/* Below the digits a line is empty, which would push the pair up. */
 .fold-value {
-    margin: 0;
+    margin: 0 0 -2px;
     padding: 0;
     color: var(--sign);
     font-size: 11px;
+}
+/* Phones have no margin at a label, so these two have none anywhere: their pair stands the same in every layout. */
+.fold-sum > .fold-value, #fleet-toggle .fold-value {
+    margin-bottom: 0;
+}
+/* The button has its new colour from the first moment of a turn, so what leaves it has the ink of that too: light on the shut one,
+   dark on mint. */
+.open-face > .fold-picture {
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.open-face > .fold-value {
+    color: var(--button-ink);
+}
+.open > .fold-icon .fold-picture, #resources-panel.open .closed-face > .fold-picture,
+#orbit-panel.open .closed-face > .fold-picture {
+    -unity-background-image-tint-color: var(--chosen-ink);
+    --kind: "none";
+}
+.open > .fold-icon .fold-sum, .open > .fold-icon .fold-value, #resources-panel.open .fold-value, #orbit-panel.open #folded-clock {
+    color: var(--chosen-ink);
 }
 .fold-body {
     display: none;
@@ -670,6 +683,11 @@ Button {
 #simulation-panel {
     right: 18px;
     top: 18px;
+}
+/* Open, it is the floor under the speeds. */
+#simulation-panel.open {
+    --kind: "groove";
+    --face: var(--groove);
 }
 #simulation-panel .fold-picture {
     background-image: url("Lucide/timer.png");
@@ -682,8 +700,7 @@ Button {
 }
 /* The lump under the chosen speed, which slides from one to the next. */
 #speeds .choice-lump {
-    border-bottom-width: var(--lip);
-    border-radius: var(--round-tile);
+    border-radius: var(--round-speed);
 }
 #speeds Button {
     flex-grow: 1;
@@ -696,27 +713,25 @@ Button {
     margin: 0;
     padding: 0;
     border-width: 0;
-    border-bottom-width: var(--lip);
-    border-radius: var(--round-tile);
-    border-color: var(--panel-clear);
-    background-color: var(--panel-clear);
+    border-radius: var(--round-speed);
+    --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
+    background-color: rgba(0, 0, 0, 0);
     color: var(--sign);
 }
 #speeds Button.chosen {
     color: var(--chosen-ink);
 }
-#speeds Button.chosen:disabled {
-    color: var(--locked-ink);
-}
-/* Around the speed that the time goes on with, over the whole button and its lower edge. */
+/* Around the speed that the time goes on with, over the whole button. */
 .next-ring {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
-    bottom: -4px;
+    bottom: 0;
     border-width: 2px;
-    border-radius: var(--round-tile);
+    border-radius: var(--round-speed);
     border-color: var(--sign);
     opacity: 0;
     transition: opacity 0.15s;
@@ -779,9 +794,6 @@ Button {
 .compact #selection-panel {
     left: 8px;
     bottom: 8px;
-}
-.compact #ship-details {
-    padding: 6px 8px 4px;
 }
 .compact #fleet-panel {
     right: 8px;
@@ -901,9 +913,6 @@ Button {
 .compact.slim #cash {
     padding: 0 2px 0 53px;
 }
-.compact.slim #ship-details {
-    padding: 6px 6px 4px;
-}
 .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge, .compact.slim #orbit-key, .compact.slim #light-key {
     display: none;
@@ -914,7 +923,7 @@ Button {
     justify-content: space-between;
 }
 .compact.slim .meter {
-    margin: 0;
+    margin-top: 0;
 }
 .compact.slim .percent {
     width: auto;
