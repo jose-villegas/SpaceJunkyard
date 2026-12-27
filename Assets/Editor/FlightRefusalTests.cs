@@ -322,16 +322,86 @@ namespace SpaceJunkyard.Tests
                 {
                     message.Pass(0.25);
                 }
-                yield return Within(3, () => !message.Running);
-                yield return LayoutSettles();
+                Assert.IsTrue(!message.Shown && message.Running, "the error is still fading out");
                 CollectionAssert.AreEqual(new[] { error }, shown, "the suppressed answer never arrives");
                 TapRefusal(sell);
+                Assert.IsTrue(message.Shown, "a tap during the fade has its own answer");
                 CollectionAssert.AreEqual(new[] { error, latest }, shown);
             }
             finally
             {
                 UiMotion.Reduced = reduced;
                 LeaveFlightScreen(settings, savedSize);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Flight_AWarningKeepsItsReadingTimeWhenAPanelTakesItsSeat()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var safe = _flight.Q<SafeArea>();
+            var clock = _flight.Q("simulation-panel");
+            var width = clock.style.width;
+            var height = clock.style.height;
+            var presenter = FlightToast();
+            var message = _flight.Q<PopUp>("screen-toast");
+            const string words = "The battery recharges in sunlight";
+            var stillTrue = true;
+            var readingTimes = new List<double>();
+            var interruptedAt = 0d;
+            message.Comes += () => readingTimes.Add(message.SecondsLeft);
+            message.Left += _ => interruptedAt = message.SecondsLeft;
+            try
+            {
+                yield return LayoutSettles();
+                Assert.IsTrue(presenter.Say(MessageLevel.Warning, words, () => stillTrue));
+                Assert.IsTrue(message.Shown);
+                yield return LayoutSettles();
+                for (var i = 0; i < 8; i++)
+                {
+                    message.Pass(0.25);
+                }
+
+                clock.style.width = safe.layout.width;
+                clock.style.height = safe.layout.height;
+                yield return Within(3, () => !message.Shown);
+                yield return LayoutSettles();
+                Assert.AreEqual(1, readingTimes.Count);
+                clock.style.width = width;
+                clock.style.height = height;
+                yield return Within(3, () => message.Shown);
+                Assert.AreEqual(2, readingTimes.Count);
+                Assert.Greater(interruptedAt, 0);
+                Assert.Less(interruptedAt, readingTimes[0]);
+                Assert.AreEqual(interruptedAt, readingTimes[1], 0.001);
+
+                clock.style.width = safe.layout.width;
+                clock.style.height = safe.layout.height;
+                yield return Within(3, () => !message.Shown);
+                stillTrue = false;
+                clock.style.width = width;
+                clock.style.height = height;
+                yield return LayoutSettles();
+                Assert.AreEqual(2, readingTimes.Count, "a resolved warning cannot return");
+
+                clock.style.width = safe.layout.width;
+                clock.style.height = safe.layout.height;
+                yield return LayoutSettles();
+                Assert.IsTrue(presenter.Say(MessageLevel.Warning, words, () => true));
+                Assert.IsFalse(message.Shown, "a new warning also waits for room");
+                clock.style.width = width;
+                clock.style.height = height;
+                yield return Within(3, () => message.Shown);
+                Assert.AreEqual(3, readingTimes.Count);
+                Assert.AreEqual(readingTimes[0], readingTimes[2], 0.001, "a warning that never showed still gets its full time");
+            }
+            finally
+            {
+                clock.style.width = width;
+                clock.style.height = height;
+                presenter.Hide();
             }
         }
 

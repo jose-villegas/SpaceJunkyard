@@ -165,7 +165,7 @@ namespace SpaceJunkyard.Presentation
         // Says whether it is shown: only an error takes the place of one that stays until its reason is gone, and none can
         // come in between while one takes the place of another. At once, it does not travel to its place.
         internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false, string value = "",
-            bool atOnce = false)
+            bool atOnce = false, double? remaining = null)
         {
             if (_replacing || Lasts && level != MessageLevel.Error)
             {
@@ -183,7 +183,7 @@ namespace SpaceJunkyard.Presentation
             _next = (level, words, value);
             _atOnce = atOnce;
             Kept = false;
-            _time.Start(level, words + value, readAloud, stays);
+            _time.Start(level, words + value, readAloud, stays, remaining);
             if (_stage == Stage.Ticked)
             {
                 GoAway(Edge);

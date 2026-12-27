@@ -25,9 +25,8 @@ namespace SpaceJunkyard.Presentation
         private readonly Label _words;
         private readonly IVisualElementScheduledItem _deliver;
         private Rect _placed;
-        private MessageLevel _level;
-        private string _shown;
-        private (MessageLevel Level, string Words, Func<bool> StillTrue)? _atReceipt;
+        private Answer _active;
+        private Answer? _waiting;
 
         internal Func<(Rect Space, Rect? Ship, bool TwoLines)?> SideRoom { get; set; }
         internal Func<bool> YieldReceipt { get; set; }
@@ -71,27 +70,31 @@ namespace SpaceJunkyard.Presentation
             {
                 return true;
             }
-            if (_atReceipt.HasValue || _message.Shown && _level != MessageLevel.Info)
+            if (LiveWaiting() != null || _message.Shown && _active.Level != MessageLevel.Info)
             {
                 return false;
             }
+            var answer = new Answer(level, words, stillTrue);
             if (Seat(words, avoidShip: true))
             {
-                return Show(level, words);
+                return Show(answer);
             }
-            if (level != MessageLevel.Info && stillTrue != null && YieldReceipt?.Invoke() == true)
+            var yielded = answer.CanWait && YieldReceipt?.Invoke() == true;
+            if (!yielded && Seat(words, avoidShip: false))
             {
-                _atReceipt = (level, words, stillTrue);
-                _message.Leave(MessageEnd.Replaced, true);
-                _deliver.Resume();
-                return true;
+                return Show(answer);
             }
-            return Seat(words, avoidShip: false) && Show(level, words);
+            if (!answer.CanWait)
+            {
+                return false;
+            }
+            Wait(answer, yielded);
+            return true;
         }
 
         internal bool Refresh(MessageLevel level, string words)
         {
-            if (!_message.Shown || _shown != words || _level == MessageLevel.Info && level != MessageLevel.Info)
+            if (!_message.Shown || _active.Words != words || _active.Level == MessageLevel.Info && level != MessageLevel.Info)
             {
                 return false;
             }
@@ -101,17 +104,37 @@ namespace SpaceJunkyard.Presentation
 
         internal void Hide()
         {
-            _atReceipt = null;
+            _waiting = null;
+            _active = default;
             _deliver.Pause();
             _message.Leave(MessageEnd.Aside, true);
         }
 
-        private bool Show(MessageLevel level, string words)
+        private bool Show(Answer answer)
         {
             _message.Leave(MessageEnd.Replaced, true);
-            _level = level;
-            _shown = words;
-            return _message.Show(level, words);
+            _active = answer;
+            return _message.Show(answer.Level, answer.Words, remaining: answer.Remaining);
+        }
+
+        private void Wait(Answer answer, bool receiptYielded)
+        {
+            _waiting = answer;
+            _active = default;
+            _message.Leave(MessageEnd.Aside, true);
+            if (receiptYielded)
+            {
+                _deliver.Resume();
+            }
+        }
+
+        private Answer? LiveWaiting()
+        {
+            if (_waiting is { } answer && !answer.StillTrue())
+            {
+                _waiting = null;
+            }
+            return _waiting;
         }
 
         private void Deliver()
@@ -121,17 +144,30 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _deliver.Pause();
-            var answer = _atReceipt;
-            _atReceipt = null;
-            if (answer is { } current && current.StillTrue() && Reseat(current.Words, keep: false))
+            if (LiveWaiting() is { } answer && Reseat(answer.Words, keep: false))
             {
-                Show(current.Level, current.Words);
+                _waiting = null;
+                Show(answer);
             }
         }
 
         private void Measure(GeometryChangedEvent evt)
         {
-            if (_message.Shown && !Reseat(_shown, keep: true))
+            if (_waiting.HasValue)
+            {
+                _deliver.Resume();
+                return;
+            }
+            if (!_message.Shown || Reseat(_active.Words, keep: true))
+            {
+                return;
+            }
+            if (_active.CanWait)
+            {
+                var answer = new Answer(_active.Level, _active.Words, _active.StillTrue, _message.SecondsLeft);
+                Wait(answer, YieldReceipt?.Invoke() == true);
+            }
+            else
             {
                 Hide();
             }
@@ -316,6 +352,21 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return true;
+        }
+
+        private readonly struct Answer
+        {
+            internal readonly MessageLevel Level;
+            internal readonly string Words;
+            internal readonly Func<bool> StillTrue;
+            internal readonly double? Remaining;
+
+            internal bool CanWait => Level != MessageLevel.Info && StillTrue != null;
+
+            internal Answer(MessageLevel level, string words, Func<bool> stillTrue, double? remaining = null)
+            {
+                (Level, Words, StillTrue, Remaining) = (level, words, stillTrue, remaining);
+            }
         }
     }
 }
