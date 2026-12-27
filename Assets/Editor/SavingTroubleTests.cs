@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
@@ -201,16 +202,22 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual($"{Sold} | {Flat} | {CannotSave} | {Stuck}", Said());
                 Assert.AreEqual("4", MessageCount);
 
-                // The list follows a new line to its last pixel, however the frames fall.
-                for (var i = 0; i < 10; i++)
-                {
-                    SetPhase(entity, CollectionPhase.Idle);
-                    yield return Within(5, () => Lines().Count == 3 && rows.contentContainer.layout.height < 160);
-                    SetPhase(entity, CollectionPhase.NoFuelRoute);
-                    yield return Within(5, () => Lines().Count == 4);
-                    yield return Arrive();
-                    Assert.AreEqual(rows.worldBound.yMax, Lines()[3].worldBound.yMax, 0.01f, $"The end of the newest line, arrival {i}");
-                }
+                // The list follows a new line to its last pixel. The line opens slowly here, so that each of the last pixels has
+                // frames of its own: at full speed it is chance whether a list that stops too early misses them.
+                var place = Lines()[3].parent;
+                SetPhase(entity, CollectionPhase.Idle);
+                yield return Within(5, () => Lines().Count == 3 && place.layout.height < 0.5f);
+                var opened = false;
+                EventCallback<TransitionEndEvent> open = evt => opened |= evt.target == place;
+                place.RegisterCallback(open);
+                place.style.transitionDuration = new List<TimeValue> { new(2) };
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return Within(10, () => opened);
+                yield return Arrive();
+                place.UnregisterCallback(open);
+                place.style.transitionDuration = StyleKeyword.Null;
+                Assert.AreEqual(4, Lines().Count);
+                Assert.AreEqual(rows.worldBound.yMax, Lines()[3].worldBound.yMax, 0.01f, "The end of the newest line");
 
                 var (longest, most) = (text.Source, 0f);
                 foreach (var language in text.Set.All)
