@@ -343,12 +343,11 @@
     --dent-light: var(--groove-dent-light);
     background-color: rgba(0, 0, 0, 0);
 }
-/* A finger has nothing to point at first. */
-#sizes Button.under-mouse {
+.with-mouse #sizes Button:hover {
     background-color: var(--button-light);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
-#sizes Button.selected.under-mouse, #sizes.sliding Button.under-mouse {
+.with-mouse #sizes Button.selected:hover, .with-mouse #sizes.sliding Button:hover {
     background-color: rgba(0, 0, 0, 0);
 }
 

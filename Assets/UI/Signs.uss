@@ -248,7 +248,7 @@
 .pop-up.closable.mouse .out {
     opacity: 1;
 }
-.pop-up .out:hover {
+.with-mouse .pop-up .out:hover {
     background-color: var(--button);
 }
 .pop-up.closable.done .out {
@@ -365,7 +365,8 @@
     width: 28px;
     height: 21px;
     border-radius: var(--round-tag);
-    background-color: var(--text);
+    --kind: "bead";
+    --face: var(--text);
     color: var(--bead-ink);
 }
 .floating-label > .bead.symbol {

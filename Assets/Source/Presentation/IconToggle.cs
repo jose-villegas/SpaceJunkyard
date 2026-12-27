@@ -139,8 +139,6 @@ namespace SpaceJunkyard.Presentation
         private void Show(bool animate)
         {
             _panel.EnableInClassList("open", Size != PanelSize.Icon);
-            // It lights up with the panel: the corners of its lower edge, as in ButtonLock.
-            _icon.MarkDirtyRepaint();
             _panel.EnableInClassList("line", Size == PanelSize.Line);
             _faces.Show(Size != PanelSize.Icon, animate);
         }

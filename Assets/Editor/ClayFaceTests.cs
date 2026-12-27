@@ -1,8 +1,11 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -47,6 +50,105 @@ namespace SpaceJunkyard.Tests
             // It comes to the row later than the screen.
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
+        }
+
+        // Of another size or language they are of no use, and what the graphics chip has lost comes back.
+        [UnityTest]
+        public IEnumerator Yard_PicturesGoWithTheirSizeTheirLanguageAndTheGraphicsChip()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var text = (Localizer)LocalizerHost.Current;
+            var language = text.Language;
+            yield return Seconds(0.5f);
+            try
+            {
+                var before = Pages();
+                UiSize.Choose(130);
+                yield return AssertDrawnAnew(before, "another size");
+                before = Pages();
+                text.Use(text.Set.Find("de"));
+                yield return AssertDrawnAnew(before, "another language");
+                before = Pages();
+                before[0].Release();
+                yield return AssertDrawnAnew(before, "lost");
+                Assert.IsTrue(Pages().All(page => page.IsCreated()));
+            }
+            finally
+            {
+                text.Use(language);
+                UiSize.Choose(100);
+            }
+        }
+
+        private static IEnumerator AssertDrawnAnew(RenderTexture[] before, string why)
+        {
+            yield return Seconds(0.5f);
+            Assert.IsTrue(before.All(page => page == null), $"{why}: the old pictures are gone");
+            Assert.Greater(FacePictures.Count, 5, $"{why}: there are new ones");
+        }
+
+        private static RenderTexture[] Pages()
+        {
+            var pages = Resources.FindObjectsOfTypeAll<RenderTexture>().Where(page => page.name == "Clay faces").ToArray();
+            Assert.IsNotEmpty(pages);
+            return pages;
+        }
+
+        // The wait for the jobs, the textures and the way to the graphics chip included.
+        [UnityTest]
+        public IEnumerator NewFacesLeaveAFrameItsTime()
+        {
+            yield return new EnterPlayMode();
+            var worst = new List<(string What, double Most)>();
+            Preferences.Store.SetInt("SpaceJunkyard.Panel.Fleet.compact", 0);
+            yield return OpenMenu();
+            yield return Watch(worst, "Settings", () => SpaceJunkyardTests.Submit(_root.Q<Button>("settings")));
+            yield return OpenYard();
+            LoadMochi();
+            yield return Within(60, () => _yard.Settled);
+            yield return UseScreen(2402, 1082, 420);
+            if (Shown(_root.Q("tray")))
+            {
+                Press("tray-toggle");
+            }
+            // The screen comes anew with the tray folded, as if it had never been open.
+            yield return UseScreen(2340, 1080, 420);
+            yield return Watch(worst, "Parts", () => Press("tray-toggle"));
+            yield return Watch(worst, "Designs", () => Press("open"));
+            LeavePhone(null);
+            yield return LaunchMochi();
+            _root = _flight;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            try
+            {
+                yield return UseFlightScreen(("Phone", 2402, 1082, 420, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                yield return Watch(worst, "Fleet", () => PressFlight("fleet-toggle"));
+            }
+            finally
+            {
+                settings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+            Assert.IsEmpty(worst.Where(each => each.Most > 1), "Milliseconds of the main thread in one frame");
+        }
+
+        private static IEnumerator Watch(List<(string, double)> worst, string what, Action open)
+        {
+            yield return Seconds(1);
+            using var cost = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "Clay faces", 1, ProfilerRecorderOptions.Default);
+            var (pictures, frames) = (FacePictures.Count, new List<double>());
+            open();
+            var until = Time.realtimeSinceStartupAsDouble + 0.6;
+            while (Time.realtimeSinceStartupAsDouble < until)
+            {
+                yield return null;
+                // In nanoseconds, of the frame before.
+                frames.Add(cost.LastValue / 1e6);
+            }
+            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces, ms {string.Join(" ", frames.Where(each => each > 0.01).Select(each => each.ToString("0.00")))}");
+            worst.Add((what, frames.Max()));
         }
 
         private static IEnumerator AssertClay(VisualElement root, params string[] surfaces)

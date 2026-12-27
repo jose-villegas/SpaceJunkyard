@@ -31,6 +31,7 @@ namespace SpaceJunkyard.Presentation
         private readonly Presses _presses;
         private readonly ButtonTaps _taps;
         private readonly ClayFaces _faces;
+        private readonly InputInUse _input;
         // Whether the last thing the player did was with a finger, not with a mouse or keys.
         private static bool _byFinger;
         private static Color _dentDark;
@@ -46,6 +47,7 @@ namespace SpaceJunkyard.Presentation
             _root.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(_root.customStyle);
             _faces = new ClayFaces(root);
+            _input = new InputInUse(root);
             _taps = new ButtonTaps(root, GameSound.Tap);
             _presses = new Presses(root, Soft, Dry);
             _presses.Pressed += Feel;
@@ -61,6 +63,7 @@ namespace SpaceJunkyard.Presentation
             _presses.Dispose();
             _taps.Dispose();
             _faces.Dispose();
+            _input.Dispose();
             _root.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
             _root.UnregisterCallback<PointerDownEvent>(Notice, TrickleDown.TrickleDown);
             _root.UnregisterCallback<KeyDownEvent>(Notice, TrickleDown.TrickleDown);

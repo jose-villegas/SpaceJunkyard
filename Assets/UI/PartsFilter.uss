@@ -64,7 +64,7 @@
     align-items: center;
     justify-content: center;
 }
-.filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus {
+.with-keys .filter-choice:focus, .with-keys #parts-filter:focus {
     border-width: 2px;
     border-color: var(--focus);
 }

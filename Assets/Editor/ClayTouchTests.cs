@@ -31,13 +31,13 @@ namespace SpaceJunkyard.Tests
                 () => Assert.Fail("The menu never opened"));
             // Its colours come softly as it opens.
             yield return new WaitUntil(() => menu.Q(className: "locking") == null, TimeSpan.FromSeconds(5), () => Assert.Fail("Still opening"));
-            foreach (var name in new[] { "play", "settings" })
+            foreach (var (name, light) in new[] { ("play", "go-light"), ("settings", "button-light") })
             {
                 var button = menu.Q<Button>(name);
                 var face = PaletteTests.Face(button);
                 Hover(button, button.worldBound.center);
                 yield return Wait(0.1f);
-                Assert.AreNotEqual(face, PaletteTests.Face(button), $"{name} answers the pointer");
+                Assert.AreEqual(PaletteTests.Named(light), (Color32)PaletteTests.Face(button), $"{name} answers the pointer");
                 Hover(button, new Vector2(-100, -100));
                 yield return Wait(0.1f);
                 Assert.AreEqual(face, PaletteTests.Face(button), name);
@@ -45,11 +45,17 @@ namespace SpaceJunkyard.Tests
             var settings = menu.Q<Button>("settings");
             var play = menu.Q<Button>("play");
             var neighbour = play.worldBound;
+            // The mouse goes back over it, and then a finger lands there.
+            Hover(settings, settings.worldBound.center);
+            yield return Wait(0.1f);
+            var pictures = FacePictures.Count;
             Send(settings, TouchPhase.Began);
             Assert.AreEqual(1, _motor.Pulses.Count);
             Assert.AreEqual((HapticPrimitive.LowTick, 0.6f), _motor.Pulses[0]);
             yield return Wait(0.3f);
             Assert.Less(settings.resolvedStyle.scale.value.y, 0.95f, "It gives way");
+            Assert.AreEqual(PaletteTests.Named("button"), (Color32)PaletteTests.Face(settings), "A finger points at nothing");
+            Assert.AreEqual(pictures, FacePictures.Count, "Pictures made for a touch");
             Assert.AreEqual(neighbour, play.worldBound, "Nothing around it moves");
             Send(settings, TouchPhase.Ended);
             Assert.AreEqual(DisplayStyle.Flex, menu.Q("sheet").style.display.value, "The work is done at once");

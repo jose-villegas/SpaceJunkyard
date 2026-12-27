@@ -45,8 +45,7 @@ namespace SpaceJunkyard.Tests
             foreach (var kind in skin.Kinds)
             {
                 Assert.AreSame(kind, skin.Find(kind.Name));
-                // What cannot be used now lies flat.
-                Assert.AreNotEqual(kind.Name == "dry", kind.Layers.Any(layer => layer.Strength > 0) || kind.Broad > 0, kind.Name);
+                Assert.IsTrue(kind.Layers.Any(layer => layer.Strength > 0) || kind.Broad > 0, kind.Name);
             }
             Assert.IsNull(skin.Find("no such kind"));
             Assert.IsNull(skin.Find(null));
@@ -241,61 +240,6 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.AreEqual(wanted[i], found[i], 1, $"{wanted} and {found}");
             }
-        }
-
-        [TestCase(200, 60, 22)]
-        [TestCase(39, 39, 17)]
-        [TestCase(46, 9, 22, TestName = "A bar rounder than it is high")]
-        [TestCase(100, 40, 0)]
-        public void AnOutlineGoesOnceAroundTheEdge(float width, float height, float corner)
-        {
-            var line = new List<FaceOutline.Point>();
-            var size = new Vector2(width, height);
-            FaceOutline.Box(line, size, Vector4.one * corner);
-            Check(line, new Rect(Vector2.zero, size));
-            var radius = Mathf.Min(corner, Mathf.Min(width, height) / 2);
-            Assert.AreEqual(width * height - (4 - Mathf.PI) * radius * radius, Area(line), 0.06f * radius * radius + 0.01f);
-        }
-
-        [TestCase(120, 60, TestName = "Open filter")]
-        [TestCase(28, 48, TestName = "Closed filter")]
-        [TestCase(10, 48, TestName = "No room for the inward corner")]
-        public void TheTrayAndItsTabAreOneOutline(float width, float height)
-        {
-            var line = new List<FaceOutline.Point>();
-            FaceOutline.Tray(line, new Vector2(180, 300), new Vector2(width, height), 22);
-            Check(line, new Rect(0, 0, 180 + width, 300));
-        }
-
-        private static void Check(List<FaceOutline.Point> line, Rect around)
-        {
-            Assert.AreEqual(around.xMin, line.Min(point => point.At.x), 0.01f);
-            Assert.AreEqual(around.xMax, line.Max(point => point.At.x), 0.01f);
-            Assert.AreEqual(around.yMin, line.Min(point => point.At.y), 0.01f);
-            Assert.AreEqual(around.yMax, line.Max(point => point.At.y), 0.01f);
-            Assert.Greater(Area(line), 0, "Clockwise on the screen");
-            for (var i = 0; i < line.Count; i++)
-            {
-                var (point, next) = (line[i], line[(i + 1) % line.Count]);
-                Assert.AreEqual(1, point.Out.magnitude, 0.001f);
-                var along = next.At - point.At;
-                if (along.magnitude > 0.01f)
-                {
-                    // Out lies to the left of the way, on a screen where y goes down.
-                    Assert.Greater(Vector2.Dot(new Vector2(along.y, -along.x).normalized, point.Out), 0.9f, $"{i} at {point.At}");
-                }
-            }
-        }
-
-        private static float Area(List<FaceOutline.Point> line)
-        {
-            var twice = 0f;
-            for (var i = 0; i < line.Count; i++)
-            {
-                var (one, next) = (line[i].At, line[(i + 1) % line.Count].At);
-                twice += one.x * next.y - next.x * one.y;
-            }
-            return twice / 2;
         }
     }
 }

@@ -3,9 +3,9 @@
 
    What can be pressed is raised, what is on is pushed in, and what cannot be used now is flat and grey. The kind, the tone and the
    colour of the face are drawn by ClayFace.cs, over a background that stays clear. In a row of choices its own sheet leaves the
-   buttons bare, and a flat lump lies under the chosen one. */
+   buttons bare, and a lump that is pushed in lies under the chosen one. */
 
-/* Nothing is won or lost. */
+/* Nothing is won or lost. Only a mouse points at a button before it presses: InputInUse.cs. */
 .plain, .choice, .sign-go, .sign-take {
     --kind: "button";
     --tone: "button";
@@ -14,7 +14,7 @@
     color: var(--button-ink);
     -unity-background-image-tint-color: var(--button-ink);
 }
-.plain:hover, .choice:hover, .sign-go:hover, .sign-take:hover {
+.with-mouse .plain:hover, .with-mouse .choice:hover, .with-mouse .sign-go:hover, .with-mouse .sign-take:hover {
     --face: var(--button-light);
 }
 /* It can still be taken back, or a question comes first: only the sign has a colour. */
@@ -35,7 +35,7 @@
     color: var(--go-ink);
     -unity-background-image-tint-color: var(--go-ink);
 }
-.does-go:hover {
+.with-mouse .does-go:hover {
     --face: var(--go-light);
 }
 .does-go > .sign, .does-trade > .sign, .does-take > .sign {
@@ -53,7 +53,7 @@
     color: var(--trade-ink);
     -unity-background-image-tint-color: var(--trade-ink);
 }
-.does-trade:hover {
+.with-mouse .does-trade:hover {
     --face: var(--trade-light);
 }
 .does-take {
@@ -64,7 +64,7 @@
     color: var(--take-ink);
     -unity-background-image-tint-color: var(--take-ink);
 }
-.does-take:hover {
+.with-mouse .does-take:hover {
     --face: var(--take-light);
 }
 /* The one that is on, and the icon of an open panel. */
@@ -92,6 +92,16 @@
 }
 .does-trade.tile {
     --kind: "tile-buy";
+}
+/* What is on, and the face behind a picture, stay as they are under the mouse. */
+.with-mouse .choice.active:hover, .with-mouse .choice.chosen:hover, .with-mouse .choice.selected:hover, .with-mouse .open > .choice:hover {
+    --face: var(--chosen);
+}
+.with-mouse .choice.tile:hover {
+    --face: var(--tile);
+}
+.with-mouse .choice.tile.chosen:hover {
+    --face: var(--tile-chosen);
 }
 /* It cannot be used now: one flat grey, whatever it does. Launch and the ship tile are refused, and a tap says why. The other
    buttons are locked one by one: ButtonLock.cs. */

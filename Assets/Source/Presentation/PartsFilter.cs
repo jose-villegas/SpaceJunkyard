@@ -85,16 +85,6 @@ namespace SpaceJunkyard.Presentation
             _fades = EdgeFades.Watch(_options);
             AddChoices();
             root.RegisterCallback<PointerDownEvent>(Outside, TrickleDown.TrickleDown);
-            root.RegisterCallback<NavigationMoveEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
-            _panel.RegisterCallback<NavigationSubmitEvent>(_ => ShowFocus(), TrickleDown.TrickleDown);
-            _panel.RegisterCallback<KeyDownEvent>(evt =>
-            {
-                // Android Back can send Escape or Cancel during touch use.
-                if (evt.keyCode != KeyCode.Escape)
-                {
-                    ShowFocus();
-                }
-            }, TrickleDown.TrickleDown);
             root.RegisterCallback<FocusInEvent>(evt =>
             {
                 if (_focused && evt.target is VisualElement item && item != _handle && !_options.Contains(item))
@@ -257,14 +247,8 @@ namespace SpaceJunkyard.Presentation
             });
         }
 
-        private void ShowFocus()
-        {
-            _panel.AddToClassList("filter-navigation");
-        }
-
         private void Outside(PointerDownEvent evt)
         {
-            _panel.RemoveFromClassList("filter-navigation");
             if (!IsOpen || evt.target is not VisualElement target || _handle.Contains(target) || target == _handle)
             {
                 return;

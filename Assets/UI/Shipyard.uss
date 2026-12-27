@@ -34,7 +34,7 @@ Button {
     padding: 3px 10px;
     border-radius: var(--round-tag);
     --kind: "panel";
-    --face: var(--pop-up);
+    --face: var(--panel);
     color: var(--sign);
     font-size: 14px;
 }
@@ -160,7 +160,7 @@ Button {
     padding: 4px 12px;
     border-radius: var(--round-tag);
     --kind: "panel";
-    --face: var(--pop-up);
+    --face: var(--panel);
     color: var(--sign);
     font-size: 15px;
     white-space: nowrap;
@@ -293,12 +293,11 @@ Button.glyph.active {
     background-color: rgba(0, 0, 0, 0);
     background-size: 28px 28px;
 }
-/* A finger has nothing to point at first. */
-#modes Button.under-mouse {
+.with-mouse #modes Button:hover {
     background-color: var(--button);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
-#modes Button.active.under-mouse, #modes.sliding Button.under-mouse {
+.with-mouse #modes Button.active:hover, .with-mouse #modes.sliding Button:hover {
     background-color: rgba(0, 0, 0, 0);
 }
 #place {
@@ -319,7 +318,7 @@ Button.glyph.active {
     padding: 4px 12px;
     border-radius: var(--round-tag);
     --kind: "panel";
-    --face: var(--pop-up);
+    --face: var(--panel);
     color: var(--sign);
     font-size: 15px;
     white-space: nowrap;
@@ -329,7 +328,6 @@ Button.glyph.active {
 #tool-tip.shown {
     opacity: 1;
 }
-/* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
 /* It cuts at its edge. The soft ends reach out past the list, and end before the rim of the panel. */
 #details, #choices {
     margin: 0 -5px;
@@ -340,6 +338,7 @@ Button.glyph.active {
 #details .fade, #choices .fade {
     --side: 5px;
 }
+/* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
 #details {
     flex-shrink: 1;
 }
@@ -827,7 +826,6 @@ Button.glyph.active {
     height: 86px;
     margin: 0 0 6px;
 }
-/* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
 .compact #ship-name .unity-base-text-field__input {
     font-size: 17px;
 }

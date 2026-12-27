@@ -566,7 +566,7 @@
 .panel.fold {
     width: 48px;
     height: 48px;
-    border-radius: var(--round-fold);
+    border-radius: var(--round-panel);
     --kind: "none";
 }
 .panel.fold.open {
@@ -692,7 +692,7 @@
     top: 0;
     bottom: 0;
     border-width: 2px;
-    border-radius: var(--round-tile);
+    border-radius: var(--round-speed);
     border-color: var(--sign);
     opacity: 0;
     transition: opacity 0.15s;

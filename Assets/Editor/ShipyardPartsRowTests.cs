@@ -95,7 +95,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(6, _root.Q("modes").worldBound.yMin - panel.yMax, pixel, where);
                     Assert.AreEqual(compact ? new Vector2(54, 0) : new Vector2(6, 6), Snapped(button.min - panel.min, pixel, compact), where);
                     Assert.AreEqual(compact ? 54 : 62, shelf.yMin - panel.yMin, pixel, where);
-                    Assert.AreEqual(4, panel.yMax - shelf.yMax, pixel, where);
+                    Assert.AreEqual(FilterGrid.End, panel.yMax - shelf.yMax, pixel, where);
 
                     Press("parts-filter");
                     yield return Rested();

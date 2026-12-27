@@ -71,6 +71,13 @@ namespace SpaceJunkyard.Presentation
             _lump.AddToClassList("choice-lump");
             _lump.style.flexGrow = 1;
             _slide.Add(_lump);
+            // What the last one left on the same row. When a screen goes away it keeps its looks.
+            _row.Query(className: "choice-slide").ForEach(old => old.RemoveFromHierarchy());
+            for (var i = 0; i < _buttons.Length; i++)
+            {
+                _buttons[i].RemoveFromClassList("under-lump");
+                Paint(i, StyleKeyword.Null);
+            }
             // First, so below the signs.
             _row.Insert(0, _slide);
             ClayFaces.Dress(_slide);
@@ -80,8 +87,6 @@ namespace SpaceJunkyard.Presentation
             foreach (var button in _buttons)
             {
                 button.RegisterCallback<GeometryChangedEvent>(Follow);
-                button.RegisterCallback<PointerEnterEvent>(Point);
-                button.RegisterCallback<PointerLeaveEvent>(Point);
             }
             ClayTouch.Gave += Give;
         }
@@ -93,24 +98,9 @@ namespace SpaceJunkyard.Presentation
             foreach (var button in _buttons)
             {
                 button.UnregisterCallback<GeometryChangedEvent>(Follow);
-                button.UnregisterCallback<PointerEnterEvent>(Point);
-                button.UnregisterCallback<PointerLeaveEvent>(Point);
-                button.RemoveFromClassList("under-mouse");
             }
-            LetGo();
-            Rest();
-            _slide.RemoveFromHierarchy();
-        }
-
-        // The sheet's own :hover also holds below a finger.
-        private static void Point(PointerEnterEvent evt)
-        {
-            ((VisualElement)evt.currentTarget).EnableInClassList("under-mouse", evt.pointerType == UnityEngine.UIElements.PointerType.mouse);
-        }
-
-        private static void Point(PointerLeaveEvent evt)
-        {
-            ((VisualElement)evt.currentTarget).RemoveFromClassList("under-mouse");
+            _frames.Pause();
+            Running = false;
         }
 
         // Called where the row is marked, so that keys and the game itself move the lump too. The first choice is just there.

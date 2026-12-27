@@ -13,8 +13,6 @@
 
     /* Panels and what lies in them. Clay lets nothing through. */
     --panel: rgb(38, 45, 102);
-    /* Tooltips. */
-    --pop-up: rgb(38, 45, 102);
     /* The floor under a row of choices. */
     --groove: rgb(23, 28, 71);
     /* What the player writes, and the notes about a design. */
@@ -121,15 +119,13 @@
 
     /* Corners. */
     --round-panel: 22px;
-    /* A panel that folds into its icon. */
-    --round-fold: 22px;
     --round-close: 10px;
     --round-handle: 2px;
     --round-button: 22px;
     --round-card: 21px;
     --round-big: 29px;
     --round-tile: 17px;
-    /* The speed that is on, in the corner of its panel. */
+    /* The speed that is on, or comes next, in the corner of its panel. */
     --round-speed: 20px;
     --round-field: 20px;
     /* What is wrong with a design. */
