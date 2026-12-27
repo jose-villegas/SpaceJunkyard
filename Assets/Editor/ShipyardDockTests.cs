@@ -367,30 +367,46 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return MoorMochi();
-            var screen = RenderTexture.GetTemporary(320, 144, 24, RenderTextureFormat.ARGBHalf);
+            for (var visit = 0; visit < 2; visit++)
+            {
+                yield return OpenBay();
+                yield return Settle();
+                AssertDockShows($"Visit {visit}");
+                Press("cancel");
+                yield return LeaveBay();
+                Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"), $"After visit {visit}");
+            }
+        }
+
+        // The last dock takes the pictures away from a yard that is loaded but has not started, so it counts no dock yet.
+        [UnityTest]
+        public IEnumerator AYardThatWaitsWhileTheLastOneClosesStillShowsItsDock()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            yield return Settle();
+            AssertDockShows("The first yard");
+            var first = _yard.gameObject;
+            var scene = first.scene;
+            var next = EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity", new LoadSceneParameters(LoadSceneMode.Additive));
+            next.allowSceneActivation = false;
             try
             {
-                for (var visit = 0; visit < 2; visit++)
-                {
-                    yield return OpenBay();
-                    yield return Settle();
-                    Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"));
-                    var picture = Hidden<MeshRenderer>("_dockPicture");
-                    var with = See(screen);
-                    picture.enabled = false;
-                    var without = See(screen);
-                    picture.enabled = true;
-                    var changed = with.Zip(without, (one, other) => Mathf.Abs(one.g - other.g)).Count(more => more > 0.01f);
-                    Assert.Greater(changed, 0.2f * with.Length, $"Visit {visit}: the dock is in sight");
-                    Press("cancel");
-                    yield return LeaveBay();
-                    Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"), $"After visit {visit}");
-                }
+                yield return Within(60, () => next.progress >= 0.9f);
+                // No scene can unload while another one waits.
+                UnityEngine.Object.DestroyImmediate(first);
+                Assert.IsNull(GameObject.Find("Shipyard"), "The next yard has not started");
+                Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"), "Between the two");
             }
             finally
             {
-                RenderTexture.ReleaseTemporary(screen);
+                next.allowSceneActivation = true;
             }
+            yield return Within(60, () => next.isDone);
+            yield return SceneManager.UnloadSceneAsync(scene);
+            yield return EnterYard();
+            yield return Settle();
+            AssertDockShows("The next yard");
         }
 
         private YardDock Dock => Hidden<YardDock>("_dock");
@@ -402,6 +418,26 @@ namespace SpaceJunkyard.Tests
             var shown = picture.AddComponent<MeshRenderer>();
             shown.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Dock.mat");
             return new YardDock(shown, DockView);
+        }
+
+        private void AssertDockShows(string where)
+        {
+            var screen = RenderTexture.GetTemporary(320, 144, 24, RenderTextureFormat.ARGBHalf);
+            try
+            {
+                var picture = Hidden<MeshRenderer>("_dockPicture");
+                var with = See(screen);
+                Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"), where);
+                picture.enabled = false;
+                var without = See(screen);
+                picture.enabled = true;
+                var changed = with.Zip(without, (one, other) => Mathf.Abs(one.g - other.g)).Count(more => more > 0.01f);
+                Assert.Greater(changed, 0.2f * with.Length, where + ": the dock is in sight");
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(screen);
+            }
         }
 
         private static bool DockLoaded(string picture)
