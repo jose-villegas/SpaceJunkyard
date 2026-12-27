@@ -123,7 +123,7 @@ namespace SpaceJunkyard.Presentation
 
             public void Execute()
             {
-                Result.Value = Search.Settle(Along, Piece, Away);
+                Result.Value = Search.Settle(Along, Piece, Away, default);
             }
         }
 

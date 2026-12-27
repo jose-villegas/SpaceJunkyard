@@ -115,6 +115,34 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // All over Mochi, as seen on the screen. Round an edge, from one piece of clay to the next and past what is in the
+        // way there is no even path.
+        [Test]
+        public void OnOneFaceNothingLeaps([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var (seat, eye, free) = (Take(ship, Add(ship, id)), new Eye(view), 0);
+            for (var up = -1.5f; up < 1.6f; up += 0.5f)
+            {
+                var held = seat.New(eye.Middle);
+                for (var across = -3.4f; across < 3.5f; across += 2 * Point)
+                {
+                    var last = held;
+                    held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
+                    if (!held.Fits || !last.Fits || held.Corrected || last.Corrected ||
+                        math.distance(held.Stance.Place, last.Stance.Place) > 8 * Point ||
+                        Vector3.Angle(held.Stance.Normal, last.Stance.Normal) > 4)
+                    {
+                        continue;
+                    }
+                    free++;
+                    float3 moved = held.Pose.position - last.Pose.position;
+                    Assert.Less(math.length(moved - math.dot(moved, eye.Sight) * eye.Sight), 12 * Point, $"{across}, {up}");
+                }
+            }
+            Assert.Greater(free, 100);
+        }
+
         // Beside the ship it is caught a little nearer than it is let go, so it cannot flicker at the edge.
         [Test]
         public void PastTheEdgeAPartHoldsOnAndThenStaysUnderTheFinger()

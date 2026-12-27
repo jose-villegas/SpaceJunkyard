@@ -20,6 +20,10 @@ namespace SpaceJunkyard.Presentation
         // The most steps and the longest way to a place where a piece may stay.
         private const int Steps = 12;
         private const float Farthest = 0.3f;
+        // On the way back to where the piece would have been, this many halves find the first place that will do.
+        private const int Halves = 5;
+        // The other side of what is in the way has to be this much nearer.
+        private const float Nearer = 0.1f;
         // How far apart two places are that tell which way out is the shortest.
         private const float Slope = 0.02f;
 
@@ -66,17 +70,29 @@ namespace SpaceJunkyard.Presentation
             return place;
         }
 
-        // Out of what it is too deep in by the shortest way, which is often to the side, and in where it does not hold.
-        internal SeatPlace Settle(PartSet along, int piece, float3 away)
+        // Out of what it is too deep in by the shortest way, which is often to the side, and in where it does not hold. Held off
+        // by this much before, it stays on that side of what is in its way until another is clearly nearer.
+        internal SeatPlace Settle(PartSet along, int piece, float3 away, float3 off)
         {
             var home = Put(along, piece, _ship.Pieces[piece].Center);
-            var place = home;
-            for (var i = 0; i < Steps && !place.Valid; i++)
+            if (home.Valid || !home.Check.Outside.IsEmpty)
             {
-                if (!place.Check.Outside.IsEmpty)
-                {
-                    return home;
-                }
+                return home;
+            }
+            var place = Settle(along, piece, away, home, home);
+            if (math.any(off != 0))
+            {
+                var same = Settle(along, piece, away, home, Put(along, piece, home.Center + off));
+                var farther = math.distance(same.Center, home.Center) - math.distance(place.Center, home.Center);
+                place = same.Valid && (!place.Valid || farther < Nearer) ? same : place;
+            }
+            return place.Valid ? place : home;
+        }
+
+        private SeatPlace Settle(PartSet along, int piece, float3 away, in SeatPlace home, SeatPlace place)
+        {
+            for (var i = 0; i < Steps && !place.Valid && place.Check.Outside.IsEmpty; i++)
+            {
                 // Never past the place, as no depth changes by more than the way.
                 var center = place.Center + (place.Check.TooDeep.IsEmpty
                     ? Reach(Solid(piece), _attached & ~along, -away, 0, false) * -away
@@ -87,7 +103,13 @@ namespace SpaceJunkyard.Presentation
                 }
                 place = Put(along, piece, center);
             }
-            return place.Valid ? place : home;
+            var no = home.Center;
+            for (var i = 0; i < Halves && place.Valid; i++)
+            {
+                var next = Put(along, piece, (no + place.Center) / 2);
+                (place, no) = next.Valid ? (next, no) : (place, next.Center);
+            }
+            return place;
         }
 
         // The way out for the one of these that is the most too deep.

@@ -21,10 +21,11 @@ namespace SpaceJunkyard.Presentation
         internal bool Covered;
         // An engine whose flame would go into the clay.
         internal bool Burns;
-        // It could not stay as deep as it was held.
-        internal bool Corrected;
+        // From where it was held to where it could stay, or zero.
+        internal float3 Off;
         internal SeatCheck Check;
 
+        internal readonly bool Corrected => math.any(Off != 0);
         internal readonly bool Fits => OnClay && !Burns && Check.Valid;
     }
 
@@ -120,7 +121,8 @@ namespace SpaceJunkyard.Presentation
                 var place = from + before * sight;
                 held.Pose.position += (Vector3)(place - held.Stance.Place);
                 held.Stance.Place = place;
-                held.Covered = held.Burns = held.Corrected = false;
+                held.Covered = held.Burns = false;
+                held.Off = default;
                 held.Check = default;
                 return held;
             }
@@ -144,8 +146,8 @@ namespace SpaceJunkyard.Presentation
                 along.Add(ship.Pieces.Length);
                 ship.Pieces.Add(piece);
             }
-            var place = new SeatSearch(ship, _attached).Settle(along, _ground.Clay.Pieces.Length, held.Stance.Normal);
-            held.Corrected = math.any(place.Center != (float3)held.Pose.position);
+            var place = new SeatSearch(ship, _attached).Settle(along, _ground.Clay.Pieces.Length, held.Stance.Normal, held.Off);
+            held.Off = place.Center - (float3)held.Pose.position;
             held.Pose.position = place.Center;
             held.Check = place.Check;
         }
