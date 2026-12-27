@@ -1055,6 +1055,12 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
                     $"{where}: '{words.Words}' ends at a soft edge if it goes on");
             }
+            else
+            {
+                Assert.GreaterOrEqual(words.layout.height + 1, RoleText.SizeOf(words, words.Words, words.layout.width + 0.5f).y,
+                    $"{where}: '{words.Words}' needs more height");
+                Assert.IsTrue(Inside(line.worldBound, value.worldBound), $"{where}: the amount leaves its receipt");
+            }
             for (VisualElement part = words; part != null; part = part.parent)
             {
                 Assert.IsTrue(Shown(part) && part.resolvedStyle.opacity > 0.9f, $"{where}: {part.name} hides '{words.Words}'");
