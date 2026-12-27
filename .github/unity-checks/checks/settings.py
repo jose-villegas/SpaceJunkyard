@@ -22,6 +22,17 @@ def _read(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
+def plain(text):
+    """Foreign text (file names, links, source lines) on one line. GitHub obeys "::" at the start of a line in a log and
+    "##[" anywhere in it, so neither may come from what is being checked."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", "?", str(text)).replace("##[", "# #[")
+
+
+def block(text):
+    """The same for output of several lines: each gets a mark in front."""
+    return "\n".join("| " + plain(line) for line in re.split(r"\r\n|\r|\n", str(text).rstrip()))
+
+
 def _git(cwd, *args):
     run = subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", errors="replace")
     return run.stdout.strip() if run.returncode == 0 else ""

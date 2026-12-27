@@ -5,13 +5,14 @@ C# style audit, adapted from LunarDeploy 35179e9 (MIT, see LICENSE).
     python style_audit.py              # the whole source folder of the project one stands in
     python style_audit.py --file Foo   # files whose path contains "Foo"
 
-Rules: namespace matches the folder, braces always, member and method ordering, and
-cognitive complexity. Source folder, namespace and limit come from project.json. Any finding fails the run (exit 1) and blocks the commit.
+Rules: namespace matches the folder, braces always, member and method ordering, cognitive
+complexity, and no text that switches off the look for copied code. Source folder, namespace and limit come from project.json. Any finding fails the run (exit 1) and blocks the commit.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import re
 import sys
@@ -28,15 +29,17 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
-SOURCE_ROOT = Path.cwd() / "Assets" / "Source"
+ROOT = Path.cwd()
+SOURCE_ROOT = ROOT / "Assets" / "Source"
 PROJECT = {}  # set by configure()
 
 
 def configure(project, root=None):
     """Takes the values of one project. Call it before any rule runs."""
-    global SOURCE_ROOT, PROJECT, _COMPLEXITY_THRESHOLD, _PARENT_MAP, _LIFECYCLE_TYPES
+    global ROOT, SOURCE_ROOT, PROJECT, _COMPLEXITY_THRESHOLD, _PARENT_MAP, _LIFECYCLE_TYPES
     PROJECT = project
-    SOURCE_ROOT = Path(root or Path.cwd()) / project["source"]
+    ROOT = Path(root or Path.cwd())
+    SOURCE_ROOT = ROOT / project["source"]
     _COMPLEXITY_THRESHOLD = project["complexity"]
     _PARENT_MAP = _LIFECYCLE_TYPES = None
 
@@ -65,9 +68,15 @@ def cs_files(root: Path):
             yield p
 
 
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        sys.exit(settings.plain(f"{path.relative_to(ROOT).as_posix()}: not UTF-8 (byte {error.start + 1}); save it as UTF-8."))
+
+
 def read_lines(path: Path) -> list[str]:
-    with open(path, encoding="utf-8-sig") as f:
-        return f.readlines()
+    return io.StringIO(read_text(path)).readlines()
 
 
 def expected_namespace(path: Path) -> str:
@@ -505,15 +514,14 @@ def _build_parent_map() -> dict[str, str]:
     """Map each declared class/struct to its first base type (one file-walk, shared by callers)."""
     parent_map: dict[str, str] = {}
     for path in cs_files(SOURCE_ROOT):
-        with open(path, encoding="utf-8-sig") as f:
-            for line in f:
-                m = re.match(
-                    r"\s*(?:public|internal)\s+(?:sealed\s+|abstract\s+|partial\s+)*"
-                    r"(?:class|struct)\s+(\w+)\s*(?:<[^>]*>)?\s*:\s*(\w+)",
-                    line,
-                )
-                if m and m.group(1) != m.group(2):
-                    parent_map[m.group(1)] = m.group(2)
+        for line in read_lines(path):
+            m = re.match(
+                r"\s*(?:public|internal)\s+(?:sealed\s+|abstract\s+|partial\s+)*"
+                r"(?:class|struct)\s+(\w+)\s*(?:<[^>]*>)?\s*:\s*(\w+)",
+                line,
+            )
+            if m and m.group(1) != m.group(2):
+                parent_map[m.group(1)] = m.group(2)
     return parent_map
 
 
@@ -623,12 +631,20 @@ def _code_view(lines: list[str]) -> list[str]:
     return _blank("".join(lines), blank_strings=True).splitlines(keepends=True)
 
 
+def check_clone_ignored(path: Path, lines: list[str], result: AuditResult):
+    """jscpd skips what follows this text wherever it stands, also in a string and without an end."""
+    for i, line in enumerate(lines, 1):
+        if "jscpd:ignore" in line.lower():
+            result.add(Violation(str(path), i, "clone-ignored", "switches off the look for copied code; remove it"))
+
+
 RULES = {
     "namespace": check_namespace,
     "braces": check_braces_required,
     "member-ordering": check_member_ordering,
     "method-ordering": check_method_ordering,
     "cognitive-complexity": check_cognitive_complexity,
+    "clone-ignored": check_clone_ignored,
 }
 
 
@@ -667,7 +683,7 @@ def main():
         return
 
     for v in sorted(result.violations, key=lambda v: (v.file, v.line)):
-        print(f"  {os.path.relpath(v.file, SOURCE_ROOT)}:{v.line}  ({v.rule}) {v.message}")
+        print(settings.plain(f"  {os.path.relpath(v.file, SOURCE_ROOT)}:{v.line}  ({v.rule}) {v.message}"))
     print(f"\n{len(result.violations)} violation(s)")
     sys.exit(1)
 

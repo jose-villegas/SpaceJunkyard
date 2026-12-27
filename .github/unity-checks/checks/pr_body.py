@@ -19,6 +19,7 @@ import tempfile
 KIT = Path(__file__).resolve().parent
 sys.path.insert(0, str(KIT))
 import settings  # noqa: E402
+from settings import block, plain  # noqa: E402
 
 PROJECT = settings.load()
 MEDIA_BRANCH = PROJECT["media_branch"]
@@ -54,7 +55,7 @@ def git(*args, data=None, env=None):
     run = subprocess.run(["git", *args], input=data, capture_output=True,
                          env={**os.environ, **(env or {})})
     if run.returncode:
-        raise RuntimeError(f"git {' '.join(args)}: {run.stderr.decode(errors='replace').strip()}")
+        raise RuntimeError(plain(f"git {' '.join(args)}: {run.stderr.decode(errors='replace').strip()}"))
     return run.stdout.decode("utf-8").strip()
 
 
@@ -109,7 +110,7 @@ def media(key, files):
                 alt = Path(target).stem.replace("-", " ")
                 print(f"![{alt}]({base}/{target})")
             return 0
-        print(push.stderr.strip(), file=sys.stderr)
+        print(block(push.stderr), file=sys.stderr)
     sys.exit("Could not push the pictures after five tries.")
 
 
@@ -131,7 +132,7 @@ def words(text):
 
 
 def visual_change(base):
-    names = git("diff", "--name-only", f"{base}...HEAD").splitlines()
+    names = git("diff", "--name-only", "-z", f"{base}...HEAD").split("\0")
     return [name for name in names if VISUAL.search(name)]
 
 
@@ -178,7 +179,7 @@ def check(file, base, visual):
             if subprocess.run(["node", KIT / "validate-mermaid.mjs", copy]).returncode:
                 problems.append("a mermaid diagram does not render")
     for problem in problems:
-        print(f"{file}: {problem}")
+        print(plain(f"{file}: {problem}"))
     print(f"{file}: {'OK' if not problems else f'{len(problems)} problem(s)'}; "
           f"{words(prose)} prose words, {rows} table rows, {len(urls)} pictures.")
     return int(bool(problems))
@@ -197,6 +198,8 @@ def main():
     ck.add_argument("--visual", dest="visual", action="store_true", default=None)
     ck.add_argument("--no-visual", dest="visual", action="store_false")
     args = parser.parse_args()
+    # A Windows console may lack the letters of a file name.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     settings.count(__file__)
     if args.mode == "new":
         sys.stdout.write(TEMPLATE)

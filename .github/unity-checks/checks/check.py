@@ -14,6 +14,7 @@ KIT = Path(__file__).resolve().parent
 sys.path.insert(0, str(KIT))
 import settings  # noqa: E402
 import style_audit as audit  # noqa: E402
+from settings import block, plain  # noqa: E402
 
 # Pull request pictures live on their own history, with no game inputs, so pushing them needs no Unity run.
 MEDIA_REF = "refs/heads/pr-media"
@@ -45,36 +46,37 @@ def changed(staged):
 
 def changed_lines(staged):
     """{file: its new or changed line numbers} against HEAD. A file that is not in it is new as a whole."""
-    against = "--cached" if staged else "HEAD"
-    text = git("-c", "core.quotePath=false", "diff", against, "--relative", "-U0", "-M",
-               "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--", "*.cs")
-    # From the list of files first: one that was only moved has no lines in the text.
-    found = {name: set() for name in paths("diff", against, "--relative", "--name-only", "-z", "-M", "--", "*.cs")}
-    name = None
-    for line in text.split("\n"):
-        if line.startswith("+++ b/"):
-            name = line[6:].rstrip("\t\r")
-            found[name] = set()
-        elif name and (hunk := re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)):
-            start, count = int(hunk[1]), int(hunk[2] or 1)
-            found[name].update(range(start, start + count))
+    diff = ["git", "diff", "--cached" if staged else "HEAD", "--relative", "-M", "--diff-filter=ACMR"]
+    names = [name for name in git(*diff[1:], "--name-only", "-z", "--", "*.cs").split("\0") if name]
+    text = subprocess.check_output([*diff, "-U0", "--no-ext-diff", "--no-color", "--", "*.cs"]).decode("utf-8", "replace")
+    # Names come from the list alone, since the text puts quotes around some. Both have the same order.
+    parts = re.split(r"^diff --git .*$", text, flags=re.M)[1:]
+    if len(parts) != len(names):
+        return {}
+    found = {}
+    for name, part in zip(names, parts):
+        found[name] = set()
+        for start, count in re.findall(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", part, re.M):
+            found[name].update(range(int(start), int(start) + int(count or 1)))
     return found
 
 
 def on_changed_lines(issues, root, staged):
-    """Only new lines count; the other findings are listed, since a change can cause one on a line it did not touch."""
+    """Only new lines count; the other findings are listed, since a change can cause one on a line it did not touch.
+    An old mark that switches off the look for copies always counts: it hides new copies below it."""
     lines = changed_lines(staged)
     mine, others = [], []
     for issue in issues:
         name = Path(issue.file).relative_to(root).as_posix()
-        (mine if name not in lines or issue.line in lines[name] else others).append(issue)
+        counts = name not in lines or issue.line in lines[name] or issue.rule == "clone-ignored"
+        (mine if counts else others).append(issue)
     if others:
         print(f"Not counted: {len(others)} style findings on lines you did not change. "
               "Fix those your change caused, for example a method it made too complex; mention the rest.")
         # Complexity first: it is reported at the head of the method, wherever the change was.
         others.sort(key=lambda issue: issue.rule != "cognitive-complexity")
         for issue in others[:10]:
-            print(f"  {Path(issue.file).relative_to(root).as_posix()}:{issue.line}: {issue.rule}")
+            print(plain(f"  {Path(issue.file).relative_to(root).as_posix()}:{issue.line}: {issue.rule}"))
         if len(others) > 10:
             print(f"  and {len(others) - 10} more")
     return mine
@@ -92,7 +94,7 @@ def export_files(root, names, ref=""):
         end = data.index(b"\n", offset)
         header = data[offset:end].split()
         if len(header) != 3 or header[1] != b"blob":
-            sys.exit(f"Could not read {spec} from Git")
+            sys.exit(plain(f"Could not read {spec} from Git"))
         offset = end + 1
         size = int(header[2])
         target = root / spec.split(":", 1)[1]
@@ -124,7 +126,7 @@ def clones(root, scratch):
     run = subprocess.run([*args, "--reporters", "console", PROJECT["source"]],
                          cwd=root, stdout=subprocess.PIPE, encoding="utf-8")
     if run.returncode:
-        print(run.stdout)
+        print(block(run.stdout))
         print("jscpd failed: resolve new duplication or scanner errors.")
         return True
     print(f"jscpd: no new C# clones ({PROJECT['clone_lines']} lines / {PROJECT['clone_tokens']} tokens).")
@@ -143,7 +145,7 @@ def own_auditor(root, cs):
                              env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         if run.returncode:
             failed = True
-            print(f"{name}\n{run.stdout.rstrip()}")
+            print(f"{plain(name)}\n{block(run.stdout)}")
     return failed
 
 
@@ -164,19 +166,21 @@ def check(staged):
             export_files(root, sources.union(md))
         audit.configure(PROJECT, root)
         own_failure = bool(cs and PROJECT["auditor"]) and own_auditor(root, cs)
-        for name in [] if PROJECT["auditor"] else cs:
+        # The look for copied code runs beside a project's own auditor too, so nothing may switch it off there either.
+        rules = [audit.check_clone_ignored] if PROJECT["auditor"] else audit.RULES.values()
+        for name in cs:
             file = root / name
             lines = audit.read_lines(file)
-            for rule in audit.RULES.values():
+            for rule in rules:
                 rule(file, lines, result)
         if not PROJECT["count_old_style"]:
             result.violations = on_changed_lines(result.violations, root, staged)
         for issue in result.violations:
             name = Path(issue.file).relative_to(root).as_posix()
-            print(f"{name}:{issue.line}: {issue.rule}: {issue.message}")
+            print(plain(f"{name}:{issue.line}: {issue.rule}: {issue.message}"))
         clone_failure = bool(cs) and clones(root, scratch)
         diagrams = [name for name in md if re.search(
-            r"^\s*```+\s*mermaid\s*$", (root / name).read_text(encoding="utf-8-sig"), re.M)]
+            r"^\s*```+\s*mermaid\s*$", audit.read_text(root / name), re.M)]
         if diagrams:
             subprocess.run(["node", KIT / "validate-mermaid.mjs",
                             *(root / name for name in diagrams)], cwd=root, check=True)
@@ -228,7 +232,7 @@ def test(platform):
     print(" ".join(f"{key}={result.get(key)}" for key in ("result", "passed", "failed", "skipped")))
     for case in result.iter("test-case"):
         if case.get("result") == "Failed":
-            print(case.get("fullname"), case.findtext("failure/message"))
+            print(f"{plain(case.get('fullname'))}\n{block(case.findtext('failure/message'))}")
     return int(run.returncode != 0 or result.get("result") != "Passed"
                or int(result.get("passed", 0)) == 0 or int(result.get("failed", 0)) > 0)
 
@@ -240,7 +244,7 @@ def media_only(commits):
         names = paths("ls-tree", "-r", "--full-tree", "--name-only", "-z", sha)
         game = sorted(name for name in names if name.startswith(inputs))
         if game:
-            sys.exit(f"{MEDIA_REF} holds only pull request pictures; {sha[:9]} contains {game[0]}.")
+            sys.exit(f"{MEDIA_REF} holds only pull request pictures; {sha[:9]} contains {plain(game[0])}.")
     print(f"{MEDIA_REF}: pictures only, no Unity run needed.")
     return 0
 
