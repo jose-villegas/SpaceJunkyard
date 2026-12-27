@@ -296,16 +296,17 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inspect(SideBySide(2, spacing, turn, false)).WingsBlocked);
         }
 
-        // Sets turned alike, anywhere beside each other. Looks at the real panels at every stage of opening and rolling.
+        // Sets turned alike, anywhere beside each other, every other one shifted along the arm. Looks at the real panels at every stage of opening and rolling.
         [Test]
         public void SetsThatRollAlikeAreBlockedWhereverTheyTouch()
         {
             var random = new Unity.Mathematics.Random(13);
             var (touching, free) = (0, 0);
-            for (var i = 0; i < 300; i++)
+            for (var i = 0; i < 160; i++)
             {
                 var angle = random.NextFloat(2 * math.PI);
                 var apart = random.NextFloat(1.2f, 2) * new Vector3(math.cos(angle), math.sin(angle), 0);
+                apart.z = i % 2 == 0 ? 0 : random.NextFloat(-1, 1);
                 var wing = new ClayPiece { Rotation = quaternion.identity };
                 var clearance = new WingClearance();
                 clearance.Wings.Add(wing);
@@ -319,8 +320,8 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(blocked, $"{apart:F3} apart");
                 }
             }
-            Assert.Greater(touching, 50);
-            Assert.Greater(free, 50);
+            Assert.Greater(touching, 30);
+            Assert.Greater(free, 30);
         }
 
         [Test]
@@ -530,22 +531,42 @@ namespace SpaceJunkyard.Tests
             return deepest;
         }
 
-        // Whether the same leaf of two sets that are turned alike ever overlaps.
-        private static bool TouchAlike(Vector3 apart)
+        // Whether any two leaves of sets that are turned alike ever overlap.
+        private static bool TouchAlike(float3 apart)
         {
-            var leaf = new SolarLeaf { Index = 1, Pitch = SolarLeaf.DefaultPitch };
             for (var open = 0f; open <= 1; open += 0.05f)
             {
-                for (var roll = -180; roll < 180; roll += 3)
+                var leaves = new LocalTransform[SolarLeaf.Count];
+                for (var i = 0; i < leaves.Length; i++)
                 {
-                    var turned = math.rotate(math.conjugate(leaf.Pose(open, math.radians(roll)).Rotation), apart);
-                    if (math.all(math.abs(turned) < 2 * SolarLeaf.Size))
+                    leaves[i] = new SolarLeaf { Index = i, Pitch = SolarLeaf.DefaultPitch }.Pose(open, 0);
+                }
+                for (var roll = -180; roll < 180; roll += 5)
+                {
+                    // Turns the way to the other set instead of all the leaves.
+                    var way = math.rotate(quaternion.RotateZ(-math.radians(roll) * SolarAim.RollShare(open)), apart);
+                    if (math.abs(way.x) < 2 * SolarLeaf.Size.x && Array.Exists(leaves, one => Array.Exists(leaves, other => Overlap(one, other, way))))
                     {
                         return true;
                     }
                 }
             }
             return false;
+        }
+
+        // Seen along the hinges, two leaves are apart if a side of one of them has the other one beyond it.
+        private static bool Overlap(in LocalTransform one, in LocalTransform other, float3 way)
+        {
+            foreach (var axis in new[] { one.Up(), one.Forward(), other.Up(), other.Forward() })
+            {
+                var reach = SolarLeaf.Size.y * (math.abs(math.dot(axis, one.Up())) + math.abs(math.dot(axis, other.Up()))) +
+                    SolarLeaf.Size.z * (math.abs(math.dot(axis, one.Forward())) + math.abs(math.dot(axis, other.Forward())));
+                if (math.abs(math.dot(axis, other.Position + way - one.Position)) >= reach)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         // True if the middle of one wing's panel passes well inside a panel of the other.

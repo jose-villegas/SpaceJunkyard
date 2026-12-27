@@ -4,8 +4,9 @@ using Unity.Mathematics;
 namespace SpaceJunkyard.Presentation
 {
     // Whether anything gets in the way of the solar panels: the drum of each stack against the ship, and then against the
-    // drums of the wings after it, unless both turn alike and need less. A piece of the drum is done once its middle is farther from everything than its corners
-    // are. Otherwise it is split. Each stack is a task of its own that may run on any thread.
+    // drums of the wings after it, unless both turn alike and need less. A piece of the drum is done once its middle is
+    // farther from everything than its corners are. Otherwise it is split. Each stack is a task of its own that may run on
+    // any thread.
     internal struct WingClearance
     {
         // Pieces smaller than this are not split again, so a part may reach this far into the drum unseen.
