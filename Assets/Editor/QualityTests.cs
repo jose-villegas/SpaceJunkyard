@@ -207,7 +207,8 @@ namespace SpaceJunkyard.Tests
             var eye = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData));
             var lamp = GameObject.CreatePrimitive(PrimitiveType.Quad);
             var paint = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            var target = RenderTexture.GetTemporary(256, 256, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            // The pipeline draws in the format of its target, and in 8 bits no light is brighter than paper.
+            var target = RenderTexture.GetTemporary(256, 256, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
             try
             {
                 paint.SetVector("_BaseColor", new Vector4(40, 40, 40, 1));
@@ -219,18 +220,18 @@ namespace SpaceJunkyard.Tests
                 camera.backgroundColor = Color.black;
                 camera.cullingMask = 1 << layer;
                 camera.targetTexture = target;
-                var data = eye.GetComponent<UniversalAdditionalCameraData>();
-                data.renderPostProcessing = true;
+                eye.GetComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
                 var pictures = Quality.Glow.Values.ToDictionary(glow => glow, glow =>
                 {
                     Quality.Glow.Choose(glow);
-                    return LookCurveTests.Greens(camera, data, false);
+                    return Greens(camera);
                 });
                 var dark = pictures[GlowSize.Off];
-                Assert.Greater(dark.Max(), 200, "The lamp is there");
+                Assert.Greater(dark.Max(), 0.9f, "The lamp is brighter than paper, which is 0.8");
                 foreach (var glow in new[] { GlowSize.Quarter, GlowSize.Half })
                 {
-                    Assert.Greater(pictures[glow].Zip(dark, (seen, before) => seen - before).Count(more => more > 5), 100, $"Glow: {glow}");
+                    var lit = pictures[glow].Zip(dark, (seen, before) => seen - before).Count(more => more > 0.01f);
+                    Assert.Greater(lit, 100, $"Glow: {glow}");
                 }
                 CollectionAssert.AreNotEqual(pictures[GlowSize.Quarter], pictures[GlowSize.Half]);
             }
@@ -288,6 +289,25 @@ namespace SpaceJunkyard.Tests
                 Quality.Use(level);
                 return dial.Value;
             }).ToArray();
+        }
+
+        private static float[] Greens(Camera camera)
+        {
+            camera.Render();
+            var target = camera.targetTexture;
+            var picture = new Texture2D(target.width, target.height, TextureFormat.RGBAFloat, false, true);
+            var previous = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                return picture.GetPixels().Select(pixel => pixel.g).ToArray();
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(picture);
+            }
         }
 
         private static UniversalRenderPipelineAsset Stand(string platform)
