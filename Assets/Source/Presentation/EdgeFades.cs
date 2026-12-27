@@ -109,19 +109,26 @@ namespace SpaceJunkyard.Presentation
             Right
         }
 
-        // Its colour, solid at the edge and clear towards the middle.
+        // Its colour, solid at the edge and clear towards the middle. One above or below also grows clear at its two sides, as far in
+        // as --side says.
         private sealed class Shade : VisualElement
         {
             // Two triangles, clockwise as the panel draws them.
             private static readonly ushort[] Corners = { 0, 1, 2, 0, 2, 3 };
+            private static readonly CustomStyleProperty<float> SideName = new("--side");
 
             private readonly Edge _edge;
+            private float _side;
 
             internal Shade(Edge edge)
             {
                 _edge = edge;
                 generateVisualContent += Draw;
-                RegisterCallback<CustomStyleResolvedEvent>(_ => MarkDirtyRepaint());
+                RegisterCallback<CustomStyleResolvedEvent>(evt =>
+                {
+                    _side = evt.customStyle.TryGetValue(SideName, out var side) ? side : 0;
+                    MarkDirtyRepaint();
+                });
             }
 
             private void Draw(MeshGenerationContext context)
@@ -134,6 +141,11 @@ namespace SpaceJunkyard.Presentation
                 Color32 solid = resolvedStyle.color;
                 var clear = solid;
                 clear.a = 0;
+                if (_side > 0 && area.width > 2 * _side)
+                {
+                    Soften(context, area, solid, clear);
+                    return;
+                }
                 Color32 At(Edge vertical, Edge horizontal) => _edge == vertical || _edge == horizontal ? solid : clear;
                 var mesh = context.Allocate(4, 6);
                 mesh.SetNextVertex(new Vertex { position = new Vector3(area.xMin, area.yMin, Vertex.nearZ), tint = At(Edge.Top, Edge.Left) });
@@ -143,6 +155,29 @@ namespace SpaceJunkyard.Presentation
                 foreach (var index in Corners)
                 {
                     mesh.SetNextIndex(index);
+                }
+            }
+
+            // A middle and two sides. The corners are cut so that each side ends in one line.
+            private void Soften(MeshGenerationContext context, Rect area, Color32 solid, Color32 clear)
+            {
+                var (from, to) = _edge == Edge.Top ? (area.yMin, area.yMax) : (area.yMax, area.yMin);
+                var across = new[] { area.xMin, area.xMin + _side, area.xMax - _side, area.xMax };
+                var mesh = context.Allocate(8, 18);
+                for (var i = 0; i < 4; i++)
+                {
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(across[i], from, Vertex.nearZ), tint = i is 1 or 2 ? solid : clear });
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(across[i], to, Vertex.nearZ), tint = clear });
+                }
+                for (var i = 0; i < 3; i++)
+                {
+                    var (edge, middle, nextEdge, nextMiddle) = (2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+                    // Clockwise as the panel draws them. On the left the cut goes the other way than on the right.
+                    var order = i == 0 ? new[] { edge, nextEdge, nextMiddle, edge, nextMiddle, middle } : new[] { edge, nextEdge, middle, nextEdge, nextMiddle, middle };
+                    for (var k = 0; k < 6; k++)
+                    {
+                        mesh.SetNextIndex((ushort)order[_edge == Edge.Top ? k : k / 3 * 3 + (3 - k % 3) % 3]);
+                    }
                 }
             }
         }

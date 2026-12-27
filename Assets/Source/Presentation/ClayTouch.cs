@@ -33,6 +33,8 @@ namespace SpaceJunkyard.Presentation
         private readonly ClayFaces _faces;
         // Whether the last thing the player did was with a finger, not with a mouse or keys.
         private static bool _byFinger;
+        private static Color _dentDark;
+        private static Color _dentLight;
 
         internal ClayTouch(VisualElement root)
         {
@@ -91,8 +93,19 @@ namespace SpaceJunkyard.Presentation
         {
             if (style.TryGetValue(DentDark, out var dark) && style.TryGetValue(DentLight, out var light))
             {
+                (_dentDark, _dentLight) = (dark, light);
                 (Soft.DentDark, Soft.DentLight) = (dark, light);
             }
+        }
+
+        // Called right before the hollow of a control is drawn. One in the groove of a row has the groove's own colours, until the lump
+        // lies there.
+        internal static void Tint(VisualElement face)
+        {
+            var own = face.customStyle;
+            (Soft.DentDark, Soft.DentLight) = !face.ClassListContains("under-lump") && own.TryGetValue(DentDark, out var dark) && own.TryGetValue(DentLight, out var light)
+                ? (dark, light)
+                : (_dentDark, _dentLight);
         }
 
         private static void Notice(EventBase evt)

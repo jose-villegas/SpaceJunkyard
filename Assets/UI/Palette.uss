@@ -104,6 +104,9 @@
     /* The hollow under a finger. Stronger dark and weaker light than on paper, as the game blends in linear light. */
     --dent-dark: rgba(14, 12, 40, 0.62);
     --dent-light: rgba(255, 248, 226, 0.17);
+    /* Of a press on a bare word or sign in a groove. */
+    --groove-dent-dark: rgb(17, 22, 58);
+    --groove-dent-light: rgb(60, 72, 140);
 
     /* The menu. */
     --knob: rgb(84, 240, 216);

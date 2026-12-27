@@ -39,6 +39,11 @@ namespace SpaceJunkyard.Tests
             PressFlight("speed-20");
             yield return Seconds(0.5f);
             Assert.AreEqual(pictures, FacePictures.CountOf(face), "Pictures of the lump made for the slide");
+            foreach (var (name, colour) in new[] { ("speed-1", "groove-dent-light"), ("speed-20", "dent-light"), ("ship-toggle", "dent-light") })
+            {
+                ClayTouch.Tint(_flight.Q(name));
+                Assert.AreEqual(PaletteTests.Named(colour), (Color32)ClayTouch.Soft.DentLight, $"The hollow of a press on {name}");
+            }
             // It comes to the row later than the screen.
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
             Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
@@ -59,7 +64,8 @@ namespace SpaceJunkyard.Tests
             Action<MeshGenerationContext> hollow = _ => { };
             pressed.generateVisualContent = hollow + pressed.generateVisualContent;
             ClayFaces.Press(pressed, 0.5f);
-            Assert.AreEqual(1, Array.IndexOf(pressed.generateVisualContent.GetInvocationList(), hollow), "On the clay");
+            // The colours of the hollow, the clay, the hollow.
+            Assert.AreEqual(2, Array.IndexOf(pressed.generateVisualContent.GetInvocationList(), hollow), "On the clay");
             pressed.generateVisualContent -= hollow;
             ClayFaces.Press(pressed, 0);
         }

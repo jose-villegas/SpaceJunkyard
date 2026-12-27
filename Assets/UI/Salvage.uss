@@ -676,6 +676,8 @@
     border-width: 0;
     border-radius: var(--round-speed);
     --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
     background-color: rgba(0, 0, 0, 0);
     color: var(--sign);
 }

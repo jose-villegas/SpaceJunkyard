@@ -232,14 +232,17 @@ Button.glyph.active {
     height: 48px;
     margin: 0 2px;
     --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
     background-color: rgba(0, 0, 0, 0);
     background-size: 28px 28px;
 }
-#modes Button:hover {
+/* A finger has nothing to point at first. */
+#modes Button.under-mouse {
     background-color: var(--button);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
-#modes Button.active:hover, #modes.sliding Button:hover {
+#modes Button.active.under-mouse, #modes.sliding Button.under-mouse {
     background-color: rgba(0, 0, 0, 0);
 }
 #place {
@@ -271,6 +274,16 @@ Button.glyph.active {
     opacity: 1;
 }
 /* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
+/* It cuts at its edge. The soft ends reach out past the list, and end before the rim of the panel. */
+#details, #choices {
+    margin: 0 -5px;
+}
+#details #unity-content-container, #choices #unity-content-container {
+    padding: 0 5px;
+}
+#details .fade, #choices .fade {
+    --side: 5px;
+}
 #details {
     flex-shrink: 1;
 }

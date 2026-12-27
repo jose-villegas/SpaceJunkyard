@@ -94,6 +94,14 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            // Only a mouse points at a tool before it takes it.
+            var tool = _root.Q("offset");
+            Touch(0, tool.worldBound.center, TouchPhase.Began);
+            yield return Pass(0.2f);
+            Assert.AreNotEqual(StyleKeyword.Null, tool.style.scale.keyword, "The tool gives way");
+            Assert.AreEqual(0, tool.resolvedStyle.backgroundColor.a, "Nothing lies behind it");
+            Touch(0, tool.worldBound.center, TouchPhase.Canceled);
+            yield return Pass(0.6f);
             WriteBrokenShips();
             for (var number = 4; number <= 9; number++)
             {
