@@ -15,7 +15,8 @@ concurrency:
 
 env:
   BASE: ${{ github.event.pull_request.base.sha }}
-  # The checks come from main, so a pull request can't change the ones that judge it.
+  # The scripts come from main, but this file comes from the pull request itself. So green only counts when the pull
+  # request leaves .github/ alone; one that changes it could also remove the warning below, and is read by hand.
   KIT: ${{ github.workspace }}/main/.github/unity-checks/checks
   UNITY_DEV_PROJECT: spacejunkyard
 
@@ -37,15 +38,38 @@ jobs:
           path: main
           sparse-checkout: .github
           persist-credentials: false
+      - name: Say what these checks can't judge
+        working-directory: branch
+        run: |
+          # Names come from the pull request: one per line, and any unusual sign as a question mark.
+          names() { git diff --name-only --no-renames -z "$@" | tr '\0\n' '\n?' | LC_ALL=C tr -c 'A-Za-z0-9/._ \n-' '?'; }
+          START=$(git merge-base "$BASE" HEAD)
+          own=$(names "$START" HEAD -- .github)
+          if [ -n "$own" ]; then
+            echo "$own" | sed 's/^/  changed: /'
+            echo "::warning::This pull request changes .github/, so these checks may judge themselves: read by hand."
+          fi
+          other=$(names --diff-filter=d "$START" HEAD -- '*.cs' ':(exclude)Assets/Source')
+          if [ -n "$other" ]; then
+            echo "$other" | sed 's/^/  not checked: /'
+            echo "::warning::Not checked, as only Assets/Source is: $(echo "$other" | wc -l) changed C# files, such as $(echo "$other" | head -n 5 | paste -sd ';' | sed 's/;/, /g')"
+          fi
       - name: Check what the branch changes
         working-directory: branch
         run: |
-          if [ ! -f "$KIT/check.py" ]; then echo "::notice::main has no checks yet, nothing was checked."; exit 0; fi
+          if [ ! -f "$KIT/check.py" ]; then echo "::error::check.py is missing on main, nothing was checked."; exit 1; fi
           npm ci --ignore-scripts --no-audit --no-fund --prefix "$KIT"
           # The branch as staged changes on the commit of main it started from. Diagrams in Markdown are not checked here.
           git reset --quiet --soft "$(git merge-base "$BASE" HEAD)"
           git reset --quiet -- '*.md'
-          python3 -I "$KIT/check.py" staged
+          result=0
+          python3 -I "$KIT/check.py" staged > "$RUNNER_TEMP/check.txt" 2>&1 || result=$?
+          cat "$RUNNER_TEMP/check.txt"
+          # Its own last count, not one of ours.
+          count=$(sed -nE 's/^Index: ([0-9]+) C# .*/\1/p' "$RUNNER_TEMP/check.txt" | tail -n 1)
+          if [ -z "$count" ]; then echo "::error::check.py did not say how many files it checked."; exit 1; fi
+          echo "::notice::Style and copied code: $count changed C# files in Assets/Source checked. Diagrams in Markdown are not checked."
+          exit "$result"
 
   text:
     name: Text of the pull request
@@ -69,7 +93,8 @@ jobs:
         env:
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          if [ ! -f "$KIT/pr_body.py" ]; then echo "::notice::main has no checks yet, nothing was checked."; exit 0; fi
+          if [ ! -f "$KIT/pr_body.py" ]; then echo "::error::pr_body.py is missing on main, nothing was checked."; exit 1; fi
           # A diagram counts as code here: drawing it needs a browser.
           printf '%s\n' "$BODY" | sed -E 's/^([[:space:]]*```+)[[:space:]]*mermaid/\1text/' > "$RUNNER_TEMP/body.md"
           python3 -I "$KIT/pr_body.py" check "$RUNNER_TEMP/body.md" --base "$BASE"
+          echo "::notice::The text of the pull request was checked. Diagrams in it are not."
