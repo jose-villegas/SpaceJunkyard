@@ -169,7 +169,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The caller paints this behind the objects the line might cross.
-        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1)
+        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1, float opacity = 1)
         {
             if (_tail == null)
             {
@@ -179,34 +179,35 @@ namespace SpaceJunkyard.Presentation
             }
             var delta = mark - centre;
             var distance = delta.magnitude;
-            if (!(distance > 0 && scale > 0))
+            if (!(distance > 0 && scale > 0 && opacity > 0))
             {
                 return;
             }
             var direction = delta / distance;
             var side = new Vector2(-direction.y, direction.x);
             var end = centre + direction * Mathf.Min(distance, 17 * scale);
+            var tint = new Color(1, 1, 1, opacity);
             // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.
             for (var layer = 3; layer > 0; layer--)
             {
                 var shade = colors.BeadShadow;
-                shade.a *= (4 - layer) / 5f;
+                shade.a *= opacity * (4 - layer) / 5f;
                 Tip(pen, centre, direction, side, end, scale, shade, layer);
             }
             if (distance > 19 * scale)
             {
                 // Overlap under the opaque tip so antialiasing cannot leave a seam.
-                Leader(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target);
+                Leader(pen, centre, mark, colors.Rim * tint, (ClayFaces.Colour(_bead) ?? colors.Target) * tint);
             }
-            Tip(pen, centre, direction, side, end, scale, colors.BeadTip, 0);
+            Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
         }
 
-        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, OrbitColors colors, Color face)
+        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Color rim, Color face)
         {
             for (var pass = 0; pass < 2; pass++)
             {
                 pen.lineWidth = pass == 0 ? 3.4f : 1.5f;
-                pen.strokeColor = pass == 0 ? colors.Rim : face;
+                pen.strokeColor = pass == 0 ? rim : face;
                 pen.BeginPath();
                 pen.MoveTo(start);
                 pen.LineTo(mark);

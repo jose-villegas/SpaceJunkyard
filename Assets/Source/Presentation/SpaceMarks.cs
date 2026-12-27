@@ -45,6 +45,7 @@ namespace SpaceJunkyard.Presentation
         private int _count;
         private int _blocked;
         private int _shown;
+        private float _targetOpacity = 1;
         private Vector2 _target;
         private Vector2 _vessel;
         private float _radius;
@@ -311,6 +312,11 @@ namespace SpaceJunkyard.Presentation
 
         private void Show(ReadOnlySpan<LabelSeat> seats, bool changed)
         {
+            if (_targetOpacity != _places.TargetOpacity)
+            {
+                _targetOpacity = _places.TargetOpacity;
+                _labels[Target].parent.style.opacity = _targetOpacity;
+            }
             var shown = 0;
             FloatingLabel clock = null;
             foreach (var seat in seats)
@@ -406,7 +412,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (start != stop && ClearLine(key, start, stop))
                 {
-                    _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale);
+                    _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale, key == Target ? _targetOpacity : 1);
                 }
                 if ((key == Low || key == High) && Vector2.Distance(end, _vessel) > _clearance + 2)
                 {

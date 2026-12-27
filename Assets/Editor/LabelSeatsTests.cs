@@ -370,7 +370,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ABlockedReturnWaitsAndResumesFromTheVisibleBead()
+        public void ABlockedReturnFadesOnceAndMovesOnlyWhileInvisible()
         {
             var labels = StartBlocked(Vector2.UnitY, out _);
             var walls = new[]
@@ -379,17 +379,39 @@ namespace SpaceJunkyard.Tests
                 new LabelBox(Center - new Vector2(25, 0), new Vector2(12, 160))
             };
             _places.Place(View(walls), labels, 4, 1);
-            for (var i = 0; i <= 20; i++)
+            var old = _places.Place(View(walls), labels, 4, 2)[0].Bead;
+            var outAt = -1;
+            var moved = false;
+            var back = false;
+            for (var i = 1; i <= 90; i++)
             {
                 var seat = _places.Place(View(walls), labels, 4, 2 + i / 60.0)[0];
-                Assert.Greater(seat.Bead.Y, Center.Y);
+                var opacity = _places.TargetOpacity;
+                if (seat.Bead.Y > Center.Y && opacity < 1)
+                {
+                    Assert.AreEqual(old, seat.Bead);
+                    Assert.IsFalse(moved);
+                    outAt = outAt < 0 ? i : outAt;
+                }
+                if (seat.Bead.Y < Center.Y && !moved)
+                {
+                    Assert.Greater(outAt, 0);
+                    Assert.AreEqual(0, opacity);
+                    moved = true;
+                }
+                if (moved && opacity > 0 && opacity < 1)
+                {
+                    back = true;
+                }
+                if (outAt > 0 && i - outAt >= 18)
+                {
+                    Assert.AreEqual(1, opacity);
+                    Assert.Less(seat.Bead.Y, Center.Y);
+                }
+                old = seat.Bead;
             }
+            Assert.IsTrue(back);
             Assert.IsFalse(_places.Gliding);
-            var resume = _places.Place(View(), labels, 4, 10)[0];
-            Assert.Greater(resume.Bead.Y, Center.Y);
-            Assert.IsTrue(_places.Gliding);
-            var end = _places.Place(View(), labels, 4, 10.21)[0];
-            Assert.Less(end.Bead.Y, Center.Y);
         }
 
         [Test]
@@ -403,12 +425,87 @@ namespace SpaceJunkyard.Tests
                 ship[0] = new LabelBox(Center + new Vector2(60 - i, -32), new Vector2(16));
                 var seat = _places.Place(View(protect: ship), labels, 4, i / 60.0)[0];
                 Assert.IsFalse(seat.Box.Overlaps(ship[0], 6));
-                Assert.Less(Vector2.Distance(last.Bead, seat.Bead), 30, $"Frame {i}");
+                if (_places.TargetOpacity > 0)
+                {
+                    Assert.Less(Vector2.Distance(last.Bead, seat.Bead), 30, $"Frame {i}");
+                }
                 last = seat;
             }
             Assert.AreEqual(Center.X, last.Bead.X);
             Assert.Less(last.Bead.Y, Center.Y);
             Assert.IsFalse(_places.Gliding);
+        }
+
+        [Test]
+        public void AtTheRightEdgeTheSignStillReturnsAbove()
+        {
+            var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
+            var panels = new[]
+            {
+                new LabelBox(new Vector2(419, 86), new Vector2(48)),
+                new LabelBox(new Vector2(440, 169), new Vector2(24, 50))
+            };
+            var target = At(0, LabelSign.Magnet, 0, true);
+            target.Point = new Vector3(new Vector2(440, 213) - sky.Center, 100);
+            target.Outward = Vector2.UnitY;
+            var labels = new[] { target };
+            var view = new LabelView(sky, sky.Center, 100, 100, panels, default, default);
+            Assert.Greater(_places.Place(view, labels, 4, 0)[0].Bead.Y, 213);
+            view = new LabelView(sky, sky.Center, 100, 100, panels.AsSpan(0, 1), default, default);
+            LabelSeat seat = default;
+            for (var i = 1; i <= 108; i++)
+            {
+                seat = _places.Place(view, labels, 4, i / 60.0)[0];
+            }
+            Assert.Less(seat.Bead.Y, 213);
+            Assert.AreEqual(440, seat.Bead.X);
+            Assert.IsFalse(_places.Gliding);
+        }
+
+        [TestCase(6, false)]
+        [TestCase(60, false)]
+        [TestCase(300, false)]
+        [TestCase(6, true)]
+        [TestCase(60, true)]
+        [TestCase(300, true)]
+        public void TheTargetKeepsItsSignWhenPassingTheShip(int speed, bool panel)
+        {
+            var sky = new LabelBox(new Vector2(422.5f, 195.5f), new Vector2(845, 391));
+            var panels = new[] { new LabelBox(new Vector2(422, 83), new Vector2(236, 166)) };
+            var ship = new[] { new LabelBox(sky.Center, new Vector2(22)) };
+            var view = new LabelView(sky, sky.Center, 100, 100, panels.AsSpan(0, panel ? 1 : 0), ship, default);
+            var labels = new[] { At(0, LabelSign.Magnet, 0, true), At(1, LabelSign.Timer, 0, number: 325) };
+            labels[0].Outward = -Vector2.UnitX;
+            labels[1].Point = new Vector3(-175, 100, 100);
+            labels[1].Radius = 9;
+            var far = 0;
+            var longest = 0;
+            var worst = 0f;
+            var last = Vector2.Zero;
+            var fade = -60;
+            var opacity = 1f;
+            for (var i = 0; i <= 300 * 60 / speed; i++)
+            {
+                labels[0].Point = new Vector3(i * speed / 60f - 130, panel ? -23 : 6.5f, 100);
+                var seat = _places.Place(view, labels, 4, i / 60.0)[0];
+                if (opacity == 1 && _places.TargetOpacity < 1)
+                {
+                    Assert.GreaterOrEqual(i - fade, 36);
+                    fade = i;
+                }
+                if (i > 0 && opacity > 0 && _places.TargetOpacity > 0)
+                {
+                    Assert.Less(Vector2.Distance(last, seat.Bead), 30);
+                }
+                last = seat.Bead;
+                opacity = _places.TargetOpacity;
+                var distance = Vector2.Distance(seat.Bead, seat.Mark);
+                worst = Math.Max(worst, distance);
+                far = distance > 80 ? far + 1 : 0;
+                longest = Math.Max(longest, far);
+            }
+            Assert.LessOrEqual(longest, 12, $"Worst distance: {worst}");
+            Assert.Less(worst, 110);
         }
 
         [Test]
