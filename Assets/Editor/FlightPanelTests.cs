@@ -2,11 +2,13 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Accessibility;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -87,6 +89,77 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Sign above word, both whole and in one ink, in buttons as large as ever. All words of a row have one size.
+        [UnityTest]
+        public IEnumerator Flight_OrdersCarryTheirSignInEveryLanguage()
+        {
+            yield return new EnterPlayMode();
+            // Launched from the yard, so the ship has a berth to come back to.
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return EnterYard();
+            LoadMochi();
+            Press("launch");
+            yield return EnterFlight();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                yield return CheckOrders("sell", "coins");
+                yield return Sell(Ship(World), 5);
+                yield return CheckOrders("refit", "pencil-ruler");
+            }
+            finally
+            {
+                var text = (Localizer)LocalizerHost.Current;
+                text.Use(text.Source);
+                settings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        private IEnumerator CheckOrders(string second, string sign)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var orders = new[] { (Button: _root.Q<Button>("collect"), Sign: "magnet"), (Button: _root.Q<Button>(second), Sign: sign) };
+            var sizes = new HashSet<float>();
+            foreach (var screen in FlightScreens().Concat(UiSize.Choices.SelectMany(size => new[]
+                         { ("Tablet", 2360, 1640, 264f, 0f, size), ("Desktop", 1600, 900, 96f, 0f, size) })))
+            {
+                yield return UseFlightScreen(screen, resources);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                yield return LocksSettle(_root);
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    yield return null;
+                    foreach (var (button, picture) in orders)
+                    {
+                        var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{button.text}'";
+                        var (look, room) = (button.resolvedStyle, button.contentRect);
+                        Assert.IsTrue(Shown(button), $"{where} is hidden");
+                        Assert.AreEqual(44, button.layout.height, 0.6f, where);
+                        Assert.AreEqual(picture, look.backgroundImage.texture?.name, where);
+                        AssertColour(look.color, look.unityBackgroundImageTintColor, $"{where}: one ink");
+                        var words = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                        Assert.LessOrEqual(words.x, room.width + 0.5f, $"{where} is cut");
+                        // Scripts with tall lines have as much air above their letters.
+                        Assert.LessOrEqual(words.y, room.height + 1, $"{where} reaches into its sign");
+                        Assert.GreaterOrEqual(look.fontSize * DpPerPoint, 10.95f, where);
+                        Assert.AreEqual(orders[0].Button.resolvedStyle.fontSize, look.fontSize, $"{where}: one size");
+                        sizes.Add(look.fontSize);
+                    }
+                }
+                text.Use(text.Source);
+            }
+            CollectionAssert.AreEquivalent(new[] { 11f, 13f, 14f }, sizes, "One size to a layout");
+        }
+
         // The badge is the same for every state and pinned over the corner of the icon.
         private void CheckBadge(string where)
         {
@@ -94,6 +167,21 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Shown(_root.Q("ship-state")), where);
             Assert.AreEqual(icon.xMax + 3, badge.xMax, 1, where);
             Assert.AreEqual(icon.yMin - 3, badge.yMin, 1, where);
+        }
+
+        // The money at the top has a document of its own, which needs the palette too.
+        [UnityTest]
+        public IEnumerator TheMoneyIsGoldOpenAndClosed()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var closed = resources.Q(className: "closed-face");
+            var gold = PaletteTests.Named("money");
+            AssertColour(gold, resources.Q("cash").resolvedStyle.color, "The money");
+            yield return Fold(resources, "money-toggle", PanelSize.Icon);
+            AssertColour(gold, closed.Q(className: "fold-picture").resolvedStyle.unityBackgroundImageTintColor, "The coins on the closed panel");
+            AssertColour(gold, closed.Q(className: "fold-value").resolvedStyle.color, "The money on the closed panel");
         }
 
         // Open and closed, on every screen: what an icon shows stands in its middle. So does the picture under every badge
@@ -105,6 +193,8 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             HoldBattery(Ship(World));
             SetSale(Ship(World));
+            // Something to say all the time.
+            SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
             SetCash(2480);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
@@ -124,7 +214,7 @@ namespace SpaceJunkyard.Tests
                             yield return Fold(resources, name, size);
                             yield return CheckIcon(Icon(resources, name), size, $"{screen.Item1} at {screen.Item6}%, {name} {size}");
                         }
-                        _root.Q("again").EnableInClassList("over", true);
+                        ButtonRole.Give(_root.Q<Button>("again"), ButtonRole.Refused);
                         _root.Q<PanelBadge>("again-state").Show(MessageLevel.Error, BadgeSign.Money);
                         yield return LayoutSettles();
                         CheckBadges(size, $"{screen.Item1} at {screen.Item6}%, {size}");
@@ -167,11 +257,13 @@ namespace SpaceJunkyard.Tests
             var picture = face.Q(className: "fold-picture").worldBound;
             foreach (var value in face.Children().Skip(1).Where(Shown))
             {
-                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 0.51f, $"{where}: the picture covers its number");
+                // The box of a line begins above its digits.
+                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 1.51f, $"{where}: the picture covers its number");
             }
         }
 
-        // The sign gives the picture and the level the colour, whichever two come together.
+        // The sign gives the picture and the level the colour, whichever two come together. Only what is short has its own
+        // colour at every level, and shares its picture with another sign.
         [UnityTest]
         public IEnumerator EverySignHasItsPictureAtEveryLevel()
         {
@@ -181,20 +273,32 @@ namespace SpaceJunkyard.Tests
             _root.Q<SafeArea>().Add(badge);
             var look = badge.Q(className: "badge-sign").resolvedStyle;
             var colours = new HashSet<Color>();
+            var lacks = new Dictionary<BadgeSign, (string Colour, BadgeSign Like)>
+            {
+                [BadgeSign.Energy] = ("energy", BadgeSign.Empty), [BadgeSign.Empty] = ("energy", BadgeSign.Energy),
+                [BadgeSign.Fuel] = ("fuel", BadgeSign.Refueling)
+            };
             foreach (MessageLevel level in System.Enum.GetValues(typeof(MessageLevel)))
             {
                 badge.Show(level);
                 yield return LayoutSettles();
                 var colour = look.unityBackgroundImageTintColor;
                 Assert.IsTrue(colours.Add(colour), $"{level}: the colour of another level");
-                var pictures = new HashSet<Texture>();
+                var pictures = new Dictionary<BadgeSign, Texture>();
                 foreach (BadgeSign sign in System.Enum.GetValues(typeof(BadgeSign)))
                 {
                     badge.Show(level, sign);
                     yield return LayoutSettles();
-                    Assert.IsTrue(look.backgroundImage.texture != null && pictures.Add(look.backgroundImage.texture), $"{sign} at {level}: no picture of its own");
-                    Assert.AreEqual(colour, look.unityBackgroundImageTintColor, $"{sign} at {level}");
+                    var picture = look.backgroundImage.texture;
+                    Assert.IsNotNull(picture, $"{sign} at {level}: no picture");
+                    pictures.Add(sign, picture);
+                    AssertColour(lacks.TryGetValue(sign, out var lack) ? PaletteTests.Named(lack.Colour) : colour, look.unityBackgroundImageTintColor, $"{sign} at {level}");
                 }
+                foreach (var (sign, lack) in lacks)
+                {
+                    Assert.AreSame(pictures[lack.Like], pictures[sign], $"{sign} at {level}: the picture of {lack.Like}");
+                }
+                Assert.AreEqual(pictures.Count - 2, pictures.Values.Distinct().Count(), $"{level}: a picture for every other sign");
             }
             badge.RemoveFromHierarchy();
         }
@@ -208,6 +312,8 @@ namespace SpaceJunkyard.Tests
             {
                 var holder = badge.parent;
                 var at = $"{where}, {holder.name}";
+                // The messages open and close by themselves.
+                var own = holder.name == "message-panel" ? SizeOf(holder) : size;
                 if (!Shown(badge))
                 {
                     Assert.AreEqual(PanelSize.Icon, size, $"{at}: a badge that this test never sees");
@@ -215,7 +321,7 @@ namespace SpaceJunkyard.Tests
                 }
                 // A panel has its badge on its icon, of which one face shows.
                 var icon = holder.ClassListContains("fold") ? holder.Q<Button>(className: "fold-icon") : holder;
-                var face = holder == icon ? holder : icon.Q(className: size == PanelSize.Icon ? "closed-face" : "open-face");
+                var face = holder == icon ? holder : icon.Q(className: own == PanelSize.Icon ? "closed-face" : "open-face");
                 Assert.AreEqual(icon.worldBound.xMax + 3, badge.worldBound.xMax, 1, $"{at}: the one place of a badge");
                 Assert.AreEqual(icon.worldBound.yMin - 3, badge.worldBound.yMin, 1, $"{at}: the one place of a badge");
                 // It hangs over the corner, and over nothing else there is to press.
@@ -305,10 +411,11 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEquivalent(left, Folds(), "In the next game");
         }
 
+        // The messages are there only with something to say, and have a test of their own.
         private static List<VisualElement> FoldPanels()
         {
             return new[] { "Commands", "Resources" }.SelectMany(name => GameObject.Find(name).GetComponent<UIDocument>().rootVisualElement
-                .Query(className: "panel").Where(panel => panel.ClassListContains("fold")).ToList()).ToList();
+                .Query(className: "panel").Where(panel => panel.ClassListContains("fold") && panel.name != "message-panel").ToList()).ToList();
         }
 
         private static List<string> Folds()
@@ -316,85 +423,11 @@ namespace SpaceJunkyard.Tests
             return FoldPanels().Select(panel => $"{panel.name}:{SizeOf(panel)}").ToList();
         }
 
-        // While there is little height the values scroll, with less the last one touched wins, and the orders always stay.
-        [UnityTest]
-        public IEnumerator TheShipAndItsTipMakeRoomForEachOther()
-        {
-            yield return new EnterPlayMode();
-            yield return LaunchMochi();
-            HoldBattery(Ship(World));
-            _root = _flight;
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            var ship = _root.Q("selection-panel");
-            var values = _root.Q<ScrollView>("ship-values");
-            var meters = _root.Q("meters");
-            var tip = _root.Q("tip");
-            var message = tip.Q<Label>("tip-message");
-            try
-            {
-                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                tip.style.display = DisplayStyle.Flex;
-                message.text = "Tip";
-                yield return LayoutSettles();
-                Assert.AreEqual(meters.layout.height, values.layout.height, 0.6f, "Room for everything");
-                var scrolled = 0;
-                var lines = 1;
-                for (; SizeOf(ship) == PanelSize.Open; lines++)
-                {
-                    Assert.Less(lines, 20, "The ship never gives way");
-                    message.text = string.Join("\n", Enumerable.Repeat("Tip", lines));
-                    yield return LayoutSettles();
-                    CheckLeftColumn(resources, tip, ship, $"{lines} lines");
-                    if (SizeOf(ship) == PanelSize.Open && values.layout.height < meters.layout.height - 1)
-                    {
-                        scrolled++;
-                        Assert.GreaterOrEqual(values.layout.height, 1.7f * meters[0].layout.height, "Two rows, the second cut");
-                        yield return CheckFades(values, () => values.scrollOffset.y, y => values.scrollOffset = new Vector2(0, y),
-                            values.contentViewport, values.contentContainer, $"{lines} lines");
-                    }
-                }
-                Assert.Greater(scrolled, 0, "It scrolls before it gives way");
-                Assert.AreEqual(PanelSize.Line, SizeOf(ship));
-                Assert.IsTrue(Shown(tip) && Shown(_root.Q("collect")) && Shown(_root.Q("sell")));
-
-                // The player wants the ship, so the tip waits.
-                SpaceJunkyardTests.Submit(_root.Q<Button>("ship-toggle"));
-                yield return LayoutSettles();
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One tap brings it back");
-                Assert.IsFalse(Shown(tip));
-                Assert.AreEqual(meters.layout.height, values.layout.height, 0.6f);
-
-                // A new tip counts again, and once it is short there is room for both.
-                message.text += "\nTip";
-                yield return LayoutSettles();
-                Assert.AreEqual(PanelSize.Line, SizeOf(ship));
-                Assert.IsTrue(Shown(tip));
-                message.text = "Tip";
-                yield return LayoutSettles();
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "Back by itself");
-                Assert.IsTrue(Shown(tip));
-
-                // Closed by the player it stays closed, and the tip keeps its width.
-                var width = tip.layout.width;
-                yield return Fold(resources, "ship-toggle", PanelSize.Icon);
-                Assert.AreEqual(width, tip.layout.width, "The tip is as wide as the column");
-                Assert.IsTrue(Shown(tip));
-            }
-            finally
-            {
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(null);
-            }
-        }
-
-        private static void CheckLeftColumn(VisualElement resources, VisualElement tip, VisualElement ship, string where)
+        private static void CheckLeftColumn(VisualElement resources, VisualElement messages, VisualElement ship, string where)
         {
             var money = resources.Q("resources-panel").worldBound;
-            Assert.GreaterOrEqual(tip.worldBound.yMin, money.yMax, $"{where}: the tip covers the money");
-            Assert.LessOrEqual(tip.worldBound.yMax, ship.worldBound.yMin, $"{where}: the tip covers the ship's panel");
+            Assert.GreaterOrEqual(messages.worldBound.yMin, money.yMax, $"{where}: the messages cover the money");
+            Assert.LessOrEqual(messages.worldBound.yMax, ship.worldBound.yMin, $"{where}: the messages cover the ship's panel");
         }
 
         // From a warning up the level decides the sign, below that what the ship is doing. The closed map tells the arrival.
@@ -406,9 +439,9 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(World);
             HoldBattery(ship);
             var badge = _flight.Q("ship-state");
-            var arrival = _flight.Q("orbit-toggle").Q<Label>(className: "fold-value");
+            var arrival = _flight.Q("folded-clock");
             yield return Within(5, () => Says(badge, "info", "idle"));
-            Assert.AreEqual("", arrival.text);
+            Assert.IsFalse(Shown(arrival));
             foreach (var phase in new[] { CollectionPhase.NoFuelRoute, CollectionPhase.NoBuyer })
             {
                 SetPhase(ship, phase);
@@ -420,9 +453,23 @@ namespace SpaceJunkyard.Tests
                 yield return SetCharge(ship, charge);
                 Assert.IsTrue(Says(badge, "error"), $"At {charge:P0}");
             }
+            // It takes no order until it has charged a little. Nothing waits for that, so the sign keeps still.
             SetPhase(ship, CollectionPhase.Idle);
-            yield return Within(5, () => Says(badge, "warning"));
+            yield return Within(5, () => Says(badge, "warning", "empty"));
+            AssertColour(PaletteTests.Named("energy"), badge.Q(className: "badge-sign").resolvedStyle.unityBackgroundImageTintColor, "Empty");
+            Assert.IsFalse(((PanelBadge)badge).Moving, "No work waits");
+            Assert.IsFalse(_flight.Q("collect").enabledSelf);
+            yield return SetCharge(ship, 0.005);
+            yield return Within(5, () => Says(badge, "info", "idle"));
+            Assert.IsTrue(_flight.Q("collect").enabledSelf, "Gone as soon as it takes orders");
+            // Energy first, which stops the work at once.
+            SetFuel(ship, 0.1);
+            Work(ship);
+            yield return Within(5, () => Says(badge, "warning", "energy"));
             yield return SetCharge(ship, 0.9);
+            yield return Within(5, () => Says(badge, "warning", "fuel"));
+            SetFuel(ship, 1);
+            SetPhase(ship, CollectionPhase.Idle);
             yield return Within(5, () => Says(badge, "info", "idle"));
             // Too little for the burns of an order, however full the battery looks.
             var energy = World.GetComponentData<ShipEnergy>(ship);
@@ -433,17 +480,17 @@ namespace SpaceJunkyard.Tests
             {
                 yield return null;
             }
-            Assert.AreEqual("", Tip(), "Nobody is told what to do next");
+            Assert.AreEqual("", Said(), "Nobody is told what to do next");
             SetPhase(ship, CollectionPhase.Searching);
-            yield return Within(5, () => Says(badge, "warning") && Tip() == "");
+            yield return Within(5, () => Says(badge, "warning", "energy") && Said() == "");
             Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
             _root = _flight;
             foreach (var size in new[] { PanelSize.Line, PanelSize.Icon, PanelSize.Open })
             {
                 yield return Fold(null, "ship-toggle", size);
-                Assert.IsTrue(Shown(badge) && Says(badge, "warning"), $"{size}: why does it stay?");
-                Assert.AreEqual("", Tip(), $"{size}: said once");
+                Assert.IsTrue(Shown(badge) && Says(badge, "warning", "energy"), $"{size}: why does it stay?");
+                Assert.AreEqual("", Said(), $"{size}: said once");
             }
             SetPhase(ship, CollectionPhase.Idle);
             energy.Ignition = ignition;
@@ -454,15 +501,125 @@ namespace SpaceJunkyard.Tests
             yield return Within(10, () => Says(badge, "info", "flying"));
             yield return null;
             Assert.AreNotSame(sign, badge.Q(className: "badge-sign").resolvedStyle.backgroundImage.texture, "Another sign");
-            StringAssert.IsMatch(@"^\d+:\d{2}$", arrival.text);
-
-            // Open, the map says it itself.
+            StringAssert.IsMatch(@"^\d+:\d{2}$", Figures(arrival));
+            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            bridge.RequestPause(true);
+            yield return Within(5, () => bridge.Paused);
+            var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
+            var hidden = $"{seconds / 60}:{seconds % 60:00}";
+            Assert.AreEqual(hidden, Figures(arrival), "The closed icon counts down to the meeting");
             yield return Fold(null, "orbit-toggle", PanelSize.Open);
-            var hidden = arrival.text;
+            Assert.AreEqual(hidden, Figures(_flight.Q("map-clock")));
+            bridge.RequestPause(false);
             yield return Wait(1.5f);
-            Assert.AreEqual(hidden, arrival.text);
+            Assert.AreEqual(hidden, Figures(arrival));
             yield return Fold(null, "orbit-toggle", PanelSize.Icon);
-            yield return Within(2, () => arrival.text != hidden);
+            yield return Within(2, () => Figures(arrival) != hidden);
+        }
+
+        [UnityTest]
+        public IEnumerator TheReaderFollowsTheMapUntilFlightEnds()
+        {
+            yield return new EnterPlayMode();
+            var previous = AssistiveSupport.screenReaderStatusOverride;
+            try
+            {
+                AssistiveSupport.screenReaderStatusOverride = AssistiveSupport.ScreenReaderStatusOverride.ForceEnabled;
+                yield return FlyWithOrbit(false);
+                var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+                yield return Within(60, () => bridge.CanCollect && AssistiveSupport.activeHierarchy != null);
+                yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+                Assert.IsTrue(bridge.RequestCollection());
+                yield return Within(10, () => Shown(_root.Q("folded-clock")));
+                bridge.RequestPause(true);
+                yield return Within(5, () => bridge.Paused);
+                var ship = bridge.Selected;
+                var flight = World.GetComponentData<OrbitTransfer>(ship);
+                yield return ReadAndToggleMap((int)System.Math.Ceiling(flight.UntilArrival), bridge.Exposure.Ends);
+
+                // Pause after the meeting, while the second burn is still running.
+                var orbit = World.GetComponentData<Orbiter>(ship);
+                var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+                flight.Advance(ref orbit, mass, (flight.UntilArrival + flight.Remaining) / 2);
+                Assert.IsTrue(flight.Circularizing && flight.Remaining > 0 && flight.UntilArrival < 0);
+                World.SetComponentData(ship, orbit);
+                World.SetComponentData(ship, flight);
+                yield return Within(5, () => !Shown(_root.Q("map-clock")));
+                yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+                Assert.IsFalse(Shown(_root.Q("folded-clock")));
+                Assert.AreEqual(LocalizerHost.Current.Get("hud.orbit"), AssistiveSupport.activeHierarchy.rootNodes[0].label);
+                yield return Fold(null, "orbit-toggle", PanelSize.Open);
+                Assert.IsFalse(Shown(_root.Q("map-clock")));
+                yield return OpenYard();
+                Assert.IsNull(AssistiveSupport.activeHierarchy);
+            }
+            finally
+            {
+                AssistiveSupport.screenReaderStatusOverride = previous;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheReaderLeavesTheMapDuringRefitAndReturnsWithFlight()
+        {
+            yield return new EnterPlayMode();
+            var previous = AssistiveSupport.screenReaderStatusOverride;
+            try
+            {
+                AssistiveSupport.screenReaderStatusOverride = AssistiveSupport.ScreenReaderStatusOverride.ForceEnabled;
+                yield return LaunchMochi();
+                yield return Sell(Ship(World), 10);
+                yield return Within(5, () => AssistiveSupport.activeHierarchy != null);
+                var state = AssistiveSupport.activeHierarchy.rootNodes[0].state;
+                yield return OpenBay();
+                Assert.IsNull(AssistiveSupport.activeHierarchy, "The flight is still loaded under the refit");
+                Press("cancel");
+                yield return LeaveBay();
+                yield return Within(5, () => AssistiveSupport.activeHierarchy != null);
+                var restored = AssistiveSupport.activeHierarchy.rootNodes[0];
+                Assert.AreEqual(AccessibilityRole.Button, restored.role);
+                Assert.AreEqual(LocalizerHost.Current.Get("hud.orbit"), restored.label);
+                Assert.AreEqual(state, restored.state);
+                Assert.IsTrue(Field<System.Func<bool>>(restored, "invoked")());
+                yield return Within(5, () => restored.state != state);
+            }
+            finally
+            {
+                AssistiveSupport.screenReaderStatusOverride = previous;
+            }
+        }
+
+        private IEnumerator ReadAndToggleMap(int seconds, MapEnds ends)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            var toggle = _root.Q<Button>("orbit-toggle");
+            var expected = $"{seconds / 60}:{seconds % 60:00}";
+            foreach (var open in new[] { false, true, false })
+            {
+                text.Use(text.Set.Find(open ? "de" : "ja"));
+                yield return LayoutSettles();
+                var rows = AssistiveSupport.activeHierarchy.rootNodes.Where(row => row.isActive).ToArray();
+                Assert.AreEqual(open ? 3 : 1, rows.Length);
+                var button = rows[0];
+                Assert.AreEqual(AccessibilityRole.Button, button.role);
+                StringAssert.StartsWith(text.Get("hud.orbit"), button.label);
+                Assert.AreEqual(open ? AccessibilityState.Expanded : AccessibilityState.None, button.state);
+                StringAssert.Contains(text.Format("map.arrival", "m", seconds / 60, "s", seconds % 60),
+                    open ? rows[1].label : button.label);
+                if (open)
+                {
+                    StringAssert.Contains(text.Format("map.pe", "p", ends.Low.Value / 10.0), rows[2].label);
+                    StringAssert.Contains(text.Format("map.ap", "a", ends.High.Value / 10.0), rows[2].label);
+                }
+                Assert.AreEqual(expected, Figures(_root.Q(open ? "map-clock" : "folded-clock")));
+                // Unity exposes the events but only the device can send them.
+                Field<System.Action<AccessibilityNode, bool>>(button, "focusChanged")(button, true);
+                Assert.AreSame(toggle, toggle.panel.focusController.focusedElement);
+                Assert.IsTrue(Field<System.Func<bool>>(button, "invoked")());
+                yield return Within(5, () => Shown(_root.Q("map-clock")) != open);
+                Assert.AreEqual(expected, Figures(_root.Q(open ? "folded-clock" : "map-clock")));
+            }
+            text.Use(text.Source);
         }
 
         private static bool Says(VisualElement badge, params string[] looks)
