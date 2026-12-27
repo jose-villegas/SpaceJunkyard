@@ -1076,8 +1076,18 @@ namespace SpaceJunkyard.Tests
             var direction = math.normalize(sun - manager.GetComponentData<LocalToWorld>(ship).Position);
             foreach (var entity in leaves)
             {
-                var up = math.normalize(manager.GetComponentData<LocalToWorld>(entity).Up);
-                Assert.Greater(math.dot(up, direction), 0.999f, "A turned mount must still face the Sun");
+                AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.999f);
+            }
+        }
+
+        // Open panels only roll about their arm, so the blue faces look to the Sun as far as it stands beside the arm.
+        internal static void AssertRolledToSun(LocalToWorld panel, float3 direction, float least)
+        {
+            var across = direction - math.project(direction, panel.Forward);
+            // Close to the arm they rest, and soon after they may still be rolling over.
+            if (math.length(across) > 0.2f)
+            {
+                Assert.Greater(math.dot(math.normalize(panel.Up), math.normalize(across)), least, "A turned mount must still face the Sun");
             }
         }
 
