@@ -303,7 +303,7 @@ namespace SpaceJunkyard.Presentation
             var piece = 0;
             for (var i = 0; i < _draft.Blueprint.Parts.Count; i++)
             {
-                if (_draft.Blueprint.Parts[i].Id == ShipClay.Hull)
+                if (!ShipClay.IsPiece(_draft.Blueprint.Parts[i]))
                 {
                     continue;
                 }

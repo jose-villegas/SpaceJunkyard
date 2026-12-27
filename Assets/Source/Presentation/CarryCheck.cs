@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Presentation
             var piece = 0;
             for (var i = 0; i < part; i++)
             {
-                piece += blueprint.Parts[i].Id != ShipClay.Hull ? 1 : 0;
+                piece += ShipClay.IsPiece(blueprint.Parts[i]) ? 1 : 0;
             }
             var without = new PartSet();
             without.Add(piece);
@@ -82,7 +82,9 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 var attachment = new ShipAttachment(Field);
-                Result.Value = new Answer { With = attachment.Attach(), Without = attachment.Attach(Without) };
+                var without = attachment.Attach(Without);
+                // Whatever holds without the part holds with it too, so only the part and what it carries are left to look at.
+                Result.Value = new Answer { With = attachment.Attach(default, without), Without = without };
             }
         }
     }

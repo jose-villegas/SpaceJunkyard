@@ -37,6 +37,12 @@ namespace SpaceJunkyard.Presentation
             return field;
         }
 
+        // Whether a part has a piece in the field. Pieces come in the order of their parts.
+        internal static bool IsPiece(ShipPart part)
+        {
+            return IsClay(part.Id, out _);
+        }
+
         // How far the clay reaches from the ship's centre in orbit. Wings fold and unfold, so like flames they do not count.
         internal static float FlightReach(in ClayField field)
         {

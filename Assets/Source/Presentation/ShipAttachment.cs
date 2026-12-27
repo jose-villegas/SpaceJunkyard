@@ -60,7 +60,7 @@ namespace SpaceJunkyard.Presentation
             var piece = 0;
             for (var i = 0; i < blueprint.Parts.Count; i++)
             {
-                if (blueprint.Parts[i].Id != ShipClay.Hull && !attached.Contains(piece++))
+                if (ShipClay.IsPiece(blueprint.Parts[i]) && !attached.Contains(piece++))
                 {
                     loose.Add(i);
                 }
@@ -69,11 +69,12 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Soft pieces that hold each other form a group with one surface. A hard piece stands alone. Starting from the
-        // hull, groups and hard pieces then hold each other in any order. The pieces left out neither hold nor are held.
-        internal PartSet Attach(PartSet without = default)
+        // hull, groups and hard pieces then hold each other in any order. The pieces left out neither hold nor are held. Those
+        // known to be attached are not looked at again.
+        internal PartSet Attach(PartSet without = default, PartSet known = default)
         {
             var soft = new PartSet();
-            var attached = new PartSet();
+            var attached = known;
             for (var i = 0; i < _field.Pieces.Length; i++)
             {
                 if (without.Contains(i))
@@ -84,7 +85,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     soft.Add(i);
                 }
-                if (HoldsHull(Solid(i)))
+                if (!known.Contains(i) && HoldsHull(Solid(i)))
                 {
                     attached.Add(i);
                 }
