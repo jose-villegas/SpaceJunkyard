@@ -315,6 +315,7 @@ namespace SpaceJunkyard.Presentation
             if (!enabled)
             {
                 _flight.LetGo();
+                _afterReceipt.Pause();
                 _why.Clear();
             }
             ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);

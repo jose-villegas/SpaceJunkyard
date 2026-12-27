@@ -416,6 +416,9 @@ Button {
 .message-place.taken {
     height: 52px;
 }
+.message-place.receipt {
+    justify-content: flex-end;
+}
 #messages .pop-up {
     position: absolute;
     left: 0;

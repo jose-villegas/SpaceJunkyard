@@ -228,10 +228,15 @@ namespace SpaceJunkyard.Tests
                 Assert.Greater(closing, 0, "the receipt's place closes with a height transition");
 
                 // A ship crossing the already free seat is no reason to hide or move a visible answer.
+                yield return LayoutSettles();
                 var seat = message.parent.layout;
                 var room = presenter.SideRoom().Value;
                 presenter.SideRoom = () => (room.Space, _flight.Q<SafeArea>().worldBound, room.TwoLines);
+                var clock = _flight.Q("simulation-panel");
+                var width = clock.layout.width;
+                clock.style.width = width - 4;
                 yield return LayoutSettles();
+                Assert.Less(clock.layout.width, width, "the panel change asks for a seat check");
                 Assert.IsTrue(message.Shown);
                 Assert.AreEqual(seat, message.parent.layout);
             }
@@ -257,6 +262,7 @@ namespace SpaceJunkyard.Tests
             {
                 UiMotion.Reduced = true;
                 yield return OpenCrowdedReceipt(resources);
+                var ship = Ship(World);
                 var messages = _flight.Q("messages");
                 var receipt = Lines().Single();
                 var presenter = FlightToast();
@@ -299,6 +305,8 @@ namespace SpaceJunkyard.Tests
                             }
                             Assert.AreEqual(RoleText.Bare(words), line.Words);
                             Assert.IsTrue(Inside(message.worldBound, line.worldBound), $"{language.Code}: {words} leaves the toast");
+                            Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, ship)),
+                                $"{language.Code}: {words} should use the available seat clear of the ship");
                         }
                         if (!receipt.Shown)
                         {
