@@ -587,11 +587,15 @@ Button.glyph.active {
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-/* Hangs on the side of the list like the filter on the tray. */
+/* A piece of the panel itself, which reaches in over its rim. */
 #designs-close {
     display: none;
     position: absolute;
-    left: -47px;
+    left: -48px;
+    width: 58px;
+    --kind: "panel";
+    --face: var(--panel);
+    background-position-x: left 11px;
     top: 16px;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
@@ -675,7 +679,7 @@ Button.glyph.active {
 }
 /* The soft end of its lists stays clear of the rim. */
 .compact #design {
-    padding: 8px 9px 11px 8px;
+    padding: 6px 9px 10px 8px;
 }
 .compact .side {
     top: 8px;

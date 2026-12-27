@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         private const int PageSize = 2048;
         // Clear pixels between two pictures.
         private const int Gap = 2;
+        // How far a face reaches into the one it is joined to, in points.
+        private const float JoinedRoom = 9;
 
         private readonly struct Picture
         {
@@ -170,16 +172,24 @@ namespace SpaceJunkyard.Presentation
         private static Color32 Pixel(in FacePaint paint, bool broad, Vector2 at, Vector2Int size, Vector4 corners, float scale)
         {
             var (distance, way) = Edge(at, size, corners);
-            if (Joined(corners, at.x < size.x / 2f) && (at.x < 0 || at.x > size.x))
+            var rim = 1f;
+            if (Joined(corners, at.x < size.x / 2f))
             {
-                return default;
+                // Its light and shadow end softly where it goes on in the other piece.
+                rim = Mathf.Clamp01((at.x < size.x / 2f ? at.x : size.x - at.x) / (JoinedRoom * scale));
             }
             // Colour times alpha, first the shadow and then the face over it.
             var sum = distance > -1 ? paint.Outside(Mathf.Max(0, distance / scale), way) : Color.clear;
+            sum *= rim;
             var cover = Mathf.Clamp01(0.5f - distance);
             if (cover > 0)
             {
                 var inside = paint.Inside(at / scale, Mathf.Max(0, -distance / scale), way);
+                if (rim < 1)
+                {
+                    inside = Color.Lerp(paint.Inside(at / scale, size.magnitude, way), inside, rim);
+                    cover = at.x < 0 || at.x > size.x ? 0 : cover;
+                }
                 if (cover >= 1)
                 {
                     return broad ? Grain(inside, at) : inside;

@@ -610,7 +610,7 @@
     height: 22px;
     -unity-background-image-tint-color: var(--sign);
     --kind: "sign";
-    --face: var(--button);
+    --face: rgba(0, 0, 0, 0);
 }
 /* Pushed in, the sign lies a little lower and further away. */
 .open-face > .fold-picture {
@@ -859,14 +859,14 @@
     padding-right: 36px;
 }
 .compact.slim #resources-panel.open {
-    width: 157px;
+    width: 152px;
 }
 .compact.slim #messages {
     width: 152px;
 }
 /* Room for a million. */
 .compact.slim #cash {
-    padding: 0 8px 0 53px;
+    padding: 0 2px 0 53px;
 }
 .compact.slim #ship-name, .compact.slim #fuel-label, .compact.slim #energy-label, .compact.slim #cargo-label,
 .compact.slim .gauge, .compact.slim #orbit-key, .compact.slim #light-key {

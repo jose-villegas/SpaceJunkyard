@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Presentation
         private FaceTone? _tone;
         private Color _face;
         private bool _pressed;
+        private IVisualElementScheduledItem _follow;
         private Vector2 _stretch = Vector2.one;
 
         internal static SkinLight Skin { get; set; }
@@ -31,6 +32,10 @@ namespace SpaceJunkyard.Presentation
             _element = element;
             _draw = Draw;
             element.RegisterCallback<CustomStyleResolvedEvent>(_ => Read());
+            // Unity does not draw anew for a colour on its way, and the sign would keep one from the middle of it.
+            element.RegisterCallback<TransitionRunEvent>(Follow);
+            element.RegisterCallback<TransitionEndEvent>(Follow);
+            element.RegisterCallback<TransitionCancelEvent>(Follow);
             Read();
         }
 
@@ -42,6 +47,25 @@ namespace SpaceJunkyard.Presentation
                 GoFirst();
             }
             _pressed = pressed;
+        }
+
+        private void Follow(EventBase evt)
+        {
+            if (evt.target != _element || _kind == null)
+            {
+                return;
+            }
+            var running = evt is TransitionRunEvent;
+            _follow ??= _element.schedule.Execute(_element.MarkDirtyRepaint).Every(0);
+            if (running)
+            {
+                _follow.Resume();
+            }
+            else
+            {
+                _follow.Pause();
+                _element.MarkDirtyRepaint();
+            }
         }
 
         internal void Stretch(Vector2 scale)
@@ -95,7 +119,8 @@ namespace SpaceJunkyard.Presentation
             var corners = Vector4.Min(Vector4.one * most, new Vector4(style.borderTopLeftRadius, style.borderTopRightRadius,
                 style.borderBottomRightRadius, style.borderBottomLeftRadius));
             // The one place that decides how a face is drawn.
-            if (_kind.Layers.Length > 0)
+            // A sign on a face has none of its own.
+            if (_face.a > 0)
             {
                 FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch);
             }

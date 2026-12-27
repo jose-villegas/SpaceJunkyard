@@ -40,7 +40,7 @@
 }
 .does-go > .sign, .does-trade > .sign, .does-take > .sign {
     --kind: "sign";
-    --face: var(--button);
+    --face: rgba(0, 0, 0, 0);
 }
 .does-go > .sign {
     -unity-background-image-tint-color: var(--go-ink);

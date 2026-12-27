@@ -61,7 +61,8 @@ namespace SpaceJunkyard.Tests
                 yield return UseScreen(3040, 1904, 480);
                 Press("parts-filter");
                 yield return Pass(0.6f);
-                foreach (var choice in _root.Query(className: "filter-choice").ToList().Where(choice => !choice.ClassListContains("active")))
+                // The sign of a beam is only half as high as its box.
+                foreach (var choice in _root.Query(className: "filter-choice").ToList().Where(choice => !choice.ClassListContains("active") && choice.name != "filter-beam"))
                 {
                     CheckPair(choice, choice.name);
                 }

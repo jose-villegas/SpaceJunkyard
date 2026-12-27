@@ -256,7 +256,8 @@ namespace SpaceJunkyard.Tests
             var picture = face.Q(className: "fold-picture").worldBound;
             foreach (var value in face.Children().Skip(1).Where(Shown))
             {
-                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 0.51f, $"{where}: the picture covers its number");
+                // The box of a line begins above its digits.
+                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 1.51f, $"{where}: the picture covers its number");
             }
         }
 

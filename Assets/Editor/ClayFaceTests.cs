@@ -30,6 +30,7 @@ namespace SpaceJunkyard.Tests
             // Pushed in like the round button that is on. On its way it uses the one picture it has.
             var lump = _flight.Q("speeds").Q(className: "choice-lump");
             Assert.AreEqual(PaletteTests.Named("chosen"), (Color32)ClayFaces.Colour(lump).Value);
+            _root = _flight;
             yield return OpenTime();
             PressFlight("speed-1");
             yield return Seconds(0.5f);

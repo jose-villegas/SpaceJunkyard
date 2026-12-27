@@ -390,7 +390,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual((Color32)(on ? Lump : Element).resolvedStyle.color, (Color32)Sign(button), $"{where}: {button.name}");
                 }
                 Assert.Less(PaletteTests.Face(Buttons[chosen]).a, 0.01f, $"{where}: a face over the lump");
-                Assert.Greater(Contrast(Sign(Buttons[chosen]), Lump.resolvedStyle.backgroundColor), 4.5f, $"{where}: hard to read");
+                Assert.Greater(Contrast(Sign(Buttons[chosen]), PaletteTests.Face(Lump)), 4.5f, $"{where}: hard to read");
             }
 
             internal void CheckInside(string where)
@@ -404,7 +404,7 @@ namespace SpaceJunkyard.Tests
             internal void CheckLocked()
             {
                 Assert.IsFalse(Lump.enabledInHierarchy);
-                AssertColour(PaletteTests.Named("chosen"), Lump.resolvedStyle.backgroundColor, "The lump");
+                AssertColour(PaletteTests.Named("chosen"), PaletteTests.Face(Lump), "The lump");
                 foreach (var button in Buttons)
                 {
                     Assert.AreEqual(1, button.resolvedStyle.opacity, 0.01f, button.name);
