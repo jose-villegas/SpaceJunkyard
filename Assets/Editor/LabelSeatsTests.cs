@@ -257,6 +257,24 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AnApsisInAGapBetweenPanelsNeedsAVisibleLeader()
+        {
+            var panels = new[]
+            {
+                new LabelBox(Center - new Vector2(32, 0), new Vector2(48, 320)),
+                new LabelBox(Center + new Vector2(32, 0), new Vector2(48, 320))
+            };
+            var labels = new[] { At(0, LabelSign.Pe, 0, number: 260), At(1, LabelSign.Ap, 160) };
+            Assert.AreEqual(2, _places.Place(View(), labels, 4, 0).Length);
+            var view = View(panels);
+            Assert.IsTrue(view.Visible(labels[0].Point, out _, out _));
+            var seats = _places.Place(view, labels, 4, 1);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual(LabelSign.Ap, seats[0].First);
+            Assert.AreEqual(2, _places.Place(View(), labels, 4, 2).Length);
+        }
+
+        [Test]
         public void AMapCoveringTheLimbKeepsThePointerAndClockOnACompactPhone()
         {
             var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));

@@ -417,16 +417,9 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            if (_ship[0].Crosses(start, end, 1))
+            if (_ship[0].Crosses(start, end, 1) || !LabelView.ClearLine(_occupied.AsSpan(0, _blocked), start, end))
             {
                 return false;
-            }
-            for (var i = 0; i < _blocked; i++)
-            {
-                if (_occupied[i].Crosses(start, end, 1))
-                {
-                    return false;
-                }
             }
             for (var i = 0; i < Capacity; i++)
             {

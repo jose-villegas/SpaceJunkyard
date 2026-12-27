@@ -113,6 +113,20 @@ namespace SpaceJunkyard.Presentation
             return Sky.Fits(box) && ClearOf(box, _panels, gap) && ClearOf(box, _protected, gap);
         }
 
+        internal bool CanPointTo(LabelSeat seat) => ClearLine(_panels, seat.Bead, seat.Mark);
+
+        internal static bool ClearLine(ReadOnlySpan<LabelBox> panels, Vector2 start, Vector2 end)
+        {
+            foreach (var panel in panels)
+            {
+                if (panel.Crosses(start, end, 1))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         internal bool Covers(Vector3 center, float radius, Vector2 mark, float padding)
         {
             if (center.Z <= 0)

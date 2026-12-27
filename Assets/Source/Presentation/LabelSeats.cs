@@ -322,7 +322,8 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             Follow(view, ref seat, best, hold, now);
-            return true;
+            // A panel can cut the line even when the dot just clears its edge. Keep shared clocks.
+            return mark.Candidate.Sign is not (LabelSign.Pe or LabelSign.Ap) || view.CanPointTo(seat);
         }
 
         // A wide panel can leave only a narrow strip between the ship and the edge of the screen.
