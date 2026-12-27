@@ -169,7 +169,8 @@ namespace SpaceJunkyard.Tests
         {
             var point = At(latitude, longitude);
             Assert.Less(point.Land, -0.3f, name);
-            Assert.AreEqual(0, point.Height, name);
+            // Outside Burst the rounding of an edge leaves 0.00000003.
+            Assert.AreEqual(0, point.Height, 1e-6f, name);
         }
 
         [Test]
