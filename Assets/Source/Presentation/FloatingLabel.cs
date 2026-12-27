@@ -165,15 +165,15 @@ namespace SpaceJunkyard.Presentation
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1)
         {
             var face = _bead.resolvedStyle.backgroundColor;
-            pen.BeginPath();
-            pen.MoveTo(centre);
-            pen.LineTo(mark);
-            pen.lineWidth = 3;
-            pen.strokeColor = colors.Rim;
-            pen.Stroke();
-            pen.lineWidth = 1.5f;
-            pen.strokeColor = face;
-            pen.Stroke();
+            for (var pass = 0; pass < 2; pass++)
+            {
+                pen.lineWidth = pass == 0 ? 3 : 1.5f;
+                pen.strokeColor = pass == 0 ? colors.Rim : face;
+                pen.BeginPath();
+                pen.MoveTo(centre);
+                pen.LineTo(mark);
+                pen.Stroke();
+            }
 
             var direction = (mark - centre).normalized;
             var side = new Vector2(-direction.y, direction.x) * (6 * scale);

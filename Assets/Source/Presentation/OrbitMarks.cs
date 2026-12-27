@@ -10,22 +10,6 @@ namespace SpaceJunkyard.Presentation
             Vector2 ship, float clearance, bool joined, bool berth)
         {
             var size = radius > 10 ? 2.2f : 1.4f;
-            pen.lineJoin = LineJoin.Round;
-            pen.lineCap = LineCap.Round;
-            // Rebuild both strokes so the first cap does not keep the rim's width.
-            DrawCorners(pen, center, radius, ship, clearance, joined, colors.Rim, size + 2);
-            DrawCorners(pen, center, radius, ship, clearance, joined, colors.Target, size);
-            if (berth && !joined && Vector2.Distance(center, ship) > clearance + 3)
-            {
-                Dot(pen, center, size, colors.Target);
-            }
-        }
-
-        private static void DrawCorners(Painter2D pen, Vector2 center, float radius, Vector2 ship, float clearance,
-            bool joined, Color color, float width)
-        {
-            pen.strokeColor = color;
-            pen.lineWidth = width;
             for (var i = 0; i < 4; i++)
             {
                 var side = new Vector2((i & 1) == 0 ? 1 : -1, i < 2 ? 1 : -1);
@@ -35,11 +19,12 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                pen.BeginPath();
-                pen.MoveTo(corner - new Vector2(side.x * along, 0));
-                pen.LineTo(corner);
-                pen.LineTo(corner - new Vector2(0, side.y * along));
-                pen.Stroke();
+                Line(pen, colors, size, corner - new Vector2(side.x * along, 0),
+                    corner - new Vector2(0, side.y * along), corner);
+            }
+            if (berth && !joined && Vector2.Distance(center, ship) > clearance + 3)
+            {
+                Dot(pen, center, size, colors.Target);
             }
         }
 
@@ -48,34 +33,15 @@ namespace SpaceJunkyard.Presentation
             var at = new Vector2(pointer.Point.X, pointer.Point.Y);
             var forward = new Vector2(pointer.Direction.X, pointer.Direction.Y);
             var across = new Vector2(-forward.y, forward.x);
-            pen.lineCap = LineCap.Round;
-            pen.lineJoin = LineJoin.Round;
-            pen.BeginPath();
-            pen.MoveTo(at - forward * 3 - across * 7);
-            pen.LineTo(at + forward * 5);
-            pen.LineTo(at - forward * 3 + across * 7);
-            if (pointer.Slashed)
-            {
-                pen.MoveTo(at + new Vector2(-7, 9));
-                pen.LineTo(at + new Vector2(7, -9));
-            }
-            Stroke(pen, colors, 2.5f);
+            Line(pen, colors, 2.5f, at - forward * 3 - across * 7, at - forward * 3 + across * 7,
+                at + forward * 5, pointer.Slashed ? at : null);
         }
 
         internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, bool bar, float size)
         {
             var across = new Vector2(-forward.y, forward.x) * size;
-            pen.lineCap = LineCap.Round;
-            pen.lineJoin = LineJoin.Round;
-            pen.BeginPath();
             var back = bar ? at : at - forward * size;
-            pen.MoveTo(back + across);
-            if (!bar)
-            {
-                pen.LineTo(at);
-            }
-            pen.LineTo(back - across);
-            Stroke(pen, colors, size * 0.42f);
+            Line(pen, colors, size * 0.42f, back + across, back - across, bar ? null : at);
         }
 
         internal static void Dot(Painter2D pen, Vector2 center, float radius, Color color)
@@ -86,14 +52,43 @@ namespace SpaceJunkyard.Presentation
             pen.Fill();
         }
 
-        internal static void Stroke(Painter2D pen, OrbitColors colors, float width)
+        internal static void Ring(Painter2D pen, OrbitColors colors, Vector2 center)
         {
-            pen.strokeColor = colors.Rim;
-            pen.lineWidth = width + 2;
-            pen.Stroke();
-            pen.strokeColor = colors.Target;
-            pen.lineWidth = width;
-            pen.Stroke();
+            Dot(pen, center, 4, colors.Rim);
+            for (var pass = 0; pass < 2; pass++)
+            {
+                pen.strokeColor = pass == 0 ? colors.Rim : colors.Target;
+                pen.lineWidth = pass == 0 ? 3.5f : 1.5f;
+                pen.BeginPath();
+                pen.Arc(center, 4, 0, 360);
+                pen.Stroke();
+            }
+        }
+
+        // Painter2D can retain the first width at the caps and join when a path is stroked twice.
+        private static void Line(Painter2D pen, OrbitColors colors, float width, Vector2 start, Vector2 end,
+            Vector2? bend, Vector2? slash = null)
+        {
+            pen.lineCap = LineCap.Round;
+            pen.lineJoin = LineJoin.Round;
+            for (var pass = 0; pass < 2; pass++)
+            {
+                pen.strokeColor = pass == 0 ? colors.Rim : colors.Target;
+                pen.lineWidth = pass == 0 ? width + 2 : width;
+                pen.BeginPath();
+                pen.MoveTo(start);
+                if (bend.HasValue)
+                {
+                    pen.LineTo(bend.Value);
+                }
+                pen.LineTo(end);
+                if (slash.HasValue)
+                {
+                    pen.MoveTo(slash.Value + new Vector2(-7, 9));
+                    pen.LineTo(slash.Value + new Vector2(7, -9));
+                }
+                pen.Stroke();
+            }
         }
     }
 }

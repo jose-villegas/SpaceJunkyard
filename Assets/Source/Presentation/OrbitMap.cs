@@ -400,10 +400,7 @@ namespace SpaceJunkyard.Presentation
             DrawRoute(pen, false);
             DrawRoute(pen, true);
             var meeting = Project(_trip.Meeting.Local);
-            Dot(pen, meeting, 4, _colors.Rim);
-            pen.BeginPath();
-            pen.Arc(meeting, 4, 0, 360);
-            Stroke(pen, _colors, 1.5f);
+            Ring(pen, _colors, meeting);
             if (_extent > 50 && (_trip.Bars || _phase != TripPhase.Waiting))
             {
                 DrawDirections(pen, meeting);
