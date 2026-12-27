@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(row.enabledInHierarchy, $"{name} does not open");
                 Assert.AreEqual(1, row.resolvedStyle.opacity, 0.01f, $"{name}: grey by its colours, still easy to read");
                 Assert.AreEqual(TextAnchor.MiddleLeft, _root.Q($"{name}-note").resolvedStyle.unityTextAlign, $"{name}: in line with Mochi");
-                AssertColour(PaletteTests.Named("text-quiet"), _root.Q($"{name}-name").resolvedStyle.color, name);
+                AssertColour(PaletteTests.Named("locked-ink"), _root.Q($"{name}-name").resolvedStyle.color, name);
                 Assert.AreEqual("triangle-alert", row.Q(className: "mark").resolvedStyle.backgroundImage.texture?.name, name);
                 Tap(name);
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), $"{name}: the list stays");
@@ -280,7 +280,10 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             Assert.AreEqual(place, Box(way), where);
                             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, place), $"{where}: {place}");
-                            foreach (var other in new[] { list.contentViewport, _root.Q("launch"), _root.Q("history"), _root.Q("tray") })
+                            // The window is a little wider than its rows, for their shadows, and the way out may lie on that.
+                            var (window, rows) = (list.contentViewport.worldBound, _root.Q("design-files").worldBound);
+                            Assert.IsFalse(Rect.MinMaxRect(rows.xMin, window.yMin, rows.xMax, window.yMax).Overlaps(place), $"{where}: {place} on the rows");
+                            foreach (var other in new[] { _root.Q("launch"), _root.Q("history"), _root.Q("tray") })
                             {
                                 Assert.IsFalse(Shown(other) && other.worldBound.Overlaps(place), $"{where}: {place} on {other.name}");
                             }

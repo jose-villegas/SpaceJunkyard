@@ -11,8 +11,8 @@ namespace SpaceJunkyard.Presentation
     {
         // How far past an edge the list must go before that edge fades, in points.
         private const float Slack = 0.5f;
-        // A soft end is this much longer than what has gone past it, up to its full length. So it is there with the first point that is
-        // cut, and comes and goes with the finger.
+        // A soft end is this many times as long as what has gone past it, up to its full length. So it is there with the first point
+        // that is cut, and comes and goes with the finger.
         private const float Growth = 3;
 
         private readonly VisualElement _window;

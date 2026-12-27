@@ -220,10 +220,14 @@ namespace SpaceJunkyard.Tests
                 yield return Within(60, () => _yard.Settled);
                 yield return Open("tray");
                 yield return AssertGone(_root.Q("shelf"), _root.Q("stock"), by => slide.Invoke(Hidden<ShipyardHud>("_hud"), new object[] { by }), "parts");
-                yield return AssertGoneOnReturn("tray-toggle", "shelf", "parts");
+                Press("tray-toggle");
+                yield return Seconds(0.3f);
+                yield return AssertGoneOnceOpen(_root.Q("shelf"), () => Press("tray-toggle"), "parts");
                 yield return Open("design");
                 yield return AssertGone(_root.Q<ScrollView>("details"), "figures");
-                yield return AssertGoneOnReturn("design-toggle", "details", "figures");
+                Press("design-toggle");
+                yield return Seconds(0.3f);
+                yield return AssertGoneOnceOpen(_root.Q("details"), () => Press("design-toggle"), "figures");
                 Press("open");
                 yield return AssertGone(_root.Q<ScrollView>("choices"), "designs");
             }
@@ -231,7 +235,7 @@ namespace SpaceJunkyard.Tests
             {
                 LeavePhone(saved);
             }
-            yield return InLauncher((menu, _) => AssertGone(menu.Q<ScrollView>("choices"), "languages"), true);
+            yield return InLauncher((menu, _) => AssertLanguagesGone(menu), true);
             yield return AssertShipValuesGone();
             Assert.IsEmpty(_ends, "Steps of 255");
         }
@@ -303,10 +307,11 @@ namespace SpaceJunkyard.Tests
             var fades = new[] { list.Q("fade-top"), list.Q("fade-bottom") };
             var rows = Mathf.FloorToInt(2 * _screen.height / _root.panel.visualTree.layout.height);
             var covered = 0;
-            // Between two rows there may be nothing to cover, so in more places than one.
-            for (var stop = 0; stop < 3; stop++)
+            // Close to both ends, where a soft end is still short, and between them. Between two rows there may be nothing to cover.
+            var steps = new[] { 4, room / 4 - 4, room / 4, room / 4, room / 4 - 4 };
+            for (var stop = 0; stop < steps.Length; stop++)
             {
-                scroll(room / 4);
+                scroll(steps[stop]);
                 yield return TwoFrames();
                 var first = fades.Select(Pixels).ToArray();
                 yield return FadesSettle();
@@ -336,26 +341,45 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(covered, 20, $"{what}: there was something to cover");
         }
 
-        // A list that comes back where it was left has its soft ends as soon as it is seen.
-        private IEnumerator AssertGoneOnReturn(string toggle, string name, string what)
+        // A list that comes into sight, wherever it then is, covers its cuts as soon as it is seen.
+        private IEnumerator AssertGoneOnceOpen(VisualElement list, Action open, string what)
         {
-            var list = _root.Q(name);
-            Press(toggle);
-            yield return Seconds(0.3f);
             Assert.IsFalse(Shown(list), $"{what}: folded");
-            Press(toggle);
+            open();
             yield return TwoFrames();
             var fades = new[] { list.Q("fade-top"), list.Q("fade-bottom") };
-            Assert.IsTrue(fades.All(fade => fade.ClassListContains("shown")), $"{what}: still where it was left");
+            var rows = Mathf.FloorToInt(2 * _screen.height / _root.panel.visualTree.layout.height);
             var first = fades.Select(Pixels).ToArray();
             yield return FadesSettle();
             for (var end = 0; end < 2; end++)
             {
-                var early = Apart(first[end], Pixels(fades[end]), 0, first[end].GetLength(1));
+                var (last, high) = (Pixels(fades[end]), first[end].GetLength(1));
+                var early = Apart(first[end], last, end == 0 ? 0 : high - rows, end == 0 ? rows : high);
                 if (early > 2)
                 {
-                    _ends.Add($"{what}, {fades[end].name}, opened again: {early} from what it comes to");
+                    _ends.Add($"{what}, {fades[end].name}, just opened: {early} from what it comes to at the cut");
                 }
+            }
+        }
+
+        // They open with the chosen one in the middle, so there are more above it and below.
+        private IEnumerator AssertLanguagesGone(VisualElement menu)
+        {
+            var list = menu.Q<ScrollView>("choices");
+            yield return AssertGone(list, "languages");
+            yield return CloseLanguages(menu);
+            var text = (Localizer)LocalizerHost.Current;
+            var before = text.Language;
+            try
+            {
+                text.Use(text.Set.All[text.Set.All.Count() / 2]);
+                yield return Seconds(0.5f);
+                yield return AssertGoneOnceOpen(list, () => SpaceJunkyardTests.Submit(menu.Q<Button>("language-choice")), "languages");
+                Assert.IsTrue(list.Q("fade-top").ClassListContains("shown") && list.Q("fade-bottom").ClassListContains("shown"), "Opened in the middle");
+            }
+            finally
+            {
+                text.Use(before);
             }
         }
 
@@ -426,8 +450,8 @@ namespace SpaceJunkyard.Tests
             {
                 Press("tray-toggle");
             }
-            // The screen comes anew with the tray folded, as if it had never been open.
-            yield return UseScreen(2340, 1080, 420);
+            // Another number of pixels to a point, so that no picture from before fits, with the tray folded.
+            yield return UseScreen(2340, 1080, 440);
             yield return Watch(slow, "Parts", () => Press("tray-toggle"));
             yield return Watch(slow, "Designs", () => Press("open"));
             LeavePhone(null);
@@ -497,13 +521,20 @@ namespace SpaceJunkyard.Tests
                 .Select(name => ProfilerRecorder.StartNew(ProfilerCategory.Scripts, name, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame)).ToArray();
             var (pictures, frames) = (FacePictures.Count, new List<double[]>());
             open();
-            var until = Time.realtimeSinceStartupAsDouble + seconds;
+            var (until, last) = (Time.realtimeSinceStartupAsDouble + seconds, Time.frameCount);
             while (Time.realtimeSinceStartupAsDouble < until)
             {
                 yield return null;
+                // The test may go on more often than the player. Each frame counts once.
+                if (Time.frameCount == last)
+                {
+                    continue;
+                }
+                Assert.AreEqual(last + 1, Time.frameCount, $"{what}: a frame was missed");
+                last = Time.frameCount;
                 // In nanoseconds, of the frame before. The first with any faces is the opening one.
                 var times = recorders.Select(each => each.LastValue / 1e6).ToArray();
-                if (frames.Count > 0 || times[0] > 0.01)
+                if (frames.Count > 0 || times[0] > 0)
                 {
                     frames.Add(times);
                 }
@@ -522,7 +553,8 @@ namespace SpaceJunkyard.Tests
                     slow.Add(words);
                 }
             }
-            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces");
+            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces, {frames.Count(each => each[0] > 0)} frames with faces of {frames.Count}");
+            Assert.IsNotEmpty(frames, $"{what}: nothing was measured");
         }
 
         private static IEnumerator AssertClay(VisualElement root, params string[] surfaces)
