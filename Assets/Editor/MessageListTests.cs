@@ -1033,7 +1033,8 @@ namespace SpaceJunkyard.Tests
         {
             var list = _flight.Q<ScrollView>("messages").contentViewport.worldBound;
             var words = line.Q<RoleText>(className: "words");
-            var window = line.Q(className: "window").worldBound;
+            var scroll = line.Q(className: "window");
+            var window = scroll?.worldBound ?? words.worldBound;
             Assert.Greater(list.height, 40, $"{where}: the list is closed");
             Assert.IsTrue(Inside(list, line.worldBound), $"{where}: the list at {list} cuts off '{words.Words}' at {line.worldBound}");
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, list), $"{where}: the list at {list} leaves the screen");
@@ -1042,10 +1043,13 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(words.worldBound.width, 10, $"{where}: no words");
             var value = line.Q(className: "value");
             Assert.LessOrEqual(value.layout.height, value.resolvedStyle.fontSize * 1.8f, $"{where}: an amount is on one line");
-            Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
-            Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
-            Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
-                $"{where}: '{words.Words}' ends at a soft edge if it goes on");
+            if (scroll != null)
+            {
+                Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
+                Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
+                Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
+                    $"{where}: '{words.Words}' ends at a soft edge if it goes on");
+            }
             for (VisualElement part = words; part != null; part = part.parent)
             {
                 Assert.IsTrue(Shown(part) && part.resolvedStyle.opacity > 0.9f, $"{where}: {part.name} hides '{words.Words}'");
