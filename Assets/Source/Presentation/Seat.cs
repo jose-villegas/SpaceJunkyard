@@ -41,7 +41,8 @@ namespace SpaceJunkyard.Presentation
         internal const float Usual = 0.25f;
 
         // Brings a piece in from a start in the open until it sits this share deep, and with it all that moves along. Where
-        // it only grazes the ship it stops at the deepest place on the way. Attached are the pieces that reach the hull.
+        // it only grazes the ship it stops at the deepest place on the way, and where it would not hold it goes on to where it
+        // does. Attached are the pieces that reach the hull.
         internal static SeatPlace From(in ClayField ship, in PartSet attached, in PartSet along, int piece, float3 start,
             float3 direction, float share = Usual)
         {

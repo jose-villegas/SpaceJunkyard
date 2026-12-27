@@ -15,6 +15,8 @@ namespace SpaceJunkyard.Presentation
         private const float Noise = 0.0005f;
         // Where a piece only grazes another, its deepest place is found to within this much.
         private const float Fine = 0.002f;
+        // Where a piece cannot stay, this many more places on its way are tried.
+        private const int More = 4;
 
         private ClayField _ship;
         private PartSet _attached;
@@ -30,16 +32,39 @@ namespace SpaceJunkyard.Presentation
         internal SeatPlace From(PartSet along, int piece, float3 start, float3 direction, float share)
         {
             along.Add(piece);
-            var before = _ship.Pieces[piece].Center;
             var held = Solid(piece);
             held.Piece.Center = start;
-            var way = Reach(held, along, direction, share);
+            var way = Reach(held, ~along, direction, share);
             way = way < float.MaxValue ? way : Deepest(held, along, direction);
             if (way == float.MaxValue)
             {
                 return new SeatPlace { Check = new SeatCheck { Undecided = _work.Undecided } };
             }
-            var place = new SeatPlace { Found = true, Center = start + way * direction };
+            var place = Put(along, piece, start + way * direction);
+            // Over an empty bowl, for example, it goes on until it holds. Too deep already, it would only get deeper.
+            var (check, from) = (place.Check, 0f);
+            for (var i = 0; i < More && !check.Valid && check.TooDeep.IsEmpty; i++)
+            {
+                from = Reach(held, _attached & ~along, direction, 0, false, from);
+                if (from == float.MaxValue)
+                {
+                    break;
+                }
+                var next = Put(along, piece, start + from * direction);
+                if (next.Valid)
+                {
+                    return next;
+                }
+                check = next.Check;
+                from += Inwards(along, direction);
+            }
+            return place;
+        }
+
+        private SeatPlace Put(PartSet along, int piece, float3 center)
+        {
+            var place = new SeatPlace { Found = true, Center = center };
+            var before = _ship.Pieces[piece].Center;
             for (var i = along.Next(-1); i < _ship.Pieces.Length; i = along.Next(i))
             {
                 _ship.Pieces.ElementAt(i).Center += place.Center - before;
@@ -50,6 +75,20 @@ namespace SpaceJunkyard.Presentation
             bodies.Add(along);
             place.Check = Check(bodies);
             return place;
+        }
+
+        // How far on all of them are in the build area. Endless if one is on its way out.
+        private float Inwards(PartSet along, float3 direction)
+        {
+            var way = 0f;
+            for (var i = along.Next(-1); i < _ship.Pieces.Length; i = along.Next(i))
+            {
+                var center = _ship.Pieces[i].Center;
+                var over = math.abs(center) - ShipBlueprint.Reach;
+                var speed = -math.sign(center) * direction;
+                way = math.max(way, math.cmax(math.select(0, math.select(float.MaxValue, over / speed, speed > 0), over > 0)));
+            }
+            return way < float.MaxValue ? way + Fine : way;
         }
 
         internal SeatCheck Check(in FixedList512Bytes<PartSet> bodies)
@@ -101,23 +140,26 @@ namespace SpaceJunkyard.Presentation
             return best;
         }
 
-        // The shortest way to where the piece sits as deep in another one as wanted.
-        private float Reach(in ShipSolid held, PartSet along, float3 direction, float share)
+        // The shortest way, but no shorter than this one, to where the piece sits as deep in one of these or in the hull as
+        // wanted. Not filled, only where it holds.
+        private float Reach(in ShipSolid held, PartSet others, float3 direction, float share, bool filled = true, float from = 0)
         {
             var nearest = float.MaxValue;
             for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
             {
-                if (along.Contains(i) || !Crosses(held, Solid(i), direction, out var span) || span.x >= nearest)
+                if (i < _ship.Pieces.Length && !others.Contains(i) || !Crosses(held, Solid(i), direction, out var span) ||
+                    span.x >= nearest)
                 {
                     continue;
                 }
-                var line = new Line { Held = held, Other = Solid(i), Direction = direction };
+                var line = new Line { Held = held, Other = Solid(i), Direction = direction, Filled = filled };
                 var thickness = math.min(held.Thickness(), line.Other.Thickness());
                 // A little more than the least, as the way ends a little short.
                 var wanted = math.min(math.max(share * thickness, Seat.Least + 2 * Close), Seat.Most * thickness);
                 while (line.Next(out span))
                 {
-                    nearest = span.x < nearest ? math.min(nearest, Reach(line, span, wanted)) : nearest;
+                    span.x = math.max(span.x, from);
+                    nearest = span.x < math.min(span.y, nearest) ? math.min(nearest, Reach(line, span, wanted)) : nearest;
                 }
             }
             return nearest;
@@ -153,7 +195,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                var line = new Line { Held = held, Other = Solid(i), Direction = direction };
+                var line = new Line { Held = held, Other = Solid(i), Direction = direction, Filled = true };
                 while (line.Next(out span))
                 {
                     best = Deepest(line, span, best);
@@ -298,6 +340,8 @@ namespace SpaceJunkyard.Presentation
             internal ShipSolid Held;
             internal ShipSolid Other;
             internal float3 Direction;
+            // With their bowls and dips full.
+            internal bool Filled;
             private SolidPart _a;
             private SolidPart _b;
             private int _next;
@@ -306,11 +350,16 @@ namespace SpaceJunkyard.Presentation
             internal bool Next(out float2 span)
             {
                 span = default;
-                var count = Other.FilledParts();
-                while (_next < Held.FilledParts() * count)
+                var (all, count) = Filled ? (Held.FilledParts(), Other.FilledParts()) : (Held.Parts(), Other.Parts());
+                while (_next < all * count)
                 {
-                    (_a, _b) = (Held.FilledPart(_next / count), Other.FilledPart(_next % count));
+                    var (a, b) = (_next / count, _next % count);
+                    (_a, _b) = Filled ? (Held.FilledPart(a), Other.FilledPart(b)) : (Held.Part(a), Other.Part(b));
                     _next++;
+                    if (_a.Hollow || _b.Hollow)
+                    {
+                        continue;
+                    }
                     var middle = Other.Piece.Center + math.rotate(Other.Piece.Rotation, _b.Center) -
                         Held.Piece.Center - math.rotate(Held.Piece.Rotation, _a.Center);
                     if (Crosses(middle, _a.Extents(Held.Piece.Rotation) + _b.Extents(Other.Piece.Rotation), Direction, out span))
