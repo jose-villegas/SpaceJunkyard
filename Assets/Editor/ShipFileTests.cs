@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests
                 File.WriteAllText(_path, content);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 Assert.AreEqual(ShipFault.Damaged, List().Single().Fault);
-                Assert.Less(clock.ElapsedMilliseconds, 500, content[..4]);
+                MachineTime.Under(500, clock.Elapsed.TotalMilliseconds, content[..4]);
                 ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out var error);
                 Debug.Log($"Deep file: {clock.ElapsedMilliseconds} ms, {error}");
             }
