@@ -62,6 +62,34 @@ namespace SpaceJunkyard.Presentation
             _hands.LetGo();
         }
 
+        internal Rect ShipBounds(VisualElement area)
+        {
+            var screen = area.panel.visualTree.layout.size;
+            var radius = _bridge.ShipRadius;
+            if (_rig.Gliding || !(radius > 0))
+            {
+                return area.worldBound;
+            }
+            var view = _camera.transform;
+            var centre = _rig.transform.position;
+            var low = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            var high = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var world = centre + radius * (((corner & 1) == 0 ? -view.right : view.right) +
+                    ((corner & 2) == 0 ? -view.up : view.up) + ((corner & 4) == 0 ? -view.forward : view.forward));
+                var point = _camera.WorldToViewportPoint(world);
+                if (point.z <= 0)
+                {
+                    return area.worldBound;
+                }
+                var at = new Vector2(point.x, 1 - point.y) * screen;
+                low = Vector2.Min(low, at);
+                high = Vector2.Max(high, at);
+            }
+            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+        }
+
         private void Update()
         {
             var seconds = Time.unscaledDeltaTime;

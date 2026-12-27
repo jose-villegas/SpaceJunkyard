@@ -215,6 +215,7 @@ namespace SpaceJunkyard.Tests
                     _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
 
                 var missing = new List<string>();
+                var deferred = 0;
                 foreach (var language in text.Set.All)
                 {
                     presenter.Hide();
@@ -227,11 +228,10 @@ namespace SpaceJunkyard.Tests
                             missing.Add($"{language.Code}: {words}");
                             continue;
                         }
-                        Assert.IsTrue(message.Shown);
+                        yield return Within(3, () => message.Shown);
                         Assert.IsFalse(message.ClassListContains("closable"), "phones dismiss by swiping");
                         yield return null;
                         yield return null;
-                        Assert.IsTrue(receipt.Shown && ReasonLink.Visible(receipt), "the receipt stays visible during the check");
                         var line = message.Q<RoleText>(className: "words");
                         if (!message.Shown || !(line.layout.width > 0 && line.layout.height > 0))
                         {
@@ -243,9 +243,21 @@ namespace SpaceJunkyard.Tests
                             Assert.IsFalse(message.worldBound.Overlaps(panel.worldBound), $"{language.Code}: {words} covers {panel.name}");
                         }
                         Assert.AreEqual(RoleText.Bare(words), line.Words);
+                        Assert.IsFalse(message.worldBound.Overlaps(ShipOnScreen(Camera.main, Ship(World))), language.Code);
+                        if (!receipt.Shown)
+                        {
+                            deferred++;
+                            Assert.AreEqual("1", MessageCount, "the receipt is still on the message icon");
+                            presenter.Hide();
+                            SpaceJunkyardTests.Submit(MessageIcon);
+                            yield return Within(3, () => receipt.Shown);
+                            yield return Arrive();
+                            Assert.AreEqual(text.Format("tip.paid", "n", 7), receipt.Q<RoleText>(className: "words").Words);
+                        }
                     }
                 }
                 Assert.IsEmpty(missing, string.Join("\n", missing));
+                Assert.Greater(deferred, 0, "a receipt yielded its place and could be opened again");
             }
             finally
             {

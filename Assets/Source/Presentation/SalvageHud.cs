@@ -215,6 +215,7 @@ namespace SpaceJunkyard.Presentation
             if (changed)
             {
                 _shownShip = _bridge.Selected;
+                _afterReceipt.Pause();
                 _why.Clear();
                 _map.ResetColumns();
                 _percent.Show($"{_bridge.FuelPercent}%", 0);

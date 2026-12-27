@@ -1,5 +1,6 @@
 using Shared.Press;
 using SpaceJunkyard.World.Garbage;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
@@ -11,11 +12,21 @@ namespace SpaceJunkyard.Presentation
         private Pulse _cargoBeat;
         private Pulse _statusBeat;
         private FlightRefusal? _statusReason;
+        private IVisualElementScheduledItem _afterReceipt;
+        private (MessageLevel Level, string Words) _waitingToast;
 
         private void SetUpRefusals(VisualElement commands, VisualElement resources)
         {
-            _toast = new ScreenToast(commands.Q<SafeArea>(), resources.Q("resources-panel"), commands.Q("simulation-panel"),
-                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"));
+            var area = commands.Q<SafeArea>();
+            var money = resources.Q("resources-panel");
+            _toast = new ScreenToast(area, money, commands.Q("simulation-panel"),
+                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"))
+            {
+                SideRoom = () => ReceiptRoom(area, money),
+                Crowded = AnswerAfterReceipt
+            };
+            _afterReceipt = commands.schedule.Execute(AfterReceipt).Every(0);
+            _afterReceipt.Pause();
             _why = new ReasonLink<FlightRefusal>(_toast);
 
             _lowFuel = MeterPulse(_fuel.Q<Label>("fuel-label"), _fill, _fuel.Q("tank"));
@@ -34,11 +45,58 @@ namespace SpaceJunkyard.Presentation
 
         private void DisposeRefusals()
         {
+            _afterReceipt.Pause();
             _toast.Dispose();
             _lowFuel.Dispose();
             _lowEnergy.Dispose();
             _cargoBeat.Dispose();
             _statusBeat.Dispose();
+        }
+
+        private (Rect Space, Rect Ship, bool TwoLines)? ReceiptRoom(VisualElement area, VisualElement money)
+        {
+            if (!_messages.HasReceipt || !TightPhone(area) || _flight == null)
+            {
+                return null;
+            }
+            var receipt = _messages.Receipt;
+            var cash = money.worldBound;
+            var top = cash.yMax;
+            var bottom = receipt.Shown ? receipt.worldBound.yMin : _selection.worldBound.yMin;
+            var right = ReasonLink.Visible(_orbitPanel) ? _orbitPanel.worldBound.xMin : area.worldBound.center.x;
+            var space = Rect.MinMaxRect(area.worldBound.xMin + 8, top, right - 8, bottom);
+            return (space, _flight.ShipBounds(area), receipt.Shown);
+        }
+
+        private static bool TightPhone(VisualElement area)
+        {
+            return UiSize.TouchDpi > 0 && UiSize.Percent == 130 && area.ClassListContains("narrow");
+        }
+
+        private bool AnswerAfterReceipt(MessageLevel level, string words)
+        {
+            if (!_afterReceipt.isActive && (!TightPhone(_selection.parent) || !_messages.YieldReceipt()))
+            {
+                return false;
+            }
+            _waitingToast = (level, words);
+            _afterReceipt.Resume();
+            return true;
+        }
+
+        private void AfterReceipt()
+        {
+            if (_messages.Receipt.Shown)
+            {
+                _afterReceipt.Pause();
+                return;
+            }
+            if (_messages.Receipt.Running)
+            {
+                return;
+            }
+            _afterReceipt.Pause();
+            _toast.Say(_waitingToast.Level, _waitingToast.Words);
         }
 
         private static Pulse MeterPulse(Label label, VisualElement fill, VisualElement tint = null)

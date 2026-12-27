@@ -13,6 +13,7 @@ namespace SpaceJunkyard.Presentation
         private const float PhoneWidth = 330;
         private const float DesktopWidth = 420;
         private const float MinimumHeight = 48;
+        private const float CompactHeight = 46;
 
         private readonly VisualElement _area;
         private readonly VisualElement[] _panels;
@@ -20,7 +21,11 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _seat;
         private readonly PopUp _message;
         private readonly Label _words;
+        private readonly IVisualElementScheduledItem _watchShip;
         private string _shown;
+
+        internal Func<(Rect Space, Rect Ship, bool TwoLines)?> SideRoom { get; set; }
+        internal Func<MessageLevel, string, bool> Crowded { get; set; }
 
         internal ScreenToast(VisualElement area, params VisualElement[] panels)
         {
@@ -36,6 +41,8 @@ namespace SpaceJunkyard.Presentation
             _seat.Add(_message);
             _area.Add(_seat);
             _message.Left += Left;
+            _watchShip = _seat.schedule.Execute(KeepShipClear).Every(0);
+            _watchShip.Pause();
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
             foreach (var panel in _panels)
             {
@@ -59,7 +66,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (!Seat(words))
             {
-                return false;
+                return Crowded?.Invoke(level, words) == true;
             }
             _message.Leave(MessageEnd.Replaced, true);
             if (!_message.Show(level, words))
@@ -67,6 +74,7 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             _shown = words;
+            WatchShip();
             return true;
         }
 
@@ -82,7 +90,12 @@ namespace SpaceJunkyard.Presentation
                 _message.Reword(words);
             }
             _message.Extend();
-            Seat(words);
+            if (!Seat(words))
+            {
+                Hide();
+                return false;
+            }
+            WatchShip();
             return true;
         }
 
@@ -94,11 +107,39 @@ namespace SpaceJunkyard.Presentation
         private void Left(MessageEnd reason)
         {
             _shown = null;
+            _watchShip.Pause();
         }
 
         private void Measure(GeometryChangedEvent evt)
         {
-            if (_shown != null && !Seat(_shown))
+            if (_shown != null)
+            {
+                if (!Seat(_shown))
+                {
+                    Hide();
+                }
+                else
+                {
+                    WatchShip();
+                }
+            }
+        }
+
+        private void WatchShip()
+        {
+            if (SideRoom?.Invoke() != null)
+            {
+                _watchShip.Resume();
+            }
+        }
+
+        private void KeepShipClear()
+        {
+            if (SideRoom?.Invoke() is not { } side)
+            {
+                _watchShip.Pause();
+            }
+            else if (side.Ship.Overlaps(_seat.worldBound))
             {
                 Hide();
             }
@@ -117,7 +158,7 @@ namespace SpaceJunkyard.Presentation
             var bare = RoleText.Bare(words);
             var style = _message.resolvedStyle;
             var compact = _area.ClassListContains("compact");
-            var phone = Application.isMobilePlatform || compact && UiSize.Dpi.HasValue;
+            var phone = Application.isMobilePlatform || UiSize.TouchDpi > 0;
             _message.Closable = !phone;
             // The close button changes the padding before the new style is resolved.
             var horizontal = Mathf.Max(12, style.paddingLeft) + (phone ? compact ? 14 : 18 : 48) + 24;
@@ -126,15 +167,50 @@ namespace SpaceJunkyard.Presentation
             var firstHeight = Height(bare, horizontal, natural);
             var second = MinimumHeight + 2 * Gap;
             var size = new Vector2(natural, firstHeight);
+            var side = SideRoom?.Invoke();
+            if (side.HasValue)
+            {
+                _occupied.Add(_area.WorldToLocal(side.Value.Ship));
+            }
             if (TrySeat(_area.contentRect, _occupied, size, Gap, out var seat) ||
                 TrySeat(_area.contentRect, _occupied, size, second, out seat) ||
                 Wrap(bare, horizontal, natural, second, out seat))
             {
-                _seat.style.left = seat.x;
-                _seat.style.top = seat.y;
-                _seat.style.width = seat.width;
+                Place(seat, MinimumHeight);
                 return true;
             }
+            if (side is { } room && TrySide(bare, horizontal, natural, _area.WorldToLocal(room.Space), room.TwoLines, out seat))
+            {
+                Place(seat, CompactHeight);
+                return true;
+            }
+            return false;
+        }
+
+        private void Place(Rect seat, float minimumHeight)
+        {
+            _message.style.minHeight = minimumHeight;
+            _seat.style.left = seat.x;
+            _seat.style.top = seat.y;
+            _seat.style.width = seat.width;
+        }
+
+        private bool TrySide(string words, float chrome, float natural, Rect room, bool twoLines, out Rect seat)
+        {
+            var widest = RoleText.WidestWord(_words, words) + chrome + 2;
+            var lineHeight = RoleText.SizeOf(_words, words).y;
+            var column = new Rect(room.xMin - Gap, 0, room.width + 2 * Gap, _area.layout.height);
+            for (var width = Mathf.Min(natural, room.width); width >= widest; width -= 4)
+            {
+                var lines = RoleText.SizeOf(_words, words, width - chrome).y;
+                var height = Mathf.Max(CompactHeight, Mathf.Ceil(lines + 18));
+                if (height <= room.height && (!twoLines || lines <= 2 * lineHeight + 0.5f) &&
+                    TrySeat(column, _occupied, new Vector2(width, height), room.yMin, out seat))
+                {
+                    return true;
+                }
+            }
+            seat = default;
             return false;
         }
 
@@ -150,12 +226,14 @@ namespace SpaceJunkyard.Presentation
             var height = _words.MeasureTextSize(words, Mathf.Max(1, width - chrome), VisualElement.MeasureMode.AtMost,
                 0, VisualElement.MeasureMode.Undefined).y;
             var style = _message.resolvedStyle;
-            return Mathf.Max(MinimumHeight, Mathf.Ceil(height + style.paddingTop + style.paddingBottom + 6));
+            var padding = _area.ClassListContains("compact") ? 14 : 16;
+            return Mathf.Max(MinimumHeight, Mathf.Ceil(height + Mathf.Max(padding, style.paddingTop + style.paddingBottom) + 6));
         }
 
         private bool Wrap(string words, float chrome, float natural, float second, out Rect seat)
         {
-            for (var width = natural - 8; width >= chrome + 56; width -= 8)
+            var least = RoleText.WidestWord(_words, words) + chrome + 2;
+            for (var width = natural - 8; width >= least; width -= 8)
             {
                 var size = new Vector2(width, Height(words, chrome, width));
                 if (TrySeat(_area.contentRect, _occupied, size, second, out seat) ||
