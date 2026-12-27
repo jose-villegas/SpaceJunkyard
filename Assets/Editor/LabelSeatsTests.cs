@@ -169,14 +169,14 @@ namespace SpaceJunkyard.Tests
             var reveal = new MarkReveal();
             Assert.IsFalse(reveal.Moving);
             reveal.Show(true, 1);
-            Assert.AreEqual(0.4f, reveal.Strength);
+            Assert.AreEqual(0, reveal.Full);
             Assert.IsFalse(reveal.Moving);
             reveal.Show(false, 2);
             Assert.IsTrue(reveal.Moving);
             reveal.Show(false, 2.1);
-            Assert.AreEqual(0.7f, reveal.Strength, 0.001f);
+            Assert.AreEqual(0.5f, reveal.Full, 0.001f);
             reveal.Show(true, 2.1);
-            Assert.AreEqual(0.7f, reveal.Strength, 0.001f);
+            Assert.AreEqual(0.5f, reveal.Full, 0.001f);
             reveal.Show(true, 2.31);
             Assert.AreEqual(0, reveal.Full);
             reveal.Show(false, 3);

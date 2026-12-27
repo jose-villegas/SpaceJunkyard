@@ -217,8 +217,6 @@ namespace SpaceJunkyard.Presentation
         private LineRenderer _shipPath;
         private LineRenderer _targetPath;
         private LineRenderer _intercept;
-        private Material _throughBody;
-        private float _ringStrength = 1;
         private LineRenderer _direction;
         private double _targetRadius;
         private OrbitShape _path;
@@ -242,9 +240,6 @@ namespace SpaceJunkyard.Presentation
             _current.sortingOrder = 1;
             _target = Line("Target orbit", TargetWidth);
             _intercept = Line("Rendezvous", InterceptWidth, marker: true);
-            // Depth testing is material state. Only the ring behind a body uses this copy.
-            _throughBody = new Material(_material);
-            _throughBody.SetInt("_DepthTest", (int)CompareFunction.Always);
             _intercept.sortingOrder = 4;
             _intercept.positionCount = 48;
             for (var i = 0; i < _intercept.positionCount; i++)
@@ -284,7 +279,6 @@ namespace SpaceJunkyard.Presentation
         {
             Destroy(_exposure);
             Destroy(_planned);
-            Destroy(_throughBody);
         }
 
         private static Texture2D LightMap(TextureWrapMode wrap)
@@ -458,20 +452,8 @@ namespace SpaceJunkyard.Presentation
             PlaceDirection();
         }
 
-        private void ResizeRing(float radius, MarkReveal reveal)
+        private void ResizeRing(float radius)
         {
-            var material = reveal.Behind ? _throughBody : _material;
-            if (_intercept.sharedMaterial != material)
-            {
-                _intercept.sharedMaterial = material;
-            }
-            if (_ringStrength != reveal.Strength)
-            {
-                _ringStrength = reveal.Strength;
-                _intercept.GetPropertyBlock(_properties);
-                _properties.SetFloat(Strength, _ringStrength);
-                _intercept.SetPropertyBlock(_properties);
-            }
             if (_radius == radius)
             {
                 return;

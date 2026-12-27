@@ -47,7 +47,6 @@ namespace SpaceJunkyard.Presentation
         private int _shown;
         private float _targetOpacity = 1;
         private MarkReveal _corners;
-        private MarkReveal _ring;
         private Vector2 _target;
         private Vector2 _vessel;
         private float _radius;
@@ -122,7 +121,7 @@ namespace SpaceJunkyard.Presentation
             if (trip.Changed)
             {
                 _places.Reset();
-                _corners = _ring = default;
+                _corners = default;
                 Array.Clear(_columns, 0, _columns.Length);
             }
             var view = View();
@@ -163,7 +162,7 @@ namespace SpaceJunkyard.Presentation
             var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
             var panels = PanelsChanged();
             var stations = OrbitExposure.Remember(_bridge.Stations, _stations);
-            if (!moved && !panels && !stations && !_places.Gliding && !_corners.Moving && !_ring.Moving &&
+            if (!moved && !panels && !stations && !_places.Gliding && !_corners.Moving &&
                 Time.unscaledTimeAsDouble < _places.RecheckAt &&
                 _sample == _bridge.Exposure.SampleRevision &&
                 _center == center && _middle == middle && _focal == focal && _sky.Same(sky) &&
@@ -241,11 +240,11 @@ namespace SpaceJunkyard.Presentation
             Add(view, Target, trip.TargetSign, target, _radius);
             if (trip.Approaching)
             {
-                Meeting(view, trip, now);
-            }
-            else
-            {
-                _ring = default;
+                var meeting = Local(trip.Meeting.Local);
+                var ring = Mathf.Clamp(view.Scale(meeting.Z) * 9, 8, 10);
+                _bridge.SizeRing(ring * Mathf.Max(0.01f, meeting.Z) / _focal);
+                _columns[Clock] = _clock.Places;
+                Add(view, Clock, LabelSign.Timer, meeting, ring, trip.MeetingSeconds);
             }
             if (trip.UntilBurn > 0)
             {
@@ -264,18 +263,6 @@ namespace SpaceJunkyard.Presentation
                 Direction(view, trip.ShipMark, trip.ShipHeading, out _here, out _shipWay) &&
                 Direction(view, trip.TargetMark, trip.TargetHeading, out _there, out _targetWay) &&
                 Vector2.Distance(_here, _there) > 16;
-        }
-
-        private void Meeting(LabelView view, TripPrediction trip, double now)
-        {
-            var meeting = Local(trip.Meeting.Local);
-            var ring = Mathf.Clamp(view.Scale(meeting.Z) * 9, 8, 10);
-            // Keep normal depth testing where the ring would otherwise draw over the ship.
-            var bounds = new LabelBox(view.Project(meeting), new V2(2 * ring));
-            _ring.Show(meeting.Z > 0 && view.BehindBody(meeting) && !_ship[0].Overlaps(bounds, 2), now);
-            _bridge.SizeRing(ring * Mathf.Max(0.01f, meeting.Z) / _focal, _ring);
-            _columns[Clock] = _clock.Places;
-            Add(view, Clock, LabelSign.Timer, meeting, ring, trip.MeetingSeconds);
         }
 
         private void Apsides(LabelView view, TripPrediction trip)
@@ -381,7 +368,7 @@ namespace SpaceJunkyard.Presentation
         private void Clear()
         {
             _sample = -1;
-            _corners = _ring = default;
+            _corners = default;
             if (_shown == 0 && !_visible && !_places.Pointer.HasValue && !_pair)
             {
                 return;

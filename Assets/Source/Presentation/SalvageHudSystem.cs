@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Presentation
         // Every frame of the flight, once everything here is up to date.
         internal event System.Action Updated;
         internal event System.Action<float> ViewScaled;
-        internal event Action<float, MarkReveal> RingSized;
+        internal event Action<float> RingSized;
         // After the camera has had a chance to change the ring on this same trip sample.
         internal event Action ViewReady;
         internal event Action FleetChanged;
@@ -180,9 +180,9 @@ namespace SpaceJunkyard.Presentation
             clock.Paused = false;
         }
 
-        internal void SizeRing(float radius, MarkReveal reveal)
+        internal void SizeRing(float radius)
         {
-            RingSized?.Invoke(radius, reveal);
+            RingSized?.Invoke(radius);
         }
 
         internal void RequestPause(bool paused)

@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Both marks come back into the light in real time, even while the trip is paused.
+    // The target corners return to full light in real time, even while the trip is paused.
     internal struct MarkReveal
     {
         internal const float Pale = 0.4f;
@@ -13,7 +13,6 @@ namespace SpaceJunkyard.Presentation
         internal bool Behind { get; private set; }
         internal float Full { get; private set; }
         internal bool Moving => _since.HasValue && Full != (Behind ? 0 : 1);
-        internal float Strength => Pale + (1 - Pale) * Full;
 
         internal void Show(bool behind, double now)
         {
