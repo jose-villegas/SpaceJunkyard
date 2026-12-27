@@ -87,6 +87,8 @@ namespace SpaceJunkyard.Tests
             var space = _root.Q("space");
             yield return ZoomOutToMeeting();
             CheckSpaceClock(space, _root.Q("map-clock"));
+            var face = space.Query<FloatingLabel>(className: "shown").First();
+            yield return Within(5, () => face.resolvedStyle.scale.value.y == 1);
             Assert.AreEqual(left, trip.UntilMeeting);
             World.SetEnabled(station, false);
             try
@@ -99,6 +101,9 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.IsFalse(label.ClassListContains("shown"));
                 }
+                // The sign and its ground turn away as one, with full contrast until both are gone.
+                yield return Within(5, () => face.resolvedStyle.scale.value.y < 0.001f);
+                Assert.AreEqual(1, face.resolvedStyle.opacity);
             }
             finally
             {

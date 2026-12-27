@@ -124,12 +124,13 @@ namespace SpaceJunkyard.Presentation
             }
             var box = seat.Box;
             var width = Mathf.Round(box.Half.X * 2 / seat.Scale);
-            if (style.width.value.value != width)
+            var place = parent.style;
+            if (place.width.value.value != width)
             {
-                style.width = width;
+                place.width = width;
             }
-            style.translate = new Translate(box.Center.X - width / 2, box.Center.Y - 10.5f);
-            style.scale = new Scale(new Vector3(seat.Scale, seat.Scale, 1));
+            place.translate = new Translate(box.Center.X - width / 2, box.Center.Y - 10.5f);
+            place.scale = new Scale(new Vector3(seat.Scale, seat.Scale, 1));
         }
 
         internal void Show(int value, LabelNumber kind, ref int places, bool snap, string decimalSeparator = ".")

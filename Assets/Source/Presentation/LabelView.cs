@@ -26,6 +26,19 @@ namespace SpaceJunkyard.Presentation
             return reach.X <= Half.X && reach.Y <= Half.Y;
         }
 
+        // When the ship covers an apsis, keep the part of its leader up to the ship's near edge.
+        internal Vector2 StopBefore(Vector2 start, Vector2 end)
+        {
+            if (!Crosses(start, end, 3))
+            {
+                return end;
+            }
+            var outside = Vector2.Abs(start - Center) - Half - new Vector2(3);
+            var travel = Vector2.Max(Vector2.Abs(end - start), new Vector2(0.0001f));
+            var entry = outside / travel;
+            return Vector2.Lerp(start, end, Math.Clamp(Math.Max(entry.X, entry.Y), 0, 1));
+        }
+
         internal bool Crosses(Vector2 start, Vector2 end, float gap)
         {
             // Separate on either box axis, then the segment's normal. This also handles a point.

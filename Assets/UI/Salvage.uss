@@ -6,23 +6,30 @@
     top: 0;
     bottom: 0;
 }
-#space > .floating-label {
+#space > .orbit-place {
     position: absolute;
     top: 0;
     left: 0;
     height: 21px;
+}
+/* Turn the ink and its ground together. With opacity the ink disappears first. */
+#space .floating-label {
+    height: 21px;
     border-radius: var(--round-tag);
-    opacity: 0;
-    transition-property: opacity;
+    scale: 1 0;
+    transition-property: scale;
     transition-duration: 0.15s;
 }
-#space > .floating-label.shown {
-    opacity: 1;
+#space .floating-label.shown {
+    scale: 1 1;
 }
-#space > .floating-label.tail {
+#space .floating-label.still {
+    transition-duration: 0s;
+}
+#space .floating-label.tail {
     background-color: var(--panel);
 }
-#space > .floating-label.clock .fraction {
+#space .floating-label.clock .fraction {
     width: 16px;
 }
 #space .floating-label .bead {

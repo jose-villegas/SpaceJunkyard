@@ -65,7 +65,11 @@ namespace SpaceJunkyard.Presentation
             _occupied = new LabelBox[_panels.Length];
             for (var i = 0; i < Capacity; i++)
             {
-                _labels[i] = new FloatingLabel(_space, $"orbit-sign-{i}", "", true, true);
+                // Keep depth independent of the short turn that reveals the entire face.
+                var place = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
+                place.AddToClassList("orbit-place");
+                _space.Add(place);
+                _labels[i] = new FloatingLabel(place, $"orbit-sign-{i}", "", true, true);
             }
             _space.generateVisualContent += Draw;
         }
@@ -75,7 +79,9 @@ namespace SpaceJunkyard.Presentation
             _space.generateVisualContent -= Draw;
             foreach (var label in _labels)
             {
+                var place = label.parent;
                 label.Dispose();
+                place.RemoveFromHierarchy();
             }
         }
 
@@ -288,6 +294,7 @@ namespace SpaceJunkyard.Presentation
             {
                 if ((changed & (1 << i)) != 0)
                 {
+                    _labels[i].EnableInClassList("still", UiMotion.Reduced);
                     _labels[i].EnableInClassList("shown", (shown & (1 << i)) != 0);
                 }
             }
@@ -346,11 +353,16 @@ namespace SpaceJunkyard.Presentation
                 var start = seat.Bead;
                 var end = Point(seat.Mark);
                 var stop = seat.LeaderEnd(key == Target && _visible);
+                var apsis = key == Low || key == High;
+                if (apsis)
+                {
+                    stop = _ship[0].StopBefore(start, stop);
+                }
                 if (start != stop && ClearLine(key, start, stop))
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale);
                 }
-                if ((key == Low || key == High) && Vector2.Distance(end, _vessel) > _clearance + 2)
+                if (apsis && Vector2.Distance(end, _vessel) > _clearance + 2)
                 {
                     OrbitMarks.Dot(pen, end, 2, colors.Target);
                 }
