@@ -128,6 +128,7 @@ namespace SpaceJunkyard.Presentation
             _docks--;
             if (_docks == 0)
             {
+                PictureQuality.Halve(PictureGroup, 0);
                 Unload();
             }
         }
@@ -161,7 +162,7 @@ namespace SpaceJunkyard.Presentation
         internal void Cast(Transform ship, Transform[] guides, ShipBlueprint design, Vector2 view, int revision, int clay)
         {
             var quality = DockQuality.Current;
-            Limit(quality.Halvings);
+            PictureQuality.Halve(PictureGroup, quality.Halvings);
             var now = (Height, view, revision, clay, quality.ShipShadow);
             if (now == _shownFor && _shade.IsCreated() && _ship.IsCreated() == quality.ShipShadow)
             {
@@ -273,19 +274,6 @@ namespace SpaceJunkyard.Presentation
             return new Rect(lamp + (outline.min - lamp) * farther, outline.size * farther);
         }
 
-        // Smaller pictures come from the same file: the largest mip levels are never loaded.
-        private static void Limit(int halvings)
-        {
-            if (TextureMipmapLimitGroups.HasGroup(PictureGroup) &&
-                QualitySettings.GetTextureMipmapLimitSettings(PictureGroup).limitBias != halvings)
-            {
-                QualitySettings.SetTextureMipmapLimitSettings(PictureGroup, new TextureMipmapLimitSettings
-                {
-                    limitBiasMode = TextureMipmapLimitBiasMode.OffsetGlobalLimit, limitBias = halvings
-                });
-            }
-        }
-
         private static float Swell(in ClayField field)
         {
             // The hull melts first.
@@ -322,8 +310,8 @@ namespace SpaceJunkyard.Presentation
         private static Vector4 DepthOf(Matrix4x4 device)
         {
             var (from, over) = (device.m22, device.m23);
-            // OpenGL counts from -1 and keeps it from 0.
-            return SystemInfo.usesReversedZBuffer
+            // OpenGL counts from -1 at the lamp and keeps it from 0. All others count down to 0, which turns the sign.
+            return from > 0
                 ? new Vector4(from, over, LampReach)
                 : new Vector4((from - 1) / 2, over / 2, LampReach);
         }

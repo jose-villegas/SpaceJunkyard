@@ -264,8 +264,57 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 DockQuality.Current = DockQuality.Full;
-                QualitySettings.SetTextureMipmapLimitSettings("Dock", new TextureMipmapLimitSettings());
             }
+        }
+
+        // The editor would write it into the project.
+        [Test]
+        public void ADockLeavesNoTraceInTheProjectSettings()
+        {
+            var level = QualitySettings.GetQualityLevel();
+            var before = ProjectQuality();
+            var ship = new GameObject("Ship").transform;
+            var dock = LooseDock(out var picture);
+            try
+            {
+                DockQuality.Current = DockQuality.Least;
+                foreach (var platform in new[] { "PC", "Mobile" })
+                {
+                    QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, platform), false);
+                    dock.Cast(ship, Array.Empty<Transform>(), ShipBlueprintTests.Mochi(), new Vector2(YardDock.Pitch, 0), 0, 0);
+                    Assert.AreEqual(1, QualitySettings.GetTextureMipmapLimitSettings("Dock").limitBias, platform);
+                }
+            }
+            finally
+            {
+                DockQuality.Current = DockQuality.Full;
+                dock.Dispose();
+                QualitySettings.SetQualityLevel(level, false);
+                UnityEngine.Object.DestroyImmediate(picture);
+                UnityEngine.Object.DestroyImmediate(ship.gameObject);
+            }
+            Assert.AreEqual(before, ProjectQuality());
+        }
+
+        [UnityTest]
+        public IEnumerator AGameStoppedInTheYardLeavesNoTraceInTheProjectSettings()
+        {
+            var before = ProjectQuality();
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            try
+            {
+                DockQuality.Current = DockQuality.Least;
+                yield return null;
+                yield return null;
+                Assert.AreEqual(1, QualitySettings.GetTextureMipmapLimitSettings("Dock").limitBias);
+                yield return new ExitPlayMode();
+            }
+            finally
+            {
+                DockQuality.Current = DockQuality.Full;
+            }
+            Assert.AreEqual(before, ProjectQuality());
         }
 
         // On its side, a ship with wings at a corner has its middle above the lamp.
@@ -451,6 +500,11 @@ namespace SpaceJunkyard.Tests
             {
                 RenderTexture.ReleaseTemporary(screen);
             }
+        }
+
+        private static string ProjectQuality()
+        {
+            return EditorJsonUtility.ToJson(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0]);
         }
 
         private static bool DockLoaded(string picture)
