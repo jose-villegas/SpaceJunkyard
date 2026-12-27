@@ -4,17 +4,38 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
+    internal readonly struct LabelBeat
+    {
+        internal readonly LabelSign Sign;
+        internal readonly float Growth;
+        internal readonly bool Still;
+
+        internal LabelBeat(LabelSign sign, double elapsed, float press = 1)
+        {
+            Still = UiMotion.Reduced;
+            Sign = Still || elapsed < LowBeat.Swing ? sign : LabelSign.None;
+            Growth = Still ? 0 : press - 1 + 0.28f * LowBeat.Once(elapsed);
+        }
+
+        internal bool Same(LabelBeat other) => Sign == other.Sign && Growth == other.Growth && Still == other.Still;
+
+        internal float Scale(LabelSign sign) => Sign == sign ? 1 + Growth : 1;
+    }
+
     // Marks are centred on the physical points even where the labels have had to move aside.
     internal static class OrbitMarks
     {
         internal sealed class TargetMark : IDisposable
         {
             private const float GhostLight = 178f / 255;
+            internal const int All = 0b1111;
             private readonly VisualElement _owner;
             private readonly bool _map;
             private FacePictures.Picture _picture;
             private FacePictures.Picture _ghost;
             private IVisualElementScheduledItem _again;
+
+            internal int Visible { get; private set; }
 
             internal TargetMark(VisualElement owner, bool map)
             {
@@ -29,10 +50,15 @@ namespace SpaceJunkyard.Presentation
             }
 
             internal void Draw(MeshGenerationContext context, OrbitColors colors, Vector2 center, float radius, Vector2 ship,
-                float clearance, bool joined, bool berth, float full = 1)
+                float clearance, bool joined, bool berth, float pulse, float full = 1)
             {
                 using var _ = FacePictures.Work.Begin();
-                var scale = (_map ? 5 : Math.Min(radius, 17.5f)) / FaceRows.CornerRadius;
+                var scale = (_map ? 5 : Math.Min(radius, 17.5f)) * pulse / FaceRows.CornerRadius;
+                // At the berth leave the gap around the ship alone. Only the rolls give way.
+                if (!joined)
+                {
+                    radius *= pulse;
+                }
                 var reach = clearance + FaceRows.CornerArm * scale;
                 var room = Vector2.Distance(center, ship);
                 if (full < 1)
@@ -56,6 +82,7 @@ namespace SpaceJunkyard.Presentation
                     var ready = Ready(ref picture, kind, colors.BeadTip);
                     if (ready && !joined && room > 1.415f * radius + reach)
                     {
+                        Visible = All;
                         Place(context, picture, Vector2.zero, center, scale, tint);
                     }
                     else
@@ -65,17 +92,21 @@ namespace SpaceJunkyard.Presentation
                 }
             }
 
+            internal static Vector2 Side(int i) => new((i & 1) == 0 ? 1 : -1, i < 2 ? 1 : -1);
+
             private void Separate(MeshGenerationContext context, OrbitColors colors, Vector2 center, float radius,
                 Vector2 ship, float reach, float scale, FacePictures.Picture picture, Color tint)
             {
+                Visible = 0;
                 for (var i = 0; i < 4; i++)
                 {
-                    var side = new Vector2((i & 1) == 0 ? 1 : -1, i < 2 ? 1 : -1);
+                    var side = Side(i);
                     var corner = center + side * radius;
                     if ((corner - ship).sqrMagnitude < reach * reach)
                     {
                         continue;
                     }
+                    Visible |= 1 << i;
                     if (picture != null)
                     {
                         Place(context, picture, side, corner, scale, tint);
@@ -197,15 +228,15 @@ namespace SpaceJunkyard.Presentation
             pen.Fill();
         }
 
-        internal static void Ring(Painter2D pen, OrbitColors colors, Vector2 center)
+        internal static void Ring(Painter2D pen, OrbitColors colors, Vector2 center, float scale = 1)
         {
-            Dot(pen, center, 4, colors.Rim);
+            Dot(pen, center, 4 * scale, colors.Rim);
             for (var pass = 0; pass < 2; pass++)
             {
                 pen.strokeColor = pass == 0 ? colors.Rim : colors.Target;
                 pen.lineWidth = pass == 0 ? 3.5f : 1.5f;
                 pen.BeginPath();
-                pen.Arc(center, 4, 0, 360);
+                pen.Arc(center, 4 * scale, 0, 360);
                 pen.Stroke();
             }
         }

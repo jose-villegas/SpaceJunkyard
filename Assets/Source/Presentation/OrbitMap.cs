@@ -10,6 +10,7 @@ namespace SpaceJunkyard.Presentation
     // Keep the opposite apsis in view while the camera stays close to the engines.
     internal sealed class OrbitMap : System.IDisposable
     {
+        private readonly VisualElement _panel;
         private readonly VisualElement _tracks;
         private readonly VisualElement _arrivalRow;
         private readonly VisualElement _times;
@@ -49,6 +50,7 @@ namespace SpaceJunkyard.Presentation
         private float _scale;
         private bool _drawn;
         private OrbitColors _colors;
+        private LabelBeat _beat;
 
         internal MeetingClock Meeting { get; } = new();
 
@@ -78,10 +80,13 @@ namespace SpaceJunkyard.Presentation
         }
         internal string ToggleName => _text?.Get("hud.orbit") ?? "";
         internal string FoldedName => _seconds > 0 ? MeetingName : "";
+        internal string RadiiHint => _ends.Round ? _text.Get("label.round") :
+            string.Join("\n", _ends.MarkLow ? _text.Get("label.lowest") : "", _ends.MarkHigh ? _text.Get("label.highest") : "").Trim();
         private string MeetingName => _text.Format("map.arrival", "m", _seconds / 60, "s", _seconds % 60);
 
         internal OrbitMap(VisualElement panel)
         {
+            _panel = panel;
             _tracks = panel.Q("tracks");
             _targetMark = new TargetMark(_tracks, map: true);
             _arrivalRow = panel.Q("arrival");
@@ -143,6 +148,46 @@ namespace SpaceJunkyard.Presentation
         internal void RefreshReader()
         {
             _reader.Refresh();
+        }
+
+        internal void Offer(ref LabelHit hit)
+        {
+            if (!_panel.ClassListContains("open") || _panel.resolvedStyle.display == DisplayStyle.None ||
+                !(_tracks.layout.height > 0) || _trip == null)
+            {
+                return;
+            }
+            hit.Offer(_low, true, _ends.Low.HasValue);
+            hit.Offer(_high, true, _ends.High.HasValue);
+            hit.Offer(_pe, true, _pe.ClassListContains("shown"));
+            hit.Offer(_ap, true, _ap.ClassListContains("shown"));
+            hit.Offer(_flame, true, _burnTime > 0);
+            hit.Offer(_clock, true, _seconds > 0);
+            if (_trip.Active && _scale > 0)
+            {
+                var center = _tracks.LocalToWorld(Project(_trip.Target.Local));
+                hit.Corners(_tracks, center, _trip.Phase == TripPhase.Arrived ? 8 : 5, _trip.TargetSign, true, _targetMark.Visible);
+            }
+        }
+
+        internal void Highlight(LabelBeat beat)
+        {
+            if (_beat.Same(beat))
+            {
+                return;
+            }
+            Emphasize(_pe, LabelSign.Pe, beat);
+            Emphasize(_ap, LabelSign.Ap, beat);
+            _beat = beat;
+            _tracks.MarkDirtyRepaint();
+        }
+
+        private void Emphasize(FloatingLabel label, LabelSign sign, LabelBeat beat)
+        {
+            if (_beat.Sign == sign || beat.Sign == sign)
+            {
+                label.style.scale = beat.Scale(sign) == 1 ? StyleKeyword.Null : new Scale(Vector2.one * beat.Scale(sign));
+            }
         }
 
         internal void Folded(TripPrediction trip, bool justFolded)
@@ -383,7 +428,8 @@ namespace SpaceJunkyard.Presentation
             {
                 var target = Project(_trip.Target.Local);
                 var joined = _trip.Phase == TripPhase.Arrived;
-                _targetMark.Draw(context, _colors, target, joined ? 8 : 5, ship, 7, joined, _trip.Goal != TripGoal.Pocket);
+                _targetMark.Draw(context, _colors, target, joined ? 8 : 5, ship, 7, joined,
+                    _trip.Goal != TripGoal.Pocket, _beat.Scale(_trip.TargetSign));
             }
             Dot(pen, ship, 7, _burning ? _colors.Target : _sunlit ? _colors.Orbit : _colors.Shadow);
             Dot(pen, ship, 4, _colors.Ship);
@@ -404,7 +450,7 @@ namespace SpaceJunkyard.Presentation
             DrawRoute(pen, false);
             DrawRoute(pen, true);
             var meeting = Project(_trip.Meeting.Local);
-            Ring(pen, _colors, meeting);
+            Ring(pen, _colors, meeting, _beat.Scale(LabelSign.Timer));
             if (_extent > 50 && (_trip.Bars || _phase != TripPhase.Waiting))
             {
                 DrawDirections(pen, meeting);
@@ -417,8 +463,9 @@ namespace SpaceJunkyard.Presentation
             var there = Project(_trip.TargetMark.Local);
             if (Vector2.Distance(here, there) > 10 && Clear(here, meeting) && Clear(there, meeting))
             {
-                Direction(pen, _colors, here, Forward(_trip.ShipHeading), _trip.Bars, 3.5f);
-                Direction(pen, _colors, there, Forward(_trip.TargetHeading), _trip.Bars, 3.5f);
+                var size = 3.5f * _beat.Scale(LabelSign.Flame);
+                Direction(pen, _colors, here, Forward(_trip.ShipHeading), _trip.Bars, size);
+                Direction(pen, _colors, there, Forward(_trip.TargetHeading), _trip.Bars, size);
             }
         }
 
@@ -468,8 +515,8 @@ namespace SpaceJunkyard.Presentation
         private void DrawPoint(Painter2D pen, FloatingLabel label, MapApsis point)
         {
             var mark = _center + (Vector2)point.Mark;
-            label.Point(pen, _center + (Vector2)point.Seat, mark, _colors);
-            Dot(pen, mark, 2, _colors.Target);
+            label.Point(pen, _center + (Vector2)point.Seat, mark, _colors, strong: _beat.Still && label.First.Sign == _beat.Sign);
+            Dot(pen, mark, 2 * _beat.Scale(label.First.Sign), _colors.Target);
         }
 
         private void DrawDashes(Painter2D pen, bool sunlit)

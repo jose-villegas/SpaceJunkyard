@@ -119,7 +119,7 @@ namespace SpaceJunkyard.Presentation
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
-            _flight = new FlightCamera(commands, _camera, _bridge, _map.Meeting, resources);
+            _flight = new FlightCamera(commands, _camera, _bridge, _map, resources);
             // After the view, whose hands keep a pinch from pressing buttons.
             _touch = new ClayTouch(commands, gameObject.scene);
             _moneyTouch = new ClayTouch(resources, gameObject.scene);

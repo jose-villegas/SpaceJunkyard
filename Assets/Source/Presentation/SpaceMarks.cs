@@ -58,6 +58,10 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _there;
         private Vector2 _shipWay;
         private Vector2 _targetWay;
+        private LabelBeat _beat;
+        private float _ringRadius;
+
+        internal ReadOnlySpan<VisualElement> Panels => _panels;
 
         internal SpaceMarks(VisualElement root, VisualElement[] others, Camera camera, SalvageHudSystem bridge,
             MeetingClock clock)
@@ -100,6 +104,35 @@ namespace SpaceJunkyard.Presentation
                 label.Dispose();
                 place.RemoveFromHierarchy();
             }
+        }
+
+        internal void Offer(ref LabelHit hit)
+        {
+            for (var key = 0; key < Capacity; key++)
+            {
+                if ((_shown & (1 << key)) != 0)
+                {
+                    hit.Offer(_labels[key], false, key != Target || _targetOpacity > 0);
+                }
+            }
+            if (_visible)
+            {
+                hit.Corners(_space, _space.LocalToWorld(_target), _radius, _bridge.Trip.TargetSign, false, _targetMark.Visible);
+            }
+        }
+
+        internal void Highlight(LabelBeat beat)
+        {
+            if (_beat.Same(beat))
+            {
+                return;
+            }
+            if (_bridge.Trip.Approaching && (_beat.Sign == LabelSign.Timer || beat.Sign == LabelSign.Timer))
+            {
+                _bridge.SizeRing(_ringRadius * beat.Scale(LabelSign.Timer));
+            }
+            _beat = beat;
+            _space.MarkDirtyRepaint();
         }
 
         internal void Project(Vector3 centerFromCamera)
@@ -242,7 +275,8 @@ namespace SpaceJunkyard.Presentation
             {
                 var meeting = Local(trip.Meeting.Local);
                 var ring = Mathf.Clamp(view.Scale(meeting.Z) * 9, 8, 10);
-                _bridge.SizeRing(ring * Mathf.Max(0.01f, meeting.Z) / _focal);
+                _ringRadius = ring * Mathf.Max(0.01f, meeting.Z) / _focal;
+                _bridge.SizeRing(_ringRadius * _beat.Scale(LabelSign.Timer));
                 _columns[Clock] = _clock.Places;
                 Add(view, Clock, LabelSign.Timer, meeting, ring, trip.MeetingSeconds);
             }
@@ -393,7 +427,7 @@ namespace SpaceJunkyard.Presentation
             if (_visible)
             {
                 _targetMark.Draw(context, colors, _target, _radius, _vessel, _clearance,
-                    trip.Phase == TripPhase.Arrived, trip.Goal != TripGoal.Pocket, _corners.Full);
+                    trip.Phase == TripPhase.Arrived, trip.Goal != TripGoal.Pocket, _beat.Scale(trip.TargetSign), _corners.Full);
             }
             else if (_places.Pointer is LabelPointer pointer)
             {
@@ -401,7 +435,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (_pair)
             {
-                var size = trip.Bars ? 6 : 4;
+                var size = (trip.Bars ? 6 : 4) * _beat.Scale(LabelSign.Flame);
                 OrbitMarks.Direction(pen, colors, _here, _shipWay, trip.Bars, size);
                 OrbitMarks.Direction(pen, colors, _there, _targetWay, trip.Bars, size);
             }
@@ -425,11 +459,12 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (start != stop && ClearLine(key, start, stop))
                 {
-                    _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale, key == Target ? _targetOpacity : 1);
+                    _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale, key == Target ? _targetOpacity : 1,
+                        _beat.Still && seat.First == _beat.Sign);
                 }
                 if ((key == Low || key == High) && Vector2.Distance(end, _vessel) > _clearance + 2)
                 {
-                    OrbitMarks.Dot(pen, end, 2, colors.Target);
+                    OrbitMarks.Dot(pen, end, 2 * _beat.Scale(seat.First), colors.Target);
                 }
             }
         }

@@ -183,6 +183,37 @@
     margin: 0;
     padding: 0;
 }
+.pop-up.note {
+    position: absolute;
+    top: 0;
+    left: 0;
+    min-height: 25px;
+    padding: 5px 12px;
+    max-width: 221px;
+    font-size: 13px;
+}
+.pop-up.note.closable {
+    min-height: 36px;
+    max-width: 257px;
+    padding-right: 48px;
+}
+.narrow .pop-up.note.closable {
+    max-width: 221px;
+}
+.pop-up.note .mark {
+    display: none;
+}
+.pop-up.note .message {
+    flex-direction: column;
+    align-items: stretch;
+}
+.pop-up.note .heading {
+    font-size: 12px;
+    -unity-font-style: bold;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
 .pop-up .tick {
     width: 16px;
     height: 16px;

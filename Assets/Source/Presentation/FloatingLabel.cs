@@ -30,6 +30,9 @@ namespace SpaceJunkyard.Presentation
         private LabelSign _second;
         private bool _numbered;
 
+        internal OrbitBead First => _second != LabelSign.None && _prefix.layout.width > 0 ? _prefix : _bead;
+        internal LabelSign Second => First == _prefix ? _second : LabelSign.None;
+
         // In space only, the number needs a piece of clay of its own behind it.
         internal FloatingLabel(VisualElement parent, string id) : this(parent, id, LabelSign.None, true, true)
         {
@@ -77,6 +80,12 @@ namespace SpaceJunkyard.Presentation
             _whole?.Dispose();
             _fraction?.Dispose();
             RemoveFromHierarchy();
+        }
+
+        internal OrbitBead Nearest(Vector2 at)
+        {
+            var first = First;
+            return first == _bead || at.x < (first.worldBound.center.x + _bead.worldBound.center.x) / 2 ? first : _bead;
         }
 
         internal void Signs(LabelSign first, LabelSign second, bool number)
@@ -169,7 +178,8 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The caller paints this behind the objects the line might cross.
-        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1, float opacity = 1)
+        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1,
+            float opacity = 1, bool strong = false)
         {
             if (_tail == null)
             {
@@ -197,16 +207,16 @@ namespace SpaceJunkyard.Presentation
             if (distance > 19 * scale)
             {
                 // Overlap under the opaque tip so antialiasing cannot leave a seam.
-                Leader(pen, centre, mark, colors.Rim * tint, (ClayFaces.Colour(_bead) ?? colors.Target) * tint);
+                Leader(pen, centre, mark, colors.Rim * tint, (ClayFaces.Colour(_bead) ?? colors.Target) * tint, strong);
             }
             Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
         }
 
-        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Color rim, Color face)
+        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Color rim, Color face, bool strong)
         {
             for (var pass = 0; pass < 2; pass++)
             {
-                pen.lineWidth = pass == 0 ? 3.4f : 1.5f;
+                pen.lineWidth = (pass == 0 ? 3.4f : 1.5f) + (strong ? 1.5f : 0);
                 pen.strokeColor = pass == 0 ? rim : face;
                 pen.BeginPath();
                 pen.MoveTo(start);
@@ -316,6 +326,7 @@ namespace SpaceJunkyard.Presentation
         internal OrbitBead(LabelSign sign)
         {
             pickingMode = PickingMode.Ignore;
+            AddToClassList(Shared.Press.Presses.PressClass);
             AddToClassList("bead");
             generateVisualContent += Draw;
             Show(sign);

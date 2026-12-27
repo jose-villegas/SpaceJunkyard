@@ -46,7 +46,12 @@ namespace SpaceJunkyard.Presentation
                 _round = round;
             }
             var time = now - round * Round;
-            return !Beating || time >= Swing ? 0 : (float)((1 - Math.Cos(2 * Math.PI * time / Swing)) / 2);
+            return Beating ? Once(time) : 0;
+        }
+
+        internal static float Once(double time)
+        {
+            return time >= Swing ? 0 : (float)((1 - Math.Cos(2 * Math.PI * time / Swing)) / 2);
         }
 
         private static long At(double now)
