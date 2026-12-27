@@ -208,10 +208,26 @@ namespace SpaceJunkyard.Tests
         {
             using var view = new View();
             var lit = view.Draw(10, -20);
-            var dark = view.Draw(10, -20, true);
+            var dark = view.Draw(10, -20, 40);
             PlanetEffects.Current = new PlanetEffects { Map = true, Water = true };
             Assert.Greater(Changed(lit, view.Draw(10, -20)), 100);
-            Assert.AreEqual(0, Changed(dark, view.Draw(10, -20, true)));
+            Assert.AreEqual(0, Changed(dark, view.Draw(10, -20, 40)));
+        }
+
+        [Test]
+        public void TheShadowOfAMoonIsRound()
+        {
+            using var view = new View();
+            var (lit, dark, moon) = (view.Draw(0, -150), view.Draw(0, -150, 40), view.Draw(0, -150, 2));
+            for (var turn = 0; turn < 360; turn += 10)
+            {
+                // Its edge is 7.9 degrees from the middle.
+                var (up, aside) = (math.sin(math.radians(turn)), math.cos(math.radians(turn)));
+                var (inside, outside) = (view.Pixel(6.7 * up, 6.7 * aside - 150), view.Pixel(9.1 * up, 9.1 * aside - 150));
+                Assert.AreEqual(dark[inside].b, moon[inside].b, 0.02f, $"Inside at {turn}");
+                Assert.AreEqual(lit[outside].b, moon[outside].b, 0.02f, $"Outside at {turn}");
+                Assert.Greater(lit[inside].b - dark[inside].b, 0.1f, $"Light at {turn}");
+            }
         }
 
         [Test]
@@ -549,7 +565,7 @@ namespace SpaceJunkyard.Tests
             }
 
             // Seen from above this place.
-            internal Color[] Draw(double latitude, double longitude, bool blocked = false)
+            internal Color[] Draw(double latitude, double longitude, float shadow = 0)
             {
                 var toward = Toward(latitude, longitude);
                 _eye.transform.SetPositionAndRotation(60 * toward, Quaternion.LookRotation(-toward));
@@ -557,7 +573,7 @@ namespace SpaceJunkyard.Tests
                 Vector4 sun = 600 * toward;
                 sun.w = 2;
                 Vector4 moon = 100 * toward;
-                moon.w = blocked ? 40 : 0;
+                moon.w = shadow;
                 _light.SetVector("_SolarLight", sun);
                 _light.SetVector("_SolarOccluder", moon);
                 _ground.SetPropertyBlock(_light);

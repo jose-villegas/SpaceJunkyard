@@ -108,8 +108,8 @@ namespace SpaceJunkyard.Presentation
                 light.Value = new float4(source.Center, 1);
                 var box = AABB.Transform(transform.Value, bounds.Value);
                 var extent = math.length(box.Extents + math.abs(box.Center - transform.Position));
-                // Send only the deepest intersecting shadow to the vertex shader. This keeps
-                // a moon's shadow local on Earth without a per-vertex loop over every body.
+                // Send only the deepest intersecting shadow to the shader. This keeps
+                // a moon's shadow local on Earth without a loop over every body.
                 var closest = float.MaxValue;
                 foreach (var caster in Casters)
                 {
