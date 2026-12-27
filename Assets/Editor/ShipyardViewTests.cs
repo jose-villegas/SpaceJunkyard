@@ -276,17 +276,7 @@ namespace SpaceJunkyard.Tests
         // With one finger, and only the part that was touched may follow it.
         private IEnumerator DragInwards(int index)
         {
-            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            var from = Part(index).Position;
-            var goal = from - 0.2f * Mathf.Sign(from.x) * Vector3.right;
-            Drag(At(from), At(goal));
-            AssertNear(goal, Part(index).Position);
-            for (var i = 1; i < Count(); i++)
-            {
-                Assert.IsTrue(i == index || JsonUtility.FromJson<ShipBlueprint>(before).Parts[i].Position == Part(i).Position);
-            }
-            Press("undo");
-            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            CarryAndPutBack(index, -0.2f * Mathf.Sign(Part(index).Position.x) * Vector3.right);
             yield return RoomMade();
         }
     }

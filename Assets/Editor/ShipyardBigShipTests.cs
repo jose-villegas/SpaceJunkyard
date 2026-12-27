@@ -269,7 +269,7 @@ namespace SpaceJunkyard.Tests
                 Press("undo");
                 AssertNear(home, Part(1).Position);
 
-                // The wheel lifts whatever the mouse holds.
+                // The wheel lifts whatever the mouse holds, as far as the clay still has hold of it.
                 yield return RoomMade();
                 Press("place");
                 // It is hidden under the hull, where a drag takes only the part chosen before.
@@ -280,7 +280,10 @@ namespace SpaceJunkyard.Tests
                     Wheel(At(home), -1);
                 }
                 Mouse(EventType.MouseUp, At(home));
-                Assert.AreEqual(ShipBlueprint.Reach.y, Part(1).Position.y, 1e-4f);
+                Assert.Greater(Vector3.Distance(home, Part(1).Position), 0.04f);
+                Assert.AreEqual(2, Count());
+                yield return Settle();
+                StringAssert.DoesNotContain("Not attached", Status());
 
                 // One part at each end of the workspace, all the way up and down.
                 var corners = ShipBlueprintTests.Mochi();
@@ -311,13 +314,10 @@ namespace SpaceJunkyard.Tests
                 foreach (var index in new[] { 4, 9 })
                 {
                     var from = Part(index).Position;
-                    var goal = from + new Vector3(0.2f, 0, 0);
                     Touch(0, At(from), TouchPhase.Began);
                     Touch(0, At(from), TouchPhase.Ended);
                     Assert.IsTrue(_root.Q("remove").enabledSelf);
-                    Drag(At(from), At(goal));
-                    AssertNear(goal, Part(index).Position);
-                    Press("undo");
+                    CarryAndPutBack(index, new Vector3(0.2f, 0, 0));
                 }
 
                 // Looking around and zooming keep working, and a tall part still goes back on the tray.

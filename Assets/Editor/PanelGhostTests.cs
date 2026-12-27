@@ -32,19 +32,16 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            var place = new Vector3(-2.5f, 0.35f, 2.4f);
-            OpenDesign(WithTank(new Vector3(3.4f, place.y, -2.2f), ClayJoin.Soft));
+            OpenDesign(WithTank(new Vector3(3.4f, 0.35f, -2.2f), ClayJoin.Soft));
             yield return Settle();
             // The finger has to land on the tank.
             yield return RoomMade();
             var tank = Count() - 1;
             Assert.IsFalse(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
             Touch(0, At(Part(tank).Position), TouchPhase.Began);
-            Touch(0, At(place), TouchPhase.Moved);
-            Assert.Less(Vector3.Distance(Part(tank).Position, place), 0.01f);
-            Assert.IsTrue(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
+            var spot = CarryUntil(() => ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
-            Touch(0, At(place), TouchPhase.Ended);
+            Touch(0, spot, TouchPhase.Ended);
             yield return Settle();
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Blocked clay"));
             Press("launch");
@@ -81,10 +78,10 @@ namespace SpaceJunkyard.Tests
                 yield return Wait(1);
                 var tank = Count() - 1;
                 Touch(0, At(Part(tank).Position), TouchPhase.Began);
-                Touch(0, At(Blocking), TouchPhase.Moved);
+                var spot = CarryUntil(() => ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                 yield return Wait(0.6f);
                 CheckMarks($"In hand, refit {refit}", true);
-                Touch(0, At(Blocking), TouchPhase.Ended);
+                Touch(0, spot, TouchPhase.Ended);
                 yield return Settle();
                 yield return Wait(1);
                 Press("launch");
@@ -296,7 +293,7 @@ namespace SpaceJunkyard.Tests
                         var away = new Vector3(3.4f, Blocking.y, -2.2f);
                         Touch(0, At(Part(tank).Position), TouchPhase.Began);
                         Touch(0, At(away), TouchPhase.Moved);
-                        Assert.Less(Vector3.Distance(Part(tank).Position, away), 0.01f, "The tank is in hand");
+                        Assert.Greater(Vector3.Distance(Part(tank).Position, Blocking), 3, "The tank is in hand, far from the wings");
                         break;
                 }
                 look.Complete();

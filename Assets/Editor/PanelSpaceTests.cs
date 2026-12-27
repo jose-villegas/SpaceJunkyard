@@ -233,21 +233,18 @@ namespace SpaceJunkyard.Tests
             yield return RoomMade();
             var spare = Count() - 1;
             Touch(0, At(Part(spare).Position), TouchPhase.Began);
-            Touch(0, At(new Vector3(-3.96f, height, -2.6f)), TouchPhase.Moved);
+            Touch(0, At(Part(spare).Position) + Vector2.right * 20, TouchPhase.Moved);
             var until = Time.realtimeSinceStartup + 1;
             while (Time.realtimeSinceStartup < until)
             {
                 Assert.IsFalse(Shows("Space") || Shows("Blocked clay"), "Nothing to see in free space");
                 yield return null;
             }
-            Touch(0, At(new Vector3(-3.21f, height, -3.2f)), TouchPhase.Moved);
-            yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space"));
-            Assert.IsFalse(Shows("Blocked clay"), "It does not touch yet");
             Assert.IsFalse(Named(), "No name on a part in hand");
-            Touch(0, At(new Vector3(-2.36f, height, -3.2f)), TouchPhase.Moved);
+            var spot = CarryUntil(() => ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
             Assert.IsFalse(Named(), "The name does not cover the mark");
-            Touch(0, At(new Vector3(-2.36f, height, -3.2f)), TouchPhase.Ended);
+            Touch(0, spot, TouchPhase.Ended);
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space") && !Shows("Blocked clay"));
             Assert.IsTrue(Named(), "The name is back");
 

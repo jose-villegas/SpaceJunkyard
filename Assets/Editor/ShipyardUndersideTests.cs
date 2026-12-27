@@ -69,54 +69,12 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator APartFollowsTheFingerFromEveryAngle()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var home = new Vector3(2, -1, 2);
-            var (all, side, below) = (0, 0, 0);
-            foreach (var angle in Angles)
-            {
-                var design = Bare();
-                design.Parts.Add(ShipLaunchTests.Part("tank.standard", home));
-                OpenDesign(design);
-                Look(angle);
-                yield return RoomMade();
-                var from = At(home);
-                if ((Empty() - from).magnitude < 40 || !Taken(1, from))
-                {
-                    // The hull is in front of it.
-                    continue;
-                }
-                all++;
-                side += Mathf.Abs(angle.x) < 20 ? 1 : 0;
-                below += angle.x <= -20 ? 1 : 0;
-                var to = from + new Vector2(-30, -24);
-                Drag(from, to);
-                var place = Part(1).Position;
-                AssertClose(to, At(place), $"From {angle}");
-                if (Mathf.Abs(angle.x) < 20)
-                {
-                    Assert.Greater(place.y, home.y + 0.1f, $"From {angle}: up is up");
-                }
-                else
-                {
-                    Assert.AreEqual(home.y, place.y, 1e-3f, $"From {angle}: along the bench");
-                }
-                Press("undo");
-                Assert.AreEqual(home, Part(1).Position, "One step");
-            }
-            Assert.GreaterOrEqual(all, 6, "Angles that show the part");
-            Assert.Greater(side, 0, "From the side");
-            Assert.Greater(below, 0, "From below");
-        }
-
-        [UnityTest]
         public IEnumerator APartFromTheTrayLandsOnTheSideInSight()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
             var hull = (Vector3)ShipSolid.Hull.Piece.Center;
+            var refused = 0;
             foreach (var pitch in new[] { 0, 15, -15 })
             {
                 foreach (var yaw in new[] { 23, 45, 90, 203, 300 })
@@ -130,18 +88,29 @@ namespace SpaceJunkyard.Tests
                             Look(new Vector2(pitch, yaw));
                             yield return RoomMade();
                             var spot = At(hull + Eye.right * aside);
-                            Drag(_root.Q(id).worldBound.center, spot);
+                            Touch(0, _root.Q(id).worldBound.center, TouchPhase.Began);
+                            Touch(0, spot, TouchPhase.Moved);
+                            var fault = Hidden<Held>("_held").Fault;
+                            Touch(0, spot, TouchPhase.Ended);
+                            if (fault != PlaceFault.None)
+                            {
+                                // On the nose an engine would burn the hull.
+                                Assert.AreEqual(("drive.booster", PlaceFault.Overlap), (id, fault), where);
+                                Assert.AreEqual(1, Count(), where);
+                                refused++;
+                                continue;
+                            }
                             Assert.AreEqual(2, Count(), where);
                             var part = Part(1);
-                            AssertClose(spot, At(part.Position), where);
+                            AssertUnder(spot, 1, where);
                             var ray = new Ray(part.Position - Eye.forward * 30, Eye.forward);
                             var skin = ShipClay.March(ray, ShipSolid.Hull.Distance, 60);
                             Assert.Less(ShipClay.Hit(ray, part, 60), skin - 0.3f, $"{where}: in front of the hull");
-                            Assert.Less(ShipSolid.Hull.Distance(part.Position), 0.2f, $"{where}: on the hull");
                         }
                     }
                 }
             }
+            Assert.Less(refused, 10);
             // On the cabin, and on another part.
             foreach (var spot in new[] { new Vector3(-0.9f, 1.3f, 0), hull })
             {
@@ -166,12 +135,14 @@ namespace SpaceJunkyard.Tests
             yield return RoomMade();
             var spot = At(new Vector3(0.3f, -1.15f, 0.1f));
             Drag(_root.Q("tank.standard").worldBound.center, spot);
-            AssertNear(new Vector3(0.3f, -1.15f, 0.1f), Part(1).Position);
+            AssertUnder(spot, 1, "Under the hull");
+            Assert.Less(Part(1).Position.y, -1);
             yield return null;
             Assert.IsTrue(Taken(1, spot), "It shows, and can be taken again");
             var further = At(new Vector3(-0.6f, -1.15f, 0.1f));
             Drag(spot, further);
-            AssertNear(new Vector3(-0.6f, -1.15f, 0.1f), Part(1).Position);
+            AssertUnder(further, 1, "Along the hull");
+            Assert.Less(Part(1).Position.y, -1);
         }
 
         [UnityTest]

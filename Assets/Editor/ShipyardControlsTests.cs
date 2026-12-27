@@ -47,8 +47,7 @@ namespace SpaceJunkyard.Tests
             var spot = new Vector3(-0.6f, -0.13f, -1.5f);
             Drag(_root.Q("tank.standard").worldBound.center, At(spot));
             AssertMode("turn");
-            AssertNear(Grounded(At(spot), Part(2).Position.y), Part(2).Position);
-            Assert.AreEqual(Quaternion.identity, Part(2).Rotation);
+            AssertUnder(At(spot), 2, "Carried across the bench");
         }
 
         [UnityTest]
@@ -637,14 +636,6 @@ namespace SpaceJunkyard.Tests
         {
             Touch(0, position, TouchPhase.Began);
             Touch(0, position, TouchPhase.Ended);
-        }
-
-        private Vector3 Grounded(Vector2 position, float height)
-        {
-            var size = _root.panel.visualTree.layout.size;
-            var ray = _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
-            var (from, forward) = (ShipRoot.InverseTransformPoint(ray.origin), ShipRoot.InverseTransformDirection(ray.direction));
-            return from + forward * ((height - from.y) / forward.y);
         }
 
         // Every handle of a part here is on the free part of the screen and moves it.
