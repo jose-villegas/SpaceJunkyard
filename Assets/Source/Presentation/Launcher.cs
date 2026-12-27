@@ -82,7 +82,7 @@ namespace SpaceJunkyard.Presentation
             _effects = ShowVolume("effects", GameSound.Effects, ChangeEffects);
             _ambience = ShowVolume("ambience", GameSound.Ambience, ChangeAmbience);
             // The pop-up lies over the menu, not in it.
-            _touch = new ClayTouch(root);
+            _touch = new ClayTouch(root, gameObject.scene);
             _play.clicked += Play;
             EnterQuestion(root);
             EnterGame();

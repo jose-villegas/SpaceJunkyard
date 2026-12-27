@@ -2,6 +2,7 @@ using System;
 using Shared.Press;
 using Shared.Sound;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
@@ -37,7 +38,7 @@ namespace SpaceJunkyard.Presentation
         private static Color _dentDark;
         private static Color _dentLight;
 
-        internal ClayTouch(VisualElement root)
+        internal ClayTouch(VisualElement root, Scene scene)
         {
             _root = root;
             _byFinger = false;
@@ -46,7 +47,7 @@ namespace SpaceJunkyard.Presentation
             _root.RegisterCallback<NavigationSubmitEvent>(Notice, TrickleDown.TrickleDown);
             _root.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(_root.customStyle);
-            _faces = new ClayFaces(root);
+            _faces = new ClayFaces(root, scene);
             _input = new InputInUse(root);
             _taps = new ButtonTaps(root, GameSound.Tap);
             _presses = new Presses(root, Soft, Dry);

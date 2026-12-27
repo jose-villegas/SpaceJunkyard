@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
@@ -168,11 +169,27 @@ namespace SpaceJunkyard.Tests
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Open("tray");
-                Press("parts-filter");
-                yield return null;
-                yield return null;
+                var slot = _root.Q("filter-tanks").parent;
+                // Whoever slides off, or loses the finger, has chosen nothing.
+                foreach (var end in new[] { TouchPhase.Moved, TouchPhase.Canceled })
+                {
+                    yield return ShowFirst("parts-filter", slot);
+                    var edge = Box(slot).max - Vector2.one * 4;
+                    Assert.IsTrue(reduced || slot.resolvedStyle.scale.value.x < 0.8f, "Still small");
+                    Touch(0, edge, TouchPhase.Began);
+                    yield return null;
+                    Assert.IsEmpty(Chosen(), "The finger is still down");
+                    Leave(edge, end);
+                    yield return Rested();
+                    Assert.IsTrue(Shown(_root.Q("filter-options")), $"{end}: still open");
+                    Assert.IsEmpty(Chosen(), $"{end}: nothing was chosen");
+                    Press("parts-filter");
+                    yield return Rested();
+                    AssertFilterButton(PartKind.None);
+                }
+                yield return ShowFirst("parts-filter", slot);
                 Assert.AreNotEqual(StyleKeyword.Null, _root.Q("filter-options").style.opacity.keyword, "On their way");
-                Tap(Box(_root.Q("filter-tanks").parent).max - Vector2.one * 4);
+                Tap(Box(slot).max - Vector2.one * 4);
                 yield return Rested();
                 AssertFilterButton(PartKind.Tanks);
                 Assert.AreEqual(1, Count());
@@ -182,6 +199,80 @@ namespace SpaceJunkyard.Tests
                 UiMotion.Reduced = false;
                 LeavePhone(saved);
             }
+
+            IEnumerable<string> Chosen() => _root.Q("filter-options").Query<Button>(className: "active").ToList().Select(each => each.name);
+        }
+
+        // Drawn small at first, they have their full size for a finger, and nothing of it goes through to the ship.
+        [UnityTest]
+        public IEnumerator TheButtonsOfAPartCanBeTappedBeforeTheyHaveGrown([Values(false, true)] bool reduced)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var (actions, blend, remove) = (_root.Q("actions"), _root.Q("blend"), _root.Q("remove"));
+            var reached = 0;
+            _root.Q("space").RegisterCallback<PointerDownEvent>(_ => reached++, TrickleDown.TrickleDown);
+            try
+            {
+                UiMotion.Reduced = reduced;
+                var count = Count();
+                foreach (var end in new[] { TouchPhase.Moved, TouchPhase.Canceled })
+                {
+                    yield return Grow();
+                    var place = Lower();
+                    Touch(0, place, TouchPhase.Began);
+                    yield return null;
+                    Leave(place, end);
+                    yield return Rested();
+                    Assert.AreEqual(count, Count(), $"{end}: nothing was removed");
+                    Assert.AreEqual(1, Hidden<int>("_selected"));
+                }
+                yield return Grow();
+                var soft = blend.ClassListContains("active");
+                Tap(new Vector2(Box(blend).xMax - 4, Box(blend).yMin + 4));
+                Assert.AreNotEqual(soft, blend.ClassListContains("active"), "Join");
+                yield return Grow();
+                Tap(Lower());
+                Assert.AreEqual(count - 1, Count(), "Remove");
+                Assert.AreEqual(0, reached, "The ship heard nothing");
+            }
+            finally
+            {
+                UiMotion.Reduced = false;
+            }
+
+            Vector2 Lower() => Box(remove).max - Vector2.one * 4;
+
+            IEnumerator Grow()
+            {
+                Hold(-1);
+                yield return Rested();
+                Hold(1);
+                yield return Within(1, () => Shown(remove));
+                Assert.IsTrue(reduced || actions.resolvedStyle.scale.value.x < 0.8f, "Still small");
+            }
+        }
+
+        // Opens the choices, until the first frame that shows them.
+        private IEnumerator ShowFirst(string button, VisualElement slot)
+        {
+            Press(button);
+            yield return Within(1, () => Shown(slot) && slot.layout.width > 0);
+        }
+
+        private void Leave(Vector2 place, TouchPhase end)
+        {
+            if (end == TouchPhase.Moved)
+            {
+                var away = _root.Q("space").worldBound.center;
+                Touch(0, Vector2.Lerp(place, away, 0.4f), TouchPhase.Moved);
+                Touch(0, away, TouchPhase.Moved);
+                Touch(0, away, TouchPhase.Ended);
+                return;
+            }
+            Touch(0, place, end);
         }
 
         [UnityTest]

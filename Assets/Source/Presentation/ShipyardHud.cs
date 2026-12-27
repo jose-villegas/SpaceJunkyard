@@ -69,6 +69,8 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement[] _rows;
         // What can be done with the chosen part. They lie over the bench and take nothing from it.
         private readonly VisualElement _actions;
+        // What a finger finds of its buttons while they grow.
+        private readonly List<FingerArea> _areas;
         private readonly Glide _growth;
         private readonly IconDrum _joins;
         private readonly VisualElement _ask;
@@ -215,6 +217,7 @@ namespace SpaceJunkyard.Presentation
             _checking = _launch.Q<WaitingDots>("launch-checking");
             _rows = new[] { root.Q("build"), root.Q("history"), root.Q("modes"), _launch };
             _actions = root.Q("actions");
+            _areas = _actions.Query<Button>().ToList().ConvertAll(button => new FingerArea(button));
             _growth = new Glide(_actions, DrawActions);
             _joins = new IconDrum(root.Q("join-sign"), root.Q("joins-hard"), root.Q("joins-soft"), UiMotion.Long);
             _joins.Show(false, false);
@@ -848,8 +851,22 @@ namespace SpaceJunkyard.Presentation
         private void DrawActions(float share)
         {
             var rests = !_growth.Running;
-            _actions.EnableInClassList("leaving", !rests && !_actions.ClassListContains("shown"));
-            _actions.style.scale = rests || UiMotion.Reduced ? StyleKeyword.Null : UiMotion.Grown(share);
+            var shown = _actions.ClassListContains("shown");
+            var travels = !rests && !UiMotion.Reduced;
+            _actions.EnableInClassList("leaving", !rests && !shown);
+            _actions.style.scale = travels ? UiMotion.Grown(share) : StyleKeyword.Null;
+            foreach (var area in _areas)
+            {
+                if (travels && shown)
+                {
+                    // They grow from the middle of the left edge of all of them.
+                    area.Hold(UiMotion.Size(share), new Vector2(0, _actions.layout.height / 2) - area.parent.layout.position);
+                }
+                else
+                {
+                    area.Release();
+                }
+            }
             _actions.style.opacity = rests ? StyleKeyword.Null : UiMotion.Seen(share);
             if (rests && !_chosen)
             {

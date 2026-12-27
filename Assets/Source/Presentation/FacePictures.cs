@@ -5,32 +5,26 @@ using System.Linq;
 using Unity.Jobs;
 using Unity.Profiling;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
+using FaceKey = System.ValueTuple<SpaceJunkyard.Presentation.FaceKind, string, UnityEngine.Color, UnityEngine.Color, UnityEngine.Vector2Int, UnityEngine.Vector4, float>;
 
 namespace SpaceJunkyard.Presentation
 {
     // Face, light and shadow of a surface as one picture, worked out once for each look and size and kept side by side on large
     // pages. Where a face is plain, only its corners are kept and the rest is stretched.
-    internal static class FacePictures
+    internal static partial class FacePictures
     {
-        private const int PageSize = 2048;
-        // Clear pixels between two pictures.
-        private const int Gap = 2;
-
-        // One screen in all its states fits on two. More are left over from sizes that are gone.
-        private const int UsualPages = 3;
-        // A screen that fills all pages again this soon after they went needs one more, in seconds.
-        private const double Soon = 10;
-
         private const double UsualBudget = 0.4;
+        // For so many frames a face may show its plain colour while its picture is on the way.
+        internal const int MostFlat = 2;
 
         // The size in points of a picture for a folded panel whose faces are not stretched. It stands in until the real size is known.
         private const float StandIn = 48;
 
-        private sealed class Picture
+        internal sealed class Picture
         {
+            internal Album Album;
             internal RenderTexture Page;
             internal RectInt At;
             // Room for the shadow around the face.
@@ -44,10 +38,16 @@ namespace SpaceJunkyard.Presentation
             // Until its pixels are on the page.
             internal Texture2D Loose;
             internal JobHandle Work;
+            // A face shows its plain colour until it is there.
+            internal bool Wanted;
+        }
+
+        internal sealed class PicturesByLook : Dictionary<FaceKey, Picture>
+        {
         }
 
         // How the picture of a face is cut, in pixels: what is kept at the edges, or zero, where it is not stretched that way.
-        private readonly struct Layout
+        internal readonly struct Layout
         {
             internal readonly int Wide, High, Keep, Across, Down;
             internal readonly Vector2Int Held;
@@ -71,7 +71,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private readonly struct RectOffsets
+        internal readonly struct RectOffsets
         {
             internal readonly int Left, Top, Right, Bottom;
 
@@ -86,93 +86,62 @@ namespace SpaceJunkyard.Presentation
             private static int Pixels(float points, float scale) => Mathf.CeilToInt(points * scale) + 1;
         }
 
-        private static readonly Dictionary<(FaceKind, string, Color, Color, Vector2Int, Vector4, float), Picture> Known = new();
         // What the main thread does for faces, the wait for the jobs and the way to the graphics chip included.
         private static readonly ProfilerMarker Cost = new("Clay faces");
         // Its parts: handing a picture to the jobs that paint it, moving it to its page, and the triangles.
         private static readonly ProfilerMarker Painting = new("Clay faces: painting"), Moving = new("Clay faces: moving"), Meshing = new("Clay faces: mesh");
-        private static readonly List<RenderTexture> Pages = new();
-        private static readonly List<Picture> Waiting = new();
         private static readonly float[] ToX = new float[4], ToY = new float[4], FromX = new float[4], FromY = new float[4];
-        private static int _x, _y, _high;
-        private static double _dropped = double.NegativeInfinity;
-        private static (float Scale, string Language) _for;
         private static int _frame;
         private static long _spent;
+        // When the work began that is being done just now.
+        private static long? _began;
 
-        internal static int Count => Known.Count;
-        internal static int CountOf(Color face) => Known.Keys.Count(key => key.Item3 == face);
-
-        // Grows for a screen that needs more.
-        internal static int MostPages { get; set; } = UsualPages;
+        internal static int Count => Albums.Sum(album => album.Known.Count);
+        internal static int CountOf(Color face) => Albums.Sum(album => album.Known.Keys.Count(key => key.Item3 == face));
 
         // What the faces of one frame may take of the main thread, in milliseconds. Whatever is over waits for the next one.
         internal static double Budget { get; set; } = UsualBudget;
 
-        // Every picture has to be drawn anew.
+        // Pictures are gone, and whoever drew with them has to do so anew.
         internal static event Action Dropped;
 
         // An Editor may keep them from one play to the next.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Begin()
         {
-            Forget();
-            (MostPages, Budget, _dropped) = (UsualPages, UsualBudget, double.NegativeInfinity);
+            CloseAll();
+            (MostPages, Budget) = (UsualPages, UsualBudget);
         }
 
-        private static void Forget()
+        // Work for faces, counted once however deep it goes.
+        private readonly struct Work : IDisposable
         {
-            foreach (var picture in Waiting)
+            private readonly bool _whole;
+
+            private Work(bool whole)
             {
-                picture.Work.Complete();
-                Object.DestroyImmediate(picture.Loose);
+                _whole = whole;
             }
-            Waiting.Clear();
-            foreach (var page in Pages)
+
+            internal static Work Begin()
             {
-                if (page != null)
+                Spent();
+                var whole = _began == null;
+                if (whole)
                 {
-                    page.Release();
-                    Object.DestroyImmediate(page);
+                    Cost.Begin();
+                    _began = Stopwatch.GetTimestamp();
                 }
+                return new Work(whole);
             }
-            Pages.Clear();
-            Known.Clear();
-            _for = default;
-        }
 
-        // Called by every screen before it lays itself out, as pictures cannot go while it draws. Those of another size or language
-        // are of no use any more.
-        internal static void Watch(float scale, string language)
-        {
-            var now = (scale, language);
-            var time = Time.realtimeSinceStartupAsDouble;
-            if (Pages.Count > MostPages && time - _dropped < Soon)
+            public void Dispose()
             {
-                MostPages++;
-            }
-            // The graphics chip may lose what only it has.
-            if (Known.Count > 0 && (now != _for && _for != default || Pages.Count > MostPages || Pages.Exists(page => !page.IsCreated())))
-            {
-                Forget();
-                _dropped = time;
-                Dropped?.Invoke();
-            }
-            _for = now;
-            FinishSome();
-        }
-
-        // What is done goes to its page before a panel that opens needs all of it in one frame.
-        private static void FinishSome()
-        {
-            for (var i = Waiting.Count - 1; i >= 0 && Spent() < Budget; i--)
-            {
-                if (Waiting[i].Work.IsCompleted)
+                if (_whole)
                 {
-                    using var _ = Cost.Auto();
-                    var began = Stopwatch.GetTimestamp();
-                    Finish(Waiting[i]);
-                    _spent += Stopwatch.GetTimestamp() - began;
+                    _spent += Stopwatch.GetTimestamp() - _began.Value;
+                    _began = null;
+                    Cost.End();
                 }
             }
         }
@@ -180,34 +149,32 @@ namespace SpaceJunkyard.Presentation
         // As soon as its look and size are known, so that it is worked out beside everything else before it has to be drawn. A folded
         // panel has no size yet, but one that is stretched has the same picture in every size, and for others one of their kind is
         // enough. False if this frame has no time left for it.
-        internal static bool Prepare(FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale)
+        internal static bool Prepare(Album album, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale)
         {
             if (Spent() >= Budget)
             {
                 return false;
             }
-            using var _ = Cost.Auto();
-            var began = Stopwatch.GetTimestamp();
+            using var _ = Work.Begin();
             if (size.x > 0 && size.y > 0)
             {
-                Find(kind, tone, face, rim, new Layout(kind, size, corners, scale), corners, scale);
+                Find(album, kind, tone, face, rim, new Layout(kind, size, corners, scale), corners, scale);
             }
             else if (IsPlain(kind))
             {
-                Find(kind, tone, face, rim, new Layout(kind, corners, scale), corners, scale);
+                Find(album, kind, tone, face, rim, new Layout(kind, corners, scale), corners, scale);
             }
-            else if (!Known.Values.Any(each => IsAlike(each, kind, tone, scale)))
+            else if (!InReach(album).Any(each => IsAlike(each, kind, tone, scale)))
             {
                 var side = Mathf.Max(StandIn, 2 * Mathf.Max(Mathf.Max(corners.x, corners.y), Mathf.Max(corners.z, corners.w)));
-                Find(kind, tone, face, rim, new Layout(kind, side * Vector2.one, corners, scale), corners, scale);
+                Find(album, kind, tone, face, rim, new Layout(kind, side * Vector2.one, corners, scale), corners, scale);
             }
-            _spent += Stopwatch.GetTimestamp() - began;
             return true;
         }
 
-        internal static bool Has(FaceKind kind, FaceTone? tone, float scale)
+        internal static bool Has(Album album, FaceKind kind, FaceTone? tone, float scale)
         {
-            return Known.Values.Any(each => each.Loose == null && IsAlike(each, kind, tone, scale));
+            return InReach(album).Any(each => each.Loose == null && IsAlike(each, kind, tone, scale));
         }
 
         private static bool IsAlike(Picture picture, FaceKind kind, FaceTone? tone, float scale)
@@ -217,29 +184,42 @@ namespace SpaceJunkyard.Presentation
 
         // Size and corners in points, and how many pixels a point has. While the element itself is stretched, the same picture is laid
         // out for the size that is seen, so nothing new is worked out on the way. False while it is still on its way, and the nearest
-        // one there is stands in for it.
-        internal static bool Draw(MeshGenerationContext context, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale,
-            Vector2 stretch)
+        // one there is stands in for it. Null if there is none, and the face has to show its plain colour: flat says for how many
+        // frames it already has.
+        internal static bool? Draw(MeshGenerationContext context, Album album, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners,
+            float scale, Vector2 stretch, int flat)
         {
-            using var _ = Cost.Auto();
-            var spent = Spent();
-            var began = Stopwatch.GetTimestamp();
+            using var _ = Work.Begin();
+            var opens = album.Opens;
             var layout = new Layout(kind, size, corners, scale);
-            var known = Known.TryGetValue(Key(kind, tone, face, rim, layout, corners, scale), out var own);
-            var there = known && own.Loose == null;
-            var near = there ? null : Nearest(kind, tone, face, layout, corners, scale);
-            if (!there && (near == null || spent < Budget))
+            var own = Seek(album, Key(kind, tone, face, rim, layout, corners, scale));
+            var there = own is { Loose: null };
+            var near = there ? null : Nearest(album, kind, tone, face, layout, corners, scale);
+            if (!there)
             {
-                own ??= Find(kind, tone, face, rim, layout, corners, scale);
-                // With another in its place it goes to its page when the next frame begins, and not beside all that is drawn in this one.
-                if (near == null)
+                // Nothing moves yet while a scene opens. In one that goes on, only a face that was plain for too long is waited for.
+                var now = near == null && (opens || flat >= MostFlat);
+                if (own == null && (now || flat > 0 || Spent() < Budget))
                 {
-                    Finish(own);
-                    there = true;
+                    own = Find(album, kind, tone, face, rim, layout, corners, scale);
+                }
+                if (own != null && near == null)
+                {
+                    own.Wanted = true;
+                    // With another in its place it goes to its page when the next frame begins, and not beside all that is drawn in this one.
+                    if (now || own.Work.IsCompleted && Spent() < Budget)
+                    {
+                        Finish(own);
+                        there = true;
+                    }
                 }
             }
-            Lay(context, there ? own : near, layout, scale, stretch);
-            _spent += Stopwatch.GetTimestamp() - began;
+            var seen = there ? own : near;
+            if (seen == null)
+            {
+                return null;
+            }
+            Lay(context, seen, layout, scale, stretch);
             return there;
         }
 
@@ -249,15 +229,15 @@ namespace SpaceJunkyard.Presentation
             {
                 (_frame, _spent) = (Time.frameCount, 0);
             }
-            return _spent * 1000.0 / Stopwatch.Frequency;
+            return (_spent + (_began is { } began ? Stopwatch.GetTimestamp() - began : 0)) * 1000.0 / Stopwatch.Frequency;
         }
 
         // Its own colour first, or that of the same light, as of a button that the mouse has just reached.
-        private static Picture Nearest(FaceKind kind, FaceTone? tone, Color face, in Layout wanted, Vector4 corners, float scale)
+        private static Picture Nearest(Album album, FaceKind kind, FaceTone? tone, Color face, in Layout wanted, Vector4 corners, float scale)
         {
             Picture best = null;
             var least = float.PositiveInfinity;
-            foreach (var each in Known.Values)
+            foreach (var each in InReach(album))
             {
                 if (each.Loose != null || !IsAlike(each, kind, tone, scale))
                 {
@@ -273,15 +253,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // One piece of a face, from the given place on it, over what the face carries. Null without a picture, false for one that stands in.
-        internal static bool? Cover(MeshGenerationContext context, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners, float scale,
-            Vector2 place, in FadeStrip strip)
+        internal static bool? Cover(MeshGenerationContext context, Album album, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners,
+            float scale, Vector2 place, in FadeStrip strip)
         {
-            using var _ = Cost.Auto();
-            Spent();
-            var began = Stopwatch.GetTimestamp();
+            using var _ = Work.Begin();
             var layout = new Layout(kind, size, corners, scale);
-            var there = Known.TryGetValue(Key(kind, tone, face, rim, layout, corners, scale), out var picture) && picture.Loose == null;
-            picture = there ? picture : Nearest(kind, tone, face, layout, corners, scale);
+            var picture = Seek(album, Key(kind, tone, face, rim, layout, corners, scale));
+            var there = picture is { Loose: null };
+            picture = there ? picture : Nearest(album, kind, tone, face, layout, corners, scale);
             if (picture == null)
             {
                 return null;
@@ -290,7 +269,6 @@ namespace SpaceJunkyard.Presentation
             Cut(picture, layout, Vector2.one);
             strip.Lay(context, picture.Page, new Rect(-place, new Vector2(layout.Wide, layout.High) / scale), Along(ToX, FromX, place.x, picture.At.x),
                 Along(ToY, FromY, place.y, picture.At.y), Color.white);
-            _spent += Stopwatch.GetTimestamp() - began;
             return there;
 
             Cuts Along(float[] to, float[] from, float start, float at)
@@ -371,8 +349,7 @@ namespace SpaceJunkyard.Presentation
 
         private static bool IsPlain(FaceKind kind) => kind.Broad <= 0 && kind.Shade == FaceShade.None;
 
-        private static (FaceKind, string, Color, Color, Vector2Int, Vector4, float) Key(FaceKind kind, FaceTone? tone, Color face, Color rim, in Layout layout,
-            Vector4 corners, float scale)
+        private static FaceKey Key(FaceKind kind, FaceTone? tone, Color face, Color rim, in Layout layout, Vector4 corners, float scale)
         {
             return (kind, tone?.Name, face, Ring(kind, rim), layout.Held, corners, scale);
         }
@@ -390,30 +367,55 @@ namespace SpaceJunkyard.Presentation
             return default;
         }
 
-        private static Picture Find(FaceKind kind, FaceTone? tone, Color face, Color rim, in Layout layout, Vector4 corners, float scale)
+        // Its own, and those of the scenes that it lies over: they stay for as long as it does, and need not be painted twice.
+        private static Picture Seek(Album album, in FaceKey key)
+        {
+            foreach (var each in Albums)
+            {
+                if (each.Known.TryGetValue(key, out var picture))
+                {
+                    return picture;
+                }
+                if (each == album)
+                {
+                    break;
+                }
+            }
+            return null;
+        }
+
+        // Null while its scene has no room for one more.
+        private static Picture Find(Album album, FaceKind kind, FaceTone? tone, Color face, Color rim, in Layout layout, Vector4 corners, float scale)
         {
             var key = Key(kind, tone, face, rim, layout, corners, scale);
-            if (!Known.TryGetValue(key, out var picture))
+            var picture = Seek(album, key);
+            if (picture == null)
             {
                 var paint = new FacePaint(kind, tone, face, Ring(kind, rim), (Vector2)layout.Held / scale, 1 / scale);
-                picture = Begin(paint, !IsPlain(kind), layout.Held, corners * scale, scale);
-                (picture.Layout, picture.Kind, picture.Tone, picture.Face, picture.Corners, picture.Scale) = (layout, kind, tone?.Name, face, corners, scale);
-                Known.Add(key, picture);
+                picture = Begin(album, paint, !IsPlain(kind), layout.Held, corners * scale, scale);
+                if (picture != null)
+                {
+                    (picture.Layout, picture.Kind, picture.Tone, picture.Face, picture.Corners, picture.Scale) = (layout, kind, tone?.Name, face, corners, scale);
+                    album.Known.Add(key, picture);
+                }
             }
             return picture;
         }
 
-        private static Picture Begin(in FacePaint paint, bool grain, Vector2Int size, Vector4 corners, float scale)
+        private static Picture Begin(Album album, in FacePaint paint, bool grain, Vector2Int size, Vector4 corners, float scale)
         {
             using var _ = Painting.Auto();
             var room = new RectOffsets(paint, scale);
             var whole = new Vector2Int(room.Left + size.x + room.Right, room.Top + size.y + room.Bottom);
-            var (page, at) = Place(whole.x, whole.y);
+            if (!album.TryPlace(whole.x, whole.y, out var page, out var at))
+            {
+                return null;
+            }
             var loose = new Texture2D(whole.x, whole.y, TextureFormat.RGBA32, false, false, true) { hideFlags = HideFlags.HideAndDontSave };
             var rows = new FaceRows(loose.GetPixelData<uint>(0), paint, grain, whole, new Vector2Int(room.Left, room.Top), size, corners, scale);
-            var picture = new Picture { Page = page, At = at, Room = room, Loose = loose, Work = rows.ScheduleParallel(whole.y, 8, default) };
+            var picture = new Picture { Album = album, Page = page, At = at, Room = room, Loose = loose, Work = rows.ScheduleParallel(whole.y, 8, default) };
             JobHandle.ScheduleBatchedJobs();
-            Waiting.Add(picture);
+            album.Waiting.Add(picture);
             return picture;
         }
 
@@ -426,42 +428,7 @@ namespace SpaceJunkyard.Presentation
             Graphics.CopyTexture(picture.Loose, 0, 0, 0, 0, at.width, at.height, picture.Page, 0, 0, at.x, picture.Page.height - at.y - at.height);
             Object.DestroyImmediate(picture.Loose);
             picture.Loose = null;
-            Waiting.Remove(picture);
-        }
-
-        // Row by row, from the upper left of a page.
-        private static (RenderTexture Page, RectInt At) Place(int wide, int high)
-        {
-            var page = Pages.Count > 0 ? Pages[^1] : null;
-            if (page != null && _x + wide > page.width)
-            {
-                (_x, _y, _high) = (0, _y + _high + Gap, 0);
-            }
-            if (page == null || wide > page.width || _y + high > page.height)
-            {
-                page = NewPage(Mathf.Max(PageSize, Mathf.NextPowerOfTwo(Mathf.Max(wide, high))));
-                (_x, _y, _high) = (0, 0, 0);
-            }
-            var at = new RectInt(_x, _y, wide, high);
-            _x += wide + Gap;
-            _high = Mathf.Max(_high, high);
-            return (page, at);
-        }
-
-        // Only the graphics chip keeps it, and says when it has lost it.
-        private static RenderTexture NewPage(int size)
-        {
-            var page = new RenderTexture(size, size, GraphicsFormat.R8G8B8A8_SRGB, GraphicsFormat.None)
-            {
-                name = "Clay faces", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave
-            };
-            page.Create();
-            var before = RenderTexture.active;
-            RenderTexture.active = page;
-            GL.Clear(false, true, Color.clear);
-            RenderTexture.active = before;
-            Pages.Add(page);
-            return page;
+            picture.Album.Waiting.Remove(picture);
         }
     }
 }

@@ -102,30 +102,6 @@ namespace SpaceJunkyard.Tests
             return pages;
         }
 
-        // The flight has two screens, so two of them ask in every frame.
-        [UnityTest]
-        public IEnumerator Flight_AScreenThatNeedsMorePagesGetsThem()
-        {
-            yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
-            yield return EnterFlight();
-            yield return Seconds(0.5f);
-            var drops = 0;
-            Action count = () => drops++;
-            FacePictures.Dropped += count;
-            try
-            {
-                FacePictures.MostPages = 0;
-                yield return Seconds(1);
-            }
-            finally
-            {
-                FacePictures.Dropped -= count;
-            }
-            Assert.AreEqual(1, drops, "Drawn anew once, and not again and again");
-            Assert.AreEqual(Pages().Length, FacePictures.MostPages);
-        }
-
         // Refused in many frames, a face still asks again, so that none of a folded panel is left for the frame that opens it.
         [UnityTest]
         public IEnumerator Menu_AFoldedPanelHasItsFacesBeforeItOpens()
@@ -709,6 +685,8 @@ namespace SpaceJunkyard.Tests
         // What faces may take of the main thread, in milliseconds: once when a panel opens, and in each frame from then on.
         private const double MostToOpen = 2;
         private const double MostToGoOn = 1;
+        // Runs in the frame that opens a panel, before anything of it is laid out or drawn.
+        private static readonly ProfilerMarker OpeningFrame = new("Clay opening");
 
         // The wait for the jobs, the textures and the way to the graphics chip included.
         [UnityTest]
@@ -757,6 +735,55 @@ namespace SpaceJunkyard.Tests
             AssertQuick(slow);
         }
 
+        // The money for one more ship comes with the first sale, and nobody has seen a tile before.
+        [UnityTest]
+        public IEnumerator TheFirstOfferOfTheFleetIsThereAtOnce()
+        {
+            yield return new EnterPlayMode();
+            var slow = new List<string>();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetCash(0);
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            try
+            {
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                var tile = _root.Q<Button>("again");
+                yield return Seconds(1);
+                Assert.IsNull(ClayFaces.Colour(tile), "Without the money it has no clay");
+                Assert.IsFalse(Shown(tile), "Nobody has seen it");
+                yield return Watch(slow, "First offer", () =>
+                {
+                    SetSale(ship);
+                    SetCash(2000);
+                }, 2, false);
+                Assert.IsTrue(Shown(tile) && tile.enabledSelf, "One more can be bought");
+                Assert.IsNotNull(ClayFaces.Colour(tile));
+                Assert.AreEqual(0, _flat, "Frames in which a tile or anything else was flat");
+
+                // A look that nothing on this screen has asked for before.
+                var cold = new VisualElement { name = "cold" };
+                cold.AddToClassList(ButtonRole.Take);
+                (cold.style.position, cold.style.width, cold.style.height) = (Position.Absolute, 80, 40);
+                yield return Watch(slow, "A cold face", () =>
+                {
+                    _root.Add(cold);
+                    ClayFaces.Dress(cold);
+                }, 0.6, false);
+                Assert.IsTrue(ClayFaces.IsReady(cold));
+                Assert.LessOrEqual(_flat, FacePictures.MostFlat, "Frames in which the plain colour was seen");
+            }
+            finally
+            {
+                settings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+            AssertQuick(slow);
+        }
+
         private static void AssertQuick(List<string> slow)
         {
             Assert.IsEmpty(slow, $"The main thread has at most {MostToOpen} ms for faces in the first frame of an opening and {MostToGoOn} ms in every other");
@@ -788,14 +815,27 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The most frames in a row in which one face in sight had only its plain colour, when it was last watched.
+        private int _flat;
+
         // Adds every frame that takes more than it may.
-        private static IEnumerator Watch(List<string> slow, string what, Action open, double seconds = 0.6)
+        private IEnumerator Watch(List<string> slow, string what, Action open, double seconds = 0.6, bool opens = true)
         {
             yield return Seconds(1);
             var parts = new[] { "painting", "moving to the page", "mesh" };
-            var recorders = new[] { "Clay faces", "Clay faces: painting", "Clay faces: moving", "Clay faces: mesh" }
+            var recorders = new[] { "Clay faces", "Clay faces: painting", "Clay faces: moving", "Clay faces: mesh", "Clay opening" }
                 .Select(name => ProfilerRecorder.StartNew(ProfilerCategory.Scripts, name, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame)).ToArray();
             var (pictures, frames) = (FacePictures.Count, new List<double[]>());
+            var flat = new Dictionary<VisualElement, int>();
+            _flat = 0;
+            if (opens)
+            {
+                _root.schedule.Execute(() =>
+                {
+                    using var _ = OpeningFrame.Auto();
+                    System.Threading.Thread.SpinWait(100);
+                });
+            }
             open();
             var (until, last) = (Time.realtimeSinceStartupAsDouble + seconds, Time.frameCount);
             while (Time.realtimeSinceStartupAsDouble < until)
@@ -810,10 +850,14 @@ namespace SpaceJunkyard.Tests
                 last = Time.frameCount;
                 // In nanoseconds, of the frame before, so from the press on.
                 frames.Add(recorders.Select(each => each.LastValue / 1e6).ToArray());
+                foreach (var each in _root.Query().Where(each => ClayFaces.IsFlat(each) && Shown(each)).ToList())
+                {
+                    flat[each] = flat.GetValueOrDefault(each) + 1;
+                    _flat = Mathf.Max(_flat, flat[each]);
+                }
             }
             Array.ForEach(recorders, each => each.Dispose());
-            // The panel opens in the first frame that begins new pictures. What is only drawn once more before that is no opening.
-            var opening = frames.FindIndex(each => each[1] > 0);
+            var opening = frames.FindIndex(each => each[^1] > 0);
             for (var i = 0; i < frames.Count; i++)
             {
                 var most = i == opening ? MostToOpen : MostToGoOn;
@@ -827,7 +871,7 @@ namespace SpaceJunkyard.Tests
                     slow.Add(words);
                 }
             }
-            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces, {frames.Count(each => each[0] > 0)} frames with faces of {frames.Count}");
+            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces, {frames.Count(each => each[0] > 0)} frames with faces of {frames.Count}, plain for at most {_flat}");
             Assert.IsTrue(frames.Any(each => each[0] > 0), $"{what}: nothing was measured");
         }
 

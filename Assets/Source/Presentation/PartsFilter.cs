@@ -28,8 +28,9 @@ namespace SpaceJunkyard.Presentation
         private readonly List<Button> _buttons = new();
         // Around the buttons. These grow, and leave the size of the buttons to a press.
         private readonly List<VisualElement> _slots = new();
-        // What a tap on each does.
-        private readonly List<Action> _picks = new();
+        // What a finger finds of each while it grows, and from where across it that grows.
+        private readonly List<FingerArea> _areas = new();
+        private readonly List<float> _origins = new();
         // How far the choices are open, the new sign is there, and the cards of a new choice are.
         private readonly Glide _growth;
         private readonly Glide _sign;
@@ -158,10 +159,10 @@ namespace SpaceJunkyard.Presentation
             button.Add(icon);
             button.Add(new Label { pickingMode = PickingMode.Ignore });
             Action select = () => Select(button, kind);
-            Action pick = () => GameSound.Press(select);
-            button.clicked += pick;
+            button.clicked += () => GameSound.Press(select);
             button.clickable.clickedWithEventInfo += _pressed;
-            _picks.Add(pick);
+            _areas.Add(new FingerArea(button));
+            _origins.Add(0);
             var slot = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
             slot.AddToClassList("filter-slot");
             slot.Add(button);
@@ -255,7 +256,6 @@ namespace SpaceJunkyard.Presentation
             }
             if (_options.Contains(target) || target == _options)
             {
-                PickEarly(evt, target);
                 return;
             }
             Close(true);
@@ -263,25 +263,6 @@ namespace SpaceJunkyard.Presentation
             if (target.name == "space" || target == _panel || target == _tray || _tray.Contains(target) || _actions.Contains(target))
             {
                 End(evt);
-            }
-        }
-
-        // Drawn small on its way, a choice still counts for all of its place. It counts at once, as no button follows this
-        // finger.
-        private void PickEarly(PointerDownEvent evt, VisualElement target)
-        {
-            if (evt.button != 0 || !_growth.Running || _buttons.Exists(button => button == target || button.Contains(target)))
-            {
-                return;
-            }
-            var place = _options.contentContainer.WorldToLocal(evt.position);
-            var under = _slots.FindIndex(slot => slot.layout.Contains(place));
-            if (under >= 0)
-            {
-                End(evt);
-                _picks[under]();
-                _pressed(evt);
-                GameSound.Tap();
             }
         }
 
@@ -317,8 +298,8 @@ namespace SpaceJunkyard.Presentation
                 _slots[i].style.width = grid.Button;
                 _slots[i].style.marginRight = column == FilterGrid.Columns - 1 ? 0 : FilterGrid.Gap;
                 _slots[i].style.marginTop = i < FilterGrid.Columns ? 0 : FilterGrid.Gap;
-                _slots[i].style.transformOrigin =
-                    new TransformOrigin(Mathf.Clamp(from - column * (grid.Button + FilterGrid.Gap), 0, grid.Button), 0);
+                _origins[i] = Mathf.Clamp(from - column * (grid.Button + FilterGrid.Gap), 0, grid.Button);
+                _slots[i].style.transformOrigin = new TransformOrigin(_origins[i], 0);
             }
             (_room, _covers) = (grid.Room, grid.Covers);
             _shelf.style.marginTop = _covers ? 0 : _room;
@@ -333,9 +314,17 @@ namespace SpaceJunkyard.Presentation
             _options.EnableInClassList("shown", IsOpen || !rests);
             _options.style.opacity = rests ? StyleKeyword.Null : UiMotion.Seen(share);
             var size = travels ? UiMotion.Grown(share) : StyleKeyword.Null;
-            foreach (var slot in _slots)
+            for (var i = 0; i < _slots.Count; i++)
             {
-                slot.style.scale = size;
+                _slots[i].style.scale = size;
+                if (travels && IsOpen)
+                {
+                    _areas[i].Hold(UiMotion.Size(share), new Vector2(_origins[i], 0));
+                }
+                else
+                {
+                    _areas[i].Release();
+                }
             }
             var place = IsOpen && !_covers ? _room : 0;
             _shelf.style.translate = travels ? new Translate(0, share * _room - place) : StyleKeyword.Null;

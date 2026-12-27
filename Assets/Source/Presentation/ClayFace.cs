@@ -32,11 +32,20 @@ namespace SpaceJunkyard.Presentation
         private IVisualElementScheduledItem _again;
         private IVisualElementScheduledItem _later;
         private Vector2 _stretch = Vector2.one;
+        private FacePictures.Album _album;
+        // The frame from which on it shows its plain colour.
+        private int? _flatSince;
+        // The frame from which on it has a face and no size.
+        private int? _sizelessSince;
 
         internal static SkinLight Skin { get; set; }
         internal Color? Colour => _kind != null ? _face : null;
         // There is a picture that it can be drawn with at once, its own or one that stands in.
-        internal bool Ready => !HasFace(out _, out _) || FacePictures.Has(_kind, _tone, _element.scaledPixelsPerPoint);
+        internal bool Ready => !HasFace(out _, out _) || Album is { } album && FacePictures.Has(album, _kind, _tone, _element.scaledPixelsPerPoint);
+
+        internal bool Flat => _flatSince != null;
+        internal bool Follows => _follow is { isActive: true };
+        private FacePictures.Album Album => _album is { Closed: false } ? _album : _album = ClayFaces.AlbumOf(_element);
 
         internal ClayFace(VisualElement element)
         {
@@ -49,6 +58,11 @@ namespace SpaceJunkyard.Presentation
             element.RegisterCallback<TransitionRunEvent>(Follow);
             element.RegisterCallback<TransitionEndEvent>(Follow);
             element.RegisterCallback<TransitionCancelEvent>(Follow);
+            element.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                Rest();
+                _album = null;
+            });
             Read();
         }
 
@@ -90,6 +104,14 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // Without a face, or off the screen, no colour is on its way, and nobody may tell when one would have ended.
+        private void Rest()
+        {
+            _follow?.Pause();
+            _again?.Pause();
+            _flatSince = null;
+        }
+
         internal void Stretch(Vector2 scale)
         {
             if (_stretch != scale)
@@ -102,8 +124,8 @@ namespace SpaceJunkyard.Presentation
         // Lays a piece of this clay over what lies on it. Null without a picture, false for one that stands in.
         internal bool? Cover(MeshGenerationContext context, Vector2 place, in FadeStrip strip)
         {
-            return HasFace(out var size, out var corners)
-                ? FacePictures.Cover(context, _kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint, place, strip)
+            return HasFace(out var size, out var corners) && Album is { } album
+                ? FacePictures.Cover(context, album, _kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint, place, strip)
                 : null;
         }
 
@@ -129,6 +151,7 @@ namespace SpaceJunkyard.Presentation
             if (kind == null)
             {
                 _element.generateVisualContent -= _draw;
+                Rest();
             }
             else if (before == null)
             {
@@ -153,13 +176,17 @@ namespace SpaceJunkyard.Presentation
 
         private void Prepare()
         {
-            if (_element.panel == null || !HasFace(out var size, out var corners) ||
-                FacePictures.Prepare(_kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint))
+            var has = HasFace(out var size, out var corners);
+            _sizelessSince = !has || size.x > 0 && size.y > 0 ? null : _sizelessSince ?? Time.frameCount;
+            // What has just come gets its size with the next layout, and would be painted twice. What is folded has none for longer.
+            var soon = Time.frameCount - _sizelessSince < 2;
+            if (_element.panel == null || !has || Album is not { } album ||
+                !soon && FacePictures.Prepare(album, _kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint))
             {
                 _later?.Pause();
                 return;
             }
-            // This frame has no time for it, so it asks in each of the next until one has. It repeats, as Unity forgets what runs only
+            // It is too early, or this frame has no time for it, so it asks in each of the next until one has. It repeats, as Unity forgets what runs only
             // once right after it ran, even if it has just asked for another time.
             _later ??= _element.schedule.Execute(Prepare).Every(0);
             _later.Resume();
@@ -181,14 +208,37 @@ namespace SpaceJunkyard.Presentation
             }
             var style = _element.resolvedStyle;
             // The one place that decides how a face is drawn.
-            if (HasFace(out _, out var corners) &&
-                !FacePictures.Draw(context, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch))
+            if (HasFace(out _, out var corners))
+            {
+                DrawFace(context, size, corners, style);
+            }
+            DrawSign(context, size, style, _kind.Broad > 0);
+            DrawEdge(context, size, corners, style);
+        }
+
+        private void DrawFace(MeshGenerationContext context, Vector2 size, Vector4 corners, IResolvedStyle style)
+        {
+            var album = Album;
+            var flat = _flatSince is { } since ? Time.frameCount - since : 0;
+            var drawn = album == null ? null
+                : FacePictures.Draw(context, album, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch, flat);
+            if (drawn == null)
+            {
+                _flatSince ??= Time.frameCount;
+                var painter = context.painter2D;
+                painter.fillColor = _face;
+                Outline(painter, 0, size, corners);
+                painter.Fill();
+            }
+            else
+            {
+                _flatSince = null;
+            }
+            if (drawn != true && album != null)
             {
                 _again ??= _element.schedule.Execute(_element.MarkDirtyRepaint);
                 _again.ExecuteLater(0);
             }
-            DrawSign(context, size, style, _kind.Broad > 0);
-            DrawEdge(context, size, corners, style);
         }
 
         // Unity draws an element's own picture with its background, so below the clay. It comes once more on top. On what is raised it
@@ -227,11 +277,17 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var away = FrameGap + width / 2;
-            var (left, top, right, bottom) = (-away, -away, size.x + away, size.y + away);
-            var round = corners + Vector4.one * away;
             var painter = context.painter2D;
             painter.lineWidth = width;
             painter.strokeColor = style.borderLeftColor;
+            Outline(painter, away, size, corners);
+            painter.Stroke();
+        }
+
+        private static void Outline(Painter2D painter, float away, Vector2 size, Vector4 corners)
+        {
+            var (left, top, right, bottom) = (-away, -away, size.x + away, size.y + away);
+            var round = corners + Vector4.one * away;
             painter.BeginPath();
             painter.MoveTo(new Vector2(left + round.x, top));
             painter.ArcTo(new Vector2(right, top), new Vector2(right, bottom), round.y);
@@ -239,7 +295,6 @@ namespace SpaceJunkyard.Presentation
             painter.ArcTo(new Vector2(left, bottom), new Vector2(left, top), round.w);
             painter.ArcTo(new Vector2(left, top), new Vector2(right, top), round.x);
             painter.ClosePath();
-            painter.Stroke();
         }
 
         private static float Place(BackgroundPosition position, float room)

@@ -21,9 +21,15 @@ namespace SpaceJunkyard.Presentation
         internal static bool Reduced { get; set; }
 
         // The size of something that has grown this far.
+        internal static float Size(float share)
+        {
+            return Mathf.Lerp(Small, 1, share);
+        }
+
+        // The same as a style.
         internal static StyleScale Grown(float share)
         {
-            return new Scale(Vector2.one * Mathf.Lerp(Small, 1, share));
+            return new Scale(Vector2.one * Size(share));
         }
 
         // How much of it can be seen. It is all there well before it has its size, unless fading is all it does.

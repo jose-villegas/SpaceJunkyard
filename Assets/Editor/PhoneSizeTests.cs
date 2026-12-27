@@ -1341,8 +1341,8 @@ namespace SpaceJunkyard.Tests
         // Before the misses that a test of the checks causes itself, as they stand in the log of a green run too.
         private const string OnPurpose = "ON PURPOSE, expected: ";
 
-        // The check itself, on small cards and large ones: a price two points too large or two points too high is found on
-        // every card, also a long one, and so is a second line in a box for one.
+        // The check itself, on small cards and large ones: a price two points too large, or two points into what stands
+        // above it, is found on every card, also a long one, and so is a second line in a box for one.
         [UnityTest]
         public IEnumerator Yard_APriceThatLeavesItsPlaceIsFound()
         {
@@ -1358,9 +1358,10 @@ namespace SpaceJunkyard.Tests
                     var where = $"{width}x{height}";
                     yield return CheckSecondLine(where);
                     AssertNone(CardMisses(where));
-                    var cards = Cards().Select(card => (card.name, Price: card.Q<Label>("price"), Hollow: card.Q("effect").ClassListContains("hollow"))).ToList();
+                    var cards = Cards().Select(card => (card.name, Price: card.Q<Label>("price"), Effect: card.Q("effect"), Hollow: card.Q("effect").ClassListContains("hollow"))).ToList();
                     Assert.AreEqual(2, cards.Select(card => card.Hollow).Distinct().Count(), "With a hollow and without");
-                    foreach (var (name, price, text) in cards.Select(card => (card.name, card.Price, card.Price.text)).Append((cards[0].name, cards[0].Price, "$12345")))
+                    foreach (var (name, price, effect, text) in cards.Select(card => (card.name, card.Price, card.Effect, card.Price.text))
+                                 .Append((cards[0].name, cards[0].Price, cards[0].Effect, "$12345")))
                     {
                         var at = $"{where}: {name} '{text}'";
                         var before = price.text;
@@ -1374,7 +1375,10 @@ namespace SpaceJunkyard.Tests
                         CheckFit(_root.Q("tray"), OnPurpose + where, misses);
                         Assert.IsTrue(misses.Any(miss => miss.Contains($"'{text}': its letters")), $"{at}: too large for its panel");
                         price.style.fontSize = StyleKeyword.Null;
-                        price.style.translate = new Translate(0, -2);
+                        yield return LayoutSettles();
+                        // There may be air between the two.
+                        var air = Mathf.Max(0, price.worldBound.yMin - effect.worldBound.yMax);
+                        price.style.translate = new Translate(0, -2 - air);
                         yield return LayoutSettles();
                         Assert.IsTrue(CardMisses(OnPurpose + where).Any(miss => miss.Contains($"{at} from") && miss.Contains("runs into effect")), $"{at}: too high");
                         price.style.translate = StyleKeyword.Null;
