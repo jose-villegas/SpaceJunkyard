@@ -24,7 +24,7 @@ namespace SpaceJunkyard.Tests
     {
         private static readonly Vector3 Blocking = new(-1.2f, -0.2f, -3.2f);
 
-        // Contacts so slight that the map of the space alone could get them wrong, and places just beside them.
+        // One drag from the free place up to the refusal. PanelSpaceTests has more places like this one.
         [UnityTest]
         public IEnumerator PanelGhostAgreesWithTheLaunchCheck()
         {
@@ -32,36 +32,23 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            foreach (var (place, join, blocked) in new[]
-            {
-                (new Vector3(-0.5f, 0.8f, 2.4f), ClayJoin.Soft, true),
-                (new Vector3(-1.3f, -0.7f, 2.4f), ClayJoin.Soft, false),
-                (new Vector3(0.7f, -0.2f, 2.4f), ClayJoin.Soft, true),
-                (new Vector3(0.7f, -0.2f, 2.3f), ClayJoin.Hard, false)
-            })
-            {
-                var name = $"{join} tank at {place}";
-                OpenDesign(WithTank(new Vector3(3.4f, place.y, -2.2f), join));
-                yield return Settle();
-                // The view may still draw back, and the finger has to land on the tank.
-                yield return Wait(1);
-                var tank = Count() - 1;
-                Touch(0, At(Part(tank).Position), TouchPhase.Began);
-                Touch(0, At(place), TouchPhase.Moved);
-                yield return Wait(0.6f);
-                Assert.Less(Vector3.Distance(Part(tank).Position, place), 0.01f, name);
-                Assert.AreEqual(blocked, ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, name);
-                Assert.AreEqual(blocked, Shows("Blocked clay"), $"{name} in hand");
-                Touch(0, At(place), TouchPhase.Ended);
-                yield return Settle();
-                if (blocked)
-                {
-                    yield return Wait(1);
-                    Press("launch");
-                    yield return Wait(0.6f);
-                    Assert.IsTrue(Shows("Space") && Shows("Blocked clay"), $"{name} refused");
-                }
-            }
+            var place = new Vector3(-0.5f, 0.8f, 2.4f);
+            OpenDesign(WithTank(new Vector3(3.4f, place.y, -2.2f), ClayJoin.Soft));
+            yield return Settle();
+            // The finger has to land on the tank.
+            yield return RoomMade();
+            var tank = Count() - 1;
+            Assert.IsFalse(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
+            Touch(0, At(Part(tank).Position), TouchPhase.Began);
+            Touch(0, At(place), TouchPhase.Moved);
+            Assert.Less(Vector3.Distance(Part(tank).Position, place), 0.01f);
+            Assert.IsTrue(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
+            yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
+            Touch(0, At(place), TouchPhase.Ended);
+            yield return Settle();
+            yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Blocked clay"));
+            Press("launch");
+            yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space") && Shows("Blocked clay"));
         }
 
         // In hand the clay is drawn in units, and at rest as one mesh. A refit has a layer of its own.
@@ -718,7 +705,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static ShipBlueprint WithTank(Vector3 place, ClayJoin join)
+        internal static ShipBlueprint WithTank(Vector3 place, ClayJoin join)
         {
             var design = ShipBlueprintTests.Mochi();
             var tank = ShipLaunchTests.Part("tank.standard", place);

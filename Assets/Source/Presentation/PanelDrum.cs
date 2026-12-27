@@ -45,6 +45,12 @@ namespace SpaceJunkyard.Presentation
             for (var i = 1; i <= steps; i++)
             {
                 math.sincos(SolarLeaf.FoldAngle((i - 1f) / steps), out var rise, out var run);
+                // As long as the stack gets in this step, with the lean of its first and last pleat.
+                var end = math.cos(SolarLeaf.FoldAngle((float)i / steps));
+                if (apart.z > SolarLeaf.Count * SolarLeaf.DefaultPitch * end + 2 * SolarLeaf.Size.y * rise)
+                {
+                    continue;
+                }
                 // Beside each other the same pleats lean the same way. Shifted along the arm they meet sooner.
                 var high = math.min(SolarLeaf.DefaultPitch * rise + 2 * SolarLeaf.Size.y * run, (2 * SolarLeaf.Size.y + apart.z * rise) / run);
                 var most = math.asin(math.min(high / far, 1));

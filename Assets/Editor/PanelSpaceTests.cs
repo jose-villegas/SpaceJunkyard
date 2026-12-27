@@ -64,6 +64,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(inside, ShipLaunchTests.Inspect(ship).WingsBlocked, "The launch check agrees");
         }
 
+        // Contacts so slight that the map of the space alone could get them wrong, and places just beside them.
+        [TestCase(-0.5f, 0.8f, 2.4f, false, true)]
+        [TestCase(-1.3f, -0.7f, 2.4f, false, false)]
+        [TestCase(0.7f, -0.2f, 2.4f, false, true)]
+        [TestCase(0.7f, -0.2f, 2.3f, true, false)]
+        public void SlightContactsAreFoundAsAtLaunch(float x, float y, float z, bool hard, bool blocked)
+        {
+            var ship = ShipyardTests.WithTank(new Vector3(x, y, z), hard ? ClayJoin.Hard : ClayJoin.Soft);
+            Assert.AreEqual(blocked, ShipLaunchTests.Inspect(ship).WingsBlocked);
+            var clay = ShipClay.Build(ship);
+            var wings = ShipClay.Mount(ship.Parts.Find(part => part.Id == ShipClay.Wings));
+            foreach (var held in new[] { clay.Pieces.Length - 1, -1 })
+            {
+                Look(clay, wings, held, space => Assert.AreEqual(blocked, space.Found.Value.Inside, held < 0 ? "Refused" : "In hand"));
+            }
+        }
+
         [Test]
         public void TheFirstShipHasNothingToShow()
         {

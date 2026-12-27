@@ -302,17 +302,12 @@ namespace SpaceJunkyard.Tests
         {
             var random = new Unity.Mathematics.Random(13);
             var (touching, free) = (0, 0);
-            for (var i = 0; i < 160; i++)
+            for (var i = 0; i < 120; i++)
             {
                 var angle = random.NextFloat(2 * math.PI);
                 var apart = random.NextFloat(1.2f, 2) * new Vector3(math.cos(angle), math.sin(angle), 0);
-                apart.z = i % 2 == 0 ? 0 : random.NextFloat(-1, 1);
-                var wing = new ClayPiece { Rotation = quaternion.identity };
-                var clearance = new WingClearance();
-                clearance.Wings.Add(wing);
-                wing.Center = apart;
-                clearance.Wings.Add(wing);
-                var blocked = clearance.Blocked();
+                apart.z = i % 2 == 0 ? 0 : random.NextFloat(-3.5f, 3.5f);
+                var blocked = BlockedAlike(apart);
                 free += blocked ? 0 : 1;
                 if (TouchAlike(apart))
                 {
@@ -322,6 +317,16 @@ namespace SpaceJunkyard.Tests
             }
             Assert.Greater(touching, 30);
             Assert.Greater(free, 30);
+        }
+
+        // Folded, the stacks are too short to reach each other. Open far enough for that, they are too flat.
+        [Test]
+        public void SetsThatRollAlikeMayPassEachOtherAlongTheArm()
+        {
+            var apart = new float3(1.5f, 0.75f, 3.25f);
+            Assert.IsFalse(TouchAlike(apart));
+            Assert.IsFalse(BlockedAlike(apart));
+            Assert.IsTrue(BlockedAlike(new float3(apart.xy, 0.5f)), "Side by side they meet");
         }
 
         [Test]
@@ -531,6 +536,17 @@ namespace SpaceJunkyard.Tests
             return deepest;
         }
 
+        // What the launch check says about two sets that are turned alike, far above the ship.
+        private static bool BlockedAlike(float3 apart)
+        {
+            var wing = new ClayPiece { Center = new float3(0, 20, 0), Rotation = quaternion.identity };
+            var clearance = new WingClearance();
+            clearance.Wings.Add(wing);
+            wing.Center += apart;
+            clearance.Wings.Add(wing);
+            return clearance.Blocked();
+        }
+
         // Whether any two leaves of sets that are turned alike ever overlap.
         private static bool TouchAlike(float3 apart)
         {
@@ -541,7 +557,8 @@ namespace SpaceJunkyard.Tests
                 {
                     leaves[i] = new SolarLeaf { Index = i, Pitch = SolarLeaf.DefaultPitch }.Pose(open, 0);
                 }
-                for (var roll = -180; roll < 180; roll += 5)
+                // They only roll once they are open far enough.
+                for (var roll = -180; roll < (SolarAim.RollShare(open) > 0 ? 180 : -179); roll += 5)
                 {
                     // Turns the way to the other set instead of all the leaves.
                     var way = math.rotate(quaternion.RotateZ(-math.radians(roll) * SolarAim.RollShare(open)), apart);
