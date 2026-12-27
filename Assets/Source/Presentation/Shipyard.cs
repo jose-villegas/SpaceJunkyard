@@ -193,6 +193,7 @@ namespace SpaceJunkyard.Presentation
             LeaveCheats();
             var sold = Undock();
             _check.Dispose();
+            _carry.Dispose();
             _hud?.Dispose();
             _touch?.Dispose();
             if (sold)
