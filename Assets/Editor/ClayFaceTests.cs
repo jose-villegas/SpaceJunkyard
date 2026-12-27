@@ -261,7 +261,8 @@ namespace SpaceJunkyard.Tests
             var lines = _root.Q("message-lines");
             try
             {
-                UiSize.Choose(100);
+                // The largest size leaves so little height that the values go from all in sight to none.
+                UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
                 SetPhase(entity, CollectionPhase.NoFuelRoute);
@@ -273,11 +274,12 @@ namespace SpaceJunkyard.Tests
                     SpaceJunkyardTests.Submit(MessageIcon);
                 }
                 yield return Arrive();
-                var heights = new List<float>();
+                var (heights, tried) = (new List<float>(), new List<string>());
                 for (var high = 50; high < 200 && heights.Count < 2; high += 2)
                 {
                     lines.style.height = high;
                     yield return Seconds(0.1f);
+                    tried.Add($"{high}: {SizeOf(ship)}, {values.layout.height:0.0} of {Reach(values.contentContainer):0.0}");
                     // A second time only once it is clearly another height.
                     if (SizeOf(ship) != PanelSize.Open || Reach(values.contentContainer) - values.layout.height < 8 ||
                         heights.Any(each => Mathf.Abs(each - ship.layout.height) < 6))
@@ -286,9 +288,9 @@ namespace SpaceJunkyard.Tests
                     }
                     heights.Add(ship.layout.height);
                     values.scrollOffset = Vector2.zero;
-                    yield return AssertGone(values, $"ship, {ship.layout.height} high");
+                    yield return AssertGone(values, $"ship, {ship.layout.height} high", 1.5f);
                 }
-                Assert.AreEqual(2, heights.Count, "Heights of the ship at which its values scroll");
+                Assert.AreEqual(2, heights.Count, $"Heights of the ship at which its values scroll. {string.Join("; ", tried)}");
             }
             finally
             {
