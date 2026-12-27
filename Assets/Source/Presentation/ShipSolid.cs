@@ -142,12 +142,33 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        private readonly int Parts()
+        // How thick the solid is with its bowl filled: across the largest ball that fits into one of its parts.
+        internal readonly float Thickness()
+        {
+            var thickness = 0f;
+            for (var i = 0; i < FilledParts(); i++)
+            {
+                thickness = math.max(thickness, FilledPart(i).Thickness());
+            }
+            return thickness;
+        }
+
+        internal readonly int FilledParts()
+        {
+            return Block.w == 0 ? Piece.FilledSolids() : 1;
+        }
+
+        internal readonly SolidPart FilledPart(int index)
+        {
+            return Block.w == 0 ? Piece.FilledSolid(index) : Part(index);
+        }
+
+        internal readonly int Parts()
         {
             return Block.w == 0 ? Piece.Solids() : 1;
         }
 
-        private readonly SolidPart Part(int index)
+        internal readonly SolidPart Part(int index)
         {
             return Block.w == 0
                 ? Piece.Solid(index)
