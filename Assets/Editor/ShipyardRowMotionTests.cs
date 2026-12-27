@@ -75,6 +75,13 @@ namespace SpaceJunkyard.Tests
                     yield return Seconds(0.6f);
                     AssertLip("blend", lip, "Joined another way");
                 }
+                // Parts that join another way. No press draws the button anew then, and it never locks.
+                foreach (var (part, lip) in new[] { (2, "chosen-lip"), (1, "button-lip"), (2, "chosen-lip") })
+                {
+                    Hold(part);
+                    yield return Seconds(0.6f);
+                    AssertLip("blend", lip, $"Part {part}");
+                }
                 // Another part, and none in between, where the button locks and opens again.
                 Hold(-1);
                 yield return Seconds(0.6f);
