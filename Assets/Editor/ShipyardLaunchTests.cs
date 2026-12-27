@@ -574,7 +574,7 @@ namespace SpaceJunkyard.Tests
                 Judge(ship);
                 yield return null;
                 yield return null;
-                var face = launch.resolvedStyle.backgroundColor;
+                var face = PaletteTests.Face(launch);
                 faces.Add(face);
                 AssertReadable(launch.resolvedStyle.color, face, $"{ship.State}: the word");
                 if (ship.Checking)
@@ -591,7 +591,7 @@ namespace SpaceJunkyard.Tests
                 {
                     AssertReadable(_root.Q("launch-over").resolvedStyle.color, face, "The amount");
                 }
-                var panel = _root.Q("status").resolvedStyle.backgroundColor;
+                var panel = PaletteTests.Face(_root.Q("status"));
                 AssertReadable(_root.Q(className: "words").resolvedStyle.color, panel, $"{ship.State}: the message");
                 AssertReadable(_root.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor, panel, $"{ship.State}: its icon");
                 Assert.IsNotNull(_root.Q(className: "mark").resolvedStyle.backgroundImage.texture, $"{ship.State}: no icon before the message");

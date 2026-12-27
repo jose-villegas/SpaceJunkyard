@@ -32,13 +32,14 @@ namespace SpaceJunkyard.Tests
             AssertFile("design-saved", "Comet", null, "Needs a newer version");
             AssertFile("design-kept-2", "Tug <b>boat</b>", "2026-12-01 14:05", "Unknown part");
             AssertFile("design-kept-3", "2026-12-02", "14:05", "Damaged");
+            Assert.AreEqual(1, Files().Select(name => Mathf.RoundToInt(_root.Q($"{name}-delete").worldBound.xMax)).Distinct().Count(), "One column of bins");
             foreach (var name in new[] { "design-saved", "design-kept-2", "design-kept-3" })
             {
                 var row = _root.Q(name);
                 Assert.IsFalse(row.enabledInHierarchy, $"{name} does not open");
                 Assert.AreEqual(1, row.resolvedStyle.opacity, 0.01f, $"{name}: grey by its colours, still easy to read");
                 Assert.AreEqual(TextAnchor.MiddleLeft, _root.Q($"{name}-note").resolvedStyle.unityTextAlign, $"{name}: in line with Mochi");
-                AssertColour(PaletteTests.Named("text-quiet"), _root.Q($"{name}-name").resolvedStyle.color, name);
+                AssertColour(PaletteTests.Named("locked-ink"), _root.Q($"{name}-name").resolvedStyle.color, name);
                 Assert.AreEqual("triangle-alert", row.Q(className: "mark").resolvedStyle.backgroundImage.texture?.name, name);
                 Tap(name);
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), $"{name}: the list stays");
@@ -77,14 +78,14 @@ namespace SpaceJunkyard.Tests
                 foreach (var word in _root.Q("design-files").Query<Label>().ToList())
                 {
                     VisualElement ground = word;
-                    while (ground.resolvedStyle.backgroundColor.a <= 0)
+                    while (PaletteTests.Face(ground).a <= 0)
                     {
                         ground = ground.parent;
                     }
-                    Assert.AreEqual(1, ground.resolvedStyle.backgroundColor.a, word.name);
-                    Assert.GreaterOrEqual(PaletteTests.Contrast(word.resolvedStyle.color, ground.resolvedStyle.backgroundColor), 4.5f, $"{word.name} on {ground.name}");
+                    Assert.AreEqual(1, PaletteTests.Face(ground).a, word.name);
+                    Assert.GreaterOrEqual(PaletteTests.Contrast(word.resolvedStyle.color, PaletteTests.Face(ground)), 4.5f, $"{word.name} on {ground.name}");
                 }
-                AssertColour(PaletteTests.Named("button"), busy[0].GetFirstAncestorOfType<Button>().resolvedStyle.backgroundColor, "A plain button");
+                AssertColour(PaletteTests.Named("button"), PaletteTests.Face(busy[0].GetFirstAncestorOfType<Button>()), "A plain button");
                 AssertColour(PaletteTests.Named("button-ink-quiet"), busy[0].resolvedStyle.color, "Quiet, but for this ground");
             }
         }
@@ -104,7 +105,7 @@ namespace SpaceJunkyard.Tests
                 Press("design-kept-2-delete");
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("ask")));
-                Assert.AreEqual(1, _root.Q("ask-box").resolvedStyle.backgroundColor.a, 0.001f, "No row shows through the question");
+                Assert.AreEqual(1, PaletteTests.Face(_root.Q("ask-box")).a, 0.001f, "No row shows through the question");
                 Assert.AreEqual("Delete Tug <b>boat</b>?", _root.Q<Label>("ask-question").text);
                 Assert.IsFalse(_root.Q<Label>("ask-question").enableRichText, "The name is only ever text");
                 Assert.AreEqual("2026-12-01 14:05\nA newer version of the game could still open it. You cannot undo this.",
@@ -280,7 +281,10 @@ namespace SpaceJunkyard.Tests
                             yield return null;
                             Assert.AreEqual(place, Box(way), where);
                             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, place), $"{where}: {place}");
-                            foreach (var other in new[] { list.contentViewport, _root.Q("launch"), _root.Q("history"), _root.Q("tray") })
+                            // The window is a little wider than its rows, for their shadows, and the way out may lie on that.
+                            var (window, rows) = (list.contentViewport.worldBound, _root.Q("design-files").worldBound);
+                            Assert.IsFalse(Rect.MinMaxRect(rows.xMin, window.yMin, rows.xMax, window.yMax).Overlaps(place), $"{where}: {place} on the rows");
+                            foreach (var other in new[] { _root.Q("launch"), _root.Q("history"), _root.Q("tray") })
                             {
                                 Assert.IsFalse(Shown(other) && other.worldBound.Overlaps(place), $"{where}: {place} on {other.name}");
                             }

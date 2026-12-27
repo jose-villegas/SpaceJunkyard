@@ -86,6 +86,7 @@ yard.save = Lưu
 yard.open = Mở
 yard.builtIn = Có sẵn
 yard.parts = Bộ phận
+yard.filter = Bộ lọc: {kind}
 filter.all = Tất cả
 filter.drive = Động cơ
 filter.tanks = Bình
