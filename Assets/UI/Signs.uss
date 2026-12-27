@@ -69,20 +69,26 @@
 
 /* A button with its sign above its word, which has one size in every language. Both have the ink of the button's role, also
    locked and on the way there. The sheet of its screen gives it the picture. */
+/* Sign and word are one pair in the middle of a button 44 high: 18 for the sign, 4.5 between, then the capitals, 0.7 of the letters.
+   Half of what is left goes above. A smaller word needs its own two numbers. SignAndWordTests measures them. */
 .sign-above {
-    padding: 19px 2px 0;
+    padding: 24px 2px 0;
     background-size: 18px 18px;
     background-position-x: center;
-    background-position-y: top 4px;
+    background-position-y: top 5.8px;
     background-repeat: no-repeat;
     font-size: 14px;
     white-space: nowrap;
-    -unity-text-align: lower-center;
+    -unity-text-align: upper-center;
 }
 .compact .sign-above {
+    padding-top: 24.7px;
+    background-position-y: top 6.2px;
     font-size: 13px;
 }
 .compact.slim .sign-above {
+    padding-top: 26px;
+    background-position-y: top 6.9px;
     font-size: 11px;
 }
 
@@ -168,17 +174,15 @@
     align-items: center;
     min-height: 52px;
     padding: 8px 18px 8px 15px;
-    border-radius: var(--round-message);
-    border-bottom-width: var(--lip);
-    border-bottom-color: var(--message-lip);
-    background-color: var(--message);
+    border-radius: var(--round-panel);
+    --kind: "panel";
+    --face: var(--panel);
     color: var(--text);
     font-size: 17px;
 }
 .compact .pop-up {
     min-height: 46px;
     padding: 7px 14px 7px 12px;
-    border-radius: var(--round-message);
     font-size: 14px;
 }
 .compact .pop-up.in-receipt-space {
@@ -246,6 +250,7 @@
     padding: 0;
     border-width: 0;
     border-radius: var(--round-close);
+    --kind: "none";
     background-color: var(--close-clear);
     background-image: url("Lucide/x.png");
     background-size: 20px 20px;
@@ -260,8 +265,8 @@
 .pop-up.closable.mouse .out {
     opacity: 1;
 }
-.pop-up .out:hover {
-    background-color: var(--close-light);
+.with-mouse .pop-up .out:hover {
+    background-color: var(--button);
 }
 .pop-up.closable.done .out {
     opacity: 0;
@@ -275,7 +280,8 @@
     width: 16px;
     height: 16px;
     border-radius: var(--round-plate);
-    background-color: var(--badge);
+    --kind: "badge";
+    --face: var(--badge);
 }
 /* Drawn for this size: stronger lines and no detail inside. */
 .badge-sign {
@@ -376,7 +382,8 @@
     width: 28px;
     height: 21px;
     border-radius: var(--round-tag);
-    background-color: var(--text);
+    --kind: "bead";
+    --face: var(--text);
     color: var(--bead-ink);
 }
 .floating-label > .bead.symbol {
@@ -433,15 +440,15 @@
     background-color: var(--button-ink-quiet);
 }
 
-/* Where more of a panel goes on out of sight, a soft edge in its colour, in place of a scroll bar. */
+/* Where more of a panel goes on out of sight, a soft edge in place of a scroll bar. It is a piece of the panel's own clay, and has
+   this colour only until that is there: EdgeFades.cs. */
 .fade {
     position: absolute;
     left: 0;
     right: 0;
     height: 28px;
-    color: var(--panel-fade);
+    color: var(--panel);
     opacity: 0;
-    transition: opacity 0.15s;
 }
 .fade-top {
     top: 0;
@@ -457,7 +464,8 @@
     width: 20%;
     max-width: 16px;
     height: auto;
-    color: var(--message);
+    color: var(--panel);
+    transition: opacity 0.15s;
 }
 .fade-left {
     right: auto;

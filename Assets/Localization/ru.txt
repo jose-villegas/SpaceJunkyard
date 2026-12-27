@@ -90,6 +90,7 @@ yard.save = Сохранить
 yard.open = Открыть
 yard.builtIn = Встроенный
 yard.parts = Детали
+yard.filter = Фильтр: {kind}
 filter.all = Все
 filter.drive = Тяга
 filter.tanks = Баки

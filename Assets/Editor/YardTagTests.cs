@@ -10,9 +10,9 @@ namespace SpaceJunkyard.Tests
     {
         private const float Frame = 1 / 60f;
         private static readonly Vector2 Size = new(82, 25);
-        // About the small phone's, at the largest text, with its filter button.
+        // About the small phone's, at the largest text, with what can be done with the part at the left.
         private static readonly Rect Bench = new(174, 56, 288, 147);
-        private static readonly Rect Button = new(174, 66, 26, 48);
+        private static readonly Rect Actions = new(180, 5, 51, 105);
 
         // To and fro over every limit where a new choice would change sides.
         [Test]
@@ -160,7 +160,7 @@ namespace SpaceJunkyard.Tests
             var margin = reach * scale;
             return new YardTag.Surroundings
             {
-                Part = new Rect(spot - part / 2, part), Bench = Bench, Button = Button,
+                Part = new Rect(spot - part / 2, part), Bench = Bench, Actions = Actions,
                 Handles = new Vector2(Mathf.Clamp(spot.x, Bench.xMin + margin, Bench.xMax - margin), Bench.center.y),
                 Arrow = tool == "offset" ? 20 * scale : 0, Ring = tool == "turn" ? 106 * scale : 0
             };

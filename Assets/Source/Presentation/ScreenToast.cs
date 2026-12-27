@@ -36,9 +36,8 @@ namespace SpaceJunkyard.Presentation
             _panels = panels;
             _seat = new VisualElement { pickingMode = PickingMode.Ignore };
             _seat.style.position = Position.Absolute;
-            // A toast in the lower row must not slide across controls in the upper one.
-            _seat.style.overflow = Overflow.Hidden;
-            _message = new PopUp { name = "screen-toast" };
+            // Stay in the seat so the clay's shadow draws whole and the face never slides across controls.
+            _message = new PopUp { name = "screen-toast", InPlace = true };
             _message.style.minHeight = MinimumHeight;
             _words = _message.Q<Label>(className: "words");
             _seat.Add(_message);

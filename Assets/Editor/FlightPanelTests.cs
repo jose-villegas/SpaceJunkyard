@@ -177,6 +177,7 @@ namespace SpaceJunkyard.Tests
             var closed = resources.Q(className: "closed-face");
             var gold = PaletteTests.Named("money");
             AssertColour(gold, resources.Q("cash").resolvedStyle.color, "The money");
+            yield return Fold(resources, "money-toggle", PanelSize.Icon);
             AssertColour(gold, closed.Q(className: "fold-picture").resolvedStyle.unityBackgroundImageTintColor, "The coins on the closed panel");
             AssertColour(gold, closed.Q(className: "fold-value").resolvedStyle.color, "The money on the closed panel");
         }
@@ -254,7 +255,8 @@ namespace SpaceJunkyard.Tests
             var picture = face.Q(className: "fold-picture").worldBound;
             foreach (var value in face.Children().Skip(1).Where(Shown))
             {
-                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 0.51f, $"{where}: the picture covers its number");
+                // The box of a line begins above its digits.
+                Assert.LessOrEqual(picture.yMax, value.worldBound.yMin + 1.51f, $"{where}: the picture covers its number");
             }
         }
 

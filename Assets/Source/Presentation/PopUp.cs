@@ -76,6 +76,8 @@ namespace SpaceJunkyard.Presentation
         internal Vector2 Edge { get; set; } = Top;
         // In a list, up and down scroll.
         internal bool OnlySideways { get; set; }
+        // Between other controls, it fades in its place and still accepts a swipe.
+        internal bool InPlace { get; set; }
 
         // Room for an x that shows under the mouse. Not for fingers, and not for the name of a button.
         internal bool Closable
@@ -98,6 +100,7 @@ namespace SpaceJunkyard.Presentation
         internal bool OffScreen => _root == null;
         // It asks for frames only while there is something to see.
         internal bool Running => _frames.isActive;
+        private bool Fades => UiMotion.Reduced || InPlace;
 
         // On one line, words that are too long run instead of wrapping.
         internal PopUp(bool oneLine = false, bool receipt = false)
@@ -147,6 +150,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _root = evt.destinationPanel.visualTree;
                 _root.RegisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
+                ClayFaces.Dress(this);
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
@@ -241,8 +245,8 @@ namespace SpaceJunkyard.Presentation
                 }
                 else
                 {
-                    Put((UiMotion.Reduced ? Vector2.zero : OutOfSight(Edge), UiMotion.Reduced ? 0 : 1));
-                    Go((Vector2.zero, 1), UiMotion.Reduced ? FadeSeconds : ComingSeconds);
+                    Put((Fades ? Vector2.zero : OutOfSight(Edge), Fades ? 0 : 1));
+                    Go((Vector2.zero, 1), Fades ? FadeSeconds : ComingSeconds);
                 }
             }
             Travel(Mathf.Clamp((float)seconds, 0, LongestFrame));
@@ -395,7 +399,7 @@ namespace SpaceJunkyard.Presentation
         private void GoAway(Vector2 side)
         {
             _stage = Stage.Leaving;
-            if (UiMotion.Reduced)
+            if (Fades)
             {
                 Go((_now.At, 0), FadeSeconds);
             }
@@ -522,8 +526,11 @@ namespace SpaceJunkyard.Presentation
                 _moved = now;
             }
             _position = position;
-            var at = _caught + (_aside ? new Vector2(way.x, 0) : new Vector2(0, way.y));
-            Put((new Vector2(at.x, Mathf.Min(at.y, Mathf.Max(_caught.y, 0))), _now.Seen));
+            if (!InPlace)
+            {
+                var at = _caught + (_aside ? new Vector2(way.x, 0) : new Vector2(0, way.y));
+                Put((new Vector2(at.x, Mathf.Min(at.y, Mathf.Max(_caught.y, 0))), _now.Seen));
+            }
         }
 
         private void Lift(PointerUpEvent evt)
@@ -537,7 +544,8 @@ namespace SpaceJunkyard.Presentation
                 HandOn(_landed, true);
                 return;
             }
-            var way = _aside ? _now.At.x - _caught.x : Mathf.Min(_now.At.y - _caught.y, 0);
+            var move = InPlace ? _position - _landed : _now.At - _caught;
+            var way = _aside ? move.x : Mathf.Min(move.y, 0);
             var toward = Mathf.Sign(way);
             var speed = Time.realtimeSinceStartupAsDouble - _moved > RestSeconds ? 0 : _speed * toward;
             // Far or fast enough, and not on its way back.

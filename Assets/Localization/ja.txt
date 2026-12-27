@@ -90,6 +90,7 @@ yard.save = 保存
 yard.open = 開く
 yard.builtIn = 標準
 yard.parts = パーツ
+yard.filter = フィルター：{kind}
 filter.all = すべて
 filter.drive = 推進
 filter.tanks = タンク

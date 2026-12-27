@@ -239,6 +239,16 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(clock.layout.width, width, "the panel change asks for a seat check");
                 Assert.IsTrue(message.Shown);
                 Assert.AreEqual(seat, message.parent.layout);
+                Assert.AreEqual(PaletteTests.Named("panel"), (Color32)ClayFaces.Colour(message).Value);
+
+                var toast = message.worldBound;
+                var at = toast.center;
+                var aside = at + Vector2.left * 80;
+                Touch(0, at, TouchPhase.Began);
+                Touch(0, aside, TouchPhase.Moved);
+                Assert.AreEqual(toast, message.worldBound, "the clay stays in its seat during the swipe");
+                Touch(0, aside, TouchPhase.Ended);
+                Assert.IsFalse(message.Shown, "the swipe still dismisses the answer");
             }
             finally
             {

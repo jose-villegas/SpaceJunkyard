@@ -90,6 +90,7 @@ yard.save = Salvar
 yard.open = Abrir
 yard.builtIn = Incluído
 yard.parts = Peças
+yard.filter = Filtro: {kind}
 filter.all = Todas
 filter.drive = Motor
 filter.tanks = Tanque

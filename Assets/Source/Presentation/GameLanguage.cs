@@ -13,6 +13,7 @@ namespace SpaceJunkyard.Presentation
         private static Localizer _text;
 
         internal static ILanguageSelection Selection { get; private set; }
+        internal static string Code => _text?.Language.Code;
 
         internal static IDisposable Watch(Action<ILocalizer> refresh)
         {

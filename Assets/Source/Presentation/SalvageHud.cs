@@ -117,9 +117,9 @@ namespace SpaceJunkyard.Presentation
             _sounds = new FlightSounds(_bridge);
             _flight = new FlightCamera(commands, _camera, _bridge, resources);
             // After the view, whose hands keep a pinch from pressing buttons.
-            _touch = new ClayTouch(commands);
+            _touch = new ClayTouch(commands, gameObject.scene);
             _touch.Locked += ExplainLocked;
-            _moneyTouch = new ClayTouch(resources);
+            _moneyTouch = new ClayTouch(resources, gameObject.scene);
             GameSound.StartAmbience();
             EnterCheats();
         }

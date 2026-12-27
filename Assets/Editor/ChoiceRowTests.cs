@@ -273,7 +273,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual(StyleKeyword.Null, row.Lump.style.scale.keyword, "The lump gives way");
             Assert.AreEqual(row.Buttons[chosen].style.scale.value, row.Lump.style.scale.value, "with its button");
             Assert.AreEqual(row.Buttons[chosen].style.transformOrigin.value, row.Lump.style.transformOrigin.value);
-            Assert.AreNotEqual(StyleKeyword.Null, row.Lump.style.borderBottomColor.keyword, "Its lower edge goes into the face");
             Touch(0, row.Buttons[chosen].worldBound.center, TouchPhase.Canceled);
             yield return Pass(0.6f);
             row.CheckRest(chosen, "let go");
@@ -382,7 +381,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(expected, actual, 0.1f, $"{where}: not on its button");
                 }
                 Assert.AreEqual((StyleKeyword.Null, StyleKeyword.Null), (_slide.style.translate.keyword, _slide.style.scale.keyword), where);
-                Assert.AreEqual((StyleKeyword.Null, StyleKeyword.Null), (Lump.style.scale.keyword, Lump.style.borderBottomColor.keyword), where);
+                Assert.AreEqual(StyleKeyword.Null, Lump.style.scale.keyword, where);
                 foreach (var button in Buttons)
                 {
                     Assert.AreEqual((StyleKeyword.Null, StyleKeyword.Null),
@@ -390,8 +389,8 @@ namespace SpaceJunkyard.Tests
                     var on = button == Buttons[chosen];
                     Assert.AreEqual((Color32)(on ? Lump : Element).resolvedStyle.color, (Color32)Sign(button), $"{where}: {button.name}");
                 }
-                Assert.Less(Buttons[chosen].resolvedStyle.backgroundColor.a, 0.01f, $"{where}: a face over the lump");
-                Assert.Greater(Contrast(Sign(Buttons[chosen]), Lump.resolvedStyle.backgroundColor), 4.5f, $"{where}: hard to read");
+                Assert.Less(PaletteTests.Face(Buttons[chosen]).a, 0.01f, $"{where}: a face over the lump");
+                Assert.Greater(Contrast(Sign(Buttons[chosen]), PaletteTests.Face(Lump)), 4.5f, $"{where}: hard to read");
             }
 
             internal void CheckInside(string where)
@@ -401,18 +400,17 @@ namespace SpaceJunkyard.Tests
                 Assert.That(Seen.Height, Is.InRange(0.88f, 1.04f), where);
             }
 
-            // The choice can still be told while nothing can be chosen: a dim lump, its sign easy to read, the others faint.
+            // Under a panel that dims as one, the row looks as ever.
             internal void CheckLocked()
             {
                 Assert.IsFalse(Lump.enabledInHierarchy);
-                AssertColour(PaletteTests.Named("chosen-locked"), Lump.resolvedStyle.backgroundColor, "The lump");
+                AssertColour(PaletteTests.Named("chosen"), PaletteTests.Face(Lump), "The lump");
                 foreach (var button in Buttons)
                 {
-                    var on = button.ClassListContains("under-lump");
-                    Assert.AreEqual(on ? 1 : 0.45f, button.resolvedStyle.opacity, 0.01f, button.name);
-                    if (on)
+                    Assert.AreEqual(1, button.resolvedStyle.opacity, 0.01f, button.name);
+                    if (button.ClassListContains("under-lump"))
                     {
-                        AssertColour(PaletteTests.Named("locked-ink"), Sign(button), button.name);
+                        AssertColour(PaletteTests.Named("chosen-ink"), Sign(button), button.name);
                     }
                 }
             }
