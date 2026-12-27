@@ -61,11 +61,16 @@ namespace SpaceJunkyard.Tests
         // The whole surface, then the lighter one, each as one hash of the drawn buffers and bounds.
         internal static (string Whole, string Light) Hashes(in ClayField field)
         {
-            string whole = null;
             string light = null;
-            ClayMeshTests.WithWhole(field, mesh => whole = Hash(mesh));
             ClayMeshTests.WithLight(field, mesh => light = Hash(mesh));
-            return (whole, light);
+            return (Whole(field), light);
+        }
+
+        internal static string Whole(in ClayField field)
+        {
+            string whole = null;
+            ClayMeshTests.WithWhole(field, mesh => whole = Hash(mesh));
+            return whole;
         }
 
         internal static string Hash(Mesh mesh)
