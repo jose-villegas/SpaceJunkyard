@@ -530,8 +530,11 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenYard()
         {
+            // The test goes on before the scene is there. Until then a yard that was open is still found.
+            var before = GameObject.Find("Shipyard");
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
+            yield return Within(60, () => before == null);
             yield return EnterYard();
         }
 

@@ -86,6 +86,7 @@ yard.save = Zapisz
 yard.open = Otwórz
 yard.builtIn = Wbudowany
 yard.parts = Części
+yard.filter = Filtr: {kind}
 filter.all = Całość
 filter.drive = Silnik
 filter.tanks = Zbiornik

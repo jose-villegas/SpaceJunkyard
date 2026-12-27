@@ -614,7 +614,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     var around = new YardTag.Surroundings
                     {
-                        Part = OutlineOf(part), Bench = _hud.Bench, Button = _hud.FilterButton, Handles = _gizmo.Center,
+                        Part = OutlineOf(part), Bench = _hud.Bench, Actions = _hud.Actions, Handles = _gizmo.Center,
                         Arrow = _gizmo.ArrowRoom, Ring = _gizmo.RingRoom
                     };
                     _hud.PlaceTag(_tag.Follow(_selected, _hud.Layout, size, around, seconds));

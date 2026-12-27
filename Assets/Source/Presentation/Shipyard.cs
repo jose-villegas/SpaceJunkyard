@@ -167,7 +167,7 @@ namespace SpaceJunkyard.Presentation
             _guides = new[] { _ghost.Root.transform, _gizmo.Root.transform };
             ListenForHands();
             Refresh();
-            _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement);
+            _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
             GameSound.StartAmbience();
             EnterCheats();
         }

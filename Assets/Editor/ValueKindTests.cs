@@ -60,16 +60,17 @@ namespace SpaceJunkyard.Tests
                     ("frame.beam", "text", "text")
                 })
             {
-                var effect = _root.Q(id).Q<Label>("effect").resolvedStyle;
+                var label = _root.Q(id).Q<Label>("effect");
+                var effect = label.resolvedStyle;
                 AssertColour(PaletteTests.Named(sign), effect.unityBackgroundImageTintColor, $"{id}: the sign");
                 AssertColour(PaletteTests.Named(number), effect.color, $"{id}: the number");
                 if (id == "frame.beam")
                 {
-                    Assert.AreEqual(0, effect.backgroundColor.a, "A word, no value");
+                    Assert.AreEqual(0, PaletteTests.Face(label).a, "A word, no value");
                 }
                 else
                 {
-                    AssertColour(PaletteTests.Named("hollow"), effect.backgroundColor, $"{id}: the hollow");
+                    AssertColour(PaletteTests.Named("hollow"), PaletteTests.Face(label), $"{id}: the hollow");
                 }
             }
         }
@@ -125,7 +126,7 @@ namespace SpaceJunkyard.Tests
             foreach (var (name, number, bar) in new[] { ("fuel", "fuel-percent", "fuel-bar"), ("energy", "energy-percent", "energy"), ("cargo", "cargo-count", "cargo") })
             {
                 AssertColour(PaletteTests.Named(name), _flight.Q(number).resolvedStyle.color, $"{name}: the number");
-                AssertColour(PaletteTests.Named(bar), _flight.Q($"{name}-fill").resolvedStyle.backgroundColor, $"{name}: the bar");
+                AssertColour(PaletteTests.Named(bar), PaletteTests.Face(_flight.Q($"{name}-fill")), $"{name}: the bar");
                 AssertColour(PaletteTests.Named(name), _flight.Q($"{name}-label").resolvedStyle.color, $"{name}: its label");
             }
             foreach (var (sign, colour) in new[]
@@ -154,7 +155,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-percent").resolvedStyle.color, $"sunlit {sunlit}: the number");
                 AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-label").resolvedStyle.color, $"sunlit {sunlit}: the label");
-                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-fill").resolvedStyle.backgroundColor, $"sunlit {sunlit}: the bar");
+                AssertColour(PaletteTests.Named("energy"), PaletteTests.Face(_flight.Q("energy-fill")), $"sunlit {sunlit}: the bar");
             }
         }
 
