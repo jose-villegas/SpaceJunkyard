@@ -89,6 +89,8 @@ namespace SpaceJunkyard.Presentation
         private static readonly Dictionary<(FaceKind, string, Color, Color, Vector2Int, Vector4, float), Picture> Known = new();
         // What the main thread does for faces, the wait for the jobs and the way to the graphics chip included.
         private static readonly ProfilerMarker Cost = new("Clay faces");
+        // Its parts: handing a picture to the jobs that paint it, moving it to its page, and the triangles.
+        private static readonly ProfilerMarker Painting = new("Clay faces: painting"), Moving = new("Clay faces: moving"), Meshing = new("Clay faces: mesh");
         private static readonly List<RenderTexture> Pages = new();
         private static readonly List<Picture> Waiting = new();
         private static readonly float[] ToX = new float[4], ToY = new float[4], FromX = new float[4], FromY = new float[4];
@@ -284,6 +286,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return null;
             }
+            using var mesh = Meshing.Auto();
             Cut(picture, layout, Vector2.one);
             strip.Lay(context, picture.Page, new Rect(-place, new Vector2(layout.Wide, layout.High) / scale), Along(ToX, FromX, place.x, picture.At.x),
                 Along(ToY, FromY, place.y, picture.At.y), Color.white);
@@ -316,6 +319,7 @@ namespace SpaceJunkyard.Presentation
 
         private static void Lay(MeshGenerationContext context, Picture picture, in Layout wanted, float scale, Vector2 stretch)
         {
+            using var _ = Meshing.Auto();
             var (across, down) = Cut(picture, wanted, stretch);
             var (columnStep, rowStep) = (across > 0 ? 1 : 3, down > 0 ? 1 : 3);
             float page = picture.Page.width;
@@ -401,6 +405,7 @@ namespace SpaceJunkyard.Presentation
 
         private static Picture Begin(in FacePaint paint, bool grain, Vector2Int size, Vector4 corners, float scale)
         {
+            using var _ = Painting.Auto();
             var room = new RectOffsets(paint, scale);
             var whole = new Vector2Int(room.Left + size.x + room.Right, room.Top + size.y + room.Bottom);
             var (page, at) = Place(whole.x, whole.y);
@@ -414,6 +419,7 @@ namespace SpaceJunkyard.Presentation
 
         private static void Finish(Picture picture)
         {
+            using var _ = Moving.Auto();
             picture.Work.Complete();
             picture.Loose.Apply(false, false);
             var at = picture.At;

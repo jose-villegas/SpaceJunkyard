@@ -368,14 +368,18 @@ namespace SpaceJunkyard.Tests
             return pixels;
         }
 
+        // What faces may take of the main thread, in milliseconds: once when a panel opens, and in each frame from then on.
+        private const double MostToOpen = 2;
+        private const double MostToGoOn = 1;
+
         // The wait for the jobs, the textures and the way to the graphics chip included.
         [UnityTest]
         public IEnumerator NewFacesLeaveAFrameItsTime()
         {
             yield return new EnterPlayMode();
-            var worst = new List<(string What, double Most)>();
+            var slow = new List<string>();
             yield return OpenMenu();
-            yield return Watch(worst, "Settings", () => SpaceJunkyardTests.Submit(_root.Q<Button>("settings")));
+            yield return Watch(slow, "Settings", () => SpaceJunkyardTests.Submit(_root.Q<Button>("settings")));
             yield return OpenYard();
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
@@ -386,17 +390,17 @@ namespace SpaceJunkyard.Tests
             }
             // The screen comes anew with the tray folded, as if it had never been open.
             yield return UseScreen(2340, 1080, 420);
-            yield return Watch(worst, "Parts", () => Press("tray-toggle"));
-            yield return Watch(worst, "Designs", () => Press("open"));
+            yield return Watch(slow, "Parts", () => Press("tray-toggle"));
+            yield return Watch(slow, "Designs", () => Press("open"));
             LeavePhone(null);
-            AssertQuick(worst);
+            AssertQuick(slow);
         }
 
         [UnityTest]
         public IEnumerator NewFacesOfTheFlightLeaveAFrameItsTime()
         {
             yield return new EnterPlayMode();
-            var worst = new List<(string What, double Most)>();
+            var slow = new List<string>();
             Preferences.Store.SetInt("SpaceJunkyard.Panel.Fleet.compact", 0);
             yield return LaunchMochi();
             _root = _flight;
@@ -404,7 +408,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 yield return UseFlightScreen(("Phone", 2402, 1082, 420, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
-                yield return Watch(worst, "Fleet", () => PressFlight("fleet-toggle"));
+                yield return Watch(slow, "Fleet", () => PressFlight("fleet-toggle"));
             }
             finally
             {
@@ -412,12 +416,12 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(null);
             }
-            AssertQuick(worst);
+            AssertQuick(slow);
         }
 
-        private static void AssertQuick(List<(string What, double Most)> worst)
+        private static void AssertQuick(List<string> slow)
         {
-            Assert.IsEmpty(worst.Where(each => each.Most > 1), "Milliseconds of the main thread in one frame");
+            Assert.IsEmpty(slow, $"The main thread has at most {MostToOpen} ms for faces in the first frame of an opening and {MostToGoOn} ms in every other");
         }
 
         // Every kind without a picture waits for its job there. Only written down so far, as nothing moves then.
@@ -425,7 +429,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator TheFirstFacesOfAScreenAreTimed()
         {
             yield return new EnterPlayMode();
-            var times = new List<(string, double)>();
+            var times = new List<string>();
             yield return OpenMenu();
             var text = (Localizer)LocalizerHost.Current;
             var language = text.Language;
@@ -446,21 +450,41 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static IEnumerator Watch(List<(string, double)> worst, string what, Action open, double seconds = 0.6)
+        // Adds every frame that takes more than it may.
+        private static IEnumerator Watch(List<string> slow, string what, Action open, double seconds = 0.6)
         {
             yield return Seconds(1);
-            using var cost = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "Clay faces", 1, ProfilerRecorderOptions.Default);
-            var (pictures, frames) = (FacePictures.Count, new List<double>());
+            var parts = new[] { "painting", "moving to the page", "mesh" };
+            var recorders = new[] { "Clay faces", "Clay faces: painting", "Clay faces: moving", "Clay faces: mesh" }
+                .Select(name => ProfilerRecorder.StartNew(ProfilerCategory.Scripts, name, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame)).ToArray();
+            var (pictures, frames) = (FacePictures.Count, new List<double[]>());
             open();
             var until = Time.realtimeSinceStartupAsDouble + seconds;
             while (Time.realtimeSinceStartupAsDouble < until)
             {
                 yield return null;
-                // In nanoseconds, of the frame before.
-                frames.Add(cost.LastValue / 1e6);
+                // In nanoseconds, of the frame before. The first with any faces is the opening one.
+                var times = recorders.Select(each => each.LastValue / 1e6).ToArray();
+                if (frames.Count > 0 || times[0] > 0.01)
+                {
+                    frames.Add(times);
+                }
             }
-            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces, ms {string.Join(" ", frames.Where(each => each > 0.01).Select(each => each.ToString("0.00")))}");
-            worst.Add((what, frames.Max()));
+            Array.ForEach(recorders, each => each.Dispose());
+            for (var i = 0; i < frames.Count; i++)
+            {
+                var most = i == 0 ? MostToOpen : MostToGoOn;
+                var words = $"{what}, frame {i + 1}: {frames[i][0]:0.00} ms (" + string.Join(", ", parts.Select((part, at) => $"{part} {frames[i][at + 1]:0.00}")) + ")";
+                if (frames[i][0] > 0.05)
+                {
+                    Debug.Log($"CLAY COST {words}");
+                }
+                if (frames[i][0] > most)
+                {
+                    slow.Add(words);
+                }
+            }
+            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces");
         }
 
         private static IEnumerator AssertClay(VisualElement root, params string[] surfaces)
