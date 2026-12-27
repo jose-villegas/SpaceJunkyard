@@ -116,14 +116,13 @@ namespace SpaceJunkyard.Tests
 
             // A hold that was dragged to a place where tapped parts go.
             var design = ShipBlueprintTests.Mochi();
-            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(-1.25f, -0.2f, -1.55f);
+            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(0.55f, -1.15f, 0);
             OpenDesign(design);
             for (var count = Count(); count < 16; count++)
             {
                 Tap("tank.standard");
                 Assert.AreEqual(count + 1, Count(), Status());
             }
-            // Mochi carries its wings close to the tank.
             Assert.AreEqual(0, CrowdedParts(), "With a spot taken by hand");
             yield return Settle();
             // Loose tanks would be named here too. So many of them under the hull pull the weight out of line.
