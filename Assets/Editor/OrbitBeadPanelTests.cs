@@ -110,11 +110,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return Within(60, () => bridge.CanCollect);
-            Assert.IsTrue(bridge.RequestCollection());
-            yield return Within(10, () => bridge.Trip.Approaching);
-            bridge.RequestPause(true);
-            yield return Within(5, () => bridge.Paused);
+            yield return PauseOnTheWay(bridge);
             var ship = bridge.Selected;
             var orbit = World.GetComponentData<Orbiter>(ship);
             var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
@@ -123,7 +119,7 @@ namespace SpaceJunkyard.Tests
             var flight = OrbitTransfer.Plan(orbit, target, mass, preparation: 6500);
             AdvanceToMeeting(bridge, flight, 5999.5);
             var clock = _root.Q("map-clock");
-            yield return Within(5, () => Shown(clock) && Figures(clock) == "100:00");
+            yield return TestClock.Trip(5, () => Shown(clock) && Figures(clock) == "100:00");
             yield return LayoutSettles();
             var fields = new[] { "bead", "whole", "separator", "fraction" };
             var before = System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound);
@@ -132,11 +128,10 @@ namespace SpaceJunkyard.Tests
             {
                 clock.Q(className: key).RegisterCallback<GeometryChangedEvent>(_ => changes++);
             }
-            var capture = Time.captureDeltaTime;
             try
             {
                 // One game second per frame. Stop at the first new reading, even if the runner misses a frame.
-                Time.captureDeltaTime = 1f / 120;
+                TestClock.Hold(1f / 120);
                 yield return null;
                 bridge.Updated += StopAfterStep;
                 bridge.RequestSpeed(120);
@@ -148,7 +143,7 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 bridge.Updated -= StopAfterStep;
-                Time.captureDeltaTime = capture;
+                TestClock.Release();
                 bridge.RequestSpeed(1);
             }
 
@@ -230,8 +225,18 @@ namespace SpaceJunkyard.Tests
 
         private static bool Rolling(VisualElement row)
         {
+            return RollingDigits(row).First() != null;
+        }
+
+        private static List<string> Outgoing(VisualElement row)
+        {
+            return RollingDigits(row).ToList().ConvertAll(label => label.text);
+        }
+
+        private static UQueryBuilder<Label> RollingDigits(VisualElement row)
+        {
             return row.Query<Label>().Where(label => label.style.position.value == Position.Absolute &&
-                label.style.display.value == DisplayStyle.Flex).First() != null;
+                label.style.display.value == DisplayStyle.Flex);
         }
 
         private static IEnumerator CheckSingleEnds(VisualElement panel, OrbitMap map, OrbitExposure exposure, ILocalizer text)

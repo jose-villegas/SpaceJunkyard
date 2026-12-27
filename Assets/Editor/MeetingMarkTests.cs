@@ -19,44 +19,36 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return Within(60, () => bridge.CanCollect);
-            Assert.IsTrue(bridge.RequestCollection());
-            yield return Within(10, () => bridge.Trip.Approaching);
-            var camera = Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight");
-            camera.Look.Zoom(10);
-            yield return Within(5, () => camera.Look.Distance > 120);
-            yield return LayoutSettles();
-            // Cross a minute at normal speed before advancing several seconds per frame.
-            AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(bridge.Selected), 600.5);
+            yield return PauseOnTheWay(bridge);
+            yield return ZoomOutToMeeting();
             var map = _root.Q("map-clock");
             var space = _root.Q("space");
-            var capture = Time.captureDeltaTime;
-            var previous = int.MaxValue;
+            AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(bridge.Selected), 599.5);
+            yield return TestClock.Trip(5, () => Figures(map) == "10:00");
+            // A simulated second can take less real time than the drum turn after the jump.
+            yield return Seconds(UiMotion.Long);
+            var previous = 600;
             try
             {
-                Time.captureDeltaTime = 1f / 24;
-                foreach (var speed in new[] { 1, 20, 120 })
+                foreach (var speed in GameDynamics.Speeds)
                 {
                     bridge.RequestSpeed(speed);
-                    yield return Within(5, () => bridge.Speed == speed);
-                    var rolled = false;
-                    for (var i = 0; i < 48; i++)
+                    var frames = 0;
+                    var carry = false;
+                    yield return TestClock.Trip(5, () =>
                     {
-                        yield return null;
-                        var seconds = (int)math.ceil(bridge.Trip.UntilMeeting);
-                        Assert.Greater(seconds, 0);
-                        Assert.LessOrEqual(seconds, previous);
-                        Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", Figures(map));
-                        CheckSpaceClock(space, map);
-                        rolled |= Rolling(map);
-                        previous = seconds;
-                    }
-                    Assert.AreEqual(speed == 1, rolled, $"Rolling at {speed}x");
+                        if (bridge.Paused || bridge.Speed != speed)
+                        {
+                            return false;
+                        }
+                        carry |= CheckClockFrame(bridge, map, space, ref previous);
+                        return ++frames == 48;
+                    }, 1f / 24);
+                    Assert.AreEqual(speed == 1, carry, $"Minute carry at {speed}x");
                 }
             }
             finally
             {
-                Time.captureDeltaTime = capture;
                 bridge.RequestSpeed(1);
             }
         }
@@ -67,11 +59,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return Within(60, () => bridge.CanCollect);
-            Assert.IsTrue(bridge.RequestCollection());
-            yield return Within(10, () => bridge.Trip.Approaching);
-            bridge.RequestPause(true);
-            yield return Within(5, () => bridge.Paused && Shown(_root.Q("map-clock")));
+            yield return PauseOnTheWay(bridge);
             var ship = bridge.Selected;
             var anchor = World.GetComponentData<Collector>(ship).Target;
             var station = World.GetComponentData<GarbageSpawnControl>(anchor).Station;
@@ -97,16 +85,13 @@ namespace SpaceJunkyard.Tests
             CheckPathLine(shipPath, trip.ShipPath);
             CheckPathLine(targetPath, trip.TargetPath);
             var space = _root.Q("space");
-            var camera = Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight");
-            camera.Look.Zoom(10);
-            yield return Within(5, () => camera.Look.Distance > 120);
-            yield return LayoutSettles();
+            yield return ZoomOutToMeeting();
             CheckSpaceClock(space, _root.Q("map-clock"));
             Assert.AreEqual(left, trip.UntilMeeting);
             World.SetEnabled(station, false);
             try
             {
-                yield return Within(5, () => trip.Phase == TripPhase.Lost && !Shown(_root.Q("map-clock")));
+                yield return TestClock.Trip(5, () => trip.Phase == TripPhase.Lost && !Shown(_root.Q("map-clock")));
                 Assert.IsTrue(current.enabled);
                 Assert.IsFalse(ring.enabled || shipPath.enabled || targetPath.enabled || Shown(_root.Q("map-burn")));
                 Assert.AreEqual(left, World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
@@ -120,8 +105,45 @@ namespace SpaceJunkyard.Tests
                 World.SetEnabled(station, true);
                 bridge.RequestPause(false);
             }
-            yield return Within(5, () => trip.Approaching && ring.enabled && Shown(_root.Q("map-clock")));
+            yield return TestClock.Trip(5, () => trip.Approaching && ring.enabled && Shown(_root.Q("map-clock")));
             Assert.IsTrue(targetPath.enabled && shipPath.enabled);
+        }
+
+        private IEnumerator PauseOnTheWay(SalvageHudSystem bridge)
+        {
+            yield return TestClock.Trip(60, () => bridge.CanCollect);
+            Assert.IsTrue(bridge.RequestCollection());
+            yield return TestClock.Trip(10, () => bridge.Trip.Approaching);
+            bridge.RequestPause(true);
+            yield return TestClock.Trip(5, () => bridge.Paused && Shown(_root.Q("map-clock")));
+        }
+
+        private static IEnumerator ZoomOutToMeeting()
+        {
+            var camera = Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight");
+            camera.Look.Zoom(10);
+            yield return TestClock.Trip(5, () => camera.Look.Distance > 120);
+            yield return LayoutSettles();
+        }
+
+        private static bool CheckClockFrame(SalvageHudSystem bridge, VisualElement map, VisualElement space, ref int previous)
+        {
+            var seconds = (int)math.ceil(bridge.Trip.UntilMeeting);
+            Assert.Greater(seconds, 0);
+            Assert.LessOrEqual(seconds, previous);
+            previous = seconds;
+            Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", Figures(map));
+            CheckSpaceClock(space, map);
+            if (bridge.Speed > 1)
+            {
+                Assert.IsFalse(Rolling(map), $"Rolling at {bridge.Speed}x");
+            }
+            if (seconds != 599 || !Rolling(map))
+            {
+                return false;
+            }
+            CollectionAssert.AreEquivalent(new[] { "10", "00" }, Outgoing(map));
+            return true;
         }
 
         private static void CheckSpaceClock(VisualElement space, VisualElement mapClock)
@@ -140,7 +162,7 @@ namespace SpaceJunkyard.Tests
                     if (bead.text == FloatingLabel.Timer)
                     {
                         Assert.AreEqual(Figures(mapClock), Figures(label));
-                        Assert.AreEqual(Rolling(mapClock), Rolling(label));
+                        CollectionAssert.AreEquivalent(Outgoing(mapClock), Outgoing(label));
                         clocks++;
                     }
                     if (bead.text == mapClock.Q<Label>(className: "prefix").text)
