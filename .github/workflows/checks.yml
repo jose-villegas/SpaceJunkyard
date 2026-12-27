@@ -49,7 +49,7 @@ jobs:
             echo "$own" | sed 's/^/  changed: /'
             echo "::warning::This pull request changes .github/, so these checks may judge themselves: read by hand."
           fi
-          other=$(names --diff-filter=d "$START" HEAD -- '*.cs' ':(exclude)Assets/Source')
+          other=$(names --diff-filter=d "$START" HEAD -- ':(icase)*.cs' ':(exclude)Assets/Source')
           if [ -n "$other" ]; then
             echo "$other" | sed 's/^/  not checked: /'
             echo "::warning::Not checked, as only Assets/Source is: $(echo "$other" | wc -l) changed C# files, such as $(echo "$other" | head -n 5 | paste -sd ';' | sed 's/;/, /g')"
@@ -58,7 +58,7 @@ jobs:
         working-directory: branch
         run: |
           if [ ! -f "$KIT/check.py" ]; then echo "::error::check.py is missing on main, nothing was checked."; exit 1; fi
-          changed=$(git diff --name-only --no-renames --diff-filter=d "$(git merge-base "$BASE" HEAD)" HEAD -- 'Assets/Source/*.cs')
+          changed=$(git diff --name-only --no-renames --diff-filter=d "$(git merge-base "$BASE" HEAD)" HEAD -- ':(icase)Assets/Source/*.cs')
           if [ -z "$changed" ]; then
             echo "::notice::No applicable C# changes: nothing in Assets/Source to check for style or copied code."
             exit 0
