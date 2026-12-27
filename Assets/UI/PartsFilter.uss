@@ -1,109 +1,62 @@
-#tray {
-    background-color: transparent;
-}
-#tray-surface {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    color: var(--panel);
-}
+/* The filter of the parts: a button on top of the list, and the kinds to choose from inside it. */
+/* In the middle of the face, the sign of today over the one before it. */
 #parts-filter {
-    position: absolute;
-    left: 100%;
-    top: 2px;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border-width: 0;
-    background-color: transparent;
-    justify-content: center;
-    align-items: flex-start;
-}
-#filter-face {
-    width: 24px;
-    height: 38px;
-    border-radius: var(--round-filter);
-    background-color: var(--button);
-    border-bottom-width: var(--lip);
-    border-color: var(--button-lip);
     align-items: center;
     justify-content: center;
 }
-#parts-filter:hover #filter-face {
-    background-color: var(--button-light);
-}
-#parts-filter.active #filter-face {
-    background-color: var(--chosen);
-    border-color: var(--chosen-lip);
-}
-#parts-filter.active:disabled #filter-face {
-    background-color: var(--chosen-locked);
-    border-color: var(--chosen-locked-lip);
-}
-#filter-dot, #filter-dot > VisualElement {
+#parts-filter .filter-icon {
     position: absolute;
-    border-radius: var(--round-filter);
-    background-color: var(--text);
+    width: 26px;
+    height: 26px;
+    transition-property: -unity-background-image-tint-color;
+    transition-duration: 0.15s;
 }
-#filter-dot {
-    display: none;
-    background-color: var(--chosen-ink);
+/* A hollow for as long as the choices are open. Once one is set it is pushed in and mint, open or not. */
+#parts-filter.open {
+    --kind: "groove";
+    --face: var(--groove);
 }
-#filter-dot:disabled {
-    background-color: var(--locked-ink);
+#parts-filter.open .filter-icon {
+    -unity-background-image-tint-color: var(--sign);
+    --kind: "none";
 }
-#filter-dot:disabled > VisualElement {
-    background-color: var(--chosen-locked);
+#parts-filter.active, #parts-filter.open.active {
+    --kind: "pushed";
+    --face: var(--chosen);
 }
-#parts-filter.active #filter-dot {
-    display: flex;
-}
-.filtering #parts-filter {
-    top: 7px;
-}
-.filtering #filter-face {
-    width: 40px;
-    height: 48px;
-    flex-shrink: 0;
-}
-.filtering.tight-filter #filter-face {
-    width: 42px;
+#parts-filter.active .filter-icon, #parts-filter.open.active .filter-icon {
+    -unity-background-image-tint-color: var(--chosen-ink);
 }
 #filter-options {
     display: none;
-    opacity: 0;
-    overflow: hidden;
-    border-bottom-right-radius: var(--round-filter-list);
-    padding: 0;
-    margin: 0;
-    transition: opacity 0.06s ease-out 0.07s;
     position: absolute;
-    left: 100%;
-    margin-left: 44px;
-    top: 5px;
+    top: 0;
 }
-.filtering #filter-options {
+#filter-options.shown {
     display: flex;
 }
-#filter-options.revealed {
-    opacity: 1;
+/* Too little of the cards would stay in sight below the choices. */
+.covered > #shelf {
+    visibility: hidden;
 }
 #filter-options .filter-grid {
     flex-direction: row;
     flex-wrap: wrap;
     align-content: flex-start;
 }
-.filter-choice {
+.filter-slot {
     flex-shrink: 0;
+}
+.filter-choice {
     height: 48px;
-    padding: 0;
+    /* Below the letters a line is empty, which would push the pair up. */
+    padding: 3.5px 0 0;
     border-radius: var(--round-filter-choice);
     align-items: center;
     justify-content: center;
 }
-.filter-navigation .filter-choice:focus, .filter-navigation #parts-filter:focus #filter-face {
+.with-keys .filter-choice:focus, .with-keys #parts-filter:focus {
+    border-width: 2px;
     border-color: var(--focus);
 }
 .filter-choice Label {
@@ -113,7 +66,7 @@
     -unity-text-align: middle-center;
     white-space: nowrap;
 }
-/* Keep the 11-point height while fitting the longest words beside the spec sheet. */
+/* Keep the 11-point height while fitting the longest words of a phone's narrow choices. */
 .narrow-labels .filter-choice Label {
     width: 110%;
     scale: 0.9 1;
@@ -123,13 +76,16 @@
     height: 20px;
     flex-shrink: 0;
     -unity-background-image-tint-color: var(--button-ink);
+    --kind: "sign";
+    --face: rgba(0, 0, 0, 0);
+}
+.filter-icon.filter-funnel {
+    background-image: url("Icons/funnel.png");
 }
 .filter-icon.filter-rocket {
     background-image: url("Lucide/rocket.png");
 }
 .active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
-}
-.active:disabled .filter-icon {
-    -unity-background-image-tint-color: var(--locked-ink);
+    --kind: "none";
 }

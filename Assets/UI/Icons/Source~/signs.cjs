@@ -1,4 +1,4 @@
-// Draws the signs of the yard's tools and of the balance button, white on clear. One sign is 96 x 96. A strip has 16 of
+// Draws the signs of the yard's tools, of its filter and of the balance button, white on clear. One sign is 96 x 96. A strip has 16 of
 // them side by side: a tool turning from its first state (left) to its second (right), eased at both ends.
 //
 //   npm install @resvg/resvg-js@2.6.2      in any folder outside the project, named by NODE_PATH
@@ -84,4 +84,4 @@ for (const [tool, sign] of Object.entries(Tools)) {
   draw('tool-' + tool, [inside(`arrows-${tool}-${Alone[tool]}`)])
   draw(`tool-${tool}-turning`, frames)
 }
-for (const [file, source] of Object.entries(Balance)) draw(file, [inside(source)])
+for (const [file, source] of Object.entries({ ...Balance, funnel: 'funnel' })) draw(file, [inside(source)])
