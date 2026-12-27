@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
-using Application = UnityEngine.Device.Application;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -203,7 +202,7 @@ namespace SpaceJunkyard.Presentation
             var bare = RoleText.Bare(words);
             var style = _message.resolvedStyle;
             var compact = _area.ClassListContains("compact");
-            var phone = Application.isMobilePlatform || UiSize.TouchDpi > 0;
+            var phone = !PopUp.UnderAMouse || UiSize.TouchDpi > 0;
             _message.Closable = !phone;
             // The close button changes the padding before the new style is resolved.
             var horizontal = Mathf.Max(12, style.paddingLeft) + (phone ? compact ? 14 : 18 : 48) + 24;

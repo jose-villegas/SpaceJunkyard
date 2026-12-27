@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
-using Application = UnityEngine.Device.Application;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -292,7 +291,7 @@ namespace SpaceJunkyard.Presentation
                 _receipt = receipt;
                 _popUp = new PopUp(!receipt, receipt)
                 {
-                    OnlySideways = true, Edge = Vector2.left, Closable = !Application.isMobilePlatform
+                    OnlySideways = true, Edge = Vector2.left, Closable = PopUp.UnderAMouse
                 };
                 Place.AddToClassList("message-place");
                 Place.EnableInClassList("receipt", receipt);
@@ -414,7 +413,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _over.Pause();
                 _owed = _keepForReview = false;
-                _popUp.Closable = !Application.isMobilePlatform && UiSize.TouchDpi <= 0;
+                _popUp.Closable = PopUp.UnderAMouse && UiSize.TouchDpi <= 0;
                 _popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce);
                 Place.AddToClassList("taken");
                 if (_receipt)

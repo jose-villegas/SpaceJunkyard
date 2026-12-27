@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Application = UnityEngine.Device.Application;
 using PointerType = UnityEngine.UIElements.PointerType;
 
 namespace SpaceJunkyard.Presentation
@@ -78,6 +79,9 @@ namespace SpaceJunkyard.Presentation
         internal bool OnlySideways { get; set; }
         // Between other controls, it fades in its place and still accepts a swipe.
         internal bool InPlace { get; set; }
+
+        // Phones and tablets have fingers instead, which swipe a message away.
+        internal static bool UnderAMouse => !Application.isMobilePlatform;
 
         // Room for an x that shows under the mouse. Not for fingers, and not for the name of a button.
         internal bool Closable
