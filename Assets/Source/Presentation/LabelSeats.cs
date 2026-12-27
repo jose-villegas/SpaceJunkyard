@@ -126,6 +126,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         private const float Gap = 6;
+        private const double HoldTime = 1;
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144 };
         private readonly Mark[] _marks;
         private readonly LabelSeat[] _seats;
@@ -134,9 +135,12 @@ namespace SpaceJunkyard.Presentation
         private int _count;
         private int _previous;
         private int _total;
+        private Hold _target = new() { Side = -1 };
+        private (Vector2 Here, Vector2 There)? _directions;
 
         internal LabelPointer? Pointer { get; private set; }
         internal bool Gliding { get; private set; }
+        internal double RecheckAt { get; private set; } = double.PositiveInfinity;
 
         internal LabelSeats(int capacity)
         {
@@ -149,16 +153,19 @@ namespace SpaceJunkyard.Presentation
         internal void Reset()
         {
             _count = 0;
+            ResetTarget();
             Pointer = null;
             Gliding = false;
         }
 
         internal ReadOnlySpan<LabelSeat> Place(LabelView view, ReadOnlySpan<LabelCandidate> candidates,
-            int limit, double now)
+            int limit, double now, (Vector2 Here, Vector2 There)? directions = null)
         {
             (_last, _next) = (_next, _last);
             _previous = _count;
-            Reset();
+            _count = 0;
+            Pointer = null;
+            Gliding = false;
             Sort(candidates);
             Project(view);
             Join();
@@ -170,7 +177,98 @@ namespace SpaceJunkyard.Presentation
                     _seats[_count++] = mark.Seat;
                 }
             }
+            // Reserve the radial places first so moving the target never costs another sign its place.
+            if (_count > 0 && _marks[0].Candidate.MayPoint && _seats[0].Key == _marks[0].Candidate.Key && !Pointer.HasValue)
+            {
+                _directions = directions;
+                PlaceTarget(view, now);
+            }
+            else
+            {
+                ResetTarget();
+            }
             return _seats.AsSpan(0, _count);
+        }
+
+        private void ResetTarget()
+        {
+            _target = new Hold { Side = -1 };
+            RecheckAt = double.PositiveInfinity;
+        }
+
+        private void PlaceTarget(LabelView view, double now)
+        {
+            ref var seat = ref _seats[0];
+            var up = LabelBox.Around.Length;
+            var side = _target.Side;
+            var above = TargetBox(view, seat, up);
+            if (!above.HasValue)
+            {
+                RecheckAt = double.PositiveInfinity;
+            }
+            else if (side >= 0 && side != up)
+            {
+                RecheckAt = Math.Min(RecheckAt, now + HoldTime);
+            }
+            if (above.HasValue && (side < 0 || side == up || now >= RecheckAt))
+            {
+                seat.Box = above.Value;
+                side = up;
+                RecheckAt = double.PositiveInfinity;
+            }
+            else if (side >= 0 && side != up && TargetBox(view, seat, side) is LabelBox kept)
+            {
+                seat.Box = kept;
+            }
+            else
+            {
+                side = NearestSide(view, ref seat);
+            }
+            Follow(view, ref seat, side, ref _target, now, true);
+        }
+
+        private int NearestSide(LabelView view, ref LabelSeat seat)
+        {
+            // Keep the reserved place on ties, including the last resort beside a wide panel.
+            var side = _next[0].Side;
+            var nearest = CoversDirection(seat.Box) ? float.PositiveInfinity : Vector2.DistanceSquared(seat.Bead, seat.Mark);
+            for (var i = 0; i < LabelBox.Around.Length; i++)
+            {
+                if (LabelBox.Around[i] == -Vector2.UnitY || TargetBox(view, seat, i) is not LabelBox box)
+                {
+                    continue;
+                }
+                var test = seat;
+                test.Box = box;
+                var distance = Vector2.DistanceSquared(test.Bead, test.Mark);
+                if (distance + 1 < nearest)
+                {
+                    nearest = distance;
+                    side = i;
+                    seat = test;
+                }
+            }
+            return side;
+        }
+
+        private LabelBox? TargetBox(LabelView view, LabelSeat seat, int side)
+        {
+            var half = seat.Box.Half;
+            foreach (var extra in Steps)
+            {
+                if (extra > 34)
+                {
+                    break;
+                }
+                var offset = Offset(side, half + new Vector2(seat.Radius + Gap + 1 + extra), seat.BeadOffset(half));
+                var box = side == LabelBox.Around.Length ? new LabelBox(seat.Mark + offset, half * 2) :
+                    Clamp(view.Sky, seat.Mark + offset, half * 2);
+                if (Free(view, box, true))
+                {
+                    return box;
+                }
+            }
+            return null;
         }
 
         private void Sort(ReadOnlySpan<LabelCandidate> candidates)
@@ -324,9 +422,7 @@ namespace SpaceJunkyard.Presentation
                 var reach = size / 2 + new Vector2(seat.Radius + Gap + 1 + extra);
                 for (var side = 0; side < sides.Length + 2; side++)
                 {
-                    // Above and below, try aligning either the whole label or just its first bead.
-                    var offset = side < sides.Length ? sides[side] * reach :
-                        new Vector2(bead.X, side == sides.Length ? -reach.Y : reach.Y);
+                    var offset = Offset(side, reach, bead);
                     var box = Clamp(view.Sky, seat.Mark + offset, size);
                     var cost = Cost(box.Center - bead - seat.Mark, outward, side, hold, now);
                     if (cost < score && Free(view, box))
@@ -345,9 +441,18 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            Follow(view, ref seat, best, hold, now);
+            Follow(view, ref seat, best, ref hold, now);
+            _next[_count] = hold;
             // A panel can cut the line even when the dot just clears its edge. Keep shared clocks.
             return mark.Candidate.Sign is not (LabelSign.Pe or LabelSign.Ap) || view.CanPointTo(seat);
+        }
+
+        private static Vector2 Offset(int side, Vector2 reach, Vector2 bead)
+        {
+            // Above and below, try aligning either the whole label or just its first bead.
+            var sides = LabelBox.Around;
+            return side < sides.Length ? sides[side] * reach :
+                new Vector2(bead.X, side == sides.Length ? -reach.Y : reach.Y);
         }
 
         // A wide panel can leave only a narrow strip between the ship and the edge of the screen.
@@ -386,7 +491,7 @@ namespace SpaceJunkyard.Presentation
 
         private static float Cost(Vector2 offset, Vector2 outward, int side, Hold hold, double now)
         {
-            var keep = hold.Side == side ? now - hold.Since < 1 ? 1000 : 44 : 0;
+            var keep = hold.Side == side ? now - hold.Since < HoldTime ? 1000 : 44 : 0;
             var distance = offset.Length();
             return distance + Math.Max(0, distance - 35) * 2 - 0.7f * Vector2.Dot(offset, outward) - keep;
         }
@@ -403,7 +508,7 @@ namespace SpaceJunkyard.Presentation
             return new Hold { Key = key, Side = -1 };
         }
 
-        private void Follow(LabelView view, ref LabelSeat seat, int side, Hold hold, double now)
+        private void Follow(LabelView view, ref LabelSeat seat, int side, ref Hold hold, double now, bool target = false)
         {
             if (hold.Side != side)
             {
@@ -419,9 +524,9 @@ namespace SpaceJunkyard.Presentation
             if (hold.From.HasValue)
             {
                 var from = seat.Mark + hold.From.Value;
-                var at = Vector2.Lerp(from, seat.Box.Center, t * t * (3 - 2 * t));
+                var at = Glide(from, seat.Box.Center, t, target && side == LabelBox.Around.Length);
                 var glide = new LabelBox(at, seat.Box.Half * 2);
-                if (Free(view, glide))
+                if (Free(view, glide, target))
                 {
                     seat.Box = glide;
                     Gliding = true;
@@ -432,16 +537,54 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             hold.Offset = seat.Box.Center - seat.Mark;
-            _next[_count] = hold;
         }
 
-        private bool Free(LabelView view, LabelBox box)
+        private static Vector2 Glide(Vector2 from, Vector2 to, float t, bool above)
+        {
+            t = t * t * (3 - 2 * t);
+            if (!above)
+            {
+                return Vector2.Lerp(from, to, t);
+            }
+            // Lift before moving across so the bead rounds the target's corners.
+            var left = 1 - t;
+            return new Vector2(from.X + (to.X - from.X) * t * t * t, to.Y + (from.Y - to.Y) * left * left * left);
+        }
+
+        private bool CoversDirection(LabelBox box)
+        {
+            return _directions is { } pair && (box.Overlaps(new LabelBox(pair.Here, new Vector2(18))) ||
+                box.Overlaps(new LabelBox(pair.There, new Vector2(18))));
+        }
+
+        private bool ClearTarget(LabelView view, LabelBox box)
+        {
+            var seat = _seats[0];
+            seat.Box = box;
+            var start = seat.Bead;
+            var stop = seat.LeaderEnd(true);
+            if (CoversDirection(box) || !view.ClearTip(start, stop))
+            {
+                return false;
+            }
+            for (var i = 1; i < _count; i++)
+            {
+                var other = _seats[i];
+                if (other.Box.Crosses(start, stop, 1) || box.Crosses(other.Bead, other.LeaderEnd(false), 1))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private bool Free(LabelView view, LabelBox box, bool target = false)
         {
             if (!view.Clear(box, Gap))
             {
                 return false;
             }
-            for (var i = 0; i < _count; i++)
+            for (var i = target ? 1 : 0; i < _count; i++)
             {
                 if (box.Overlaps(_seats[i].Box, Gap))
                 {
@@ -458,7 +601,7 @@ namespace SpaceJunkyard.Presentation
                     return false;
                 }
             }
-            return true;
+            return !target || ClearTarget(view, box);
         }
     }
 }

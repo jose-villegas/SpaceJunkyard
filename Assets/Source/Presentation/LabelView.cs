@@ -115,6 +115,8 @@ namespace SpaceJunkyard.Presentation
 
         internal bool CanPointTo(LabelSeat seat) => ClearLine(_panels, seat.Bead, seat.Mark);
 
+        internal bool ClearTip(Vector2 start, Vector2 end) => ClearLine(_protected, start, end) && ClearLine(_panels, start, end);
+
         internal static bool ClearLine(ReadOnlySpan<LabelBox> panels, Vector2 start, Vector2 end)
         {
             foreach (var panel in panels)

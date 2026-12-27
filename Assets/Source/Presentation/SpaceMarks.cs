@@ -120,7 +120,8 @@ namespace SpaceJunkyard.Presentation
             }
             var view = View();
             Candidates(view, trip);
-            var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, Time.unscaledTimeAsDouble);
+            var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, Time.unscaledTimeAsDouble,
+                _pair ? (Pair(_here), Pair(_there)) : null);
             if (_pair && (!ClearOfLabels(seats, _here) || !ClearOfLabels(seats, _there) || NearStation(view)))
             {
                 _pair = false;
@@ -154,7 +155,8 @@ namespace SpaceJunkyard.Presentation
             var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
             var panels = PanelsChanged();
             var stations = OrbitExposure.Remember(_bridge.Stations, _stations);
-            if (!moved && !panels && !stations && !_places.Gliding && _sample == _bridge.Exposure.SampleRevision &&
+            if (!moved && !panels && !stations && !_places.Gliding && Time.unscaledTimeAsDouble < _places.RecheckAt &&
+                _sample == _bridge.Exposure.SampleRevision &&
                 _center == center && _middle == middle && _focal == focal && _sky.Same(sky) &&
                 _shipRadius == _bridge.ShipRadius && _colors == _bridge.Colors && _separator == separator)
             {
