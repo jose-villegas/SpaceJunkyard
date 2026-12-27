@@ -9,7 +9,7 @@ using Unity.Mathematics;
 namespace SpaceJunkyard.Presentation
 {
     // Looks for loose parts, blocked wings and the balance on the workers: the clay on one, the balance on one, the wings'
-    // tasks on any. Wings that nearly touch can take many frames.
+    // tasks on any. Wings that nearly touch take the longest.
     internal struct ShipCheck : IDisposable
     {
         private NativeReference<Fit> _fit;

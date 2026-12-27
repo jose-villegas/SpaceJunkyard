@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Tests
             var ship = ManyWings();
             ship.Name = "Crowded wings";
             var random = new Unity.Mathematics.Random(7);
-            // The pleats unfold about 1.7 outwards from hinges three units along each arm.
+            // The panels unfold from hinges three units along each arm.
             for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
             {
                 var column = i % 15;

@@ -71,6 +71,40 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(-math.PI / 2, new SolarAim { Before = 0, Deployment = 1 }.Follow(0.3f, light, math.up(), Step), 1e-5f, "Within one step");
         }
 
+        // The Sun can change sides at any roll, also with the blue faces at the top, where both ways lead down.
+        [Test]
+        public void PanelsAlwaysReachTheSunWithoutTurningBack([Values(0, 45, 80)] float raised)
+        {
+            var up = math.rotate(quaternion.RotateX(math.radians(raised)), math.up());
+            for (var start = -180; start < 180; start++)
+            {
+                for (var away = 150; away <= 210; away++)
+                {
+                    var target = math.radians(start + away);
+                    var light = new float3(Face(target), 0);
+                    var (roll, way) = (math.radians(start), 0f);
+                    for (var time = 0f; time < 11; time += Step)
+                    {
+                        var next = Open().Follow(roll, light, up, Step);
+                        var turned = math.sin(next - roll);
+                        Assert.GreaterOrEqual(turned * way, -1e-6f, $"From {start} by {away} it turns back");
+                        (roll, way) = (next, math.abs(turned) > 1e-3f ? turned : way);
+                    }
+                    Assert.Less(Between(roll, target), 0.001f, $"From {start} by {away}");
+                }
+            }
+        }
+
+        // A refit hangs new wings on a ship whose old ones may be open.
+        [TestCase(1)]
+        [TestCase(0.6f)]
+        public void NewWingsOnAShipWithOpenOnesTakeTheirSideAtOnce(float open)
+        {
+            var aim = new SolarAim { Before = open, Deployment = open };
+            Assert.AreEqual(-math.PI / 2, aim.Follow(float.NaN, new float3(1, 0, 0), math.up(), 0), 1e-5f);
+            Assert.AreEqual(0, aim.Follow(float.NaN, new float3(0, 0, 1), math.up(), 0), "Along the arm no side is better");
+        }
+
         [Test]
         public void EveryPoseStaysInTheDrum()
         {

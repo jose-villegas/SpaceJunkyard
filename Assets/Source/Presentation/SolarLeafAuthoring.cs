@@ -50,7 +50,8 @@ namespace SpaceJunkyard.Presentation
         public int Index;
         public float Pitch;
         internal quaternion Mount;
-        // Where the open stack is turned to about its arm. All leaves of a stack work out the same.
+        // Where the open stack is turned to about its arm. All leaves of a stack work out the same. NaN on new wings, which
+        // take their side at once, even on a ship that has its wings open.
         internal float Roll;
 
         // How far each pleat stands up from the open panel.
@@ -104,11 +105,11 @@ namespace SpaceJunkyard.Presentation
         {
             if (math.length(light.xy) < Rest)
             {
-                return roll;
+                return math.isnan(roll) ? 0 : roll;
             }
             // Only the blue faces count, which look up at first.
             var target = math.atan2(-light.x, light.y);
-            if (Before <= RollStart || Deployment <= RollStart)
+            if (math.isnan(roll) || Before <= RollStart || Deployment <= RollStart)
             {
                 return target;
             }
@@ -119,10 +120,12 @@ namespace SpaceJunkyard.Presentation
         private static float Turn(float roll, float target, float3 up, float most)
         {
             var way = Wrap(target - roll);
-            if (math.abs(way) > math.radians(170))
+            // How fast the blue faces rise when the roll grows. Near the top it hardly matters, and the shorter way wins again.
+            // That fades slower than the panels roll, so they never change their mind on the way.
+            var over = -math.cos(roll) * up.x - math.sin(roll) * up.y;
+            if (math.PI - math.abs(way) < math.radians(10) * math.abs(over) && over * way < 0)
             {
-                var over = -math.cos(roll) * up.x - math.sin(roll) * up.y;
-                way = over * way < 0 ? way - math.sign(way) * 2 * math.PI : way;
+                way -= math.sign(way) * 2 * math.PI;
             }
             return Wrap(roll + math.clamp(way, -most, most));
         }
