@@ -80,6 +80,8 @@ namespace SpaceJunkyard.Presentation
             foreach (var button in _buttons)
             {
                 button.RegisterCallback<GeometryChangedEvent>(Follow);
+                button.RegisterCallback<PointerEnterEvent>(Point);
+                button.RegisterCallback<PointerLeaveEvent>(Point);
             }
             ClayTouch.Gave += Give;
         }
@@ -91,10 +93,24 @@ namespace SpaceJunkyard.Presentation
             foreach (var button in _buttons)
             {
                 button.UnregisterCallback<GeometryChangedEvent>(Follow);
+                button.UnregisterCallback<PointerEnterEvent>(Point);
+                button.UnregisterCallback<PointerLeaveEvent>(Point);
+                button.RemoveFromClassList("under-mouse");
             }
             LetGo();
             Rest();
             _slide.RemoveFromHierarchy();
+        }
+
+        // The sheet's own :hover also holds below a finger.
+        private static void Point(PointerEnterEvent evt)
+        {
+            ((VisualElement)evt.currentTarget).EnableInClassList("under-mouse", evt.pointerType == UnityEngine.UIElements.PointerType.mouse);
+        }
+
+        private static void Point(PointerLeaveEvent evt)
+        {
+            ((VisualElement)evt.currentTarget).RemoveFromClassList("under-mouse");
         }
 
         // Called where the row is marked, so that keys and the game itself move the lump too. The first choice is just there.

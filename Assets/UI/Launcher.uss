@@ -229,7 +229,7 @@
 }
 #language-card {
     /* The soft end of the list stays clear of the rim. */
-    padding: 14px 12px;
+    padding: 14px 8px;
     width: 86%;
     max-width: 880px;
     max-height: 88%;
@@ -238,13 +238,21 @@
     flex-shrink: 1;
     min-height: 0;
 }
+/* Room for the shadow and the frame of a language, as the list cuts at its edge. Only there the soft ends grow clear, before the
+   rim of the panel. */
+#choices #unity-content-container {
+    padding: 2px 4px 0;
+}
+#choices .fade {
+    --side: 8px;
+}
 /* A small title, and a way back that a finger finds. */
 #language-header {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
-    padding: 0 6px 0 10px;
+    padding: 0 10px 0 13px;
 }
 #language-title, #question-ask {
     font-size: 22px;
@@ -331,13 +339,16 @@
     height: 50px;
     font-size: 18px;
     --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
     background-color: rgba(0, 0, 0, 0);
 }
-#sizes Button:hover {
+/* A finger has nothing to point at first. */
+#sizes Button.under-mouse {
     background-color: var(--button-light);
 }
 /* Nothing lies over the lump, neither where it is nor where it passes. */
-#sizes Button.selected:hover, #sizes.sliding Button:hover {
+#sizes Button.selected.under-mouse, #sizes.sliding Button.under-mouse {
     background-color: rgba(0, 0, 0, 0);
 }
 
@@ -443,7 +454,7 @@
 #language-safe.compact #language-card {
     width: 94%;
     max-height: 94%;
-    padding: 6px 9px 11px 6px;
+    padding: 6px 4px 11px;
 }
 #language-safe.compact #choices Button {
     height: 48px;

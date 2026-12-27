@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Presentation
 
         private readonly VisualElement _element;
         private readonly Action<MeshGenerationContext> _draw;
+        private readonly Action<MeshGenerationContext> _tint;
         private FaceKind _kind;
         private FaceTone? _tone;
         private Color _face;
@@ -31,6 +32,7 @@ namespace SpaceJunkyard.Presentation
         {
             _element = element;
             _draw = Draw;
+            _tint = _ => ClayTouch.Tint(_element);
             element.RegisterCallback<CustomStyleResolvedEvent>(_ => Read());
             // Unity does not draw anew for a colour on its way, and the sign would keep one from the middle of it.
             element.RegisterCallback<TransitionRunEvent>(Follow);
@@ -42,9 +44,18 @@ namespace SpaceJunkyard.Presentation
         // A press puts its hollow before all that the element draws, which would be under the clay.
         internal void Press(bool pressed)
         {
-            if (pressed && !_pressed && _kind != null)
+            if (pressed == _pressed)
             {
-                GoFirst();
+                return;
+            }
+            _element.generateVisualContent -= _tint;
+            if (pressed)
+            {
+                if (_kind != null)
+                {
+                    GoFirst();
+                }
+                _element.generateVisualContent = _tint + _element.generateVisualContent;
             }
             _pressed = pressed;
         }
