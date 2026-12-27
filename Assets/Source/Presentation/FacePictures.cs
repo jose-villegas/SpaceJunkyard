@@ -24,8 +24,7 @@ namespace SpaceJunkyard.Presentation
         // A screen that fills all pages again this soon after they went needs one more, in seconds.
         private const double Soon = 10;
 
-        // What the faces of one frame may take of the main thread, in milliseconds. Whatever is over waits for the next one.
-        private const double Budget = 0.4;
+        private const double UsualBudget = 0.4;
 
         // The size in points of a picture for a folded panel whose faces are not stretched. It stands in until the real size is known.
         private const float StandIn = 48;
@@ -105,6 +104,9 @@ namespace SpaceJunkyard.Presentation
         // Grows for a screen that needs more.
         internal static int MostPages { get; set; } = UsualPages;
 
+        // What the faces of one frame may take of the main thread, in milliseconds. Whatever is over waits for the next one.
+        internal static double Budget { get; set; } = UsualBudget;
+
         // Every picture has to be drawn anew.
         internal static event Action Dropped;
 
@@ -113,7 +115,7 @@ namespace SpaceJunkyard.Presentation
         private static void Begin()
         {
             Forget();
-            (MostPages, _dropped) = (UsualPages, double.NegativeInfinity);
+            (MostPages, Budget, _dropped) = (UsualPages, UsualBudget, double.NegativeInfinity);
         }
 
         private static void Forget()
@@ -199,6 +201,11 @@ namespace SpaceJunkyard.Presentation
             }
             _spent += Stopwatch.GetTimestamp() - began;
             return true;
+        }
+
+        internal static bool Has(FaceKind kind, FaceTone? tone, float scale)
+        {
+            return Known.Values.Any(each => each.Loose == null && IsAlike(each, kind, tone, scale));
         }
 
         private static bool IsAlike(Picture picture, FaceKind kind, FaceTone? tone, float scale)

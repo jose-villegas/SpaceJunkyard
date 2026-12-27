@@ -123,8 +123,36 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Pages().Length, FacePictures.MostPages);
         }
 
-        // The wait for the jobs, the textures and the way to the graphics chip included.
+        // Refused in many frames, a face still asks again, so that none of a folded panel is left for the frame that opens it.
         [UnityTest]
+        public IEnumerator Menu_AFoldedPanelHasItsFacesBeforeItOpens()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenMenu();
+            var budget = FacePictures.Budget;
+            try
+            {
+                FacePictures.Budget = 0;
+                // Of another size, all are made anew.
+                UiSize.Choose(130);
+                yield return Seconds(0.5f);
+                Assert.IsNotEmpty(NotReady(), "There is no time for them");
+                FacePictures.Budget = budget;
+                yield return Seconds(1);
+                Assert.IsFalse(Shown(_root.Q("sheet")), "The settings are folded");
+                CollectionAssert.IsEmpty(NotReady());
+            }
+            finally
+            {
+                FacePictures.Budget = budget;
+                UiSize.Choose(100);
+            }
+
+            string[] NotReady() => _root.Q("sheet").Query<VisualElement>().ToList().Where(each => !ClayFaces.IsReady(each))
+                .Select(each => $"{each.name} {string.Join(".", each.GetClasses())}").ToArray();
+        }
+
+        // The wait for the jobs, the textures and the way to the graphics chip included.        [UnityTest]
         public IEnumerator NewFacesLeaveAFrameItsTime()
         {
             yield return new EnterPlayMode();
@@ -182,11 +210,18 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             var times = new List<(string, double)>();
             yield return OpenMenu();
-            yield return Watch(times, "Another size", () => UiSize.Choose(130));
             var text = (Localizer)LocalizerHost.Current;
-            yield return Watch(times, "Another language", () => text.Use(text.Set.Find("de")));
-            text.Use(text.Source);
-            UiSize.Choose(100);
+            var language = text.Language;
+            try
+            {
+                yield return Watch(times, "Another size", () => UiSize.Choose(130));
+                yield return Watch(times, "Another language", () => text.Use(text.Set.Find("de")));
+            }
+            finally
+            {
+                text.Use(language);
+                UiSize.Choose(100);
+            }
             foreach (var scene in new[] { "Shipyard", "SampleScene", "Launcher" })
             {
                 yield return Watch(times, "Opening " + scene, () => SceneManager.LoadSceneAsync(scene), 4);

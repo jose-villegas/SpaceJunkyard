@@ -65,6 +65,12 @@ namespace SpaceJunkyard.Presentation
             return Faces.TryGetValue(element, out var clay) ? clay.Colour : null;
         }
 
+        // Whether it can be drawn without a wait. True for what has no clay.
+        internal static bool IsReady(VisualElement element)
+        {
+            return !Faces.TryGetValue(element, out var clay) || clay.Ready;
+        }
+
         private void Renew()
         {
             _root.Query<VisualElement>().ForEach(element =>

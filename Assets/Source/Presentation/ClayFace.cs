@@ -35,6 +35,8 @@ namespace SpaceJunkyard.Presentation
 
         internal static SkinLight Skin { get; set; }
         internal Color? Colour => _kind != null ? _face : null;
+        // There is a picture that it can be drawn with at once, its own or one that stands in.
+        internal bool Ready => !HasFace(out _, out _) || FacePictures.Has(_kind, _tone, _element.scaledPixelsPerPoint);
 
         internal ClayFace(VisualElement element)
         {
@@ -143,13 +145,16 @@ namespace SpaceJunkyard.Presentation
 
         private void Prepare()
         {
-            // What this frame has no time for comes in one of the next.
-            if (_element.panel != null && HasFace(out var size, out var corners) &&
-                !FacePictures.Prepare(_kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint))
+            if (_element.panel == null || !HasFace(out var size, out var corners) ||
+                FacePictures.Prepare(_kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint))
             {
-                _later ??= _element.schedule.Execute(Prepare);
-                _later.ExecuteLater(0);
+                _later?.Pause();
+                return;
             }
+            // This frame has no time for it, so it asks in each of the next until one has. It repeats, as Unity forgets what runs only
+            // once right after it ran, even if it has just asked for another time.
+            _later ??= _element.schedule.Execute(Prepare).Every(0);
+            _later.Resume();
         }
 
         // Words are drawn the same way, after it.
