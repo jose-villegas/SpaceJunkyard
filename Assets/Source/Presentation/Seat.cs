@@ -55,15 +55,6 @@ namespace SpaceJunkyard.Presentation
             return result.Value;
         }
 
-        // Leaves a piece and all that moves along where they are if they may stay there. Otherwise they go along the way out,
-        // or in, no farther than they have to. Where that does not help either they stay, and the check says why.
-        internal static SeatPlace Settle(in ClayField ship, in PartSet attached, in PartSet along, int piece, float3 away)
-        {
-            using var result = new NativeReference<SeatPlace>(Allocator.TempJob);
-            new SettleJob { Search = new SeatSearch(ship, attached), Along = along, Piece = piece, Away = away, Result = result }.Run();
-            return result.Value;
-        }
-
         // Each body is a set of pieces that move as one. They are compared with the rest of the ship and with the other
         // bodies, but not with each other.
         internal static SeatCheck Check(in ClayField ship, in PartSet attached, in FixedList512Bytes<PartSet> bodies)
@@ -109,21 +100,6 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 Result.Value = Search.From(Along, Piece, Start, Direction, Share);
-            }
-        }
-
-        [BurstCompile]
-        private struct SettleJob : IJob
-        {
-            internal SeatSearch Search;
-            internal PartSet Along;
-            internal int Piece;
-            internal float3 Away;
-            internal NativeReference<SeatPlace> Result;
-
-            public void Execute()
-            {
-                Result.Value = Search.Settle(Along, Piece, Away, default);
             }
         }
 

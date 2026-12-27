@@ -149,7 +149,7 @@ namespace SpaceJunkyard.Presentation
             ship.Pieces.Add(piece);
             var moved = new PartSet();
             moved.Add(last);
-            var place = Seat.Settle(ship, ~moved, moved, last, stance.Normal);
+            var place = new SeatSearch(ship, ~moved).Settle(moved, last, stance.Normal, default);
             part.position = place.Center;
             return place.Valid;
         }

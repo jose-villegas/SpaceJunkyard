@@ -108,9 +108,9 @@ namespace SpaceJunkyard.Presentation
         private static Vector3 Crowded(ShipBlueprint ship)
         {
             var (best, most) = (Vector3.zero, 0f);
-            foreach (Vector3 spot in SpotSearch.OnHull())
+            for (var cell = 0; SpotSearch.OnHull(ref cell, out var place);)
             {
-                var nearest = float.MaxValue;
+                var (spot, nearest) = ((Vector3)place, float.MaxValue);
                 foreach (var part in ship.Parts)
                 {
                     nearest = part.Id == ShipClay.Hull ? nearest : Mathf.Min(nearest, Vector3.Distance(part.Position, spot));

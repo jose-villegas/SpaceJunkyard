@@ -51,6 +51,30 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Tap(ship, ShipClay.Tank));
         }
 
+        // What a tap costs goes with the places that it looks at.
+        [Test]
+        public void ATapLooksAtFewPlacesAndNeverAtMoreThanTheHullHas()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            foreach (var id in Ids)
+            {
+                Assert.LessOrEqual(Find(ship, id).Tried, 20, id);
+            }
+            var hull = 0;
+            for (var cell = 0; SpotSearch.OnHull(ref cell, out _);)
+            {
+                hull++;
+            }
+            while (Tap(ship, ShipClay.Booster))
+            {
+            }
+            var last = Find(ship, ShipClay.Booster);
+            Assert.IsFalse(last.Found);
+            Assert.Greater(last.Tried, hull, "No place is left out");
+            Assert.LessOrEqual(last.Tried, hull + 20);
+            Assert.Less(hull, 600, "Only around the hull");
+        }
+
         // Tapped together in its own order, Mochi's engines, collector and hold stand as they do on Mochi.
         [Test]
         public void MochisPartsLandWhereMochiHasThem()
@@ -72,12 +96,17 @@ namespace SpaceJunkyard.Tests
 
         private static bool Tap(ShipBlueprint ship, string id)
         {
-            var found = SpotSearch.TryFind(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi(), out var pose);
-            if (found)
+            var spot = Find(ship, id);
+            if (spot.Found)
             {
-                ship.Parts.Add(ShipLaunchTests.Part(id, pose.position, pose.rotation));
+                ship.Parts.Add(ShipLaunchTests.Part(id, spot.Pose.position, spot.Pose.rotation));
             }
-            return found;
+            return spot.Found;
+        }
+
+        private static SpotSearch.Spot Find(ShipBlueprint ship, string id)
+        {
+            return SpotSearch.Find(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi());
         }
 
         private static void AssertLastMayStay(ShipBlueprint ship)
