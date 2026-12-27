@@ -32,7 +32,8 @@ namespace SpaceJunkyard.Tests
                     yield return UseFlightScreen(screen, resources);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);
                     yield return Pass(0.5f);
-                    foreach (var name in new[] { "fuel-fill", "energy-fill" })
+                    // The smallest window has only their numbers.
+                    foreach (var name in new[] { "fuel-fill", "energy-fill" }.Where(name => Shown(_root.Q(name))))
                     {
                         CheckFilled(_root.Q(name), $"{screen.Item1}, {name}");
                     }
