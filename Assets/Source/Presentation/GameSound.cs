@@ -20,6 +20,8 @@ namespace SpaceJunkyard.Presentation
 
         // Raised for every sound that really starts.
         internal static event Action<Sound> Played;
+        // The player asked for something that did not happen.
+        internal static event Action Refused;
 
         internal static SoundBook Book { get; private set; }
         internal static SoundPlayer Player { get; private set; }
@@ -64,7 +66,7 @@ namespace SpaceJunkyard.Presentation
             // Felt too, even with the sound off.
             if (Book != null && sound == Book.Refuse)
             {
-                ClayTouch.Refuse();
+                Refused?.Invoke();
             }
             Play(sound);
         }

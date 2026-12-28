@@ -114,6 +114,7 @@ namespace SpaceJunkyard.Presentation
     // Puts the lighter clay on ships that left the yard before it was made. Whatever is left when the world goes is
     // finished then, so nothing is lost on the workers.
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateAfter(typeof(EntitiesGraphicsSystem))]
     internal partial class ClayDeliverySystem : SystemBase
     {
         protected override void OnUpdate()

@@ -1,3 +1,4 @@
+using SpaceJunkyard.Tools.Camera;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Burst;
@@ -39,6 +40,7 @@ namespace SpaceJunkyard.Presentation
 
     [UpdateInGroup(typeof(TransformSystemGroup), OrderLast = true)]
     [UpdateAfter(typeof(LocalToWorldSystem))]
+    [UpdateAfter(typeof(CameraTrackerSystem))]
     internal partial struct ClaySunlightSystem : ISystem
     {
         public void OnCreate(ref SystemState state)

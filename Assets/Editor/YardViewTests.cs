@@ -182,7 +182,7 @@ namespace SpaceJunkyard.Tests
             {
                 var point = Middle + offset;
                 Vector2? last = null;
-                for (var pitch = YardView.Steepest; pitch >= -YardView.Steepest; pitch -= 0.5f)
+                for (var pitch = ViewHands.Steepest; pitch >= -ViewHands.Steepest; pitch -= 0.5f)
                 {
                     var view = Quaternion.Euler(pitch, yaw, 0);
                     point = YardView.Keep(point, view, Middle, Reach);

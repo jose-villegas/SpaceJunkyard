@@ -14,7 +14,10 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
+    // The order there always was. Without it the names of the types decide.
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateBefore(typeof(AutoSaveSystem))]
+    [UpdateBefore(typeof(ClayDeliverySystem))]
     internal partial class SalvageHudSystem : SystemBase
     {
         internal event System.Action<long> CashChanged;
