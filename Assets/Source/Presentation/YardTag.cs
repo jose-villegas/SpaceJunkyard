@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -11,6 +12,8 @@ namespace SpaceJunkyard.Presentation
         internal struct Surroundings
         {
             internal Rect Part;
+            // Other parts near it, or null. On one of them the name would seem to be its own.
+            internal IReadOnlyList<Rect> Others;
             internal Rect Bench;
             // What can be done with the part, over the bench, or nothing.
             internal Rect Actions;
@@ -26,6 +29,8 @@ namespace SpaceJunkyard.Presentation
         private const float Better = 0.1f;
         // Covering what one can press counts more than covering the part.
         private const float Pressable = 4;
+        // Covering another part counts less, and as much as being away in a corner of the bench.
+        private const float Other = 0.2f;
 
         // What the spot was chosen for. Anything else here asks for a new choice.
         private (int Part, bool Arrows, bool Rings, int Layout) _chosenFor;
@@ -112,6 +117,7 @@ namespace SpaceJunkyard.Presentation
                 spots[count++] = new Vector2(high.x, high.y);
                 spots[count++] = new Vector2(low.x, high.y);
             }
+            var near = arrow > 0 ? count : 4;
             // Arrows point down to the lower corners.
             spots[count++] = new Vector2(high.x, low.y);
             spots[count++] = new Vector2(low.x, low.y);
@@ -119,7 +125,8 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < count; i++)
             {
                 spots[i] = Vector2.Max(low, Vector2.Min(high, spots[i]));
-                var covered = Covered(new Rect(spots[i] - size / 2, size), around);
+                var name = new Rect(spots[i] - size / 2, size);
+                var covered = Covered(name, around) + Other * (i < near ? Foreign(name, around.Others) : around.Others != null ? size.x * size.y : 0);
                 kept = i == last ? covered : kept;
                 if (covered < least)
                 {
@@ -132,6 +139,17 @@ namespace SpaceJunkyard.Presentation
             }
             place = spots[best];
             return best;
+        }
+
+        // The most that it covers of any other part.
+        private static float Foreign(Rect name, IReadOnlyList<Rect> others)
+        {
+            var most = 0f;
+            for (var i = 0; i < (others?.Count ?? 0); i++)
+            {
+                most = Mathf.Max(most, SafeArea.Overlap(name, others[i]));
+            }
+            return most;
         }
 
         // How much is under the name, as an area.

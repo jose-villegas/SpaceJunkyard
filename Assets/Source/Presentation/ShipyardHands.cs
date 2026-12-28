@@ -31,6 +31,8 @@ namespace SpaceJunkyard.Presentation
         private const float Freed = 32;
         // A second finger this many points after the first meant the view all along.
         private const float Early = 24;
+        // Parts with their middles farther apart than this do not come to each other's names.
+        private const float Beside = 2.5f;
         // How far one step of the wheel lifts a part in hand.
         private const float Lift = 0.05f;
 
@@ -69,6 +71,7 @@ namespace SpaceJunkyard.Presentation
         private HandSeat _seat;
         private Held _held;
         private readonly YardTag _tag = new();
+        private readonly List<Rect> _neighbours = new();
 
         private void ListenForHands()
         {
@@ -718,6 +721,22 @@ namespace SpaceJunkyard.Presentation
             return Rect.MinMaxRect(spot.x + across.x, spot.y - along.y, spot.x + across.y, spot.y - along.x);
         }
 
+        // Where the other parts show, as far as the name of the chosen one could come to them.
+        private List<Rect> Neighbours()
+        {
+            _neighbours.Clear();
+            var middle = SpotOf(_draft.Blueprint.Parts[_selected].Position);
+            for (var i = 0; i < _draft.Blueprint.Parts.Count; i++)
+            {
+                var part = _draft.Blueprint.Parts[i];
+                if (i != _selected && ShipClay.IsPiece(part) && Vector2.Distance(middle, SpotOf(part.Position)) < Beside / PerPoint())
+                {
+                    _neighbours.Add(OutlineOf(part));
+                }
+            }
+            return _neighbours;
+        }
+
         private void ShowTag(float seconds)
         {
             // The name would cover the mark on blocked clay, and where a part in hand goes.
@@ -728,7 +747,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     var around = new YardTag.Surroundings
                     {
-                        Part = OutlineOf(part), Bench = _hud.Bench, Actions = _hud.Actions, Handles = _gizmo.Center,
+                        Part = OutlineOf(part), Others = Neighbours(), Bench = _hud.Bench, Actions = _hud.Actions, Handles = _gizmo.Center,
                         Arrow = _gizmo.ArrowRoom, Ring = _gizmo.RingRoom
                     };
                     _hud.PlaceTag(_tag.Follow(_selected, _hud.Layout, size, around, seconds));
