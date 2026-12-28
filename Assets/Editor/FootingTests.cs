@@ -239,7 +239,7 @@ namespace SpaceJunkyard.Tests
             foreach (var id in new[] { "tank.standard", "solar.wing", "hold.standard" })
             {
                 LoadMochi();
-                for (var i = 0; i < 4; i++)
+                for (var i = 0; i < 6; i++)
                 {
                     Tap(id);
                     Assert.IsFalse(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, $"{id} {i}");

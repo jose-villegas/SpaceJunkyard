@@ -51,11 +51,9 @@ namespace SpaceJunkyard.Presentation
         // Whether the panels hit those of the wings after this one. The other half of Blocks.
         internal bool Meets(int wing)
         {
-            var drum = new PanelDrum(Wings[wing]);
             for (Other = wing + 1; Other < Tasks; Other++)
             {
-                var other = new PanelDrum(Wings[Other]);
-                if (Finds(drum, -1, other) && (!drum.TurnsWith(other) || drum.Meets(other)))
+                if (Meets(wing, Other))
                 {
                     return true;
                 }
@@ -63,8 +61,15 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        // Follows the mast from its foot to the hinge, each step as long as nothing can be nearer. It may stand on the
-        // deck or the fin, so the roomy boxes around them do not count.
+        // Whether the panels of these two wings hit each other. The earlier one comes first, or rounding could differ.
+        internal bool Meets(int wing, int later)
+        {
+            var (drum, other) = (new PanelDrum(Wings[wing]), new PanelDrum(Wings[later]));
+            return Finds(drum, -1, other) && (!drum.TurnsWith(other) || drum.Meets(other));
+        }
+
+        // Follows the mast from its foot to the hinge and then the bar across it, each step as long as nothing can be nearer.
+        // It may stand on the deck or the fin, so the roomy boxes around them do not count.
         private bool MastHits(int wing)
         {
             var mast = Wings[wing];

@@ -43,7 +43,8 @@ namespace SpaceJunkyard.Presentation
             return IsClay(part.Id, out _);
         }
 
-        // How far the clay reaches from the ship's centre in orbit. Wings fold and unfold, so like flames they do not count.
+        // How far the clay reaches from the ship's centre in orbit, the feet of wings included. Like flames, the masts and panels on
+        // them do not count.
         internal static float FlightReach(in ClayField field)
         {
             return field.Reach() * FlightScale;

@@ -50,7 +50,7 @@ namespace SpaceJunkyard.Presentation
         // The side that an answer hit which was dropped, or -1. The next look begins there.
         private int _hit = -1;
         // What shows, or side -1 once it has faded away.
-        private PanelSpace.Finding _found = new() { Side = -1 };
+        private PanelSpace.Finding _found = new() { Side = -1, Other = -1 };
         // The set of wings that it is about.
         private SolarMast _mount;
         // It is about the design as it is now. Otherwise it is only on its way out.
@@ -319,7 +319,7 @@ namespace SpaceJunkyard.Presentation
             _sure = !late;
             _spaceUntil = now + (_judging ? RefusedSeconds : LingerSeconds);
             // Stripes go on clay, not on other panels.
-            _markUntil = !found.Inside || found.Other > 0 ? now : _judging ? float.PositiveInfinity : _spaceUntil;
+            _markUntil = !found.Inside || found.Other >= 0 ? now : _judging ? float.PositiveInfinity : _spaceUntil;
             _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);
             _space.RecalculateBounds();
         }

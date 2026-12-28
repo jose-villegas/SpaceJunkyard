@@ -62,7 +62,7 @@ namespace SpaceJunkyard.Presentation
             internal float4 Spot;
             internal float Gap;
             internal float3 Contact;
-            // The panels of other wings that these ones hit, or zero if it is the ship.
+            // The wing whose panels these ones hit, or -1 if it is the ship.
             internal int Other;
         }
 
@@ -114,7 +114,7 @@ namespace SpaceJunkyard.Presentation
         public void Execute()
         {
             var front = 0;
-            var found = Next > 0 ? Found.Value : new Finding { Side = -1, Gap = Close, Steps = Plan(out front) };
+            var found = Next > 0 ? Found.Value : new Finding { Side = -1, Other = -1, Gap = Close, Steps = Plan(out front) };
             found.Work = 0;
             found.Fresh = false;
             var next = Next;
@@ -234,6 +234,10 @@ namespace SpaceJunkyard.Presentation
             var hits = step != Step.Near && Hits(clay, side, ref found, out contact);
             var gap = float.MaxValue;
             _waited[side] = step == Step.Near ? _waited[side] : 0;
+            if (!hits && HeldWing >= 0 && MeetsOthers(side, ref found))
+            {
+                return;
+            }
             if (hits && HeldPiece >= 0 && Hits(rest, side, ref found, out _))
             {
                 // Another part is in the way there already.
@@ -256,6 +260,21 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // The panels of the wing in hand against those of every other, each two as at launch.
+        private readonly bool MeetsOthers(int side, ref Finding found)
+        {
+            var clearance = Clearance(default);
+            for (var other = 0; other < clearance.Tasks && !found.Inside; other++)
+            {
+                if (other != side && clearance.Meets(math.min(side, other), math.max(side, other)))
+                {
+                    (found.Side, found.Inside, found.Contact, found.Other) = (side, true, clearance.Contact, other);
+                }
+            }
+            found.Work += clearance.Work;
+            return found.Inside;
+        }
+
         // Nothing on the ship refused the launch, so it is wings that get in each other's way.
         private readonly void FindWings(ref Finding found)
         {
@@ -275,7 +294,7 @@ namespace SpaceJunkyard.Presentation
         private void Pass(int side, ref Finding found)
         {
             var waited = _waited[side];
-            var other = new Finding { Side = -1, Gap = Close, Steps = found.Steps };
+            var other = new Finding { Side = -1, Other = -1, Gap = Close, Steps = found.Steps };
             Judge(side, Step.Hit, ref other);
             found.Work += other.Work;
             _waited[side] = other.Inside ? waited : 0;
@@ -364,7 +383,7 @@ namespace SpaceJunkyard.Presentation
             var mount = new PanelDrum(Wings[found.Side]).Hinge;
             // The space shows around the part in hand, around the whole ship, or around the other panels.
             var clay = HeldPiece < 0 ? Clay.Near(mount.pos, Farthest) : ClayField.Lone(Clay.Pieces[HeldPiece]);
-            var other = new PanelDrum(Wings[found.Other]);
+            var other = new PanelDrum(Wings[math.max(found.Other, 0)]);
             var closest = float.MaxValue;
             var deepest = float.MaxValue;
             for (var i = 0; i < Count; i++)
@@ -374,7 +393,7 @@ namespace SpaceJunkyard.Presentation
                 var normal = math.cross(Place(x, y + 1) - Place(x, y - 1), Place(x + 1, y) - Place(x - 1, y));
                 var point = math.transform(mount, place);
                 deepest = math.min(deepest, clay.Distance(point));
-                var beyond = math.max(0, found.Other > 0 ? other.Distance(point) : Distance(clay, point));
+                var beyond = math.max(0, found.Other >= 0 ? other.Distance(point) : Distance(clay, point));
                 closest = math.min(closest, beyond);
                 Surface[i] = new Point
                 {
@@ -390,7 +409,7 @@ namespace SpaceJunkyard.Presentation
             }
             found.Work += Count;
             found.Spot = 0;
-            if (found.Inside && found.Other == 0)
+            if (found.Inside && found.Other < 0)
             {
                 // Every hit gets a mark, however slight. It shrinks to nothing as the map takes over.
                 var beside = math.abs(Clay.Distance(found.Contact));

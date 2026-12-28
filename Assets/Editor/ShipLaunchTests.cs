@@ -117,6 +117,44 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inspect(ship).WingsBlocked);
         }
 
+        // The pleats hang on a bar that is wider than the mast. The ball touches neither the mast nor the panels.
+        [Test]
+        public void TheBarAcrossAMastNeedsClearSpace([Values(0, 1)] int side)
+        {
+            var clearance = new WingClearance();
+            clearance.Wings.Add(Mast(Wings(new Vector3(0, 20, 0), Quaternion.Euler(25, 40, 15))[side]));
+            var (hull, ball) = (PartLaneTests.Part(new PartShape { Round = 1, Copies = 1 }), PartLaneTests.Part(new PartShape { Round = 0.24f, Copies = 1 }));
+            hull.Hull = true;
+            try
+            {
+                PartTable.Fill(new[] { hull, ball });
+                foreach (var (x, hits) in new[] { (0.45f, true), (-0.45f, true), (0.6f, false), (-0.6f, false) })
+                {
+                    var place = math.transform(clearance.Wings[0].Hinge, new float3(x, 0.037f, -0.34f));
+                    clearance.Field = ClayField.Lone(new ClayPiece { Part = 1, Center = place, Rotation = quaternion.identity });
+                    Assert.AreEqual(hits, clearance.Hits(0), $"{x}");
+                }
+            }
+            finally
+            {
+                PartLibrary.Load();
+                UnityEngine.Object.DestroyImmediate(hull);
+                UnityEngine.Object.DestroyImmediate(ball);
+            }
+        }
+
+        [Test]
+        public void TheMastThatIsCheckedHoldsTheOneThatIsDrawn()
+        {
+            var mast = Mast(Part(ShipClay.Wing, Vector3.zero));
+            mast.Hinge = RigidTransform.identity;
+            var model = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Clay/Solar wing.prefab").transform.Find("Hinge/Mast");
+            foreach (var vertex in model.GetComponent<MeshFilter>().sharedMesh.vertices)
+            {
+                Assert.Less(mast.Distance(model.TransformPoint(vertex)), 0.001f, $"{vertex:F3}");
+            }
+        }
+
         [Test]
         public void CrossingMastsAreBlocked()
         {

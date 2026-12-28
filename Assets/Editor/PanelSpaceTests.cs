@@ -92,18 +92,20 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // A refused launch always has its picture, also where nothing but the wings themselves is in the way.
-        [Test]
-        public void ARefusalShowsWhereWingsMeet()
+        // Also where nothing but the wings themselves is in the way there is a picture, of a refused launch as of either wing in hand.
+        [TestCase(-1, 0, 2)]
+        [TestCase(0, 0, 2)]
+        [TestCase(2, 2, 0)]
+        public void ItShowsWhereWingsMeet(int held, int side, int with)
         {
             var ship = ShipLaunchTests.SideBySide(2, 2, 5, false);
             Assert.IsTrue(ShipLaunchTests.Inspect(ship).WingsBlocked);
             using var looker = new Looker();
-            var found = looker.Look(ShipClay.Build(ship), ShipClay.Masts(ship), -1, -1);
+            var found = looker.Look(ShipClay.Build(ship), ShipClay.Masts(ship), held, -1);
             Assert.IsTrue(found.Inside && found.Fresh);
             Assert.AreEqual(0, found.Spot.w, "No clay to mark");
             var (one, other) = (new PanelDrum(looker.Space.Wings[found.Side]), new PanelDrum(looker.Space.Wings[found.Other]));
-            Assert.AreEqual((0, 2), (found.Side, found.Other), "The two on the right");
+            Assert.AreEqual((side, with), (found.Side, found.Other), "The two on the right");
             Assert.Less(other.Distance(found.Contact), 0.001f);
             foreach (var point in looker.Space.Surface)
             {
