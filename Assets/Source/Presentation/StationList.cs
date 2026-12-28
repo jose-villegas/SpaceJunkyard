@@ -16,6 +16,8 @@ namespace SpaceJunkyard.Presentation
         ShipCargo Cargo { get; }
         long Cash { get; }
         string NameOf(Entity station);
+        // The same in every game, unlike the entity. Empty for one that is gone.
+        string KeyOf(Entity station);
         // As of now. Whoever asks disposes of the list.
         NativeList<PlaceOffer> Offers(OrderAction purpose);
         bool Send(OrderAction action, Entity station);
@@ -242,7 +244,7 @@ namespace SpaceJunkyard.Presentation
             StationListRow.ShowMoney(_quoteMoney, row, Purpose, room, _source.Cash);
             if (Purpose == OrderAction.Refuel)
             {
-                _quoteBasis.Show("kind-money", $"${row.Rate:0.00} / 1%");
+                _quoteBasis.Show("kind-money", StationFigure.Rate(row.Rate));
             }
             else
             {

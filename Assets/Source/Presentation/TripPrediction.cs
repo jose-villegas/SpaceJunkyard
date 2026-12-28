@@ -193,6 +193,8 @@ namespace SpaceJunkyard.Presentation
         internal TripPath TargetPath { get; } = new();
         internal TripPhase Phase { get; private set; }
         internal TripGoal Goal => _last.Goal;
+        internal Entity Anchor => _last.Anchor;
+        internal bool Previewed => _last.Previewed;
         internal LabelSign TargetSign => Goal switch
         {
             TripGoal.Depot => LabelSign.Fuel,

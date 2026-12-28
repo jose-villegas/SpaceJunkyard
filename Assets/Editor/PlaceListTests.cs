@@ -179,6 +179,16 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void WhatAStationHasIsKnownWithoutATripThere()
+        {
+            var place = Station(1, 44, 2, Everything);
+            (place.Body, place.Cells, place.CellPrice, place.FuelPrice, place.PocketReadyIn) = (default, 7, 10, 600, 30);
+            var offer = List(Ship(), OrderAction.None, place).Single();
+            Assert.AreEqual(PlaceBlock.NoRoute, offer.Block);
+            Assert.AreEqual((7, 10L, 600.0, 30.0), (offer.Cells, offer.CellPrice, offer.FuelPrice, offer.PocketReadyIn));
+        }
+
+        [Test]
         public void OnlyThePlaceThatAnotherShipHoldsIsTaken()
         {
             var place = Station(1, 44, 2, Everything);

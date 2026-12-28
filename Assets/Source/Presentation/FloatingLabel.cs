@@ -29,9 +29,25 @@ namespace SpaceJunkyard.Presentation
         private LabelSign _first;
         private LabelSign _second;
         private bool _numbered;
+        private Label _word;
+        private bool _optional;
+        private bool _left;
 
         internal OrbitBead First => _second != LabelSign.None && _prefix.layout.width > 0 ? _prefix : _bead;
         internal LabelSign Second => First == _prefix ? _second : LabelSign.None;
+
+        // What a clock counts to, between its signs and its digits. It gets smaller before it is cut, and one that can be spared goes.
+        internal string Word
+        {
+            set
+            {
+                if (_word.text != value)
+                {
+                    _word.text = value;
+                    FitWord();
+                }
+            }
+        }
 
         // In space only, the number needs a piece of clay of its own behind it.
         internal FloatingLabel(VisualElement parent, string id) : this(parent, id, LabelSign.None, true, true)
@@ -172,6 +188,66 @@ namespace SpaceJunkyard.Presentation
             _whole.Show(parts.Whole, direction);
             _separator.text = separator;
             _fraction.Show(parts.Fraction, direction);
+        }
+
+        internal void AddWord(bool optional)
+        {
+            _optional = optional;
+            _word = Part("label-word");
+            _word.PlaceInFront(_bead);
+            RegisterCallback<GeometryChangedEvent>(FitWord);
+            _whole.RegisterCallback<GeometryChangedEvent>(FitWord);
+        }
+
+        private void FitWord(GeometryChangedEvent evt)
+        {
+            FitWord();
+        }
+
+        private void FitWord()
+        {
+            if (panel == null || !(layout.width > 0))
+            {
+                return;
+            }
+            var room = contentRect.width;
+            foreach (var part in Children())
+            {
+                var style = part.resolvedStyle;
+                if (part != _word && style.display != DisplayStyle.None)
+                {
+                    room -= part.layout.width + style.marginLeft + style.marginRight;
+                }
+            }
+            var gaps = _word.resolvedStyle.marginLeft + _word.resolvedStyle.marginRight;
+            EnableInClassList("wordless", !PanelHead.FitWords(_word, resolvedStyle.fontSize, room - gaps) && _optional);
+        }
+
+        // The number stands on the side of its bead that is away from the point, and the digits always read the same way.
+        internal void Lean(bool left)
+        {
+            if (_left == left)
+            {
+                return;
+            }
+            _left = left;
+            EnableInClassList("leans-left", left);
+            if (left)
+            {
+                _bead.BringToFront();
+            }
+            else
+            {
+                _bead.SendToBack();
+            }
+        }
+
+        // The bead has its middle here, however wide the number is. A beat grows from there too.
+        internal void Seat(Vector2 centre)
+        {
+            var bead = _bead.layout.center;
+            style.translate = new Translate(centre.x - bead.x, centre.y - bead.y);
+            style.transformOrigin = new TransformOrigin(bead.x, bead.y);
         }
 
         internal void Move(Vector2 centre)

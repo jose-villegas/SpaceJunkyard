@@ -195,6 +195,11 @@ namespace SpaceJunkyard.Tests
                 return $"S{station.Index}";
             }
 
+            public string KeyOf(Entity station)
+            {
+                return NameOf(station);
+            }
+
             public NativeList<PlaceOffer> Offers(OrderAction purpose)
             {
                 var offers = new NativeList<PlaceOffer>(Allocator.Temp);

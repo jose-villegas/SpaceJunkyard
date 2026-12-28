@@ -32,6 +32,11 @@ namespace SpaceJunkyard.Presentation
             return StationName(station);
         }
 
+        string IStationListSource.KeyOf(Entity station)
+        {
+            return EntityManager.HasComponent<StationId>(station) ? EntityManager.GetComponentData<StationId>(station).ToString() : "";
+        }
+
         NativeList<PlaceOffer> IStationListSource.Offers(OrderAction purpose)
         {
             return EntityManager.HasComponent<Collector>(Selected)

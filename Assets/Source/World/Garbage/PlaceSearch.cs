@@ -77,6 +77,10 @@ namespace SpaceJunkyard.World.Garbage
             place.PocketTaken = !OccupiedPlace.IsFree(others, anchor, true, place.Pocket, reach);
             var cells = manager.GetBuffer<GarbageInstanceEntry>(anchor, true);
             place.PocketReadyIn = cells.IsEmpty ? double.PositiveInfinity : math.max(0, cells[0].ReadyAt - now);
+            foreach (var cell in cells)
+            {
+                place.Cells += cell.ReadyAt <= now ? 1 : 0;
+            }
 
             if (manager.HasComponent<CargoBuyer>(source.Station))
             {

@@ -9,15 +9,15 @@ namespace SpaceJunkyard.Tests
     {
         private const double Mass = 59721.68;
 
-        [TestCase(206, 56, 24, 18)]
-        [TestCase(236, 80, 26, 19)]
-        [TestCase(236, 92, 26, 19)]
-        [TestCase(276, 202, 28, 21)]
-        public void EveryDirectionClearsBothRowsTheButtonAndTheLargestMovingMark(int width, int height, int beadWidth, int beadHeight)
+        // The panel, its plot, the largest orbit in it, a bead and three digits with a tenth, as in the sheet.
+        [TestCase(206, 44, 15, 24, 18, 30)]
+        [TestCase(236, 68, 27, 26, 19, 34)]
+        [TestCase(236, 82, 33, 26, 19, 34)]
+        [TestCase(276, 152, 53, 28, 21, 36)]
+        public void EveryDirectionKeepsBeadAndNumberOffTheOrbitAndInThePanel(int width, int height, float extent, int beadWidth,
+            int beadHeight, int digits)
         {
             var half = new float2(beadWidth, beadHeight) / 2;
-            var extent = height / 2f - 13;
-            var button = new float2(width / 2f - 24, -height / 2f - 18);
             var pe = new MapApsis();
             var ap = new MapApsis();
             for (var i = 0; i < 3600; i++)
@@ -27,12 +27,27 @@ namespace SpaceJunkyard.Tests
                 pe.Place(axis * (extent * 0.6f), height / 2f, extent, half);
                 ap.Place(-axis * extent, height / 2f, extent, half);
                 Assert.GreaterOrEqual(Gap(pe.Seat, half), extent + 7.999f, "Ship or target");
-                Assert.GreaterOrEqual(Gap(button - pe.Seat, half), 26, "Map button");
                 Assert.GreaterOrEqual(Gap(pe.Seat - ap.Seat, 2 * half), 20, "Other bead");
-                Assert.Less(math.abs(pe.Seat.x) + half.x, width / 2f);
+                Assert.Less(math.abs(pe.Seat.x) + half.x + 5 + digits, width / 2f);
                 Assert.GreaterOrEqual(pe.Seat.y - half.y, -height / 2f - 4, "Clock");
-                Assert.LessOrEqual(pe.Seat.y + half.y, height / 2f - 2, "Figures");
+                Assert.LessOrEqual(pe.Seat.y + half.y, height / 2f - 2, "Edge");
             }
+        }
+
+        [Test]
+        public void ARoundOrbitKeepsTheLastPlacesOfItsNumbers()
+        {
+            var half = new float2(12, 9);
+            var pe = new MapApsis();
+            pe.Stay(new float2(-1, 0), 22, 15, half);
+            Assert.AreEqual(new float2(-35, 0), pe.Seat, "Pe at the left if there was none before");
+            pe.Place(new float2(6, -9), 22, 15, half);
+            var last = pe.Seat;
+            pe.Stay(new float2(-1, 0), 22, 15, half);
+            Assert.AreEqual(last, pe.Seat);
+            var ap = new MapApsis();
+            ap.Place(new float2(0, 15), 22, 15, half, pe.Side);
+            Assert.Less(ap.Seat.x * last.x, 0, "Straight up and down they take opposite sides");
         }
 
         [TestCase(26, 44)]

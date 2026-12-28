@@ -33,6 +33,9 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _orbitPanel;
         private VisualElement _targetKey;
         private bool _mapped;
+        private MapFrame _mapFrame;
+        // The last ship in view, also while there is none.
+        private Entity _mappedShip;
         private ShipMessages _messages;
         private FleetControls _fleet;
         private FlightSounds _sounds;
@@ -75,6 +78,10 @@ namespace SpaceJunkyard.Presentation
             SetUpRefusals(commands, resources);
             _message = null;
             _map = new OrbitMap(_orbitPanel);
+            _mapFrame = new MapFrame(_orbitPanel, _orbit, _bridge);
+            _map.Aside = _mapFrame.Aside;
+            _mapFrame.Turned += TurnMap;
+            _mappedShip = Entity.Null;
             commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(commands.customStyle);
             _language = GameLanguage.Watch(Translate);
@@ -126,7 +133,9 @@ namespace SpaceJunkyard.Presentation
             _bridge.OrbitChanged -= ShowFlight;
             _bridge.FleetChanged -= ShowHead;
             _bridge.ShowWay(OrderAction.None, Entity.Null);
+            _mapFrame.Turned -= TurnMap;
             _map.Dispose();
+            _mapFrame.Dispose();
             GetComponent<UIDocument>().rootVisualElement?.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
             _cash.Dispose();
             _room.Dispose();
@@ -149,7 +158,8 @@ namespace SpaceJunkyard.Presentation
             _fleet.Translate(text);
             ShowHead();
             ShowEnergy();
-            _orbit.Tooltip = text.Get("hud.orbit");
+            _orbit.Tooltip = text.Get("hud.map");
+            _mapFrame.Translate(text);
             _time.Translate(text);
             _orbitPanel.Q<Label>("current").text = "- - -  " + text.Get("hud.current");
             _orbitPanel.Q<Label>("sun-key").text = text.Get("hud.sunlight");
@@ -214,6 +224,7 @@ namespace SpaceJunkyard.Presentation
                 ShowEnergy(false);
                 ResetStatusBeat();
                 _state.Meet();
+                ShowOrbitOf(_shownShip);
             }
             ShowHead();
             // Both are about the ship. They come back as they were left.
@@ -231,6 +242,26 @@ namespace SpaceJunkyard.Presentation
             _messages.Refresh();
         }
 
+        // Whoever chooses another ship wants to see where it is. The first one of a game finds the map as it was left.
+        private void ShowOrbitOf(Entity ship)
+        {
+            if (ship == Entity.Null)
+            {
+                return;
+            }
+            if (_mappedShip != Entity.Null && _mappedShip != ship)
+            {
+                _mapFrame.ShowOrbit();
+            }
+            _mappedShip = ship;
+        }
+
+        private void TurnMap()
+        {
+            _map.Aside = _mapFrame.Aside;
+            _fleet.TurnMap();
+        }
+
         // A new picture comes with the fleet, which has the same.
         private void ShowHead()
         {
@@ -241,6 +272,7 @@ namespace SpaceJunkyard.Presentation
             }
             var name = _bridge.SelectedName ?? "";
             _frame.Head.ShowName(name, picture, _text.Format("hud.center", "ship", name));
+            _map.Ship = name;
         }
 
         private void Centre()
@@ -385,7 +417,8 @@ namespace SpaceJunkyard.Presentation
             FollowStatusBeat();
             _messages.Follow(empty);
             ShowBadge();
-            var open = _orbit.Size == PanelSize.Open;
+            var open = _mapFrame.OrbitShown;
+            _map.Destination = _bridge.StationName(_bridge.Trip.Anchor);
             if (open)
             {
                 if (!_mapped)

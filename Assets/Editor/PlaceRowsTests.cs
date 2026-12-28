@@ -100,6 +100,19 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Entity.Null, rows.Chosen);
         }
 
+        [Test]
+        public void TheRingKeepsItsOrderAndOnlyAnEmptyPocketWaits()
+        {
+            var rows = new PlaceRows();
+            var (far, near, never) = (Offer(1, 300, 0.2), Offer(2, 100, 0.6), Offer(3, 0, 0, block: PlaceBlock.NoRoute));
+            far.PocketReadyIn = 120;
+            never.PocketReadyIn = double.PositiveInfinity;
+            using var list = new NativeArray<PlaceOffer>(new[] { far, near, never }, Allocator.Temp);
+            rows.Open(OrderAction.None, list, Tank, PlaceSort.Ring);
+            Assert.AreEqual(new[] { 1, 2, 3 }, Order(rows));
+            Assert.AreEqual(new double?[] { 120, null, null }, rows.Rows.Select(row => row.Wait));
+        }
+
         private static PlaceRows Open(OrderAction purpose, params PlaceOffer[] offers)
         {
             var rows = new PlaceRows();

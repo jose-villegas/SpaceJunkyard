@@ -49,6 +49,12 @@ namespace SpaceJunkyard.Presentation
             style.visibility = words.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         }
 
+        // Of one percent of a full tank.
+        internal static string Rate(double dollars)
+        {
+            return $"${dollars:0.00} / 1%";
+        }
+
         // Minutes and seconds, rounded up: nobody is there before that.
         internal static string Clock(double seconds)
         {

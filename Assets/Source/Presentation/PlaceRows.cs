@@ -9,7 +9,9 @@ namespace SpaceJunkyard.Presentation
     internal enum PlaceSort : byte
     {
         Time,
-        Fuel
+        Fuel,
+        // As they lie around their body, which is how they come.
+        Ring
     }
 
     // The figures of one station, as they stand in its row.
@@ -24,6 +26,12 @@ namespace SpaceJunkyard.Presentation
         internal readonly long? Money;
         // What one percent of a full tank costs there.
         internal readonly double Rate;
+        // What the station does and has, whatever the row is for.
+        internal readonly StationRoles Roles;
+        internal readonly long CellPrice;
+        internal readonly int Cells;
+        // Until its empty pocket has something again. Null if it has, or if nothing is on its way.
+        internal readonly double? Wait;
 
         // No trip leads there, so there is neither a time nor a fuel figure.
         internal bool Routed => Block != PlaceBlock.NoRoute;
@@ -37,6 +45,8 @@ namespace SpaceJunkyard.Presentation
             var fuel = purpose == OrderAction.None ? offer.Fuel : offer.Needed;
             Fuel = Percent(fuel, tank);
             Rate = offer.FuelPrice * tank / 100;
+            (Roles, CellPrice, Cells) = (offer.Roles, offer.CellPrice, offer.Cells);
+            Wait = offer.PocketReadyIn > 0 && !double.IsPositiveInfinity(offer.PocketReadyIn) ? offer.PocketReadyIn : null;
             Money = purpose switch
             {
                 // Out of reach nobody knows what would be left in the tank.
@@ -85,7 +95,7 @@ namespace SpaceJunkyard.Presentation
         internal Entity Chosen { get; private set; }
         internal IReadOnlyList<PlaceRow> Rows => _rows;
 
-        internal void Open(OrderAction purpose, in NativeArray<PlaceOffer> offers, double tank)
+        internal void Open(OrderAction purpose, in NativeArray<PlaceOffer> offers, double tank, PlaceSort sort = PlaceSort.Time)
         {
             Purpose = purpose;
             _rows.Clear();
@@ -93,7 +103,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _rows.Add(new PlaceRow(offer, purpose, tank));
             }
-            SortBy(PlaceSort.Time);
+            SortBy(sort);
             var first = _rows.FindIndex(row => row.Block == PlaceBlock.None);
             Chosen = _rows.Count == 0 ? Entity.Null : _rows[Math.Max(0, first)].Station;
         }
@@ -165,6 +175,10 @@ namespace SpaceJunkyard.Presentation
 
         private int Compare(in PlaceRow a, in PlaceRow b)
         {
+            if (Sort == PlaceSort.Ring)
+            {
+                return 0;
+            }
             if (a.Routed != b.Routed)
             {
                 return a.Routed ? -1 : 1;

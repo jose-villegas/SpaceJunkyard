@@ -142,7 +142,7 @@ namespace SpaceJunkyard.Tests
             }
             foreach (var (word, colour) in new[]
                 {
-                    ("arrival-time", "text"), ("radii", "text"), ("current", "text"), ("target", "text"), ("sun-key", "sunlight"), ("shadow-key", "shadow")
+                    ("arrival-time", "text"), ("pe", "text"), ("current", "text"), ("target", "text"), ("sun-key", "sunlight"), ("shadow-key", "shadow")
                 })
             {
                 AssertColour(PaletteTests.Named(colour), _flight.Q(word).resolvedStyle.color, word);

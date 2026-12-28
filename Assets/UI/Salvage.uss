@@ -361,11 +361,8 @@
     font-size: 14px;
     -unity-text-align: middle-center;
 }
-#orbit-panel > .fold-body {
-    padding-bottom: 10px;
-}
 #orbit-panel .fold-picture {
-    background-image: url("Lucide/orbit.png");
+    background-image: url("Icons/map.png");
 }
 /* Closed, it tells the time of arrival, which has no colour of its own. */
 #orbit-panel #folded-clock {
@@ -390,73 +387,6 @@
 }
 #orbit-panel .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--text);
-}
-#arrival {
-    height: 48px;
-    padding: 0 56px 0 8px;
-    justify-content: flex-end;
-}
-#arrival-time {
-    margin: 0;
-    padding: 0;
-    font-size: 16px;
-    -unity-text-align: middle-right;
-}
-#map-times {
-    flex-direction: row;
-    flex-shrink: 0;
-    align-items: center;
-    transform-origin: 100% 50%;
-}
-#arrival.flying > #arrival-time, #arrival.burn > #arrival-time, #arrival #map-clock, #arrival #map-burn {
-    display: none;
-}
-#arrival.flying #map-clock, #arrival.burn #map-burn {
-    display: flex;
-}
-#map-burn {
-    margin-right: 5px;
-}
-#arrival .fraction {
-    width: 17px;
-}
-#tracks {
-    height: 202px;
-    margin-top: -6px;
-}
-#tracks > .floating-label {
-    position: absolute;
-    top: 0;
-    left: 0;
-    opacity: 0;
-}
-#tracks.live > .floating-label {
-    transition-property: opacity;
-    transition-duration: 0.15s;
-}
-#tracks > .floating-label.shown {
-    opacity: 1;
-}
-#radii > .absent {
-    display: none;
-}
-#radii {
-    height: 21px;
-    justify-content: center;
-}
-#ap-value {
-    margin-left: 14px;
-}
-#orbit-key {
-    margin: 6px 12px 0;
-    padding-top: 6px;
-    border-top-width: 1px;
-    border-top-color: var(--line);
-    justify-content: center;
-}
-#light-key {
-    justify-content: center;
-    margin-top: 3px;
 }
 #light-key .icon {
     width: 15px;
@@ -744,28 +674,11 @@
     right: 8px;
     font-size: 12px;
 }
-.compact #orbit-panel > .fold-body {
-    padding-bottom: 5px;
-}
-.compact #arrival-time {
-    font-size: 14px;
-}
-.compact #tracks {
-    height: 92px;
-}
 .compact #orbit-panel .two-places {
     width: 15px;
 }
 .compact #orbit-panel .three-places {
     width: 22px;
-}
-.compact #arrival .fraction {
-    width: 16px;
-}
-/* If both waits take four places, give up the target sign first, then the flame. Keep the clock. */
-.compact #arrival.burn #map-clock.long > .prefix,
-.compact #map-times.long-wait #map-burn > .bead {
-    display: none;
 }
 .compact #orbit-panel .floating-label {
     font-size: 12px;
@@ -777,13 +690,6 @@
 .compact #orbit-panel .bead.symbol {
     width: 19px;
     font-size: 13px;
-}
-.compact #radii {
-    height: 19px;
-}
-.compact #orbit-key {
-    margin: 4px 8px 0;
-    padding-top: 4px;
 }
 .compact #target-line {
     margin-left: 8px;
@@ -818,22 +724,12 @@
 .compact.slim #orbit-key, .compact.slim #light-key {
     display: none;
 }
-.compact.slim #tracks {
-    height: 80px;
-}
 /* A larger size makes the speeds wide enough for a finger here. At the usual size they need the full width. */
 .compact.narrow .panel.fold.open {
     width: 206px;
 }
 .compact.narrow #speeds {
     margin: 0 49px 0 2px;
-}
-.compact.narrow #arrival-time {
-    font-size: 12px;
-}
-/* The open orbit and the fleet below it fill the height of the smallest screen. */
-.compact.narrow #tracks {
-    height: 56px;
 }
 .compact.narrow #orbit-panel .one-place, #orbit-panel #folded-clock .one-place {
     width: 7px;
@@ -847,12 +743,6 @@
 .compact.narrow #orbit-panel .three-places, #orbit-panel #folded-clock .three-places {
     width: 20px;
 }
-.compact.narrow #arrival {
-    padding: 0 50px 0 4px;
-}
-.compact.narrow #arrival .fraction {
-    width: 14px;
-}
 .compact.narrow #orbit-panel .floating-label {
     font-size: 11px;
 }
@@ -863,7 +753,4 @@
 .compact.narrow #orbit-panel .bead.symbol {
     width: 18px;
     font-size: 12px;
-}
-.compact.narrow #orbit-panel > .fold-body {
-    padding-bottom: 3px;
 }

@@ -44,6 +44,8 @@ namespace SpaceJunkyard.World.Garbage
         public bool PocketTaken;
         // Seconds until the pocket has something to pick up. Infinite if nothing is on its way.
         public double PocketReadyIn;
+        // In the pocket, ready to be picked up.
+        public int Cells;
         // For each unit that ShipFuel counts. Free is a price too.
         public double FuelPrice;
         public long CellPrice;
@@ -95,6 +97,9 @@ namespace SpaceJunkyard.World.Garbage
         public double FuelPrice;
         // For the cells aboard now.
         public long Income;
+        public long CellPrice;
+        public int Cells;
+        public double PocketReadyIn;
     }
 
     // Where a ship can go. Knows only what it is given, so the flight, its buttons and the yard get the same answer.
@@ -165,7 +170,9 @@ namespace SpaceJunkyard.World.Garbage
             var pocket = action == OrderAction.Collect || place.Roles == StationRoles.None;
             var offer = new PlaceOffer
             {
-                Station = place.Station, Roles = place.Roles, Taken = pocket ? place.PocketTaken : place.BerthTaken
+                Station = place.Station, Roles = place.Roles, Taken = pocket ? place.PocketTaken : place.BerthTaken,
+                // What the station has is known without a trip there.
+                FuelPrice = place.FuelPrice, CellPrice = place.CellPrice, Cells = place.Cells, PocketReadyIn = place.PocketReadyIn
             };
             if (place.Body != ship.Body)
             {
@@ -181,7 +188,6 @@ namespace SpaceJunkyard.World.Garbage
             {
                 var left = math.max(0, craft.Fuel.Remaining - offer.Fuel);
                 offer.Price = FuelDepot.Bill(craft.Fuel.Capacity - left, place.FuelPrice);
-                offer.FuelPrice = place.FuelPrice;
             }
             if ((place.Roles & StationRoles.Buys) != 0)
             {

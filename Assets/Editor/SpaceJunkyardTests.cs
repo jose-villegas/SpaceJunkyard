@@ -246,7 +246,7 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             text.Use(text.Set.Find("ja"));
             Assert.AreEqual("回収", Word(panel, "collect"));
-            Assert.AreEqual("軌道", toggle.tooltip);
+            Assert.AreEqual("マップ", toggle.tooltip);
             Assert.AreEqual("燃料", panel.Q<Label>("fuel-label").text);
             Assert.AreEqual("電力", panel.Q<Label>("energy-label").text);
             Assert.AreEqual("積荷", panel.Q<Label>("cargo-label").text);
@@ -315,9 +315,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(":", mapClock.Q<Label>(className: "separator").text);
             Assert.That(mapClock.Q<Label>(className: "fraction").text, Does.Match(@"^\d{2}$"));
             text.Use(text.Set.Find("fr"));
-            yield return AwaitChange(() => details.Q("pe-value").Q<Label>(className: "separator").text == ",");
-            Assert.AreEqual("Pe", details.Q("pe-value").Q<Label>(className: "bead").text);
-            Assert.AreEqual("Ap", details.Q("ap-value").Q<Label>(className: "bead").text);
+            yield return AwaitChange(() => details.Q("pe").Q<Label>(className: "separator").text == ",");
+            Assert.AreEqual("Pe", details.Q("pe").Q<Label>(className: "bead").text);
+            Assert.AreEqual("Ap", details.Q("ap").Q<Label>(className: "bead").text);
             Assert.AreEqual("Cible", details.Q<Label>("target").text);
             Assert.AreEqual("À l’ombre", details.Q<Label>("shadow-key").text);
             text.Use(text.Source);

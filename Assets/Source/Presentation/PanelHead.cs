@@ -1,4 +1,5 @@
 using System;
+using SpaceJunkyard.World.Garbage;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -15,7 +16,7 @@ namespace SpaceJunkyard.Presentation
     }
 
     // Whose panel this is: a picture, a name, and in a hollow what it is doing. A tap anywhere on it brings the view back to it, and only
-    // the picture gives way.
+    // the picture gives way. That of a station names its role, and there is nothing to tap.
     internal sealed class PanelHead : IDisposable
     {
         private const float LeastSize = 11;
@@ -86,6 +87,16 @@ namespace SpaceJunkyard.Presentation
             _picture.style.backgroundImage = picture != null ? Background.FromTexture2D(picture) : StyleKeyword.Null;
         }
 
+        // The sheet has a picture for each kind of station.
+        internal void ShowStation(string name, OrderAction role, string words)
+        {
+            _name.text = name;
+            _button.pickingMode = PickingMode.Ignore;
+            _button.focusable = false;
+            StationListRow.Mark(_picture, role);
+            ShowState(words, "", false);
+        }
+
         // The place may be empty.
         internal void ShowState(string does, string place, bool outOfEnergy)
         {
@@ -112,15 +123,21 @@ namespace SpaceJunkyard.Presentation
 
         private void Fit()
         {
-            var now = _doing.resolvedStyle.fontSize;
-            var most = _hollow.resolvedStyle.maxWidth.value - 2 * Padding;
-            if (_button.panel == null || !(now > 0) || !(most > 0))
+            FitWords(_doing, _hollow.resolvedStyle.fontSize, _hollow.resolvedStyle.maxWidth.value - 2 * Padding);
+        }
+
+        // Smaller letters where the usual ones are too wide. False if even the smallest are.
+        internal static bool FitWords(Label words, float usual, float room)
+        {
+            var now = words.resolvedStyle.fontSize;
+            if (words.panel == null || !(now > 0) || !(usual > 0))
             {
-                return;
+                return true;
             }
-            var usual = _hollow.resolvedStyle.fontSize;
-            var size = Size(RoleText.SizeOf(_doing, _doing.text).x / now, usual, most);
-            _doing.style.fontSize = size < usual ? size : StyleKeyword.Null;
+            var width = RoleText.SizeOf(words, words.text).x / now;
+            var size = Size(width, usual, room);
+            words.style.fontSize = size < usual ? size : StyleKeyword.Null;
+            return width * size <= room;
         }
 
         // The largest letters that fit, in steps of half a point. The width is that at a size of one point.

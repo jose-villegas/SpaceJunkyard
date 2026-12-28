@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using SpaceJunkyard.Presentation;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -21,6 +22,26 @@ namespace SpaceJunkyard.Tests
             var document = _holder.AddComponent<UIDocument>();
             document.panelSettings = _settings;
             Root = document.rootVisualElement;
+        }
+
+        // What a fold needs: a safe area around it, and an icon with a face for each state.
+        internal (VisualElement Host, Button Icon) AddFold()
+        {
+            var area = new SafeArea();
+            var host = new VisualElement();
+            host.AddToClassList("fold");
+            var icon = new Button();
+            icon.AddToClassList("fold-icon");
+            foreach (var name in new[] { "closed-face", "open-face" })
+            {
+                var face = new VisualElement();
+                face.AddToClassList(name);
+                icon.Add(face);
+            }
+            host.Add(icon);
+            area.Add(host);
+            Root.Add(area);
+            return (host, icon);
         }
 
         public void Dispose()

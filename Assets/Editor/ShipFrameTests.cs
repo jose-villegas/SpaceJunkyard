@@ -2,10 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
-using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
-using Unity.Collections;
-using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -26,20 +23,7 @@ namespace SpaceJunkyard.Tests
             Preferences.Store.Delete(ShipFrame.Preference);
             Preferences.Store.Delete("SpaceJunkyard.Panel.Test.usual");
             _panel = new BarePanel();
-            var area = new SafeArea();
-            _host = new VisualElement();
-            _host.AddToClassList("fold");
-            _rocket = new Button();
-            _rocket.AddToClassList("fold-icon");
-            foreach (var name in new[] { "closed-face", "open-face" })
-            {
-                var face = new VisualElement();
-                face.AddToClassList(name);
-                _rocket.Add(face);
-            }
-            _host.Add(_rocket);
-            area.Add(_host);
-            _panel.Root.Add(area);
+            (_host, _rocket) = _panel.AddFold();
             Build();
         }
 
@@ -137,7 +121,7 @@ namespace SpaceJunkyard.Tests
         private void Build()
         {
             _toggle = new IconToggle(_host, "Test", PanelSize.Open, true);
-            _frame = new ShipFrame(_host, _toggle, new Flight());
+            _frame = new ShipFrame(_host, _toggle, new StationsAround());
         }
 
         private void Leave()
@@ -161,28 +145,6 @@ namespace SpaceJunkyard.Tests
         private static void Press(Button button)
         {
             SpaceJunkyardTests.Submit(button);
-        }
-
-        private sealed class Flight : IStationListSource
-        {
-            public ShipFuel Fuel => new(2);
-            public ShipCargo Cargo => new() { Capacity = 24 };
-            public long Cash => 0;
-
-            public string NameOf(Entity station)
-            {
-                return "";
-            }
-
-            public NativeList<PlaceOffer> Offers(OrderAction purpose)
-            {
-                return new NativeList<PlaceOffer>(Allocator.Temp);
-            }
-
-            public bool Send(OrderAction action, Entity station)
-            {
-                return false;
-            }
         }
     }
 }

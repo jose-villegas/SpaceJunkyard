@@ -564,7 +564,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(Shown(_root.Q("map-burn")));
                 yield return Fold(null, "orbit-toggle", PanelSize.Icon);
                 Assert.IsFalse(Shown(_root.Q("folded-clock")));
-                Assert.AreEqual(LocalizerHost.Current.Get("hud.orbit"), AssistiveSupport.activeHierarchy.rootNodes[0].label);
+                Assert.AreEqual(OrbitOnMap(), AssistiveSupport.activeHierarchy.rootNodes[0].label);
                 yield return Fold(null, "orbit-toggle", PanelSize.Open);
                 Assert.IsFalse(Shown(_root.Q("map-clock")));
                 yield return OpenYard();
@@ -595,7 +595,7 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => AssistiveSupport.activeHierarchy != null);
                 var restored = AssistiveSupport.activeHierarchy.rootNodes[0];
                 Assert.AreEqual(AccessibilityRole.Button, restored.role);
-                Assert.AreEqual(LocalizerHost.Current.Get("hud.orbit"), restored.label);
+                Assert.AreEqual(OrbitOnMap(), restored.label);
                 Assert.AreEqual(state, restored.state);
                 Assert.IsTrue(Field<System.Func<bool>>(restored, "invoked")());
                 yield return Within(5, () => restored.state != state);
@@ -604,6 +604,11 @@ namespace SpaceJunkyard.Tests
             {
                 AssistiveSupport.screenReaderStatusOverride = previous;
             }
+        }
+
+        private static string OrbitOnMap()
+        {
+            return $"{LocalizerHost.Current.Get("hud.map")}, {LocalizerHost.Current.Get("hud.orbit")}";
         }
 
         private IEnumerator ReadAndToggleMap(int seconds, MapEnds ends)
@@ -619,7 +624,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(open ? 3 : 1, rows.Length);
                 var button = rows[0];
                 Assert.AreEqual(AccessibilityRole.Button, button.role);
-                StringAssert.StartsWith(text.Get("hud.orbit"), button.label);
+                StringAssert.StartsWith(OrbitOnMap(), button.label);
                 Assert.AreEqual(open ? AccessibilityState.Expanded : AccessibilityState.None, button.state);
                 StringAssert.Contains(text.Format("map.arrival", "m", seconds / 60, "s", seconds % 60),
                     open ? rows[1].label : button.label);

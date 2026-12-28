@@ -301,7 +301,7 @@ namespace SpaceJunkyard.Tests
             yield return ZoomOutToMeeting();
             var tag = _root.Q<PopUp>("orbit-note");
             var clock = _root.Q<FloatingLabel>("map-clock");
-            var row = _root.Q<FloatingLabel>("pe-value");
+            var row = _root.Q<FloatingLabel>("pe");
             var point = row.worldBound.center;
             var start = MeetingView.Rotation;
             var left = bridge.Trip.UntilMeeting;
