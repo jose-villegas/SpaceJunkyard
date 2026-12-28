@@ -277,6 +277,13 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The shader paints one that it does not know like a tank.
+        [Test]
+        public void NoPartWearsThePaintOfAnother()
+        {
+            Assert.That(PartSheet.Ids().Select(ClayBrushes.Paint), Is.Unique);
+        }
+
         // Six melts on one spot swell far more than a quarter of one of them.
         [Test]
         public void MeltsOnOneSpotStayInsideTheBounds()
