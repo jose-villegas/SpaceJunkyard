@@ -128,6 +128,8 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             var list = _root.Q<ScrollView>("choices");
+            // No run-out: while a list has speed left, Unity gives it the next tap instead of the button.
+            list.scrollDecelerationRate = 0;
             var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
             foreach (var name in new[] { "design-kept-1", "design-kept-2-delete" })
             {
@@ -157,7 +159,6 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(bench, JsonUtility.ToJson(_yard.Draft.Blueprint), name);
             }
 
-            // Last, as a list keeps its speed at its end and swallows the next tap.
             list.scrollOffset = Vector2.zero;
             yield return Pass(0.1f);
             var start = _root.Q("design-kept-1").worldBound.center;
