@@ -164,14 +164,16 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(root.Q<Button>("settings"));
             yield return null;
             yield return null;
-            var slider = root.Q<SliderInt>("effects");
-            var before = slider.value;
-            Land(root, 0, slider.worldBound.center);
-            slider.value = before > 0 ? 0 : slider.highValue;
+            var less = root.Q<Button>("effects-less");
+            var before = GameSound.Player.GetVolume(GameSound.Effects);
+            Assert.AreEqual(1, before, 0.01f);
+            Land(root, 0, less.worldBound.center);
+            SpaceJunkyardTests.Submit(less);
+            Assert.AreEqual(0.8f, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
             Land(root, 1, root.worldBound.center);
             yield return ThreeFingers(true);
-            Assert.AreEqual(before, slider.value);
-            Assert.AreEqual((float)before / slider.highValue, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
+            Assert.AreEqual(before, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
+            Assert.AreEqual(before, ShipyardTests.Bar(root, "effects"), 0.01f, "Seen too");
         }
 
         private static void Land(VisualElement root, int finger, Vector2 position)
@@ -452,7 +454,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => _flight.Q("again").enabledSelf);
             CheckMoney(true);
             var offer = int.Parse(_flight.Q<Label>("again-price").text[1..]);
-            PressFlight("again");
+            yield return BuyAnother();
             yield return Within(10, () => Ship(World) != first);
             var second = Ship(World);
             yield return CheckBerths(first, second);
@@ -511,8 +513,9 @@ namespace SpaceJunkyard.Tests
                     foreach (var row in new[] { PanelSize.Icon, PanelSize.Open })
                     {
                         yield return Fold(resources, "fleet-toggle", row);
-                        // It looks for room four times a second.
-                        yield return new WaitForSecondsRealtime(0.6f);
+                        // It looks for room four times a second, and then lays itself out.
+                        yield return Linger(0.25f);
+                        yield return LayoutSettles();
                         Assert.AreEqual(row == PanelSize.Open, Shown(again), $"{where}: the offer");
                         var room = GameCheatsTests.Sheet.Q(className: "cheats-chips");
                         var area = room.worldBound;

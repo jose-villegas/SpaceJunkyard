@@ -21,7 +21,7 @@ namespace SpaceJunkyard.Presentation
             return stranded || Waits(phase, flying) && (percent <= Low || before && percent < Safe);
         }
 
-        // A ship on its way has the energy for braking set aside, and one that is stuck has another trouble.
+        // A ship on its way has the energy for braking set aside.
         private static bool Waits(CollectionPhase phase, bool flying)
         {
             return phase switch

@@ -104,7 +104,7 @@
     font-size: 21px;
     -unity-text-align: middle-left;
 }
-/* As narrow as its ships. */
+/* FleetList.cs gives it the width of as many pictures as fit beside the ship's panel, and the height of its rows. */
 #fleet-panel {
     display: none;
     right: 18px;
@@ -112,11 +112,30 @@
 }
 #fleet-panel.open {
     width: auto;
+    height: auto;
 }
+/* The badges of the first row reach over the edge of the panel. */
+#fleet-list {
+    height: 50px;
+    margin-top: -2px;
+    transition-property: height;
+}
+/* Its soft edges end at the round corners of the panel. */
+#fleet-list.scrolls {
+    margin: 1px 0;
+    border-radius: var(--round-panel);
+    overflow: hidden;
+}
+/* A point less at the right than the icon needs, or rounding takes the last picture of a row to the next. */
 #fleet-row {
-    height: 48px;
-    padding: 0 50px 0 0;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 4px 47px 0 0;
     padding-left: var(--room-fleet);
+}
+/* Room for the badges inside the edge. */
+#fleet-list.scrolls #fleet-row {
+    padding-top: 2px;
 }
 /* Digits end above their line, so the pair would stand too high. */
 #fleet-toggle .fold-value {
@@ -134,9 +153,9 @@
 }
 .tile {
     flex-shrink: 0;
-    min-width: 44px;
+    width: 44px;
     height: 44px;
-    margin: 0 2px 0 0;
+    margin: 0 2px 2px 0;
     padding: 0;
     border-width: 0;
     border-radius: var(--round-tile);
@@ -174,8 +193,6 @@
     align-items: center;
     justify-content: flex-start;
     padding: 0;
-    padding-left: var(--room-price);
-    padding-right: var(--room-price);
 }
 /* The ship it builds, smaller than the ones there are. A photo leaves a rim, so at most about 21 units of a ship show. */
 #again > #again-picture {
@@ -191,8 +208,9 @@
     height: 17px;
     margin: 6px 0 2.5px;
 }
+/* A little higher than its line, where the round corners leave it more room. */
 #again-price {
-    margin: 0;
+    margin: -1.5px 0 0;
     padding: 0;
     font-size: 13px;
 }

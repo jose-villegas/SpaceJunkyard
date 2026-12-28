@@ -160,12 +160,12 @@ namespace SpaceJunkyard.Tests
             var depot = game.Manager.GetComponentData<FuelDepot>(station);
             depot.Price = 600;
             game.Manager.SetComponentData(station, depot);
-            game.Cash = 500;
+            game.Cash = 30;
             game.Manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0 });
             game.Manager.SetComponentData(ship, CollectionTests.DepotBerth(game.Manager, game.Body, 8));
             game.Order(ship, OrderAction.Refuel);
             Until(game, () => game.Manager.GetComponentData<ShipFuel>(ship).Remaining > 0, false);
-            Assert.AreEqual(410, game.Cash);
+            Assert.AreEqual(-60, game.Cash, "A debt");
             var save = Stored(game);
             if (gone)
             {
@@ -175,7 +175,7 @@ namespace SpaceJunkyard.Tests
             var loaded = copy.ShipAt(1);
             Until(copy, () => copy.Work(loaded).Phase == CollectionPhase.Idle, false);
             Assert.AreEqual(0.15, copy.Manager.GetComponentData<ShipFuel>(loaded).Remaining, 1e-9);
-            Assert.AreEqual(410, copy.Cash);
+            Assert.AreEqual(-60, copy.Cash);
         }
 
         // As the cheat that fills the pockets leaves them early in a game.

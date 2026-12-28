@@ -841,7 +841,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(again) && again.enabledSelf);
             var photo = picture.style.backgroundImage;
             Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged.ResolveSystemStateRef(ledger).Enabled = false;
-            PressFlight("again");
+            yield return BuyAnother();
             yield return Within(5, () => _flight.Q<WaitingDots>("again-buying").Moving);
             var other = AddShip(ship);
             World.AddComponentData(other, new ShipNumber { Value = 9 });

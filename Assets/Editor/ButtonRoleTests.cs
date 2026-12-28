@@ -286,7 +286,7 @@ namespace SpaceJunkyard.Tests
                 var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
                 var ledger = world.GetExistingSystem<LedgerSystem>();
                 world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = false;
-                PressFlight("again");
+                yield return BuyAnother();
                 yield return Within(5, () => tile.ClassListContains("buying"));
                 yield return Seconds(0.8f);
                 Assert.Greater(DrawnPixels(tile, "trade"), 0.9f, "On its way");

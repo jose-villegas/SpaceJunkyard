@@ -18,16 +18,11 @@ namespace SpaceJunkyard.World.Garbage
             return (long)math.ceil(math.max(0, amount * price - 1e-6));
         }
 
-        // Fills the tank, or puts in what the cash buys.
-        internal readonly (double Amount, long Bill) Sell(in ShipFuel tank, long cash)
+        // Always fills the tank. Whoever cannot pay goes into debt, or a ship without fuel could never earn again.
+        internal readonly (double Amount, long Bill) Sell(in ShipFuel tank)
         {
             var free = math.max(0, tank.Capacity - tank.Remaining);
-            var bill = Bill(free, Price);
-            if (bill <= math.max(0, cash))
-            {
-                return (free, bill);
-            }
-            return cash > 0 ? (cash / (double)Price, cash) : default;
+            return (free, Bill(free, Price));
         }
 
         // The berth leads the station; ejected cells trail it. Reach is the ship's, see ShipDesign.

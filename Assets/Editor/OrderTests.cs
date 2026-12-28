@@ -254,11 +254,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(940, Cash);
         }
 
-        [TestCase(30, 0.05, 0)]
-        [TestCase(1, 1 / 600d, 0)]
-        [TestCase(0, 0, 0)]
-        [TestCase(-50, 0, -50)]
-        public void ADepotFillsWhatTheCashBuys(long cash, double bought, long left)
+        // 0.13 are free, for $78.
+        [TestCase(100, 22)]
+        [TestCase(78, 0)]
+        [TestCase(30, -48)]
+        [TestCase(0, -78)]
+        [TestCase(-50, -128)]
+        public void ADepotFillsTheTankWhateverTheBalance(long cash, long left)
         {
             Charge(Depot, 600);
             Cash = cash;
@@ -269,7 +271,19 @@ namespace SpaceJunkyard.Tests
                 CollectionTests.SolarTick(_world, 10);
             }
             Assert.AreEqual((CollectionPhase.Idle, left), (Work(ship).Phase, Cash));
-            Assert.AreEqual(0.02 + bought, Fuel(ship), 1e-9);
+            Assert.AreEqual(0.15, Fuel(ship), 1e-9);
+        }
+
+        [Test]
+        public void ASaleBringsADebtUpAgain()
+        {
+            Cash = -40;
+            var ship = Ship(BuyerBerth(Buyer), 0.05);
+            _manager.SetComponentData(ship, new ShipCargo { Count = 5, Capacity = 24 });
+            Order(ship, OrderAction.Sell, Buyer);
+            CollectionTests.SolarTick(_world, 1);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual((25L, CollectionPhase.Idle), (Cash, Work(ship).Phase));
         }
 
         [TestCase(Depot, 600, 910)]

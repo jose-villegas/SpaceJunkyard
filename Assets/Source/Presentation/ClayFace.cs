@@ -46,6 +46,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Flat => _flatSince != null;
         // Its scene has no room for its picture. It is drawn anew once pictures are dropped.
         internal bool Refused { get; private set; }
+        // There is room again, or no face any more. Told once, and maybe while it is drawn.
+        internal event Action Served;
         internal bool Follows => _follow is { isActive: true };
         private FacePictures.Album Album => _album is { Closed: false } ? _album : _album = ClayFaces.AlbumOf(_element);
 
@@ -111,7 +113,19 @@ namespace SpaceJunkyard.Presentation
         {
             _follow?.Pause();
             _again?.Pause();
-            (_flatSince, Refused) = (null, false);
+            _flatSince = null;
+            Refuse(false);
+        }
+
+        private void Refuse(bool refused)
+        {
+            Refused = refused;
+            if (!refused)
+            {
+                var served = Served;
+                Served = null;
+                served?.Invoke();
+            }
         }
 
         internal void Stretch(Vector2 scale)
@@ -225,7 +239,7 @@ namespace SpaceJunkyard.Presentation
             var refused = false;
             var drawn = album == null ? null
                 : FacePictures.Draw(context, album, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch, flat, out refused);
-            Refused = refused;
+            Refuse(refused);
             if (drawn == null)
             {
                 _flatSince ??= Time.frameCount;

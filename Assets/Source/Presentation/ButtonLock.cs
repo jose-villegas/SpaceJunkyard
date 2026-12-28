@@ -21,12 +21,18 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            element.AddToClassList(Changing);
+            Soften(element);
             element.SetEnabled(enabled);
             if (element is Button)
             {
                 element.EnableInClassList(Locked, !enabled);
             }
+        }
+
+        // The colours of what changes now go over softly. Set does it by itself.
+        internal static void Soften(VisualElement element)
+        {
+            element.AddToClassList(Changing);
             if (!Ends.TryGetValue(element, out var end))
             {
                 end = element.schedule.Execute(() => element.RemoveFromClassList(Changing));
