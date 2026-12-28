@@ -24,7 +24,8 @@ namespace SpaceJunkyard.World.Ships
         NoYard,
         NotDocked,
         Unfit,
-        Forgotten
+        Forgotten,
+        Price
     }
 
     // One change to the money or to what the player owns. Its number stays the same from the request to the answer, so asking
@@ -159,6 +160,11 @@ namespace SpaceJunkyard.World.Ships
             if (budget.Over(price) > 0)
             {
                 return Refusal.Money;
+            }
+            // The fee may have changed since the player said yes.
+            if (!launch.NewGame && price != launch.Agreed)
+            {
+                return Refusal.Price;
             }
             if (launch.NewGame)
             {

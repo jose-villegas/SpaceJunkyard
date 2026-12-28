@@ -24,6 +24,8 @@
     --cursor: rgb(255, 184, 44);
     --bar: rgb(20, 25, 68);
     --line: rgb(61, 71, 136);
+    /* Between the steps of a bar. */
+    --notch: rgba(10, 14, 50, 0.55);
     --badge: rgb(17, 22, 58);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
@@ -109,7 +111,6 @@
     --groove-dent-light: rgb(60, 72, 140);
 
     /* The menu. */
-    --knob: rgb(84, 240, 216);
     --title: rgb(255, 242, 204);
     --title-accent: rgb(255, 196, 72);
     --title-outline: rgb(72, 32, 63);
@@ -136,8 +137,7 @@
     --round-hollow: 10px;
     --round-plate: 8px;
     --round-bar: 5px;
-    --round-bar-menu: 6px;
-    --round-knob: 16px;
+    --round-bar-menu: 8px;
     --round-filter-choice: 13px;
 
     /* Room between an edge and what lies beside it. It goes with the corners above: rounder ones need more. */
@@ -149,8 +149,6 @@
     --room-meter: 3px;
     /* Before the first ship of the fleet. */
     --room-fleet: 4px;
-    /* Beside the price of the next ship. */
-    --room-price: 9px;
 }
 /* Phones, and larger UI sizes. */
 .compact {

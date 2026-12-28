@@ -35,6 +35,8 @@ namespace SpaceJunkyard.Presentation
         // Cuts the faces off at the edge of the button, only while they turn: a round cut costs draw calls.
         private readonly VisualElement _window = new() { pickingMode = PickingMode.Ignore };
         private readonly IVisualElementScheduledItem _rest;
+        // Only for a number that rolls.
+        private List<NumberDrum> _drums;
         private bool _givesWay;
 
         // The player tapped the icon.
@@ -102,6 +104,7 @@ namespace SpaceJunkyard.Presentation
             _area.CompactChanged -= Restore;
             _rest.Pause();
             _faces.Dispose();
+            _drums?.ForEach(drum => drum.Dispose());
         }
 
         // Smaller for as long as a neighbour needs the room. The choice stays, and a tap brings the panel back.
@@ -111,6 +114,16 @@ namespace SpaceJunkyard.Presentation
             {
                 _givesWay = givesWay;
                 Show(!UiMotion.Reduced);
+            }
+        }
+
+        // The same number, whose changed digits roll. Without a direction it is there at once.
+        internal void Roll(string value, int direction)
+        {
+            _drums ??= _values.ConvertAll(label => new NumberDrum(label));
+            foreach (var drum in _drums)
+            {
+                drum.Show(value, UiMotion.Reduced ? 0 : direction);
             }
         }
 

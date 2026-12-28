@@ -1,4 +1,6 @@
 using System.Collections;
+using System.IO;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
@@ -440,7 +442,7 @@ namespace SpaceJunkyard.Tests
             presentation.AddSystemToUpdateList(probe);
             try
             {
-                yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining < 100);
+                yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Remaining < 100);
                 Assert.Greater(probe.Frames, 1, "Expected multiple frames during the 120× transfer");
                 Assert.Less(probe.Drift, 0.0001f, $"Camera pivot lagged the ship over {probe.Frames} frames");
             }
@@ -595,7 +597,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.Flex, cash.parent.resolvedStyle.display);
             var previous = manager.GetComponentData<ShipCargo>(ship).Count;
             Submit(simulation.Q<Button>("speed-20"));
-            yield return AwaitChange(() => clock.GetSingleton<GameDynamics>().Speed == 20 &&
+            yield return TestClock.Trip(15, () => clock.GetSingleton<GameDynamics>().Speed == 20 &&
                 manager.GetComponentData<ShipCargo>(ship).Count > previous);
             Assert.AreEqual("$0", cash.text);
             Assert.AreEqual(DisplayStyle.None, panel.resolvedStyle.display);
@@ -619,7 +621,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(sell.enabledSelf);
             Assert.AreEqual(count, manager.GetComponentData<ShipCargo>(ship).Count);
             Submit(simulation.Q<Button>("speed-120"));
-            yield return AwaitChange(() => cash.text == $"${count * 10}");
+            yield return TestClock.Trip(15, () => cash.text == $"${count * 10}");
             Submit(simulation.Q<Button>("speed-1"));
             Assert.AreEqual("0/24", panel.Q<Label>("cargo-count").text);
             Assert.IsFalse(sell.enabledSelf);
@@ -837,7 +839,8 @@ namespace SpaceJunkyard.Tests
         }
 
         // Two fingers move evenly from the middle, by shares of the width of the screen.
-        private static IEnumerator Pinch(Camera camera, float from, float to, System.Func<bool> done)
+        private static IEnumerator Pinch(Camera camera, float from, float to, System.Func<bool> done,
+            [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
             var screen = Touchscreen.current;
             var center = new Vector2(camera.pixelWidth, camera.pixelHeight) * 0.5f;
@@ -847,7 +850,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Touch(screen, 1, TouchPhase.Moved, center - to * across);
             Touch(screen, 2, TouchPhase.Moved, center + to * across);
-            yield return AwaitChange(done);
+            yield return AwaitChange(done, file, line);
             Touch(screen, 1, TouchPhase.Ended, center - to * across);
             yield return null;
             Touch(screen, 2, TouchPhase.Ended, center + to * across);
@@ -927,20 +930,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(size, camera.orthographicSize);
         }
 
-        private static IEnumerator PressKey(Keyboard keyboard, Key key, System.Func<bool> done)
+        private static IEnumerator PressKey(Keyboard keyboard, Key key, System.Func<bool> done,
+            [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return AwaitChange(done);
+            yield return AwaitChange(done, file, line);
         }
 
-        internal static IEnumerator AwaitChange(System.Func<bool> done)
+        // In real time, for panels, clay and scenes. What hangs on the clock of the game waits with TestClock.Trip.
+        internal static IEnumerator AwaitChange(System.Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
             var deadline = Time.realtimeSinceStartup + 15;
             while (!done())
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "Scene did not reach the expected state");
+                Assert.Less(Time.realtimeSinceStartup, deadline,
+                    $"The scene did not reach the state expected at {Path.GetFileName(file)}:{line}");
                 yield return null;
             }
         }

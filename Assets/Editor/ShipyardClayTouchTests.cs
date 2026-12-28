@@ -5,6 +5,7 @@ using NUnit.Framework;
 using Shared.Haptics;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -56,6 +57,23 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator Yard_AQuickTapOnACard_IsRefusedInTheHand_WhenTheShipIsFull()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            Listen();
+            yield return FillYard(ShipBlueprint.MaxParts);
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            Tap("hold.large");
+            yield return Within(5, () => Count("Refuse") == 1);
+            yield return Pass(0.2f);
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            Assert.AreEqual((HapticPrimitive.Thud, 0.8f), motor.Pulses.Last(), "Felt last, and nothing cuts it short");
+            Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud));
+        }
+
+        [UnityTest]
         public IEnumerator ShipsInTheList_GiveWay_AndLetGoWhenItSlides()
         {
             yield return new EnterPlayMode();
@@ -73,10 +91,14 @@ namespace SpaceJunkyard.Tests
             {
                 File.WriteAllText(CopyPath(number), "damaged");
             }
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             Press("open");
             yield return null;
             yield return null;
             var list = _root.Q<ScrollView>("choices");
+            // No run-out: while a list has speed left, Unity gives it the next tap instead of the button.
+            list.scrollDecelerationRate = 0;
             var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
             foreach (var name in new[] { "design-kept-1", "design-kept-2-delete" })
             {
@@ -85,9 +107,11 @@ namespace SpaceJunkyard.Tests
                 var button = _root.Q(name);
                 Assert.IsTrue(Shown(button), name);
                 var at = button.worldBound.center;
+                motor.Pulses.Clear();
                 Touch(0, at, TouchPhase.Began);
                 yield return Pass(0.2f);
                 Assert.AreNotEqual(StyleKeyword.Null, button.style.scale.keyword, $"{name} gives way");
+                Assert.AreEqual(1, motor.Pulses.Count, $"{name} is felt once");
                 for (var step = 1; step <= 6; step++)
                 {
                     Touch(0, at + 10 * step * Vector2.down, TouchPhase.Moved);
@@ -103,6 +127,20 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Shown(_root.Q("ask")), $"{name}: sliding asks nothing");
                 Assert.AreEqual(bench, JsonUtility.ToJson(_yard.Draft.Blueprint), name);
             }
+
+            list.scrollOffset = Vector2.zero;
+            yield return Pass(0.1f);
+            var start = _root.Q("design-kept-1").worldBound.center;
+            motor.Pulses.Clear();
+            Touch(0, start, TouchPhase.Began);
+            Touch(0, start + 30 * Vector2.down, TouchPhase.Moved);
+            yield return null;
+            Touch(0, start + 60 * Vector2.down, TouchPhase.Moved);
+            yield return Pass(0.2f);
+            Assert.Greater(list.scrollOffset.y, 0, "The list slides");
+            Touch(0, start + 60 * Vector2.down, TouchPhase.Ended);
+            yield return Pass(0.1f);
+            Assert.IsEmpty(motor.Pulses, "A quick slide is not felt");
         }
 
         // The press runs on this time, also while the game is stopped.

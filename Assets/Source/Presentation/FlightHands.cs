@@ -29,6 +29,7 @@ namespace SpaceJunkyard.Presentation
         private float _spread;
         private Vector2 _pressed;
         private bool _turning;
+        private bool _covered;
         // There were two fingers since the first one landed. What is left of them does nothing.
         private bool _pinched;
         private TwoFingers _two;
@@ -80,6 +81,19 @@ namespace SpaceJunkyard.Presentation
             _space.UnregisterCallback<PointerCancelEvent>(Release);
             _space.UnregisterCallback<PointerCaptureOutEvent>(Lose);
             _space.UnregisterCallback<WheelEvent>(Scroll);
+        }
+
+        // Something lies over the whole flight, whose fingers and keys are not for it.
+        internal bool Covered
+        {
+            set
+            {
+                _covered = value;
+                if (value)
+                {
+                    LetGo();
+                }
+            }
         }
 
         // Whatever covers the flight takes the fingers too. It never hears of them again.
@@ -165,7 +179,7 @@ namespace SpaceJunkyard.Presentation
         private void ReadKeys(float seconds)
         {
             var keys = Keyboard.current;
-            if (keys == null || !_space.enabledInHierarchy)
+            if (keys == null || _covered || !_space.enabledInHierarchy)
             {
                 return;
             }
@@ -192,7 +206,7 @@ namespace SpaceJunkyard.Presentation
         private void Land(PointerDownEvent evt)
         {
             _labels.Elsewhere(evt.target as VisualElement);
-            if (evt.target == _space || evt.pointerType != PointerType.touch)
+            if (_covered || evt.target == _space || evt.pointerType != PointerType.touch)
             {
                 return;
             }
