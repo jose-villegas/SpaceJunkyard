@@ -96,7 +96,8 @@ Today no time passes while the game is closed. Earning while away changes that r
 Decided is only how it works, not what is in it:
 
 - **It comes in this milestone at the earliest,** once the parts it orders exist.
-- **It unlocks parts, and a part brings its feature.** The autopilot is the model: whoever has the part has the feature. So a new feature belongs to a part wherever that fits, and needs no lock of its own.
+- **It unlocks parts, and a part brings its feature.** The autopilot is the model: whoever has the part has the feature. So a new feature preferably goes with a part, where that fits.
+- **It is a layer that can be left out.** The game without the tree is what a sandbox mode is, so a new game can offer both later. Whether money counts in the sandbox is open.
 
 ## 5. Your own network
 
