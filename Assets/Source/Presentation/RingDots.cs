@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Small dots on the clay around the ship, where the copies in hand can stand. Those that have one are brighter.
+    // Small dots on the clay around the ship, where the part in hand and its copies can stand. Those that have one are brighter.
     internal sealed class RingDots : IDisposable
     {
         // In points of the panel, like the handles.

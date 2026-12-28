@@ -14,7 +14,7 @@ namespace SpaceJunkyard.Presentation
         private readonly YardPlaces _places = new();
         private StrayClay _strays;
         private RingDots _dots;
-        // Where the copies in hand can stand, or none.
+        // Where the part in hand and its copies can stand, or none.
         private FixedList512Bytes<float4> _steps;
         // The clay of the ship as it is drawn. Everything but the picture goes by the field itself.
         private ClayField _drawn;

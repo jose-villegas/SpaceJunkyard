@@ -298,9 +298,9 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Up along the side of the hull, copies go from one even step to the next, and the dots tell where they are.
+        // Up along the side of the hull, a part and its copies go from one even step to the next, and the dots tell where they are.
         [Test]
-        public void CopiesGoAroundInSteps([Values(2, 4)] int count)
+        public void PartsGoAroundInSteps([Values(1, 2, 4)] int count)
         {
             var (seats, eye) = (Copies(ShipClay.Tank, count), new Eye(new float2(0, 0)));
             var held = seats[0].New(eye.Middle);

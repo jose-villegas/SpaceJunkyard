@@ -13,7 +13,7 @@ namespace SpaceJunkyard.Presentation
     // in a ring. None says nothing about where the part goes, not even that one belongs in the middle.
     internal struct Symmetry
     {
-        // Degrees between the places around the line that copies can take, counted from the top of the ship, so a step is always
+        // Degrees between the places around the line that a part and its copies can take, counted from the top of the ship, so a step is always
         // the same place. This many divide evenly into every ring. 0 leaves them free, and less than 12 are too many to show.
         internal const float Step = 15;
 
@@ -175,7 +175,7 @@ namespace SpaceJunkyard.Presentation
             return result.Value;
         }
 
-        // Moves a spot on the clay to the middle if it is near enough, and with copies to the next step around the line.
+        // Moves a spot on the clay to the middle if it is near enough, and otherwise to the next step around the line.
         private readonly bool Draw(in Held held, ref float3 spot)
         {
             if (Symmetry.Count == 0)
@@ -196,7 +196,7 @@ namespace SpaceJunkyard.Presentation
             var off = line.Off(spot);
             if (Symmetry.Count <= 2)
             {
-                spot = Symmetry.Count == 2 ? Even(line, spot) : spot;
+                spot = Even(line, spot);
                 return false;
             }
             var half = math.length(off) * math.sin(math.PI / Symmetry.Count);
