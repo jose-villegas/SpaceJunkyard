@@ -72,6 +72,14 @@ namespace SpaceJunkyard.Presentation
         // Copies become one from here on at least, however small they are, and come apart a little later.
         private const float Joined = 0.35f;
         private const float Apart = 1.15f;
+        // A step this near to the finger catches the part, and lets go of it a little later. On the open hull nearly all are
+        // nearer. Farther ones are on other clay, or up or down the fin.
+        private const float Caught = 0.25f;
+        private const float Kept = 0.3f;
+        // By how much another part has to be nearer than the hull before the part leaves its step for that.
+        private const float Over = 0.03f;
+        // By how much the next step has to be nearer.
+        private const float Stays = 0.06f;
         // The way out to a copy may be longer than that to the part in hand by this share and this much.
         private const float Longer = 0.5f;
         private const float Slack = 0.15f;
@@ -113,7 +121,7 @@ namespace SpaceJunkyard.Presentation
             seat.Symmetry = new Symmetry { Count = count, Joins = true, Core = CoreLine.Ship };
             var first = seat.Take(-math.up());
             var spot = first.Stance.Place;
-            if (seat.Draw(first, ref spot))
+            if (seat.Draw(ref first, ref spot))
             {
                 return false;
             }
@@ -167,9 +175,13 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Where on the clay each step around the line is from here, from the top on, and 1 for those with a copy or 0.
-        // None on another part.
+        // None where the part is on no step.
         internal readonly FixedList512Bytes<float4> Steps(in Held held)
         {
+            if (!held.Stepped)
+            {
+                return default;
+            }
             using var result = new NativeReference<FixedList512Bytes<float4>>(Allocator.TempJob);
             var job = new StepJob { Seat = this, Place = held.Stance.Place, Result = result };
             job.RunByRef();
@@ -177,12 +189,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Moves a spot on the clay to the middle if it is near enough, and otherwise to the next step around the line.
-        private readonly bool Draw(in Held held, ref float3 spot)
+        private readonly bool Draw(ref Held held, ref float3 spot)
         {
             if (Symmetry.Count == 0)
             {
                 return false;
             }
+            var last = held;
+            held.Stepped = false;
             var near = held.Middle ? Apart : 1;
             if (Symmetry.Count <= 2)
             {
@@ -190,6 +204,7 @@ namespace SpaceJunkyard.Presentation
                 if (math.abs(spot.z) < near * middle)
                 {
                     spot.z = 0;
+                    held.Stepped = OnHull(spot, last.Stepped);
                     return true;
                 }
             }
@@ -197,7 +212,7 @@ namespace SpaceJunkyard.Presentation
             var off = line.Off(spot);
             if (Symmetry.Count <= 2)
             {
-                spot = Even(line, spot);
+                held.Stepped = TryStep(line, last, ref spot);
                 return false;
             }
             var half = math.length(off) * math.sin(math.PI / Symmetry.Count);
@@ -212,27 +227,49 @@ namespace SpaceJunkyard.Presentation
                     return true;
                 }
             }
-            spot = Even(line, spot);
+            held.Stepped = TryStep(line, last, ref spot);
             return false;
         }
 
-        private readonly float3 Even(in FoldLine line, float3 spot)
+        private readonly bool TryStep(in FoldLine line, in Held last, ref float3 spot)
         {
-            if (Symmetry.Step <= 0 || !OnHull(spot))
+            if (Symmetry.Step <= 0 || !OnHull(spot, last.Stepped))
             {
-                return spot;
+                return false;
             }
-            var angle = Angle(line, spot);
-            return Reach(line, Turned(line, spot, math.round(angle / Symmetry.Step) * Symmetry.Step - angle));
+            // Of the steps on both sides the nearer one along the clay, not by its angle. It keeps the one it is on for longer.
+            var (angle, before) = (Angle(line, spot), Angle(line, last.Stance.Place));
+            var (from, best) = (spot, float.MaxValue);
+            for (var side = 0; side < 2; side++)
+            {
+                var step = (math.floor(angle / Symmetry.Step) + side) * Symmetry.Step;
+                var place = Turned(line, from, step - angle);
+                // Only with clay straight in or out from there. The nearest would be some other.
+                var found = TryReach(line, ref place);
+                _ground.Surface(ref place, math.up(), _stand);
+                var stays = last.Stepped && Between(step, before) < Symmetry.Step / 2;
+                var far = math.distance(from, place);
+                if (found && far <= (last.Stepped ? Kept : Caught) && far - (stays ? Stays : 0) < best)
+                {
+                    (spot, best) = (place, far - (stays ? Stays : 0));
+                }
+            }
+            return best < float.MaxValue;
+        }
+
+        // How far apart two angles are, in degrees.
+        private static float Between(float a, float b)
+        {
+            return math.abs(math.fmod(a - b + 900, 360) - 180);
         }
 
         // On the hull, the cabin or the fin. On another part the steps around them would be too far apart, and lead off it.
-        private readonly bool OnHull(float3 place)
+        private readonly bool OnHull(float3 place, bool stepped)
         {
             var hull = math.min(ShipSolid.Hull.Distance(place), math.min(ShipSolid.Deck.Distance(place), ShipSolid.Fin.Distance(place)));
             for (var i = 0; i < _ground.Clay.Pieces.Length; i++)
             {
-                if (_ground.Clay.Pieces[i].Distance(place) < hull)
+                if (_ground.Clay.Pieces[i].Distance(place) < hull - (stepped ? Over : 0))
                 {
                     return false;
                 }
@@ -253,14 +290,18 @@ namespace SpaceJunkyard.Presentation
             return line.Point + math.rotate(quaternion.AxisAngle(line.Way, math.radians(angle)), place - line.Point);
         }
 
-        // In to the line or out from it until there is clay. Where that is much farther out it runs along something else, and the
-        // clay nearest to the place itself counts.
-        private readonly float3 Reach(in FoldLine line, float3 place)
+        // In to the line or out from it until there is clay. Where that is much farther out it runs along something else: then false,
+        // and the clay nearest to the place itself counts for a copy.
+        private readonly bool TryReach(in FoldLine line, ref float3 place)
         {
             var off = line.Off(place);
             var way = -math.normalizesafe(off, math.up());
-            var found = _ground.Look(place, way, 0, Far, out var at, out _);
-            return found && -at <= Longer * math.length(off) + Slack ? place + at * way : place;
+            if (!_ground.Look(place, way, 0, Far, out var at, out _) || -at > Longer * math.length(off) + Slack)
+            {
+                return false;
+            }
+            place += at * way;
+            return true;
         }
 
         // How far the part reaches from its middle to the side as it was turned by hand, whatever it stands on. By how it lies
@@ -308,7 +349,8 @@ namespace SpaceJunkyard.Presentation
         private readonly void SetDown(ref Held copy, in FoldLine line)
         {
             var (place, normal) = (copy.Stance.Place, copy.Stance.Normal);
-            var spot = Reach(line, place);
+            var spot = place;
+            TryReach(line, ref spot);
             var faces = _ground.Surface(ref spot, normal, _stand);
             var swing = Between(normal, faces, copy.Stance.Rolls ? copy.Stance.Front : default);
             copy.Pose = new Pose(spot + math.rotate(swing, (float3)copy.Pose.position - place), math.normalize(math.mul(swing, copy.Pose.rotation)));
@@ -366,9 +408,10 @@ namespace SpaceJunkyard.Presentation
                 var steps = new FixedList512Bytes<float4>();
                 var line = Seat.Symmetry.Core.At(Place);
                 var angle = Angle(line, Place);
-                for (var step = 0f; step < 360 && Seat.OnHull(Place); step += Symmetry.Step)
+                for (var step = 0f; step < 360; step += Symmetry.Step)
                 {
-                    var place = Seat.Reach(line, Turned(line, Place, step - angle));
+                    var place = Turned(line, Place, step - angle);
+                    Seat.TryReach(line, ref place);
                     Seat._ground.Surface(ref place, math.up(), Seat._stand);
                     steps.Add(new float4(place, Seat.Symmetry.Has(step, angle) ? 1 : 0));
                 }

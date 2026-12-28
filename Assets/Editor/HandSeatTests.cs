@@ -344,6 +344,26 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Up the side of the fin the next step is at its top or down on the hull. A finger that trembles does not make it flicker.
+        [Test]
+        public void WhereTheNextStepIsFarAPartStaysUnderTheFinger()
+        {
+            var (seats, eye) = (Copies(ShipClay.Tank, 1), new Eye(new float2(0, 0)));
+            var (held, changes, free) = (seats[0].New(eye.Middle), 0, 0);
+            for (var i = 0; i < 160; i++)
+            {
+                var from = new float3(1.8f, 0.45f + 0.005f * i + 0.01f * (i % 2), 0) - 20 * eye.Sight;
+                var last = held;
+                held = seats[0].Follow(held, from, eye.Sight, Freed);
+                var off = held.Stance.Place - from;
+                Assert.Less(math.length(off - math.dot(off, eye.Sight) * eye.Sight), 0.31f, $"{i}");
+                changes += i > 0 && held.Stepped != last.Stepped ? 1 : 0;
+                free += held.Stepped ? 0 : 1;
+            }
+            Assert.Greater(free, 40);
+            Assert.AreEqual(1, changes, "It lets go once");
+        }
+
         // Under the hull from one side to the other and back. Both ways it is one part for a while, and does not flicker.
         [Test]
         public void InTheMiddleAPairIsOnePart()

@@ -27,6 +27,8 @@ namespace SpaceJunkyard.Presentation
         internal float3 Over;
         // In the middle of the ship. Copies are all one there.
         internal bool Middle;
+        // On one of the even steps around the ship.
+        internal bool Stepped;
         // Turns what the finger does into what this one does, for copies.
         internal float3x3 Image;
         internal SeatCheck Check;
@@ -157,13 +159,13 @@ namespace SpaceJunkyard.Presentation
                 var place = from + before * sight;
                 held.Pose.position += (Vector3)(place - held.Stance.Place);
                 held.Stance.Place = place;
-                held.Covered = held.Burns = held.Middle = false;
+                held.Covered = held.Burns = held.Middle = held.Stepped = false;
                 held.Off = default;
                 held.Check = default;
                 return TryKeep(ref held) ? held : last;
             }
             var spot = from + at * sight;
-            held.Middle = Draw(held, ref spot);
+            held.Middle = Draw(ref held, ref spot);
             held.Pose = _ground.At(spot, ref held.Stance, _stand);
             if (!TryKeep(ref held))
             {
