@@ -29,6 +29,8 @@ namespace SpaceJunkyard.Presentation
         // A part beside the ship is pulled to it from this many points away, and let go a little later.
         private const float Caught = 24;
         private const float Freed = 32;
+        // A second finger this many points after the first meant the view all along.
+        private const float Early = 24;
         // How far one step of the wheel lifts a part in hand.
         private const float Lift = 0.05f;
 
@@ -42,6 +44,10 @@ namespace SpaceJunkyard.Presentation
         // Index of a movable part, or -1. The hull can be anywhere in the list but is never selected.
         private int _selected = -1;
         private bool _holding;
+        // The chosen part goes the way of a finger anywhere on the bench, once that is more than a tap. From afar the finger
+        // did not land on it, and only the part itself counts.
+        private bool _stroke;
+        private bool _afar;
         private bool _pinched;
         private TwoFingers _two;
         // The pivot when they began.
@@ -114,12 +120,13 @@ namespace SpaceJunkyard.Presentation
             _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
             EndTwo();
+            var early = _holding && _stroke && _fingers.Values.All(finger => Vector2.Distance(finger, _pressed) < Early);
             _fingers[evt.pointerId] = evt.position;
             BeginTwo();
             if (_fingers.Count > 1)
             {
                 // A second finger always moves the view or zooms. That ends what the first one did.
-                DropPart();
+                DropPart(!early, early);
                 _pinched = true;
                 _returning = false;
                 return;
@@ -127,14 +134,18 @@ namespace SpaceJunkyard.Presentation
             _moved = _carried = false;
             _inland = true;
             _pressed = evt.position;
-            // Only Place takes hold of the part itself. Elsewhere a drag that misses the handles looks around.
+            // Only Place moves the part itself. Elsewhere a drag that misses the handles looks around.
             if (TakeHandle(evt.position, evt.pointerType) || _tool != Tool.Place)
             {
                 return;
             }
             var ray = RayAt(evt.position);
             var part = InReach(ray);
-            if (part >= 0)
+            if (_selected >= 0)
+            {
+                TakeChosen(part != _selected);
+            }
+            else if (part >= 0)
             {
                 _selected = part;
                 _draft.Begin();
@@ -143,6 +154,15 @@ namespace SpaceJunkyard.Presentation
                 GameSound.Act(GameSound.Book.Pick);
                 _hud.Show(_draft, _inspection, _selected, _holding);
             }
+        }
+
+        // It may still be a tap, so nothing is heard yet. From afar, a part near an edge must not push the ship away either.
+        private void TakeChosen(bool afar)
+        {
+            _draft.Begin();
+            PickUp(false);
+            (_holding, _stroke, _afar, _inland) = (true, true, afar, !afar);
+            _hud.Show(_draft, _inspection, _selected, _holding);
         }
 
         private void TakeFromTray(string id, int pointer, Vector2 position)
@@ -186,16 +206,22 @@ namespace SpaceJunkyard.Presentation
             _fingers[evt.pointerId] = position;
             var delta = position - last;
             var still = !_moved;
-            _moved |= _holding && _handle < 0
+            _moved |= _holding && _handle < 0 && !_stroke
                 ? delta != Vector2.zero
                 : Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
             _carried |= _holding && Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
+            if (_holding && _stroke && still && _moved)
+            {
+                // It goes on from here, without the way that could have been a tap.
+                _pressed = Vector2.MoveTowards(_pressed, position, ViewHands.TapSlop);
+                GameSound.Act(GameSound.Book.Pick);
+            }
             // A tap does not end the way back to the usual view, and a drag does.
             _returning &= !(still && _moved);
             if (_holding)
             {
                 // With each move, as a quick finger crosses the middle between two frames.
-                _inland = _inland || Push(position) == Vector2.zero;
+                _inland = _inland || _moved && Push(Carried(position)) == Vector2.zero;
                 Work(position);
             }
             else if (!_pinched)
@@ -318,14 +344,15 @@ namespace SpaceJunkyard.Presentation
             }
             _space.ReleasePointer(evt.pointerId);
             var handle = _handle >= 0;
-            var tapped = !_moved && !_pinched && (handle || !_holding);
+            var afar = _holding && _afar;
+            var tapped = !_moved && !_pinched && (handle || !_holding || _stroke);
             // Picked before a double tap turns the view.
             var part = tapped ? Pick(RayAt(evt.position)) : -1;
             if (tapped && !handle && part < 0 && _emptyTap.Tap(evt.position))
             {
                 LookAtHull();
             }
-            if (_holding && !handle && _hud.OverTray(evt.position))
+            if (_holding && !handle && !afar && _hud.OverTray(evt.position))
             {
                 EndLook();
                 // What hangs on it stays where it was.
@@ -378,13 +405,13 @@ namespace SpaceJunkyard.Presentation
 
         // The only way to let go, whatever ends the drag. A part that may not stay where it is goes back to where it was picked
         // up, or to the tray, and nothing has happened.
-        private void DropPart(bool heard = true)
+        private void DropPart(bool heard = true, bool undone = false)
         {
             if (!_holding)
             {
                 return;
             }
-            var back = _handle < 0 && _moved && _selected >= 0 && !_held.Fits;
+            var back = _handle < 0 && _moved && _selected >= 0 && (undone || !_held.Fits);
             _holding = false;
             PutDown();
             var changed = false;
@@ -544,11 +571,11 @@ namespace SpaceJunkyard.Presentation
             {
                 position = finger;
             }
-            if (_hud.OverTray(position))
+            if (!_afar && _hud.OverTray(position))
             {
                 return;
             }
-            var push = _inland ? Push(position) : Vector2.zero;
+            var push = _inland ? Push(Carried(position)) : Vector2.zero;
             if (push == Vector2.zero)
             {
                 return;
@@ -563,6 +590,17 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             Carry(held);
+        }
+
+        // Where the part in hand shows: under the finger, or from afar the point that it stands on.
+        private Vector2 Carried(Vector2 finger)
+        {
+            if (!_afar)
+            {
+                return finger;
+            }
+            Load();
+            return SpotOf(RayAt(finger).origin + _grabOffset);
         }
 
         // Which way a part carried here slides the view, and how fast. Zero when it is clear of the edges.
@@ -586,6 +624,7 @@ namespace SpaceJunkyard.Presentation
             EndLook();
             PutDown();
             _new = fresh;
+            _stroke = _afar = false;
             _held = default;
             _carry = new CarryCheck(_draft.Blueprint, _selected);
         }
@@ -624,16 +663,17 @@ namespace SpaceJunkyard.Presentation
         private int InReach(Ray ray)
         {
             var part = Pick(ray);
-            if (part < 0 || part == _selected)
-            {
-                return part;
-            }
-            var far = _camera.farClipPlane;
-            var hull = ShipClay.March(ray, ShipSolid.Hull.Distance, far);
-            return ShipClay.Hit(ray, _draft.Blueprint.Parts[part], far) < hull + Buried ? part : -1;
+            return part < 0 || part == _selected || InSight(ray, part) ? part : -1;
         }
 
-        // The hull does not block the ray, so a tap also chooses parts behind it.
+        private bool InSight(Ray ray, int part)
+        {
+            var far = _camera.farClipPlane;
+            var hull = ShipClay.March(ray, ShipSolid.Hull.Distance, far);
+            return ShipClay.Hit(ray, _draft.Blueprint.Parts[part], far) < hull + Buried;
+        }
+
+        // The hull does not block the ray, so with nothing chosen a tap also finds parts behind it.
         private int Pick(Ray ray)
         {
             var found = -1;

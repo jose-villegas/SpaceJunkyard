@@ -179,7 +179,7 @@ namespace SpaceJunkyard.Presentation
             }
             var sign = _hud.Sign;
             // Dropped on the list, it goes back there, and nothing is wrong with that.
-            var share = held && _hud.OverTray(_finger) ? 0 : _look.Told;
+            var share = held && !_afar && _hud.OverTray(_finger) ? 0 : _look.Told;
             if (share <= 0)
             {
                 sign.Show(PlaceFault.None, Vector2.zero, 0);

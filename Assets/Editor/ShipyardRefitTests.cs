@@ -501,9 +501,12 @@ namespace SpaceJunkyard.Tests
 
         private void SelectPart(string id, float aft = 0)
         {
-            var spot = SpotOn(_yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == id), aft);
-            Touch(0, spot, TouchPhase.Began);
-            Touch(0, spot, TouchPhase.Ended);
+            var index = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == id);
+            // A tap on the chosen one would let it go.
+            if (index != Hidden<int>("_selected"))
+            {
+                Tap(SpotOn(index, aft));
+            }
             Assert.IsTrue(_root.Q("remove").enabledSelf, id);
             Assert.AreEqual(id, Part(Hidden<int>("_selected")).Id, "Picked another part");
         }

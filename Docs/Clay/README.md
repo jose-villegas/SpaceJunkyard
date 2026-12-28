@@ -50,13 +50,14 @@ flowchart TB
 | **Remove** | Takes it off, as does dragging it back to the tray |
 
 - A part takes along what hangs on it: everything that would no longer reach the hull without it.
+- While a part is chosen, a finger or the mouse that slides anywhere on the bench moves it by the way it goes, so nothing has to cover it. That is so in **Place**. A tap on another part chooses that one. A tap anywhere else, also on the part itself, lets it go.
 - Arrows and rings rest lightly on every quarter unit and every 15°. Everything in between is possible too.
 - **Undo** is free. **Reset** asks first, and Undo brings the design back.
 - When a part gets in the way of the solar panels, the space they need shows around it. It turns coral once they would hit, and stripes mark the clay in the way.
 
 **Look around**
 
-- Drag empty space to turn the ship, also to its underside. Pinch or scroll to zoom. Move two fingers together, or drag with the right or middle mouse button, to pan. Two fingers do only one of the two until you lift one.
+- Drag empty space to turn the ship, also to its underside. In **Place** no part may be chosen for that. Pinch or scroll to zoom. Move two fingers together, or drag with the right or middle mouse button, to pan. Two fingers do only one of the two until you lift one.
 - Double-tap empty space or press **Home** to get the first view back.
 - On a small phone the tray and the design panel fold away, one at a time when both do not fit.
 - Desktop also has **Delete**, **Ctrl+Z**, the wheel to change how deep the held part sits, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
