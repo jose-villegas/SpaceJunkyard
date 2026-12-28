@@ -37,6 +37,8 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator TheBarOfAVolumeGlidesWithoutANewPicture()
         {
+            // Unity leaves out the last step of a scale that is only a hundred thousandth away.
+            const float Near = 0.0001f;
             yield return new EnterPlayMode();
             GameSound.Player.SetVolume(GameSound.Effects, 1);
             yield return InLauncher(Steps);
@@ -61,18 +63,18 @@ namespace SpaceJunkyard.Tests
                         Assert.AreEqual(step, Loud("effects"), "Heard at once");
                         Assert.AreEqual(step == 0, less.ClassListContains("locking"), "It turns grey as softly as a lock");
                         // Longer on a slow machine, but not for ever.
-                        for (var began = Time.realtimeSinceStartup; Time.realtimeSinceStartup < began + (Bar(menu, "effects") == step ? 0.6f : 5);)
+                        for (var began = Time.realtimeSinceStartup; Time.realtimeSinceStartup < began + (Mathf.Abs(Bar(menu, "effects") - step) < Near ? 0.6f : 5);)
                         {
                             yield return null;
                             var bar = Bar(menu, "effects");
                             Assert.IsTrue(bar <= before && bar >= step, $"{bar} on the way from {before} to {step}");
-                            seen += bar < before && bar > step ? 1 : 0;
+                            seen += bar < before && bar > step + Near ? 1 : 0;
                             before = bar;
                             Assert.AreEqual(bars, FacePictures.CountOf(PaletteTests.Named("sign")), $"Pictures of the bar on the way to {step}");
                             Assert.LessOrEqual(FacePictures.Count, pictures, $"Pictures on the way to {step}");
                         }
                         Assert.Greater(seen, 0, $"It glides to {step}");
-                        Assert.AreEqual(step, Bar(menu, "effects"));
+                        Assert.AreEqual(step, Bar(menu, "effects"), Near);
                         Assert.AreEqual(pictures, FacePictures.Count, $"Pictures at {step}, plus is {Pixels(more)} and minus {Pixels(less)}");
                     }
                     AssertSign(less, ButtonRole.Refused, "locked-ink");
@@ -86,7 +88,7 @@ namespace SpaceJunkyard.Tests
                     }
                     Assert.AreEqual(0.2f, Loud("effects"));
                     yield return Seconds(0.6f);
-                    Assert.AreEqual(0.2f, Bar(menu, "effects"));
+                    Assert.AreEqual(0.2f, Bar(menu, "effects"), Near);
 
                     UiMotion.Reduced = true;
                     SpaceJunkyardTests.Submit(more);
