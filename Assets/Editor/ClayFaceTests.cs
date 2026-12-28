@@ -53,8 +53,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(PaletteTests.Named(colour), (Color32)ClayTouch.Soft.DentLight, $"The hollow of a press on {name}");
             }
             // It comes to the row later than the screen.
-            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
-            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
+            Assert.IsNotNull(ClayFaces.Colour(ShipTiles()[0]), "The tile of the ship");
 
             int Wide() => Mathf.RoundToInt(lump.layout.width * lump.scaledPixelsPerPoint);
         }
@@ -799,7 +798,8 @@ namespace SpaceJunkyard.Tests
                 }, 2, false);
                 Assert.IsTrue(Shown(tile) && tile.enabledSelf, "One more can be bought");
                 Assert.IsNotNull(ClayFaces.Colour(tile));
-                AssertWork("First offer", 3);
+                // Two tiles, and their signs twice: 16 points are 23 or 24 pixels here, depending on where a sign lies.
+                AssertWork("First offer", 4);
                 Assert.AreEqual(0, _flat, "Frames in which a tile or anything else was flat");
 
                 // A look that nothing on this screen has asked for before.

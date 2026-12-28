@@ -150,8 +150,6 @@
     --room-meter: 3px;
     /* Before the first ship of the fleet. */
     --room-fleet: 4px;
-    /* Beside the price of the next ship. */
-    --room-price: 9px;
 }
 /* Phones, and larger UI sizes. */
 .compact {

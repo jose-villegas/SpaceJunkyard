@@ -1,6 +1,7 @@
 using System;
 using Shared.Press;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -19,7 +20,7 @@ namespace SpaceJunkyard.Presentation
             var area = commands.Q<SafeArea>();
             var money = resources.Q("resources-panel");
             _toast = new ScreenToast(area, money, commands.Q("simulation-panel"),
-                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"))
+                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"), commands.Q("refusal"))
             {
                 SideRoom = () => ReceiptRoom(area, money),
                 YieldReceipt = () => TightPhone(area) && _messages.YieldReceipt(),
@@ -130,6 +131,33 @@ namespace SpaceJunkyard.Presentation
             {
                 ExplainOrder(_refit, OrderAction.Refit);
             }
+            else if (_fleet.Refuses(control))
+            {
+                ExplainOffer(_fleet.Offer);
+            }
+        }
+
+        // Why there is not one more ship like this one.
+        private void ExplainOffer(Button button)
+        {
+            if (OfferReason() is not { } reason)
+            {
+                return;
+            }
+            var ship = _bridge.Selected;
+            Explain(button, reason, () => _bridge.Selected == ship && ReasonLink.Visible(button) && OfferReason() == reason);
+        }
+
+        // None while one is being built, which the tile shows by itself.
+        private FlightRefusal? OfferReason()
+        {
+            return _bridge.Buying ? null : _bridge.AgainBlock switch
+            {
+                Refusal.Money => FlightRefusal.Money,
+                Refusal.FleetFull => FlightRefusal.FleetFull,
+                Refusal.NoYard => FlightRefusal.NoBerth,
+                _ => null
+            };
         }
 
         private void ExplainOrder(Button button, OrderAction action)
@@ -167,6 +195,9 @@ namespace SpaceJunkyard.Presentation
                 FlightRefusal.Empty => (MessageLevel.Info, _text.Get("hud.orderEmpty")),
                 FlightRefusal.NoEnergy => (MessageLevel.Warning, _text.Get("hud.orderBattery")),
                 FlightRefusal.NoBuyer => (MessageLevel.Error, Retry("hud.noBuyer")),
+                FlightRefusal.Money => (MessageLevel.Error, _text.Get("tip.refusedMoney")),
+                FlightRefusal.FleetFull => (MessageLevel.Error, _text.Get("tip.refusedFull")),
+                FlightRefusal.NoBerth => (MessageLevel.Error, _text.Get("tip.refusedYard")),
                 _ => (MessageLevel.Error, Retry("hud.noFuelRoute"))
             };
             GameSound.Act(GameSound.Book?.Refuse);
@@ -184,7 +215,10 @@ namespace SpaceJunkyard.Presentation
             Empty,
             NoEnergy,
             NoBuyer,
-            NoFuelRoute
+            NoFuelRoute,
+            Money,
+            FleetFull,
+            NoBerth
         }
     }
 }

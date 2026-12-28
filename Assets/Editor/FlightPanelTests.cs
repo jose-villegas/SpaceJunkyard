@@ -65,7 +65,9 @@ namespace SpaceJunkyard.Tests
                             yield return Fold(resources, name, size);
                             foreach (var other in FlightIcons)
                             {
-                                Assert.AreEqual(places[other], Icon(resources, other).worldBound, $"{where}: {name} moved {other}");
+                                var (was, now) = (places[other], Icon(resources, other).worldBound);
+                                // Beside the rounding of its sums, far less than a pixel.
+                                Assert.Less(Vector2.Distance(was.min, now.min) + Vector2.Distance(was.max, now.max), 0.01f, $"{where}: {name} moved {other}");
                                 Assert.IsFalse(panels[other].worldBound.Overlaps(corner), $"{where}: {other} is in the corner of the menu");
                             }
                         }

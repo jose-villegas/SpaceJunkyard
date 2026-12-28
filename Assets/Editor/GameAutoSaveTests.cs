@@ -567,7 +567,7 @@ namespace SpaceJunkyard.Tests
             GameWorld.Set(manager, new GameResources { Cash = 100000 });
             yield return SpaceJunkyardTests.AwaitChange(() => hud.CanBuyAgain);
             var first = hud.Selected;
-            hud.BuyAgain();
+            hud.BuyAgain(hud.AgainPrice);
             Assert.IsTrue(hud.Buying);
             yield return SpaceJunkyardTests.AwaitChange(() => !hud.Buying && hud.Fleet.Count == 2 && hud.Selected != first);
             Assert.IsTrue(GameRestore.IsReady(manager), "The request is gone");
@@ -583,7 +583,7 @@ namespace SpaceJunkyard.Tests
                 manager.DestroyEntity(pieces);
             }
             manager.GetBuffer<ReplacedClay>(hud.Selected).Clear();
-            hud.BuyAgain();
+            hud.BuyAgain(hud.AgainPrice);
             Assert.IsFalse(hud.Buying || GameWorld.Has<ShipLaunch>(manager), "Asked for a ship without clay");
             yield return SpaceJunkyardTests.AwaitChange(() => !hud.CanBuyAgain);
             Assert.IsTrue(GameRestore.IsReady(manager));

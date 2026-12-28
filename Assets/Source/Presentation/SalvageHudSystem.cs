@@ -118,11 +118,13 @@ namespace SpaceJunkyard.Presentation
         internal bool FleetKnown { get; private set; }
         // The charge of the player's other ships in percent, and whether their work waits for more.
         internal List<(Entity Ship, int Charge, bool Short)> Others { get; } = new();
-        // For one more ship like the one in view, or 0 if there is no such thing, or no room in the fleet.
+        // For one more ship like the one in view, or 0 without a design to build from. A full fleet has one too.
         internal int AgainPrice { get; private set; }
         // There is the money and a free berth for it.
-        internal bool CanBuyAgain { get; private set; }
-        internal bool AgainTooDear { get; private set; }
+        internal bool CanBuyAgain => AgainBlock == Refusal.None;
+        internal bool AgainTooDear => AgainBlock == Refusal.Money;
+        // What is in the way of it, or nothing at all without a design.
+        internal Refusal? AgainBlock { get; private set; }
         internal bool Buying => _purchase != Entity.Null;
 
         protected override void OnCreate()
@@ -482,7 +484,14 @@ namespace SpaceJunkyard.Presentation
                 : "";
         }
 
-        internal void BuyAgain()
+        // Without the number the game gave it.
+        internal string ModelNameOf(Entity ship)
+        {
+            return EntityManager.HasComponent<ShipName>(ship) ? ShipLaunch.ModelName(EntityManager, ship) : "";
+        }
+
+        // For the price that the player said yes to.
+        internal void BuyAgain(int agreed)
         {
             if (!CanBuyAgain || Buying || !ClayShipSystem.TryGetClay(EntityManager, Selected, out _))
             {
@@ -494,7 +503,7 @@ namespace SpaceJunkyard.Presentation
                 Bought?.Invoke(Refusal.NoYard);
                 return;
             }
-            _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station);
+            _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station, agreed);
             FleetChanged?.Invoke();
         }
 
@@ -503,18 +512,18 @@ namespace SpaceJunkyard.Presentation
             FollowPurchase();
             var known = CountFleet(selected);
             var ships = _counted.Count;
-            var offer = (Price: AgainPrice, Possible: CanBuyAgain, TooDear: AgainTooDear);
+            var offer = (Price: AgainPrice, Block: AgainBlock);
             if (!Buying && (_priced != (selected, Cash, ships) || UnityEngine.Time.unscaledTime >= _nextPrice))
             {
                 _priced = (selected, Cash, ships);
                 _nextPrice = UnityEngine.Time.unscaledTime + PriceSeconds;
                 offer = PriceAgain(selected, ships);
             }
-            if (known != FleetKnown || selected != _inView || offer != (AgainPrice, CanBuyAgain, AgainTooDear) || !SameFleet())
+            if (known != FleetKnown || selected != _inView || offer != (AgainPrice, AgainBlock) || !SameFleet())
             {
                 FleetKnown = known;
                 _inView = selected;
-                (AgainPrice, CanBuyAgain, AgainTooDear) = offer;
+                (AgainPrice, AgainBlock) = offer;
                 (_fleet, _counted) = (_counted, _fleet);
                 FleetChanged?.Invoke();
             }
@@ -568,17 +577,18 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        private (int Price, bool Possible, bool TooDear) PriceAgain(Entity selected, int ships)
+        private (int Price, Refusal? Block) PriceAgain(Entity selected, int ships)
         {
             if (!SystemAPI.HasComponent<ShipDesign>(selected) || !SystemAPI.TryGetSingleton<ShipSlip>(out var slip) ||
-                ships >= slip.MostShips || !ClayShipSystem.TryGetClay(EntityManager, selected, out _))
+                !ClayShipSystem.TryGetClay(EntityManager, selected, out _))
             {
                 return default;
             }
             var price = SystemAPI.GetComponent<ShipDesign>(selected).Price;
             var free = _berths.TryNearest(EntityManager, selected, out var berth);
             price += free ? berth.Fee : 0;
-            return (price, free && Cash >= price, Cash < price);
+            // No money would help a full fleet.
+            return (price, ships >= slip.MostShips ? Refusal.FleetFull : Cash < price ? Refusal.Money : free ? Refusal.None : Refusal.NoYard);
         }
 
         // The answer may take a while. A ship that arrived has used up its request.
