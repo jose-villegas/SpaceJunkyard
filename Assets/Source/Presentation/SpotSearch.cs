@@ -69,7 +69,9 @@ namespace SpaceJunkyard.Presentation
                 return new Spot { Pose = Pose.identity };
             }
             using var result = new NativeReference<Spot>(Allocator.TempJob);
-            new FindJob { Search = Of(catalog, id, ship, example), Result = result }.Run();
+            var job = new FindJob { Search = Of(catalog, id, ship, example), Result = result };
+            // Too large to be passed on as a copy.
+            job.RunByRef();
             return result.Value;
         }
 
