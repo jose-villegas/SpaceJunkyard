@@ -408,15 +408,12 @@ namespace SpaceJunkyard.Tests
         {
             Come(Reset);
             _rules.Tick(_now);
-            var before = GC.GetAllocatedBytesForCurrentThread();
             var due = 0;
-            for (var i = 0; i < 1000; i++)
+            NoGarbage.InFrames(1000, i =>
             {
                 _rules.Tick(_now + 0.001 * i);
                 due += _rules.Due == null ? 0 : 1;
-            }
-            var made = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.AreEqual(0, made);
+            });
             Assert.AreEqual((0, Reset), (due, _rules.Current));
         }
 

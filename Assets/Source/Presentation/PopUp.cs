@@ -38,11 +38,12 @@ namespace SpaceJunkyard.Presentation
         private readonly Button _out = new() { name = "pop-up-out", focusable = false, pickingMode = PickingMode.Ignore };
         private readonly MessageTime _time = new();
         private readonly IVisualElementScheduledItem _frames;
+        private Label _heading;
         private VisualElement _root;
         private double _last;
         private Stage _stage;
         // Shown as soon as the one before it is out of sight.
-        private (MessageLevel Level, string Words, string Value) _next;
+        private (MessageLevel Level, string Words, string Value, string Heading) _next;
         private bool _replacing;
         private bool _atOnce;
 
@@ -136,14 +137,14 @@ namespace SpaceJunkyard.Presentation
             RegisterCallback<PointerCaptureOutEvent>(evt => Lose(evt.pointerId));
             RegisterCallback<PointerEnterEvent>(evt =>
             {
-                if (evt.pointerType != PointerType.touch)
+                if (!OffScreen && evt.pointerType != PointerType.touch)
                 {
                     ShowOut(true);
                 }
             });
             RegisterCallback<PointerLeaveEvent>(evt =>
             {
-                if (evt.pointerType != PointerType.touch)
+                if (!OffScreen && evt.pointerType != PointerType.touch)
                 {
                     _time.Held = false;
                     ShowOut(false);
@@ -154,22 +155,35 @@ namespace SpaceJunkyard.Presentation
             {
                 _root = evt.destinationPanel.visualTree;
                 _root.RegisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
+                ShowOut(false);
+                if (_stage == Stage.Away)
+                {
+                    pickingMode = PickingMode.Ignore;
+                    style.display = DisplayStyle.None;
+                }
                 ClayFaces.Dress(this);
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 _root?.UnregisterCallback<PointerDownEvent>(HearOthers, TrickleDown.TrickleDown);
                 _root = null;
-                // Its screen is gone, so there is nothing below to get the finger.
+                // A style change here can start a transition after Unity has cancelled the last one.
+                var notify = Shown;
                 LetGo();
-                Leave(MessageEnd.Aside, true);
+                _second = -1;
+                Kept = false;
+                Stop();
+                if (notify)
+                {
+                    Left?.Invoke(MessageEnd.Aside);
+                }
             });
         }
 
         // Says whether it is shown: only an error takes the place of one that stays until its reason is gone, and none can
         // come in between while one takes the place of another. At once, it does not travel to its place.
         internal bool Show(MessageLevel level, string words, bool stays = false, bool readAloud = false, string value = "",
-            bool atOnce = false, double? remaining = null)
+            bool atOnce = false, double? remaining = null, string heading = "")
         {
             if (_replacing || Lasts && level != MessageLevel.Error)
             {
@@ -184,10 +198,10 @@ namespace SpaceJunkyard.Presentation
             {
                 _replacing = false;
             }
-            _next = (level, words, value);
+            _next = (level, words, value, heading);
             _atOnce = atOnce;
             Kept = false;
-            _time.Start(level, words + value, readAloud, stays, remaining);
+            _time.Start(level, heading + words + value, readAloud, stays, remaining);
             if (_stage == Stage.Ticked)
             {
                 GoAway(Edge);
@@ -205,16 +219,16 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The same message in another language. It keeps its time.
-        internal void Reword(string words, string value = "")
+        internal void Reword(string words, string value = "", string heading = "")
         {
             if (!Shown)
             {
                 return;
             }
-            _next = (_next.Level, words, value);
+            _next = (_next.Level, words, value, heading);
             if (_stage != Stage.MakingRoom)
             {
-                _row.Show(_next.Level, words, value);
+                Write();
             }
         }
 
@@ -271,9 +285,25 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void Come()
+        private void Write()
         {
             _row.Show(_next.Level, _next.Words, _next.Value);
+            if (_heading == null && _next.Heading.Length > 0)
+            {
+                _heading = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
+                _heading.AddToClassList("heading");
+                _row.Insert(0, _heading);
+            }
+            if (_heading != null)
+            {
+                _heading.text = _next.Heading;
+                _heading.style.display = _next.Heading.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
+        private void Come()
+        {
+            Write();
             EnableInClassList("lasts", _time.Lasts);
             RemoveFromClassList("done");
             pickingMode = PickingMode.Position;
@@ -422,7 +452,10 @@ namespace SpaceJunkyard.Presentation
         private void Put((Vector2 At, float Seen) now)
         {
             _now = now;
-            style.translate = new Translate(now.At.x, now.At.y);
+            if (!InPlace)
+            {
+                style.translate = new Translate(now.At.x, now.At.y);
+            }
             style.opacity = now.Seen;
         }
 
@@ -433,10 +466,15 @@ namespace SpaceJunkyard.Presentation
 
         private void Hide()
         {
+            Stop();
+            style.display = DisplayStyle.None;
+        }
+
+        private void Stop()
+        {
             _stage = Stage.Away;
             _length = 0;
             _frames.Pause();
-            style.display = DisplayStyle.None;
         }
 
         private void Land(PointerDownEvent evt)

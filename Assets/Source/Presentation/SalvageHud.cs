@@ -114,7 +114,7 @@ namespace SpaceJunkyard.Presentation
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
-            _flight = new FlightCamera(commands, _camera, _bridge, resources);
+            _flight = new FlightCamera(commands, _camera, _bridge, _map, resources);
             // After the view, whose hands keep a pinch from pressing buttons.
             _touch = new ClayTouch(commands, gameObject.scene);
             _touch.Locked += ExplainLocked;
@@ -215,7 +215,6 @@ namespace SpaceJunkyard.Presentation
             {
                 _shownShip = _bridge.Selected;
                 _why.Clear();
-                _map.ResetColumns();
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
                 _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
                 _exposure.Show(_bridge.Sunlit, false);
@@ -387,13 +386,12 @@ namespace SpaceJunkyard.Presentation
                 {
                     _map.Translate(_text);
                 }
-                _targetKey.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                _map.Show(orbit, flight, _bridge.Destination, phase == CollectionPhase.Collecting,
-                    _bridge.Exposure, _bridge.Sunlit);
+                _targetKey.style.display = _bridge.Trip.Approaching ? DisplayStyle.Flex : DisplayStyle.None;
+                _map.Show(orbit, flight, _bridge.Trip, _bridge.Exposure, _bridge.Sunlit);
             }
             else
             {
-                _map.Folded(flight, _mapped);
+                _map.Folded(_bridge.Trip, _mapped);
             }
             _mapped = open;
         }

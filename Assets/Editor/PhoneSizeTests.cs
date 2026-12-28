@@ -483,12 +483,19 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.AreEqual(RoleText.Bare(text.Get(why)), status.text, where);
                 }
-                var (ship, panels) = CheckFlightPanels(resources, camera, tracker.TrackedEntity, where);
                 Assert.GreaterOrEqual(status.resolvedStyle.fontSize * DpPerPoint, 10.95f, $"{where}: the status is {status.resolvedStyle.fontSize} points");
                 if (Lines().Any(line => !line.Kept))
                 {
                     yield return Arrive();
                 }
+                // Changing language can resize a receipt that was already held open.
+                var receipt = Lines().FirstOrDefault(line => line.parent.ClassListContains("receipt"));
+                if (receipt != null)
+                {
+                    var place = receipt.parent;
+                    yield return Within(3, () => Mathf.Abs(place.layout.height - receipt.layout.height - receipt.resolvedStyle.marginTop) <= 0.5f);
+                }
+                var (ship, panels) = CheckFlightPanels(resources, camera, tracker.TrackedEntity, where);
                 foreach (var line in Lines())
                 {
                     CheckLine(line, ship, panels, where);

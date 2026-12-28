@@ -84,21 +84,23 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void DeeplyNestedFilesAreDamagedAndQuick()
         {
+            const string TooDeep = "The blueprint is nested too deeply.";
+            const string NoJson = "The blueprint is no JSON.";
             var deep = new string('[', 60000);
-            foreach (var content in new[]
+            foreach (var (content, reason) in new[]
                      {
-                         deep, "{\"Version\":2,\"Name\":\"Deep\",\"Parts\":" + deep, "{\"Other\":" + deep + new string(']', 5000),
-                         string.Concat(Enumerable.Repeat("{\"a\":", 12000)),
+                         (deep, TooDeep), ("{\"Version\":2,\"Name\":\"Deep\",\"Parts\":" + deep, TooDeep),
+                         ("{\"Other\":" + deep + new string(']', 5000), TooDeep), (string.Concat(Enumerable.Repeat("{\"a\":", 12000)), TooDeep),
                          // A quote that opens no text must not hide them.
-                         "/*\"*/" + deep, "{\"Other\":/*\"*/" + deep, "'\"'" + deep, "{'\"':" + deep
+                         ("/*\"*/" + deep, NoJson), ("{\"Other\":/*\"*/" + deep, NoJson), ("'\"'" + deep, NoJson), ("{'\"':" + deep, NoJson)
                      })
             {
                 File.WriteAllText(_path, content);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 Assert.AreEqual(ShipFault.Damaged, List().Single().Fault);
-                Assert.Less(clock.ElapsedMilliseconds, 500, content[..4]);
+                MachineTime.Under(500, clock.Elapsed.TotalMilliseconds, content[..4]);
                 ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out var error);
-                Debug.Log($"Deep file: {clock.ElapsedMilliseconds} ms, {error}");
+                Assert.AreEqual(reason, error, content[..4]);
             }
         }
 

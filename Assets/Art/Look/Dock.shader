@@ -1,0 +1,216 @@
+// The yard's dock as one picture with its light in it, and the soft shadow of the ship on the flat top of its platform. The
+// picture is drawn right after the sky and before the ship. YardDock draws the other passes when the ship has moved:
+// the ship as the lamp sees it, then the shadow, worked out once for the whole top instead of for every pixel. Or, where that
+// costs too much, only a soft spot.
+Shader "SpaceJunkyard/Dock"
+{
+    Properties
+    {
+        // Half the square root of the light, which is already multiplied by the alpha: how much the dock covers of the sky.
+        [MainTexture] _BaseMap ("Dock", 2D) = "black" {}
+        // How much of that light comes from the lamp.
+        _LampShare ("Share of the lamp", 2D) = "black" {}
+        // White is lit.
+        [HideInInspector] _Shadow ("Shadow", 2D) = "white" {}
+    }
+
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "Queue"="Background+1" "RenderPipeline"="UniversalPipeline" }
+        ZWrite Off
+        ZTest Always
+        Cull Off
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            // Where the platform's top is seen: at the picture's lower left corner, and from there to the right and up.
+            // Then how far the top goes from its middle, and one over the width of the shadow.
+            float4 _TopFrom;
+            float4 _TopAlong;
+        CBUFFER_END
+
+        float4x4 _DockToLamp;
+        // Depth is y / way - x. z is half the lamp's view for each unit of the way.
+        float4 _DockLampDepth;
+        // The height of the platform's top, how wide a square the shadow covers, and the pixels of the shadow and of the
+        // lamp's view.
+        float4 _DockFlat;
+        // Middle and half size of the soft spot.
+        float4 _DockSpot;
+
+        // One triangle over all pixels. Not the library's, which also turns with a phone's screen: this never draws to one.
+        float4 WholeVertex(uint id : SV_VertexID) : SV_POSITION
+        {
+            return float4((id & 1) * 4.0 - 1, (id >> 1) * 4.0 - 1, UNITY_NEAR_CLIP_VALUE, 1);
+        }
+
+        // Which place on the top a pixel of the shadow is. From the pixel's own number, so it does not matter which way up a
+        // device draws.
+        float2 OnTop(float4 positionCS)
+        {
+            return (positionCS.xy / _DockFlat.z - 0.5) * _DockFlat.y;
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "Dock"
+            Blend One OneMinusSrcAlpha
+
+            HLSLPROGRAM
+            #pragma vertex DockVertex
+            #pragma fragment DockFragment
+
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_LampShare);
+            TEXTURE2D(_Shadow);
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float2 top : TEXCOORD1;
+            };
+
+            Varyings DockVertex(float3 positionOS : POSITION, float2 uv : TEXCOORD0)
+            {
+                Varyings o;
+                o.positionCS = TransformObjectToHClip(positionOS);
+                o.uv = uv;
+                o.top = _TopFrom.xy + _TopAlong.xy * uv.x + _TopAlong.zw * uv.y;
+                return o;
+            }
+
+            half4 DockFragment(Varyings input) : SV_Target
+            {
+                half4 dock = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                dock.rgb *= dock.rgb * 4;
+                half onTop = saturate((_TopFrom.z - length(input.top)) / 0.06);
+                UNITY_BRANCH
+                if (onTop > 0)
+                {
+                    half share = SAMPLE_TEXTURE2D_LOD(_LampShare, sampler_LinearClamp, input.uv, 0).r;
+                    half lit = SAMPLE_TEXTURE2D_LOD(_Shadow, sampler_LinearClamp, input.top * _TopFrom.w + 0.5, 0).r;
+                    dock.rgb *= 1 - onTop * share * (1 - lit);
+                }
+                return dock;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Ship from the lamp"
+            Tags { "LightMode"="DockShip" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma vertex ShipVertex
+            #pragma fragment ShipFragment
+
+            float4 ShipVertex(float3 positionOS : POSITION) : SV_POSITION
+            {
+                return mul(_DockToLamp, float4(positionOS, 1));
+            }
+
+            half4 ShipFragment() : SV_Target
+            {
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Shadow on the top"
+            Tags { "LightMode"="DockShadow" }
+
+            HLSLPROGRAM
+            #pragma vertex WholeVertex
+            #pragma fragment ShadowFragment
+
+            // How wide the lamp is, and how much nearer to it than the top a thing has to be to count.
+            #define LAMP 0.82
+            #define CLEAR 0.06
+            #define SEARCHES 8
+            #define READS 16
+            // Points spread evenly over a disc when each is turned this far from the last.
+            #define GOLDEN 2.39996
+
+            TEXTURE2D_FLOAT(_DockShip);
+
+            // The way from the lamp to the first thing in this direction.
+            float Way(float2 uv)
+            {
+                float depth = SAMPLE_TEXTURE2D_LOD(_DockShip, sampler_PointClamp, uv, 0).r;
+                return _DockLampDepth.y / max(depth + _DockLampDepth.x, 0.00001);
+            }
+
+            float2 OnDisc(int read, int reads)
+            {
+                float2 side;
+                sincos(read * GOLDEN, side.y, side.x);
+                return side * sqrt((read + 0.5) / reads);
+            }
+
+            // First how near to the top the ship is, which makes the shadow's edge narrow or wide, then how much of the lamp
+            // it hides.
+            half4 ShadowFragment(float4 positionCS : SV_POSITION) : SV_Target
+            {
+                float2 top = OnTop(positionCS);
+                float4 clip = mul(_DockToLamp, float4(top.x, _DockFlat.x, top.y, 1));
+                float2 uv = clip.xy / clip.w * 0.5 + 0.5;
+                float across = LAMP / (2 * _DockLampDepth.z * clip.w);
+                float nearer = 0;
+                float found = 0;
+                UNITY_UNROLL
+                for (int i = 0; i < SEARCHES; i++)
+                {
+                    float way = Way(uv + 0.75 * across * OnDisc(i, SEARCHES));
+                    float hides = step(way, clip.w - CLEAR);
+                    nearer += way * hides;
+                    found += hides;
+                }
+                if (found == 0)
+                {
+                    return 1;
+                }
+                nearer /= found;
+                float wide = max(across * (clip.w - nearer) / nearer, 0.75 / _DockFlat.w);
+                float lit = 0;
+                UNITY_UNROLL
+                for (int j = 0; j < READS; j++)
+                {
+                    lit += step(clip.w - CLEAR, Way(uv + wide * OnDisc(j, READS)));
+                }
+                return lit / READS;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Soft spot"
+            Tags { "LightMode"="DockSpot" }
+
+            HLSLPROGRAM
+            #pragma vertex WholeVertex
+            #pragma fragment SpotFragment
+
+            // How dark the middle gets. A ship seldom fills its outline.
+            #define DARKEST 0.85
+
+            half4 SpotFragment(float4 positionCS : SV_POSITION) : SV_Target
+            {
+                float from = length((OnTop(positionCS) - _DockSpot.xy) / max(_DockSpot.zw, 0.01));
+                return 1 - DARKEST * (1 - smoothstep(0.4, 1.1, from));
+            }
+            ENDHLSL
+        }
+    }
+}

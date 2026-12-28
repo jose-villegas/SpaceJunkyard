@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         private readonly CameraTracker _rig;
         private readonly SalvageHudSystem _bridge;
         private readonly FlightHands _hands;
+        private readonly SpaceMarks _marks;
+        private readonly LabelTaps _labels;
         // The zoom limits are for this tilt, whatever the view, so that turning never zooms.
         private readonly float _tilt;
         private Entity _followed;
@@ -24,7 +26,8 @@ namespace SpaceJunkyard.Presentation
         private Quaternion _turn;
 
         // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
-        internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, params VisualElement[] others)
+        internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, OrbitMap map,
+            params VisualElement[] others)
         {
             _camera = camera;
             _rig = camera.GetComponentInParent<CameraTracker>();
@@ -32,7 +35,9 @@ namespace SpaceJunkyard.Presentation
             var angles = camera.transform.localEulerAngles;
             _tilt = angles.x;
             Look = new FlightLook(angles.x, angles.y, camera.transform.localPosition.magnitude);
-            _hands = new FlightHands(root, camera, Look, others);
+            _marks = new SpaceMarks(root, others, camera, bridge, map.Meeting);
+            _labels = new LabelTaps(root, map, _marks, bridge);
+            _hands = new FlightHands(root, camera, Look, others, _labels);
             _bridge.Updated += Update;
         }
 
@@ -41,6 +46,8 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _hands.Dispose();
+            _labels.Dispose();
+            _marks.Dispose();
             _bridge.Updated -= Update;
             // A flight shown again later starts from the usual view, and so does the orbit guide.
             Look.Reset();
@@ -105,8 +112,11 @@ namespace SpaceJunkyard.Presentation
             }
             // Otherwise the rig is on its way to another ship, or rides along with the planet.
             var there = ship != Entity.Null && ship == _followed && !_rig.Gliding;
-            Look.Step(seconds, there ? _bridge.PlanetFromShip : -_rig.FromHome, _bridge.PlanetRadius);
+            var planet = there ? _bridge.PlanetFromShip : -_rig.FromHome;
+            Look.Step(seconds, planet, _bridge.PlanetRadius);
             Show();
+            _marks.Project(planet - _place);
+            _labels.Update();
         }
 
         private void Frame(Entity ship)
