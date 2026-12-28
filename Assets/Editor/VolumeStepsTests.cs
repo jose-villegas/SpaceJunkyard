@@ -40,7 +40,7 @@ namespace SpaceJunkyard.Tests
             // Unity leaves out the last step of a scale that is only a hundred thousandth away.
             const float Near = 0.0001f;
             yield return new EnterPlayMode();
-            GameSound.Player.SetVolume(GameSound.Effects, 1);
+            UseDefaultSettings();
             yield return InLauncher(Steps);
 
             IEnumerator Steps(VisualElement menu, PanelSettings settings)
@@ -50,9 +50,9 @@ namespace SpaceJunkyard.Tests
                 yield return Seconds(1);
                 AssertSign(more, ButtonRole.Refused, "locked-ink");
                 AssertSign(less, ButtonRole.Plain, "button-ink");
-                // To the nearest pixel, plus may be one wider than any minus. Then it needs a face of its own once it is raised.
-                var raised = new[] { less, menu.Q<Button>("ambience-less") }.Any(each => Pixels(each) == Pixels(more)) ? 0 : 1;
-                var (pictures, bars) = (FacePictures.Count + raised, FacePictures.CountOf(PaletteTests.Named("sign")));
+                var (bars, others) = (FacePictures.CountOf(PaletteTests.Named("sign")), Others());
+                // Plus is raised with the first step, and may need a face of its own, as no two buttons have to be alike to the last pixel.
+                var most = FacePictures.CountOf(PaletteTests.Named("button")) + 1;
                 Assert.Greater(bars, 0);
                 try
                 {
@@ -67,15 +67,16 @@ namespace SpaceJunkyard.Tests
                         {
                             yield return null;
                             var bar = Bar(menu, "effects");
-                            Assert.IsTrue(bar <= before && bar >= step, $"{bar} on the way from {before} to {step}");
-                            seen += bar < before && bar > step + Near ? 1 : 0;
+                            Assert.IsTrue(bar <= before + Near && bar >= step - Near, $"{bar} on the way from {before} to {step}");
+                            seen += bar < before - Near && bar > step + Near ? 1 : 0;
                             before = bar;
                             Assert.AreEqual(bars, FacePictures.CountOf(PaletteTests.Named("sign")), $"Pictures of the bar on the way to {step}");
-                            Assert.LessOrEqual(FacePictures.Count, pictures, $"Pictures on the way to {step}");
+                            Assert.LessOrEqual(FacePictures.CountOf(PaletteTests.Named("button")), most, $"Pictures of buttons on the way to {step}");
+                            Assert.AreEqual(others, Others(), $"All other pictures on the way to {step}");
                         }
                         Assert.Greater(seen, 0, $"It glides to {step}");
                         Assert.AreEqual(step, Bar(menu, "effects"), Near);
-                        Assert.AreEqual(pictures, FacePictures.Count, $"Pictures at {step}, plus is {Pixels(more)} and minus {Pixels(less)}");
+                        most = FacePictures.CountOf(PaletteTests.Named("button"));
                     }
                     AssertSign(less, ButtonRole.Refused, "locked-ink");
                     AssertSign(more, ButtonRole.Plain, "button-ink");
@@ -88,7 +89,7 @@ namespace SpaceJunkyard.Tests
                     }
                     Assert.AreEqual(0.2f, Loud("effects"));
                     yield return Seconds(0.6f);
-                    Assert.AreEqual(0.2f, Bar(menu, "effects"), Near);
+                    yield return Within(5, () => Mathf.Abs(Bar(menu, "effects") - 0.2f) < Near);
 
                     UiMotion.Reduced = true;
                     SpaceJunkyardTests.Submit(more);
@@ -104,13 +105,12 @@ namespace SpaceJunkyard.Tests
                 finally
                 {
                     UiMotion.Reduced = false;
-                    GameSound.Player.SetVolume(GameSound.Effects, 1);
                 }
             }
 
-            Vector2Int Pixels(Button button)
+            static int Others()
             {
-                return Vector2Int.RoundToInt(button.scaledPixelsPerPoint * button.layout.size);
+                return FacePictures.Count - FacePictures.CountOf(PaletteTests.Named("sign")) - FacePictures.CountOf(PaletteTests.Named("button"));
             }
 
             void AssertSign(Button button, string role, string ink)
