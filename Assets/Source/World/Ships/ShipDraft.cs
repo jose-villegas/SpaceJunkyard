@@ -110,34 +110,28 @@ namespace SpaceJunkyard.World.Ships
             return true;
         }
 
-        // False if the part is already there, within what anyone could see. Then nothing is recorded or checked.
         internal bool Place(int index, Vector3 position, Quaternion rotation)
         {
-            CheckMovable(index);
-            var part = Blueprint.Parts[index];
-            var place = Constrain(position);
+            return Place(new ShipLoad(Blueprint, index), position, rotation);
+        }
+
+        // False if the part is already there, within what anyone could see. Then nothing is recorded or checked. What it
+        // carries goes along, and stops it at the edge of the build area: a turn that would lead past it does not happen.
+        internal bool Place(ShipLoad load, Vector3 position, Quaternion rotation)
+        {
+            CheckMovable(load.Part);
+            var part = Blueprint.Parts[load.Part];
             // Many small turns would otherwise drift off unit length and fail the save.
-            Quaternion turn = math.normalize(rotation);
-            if (Still(place, part.Position) && Still(turn, part.Rotation))
+            var turn = math.normalize(rotation);
+            var turned = !ShipLoad.IsSame(turn, part.Rotation);
+            if (!load.TryKeep(position, turn, out var place) || turned && !ShipLoad.IsSame(place, Constrain(position)) ||
+                !turned && ShipLoad.IsSame(place, part.Position))
             {
                 return false;
             }
             Record();
-            part.Position = place;
-            part.Rotation = turn;
+            load.Move(Blueprint, place, turn);
             return true;
-        }
-
-        private static bool Still(Vector3 from, Vector3 to)
-        {
-            return math.cmax(math.abs((float3)(to - from))) < 1e-5f;
-        }
-
-        // Either sign is the same turn.
-        private static bool Still(quaternion from, quaternion to)
-        {
-            var sign = math.dot(from.value, to.value) < 0 ? -1 : 1;
-            return math.cmax(math.abs(from.value - sign * to.value)) < 1e-6f;
         }
 
         internal void Remove(int index)

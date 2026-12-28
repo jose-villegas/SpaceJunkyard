@@ -50,6 +50,9 @@ namespace SpaceJunkyard.Presentation
         private bool _inland;
         private Vector2 _pressed;
         private Vector3 _grabOffset;
+        private CarryCheck _carry;
+        // Not known before the part first moves.
+        private ShipLoad _load;
         // What the part in hand moves along.
         private Plane _bench;
         // A part from the tray, seen from the side: it lands on the clay under the finger.
@@ -162,6 +165,8 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _selected = _draft.Blueprint.Parts.Count - 1;
+            // Nothing hangs on a new part, not even what was loose where it comes by.
+            _load = new ShipLoad(_draft.Blueprint, _selected);
             _holding = _moved = _carried = true;
             _inland = Push(position) == Vector2.zero;
             GameSound.Act(GameSound.Book.Pick);
@@ -252,7 +257,7 @@ namespace SpaceJunkyard.Presentation
             if (_handle < 0)
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                _draft.Place(_selected, SpotAt(position), part.Rotation);
+                _draft.Place(Load(), SpotAt(position), part.Rotation);
                 Reshape();
             }
             else if (_moved)
@@ -317,6 +322,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (_holding && !handle && _hud.OverTray(evt.position))
             {
+                // What hangs on it stays where it was.
+                _draft.Place(Load(), Load().From.position, Load().From.rotation);
                 _draft.Remove(_selected);
                 _selected = -1;
             }
@@ -367,6 +374,7 @@ namespace SpaceJunkyard.Presentation
             if (_holding)
             {
                 _holding = false;
+                PutDown();
                 var changed = _draft.End();
                 NoteDrag(changed);
                 // Back on the tray there is nothing selected. A part that never moved was only looked at.
@@ -387,7 +395,7 @@ namespace SpaceJunkyard.Presentation
             if (_holding)
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                var lifted = _draft.Place(_selected, part.Position + Vector3.down * (0.1f * step), part.Rotation);
+                var lifted = _draft.Place(Load(), part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
                 if (_handle >= 0)
                 {
@@ -509,7 +517,7 @@ namespace SpaceJunkyard.Presentation
             var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
             LookAt(_pivot + (_eye.right * push.x + _eye.up * push.y) * step);
             var spot = SpotAt(position);
-            if (math.any(math.abs((float3)spot) > ShipBlueprint.Reach))
+            if (!Load().TryKeep(spot, _draft.Blueprint.Parts[_selected].Rotation, out var kept) || (Vector3)kept != spot)
             {
                 LookAt(from);
                 return;
@@ -532,11 +540,31 @@ namespace SpaceJunkyard.Presentation
             return Mathf.Clamp01((at - high + EdgeBand) / EdgeBand) - Mathf.Clamp01((low + EdgeBand - at) / EdgeBand);
         }
 
+        // What the part carries is looked up while the finger has not moved yet.
+        private void PickUp()
+        {
+            PutDown();
+            _carry = new CarryCheck(_draft.Blueprint, _selected);
+        }
+
+        // The part in hand and all that hangs on it.
+        private ShipLoad Load()
+        {
+            return _load ??= new ShipLoad(_draft.Blueprint, _selected, _carry.Finish(_draft.Blueprint));
+        }
+
+        private void PutDown()
+        {
+            _carry.Dispose();
+            _load = null;
+        }
+
         private void Grab(Ray ray)
         {
             if (!_holding)
             {
                 _draft.Begin();
+                PickUp();
                 _holding = true;
             }
             var place = _draft.Blueprint.Parts[_selected].Position;

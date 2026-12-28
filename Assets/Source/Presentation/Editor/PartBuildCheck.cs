@@ -6,7 +6,7 @@ using UnityEditor.Build.Reporting;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // A game without one of its parts would stop at the start, so it is not built at all.
+    // A game without one of its parts would stop at the start, and one without its planet has nothing to orbit, so neither is built.
     internal sealed class PartBuildCheck : IPreprocessBuildWithReport
     {
         public int callbackOrder => 0;
@@ -19,13 +19,8 @@ namespace SpaceJunkyard.Presentation.Editor
         // Names the file or the part that is wrong.
         internal static void Check()
         {
-            foreach (var path in Directory.GetFiles("Assets", "*.part", SearchOption.AllDirectories))
-            {
-                if (AssetDatabase.LoadAssetAtPath<BakedPart>(path) == null)
-                {
-                    throw new BuildFailedException($"{path.Replace('\\', '/')} was refused. Import it again to see why.");
-                }
-            }
+            ExpectImported<BakedPart>("*.part");
+            ExpectImported<BakedPlanet>("*.planet");
             try
             {
                 PartLibrary.Load();
@@ -33,6 +28,17 @@ namespace SpaceJunkyard.Presentation.Editor
             catch (Exception e) when (e is InvalidOperationException or ArgumentException)
             {
                 throw new BuildFailedException($"The parts in Resources/Parts do not fit the catalogue. {e.Message}");
+            }
+        }
+
+        private static void ExpectImported<T>(string files) where T : UnityEngine.Object
+        {
+            foreach (var path in Directory.GetFiles("Assets", files, SearchOption.AllDirectories))
+            {
+                if (AssetDatabase.LoadAssetAtPath<T>(path) == null)
+                {
+                    throw new BuildFailedException($"{path.Replace('\\', '/')} was refused. Import it again to see why.");
+                }
             }
         }
     }

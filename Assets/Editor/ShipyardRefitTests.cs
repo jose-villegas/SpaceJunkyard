@@ -12,6 +12,7 @@ using SpaceJunkyard.World.Ships;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Transforms;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -174,6 +175,8 @@ namespace SpaceJunkyard.Tests
 
             // Out of money for anything else. The yard says so and Cancel still works.
             yield return OpenBay();
+            Look(FromHigher);
+            yield return null;
             // The second tank hides the middle of this hold.
             SelectPart("hold.standard", 0.5f);
             Press("remove");
@@ -228,6 +231,47 @@ namespace SpaceJunkyard.Tests
             yield return Wait(7);
             Assert.AreEqual("", Said());
             Assert.IsTrue(MoneyAnswers(), "Back in flight");
+        }
+
+        // The ship waits in the berth until its wings are open. The ones it gets there have never seen the Sun.
+        [UnityTest]
+        public IEnumerator NewWingsFaceTheSunAtOnceWhereTheOldOnesWereOpen()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return MoorMochi();
+            var ship = Ship(World);
+            using var panels = World.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalToWorld));
+            PressFlight("speed-120");
+            // Not with the Sun along the arms, where the panels rest.
+            yield return TestClock.Trip(60, () => World.GetComponentData<SolarAim>(ship).Deployment == 1 &&
+                math.length(World.GetComponentData<SolarAim>(ship).Light.xy) > 0.5f);
+            PressFlight("speed-1");
+            yield return Within(5, () => Clock(World).ValueRO.Speed == 1);
+            yield return OpenBay();
+            SwapHold();
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            var old = Panels();
+            Assert.AreEqual(8, old.Count);
+            Assert.Greater(math.abs(World.GetComponentData<SolarLeaf>(old[0]).Roll), 1, "New panels would start far from here");
+            var time = Clock(World).ValueRO.ElapsedTime;
+            Press("launch");
+            yield return LeaveBay();
+            yield return null;
+            Assert.Less(Clock(World).ValueRO.ElapsedTime - time, 2, "Too soon to have rolled there");
+            Assert.AreEqual(1, World.GetComponentData<SolarAim>(ship).Deployment, "Still open");
+            CollectionAssert.IsEmpty(old.FindAll(World.Exists), "The old panels are gone");
+            using var leaves = panels.ToEntityArray(Allocator.Temp);
+            Assert.AreEqual(8, leaves.Length);
+            AssertFacesSun(World, ship, leaves);
+
+            List<Entity> Panels()
+            {
+                using var found = panels.ToEntityArray(Allocator.Temp);
+                return new List<Entity>(found.ToArray());
+            }
         }
 
         // The rule for braking works quietly: the ship says what it does, as ever, and the sign is the usual one for shade.
