@@ -209,7 +209,8 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, bool bar, float size)
+        internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, bool bar, float size,
+            float opacity = 1)
         {
             var across = new Vector2(-forward.y, forward.x) * size;
             var back = bar ? at : at - forward * size;
@@ -217,7 +218,7 @@ namespace SpaceJunkyard.Presentation
             pen.lineJoin = LineJoin.Round;
             for (var pass = 0; pass < 2; pass++)
             {
-                pen.strokeColor = pass == 0 ? colors.Rim : colors.Target;
+                pen.strokeColor = (pass == 0 ? colors.Rim : colors.Target) * OrbitColors.Tint(opacity);
                 pen.lineWidth = size * 0.42f + (pass == 0 ? 2 : 0);
                 pen.BeginPath();
                 pen.MoveTo(back + across);

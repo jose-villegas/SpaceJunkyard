@@ -18,8 +18,6 @@ namespace SpaceJunkyard.Presentation
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
-        // Whether ring, dots and their labels stay, the marks pale, when a planet hides their point, as the target does.
-        private const bool ThroughPlanet = false;
         // The leaders end on the roll of the ring and at the edge of a dot.
         private const float RingEdge = FaceRows.RingRadius + 1;
         private const float DotEdge = 2;
@@ -64,6 +62,8 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _there;
         private Vector2 _shipWay;
         private Vector2 _targetWay;
+        private float _hereOpacity;
+        private float _thereOpacity;
         private LabelBeat _beat;
         private float _ringRadius;
 
@@ -184,7 +184,7 @@ namespace SpaceJunkyard.Presentation
                 _pair = false;
             }
             Show(seats, trip.Changed);
-            PlaceMarks(view);
+            PlaceMarks();
             _space.MarkDirtyRepaint();
         }
 
@@ -278,7 +278,7 @@ namespace SpaceJunkyard.Presentation
             _count = 0;
             var target = Local(trip.Target.Local);
             _radius = trip.Phase == TripPhase.Arrived ? Mathf.Max(12, _clearance + 4) : 14 * view.Scale(target.Z);
-            _visible = view.Visible(target, out var point, throughBodies: true);
+            _visible = view.Visible(target, out var point);
             _target = Point(point);
             if (_visible)
             {
@@ -312,8 +312,8 @@ namespace SpaceJunkyard.Presentation
             }
             Apsides(view, trip);
             _pair = trip.Approaching && (trip.Bars || trip.Phase != TripPhase.Waiting) &&
-                Direction(view, trip.ShipMark, trip.ShipHeading, out _here, out _shipWay) &&
-                Direction(view, trip.TargetMark, trip.TargetHeading, out _there, out _targetWay) &&
+                Direction(view, trip.ShipMark, trip.ShipHeading, out _here, out _shipWay, out _hereOpacity) &&
+                Direction(view, trip.TargetMark, trip.TargetHeading, out _there, out _targetWay, out _thereOpacity) &&
                 Vector2.Distance(_here, _there) > 16;
         }
 
@@ -343,14 +343,15 @@ namespace SpaceJunkyard.Presentation
             {
                 Key = key, Rank = key, Sign = sign, Point = point, Radius = radius, Number = number,
                 Places = _columns[key],
-                Outward = view.Project(point) - view.Project(_center), MayPoint = key == Target,
-                Through = ThroughPlanet
+                Outward = view.Project(point) - view.Project(_center), MayPoint = key == Target
             };
         }
 
-        private bool Direction(LabelView view, TripPoint marker, double heading, out Vector2 at, out Vector2 forward)
+        private bool Direction(LabelView view, TripPoint marker, double heading, out Vector2 at, out Vector2 forward,
+            out float opacity)
         {
             var place = Local(marker.Local);
+            opacity = view.BehindBody(place) ? MarkReveal.Pale : 1;
             var visible = view.Visible(place, out var pixel);
             at = Point(pixel);
             math.sincos(heading, out var sin, out var cos);
@@ -405,19 +406,19 @@ namespace SpaceJunkyard.Presentation
         }
 
         // At their points, wherever the labels have moved to.
-        private void PlaceMarks(LabelView view)
+        private void PlaceMarks()
         {
-            Place(view, _ring, Clock, LabelSign.Timer);
-            Place(view, _low, Low, LabelSign.Pe);
-            Place(view, _high, High, LabelSign.Ap);
+            Place(_ring, Clock, LabelSign.Timer);
+            Place(_low, Low, LabelSign.Pe);
+            Place(_high, High, LabelSign.Ap);
         }
 
-        private void Place(LabelView view, SpaceMark mark, int key, LabelSign sign)
+        private void Place(SpaceMark mark, int key, LabelSign sign)
         {
             for (var i = 0; i < _count; i++)
             {
                 var point = _candidates[i].Point;
-                if (_candidates[i].Key == key && (key == Clock || Named(sign)) && (ThroughPlanet || !view.BehindBody(point)))
+                if (_candidates[i].Key == key && (key == Clock || Named(sign)))
                 {
                     mark.Show(new Vector3(point.X, -point.Y, point.Z), PointAt(point), _beat.Scale(sign), _colors.BeadTip);
                     return;
@@ -496,8 +497,8 @@ namespace SpaceJunkyard.Presentation
             if (_pair)
             {
                 var size = (trip.Bars ? 6 : 4) * _beat.Scale(LabelSign.Flame);
-                OrbitMarks.Direction(pen, colors, _here, _shipWay, trip.Bars, size);
-                OrbitMarks.Direction(pen, colors, _there, _targetWay, trip.Bars, size);
+                OrbitMarks.Direction(pen, colors, _here, _shipWay, trip.Bars, size, _hereOpacity);
+                OrbitMarks.Direction(pen, colors, _there, _targetWay, trip.Bars, size, _thereOpacity);
             }
         }
 

@@ -126,11 +126,12 @@ namespace SpaceJunkyard.Presentation
             return Vector2.DistanceSquared(at, mark) <= reach * reach;
         }
 
-        internal bool Visible(Vector3 point, out Vector2 mark, bool throughBodies = false)
+        // What a planet hides still has its label. Only its mark turns pale.
+        internal bool Visible(Vector3 point, out Vector2 mark)
         {
             mark = Project(point);
             var middle = new LabelBox(mark, default);
-            return point.Z > 0 && Sky.Fits(middle) && ClearOf(middle, _panels, 0) && (throughBodies || !BehindBody(point));
+            return point.Z > 0 && Sky.Fits(middle) && ClearOf(middle, _panels, 0);
         }
 
         internal bool BehindBody(Vector3 point)
