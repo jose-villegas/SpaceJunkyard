@@ -8,7 +8,7 @@ flowchart LR
     WebP --> Pages["Showcase and guides"]
 ```
 
-**The kit does not match the game right now.** It still opens a scene that is gone and presses the old 10× button. Update `CaptureDocs.cs` before the next run. Until then the images show the panels from before the clay look.
+**The kit does not match the game right now.** It still opens a scene that is gone and presses the old 10× button. Update `CaptureDocs.cs` before the next run. Until then its images show the panels from before the clay look. Three newer ones on the [front page](../../README.md) were not made by the kit, and it does not replace them: `yard.webp`, `flight.webp` and `wings.webp`. Take `yard.webp` again when you can: it was made with test money and shows $99200 left, while a new game starts with $1,000.
 
 The pictures come from **the local kit**, a set of scripts that is not in the repository. Run it from the project root. Use the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) with Windows Build Support, Python 3.10+ and Pillow 10+. The Windows desktop needs room for a 1600 × 900 player.
 
@@ -37,4 +37,4 @@ Use the **PC** profile at **30 simulated frames/s**. Each filename below is rela
 - For `refueling`, reload SampleScene with 0.038 fuel remaining. Tap **Collect**, fast-forward to the depot and capture the gauge halfway through the refill.
 - Reload SampleScene and coast at **120×**. Capture `eclipse` when the battery empties and `sunrise` once it passes one-third charge. Return to **1×** just before each shot.
 
-[Setup](README.md) · [Showcase](../../README.md)
+[Setup](README.md) · [Documentation](../)
