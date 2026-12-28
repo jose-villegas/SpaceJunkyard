@@ -212,6 +212,77 @@ namespace SpaceJunkyard.Presentation
             return check;
         }
 
+        // All pieces, each for itself. Returns those that are too deep: of two it is the suspect, or else the later one. Out come
+        // the pairs that hold each other.
+        internal PartSet Meet(in PartSet suspects, out NativeList<int2> holds)
+        {
+            var deep = new PartSet();
+            var pairs = Pairs();
+            holds = new NativeList<int2>(pairs.Length, Allocator.Temp);
+            foreach (var pair in pairs)
+            {
+                var (one, other) = (Solid(pair.x), Solid(pair.y));
+                if (Shares(one, other, Seat.Least, false))
+                {
+                    holds.Add(pair);
+                }
+                if (!deep.Contains(pair.x) && !deep.Contains(pair.y) && TooDeep(one, other))
+                {
+                    var first = pair.y >= _ship.Pieces.Length || suspects.Contains(pair.x) && !suspects.Contains(pair.y);
+                    deep.Add(first ? pair.x : pair.y);
+                }
+            }
+            return deep;
+        }
+
+        // All pieces whose boxes meet each other or the hull, each two once and the earlier one first.
+        private NativeList<int2> Pairs()
+        {
+            var count = _ship.Pieces.Length;
+            var pairs = new NativeList<int2>(8 * count, Allocator.Temp);
+            var boxes = new NativeArray<float3x2>(count + Fixed, Allocator.Temp);
+            for (var i = 0; i < boxes.Length; i++)
+            {
+                boxes[i] = new float3x2(Solid(i).Piece.Center, Solid(i).Extents());
+            }
+            for (var i = 0; i < count; i++)
+            {
+                for (var j = i + 1; j < boxes.Length; j++)
+                {
+                    if (math.all(math.abs(boxes[i].c0 - boxes[j].c0) < boxes[i].c1 + boxes[j].c1))
+                    {
+                        pairs.Add(new int2(i, j));
+                    }
+                }
+            }
+            return pairs;
+        }
+
+        // The pieces that hold on to the hull, directly or through each other but not through these.
+        internal static PartSet Hold(in NativeList<int2> holds, int count, in PartSet without)
+        {
+            var on = new PartSet();
+            for (var i = 0; i < Fixed; i++)
+            {
+                on.Add(count + i);
+            }
+            PartSet before;
+            do
+            {
+                before = on;
+                foreach (var pair in holds)
+                {
+                    if ((on.Contains(pair.x) || on.Contains(pair.y)) && !without.Contains(pair.x) && !without.Contains(pair.y))
+                    {
+                        on.Add(pair.x);
+                        on.Add(pair.y);
+                    }
+                }
+            }
+            while (on != before);
+            return on;
+        }
+
         // The middle of the thickest clay that a piece from outside of the field shares with it, and how thick that is.
         internal float4 Shared(in ShipSolid held)
         {
@@ -333,13 +404,17 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
             {
                 var other = Solid(i);
-                if (!body.Contains(i) && Near(solid, extents, other) &&
-                    Shares(solid, other, (Seat.Most + Seat.Tolerance) * math.min(solid.Thickness(), other.Thickness()), true))
+                if (!body.Contains(i) && Near(solid, extents, other) && TooDeep(solid, other))
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        private bool TooDeep(in ShipSolid a, in ShipSolid b)
+        {
+            return Shares(a, b, (Seat.Most + Seat.Tolerance) * math.min(a.Thickness(), b.Thickness()), true);
         }
 
         // Adds the bodies that hold on to these pieces or to the hull, directly or through each other.

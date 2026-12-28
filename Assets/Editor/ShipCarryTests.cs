@@ -44,12 +44,13 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void WhatWasLooseBeforeStaysWhereItIs()
+        public void OffTheShipTheFirstPartCarriesTheOthers()
         {
             var ship = Ship(Tank(0, -0.14f, 1.62f), Tank(0, -0.14f, 4), Tank(0, -0.14f, 4.9f));
             Assert.AreEqual(0b1100u, Loose(ship).Mask);
-            CollectionAssert.IsEmpty(Carried(ship, 1));
-            CollectionAssert.IsEmpty(Carried(ship, 2));
+            CollectionAssert.IsEmpty(Carried(ship, 1), "They hang on nothing");
+            CollectionAssert.AreEqual(new[] { 3 }, Carried(ship, 2));
+            CollectionAssert.IsEmpty(Carried(ship, 3));
         }
 
         [Test]
@@ -84,6 +85,10 @@ namespace SpaceJunkyard.Tests
                 var loose = Loose(ship);
                 for (var part = 1; part < ship.Parts.Count; part += step)
                 {
+                    if (loose.Contains(part))
+                    {
+                        continue;
+                    }
                     var without = Copy(ship);
                     without.Parts.RemoveAt(part);
                     var left = Loose(without);

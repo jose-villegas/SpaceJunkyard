@@ -120,6 +120,12 @@ namespace SpaceJunkyard.Presentation
             return stance;
         }
 
+        // Whether an engine that stands here burns the clay it stands on.
+        internal readonly bool Burns(Pose part, in PartStand stand)
+        {
+            return stand.Engine && stand.Burns(part.rotation, Hold(part, stand).Normal);
+        }
+
         // How a part is held that holds on to nothing. Whatever clay is the nearest says nothing about it, so it is as if there
         // were some level with its pivot. Any that it comes to then takes it like a new one, turned about its foot as it was.
         internal static Stance Free(Pose part, in PartStand stand)

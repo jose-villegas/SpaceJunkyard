@@ -8,18 +8,6 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Why a part in hand may not stay where it is.
-    internal enum PlaceFault
-    {
-        None,
-        // Out of the build area.
-        Outside,
-        // Too deep in other clay, or an engine that would burn it.
-        Overlap,
-        // Over empty space, or holding on to nothing.
-        Apart
-    }
-
     // Where a part in hand is, and how it is held.
     internal struct Held
     {
@@ -35,26 +23,11 @@ namespace SpaceJunkyard.Presentation
         internal bool Burns;
         // From where it was held to where it could stay, or zero.
         internal float3 Off;
+        // From where it stopped at the edge of the build area to where the finger would have it, or zero.
+        internal float3 Over;
         internal SeatCheck Check;
 
-        internal readonly bool Corrected => math.any(Off != 0);
         internal readonly bool Fits => OnClay && !Burns && Check.Valid;
-
-        internal readonly PlaceFault Fault
-        {
-            get
-            {
-                if (Fits)
-                {
-                    return PlaceFault.None;
-                }
-                if (!Check.Outside.IsEmpty || math.any(math.abs(Pose.position) > ShipBlueprint.Reach))
-                {
-                    return PlaceFault.Outside;
-                }
-                return Burns || !Check.TooDeep.IsEmpty ? PlaceFault.Overlap : PlaceFault.Apart;
-            }
-        }
     }
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
@@ -63,6 +36,8 @@ namespace SpaceJunkyard.Presentation
     {
         // From here on everything on the ship is in front of the eye.
         private const float Far = 60;
+        // Short of the very edge of the build area, so that no rounding leads past it.
+        private const float Rim = 1e-4f;
         // Clay this far in front of the place hides it.
         private const float Room = 0.02f;
 
@@ -74,8 +49,10 @@ namespace SpaceJunkyard.Presentation
         private PartStand _stand;
         private bool _loose;
 
-        // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not.
-        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose)
+        // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not. Nothing
+        // holds on to the misplaced parts.
+        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose,
+            in PartSet misplaced = default)
         {
             var field = ShipClay.Build(ship);
             var hand = new HandSeat { _ground = new Footing { Clay = new ClayField { Blend = field.Blend } }, _loose = loose };
@@ -84,6 +61,11 @@ namespace SpaceJunkyard.Presentation
             for (int i = 0, piece = 0; i < pieces.Length; i++)
             {
                 pieces[i] = ShipClay.IsPiece(ship.Parts[i]) ? piece++ : -1;
+            }
+            var stray = new PartSet();
+            for (var i = misplaced.Next(-1); i < pieces.Length; i = misplaced.Next(i))
+            {
+                stray.Add(pieces[i]);
             }
             var held = new PartSet();
             foreach (var part in load)
@@ -97,7 +79,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                if (attached.Contains(i))
+                if (attached.Contains(i) && !stray.Contains(i))
                 {
                     hand._attached.Add(hand._ground.Clay.Pieces.Length);
                 }
@@ -138,8 +120,18 @@ namespace SpaceJunkyard.Presentation
             return result.Value;
         }
 
+        // Just where it was put, by an arrow, a ring or the wheel.
+        internal readonly Held Stand(Pose pose)
+        {
+            using var result = new NativeReference<Held>(Allocator.TempJob);
+            new StandJob { Seat = this, Pose = pose, Result = result }.Run();
+            return result.Value;
+        }
+
         private readonly Held Moved(Held held, float3 from, float3 sight, float near)
         {
+            var last = held;
+            (held.Pose.position, held.Over) = (held.Pose.position + (Vector3)held.Over, default);
             (from, sight) = held.Behind ? (from + Far * sight, -sight) : (from, sight);
             var found = _ground.Look(from, sight, 0, Far, out var at, out var gap);
             var before = math.dot(held.Stance.Place - from, sight);
@@ -158,32 +150,80 @@ namespace SpaceJunkyard.Presentation
                 held.Covered = held.Burns = false;
                 held.Off = default;
                 held.Check = default;
-                return held;
+                return TryKeep(ref held) ? held : last;
             }
             held.Pose = _ground.At(from + at * sight, ref held.Stance, _stand);
-            held.Burns = _stand.Burns(held.Pose.rotation, held.Stance.Normal);
+            if (!TryKeep(ref held))
+            {
+                return last;
+            }
             Settle(ref held);
             return held;
         }
 
+        // At the edge of the build area the part stands still, and is under the finger again once that is back. False for a
+        // turn that has no room there for all that hangs on it.
+        private readonly bool TryKeep(ref Held held)
+        {
+            var (low, high) = (float3.zero, float3.zero);
+            var ship = Loaded(held.Pose, out var along);
+            for (var i = along.Next(-1); i < ship.Pieces.Length; i = along.Next(i))
+            {
+                var arm = ship.Pieces[i].Center - (float3)held.Pose.position;
+                (low, high) = (math.min(low, arm), math.max(high, arm));
+            }
+            (low, high) = (Rim - ShipBlueprint.Reach - low, ShipBlueprint.Reach - Rim - high);
+            var place = math.clamp(held.Pose.position, low, high);
+            (held.Over, held.Pose.position) = ((float3)held.Pose.position - place, place);
+            return math.all(low <= high);
+        }
+
         private readonly void Settle(ref Held held)
         {
-            var ship = _ground.Clay;
-            var along = new PartSet();
-            var home = _load.Pieces[0];
-            var swing = math.normalize(math.mul(held.Pose.rotation, math.conjugate(home.Rotation)));
-            for (var i = 0; i < _load.Pieces.Length; i++)
-            {
-                var piece = _load.Pieces[i];
-                piece.Center = (float3)held.Pose.position + math.rotate(swing, piece.Center - home.Center);
-                piece.Rotation = math.normalize(math.mul(swing, piece.Rotation));
-                along.Add(ship.Pieces.Length);
-                ship.Pieces.Add(piece);
-            }
+            var ship = Loaded(held.Pose, out var along);
             var place = new SeatSearch(ship, _attached).Settle(along, _ground.Clay.Pieces.Length, held.Stance.Normal, held.Off);
             held.Off = place.Center - (float3)held.Pose.position;
             held.Pose.position = place.Center;
             held.Check = place.Check;
+            held.Burns = _ground.Burns(held.Pose, _stand);
+        }
+
+        // The clay of the ship with the load on it, the part in hand here.
+        private readonly ClayField Loaded(Pose pose, out PartSet along)
+        {
+            var ship = _ground.Clay;
+            along = new PartSet();
+            var home = _load.Pieces[0];
+            var swing = math.normalize(math.mul(pose.rotation, math.conjugate(home.Rotation)));
+            for (var i = 0; i < _load.Pieces.Length; i++)
+            {
+                var piece = _load.Pieces[i];
+                piece.Center = (float3)pose.position + math.rotate(swing, piece.Center - home.Center);
+                piece.Rotation = math.normalize(math.mul(swing, piece.Rotation));
+                along.Add(ship.Pieces.Length);
+                ship.Pieces.Add(piece);
+            }
+            return ship;
+        }
+
+        [BurstCompile]
+        private struct StandJob : IJob
+        {
+            internal HandSeat Seat;
+            internal Pose Pose;
+            internal NativeReference<Held> Result;
+
+            public void Execute()
+            {
+                var ship = Seat.Loaded(Pose, out var along);
+                var bodies = new FixedList512Bytes<PartSet>();
+                bodies.Add(along);
+                Result.Value = new Held
+                {
+                    Pose = Pose, OnClay = true, Burns = Seat._ground.Burns(Pose, Seat._stand),
+                    Check = new SeatSearch(ship, Seat._attached).Check(bodies)
+                };
+            }
         }
 
         [BurstCompile]

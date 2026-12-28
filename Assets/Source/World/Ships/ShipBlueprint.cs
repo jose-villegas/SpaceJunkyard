@@ -24,6 +24,17 @@ namespace SpaceJunkyard.World.Ships
         public Quaternion Rotation;
         public ClayJoin Join;
 
+        internal ShipPart Copy()
+        {
+            return new ShipPart { Id = Id, Position = Position, Rotation = Rotation, Join = Join };
+        }
+
+        // The same kind of part in the very same place.
+        internal bool StandsLike(ShipPart other)
+        {
+            return Id == other.Id && Position.Equals(other.Position) && Rotation.Equals(other.Rotation);
+        }
+
         internal bool Placed(bool root)
         {
             float3 position = Position;

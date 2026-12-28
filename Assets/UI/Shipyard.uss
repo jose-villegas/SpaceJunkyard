@@ -38,51 +38,6 @@ Button {
     color: var(--sign);
     font-size: 14px;
 }
-/* Why the part in hand may not stay where it is. SignSpot.cs knows the size of the plate. */
-#place-sign {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-}
-.place-plate {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 34px;
-    height: 34px;
-    border-radius: var(--round-sign);
-    --kind: "badge";
-    --face: var(--badge);
-}
-.place-ring {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    border-width: 2px;
-    border-radius: var(--round-sign);
-    border-color: var(--misplaced);
-}
-.place-icon {
-    position: absolute;
-    left: 6px;
-    top: 6px;
-    width: 22px;
-    height: 22px;
-    -unity-background-image-tint-color: var(--text);
-}
-#place-sign.outside .place-icon {
-    background-image: url("Icons/place-outside.png");
-}
-#place-sign.overlap .place-icon {
-    background-image: url("Icons/place-overlap.png");
-}
-#place-sign.apart .place-icon {
-    background-image: url("Icons/place-apart.png");
-}
 /* Two side columns with the ship alone between them: building on the left, the whole design on the right. A row of
    buttons at the top and bottom of each, its panel between them. */
 .side {

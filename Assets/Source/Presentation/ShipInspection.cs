@@ -10,6 +10,7 @@ namespace SpaceJunkyard.Presentation
         internal long Over;
         // Places in the blueprint's parts list.
         internal PartSet Loose;
+        internal ShipPlaces Places;
         internal bool WingsBlocked;
         internal bool Stranded;
         // The fuel aboard a ship in service would not reach a depot.
@@ -35,7 +36,7 @@ namespace SpaceJunkyard.Presentation
         {
             get
             {
-                if (!Loose.IsEmpty || WingsBlocked || Unbalanced)
+                if (!Loose.IsEmpty || !Places.Valid || WingsBlocked || Unbalanced)
                 {
                     return LaunchState.Wrong;
                 }

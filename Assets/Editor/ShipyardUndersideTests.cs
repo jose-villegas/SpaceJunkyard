@@ -90,17 +90,16 @@ namespace SpaceJunkyard.Tests
                             var spot = At(hull + Eye.right * aside);
                             Touch(0, _root.Q(id).worldBound.center, TouchPhase.Began);
                             Touch(0, spot, TouchPhase.Moved);
-                            var fault = Hidden<Held>("_held").Fault;
+                            var held = Hidden<Held>("_held");
                             Touch(0, spot, TouchPhase.Ended);
-                            if (fault != PlaceFault.None)
+                            Assert.AreEqual(2, Count(), where);
+                            if (!held.Fits)
                             {
                                 // On the nose an engine would burn the hull.
-                                Assert.AreEqual(("drive.booster", PlaceFault.Overlap), (id, fault), where);
-                                Assert.AreEqual(1, Count(), where);
+                                Assert.AreEqual(("drive.booster", true), (id, held.Burns), where);
                                 refused++;
                                 continue;
                             }
-                            Assert.AreEqual(2, Count(), where);
                             var part = Part(1);
                             AssertUnder(spot, 1, where);
                             var ray = new Ray(part.Position - Eye.forward * 30, Eye.forward);

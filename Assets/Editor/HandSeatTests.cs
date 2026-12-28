@@ -69,6 +69,7 @@ namespace SpaceJunkyard.Tests
                     var bodies = new FixedList512Bytes<PartSet>();
                     bodies.Add(moved);
                     Assert.IsTrue(Seat.Check(field, ~moved, bodies).Valid, $"{across}, {up}");
+                    Assert.IsTrue(ShipPlaces.Of(ship).Valid, $"{across}, {up}: Launch says the same");
                 }
             }
             Assert.Greater(on, 100);
@@ -129,7 +130,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var last = held;
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
-                    if (!held.Fits || !last.Fits || held.Corrected || last.Corrected ||
+                    if (!held.Fits || !last.Fits || math.any(held.Off != 0) || math.any(last.Off != 0) ||
                         math.distance(held.Stance.Place, last.Stance.Place) > 8 * Point ||
                         Vector3.Angle(held.Stance.Normal, last.Stance.Normal) > 4)
                     {
@@ -178,19 +179,21 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void WhereItMayNotStayItSaysWhy()
+        public void AtTheEdgeOfTheBuildAreaAPartStandsStill()
         {
             var ship = Bare();
             var (seat, eye) = (Take(ship, Add(ship, ShipClay.Tank)), new Eye(new float2(5, 0)));
-            var held = seat.New(eye.Middle);
-            Assert.AreEqual(PlaceFault.Apart, seat.Follow(held, eye.At(0, 1.7f), eye.Sight, Caught).Fault, "Over empty space");
-            Assert.AreEqual(PlaceFault.Outside, seat.Follow(held, eye.At(9, 0), eye.Sight, Caught).Fault);
-            held = seat.Follow(held, eye.At(0, -0.4f), eye.Sight, Caught);
-            Assert.AreEqual(PlaceFault.None, held.Fault);
-            held.Burns = true;
-            Assert.AreEqual(PlaceFault.Overlap, held.Fault);
-            held.Check.Outside.Add(0);
-            Assert.AreEqual(PlaceFault.Outside, held.Fault, "One sign, and the first reason counts");
+            var there = seat.Follow(seat.New(eye.Middle), eye.At(3, 1.2f), eye.Sight, Caught);
+            var held = there;
+            for (var across = 3f; across < 9; across += 0.5f)
+            {
+                held = seat.Follow(held, eye.At(across, 1.2f), eye.Sight, Caught);
+                Assert.IsTrue(math.all(math.abs(held.Pose.position) <= ShipBlueprint.Reach), $"{across}");
+            }
+            Assert.AreEqual(ShipBlueprint.Reach.x, held.Pose.position.x, 0.001f);
+            Assert.IsFalse(held.Fits);
+            held = seat.Follow(held, eye.At(3, 1.2f), eye.Sight, Caught);
+            Assert.Less(Vector3.Distance(there.Pose.position, held.Pose.position), 0.001f, "Under the finger again");
         }
 
         [Test]
@@ -223,7 +226,7 @@ namespace SpaceJunkyard.Tests
                 var from = eye.At(across, -0.4f);
                 var held = seat.Follow(seat.Take(eye.Sight), from, eye.Sight, Caught);
                 var fresh = seat.Follow(seat.New(eye.Middle), from, eye.Sight, Caught);
-                Assert.IsTrue(held.Fits, $"{across}: {held.Fault}");
+                Assert.IsTrue(held.Fits, $"{across}");
                 Assert.Less(Vector3.Distance(fresh.Pose.position, held.Pose.position), 0.01f, $"{across}");
                 Assert.Less(Quaternion.Angle(fresh.Pose.rotation, held.Pose.rotation), 1, $"{across}");
             }

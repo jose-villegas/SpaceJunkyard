@@ -154,7 +154,14 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_ghost.Root);
             _handClay = new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab);
             MoveToYard(_handClay.Root);
-            _guides = new[] { _ghost.Root.transform, _gizmo.Root.transform, _handClay.Root.transform };
+            _strays = new StrayClay(() => new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab));
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _handClay.Root.transform };
+            foreach (var root in _strays.Roots)
+            {
+                MoveToYard(root);
+                guides.Add(root.transform);
+            }
+            _guides = guides.ToArray();
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
@@ -219,6 +226,7 @@ namespace SpaceJunkyard.Presentation
             _gizmo?.Dispose();
             _ghost?.Dispose();
             _handClay?.Dispose();
+            _strays?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -344,6 +352,13 @@ namespace SpaceJunkyard.Presentation
 
         private void Inspect()
         {
+            // A part in hand is judged on its own until it is let go.
+            if (!_holding && _draft.Revision != _placed)
+            {
+                _placed = _draft.Revision;
+                _places.Judge(_draft.Blueprint);
+                Redraw();
+            }
             // Camera moves and selection end up here too. Only a changed design needs another look.
             if (_draft.Revision != _inspected)
             {
@@ -353,6 +368,7 @@ namespace SpaceJunkyard.Presentation
                 _launching = _departing = false;
                 StartCheck();
             }
+            _inspection.Places = _places.Now;
             _hud.Show(_draft, _inspection, _selected, _holding);
         }
 

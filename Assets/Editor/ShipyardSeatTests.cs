@@ -1,115 +1,117 @@
 using System;
 using System.Collections;
 using System.Linq;
-using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace SpaceJunkyard.Tests
 {
-    // Parts stand on the clay under the finger. Where they may not stay, the yard says why and takes them back.
+    // Parts stand on the clay under the finger. Where they do not hold they stay too, see-through, and the ship cannot leave.
     public partial class ShipyardTests
     {
         [UnityTest]
-        public IEnumerator WhereAPartMayNotStayASignSaysWhy()
+        public IEnumerator LetGoInTheAirAPartStaysThere()
         {
             yield return new EnterPlayMode();
-            Listen();
             yield return OpenYard();
             OpenDesign(Bare());
             yield return RoomMade();
-            _heard.Clear();
-            var sign = _root.Q<PlaceSign>("place-sign");
-            Assert.IsFalse(Displayed(sign));
-            var bench = Bench();
             Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
             var empty = CarryOff();
-            yield return Within(2, () => Hidden<HandClay>("_handClay").Shown);
-            yield return Wait(0.3f);
-            Assert.AreEqual(PlaceFault.Apart, sign.Fault);
-            Assert.AreEqual(1, sign.resolvedStyle.opacity, 0.01f);
-            var plate = sign.Q(className: "place-plate").worldBound;
-            Assert.AreEqual(SignSpot.Size, plate.width, 0.5f, "As the sheet has it");
-            Assert.IsTrue(bench.Contains(plate.min) && bench.Contains(plate.max), $"{plate} in {bench}");
-            Assert.IsFalse(plate.Overlaps(Outline(Part(1))), "Beside the part");
-            Assert.IsNotNull(sign.Q(className: "place-icon").resolvedStyle.backgroundImage.texture);
-            Assert.AreEqual(0, Hidden<ClayField>("_drawn").Pieces.Length, "It is no clay of the ship");
-            var line = (Func<PlaceSign, Rect>)typeof(Shipyard).GetMethod("Outline", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .CreateDelegate(typeof(Func<PlaceSign, Rect>), _yard);
-            line(sign);
-            Assert.That(() => { line(sign); }, Is.Not.AllocatingGCMemory(), "The line around it, every frame");
-
-            var on = CarryUntil(() => true);
-            yield return Wait(0.4f);
-            Assert.IsFalse(Displayed(sign));
-            Assert.IsFalse(Hidden<HandClay>("_handClay").Shown);
-            Assert.AreEqual(1, Hidden<ClayField>("_drawn").Pieces.Length, "It is clay of the ship again");
-            AssertUnder(on, 1, "On the ship");
-
-            Touch(0, empty, TouchPhase.Moved);
-            yield return Wait(0.3f);
+            var place = Part(1).Position;
             Touch(0, empty, TouchPhase.Ended);
-            Assert.AreEqual(1, Count(), "Back on the list at once");
-            Assert.IsFalse(_root.Q("undo").enabledSelf, "Nothing has happened");
-            Assert.IsTrue(Hidden<HandClay>("_handClay").Shown, "One sees it go there");
-            yield return Within(2, () => !Hidden<HandClay>("_handClay").Shown);
-            Assert.IsFalse(Displayed(sign));
-            yield return Hear("a part let go in empty space", "Pick", "Refuse");
+            Assert.AreEqual(2, Count());
+            Assert.AreEqual(place, Part(1).Position);
+            yield return Settle();
+            Assert.IsFalse(Hidden<HandClay>("_handClay").Shown);
+            AssertStray(1);
+            yield return AssertRejected("Not attached: Fuel tank");
+            // Taken from there onto the ship it holds.
+            Touch(0, At(Part(1).Position), TouchPhase.Began);
+            var on = CarryUntil(() => true);
+            Touch(0, on, TouchPhase.Ended);
+            yield return Settle();
+            AssertStray();
+            Press("undo");
+            Assert.AreEqual(place, Part(1).Position);
+            yield return Settle();
+            AssertStray(1);
+            Press("undo");
+            Assert.AreEqual(1, Count(), "One step each");
+            yield return Settle();
+            AssertStray();
         }
 
         [UnityTest]
-        public IEnumerator LetGoInEmptySpaceAPartGoesBackWhereItWas()
+        public IEnumerator PushedTooDeepAPartKeepsTheShipHere()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
             LoadMochi();
             yield return Settle();
             yield return RoomMade();
-            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            var tank = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
-            var from = At(Part(tank).Position);
-            Touch(0, from, TouchPhase.Began);
-            var empty = CarryOff();
-            yield return Wait(0.3f);
-            Assert.AreEqual(PlaceFault.Apart, _root.Q<PlaceSign>("place-sign").Fault);
-            Touch(0, empty, TouchPhase.Ended);
-            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
-            Assert.IsFalse(_yard.Settled, "It is still seen on its way");
+            var tank = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "tank.standard");
+            Select(tank);
+            Press("offset");
+            _root.Q("space").Focus();
+            // Away from the eye is into the hull.
+            var (away, closer) = YardView.IsShallow(Eye.forward) ? (KeyCode.PageUp, KeyCode.PageDown) : (KeyCode.UpArrow, KeyCode.DownArrow);
+            var steps = 0;
+            for (; steps < 40 && Hidden<YardPlaces>("_places").Now.TooDeep.IsEmpty; steps++)
+            {
+                Key(away);
+            }
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
-            Assert.IsTrue(Hidden<ClayField>("_drawn").Same(Hidden<ClayField>("_field")));
+            Assert.AreEqual(tank, Hidden<YardPlaces>("_places").Now.TooDeep.Next(-1));
+            Assert.IsTrue(Hidden<StrayClay>("_strays").Shown(_yard.Draft.Blueprint).Contains(tank));
+            yield return AssertRejected("Too deep: Fuel tank");
+            for (; steps > 0; steps--)
+            {
+                Key(closer);
+            }
+            yield return Settle();
+            AssertStray();
             Press("launch");
             yield return Within(10, () => Launches() == 1);
             yield return EnterOrbit();
         }
 
         [UnityTest]
-        public IEnumerator PastTheBuildAreaItsNearestSideShows()
+        public IEnumerator WhatHangsOnAMisplacedPartStraysWithIt()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            OpenDesign(Bare());
-            var middle = _root.panel.visualTree.layout.size / 2;
-            for (var i = 0; i < 40; i++)
-            {
-                Wheel(middle, 1);
-            }
+            var design = Bare();
+            design.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, -1.62f)));
+            design.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, -2.52f)));
+            OpenDesign(design);
+            yield return Settle();
             yield return RoomMade();
-            var bench = Bench();
-            Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
-            Touch(0, new Vector2(bench.center.x, bench.yMin + 6), TouchPhase.Moved);
-            yield return Wait(0.3f);
-            var sign = _root.Q<PlaceSign>("place-sign");
-            Assert.AreEqual(PlaceFault.Outside, sign.Fault);
-            Assert.AreEqual(4, sign.Side.Count);
-            Touch(0, bench.center, TouchPhase.Canceled);
-            yield return Within(2, () => !Displayed(sign));
+            AssertStray();
+            var arm = Part(2).Position - Part(1).Position;
+            var spot = At(Part(1).Position);
+            Touch(0, spot, TouchPhase.Began);
+            Touch(0, CarryOff(), TouchPhase.Ended);
+            yield return Settle();
+            AssertStray(1, 2);
+            // And back again both in one.
+            Hold(1);
+            Touch(0, At(Part(1).Position), TouchPhase.Began);
+            CarryUntil(() => true);
+            Assert.AreEqual(arm.magnitude, Vector3.Distance(Part(1).Position, Part(2).Position), 0.001f);
+            Touch(0, Bench().center, TouchPhase.Canceled);
+        }
+
+        // These show apart from the ship, see-through, and no other does.
+        private void AssertStray(params int[] parts)
+        {
+            var shown = Hidden<StrayClay>("_strays").Shown(_yard.Draft.Blueprint);
+            CollectionAssert.AreEqual(parts, Enumerable.Range(0, Count()).Where(shown.Contains));
+            Assert.AreEqual(Count() - 1 - parts.Length, Hidden<ClayField>("_drawn").Pieces.Length, "The clay of the ship");
         }
 
         // Carries the part in hand about the bench, from the middle outwards, until it may stay and this holds, and says where
@@ -122,7 +124,7 @@ namespace SpaceJunkyard.Tests
         // From the edges inwards, until nothing is near that it could hold on to.
         private Vector2 CarryOff()
         {
-            return Carry(-1, () => Hidden<Held>("_held").Fault == PlaceFault.Apart);
+            return Carry(-1, () => !Hidden<Held>("_held").OnClay);
         }
 
         private Vector2 Carry(int outwards, Func<bool> done)

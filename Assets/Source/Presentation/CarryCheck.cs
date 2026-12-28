@@ -8,8 +8,8 @@ using Unity.Jobs;
 namespace SpaceJunkyard.Presentation
 {
     // Looks for what a part carries: all that no longer reaches the hull once that part is taken away. What two parts hold up
-    // is carried by neither, and what was loose before by none. Starts as the part is picked up, so the answer is mostly
-    // there by the time it moves.
+    // is carried by neither. In a heap that is off the ship, the first part of the list stands for the hull and carries all
+    // others. Starts as the part is picked up, so the answer is mostly there by the time it moves.
     internal struct CarryCheck : IDisposable
     {
         private NativeReference<Answer> _answer;
@@ -52,9 +52,8 @@ namespace SpaceJunkyard.Presentation
                 _job.Complete();
                 var answer = _answer.Value;
                 attached = answer.Without;
-                var before = ShipAttachment.Loose(blueprint, answer.With);
-                loose = before.Contains(_part);
-                var parts = ShipAttachment.Loose(blueprint, answer.Without) & ~before;
+                loose = ShipAttachment.Loose(blueprint, answer.With).Contains(_part);
+                var parts = ShipAttachment.Loose(blueprint, ~answer.Carried);
                 for (var i = parts.Next(-1); i < PartSet.Capacity; i = parts.Next(i))
                 {
                     if (i != _part)
@@ -81,6 +80,7 @@ namespace SpaceJunkyard.Presentation
         {
             internal PartSet With;
             internal PartSet Without;
+            internal PartSet Carried;
         }
 
         [BurstCompile]
@@ -95,7 +95,16 @@ namespace SpaceJunkyard.Presentation
                 var attachment = new ShipAttachment(Field);
                 var without = attachment.Attach(Without);
                 // Whatever holds without the part holds with it too, so only the part and what it carries are left to look at.
-                Result.Value = new Answer { With = attachment.Attach(default, without), Without = without };
+                var with = attachment.Attach(default, without);
+                var carried = with & ~without;
+                if ((with & Without).IsEmpty)
+                {
+                    var heap = attachment.Attach(default, with | Without) & ~with;
+                    var first = new PartSet();
+                    first.Add(heap.Next(-1));
+                    carried = first == Without ? heap : heap & ~attachment.Attach(Without, without | first);
+                }
+                Result.Value = new Answer { With = with, Without = without, Carried = carried };
             }
         }
     }

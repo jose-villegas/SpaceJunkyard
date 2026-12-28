@@ -133,7 +133,7 @@ namespace SpaceJunkyard.Presentation
             }
             _moved = _carried = false;
             _inland = true;
-            _pressed = evt.position;
+            _pressed = _finger = evt.position;
             // Only Place moves the part itself. Elsewhere a drag that misses the handles looks around.
             if (TakeHandle(evt.position, evt.pointerType) || _tool != Tool.Place)
             {
@@ -182,7 +182,7 @@ namespace SpaceJunkyard.Presentation
             _inland = Push(position) == Vector2.zero;
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
-            _fingers[pointer] = position;
+            _fingers[pointer] = _finger = position;
             // It has no way behind it that it could be seen on.
             _held = Follow(position);
             _pointed = _points;
@@ -203,7 +203,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             Vector2 position = evt.position;
-            _fingers[evt.pointerId] = position;
+            _fingers[evt.pointerId] = _finger = position;
             var delta = position - last;
             var still = !_moved;
             _moved |= _holding && _handle < 0 && !_stroke
@@ -403,23 +403,23 @@ namespace SpaceJunkyard.Presentation
             _pinched = false;
         }
 
-        // The only way to let go, whatever ends the drag. A part that may not stay where it is goes back to where it was picked
-        // up, or to the tray, and nothing has happened.
+        // The only way to let go, whatever ends the drag. The part stays where it is, whether it holds there or not. Undone, or for
+        // a new one still over the tray, nothing has happened.
         private void DropPart(bool heard = true, bool undone = false)
         {
             if (!_holding)
             {
                 return;
             }
-            var back = _handle < 0 && _moved && _selected >= 0 && (undone || !_held.Fits);
+            var back = _handle < 0 && _moved && _selected >= 0 && (undone || _new && _hud.OverTray(_finger));
             _holding = false;
             PutDown();
             var changed = false;
             if (back)
             {
+                EndLook();
                 _draft.Cancel();
                 _selected = _new ? -1 : _selected;
-                ReturnHand();
                 Reshape();
             }
             else
@@ -428,13 +428,8 @@ namespace SpaceJunkyard.Presentation
             }
             _lookedIn = _draft.Revision;
             NoteDrag(changed);
-            if (heard && back)
-            {
-                GameSound.Act(GameSound.Book.Refuse);
-                GameHaptics.Refuse();
-            }
             // Back on the tray there is nothing selected. A part that never moved was only looked at.
-            else if (heard && (_selected < 0 || (_handle < 0 ? _moved : changed)))
+            if (heard && (_selected < 0 || (_handle < 0 ? _moved : changed)))
             {
                 GameSound.Act(_selected < 0 ? GameSound.Book.Remove : GameSound.Book.Place);
             }
@@ -460,25 +455,22 @@ namespace SpaceJunkyard.Presentation
                 Restart(evt.mousePosition);
                 if (lifted)
                 {
-                    Reshape();
+                    Stand();
                 }
                 return;
             }
             Zoom(1 + 0.08f * step, evt.mousePosition);
         }
 
-        // Out of the clay or deeper into it, as far as it may go.
+        // Out of the clay or deeper into it. Beside the clay there is no depth.
         private void LiftPart(Vector2 position, float by)
         {
             Load();
-            var before = _held;
-            _held.Stance.Depth += by;
-            var held = Follow(position);
-            _held = before;
-            if (held.Fits && !held.Corrected)
+            if (_held.OnClay)
             {
                 _moved = true;
-                Carry(held);
+                _held.Stance.Depth += by;
+                Carry(Follow(position));
             }
         }
 
@@ -584,7 +576,7 @@ namespace SpaceJunkyard.Presentation
             var step = SlideSpeed * 2 * _camera.orthographicSize * Time.unscaledDeltaTime;
             LookAt(_pivot + (_eye.right * push.x + _eye.up * push.y) * step);
             var held = Follow(position);
-            if (!Load().TryKeep(held.Pose.position, held.Pose.rotation, out var kept) || (Vector3)kept != held.Pose.position)
+            if (math.any(held.Over != 0))
             {
                 LookAt(from);
                 return;
@@ -639,15 +631,22 @@ namespace SpaceJunkyard.Presentation
             var carried = _carry.Finish(_draft.Blueprint, out var attached, out var loose);
             // Nothing hangs on a new part, not even what was loose where it comes by.
             _load = new ShipLoad(_draft.Blueprint, _selected, _new ? null : carried);
-            if (_holding && _handle < 0)
+            if (_holding)
+            {
+                _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached, loose, _places.Off);
+                TakeLook(_load);
+            }
+            if (_holding && _handle >= 0)
+            {
+                _held = _seat.Stand(_load.From);
+            }
+            else if (_holding)
             {
                 var ray = RayAt(_pressed);
-                _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached, loose);
                 _held = _new ? _seat.New(Middle) : _seat.Take(ray.direction);
                 var from = (Vector3)_held.Stance.Place - ray.origin;
                 _grabOffset = _new ? Vector3.zero : from - Vector3.Project(from, ray.direction);
                 _pointed = ray.origin;
-                TakeLook(_load);
             }
             return _load;
         }
@@ -722,7 +721,7 @@ namespace SpaceJunkyard.Presentation
         private void ShowTag(float seconds)
         {
             // The name would cover the mark on blocked clay, and where a part in hand goes.
-            if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0) && _look.Told <= 0)
+            if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
             {
                 var part = _draft.Blueprint.Parts[_selected];
                 if (_hud.ShowTag(part.Id, out var size))

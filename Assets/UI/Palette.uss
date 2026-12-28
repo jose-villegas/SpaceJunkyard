@@ -111,13 +111,6 @@
     --groove-dent-dark: rgb(17, 22, 58);
     --groove-dent-light: rgb(60, 72, 140);
 
-    /* Around a part in hand that may not stay where it is, with a dark line under it for light clay, and the side of the build
-       area that it is past. */
-    --misplaced: rgb(255, 148, 112);
-    --misplaced-under: rgba(14, 20, 44, 0.7);
-    --build-side: rgb(137, 235, 222);
-    --build-side-face: rgba(137, 235, 222, 0.1);
-
     /* The menu. */
     --title: rgb(255, 242, 204);
     --title-accent: rgb(255, 196, 72);

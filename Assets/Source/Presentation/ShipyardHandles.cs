@@ -158,14 +158,21 @@ namespace SpaceJunkyard.Presentation
                 turn = Quaternion.AngleAxis(goal - angle, YardGizmo.Axes[_handle]) * turn;
                 if (TurnTo(_fromPlace, _fromTurn, turn))
                 {
-                    Reshape();
+                    Stand();
                 }
                 return;
             }
             if (_draft.Place(Load(), place, turn))
             {
-                Reshape();
+                Stand();
             }
+        }
+
+        // The part in the handle stands somewhere else now, and holds there or not.
+        private void Stand()
+        {
+            _held = _seat.Stand(PoseOf(_selected));
+            Reshape();
         }
 
         // After the wheel the held handle goes on from where the part is now, and from where the pointer is.
