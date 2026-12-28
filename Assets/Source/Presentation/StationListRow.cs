@@ -53,13 +53,13 @@ namespace SpaceJunkyard.Presentation
             return line;
         }
 
-        internal void Show(in PlaceRow row, OrderAction purpose, string name, int room, bool chosen)
+        internal void Show(in PlaceRow row, OrderAction purpose, string name, int room, long cash, bool chosen)
         {
             Station = row.Station;
             _name.text = name;
             _time.Show(row.Routed ? StationFigure.Clock(row.Seconds) : "–");
             _fuel.Show(row.Routed ? $"{row.Fuel}%" : "–");
-            ShowMoney(_money, row, purpose, room);
+            ShowMoney(_money, row, purpose, room, cash);
             EnableInClassList("chosen", chosen);
             EnableInClassList("off", row.Block != PlaceBlock.None);
             var orders = purpose != OrderAction.None;
@@ -68,9 +68,10 @@ namespace SpaceJunkyard.Presentation
             Mark(_sign, purpose);
         }
 
-        // What the order brings: money, or as many cells as the hold still takes.
-        internal static void ShowMoney(StationFigure figure, in PlaceRow row, OrderAction purpose, int room)
+        // What the order costs or brings: money, or as many cells as the hold still takes. A price that leads into debt looks like it.
+        internal static void ShowMoney(StationFigure figure, in PlaceRow row, OrderAction purpose, int room, long cash)
         {
+            figure.EnableInClassList("into-debt", purpose == OrderAction.Refuel && row.Money > Math.Max(0, cash));
             if (purpose == OrderAction.Collect)
             {
                 figure.Show("kind-cargo", $"+{room}");

@@ -14,6 +14,7 @@ namespace SpaceJunkyard.Presentation
     {
         ShipFuel Fuel { get; }
         ShipCargo Cargo { get; }
+        long Cash { get; }
         string NameOf(Entity station);
         // As of now. Whoever asks disposes of the list.
         NativeList<PlaceOffer> Offers(OrderAction purpose);
@@ -209,7 +210,7 @@ namespace SpaceJunkyard.Presentation
                 if (used)
                 {
                     var row = _places.Rows[i];
-                    _rows[i].Show(row, Purpose, _source.NameOf(row.Station), room, row.Station == _places.Chosen);
+                    _rows[i].Show(row, Purpose, _source.NameOf(row.Station), room, _source.Cash, row.Station == _places.Chosen);
                 }
             }
             var chosen = _places.Find(_places.Chosen);
@@ -236,7 +237,7 @@ namespace SpaceJunkyard.Presentation
         {
             _quoteTime.Show(row.Routed ? StationFigure.Clock(row.Seconds) : "–");
             _quoteFuel.Show(row.Routed ? $"{row.Fuel}%" : "–");
-            StationListRow.ShowMoney(_quoteMoney, row, Purpose, room);
+            StationListRow.ShowMoney(_quoteMoney, row, Purpose, room, _source.Cash);
             if (Purpose == OrderAction.Refuel)
             {
                 _quoteBasis.Show("kind-money", $"${row.Rate:0.00} / 1%");

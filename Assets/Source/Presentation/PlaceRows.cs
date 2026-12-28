@@ -40,7 +40,7 @@ namespace SpaceJunkyard.Presentation
             Money = purpose switch
             {
                 // Out of reach nobody knows what would be left in the tank.
-                OrderAction.Refuel when offer.Block is PlaceBlock.None or PlaceBlock.NoMoney => offer.Price,
+                OrderAction.Refuel when offer.Block == PlaceBlock.None => offer.Price,
                 OrderAction.Sell => offer.Income,
                 _ => null
             };

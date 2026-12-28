@@ -66,7 +66,7 @@ namespace SpaceJunkyard.Tests
         public void ADepotOutOfReachHasNoPriceButTellsItsFuel()
         {
             var rows = Open(OrderAction.Refuel, Offer(1, 1, 0.8, price: 90, block: PlaceBlock.LowFuel),
-                Offer(2, 2, 0.2, price: 0), Offer(3, 3, 0.2, price: 90, block: PlaceBlock.NoMoney));
+                Offer(2, 2, 0.2, price: 0), Offer(3, 3, 0.2, price: 90));
             Assert.IsNull(rows.Rows[0].Money);
             Assert.AreEqual(40, rows.Rows[0].Fuel);
             Assert.AreEqual(0, rows.Rows[1].Money, "Free is a price too");

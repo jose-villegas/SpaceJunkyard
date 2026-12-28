@@ -138,6 +138,13 @@
     --kind: "none";
     -unity-background-image-tint-color: var(--locked-ink);
 }
+/* A price that the player does not have, and that takes the balance below zero. */
+.station-figure.into-debt {
+    color: var(--take-sign);
+}
+.station-figure.into-debt > .icon {
+    -unity-background-image-tint-color: var(--take-sign);
+}
 /* A station that takes no order now is as grey as its arrow, with all its figures. */
 .station-row.off .station-name, .station-row.off .station-figure {
     color: var(--locked-ink);

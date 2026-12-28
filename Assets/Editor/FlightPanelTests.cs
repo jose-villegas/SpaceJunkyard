@@ -621,6 +621,13 @@ namespace SpaceJunkyard.Tests
         [TestCase(999999, "$999k")]
         [TestCase(1250000, "$1.2M")]
         [TestCase(45600000, "$45M")]
+        [TestCase(-1, "-$1")]
+        [TestCase(-999, "-$999")]
+        [TestCase(-1000, "-$1k")]
+        [TestCase(-2410, "-$2.5k")]
+        [TestCase(-9950, "-$10k")]
+        [TestCase(-12001, "-$13k")]
+        [TestCase(-999001, "-$1M")]
         public void MoneyIsShortOnItsIcon(long cash, string words)
         {
             Assert.AreEqual(words, SalvageHud.Short(cash));

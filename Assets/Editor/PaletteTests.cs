@@ -107,11 +107,11 @@ namespace SpaceJunkyard.Tests
             StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
         }
 
-        [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]
+        [TestCase("panel", "take-sign text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]
         [TestCase("groove", "text text-quiet sign")]
         [TestCase("field", "text text-quiet sign warning info error-text")]
         [TestCase("tile", "text sign money over")]
-        [TestCase("hollow", "text sign money energy fuel cargo collect sunlight")]
+        [TestCase("hollow", "text sign money take-sign energy fuel cargo collect sunlight")]
         [TestCase("row-off", "locked-ink")]
         [TestCase("button", "button-ink button-ink-quiet text sign money over")]
         // Under the mouse.

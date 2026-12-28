@@ -184,22 +184,37 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowCash(long cash)
         {
-            _cash.Show($"${cash}", cash.CompareTo(_balance));
+            _cash.Show(ShipyardHud.Dollars(cash), cash.CompareTo(_balance));
             _balance = cash;
             _money.Value = Short(cash);
         }
 
-        // For the closed icon, which has room for five letters. Always rounded down, so it never promises too much.
+        // For the closed icon, which has little room. Always rounded down, so it never promises too much, nor hides a part of a debt.
         internal static string Short(long cash)
         {
             return cash switch
             {
+                <= -1000 => $"-{Short(RoundUp(-cash))}",
+                < 0 => ShipyardHud.Dollars(cash),
                 < 1000 => $"${cash}",
                 < 10_000 => Tenths(cash / 100, "k"),
                 < 1_000_000 => $"${cash / 1000}k",
                 < 10_000_000 => Tenths(cash / 100_000, "M"),
                 _ => $"${cash / 1_000_000}M"
             };
+        }
+
+        // To the next amount that the short form can say.
+        private static long RoundUp(long debt)
+        {
+            var step = debt switch
+            {
+                < 10_000 => 100,
+                < 1_000_000 => 1000,
+                < 10_000_000 => 100_000,
+                _ => 1_000_000
+            };
+            return (debt + step - 1) / step * step;
         }
 
         private static string Tenths(long tenths, string unit)

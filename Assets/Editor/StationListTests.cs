@@ -128,6 +128,20 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(100, _root.Q(className: "fuel-used").style.width.value.value, 1e-3);
         }
 
+        // The price is 50.
+        [TestCase(200, false)]
+        [TestCase(50, false)]
+        [TestCase(49, true)]
+        [TestCase(-10, true)]
+        public void APriceThatLeadsIntoDebtLooksLikeItAndStillSends(long cash, bool debt)
+        {
+            _flight.Cash = cash;
+            _list.Open(OrderAction.Refuel);
+            Assert.AreEqual(debt, Row(0).Q<StationFigure>(className: "kind-money").ClassListContains("into-debt"));
+            Press("station-send", 0);
+            Assert.AreEqual(1, _flight.Orders.Count);
+        }
+
         [TestCase(0, "0:00")]
         [TestCase(59.2, "1:00")]
         [TestCase(6900, "115:00")]
@@ -180,6 +194,7 @@ namespace SpaceJunkyard.Tests
             internal long Income = 240;
             internal PlaceBlock Block;
 
+            public long Cash { get; set; } = 200;
             public ShipFuel Fuel { get; set; } = new(2);
             public ShipCargo Cargo { get; } = new() { Capacity = 48, Count = 24 };
 
