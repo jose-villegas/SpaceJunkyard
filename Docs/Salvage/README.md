@@ -2,25 +2,42 @@
 
 ![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
 
+*The pictures on this page are from before the panels were made of clay. Signs, colours and places of the panels differ now.*
+
 Tap a panel's icon to change its size. The game remembers it, separately for phones and desktops.
 
 - **Money** (top left) shows your cash, also on its icon.
 - **Ship** (bottom left) shows the name, activity, fuel, energy, cargo and orders. It shrinks to its orders, then to its icon, whose sign tells what the ship is doing or what is wrong. Deselecting a ship leaves its cargo and current order intact.
 - **Time** (top right) is a clock with the current speed. It opens **pause** and the three speeds, which count for every ship and station, even with no selection.
 - **Orbit** (below the clock) opens the graph, the arrival time and, where there is room, a legend. Closed, it counts down to the arrival.
-- **Fleet** (bottom right) comes with the first sale. It opens rows of pictures. The first, smaller one with a **price** builds one more like the ship in view, and asks before it buys. A plus on it means you can have it now, struck-through coins that you cannot pay it yet. While it is grey, a tap on it says why. Then comes each ship in the order you bought them, with the sign of its state. Tap one to look at that ship. The icon shows how many ships you have, and its sign the worst state among the ships out of view.
+- **Fleet** (bottom right) comes with the first sale. It opens rows of pictures. The first, smaller one with a **price** builds one more like the ship in view, and asks before it buys. A plus on it means you can have it now, struck-through coins that you cannot pay it yet. While it is grey, a tap on it says why: no money, no free berth at a habitat, or a full fleet. You can own **two ships**. Then comes each ship in the order you bought them, with the sign of its state. Tap one to look at that ship. The icon shows how many ships you have, and its sign the worst state among those out of view.
 
-Drag in open space with one finger or the left mouse button to turn the view around the ship, also from below. Slide two fingers together, or drag with the right mouse button, to move the view. The ship always stays on the screen, and if you let go with it close to the middle, it settles there. Pinch, turn the mouse wheel, or hold **+** or **−** to come closer or draw back. Two fingers only do one of the two until you lift one, so a pinch leaves the ship where it is on the screen, even with a resting thumb. Tap open space twice, or press **Home**, to get the usual angle back with the ship in the middle. Only your finger turns the view. Where the planet would come between the camera and your ship, the turn feels heavier, and the camera slides along the planet to the ship, so you keep seeing it. Turn back and it slides out the same way. If your ship flies behind the planet by itself, the view stays as you left it and shows the planet from a distance. From far away nothing slides at all.
+A new ship is built for the price the player said yes to, or not at all: `ShipLaunch.Agreed` carries it, and the ledger answers `Refusal.Price` if the berth's fee has changed since.
 
-All of this works while paused and at any speed, and it never changes the simulation. Closest, the ship fills the view. Furthest, you see its whole orbit and the stations around it. The angle and the zoom you choose stay the same after a refit or when you switch ships. Fingers that move the view never press a button. The wheel over a panel scrolls the panel.
+Ships keep apart: one does not head for a pocket or berth that another has chosen, as long as there is a different one.
 
-The icons of the panels and the sun and eclipse icons roll as their state changes. Cash, cargo, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
+Drag in open space with one finger or the left mouse button to turn the view around the ship, also from below. Slide two fingers together, or drag with the right mouse button, to move the view. Pinch, turn the mouse wheel, or hold **+** or **−** to zoom. Two fingers only do one of the two until you lift one. Tap open space twice, or press **Home**, to get the usual angle back with the ship in the middle.
+
+Only your finger turns the view, and the ship always stays on the screen. Where the planet would come between the camera and your ship, the turn feels heavier and the camera slides along the planet. If the ship flies behind the planet by itself, the view stays as you left it.
+
+All of this works while paused and at any speed, and it never changes the simulation. The angle and the zoom stay the same after a refit or when you switch ships.
 
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
-**Four corners** follow the pocket or station berth. They turn pale behind a planet. An arrow points to a target outside the view or behind a panel. The **ring** marks where you’ll meet. Mochi’s dashed path and the target’s solid amber path shorten as they approach the ring.
+These signs are the same in space and on the small map:
 
-Tap the corners or a sign in space, on the map or in its rows for a short explanation. **Pe** means periapsis, the lowest point of the orbit. **Ap** means apoapsis, the highest. Tap elsewhere to dismiss the note, or let it fade. You can still drag from a sign to turn the view.
+| Sign | What it shows |
+|---|---|
+| **Four corners** | The pocket or station berth Mochi is bound for. They turn pale behind a planet. In space an arrow points to a target outside the view or behind a panel |
+| **Ring** | Where you will meet, with the time until then |
+| **Dashed path** | Mochi's way. Both paths shorten as they approach the ring |
+| **Solid amber path** | The target's way to the ring |
+| **Flame** | The time until the engines start |
+| **Pe** and **Ap** | Periapsis and apoapsis, the lowest and the highest point of the orbit. The map also gives their distance from the middle of the planet |
+
+**Tap the corners or a sign** for a short explanation, also in the rows of the map. Tap elsewhere to dismiss the note, or let it fade. You can still drag from a sign to turn the view.
+
+**Tap a grey order** and the game says why it does not work now: the ship is busy, the hold or the battery is empty, or there is no way to a buyer or to fuel.
 
 On the map and in space, **long cyan dashes** show sunlight and **short blue-violet dashes** show shadow. They follow the current positions of planets and moons. The shadow can move before Mochi gets there.
 
@@ -78,6 +95,18 @@ Each ship starts full. Both acceleration and braking use fuel, more for a heavie
 
 **Collect** keeps enough fuel to reach a depot after pickup, even with a full hold. If no stocked pocket fits that budget, **To depot** marks the trip to a refueling berth. Mochi fills up for free, then resumes the order automatically. **No fuel route** means the ship is holding its orbit and checking again for a safe route.
 
+## Your game is kept
+
+The game saves itself after a deal or an order, but at the earliest five seconds after its last attempt. Without either it saves 30 seconds after the last attempt, if time has passed in the game. It also saves when you leave the app. When saving fails twice in a row, **Can't save** stands among the messages until a save works again. One failure alone is not shown, as another program may hold the file for a moment. **Continue** in the launcher goes on from there. **No time passes while the game is closed.**
+
+- There is one automatic save. **New game** asks before it replaces a game you have not saved yourself.
+- **Save** in that question keeps the old game in one of ten places. There is no screen to open those yet.
+- A save from a newer version, or a damaged one, is never written over. The launcher says why it does not open, and a new game puts it aside first.
+- After a cheat that changes money or a ship, the game stops saving itself. A flight opened directly in the editor has nothing to save.
+- Designs in the yard are saved apart from the game.
+
+The files are in the `Games` folder of Unity's persistent data path. [GameSave](../../Assets/Source/World/Saves/GameSave.cs) lists what is stored.
+
 ## Station releases
 
 ![A habitat releases spent cells that tumble away and settle behind it](release.webp)
@@ -89,7 +118,7 @@ When a station goes offline, cells already in flight keep drifting. The station 
 ## Flight plan
 
 ```mermaid
-flowchart LR
+flowchart TB
     Order["Collect"] --> Scan["Find a pocket with fuel to spare"]
     Scan -->|Needs fuel| Depot["Fly to depot"]
     Depot --> Refill["Refuel"] --> Scan
@@ -111,14 +140,14 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 
 - **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
 - **Player → Collector** sets the ship name, cargo capacity, pickup interval, burn duration, fuel capacity (0.15 is one standard tank), dry weight in tonnes, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
-- [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station and price per cell.
+- [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station. The price per cell comes from [Economy](../../Assets/Settings/Economy.asset).
 - [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
 - [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
-- [FlightView](../../Assets/Source/Presentation/FlightView.cs) holds the zoom limits. The near limit follows the selected ship's size. The far limit follows the ship's orbit, the orbit it is heading for and the ring of stations and pockets: about 149 units in the parking orbit and 186 at the stations. The usual view is 34 units.
-- [Economy](../../Assets/Settings/Economy.asset) sets what cells and fuel weigh, the exhaust speed, the weight boosters are rated for and the energy each burn takes. [Modules](../../Assets/Ships/Resources/Modules.asset) sets what each part weighs.
+- [FlightView](../../Assets/Source/Presentation/FlightView.cs) holds the zoom limits. The near limit follows the size of the ship, the far limit its orbit and the ring of stations.
+- [Economy](../../Assets/Settings/Economy.asset) sets the money of a new game, how many ships a player can own, what cells and fuel weigh, the exhaust speed, the weight boosters are rated for and the energy each burn takes. [Modules](../../Assets/Ships/Resources/Modules.asset) sets what each part weighs.
 - **GameAssets** supplies the solar relay, fuel depot, habitat and spent cell prefabs.
 
 HUD icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)
 
-[Showcase](../../README.md) · [Run the scene](../Setup/) · [Collection system](../../Assets/Source/World/Garbage/CollectionSystem.cs) · [Orbit guides](../../Assets/Source/Presentation/OrbitGuide.cs)
+[Documentation](../) · [Run the scene](../Setup/) · [Collection system](../../Assets/Source/World/Garbage/CollectionSystem.cs) · [Orbit guides](../../Assets/Source/Presentation/OrbitGuide.cs)

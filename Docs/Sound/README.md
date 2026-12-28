@@ -17,7 +17,7 @@ flowchart LR
 | Ambience | After the studio intro, then through every scene |
 | Tap | Any button that only does its own job |
 | Pick, Place, Remove | A part is taken, let go or returned. One that can't stay where you let go of it makes the refusing sound instead. Arrows and rings make only the Place, once they moved something |
-| Refuse | No room, launch not ready, a file or refit problem, no fuel route or buyer, a volume already at its end |
+| Refuse | No room, launch not ready, a tap on a grey order or on a ship that cannot be bought, a file or refit problem, no fuel route or buyer, a volume already at its end |
 | Launch, Refit | The ship leaves the yard, or the habitat has fitted it |
 | Burn | As long as the engines show a flame |
 | Cell | Cells reach the hold, higher as it fills |
@@ -30,7 +30,30 @@ flowchart LR
 - **Fast-forward** groups cells that arrive together and turns a burn into a puff. A burn that fits within one step is still a puff. Each battery warning repeats after 30 seconds at the earliest, but an empty battery may follow a low one at once.
 - **Phones** keep the player's own music playing. iOS should also obey its silent switch, which is still to be checked on a device. Android has no such switch for games, so its media volume and the settings decide.
 
+## In the code
+
+| Part | Job |
+|---|---|
+| [SoundBook](../../Assets/Source/Presentation/SoundBook.cs) | One field for each sound. Its asset is `GameSounds` |
+| [GameSound](../../Assets/Source/Presentation/GameSound.cs) | The one player with 12 voices, the one listener, both volumes, and the rule of one sound for each press |
+| [FlightSounds](../../Assets/Source/Presentation/FlightSounds.cs) | Compares the ship in view with the frame before and plays what changed |
+| `ClayTouch` | Gives every button its tap |
+
+- **A button's work runs inside `GameSound.Press`.** What it plays with `GameSound.Act` replaces the tap. If the answer comes later, `GameSound.Await` holds the tap back.
+- **`GameSound.Play` is for events** that no hand caused, such as a sale.
+- **The simulation plays nothing.** Sounds follow from the state that `SalvageHudSystem` reads, so no sound can change a flight.
+- **Scenes have no `AudioListener`.** The one listener lives through all of them, and a test checks that the launcher, the yard and the flight bring none.
+- **Without a clip or the whole asset** the game is silent and goes on.
+
+The tests in `ShipyardSoundTests.cs` and `ShipyardPressSoundTests.cs` hold these rules.
+
+## Touch
+
+On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. There is no setting for it yet, and the phone's own switch for touch feedback does not silence it. Both are in [GameHaptics](../../Assets/Source/Presentation/GameHaptics.cs).
+
 ## Change a sound
+
+**To add a sound:** a field in `SoundBook`, a function in the script, and the clip in `GameSounds`. Field and clip have the same name, the clip is mono and loaded in advance, and only `Burn` and `Ambience` loop. The test `EverySoundHasAClipThatSuitsPhones` checks all of it for every field.
 
 Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/GameSounds.asset). Unity plays a mono clip 3 dB quieter than a browser or an audio editor does, and the volumes there make up for it. To change a clip, edit the [script](../../Assets/Audio/Source~/clay_sounds.py) and run it from the project root. It needs Python with numpy and scipy, and always writes the same files. Unity ignores its folder.
 
@@ -38,6 +61,6 @@ Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/G
 python Assets/Audio/Source~/clay_sounds.py Assets/Audio
 ```
 
-Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound).
+Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound), touch from the [haptics package](https://github.com/jose-villegas/unity-shared/tree/haptics/v0.2.0/Packages/com.sharedkit.haptics).
 
-[Showcase](../../README.md) · [Setup](../Setup/)
+[Documentation](../) · [Setup](../Setup/)
