@@ -6,7 +6,7 @@ Six milestones, in this order. The order is decided; there are no dates. **Work 
 |---|---|---|
 | **1** | [One ship that feels right](#1-one-ship-that-feels-right) | A new player gets through the first trips on a phone without help, and it runs smoothly |
 | **2** | [Every trip is a decision](#2-every-trip-is-a-decision) | Distance and fuel make you think, and a mistake costs something but can be put right |
-| **3** | [A small company](#3-a-small-company) | The cycle works: set up, let it run, it breaks through its own growth, adjust |
+| **3** | [A small company](#3-a-small-company) | The cycle works, led by hand: set up, earn, it breaks through its own growth, adjust |
 | **4** | [It runs by itself](#4-it-runs-by-itself) | Ten ships are a pleasure and not work |
 | **5** | [Your own network](#5-your-own-network) | You have a reason to leave the first ring |
 | **6** | [Other planets](#6-other-planets) | Open |
@@ -51,7 +51,7 @@ The last two go in together. With softer clay alone, a ship with the Sun behind 
 **Missing until the sentence is true:**
 
 - **Without help.** It has to be seen with people who have never played it. Until then nobody knows.
-- **Smoothly.** Phones draw up to 60 frames a second, but weaker ones have to be measured, above all with the new look. So does the yard while a part is moved: its speed is known only from a PC.
+- **Smoothly.** The goal is 60 frames a second. The yard held it in tests on one phone and one tablet while a part was dragged, but parts have learned to stand on the clay since then. That, the new look and weaker phones still have to be measured.
 - **All panels in their final form.** The ship panel and the map panel are not there yet.
 - **The look.** None of the four parts above is finished.
 
@@ -84,13 +84,21 @@ Rescue needs paid fuel and chosen places from milestone 1, and burns by hand mak
 | Stations that grow and make more trash | [Economy](Economy.md#how-a-place-grows) | Direction decided, numbers open |
 | Costs that grow with the fleet | [Economy](Economy.md#open) | Open |
 
-**Not designed yet:** how a ship repeats its trips. "Let it run" needs that, and today every trip is an order.
+**Led by hand:** the player orders the trips of every ship here. Ships that repeat their trips belong to [milestone 4](#4-it-runs-by-itself). Today two things still happen without an order: a full ship flies to sell, and a trip can include a stop for fuel. Both [become orders](Places.md#orders) in milestone 1.
 
 ## 4. It runs by itself
 
-Automation, a tech tree, and ships that earn while you are away. None of it is designed, except one part: the [autopilot](Burns.md#the-autopilot) that flies burns. Whether it is built earlier is open.
+None of this is built:
 
-Today no time passes while the game is closed. Earning while away changes that rule, and has to keep another: [looking away should cost nothing](README.md#what-the-rules-have-in-common).
+| Part | Rules | State |
+|---|---|---|
+| **Autopilot** | A part that [flies burns](Burns.md#the-autopilot) | Decided. Whether it is built earlier is open |
+| **Standing routes** | A ship repeats its trips. A first plan: from pocket to pocket, sell when full, stop on a tap | Planned, not decided |
+| **Earning while away** | Ships on standing routes earn at normal speed (1×) for at most eight hours. The sum follows from the past sales of each ship and is paid once, on return | Decided. It needs standing routes first |
+| **Other automation** | | Open |
+| **Tech tree** | [How it works](#the-tech-tree) | Decided, what is in it is open |
+
+Today no time passes while the game is closed. Earning while away changes that, and has to keep another rule: [looking away should cost nothing](README.md#what-the-rules-have-in-common).
 
 ### The tech tree
 
