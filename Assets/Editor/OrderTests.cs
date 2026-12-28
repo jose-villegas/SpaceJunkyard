@@ -91,6 +91,22 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [Test]
+        public void AShipThatIsShortOfEnergyChargesAndThenLeavesForItsPlace()
+        {
+            var ship = Ship(new Orbiter(26, 0.88), 0.14);
+            _manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8) { Remaining = 5, Ignition = 10 });
+            Order(ship, OrderAction.Collect, 48);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual((CollectionPhase.Searching, Anchor(48)), (Work(ship).Phase, Work(ship).Target));
+            for (var i = 0; i < 1200 && Work(ship).Phase == CollectionPhase.Searching; i++)
+            {
+                CollectionTests.SolarTick(_world, 1);
+            }
+            Assert.AreEqual((CollectionPhase.WaitingForBurn, Anchor(48)), (Work(ship).Phase, Work(ship).Target));
+            Assert.GreaterOrEqual(_manager.GetComponentData<ShipEnergy>(ship).Remaining, 20);
+        }
+
         // Without a role for the order, or closed, a place is not swapped for another one.
         [TestCase(OrderAction.Refuel, Buyer, false)]
         [TestCase(OrderAction.Sell, Depot, false)]

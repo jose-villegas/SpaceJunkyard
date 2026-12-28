@@ -327,7 +327,7 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.Greater(Between(badge, other), 0, $"{at}: the badge at {badge.worldBound} is on {other.name} at {other.worldBound}");
                 }
-                var pictures = face.Query().Where(part => part.resolvedStyle.backgroundImage.texture != null && part.parent != badge && Shown(part)).ToList();
+                var pictures = face.Query().Where(part => part.resolvedStyle.backgroundImage.texture != null && !badge.Contains(part) && Shown(part)).ToList();
                 Assert.IsNotEmpty(pictures, $"{at}: no picture");
                 foreach (var picture in pictures)
                 {

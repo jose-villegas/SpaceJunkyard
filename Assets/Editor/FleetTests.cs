@@ -283,8 +283,11 @@ namespace SpaceJunkyard.Tests
             CollectionTests.SolarTick(_world, 20);
             Assert.AreEqual((0L, 7), (Cash, Load(ship)));
             Order(ship, OrderAction.Sell);
-            CollectionTests.SolarTick(_world, 1);
-            CollectionTests.SolarTick(_world, 1);
+            // It folds its panels first.
+            for (var i = 0; i < 20; i++)
+            {
+                CollectionTests.SolarTick(_world, 1);
+            }
             Assert.AreEqual((91L, 0), (Cash, Load(ship)));
         }
 

@@ -189,6 +189,8 @@ namespace SpaceJunkyard.Tests
                 order.Finish();
                 order.Berthed = true;
                 World.SetComponentData(ship, order);
+                // Refit takes the place of Sell once there is nothing to sell.
+                yield return SetCells(ship, 0);
                 var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
                 bridge.Update();
                 var refit = _flight.Q<Button>("refit");

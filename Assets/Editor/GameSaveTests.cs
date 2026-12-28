@@ -1350,8 +1350,8 @@ namespace SpaceJunkyard.Tests
             }
             foreach (var field in value.GetType().GetFields(Everything))
             {
-                // An offer that was answered is over. It is only kept until the next one.
-                if (field.FieldType != typeof(CargoOffer))
+                // A deal that was answered is over. It is only kept until the next one. What a depot still owes counts.
+                if (field.FieldType != typeof(CargoOffer) && !(value is FuelPurchase && field.Name != nameof(FuelPurchase.Due)))
                 {
                     text.Append($" {field.Name}");
                     Describe(text, field.GetValue(value), manager);

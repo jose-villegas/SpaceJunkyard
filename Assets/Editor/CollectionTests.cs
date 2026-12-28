@@ -604,7 +604,12 @@ namespace SpaceJunkyard.Tests
                 manager.SetComponentData(ship, new CollectRequest { Pending = true });
             }
             TickOrder(world, 1);
-            Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase, "No pocket leaves enough for a depot");
+            var waiting = manager.GetComponentData<Collector>(ship);
+            Assert.AreEqual((CollectionPhase.WaitingForDebris, 16),
+                (waiting.Phase, manager.GetComponentData<GarbagePatch>(waiting.Target).PatchIndex), "No other pocket leaves enough for a depot");
+            Assert.AreEqual(0, manager.GetComponentData<OrbitTransfer>(ship).Remaining);
+            waiting.Finish();
+            manager.SetComponentData(ship, waiting);
             manager.SetComponentData(ship, new CollectRequest { Pending = true, Action = OrderAction.Refuel });
             TickOrder(world, 1);
             var order = manager.GetComponentData<Collector>(ship);
