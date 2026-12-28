@@ -169,6 +169,8 @@ namespace SpaceJunkyard.World.Ships
                 // Many small turns would otherwise drift off unit length and fail the save.
                 var turn = math.normalize(poses[i].rotation);
                 var turned = !ShipLoad.IsSame(turn, part.Rotation);
+                // Not even the last digit changes for a part that only moves.
+                turn = turned ? turn : part.Rotation;
                 if (!loads[i].TryKeep(poses[i].position, turn, out var place) ||
                     turned && !ShipLoad.IsSame(place, Constrain(poses[i].position)))
                 {

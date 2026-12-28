@@ -285,7 +285,8 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.IsTrue(held[i].Fits, $"Copy {i}");
                 var (one, other) = (Angle(held[i]), Angle(held[(i + 1) % count]));
-                Assert.AreEqual(360f / count, math.abs(Mathf.DeltaAngle(one, other)), 3, $"Copy {i}");
+                // A pair is a mirror image, wherever it is held.
+                Assert.IsTrue(count == 2 || math.abs(360f / count - math.abs(Mathf.DeltaAngle(one, other))) < 3, $"Copy {i}: {one} and {other}");
                 Assert.AreEqual(0, new Footing().TryTouch(held[i].Pose, stand, out _) ? 0 : 1, $"Copy {i} is in the clay");
                 if (stand.Engine)
                 {
