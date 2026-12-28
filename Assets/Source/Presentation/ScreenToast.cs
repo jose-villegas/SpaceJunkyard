@@ -41,6 +41,7 @@ namespace SpaceJunkyard.Presentation
             _message = new PopUp { name = "screen-toast", InPlace = true };
             _message.style.minHeight = MinimumHeight;
             _words = _message.Q<Label>(className: "words");
+            _message.Left += why => _active.Ended?.Invoke(why);
             _seat.Add(_message);
             _area.Add(_seat);
             _deliver = _seat.schedule.Execute(Deliver).Every(0);
@@ -69,7 +70,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return true;
             }
-            if (LiveWaiting() != null || _message.Shown && _active.Level != MessageLevel.Info)
+            if (LiveWaiting() != null || _message.Shown && _active.Level != MessageLevel.Info && _active.Ended == null)
             {
                 return false;
             }
@@ -91,6 +92,25 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
+        // About the game, and not the answer to a tap. It comes only while nothing else is there, never waits for a place, and
+        // gives way to every answer. Whoever says it hears how it ended, and may try again.
+        internal void Tell(MessageLevel level, string words, Action<MessageEnd> ended)
+        {
+            if (LiveWaiting() == null && !_message.Running && Reseat(words, keep: false))
+            {
+                Show(new Answer(level, words, null, ended: ended));
+            }
+        }
+
+        // What it told is over. An answer stays.
+        internal void Withdraw()
+        {
+            if (_message.Shown && _active.Ended != null)
+            {
+                _message.Leave(MessageEnd.Aside);
+            }
+        }
+
         internal bool Refresh(MessageLevel level, string words)
         {
             if (!_message.Shown || _active.Words != words || _active.Level == MessageLevel.Info && level != MessageLevel.Info)
@@ -104,9 +124,9 @@ namespace SpaceJunkyard.Presentation
         internal void Hide()
         {
             _waiting = null;
-            _active = default;
             _deliver.Pause();
             _message.Leave(MessageEnd.Aside, true);
+            _active = default;
         }
 
         private bool Show(Answer answer)
@@ -119,8 +139,8 @@ namespace SpaceJunkyard.Presentation
         private void Wait(Answer answer, bool receiptYielded)
         {
             _waiting = answer;
-            _active = default;
             _message.Leave(MessageEnd.Aside, true);
+            _active = default;
             if (receiptYielded)
             {
                 _deliver.Resume();
@@ -367,12 +387,14 @@ namespace SpaceJunkyard.Presentation
             internal readonly string Words;
             internal readonly Func<bool> StillTrue;
             internal readonly double? Remaining;
+            // Only of what is about the game.
+            internal readonly Action<MessageEnd> Ended;
 
             internal bool CanWaitForPanel => Level != MessageLevel.Info && StillTrue != null;
 
-            internal Answer(MessageLevel level, string words, Func<bool> stillTrue, double? remaining = null)
+            internal Answer(MessageLevel level, string words, Func<bool> stillTrue, double? remaining = null, Action<MessageEnd> ended = null)
             {
-                (Level, Words, StillTrue, Remaining) = (level, words, stillTrue, remaining);
+                (Level, Words, StillTrue, Remaining, Ended) = (level, words, stillTrue, remaining, ended);
             }
         }
     }

@@ -1,0 +1,117 @@
+/* The card of a question, the same on every screen: Question.cs. Palette.uss and Buttons.uss come before it. The colours of the
+   answers are those of their roles. */
+.question {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--dim);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.question.open {
+    display: flex;
+}
+.question.seen {
+    opacity: 1;
+}
+.question-area {
+    justify-content: center;
+    align-items: center;
+}
+.question-card {
+    width: 360px;
+    max-width: 94%;
+    max-height: 94%;
+    padding: 20px;
+    border-radius: var(--round-panel);
+    --kind: "panel";
+    --face: var(--panel);
+    color: var(--text);
+}
+.question-heading {
+    flex-direction: row;
+    align-items: flex-start;
+}
+.question-sign {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    margin: 2px 9px 0 0;
+    background-image: url("Lucide/info.png");
+    -unity-background-image-tint-color: var(--info);
+}
+.question-card.warning .question-sign {
+    background-image: url("Lucide/triangle-alert.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+.question-card.error .question-sign {
+    background-image: url("Lucide/octagon-x.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+.question .question-title, .question .question-reason {
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+.question .question-title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    font-size: 22px;
+}
+.question .question-reason {
+    margin: 4px 0 16px;
+    font-size: 18px;
+    color: var(--text-quiet);
+}
+/* As wide as one another, and as high as the longest words of any language need. */
+.question-answers {
+    flex-direction: row;
+    align-items: stretch;
+}
+.question .question-answers Button {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    min-height: 56px;
+    margin: 0;
+    padding: 4px 6px;
+    border-width: 0;
+    border-radius: var(--round-button);
+    font-size: 18px;
+    white-space: normal;
+}
+.question .question-answers .plain {
+    --kind: "button-words";
+}
+.question .question-answers .plain.locked {
+    --kind: "none";
+}
+.question .question-answers #ask-do {
+    margin-left: 8px;
+}
+.question-area.compact .question-card {
+    width: 320px;
+    padding: 18px;
+}
+.question .question-area.compact .question-title {
+    font-size: 19px;
+}
+.question .question-area.compact .question-reason {
+    margin: 4px 0 14px;
+    font-size: 15px;
+}
+.question .question-area.compact .question-answers Button {
+    min-height: 48px;
+    font-size: 15px;
+}
+.question-area.compact.slim .question-card {
+    padding: 14px;
+}
+.question .question-area.compact.slim #ask-do {
+    margin-left: 6px;
+}

@@ -69,6 +69,11 @@ namespace SpaceJunkyard.Presentation
             _hands.LetGo();
         }
 
+        internal void Cover(bool covered)
+        {
+            _hands.Covered = covered;
+        }
+
         internal Rect? ShipBounds(VisualElement area)
         {
             var screen = area.panel.visualTree.layout.size;

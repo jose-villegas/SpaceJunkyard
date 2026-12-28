@@ -28,11 +28,11 @@
       "hash": "1581df9e3930cf5d3bad9921d21a5cbcd9a97adb"
     },
     "com.sharedkit.haptics": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.haptics#haptics/v0.2.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.haptics#haptics/v0.3.0",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "415ec25878505b29899f4ca122429de9ddf5bbc1"
+      "hash": "4c2a7b1b7df70dac76562c942b1ae8f6c8cdb337"
     },
     "com.sharedkit.introvideo": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
