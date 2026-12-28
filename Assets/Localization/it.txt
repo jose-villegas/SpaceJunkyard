@@ -159,6 +159,7 @@ hud.tankFull = Serbatoio pieno
 hud.sellFirst = Prima vendi in una stazione
 hud.noDepot = Nessun deposito raggiungibile
 hud.closed = Stazione chiusa
+hud.unfit = Non può volare. Modificala
 hud.again = Un'altra uguale
 tip.refused = L'habitat <fault>non ha potuto costruire</fault> la nave
 tip.refusedMoney = <over>Fondi</over> insufficienti per la nave

@@ -159,6 +159,7 @@ hud.tankFull = Depo dolu
 hud.sellFirst = Önce istasyonda sat
 hud.noDepot = Menzilde yakıt istasyonu yok
 hud.closed = İstasyon kapalı
+hud.unfit = Uçamıyor. Önce yenile
 hud.again = Aynısından bir tane
 tip.refused = Gemi <fault>inşa edilemedi</fault>
 tip.refusedMoney = Bu gemi için <over>para</over> yetersiz

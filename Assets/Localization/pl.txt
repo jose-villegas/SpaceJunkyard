@@ -159,6 +159,7 @@ hud.tankFull = Pełny zbiornik
 hud.sellFirst = Najpierw sprzedaj na stacji
 hud.noDepot = Brak stacji paliw w zasięgu
 hud.closed = Stacja zamknięta
+hud.unfit = Nie może lecieć. Przebuduj go
 hud.again = Jeszcze jeden taki
 tip.refused = <fault>Nie udało się zbudować</fault> statku
 tip.refusedMoney = Za mało <over>pieniędzy</over> na ten statek

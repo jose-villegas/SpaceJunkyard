@@ -159,6 +159,7 @@ hud.tankFull = Tank full
 hud.sellFirst = Sell at a station first
 hud.noDepot = No depot in reach
 hud.closed = Station closed
+hud.unfit = Can't fly. Rebuild it
 hud.again = Same again
 tip.refused = The habitat <fault>could not build</fault> this ship
 tip.refusedMoney = Not enough <over>money</over> for this ship

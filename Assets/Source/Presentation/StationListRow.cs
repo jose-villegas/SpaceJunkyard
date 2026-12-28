@@ -72,7 +72,6 @@ namespace SpaceJunkyard.Presentation
             if (_purpose != purpose)
             {
                 _purpose = purpose;
-                Send.style.display = purpose != OrderAction.None ? DisplayStyle.Flex : DisplayStyle.None;
                 Mark(_sign, purpose);
             }
         }

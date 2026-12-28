@@ -159,6 +159,7 @@ hud.tankFull = Đầy bình
 hud.sellFirst = Bán tại trạm trước
 hud.noDepot = Không có trạm nhiên liệu trong tầm
 hud.closed = Trạm đã đóng cửa
+hud.unfit = Không thể bay. Hãy cải tạo trước
 hud.again = Thêm một tàu
 tip.refused = <fault>Không thể đóng</fault> tàu này
 tip.refusedMoney = Không đủ <over>tiền</over> cho tàu này

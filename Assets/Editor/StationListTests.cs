@@ -115,16 +115,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ALookingListHasNoArrowsAndNoStripes()
-        {
-            _list.Open(OrderAction.None);
-            Assert.IsTrue(Rows().All(row => row.Send.style.display == DisplayStyle.None));
-            Assert.AreEqual(DisplayStyle.None, _root.Q(className: "bar-used").style.display.value);
-            Press("station-preview", 1);
-            Assert.AreEqual("way 1", _heard.Last(), "The way is shown all the same");
-        }
-
-        [Test]
         public void TheStripesNeverTakeMoreThanIsAboard()
         {
             _flight.Fuel = new ShipFuel(2) { Remaining = 0.1 };

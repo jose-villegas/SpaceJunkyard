@@ -159,6 +159,7 @@ hud.tankFull = Tank vol
 hud.sellFirst = Verkoop eerst bij een station
 hud.noDepot = Geen depot binnen bereik
 hud.closed = Station gesloten
+hud.unfit = Kan niet vliegen. Eerst verbouwen
 hud.again = Nog zo een
 tip.refused = De bouw van het schip is <fault>mislukt</fault>
 tip.refusedMoney = Niet genoeg <over>geld</over> voor dit schip

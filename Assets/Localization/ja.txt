@@ -159,6 +159,7 @@ hud.tankFull = 燃料満タン
 hud.sellFirst = 先にステーションで売却
 hud.noDepot = 補給所に届きません
 hud.closed = ステーション閉鎖中
+hud.unfit = 飛べません。先に改造してください
 hud.again = 同じ機体をもう1機
 tip.refused = この機体を<fault>建造できませんでした</fault>
 tip.refusedMoney = <over>残金</over>が足りません

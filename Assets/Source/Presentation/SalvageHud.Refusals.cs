@@ -158,6 +158,7 @@ namespace SpaceJunkyard.Presentation
                 OrderBlock.HoldFull => FlightRefusal.HoldFull,
                 OrderBlock.TankFull => FlightRefusal.TankFull,
                 OrderBlock.NoEnergy => FlightRefusal.NoEnergy,
+                OrderBlock.Unfit => FlightRefusal.Unfit,
                 _ => FlightRefusal.Busy
             };
         }
@@ -205,6 +206,7 @@ namespace SpaceJunkyard.Presentation
                 FlightRefusal.Fuel => (MessageLevel.Error, "hud.fuel"),
                 FlightRefusal.NoDepot => (MessageLevel.Error, "hud.noDepot"),
                 FlightRefusal.Closed => (MessageLevel.Error, "hud.closed"),
+                FlightRefusal.Unfit => (MessageLevel.Error, "hud.unfit"),
                 FlightRefusal.Money => (MessageLevel.Error, "tip.refusedMoney"),
                 FlightRefusal.FleetFull => (MessageLevel.Error, "tip.refusedFull"),
                 FlightRefusal.NoBerth => (MessageLevel.Error, "tip.refusedYard"),
@@ -222,6 +224,7 @@ namespace SpaceJunkyard.Presentation
             Fuel,
             NoDepot,
             Closed,
+            Unfit,
             NoEnergy,
             Money,
             FleetFull,
