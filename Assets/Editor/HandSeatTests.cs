@@ -325,6 +325,25 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(steps.Count, 1);
         }
 
+        // Out there the steps around the hull would be far apart. Seen from above, along a tank at the side.
+        [Test]
+        public void OnAnotherPartThereAreNoSteps()
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(0.2f, -0.14f, 1.7f)));
+            var (free, sight) = (Take(ship, Add(ship, "frame.beam")), new float3(0, -1, 0));
+            var stepped = free;
+            stepped.Symmetry = new Symmetry { Count = 1, Core = CoreLine.Ship };
+            for (var z = 1.6f; z < 1.95f; z += 0.05f)
+            {
+                var from = new float3(0.2f, 20, z);
+                var held = stepped.Follow(stepped.New(float3.zero), from, sight, Freed);
+                Assert.IsTrue(held.OnClay, $"{z}");
+                Assert.AreEqual(free.Follow(free.New(float3.zero), from, sight, Freed).Pose, held.Pose, $"{z}");
+                Assert.AreEqual(0, stepped.Steps(held).Length, $"{z}");
+            }
+        }
+
         // Under the hull from one side to the other and back. Both ways it is one part for a while, and does not flicker.
         [Test]
         public void InTheMiddleAPairIsOnePart()

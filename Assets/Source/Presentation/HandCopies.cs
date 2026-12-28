@@ -167,6 +167,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Where on the clay each step around the line is from here, from the top on, and 1 for those with a copy or 0.
+        // None on another part.
         internal readonly FixedList512Bytes<float4> Steps(in Held held)
         {
             using var result = new NativeReference<FixedList512Bytes<float4>>(Allocator.TempJob);
@@ -217,12 +218,26 @@ namespace SpaceJunkyard.Presentation
 
         private readonly float3 Even(in FoldLine line, float3 spot)
         {
-            if (Symmetry.Step <= 0)
+            if (Symmetry.Step <= 0 || !OnHull(spot))
             {
                 return spot;
             }
             var angle = Angle(line, spot);
             return Reach(line, Turned(line, spot, math.round(angle / Symmetry.Step) * Symmetry.Step - angle));
+        }
+
+        // On the hull, the cabin or the fin. On another part the steps around them would be too far apart, and lead off it.
+        private readonly bool OnHull(float3 place)
+        {
+            var hull = math.min(ShipSolid.Hull.Distance(place), math.min(ShipSolid.Deck.Distance(place), ShipSolid.Fin.Distance(place)));
+            for (var i = 0; i < _ground.Clay.Pieces.Length; i++)
+            {
+                if (_ground.Clay.Pieces[i].Distance(place) < hull)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         // In degrees from straight up.
@@ -351,7 +366,7 @@ namespace SpaceJunkyard.Presentation
                 var steps = new FixedList512Bytes<float4>();
                 var line = Seat.Symmetry.Core.At(Place);
                 var angle = Angle(line, Place);
-                for (var step = 0f; step < 360; step += Symmetry.Step)
+                for (var step = 0f; step < 360 && Seat.OnHull(Place); step += Symmetry.Step)
                 {
                     var place = Seat.Reach(line, Turned(line, Place, step - angle));
                     Seat._ground.Surface(ref place, math.up(), Seat._stand);
