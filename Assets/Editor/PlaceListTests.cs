@@ -37,7 +37,7 @@ namespace SpaceJunkyard.Tests
             foreach (var action in new[] { OrderAction.Sell, OrderAction.Refuel, OrderAction.Refit, OrderAction.None })
             {
                 var trip = List(Ship(), action, place).Single().Trip;
-                Assert.AreEqual(Trip(place.Berth).Remaining, trip.Remaining, action.ToString());
+                Assert.AreEqual(Trip(place.Berth(action)).Remaining, trip.Remaining, action.ToString());
             }
             var relay = Station(2, 60, 0.5, StationRoles.None);
             Assert.AreEqual(Trip(relay.Pocket).Remaining, List(Ship(), OrderAction.None, relay).Single().Trip.Remaining,
@@ -51,8 +51,8 @@ namespace SpaceJunkyard.Tests
             var buyer = Station(1, to, 2, StationRoles.Buys);
             var refill = Station(2, depot, 4, StationRoles.Refuels);
             var ship = Ship(from, tank: 100);
-            var needed = OrbitTransfer.Plan(ship.Orbit, buyer.Berth, Mass).TotalDeltaV +
-                OrbitTransfer.Plan(buyer.Berth, refill.Berth, Mass).TotalDeltaV;
+            var needed = OrbitTransfer.Plan(ship.Orbit, buyer.BuyerBerth, Mass).TotalDeltaV +
+                OrbitTransfer.Plan(buyer.BuyerBerth, refill.DepotBerth, Mass).TotalDeltaV;
             ship.Craft.Fuel.Remaining = needed * 1.001;
             Assert.AreEqual(PlaceBlock.None, List(ship, OrderAction.Sell, buyer, refill).Single().Block);
             ship.Craft.Fuel.Remaining = needed * 0.999;
@@ -64,11 +64,31 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AStationWithTwoBerthsIsReachedAtTheOneForTheOrder()
+        {
+            var place = Station(1, 60, 0.5, Everything);
+            place.BuyerBerth = place.DepotBerth.Offset(0.3);
+            foreach (var (action, berth) in new[]
+                     {
+                         (OrderAction.Refuel, place.DepotBerth), (OrderAction.Sell, place.BuyerBerth), (OrderAction.Refit, place.BuyerBerth)
+                     })
+            {
+                Assert.AreEqual(Trip(berth).Remaining, List(Ship(), action, place).Single().Trip.Remaining, action.ToString());
+            }
+            var trip = Trip(place.BuyerBerth).TotalDeltaV;
+            var onward = OrbitTransfer.Plan(place.BuyerBerth, place.DepotBerth, Mass).TotalDeltaV;
+            Assert.Greater(onward, 1e-4);
+            var offer = List(Ship(fuel: trip + onward / 2), OrderAction.Sell, place).Single();
+            Assert.AreEqual(PlaceBlock.LowFuel, offer.Block, "The pump is a trip away");
+            Assert.AreEqual(trip + onward, offer.Needed, 1e-6);
+        }
+
+        [Test]
         public void RefuelNeedsOnlyTheWayThere()
         {
             var depot = Station(1, 60, 2, StationRoles.Refuels);
             var ship = Ship(tank: 100);
-            var needed = Trip(depot.Berth).TotalDeltaV;
+            var needed = Trip(depot.DepotBerth).TotalDeltaV;
             ship.Craft.Fuel.Remaining = needed * 1.001;
             Assert.AreEqual(PlaceBlock.None, List(ship, OrderAction.Refuel, depot).Single().Block);
             ship.Craft.Fuel.Remaining = needed * 0.999;
@@ -111,7 +131,7 @@ namespace SpaceJunkyard.Tests
         {
             var buyer = Station(1, 44, 2, StationRoles.Buys);
             var ship = Ship(tank: 100, fuel: 0);
-            ship.Orbit = buyer.Berth;
+            ship.Orbit = buyer.BuyerBerth;
             var offer = List(ship, OrderAction.Sell, buyer).Single();
             Assert.AreEqual((PlaceBlock.None, 0d, 0d, 0d), (offer.Block, offer.Fuel, offer.Needed, offer.Seconds));
         }
@@ -125,7 +145,7 @@ namespace SpaceJunkyard.Tests
             ship.Craft.Weight = new ShipWeight { Dry = 8.6, PerCell = 0.1, PerFuel = 13.333333, Exhaust = 0.73, Rated = 9.6 };
             ship.Craft.Cargo = new ShipCargo { Capacity = 24 };
             var weight = ship.Craft.Weight;
-            var onward = OrbitTransfer.Plan(pocket.Pocket, depot.Berth, Mass).TotalDeltaV;
+            var onward = OrbitTransfer.Plan(pocket.Pocket, depot.DepotBerth, Mass).TotalDeltaV;
             var trip = Trip(pocket.Pocket).TotalDeltaV;
             var asItCame = weight.Needed(trip, 0, weight.Needed(onward, 0));
             var loaded = weight.Needed(trip, 0, weight.Needed(onward, 24));
@@ -148,7 +168,7 @@ namespace SpaceJunkyard.Tests
             dear.FuelPrice = 600;
             dear.CellPrice = 10;
             var ship = Ship(tank: 0.15, fuel: 0);
-            ship.Orbit = dear.Berth;
+            ship.Orbit = dear.BuyerBerth;
             ship.Craft.Cargo = new ShipCargo { Capacity = 24, Count = 20 };
             var offers = List(ship, OrderAction.None, cheap, dear);
             Assert.AreEqual((0L, 140L), (offers[0].Price, offers[0].Income));
@@ -174,7 +194,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(trip.Trip.Remaining, trip.Seconds);
             place.PocketReadyIn = trip.Seconds + 50;
             Assert.AreEqual(place.PocketReadyIn, List(Ship(), OrderAction.Collect, place).Single().Seconds);
-            Assert.AreEqual(Trip(place.Berth).Remaining, List(Ship(), OrderAction.Refuel, place).Single().Seconds,
+            Assert.AreEqual(Trip(place.DepotBerth).Remaining, List(Ship(), OrderAction.Refuel, place).Single().Seconds,
                 "The berth does not wait for cells");
         }
 
@@ -217,7 +237,8 @@ namespace SpaceJunkyard.Tests
                 later.Orbit = Moved(ship.Orbit, seconds);
                 var after = List(later, OrderAction.None, places.Select(place =>
                 {
-                    place.Berth = Moved(place.Berth, seconds);
+                    place.DepotBerth = Moved(place.DepotBerth, seconds);
+                    place.BuyerBerth = Moved(place.BuyerBerth, seconds);
                     place.Pocket = Moved(place.Pocket, seconds);
                     return place;
                 }).ToArray());
@@ -265,8 +286,8 @@ namespace SpaceJunkyard.Tests
             var station = new Orbiter(radius, angle);
             return new Place
             {
-                Station = Named(index), Body = Earth, Roles = roles, Open = true, Berth = station.Offset(3.5 / radius),
-                Pocket = station.Offset(-7.7 / radius)
+                Station = Named(index), Body = Earth, Roles = roles, Open = true,
+                DepotBerth = station.Offset(3.5 / radius), BuyerBerth = station.Offset(3.5 / radius), Pocket = station.Offset(-7.7 / radius)
             };
         }
 

@@ -38,7 +38,9 @@ namespace SpaceJunkyard.World.Garbage
         public Entity Body;
         public StationRoles Roles;
         public bool Open;
-        public Orbiter Berth;
+        // A station keeps ships that refuel and ships that sell at a distance of its own for each.
+        public Orbiter DepotBerth;
+        public Orbiter BuyerBerth;
         public Orbiter Pocket;
         public bool BerthTaken;
         public bool PocketTaken;
@@ -47,6 +49,12 @@ namespace SpaceJunkyard.World.Garbage
         // For each unit that ShipFuel counts. Free is a price too.
         public double FuelPrice;
         public long CellPrice;
+
+        // Where a ship with this order waits. One that is just looking around goes to the pump, if there is one.
+        internal readonly Orbiter Berth(OrderAction action)
+        {
+            return action is OrderAction.Sell or OrderAction.Refit || (Roles & StationRoles.Refuels) == 0 ? BuyerBerth : DepotBerth;
+        }
     }
 
     // What a ship weighs and holds as it sets off.
@@ -171,7 +179,7 @@ namespace SpaceJunkyard.World.Garbage
                 return offer;
             }
             var craft = ship.Craft;
-            var goal = pocket ? place.Pocket : place.Berth;
+            var goal = pocket ? place.Pocket : place.Berth(action);
             offer.Trip = OrbitTransfer.Plan(ship.Orbit, goal, ship.Mass, craft.BurnSeconds, ship.Preparation);
             offer.Seconds = math.max(offer.Trip.Remaining, action == OrderAction.Collect ? place.PocketReadyIn : 0);
             offer.Fuel = craft.Weight.Spent(offer.Trip.TotalDeltaV, craft.Cargo.Count, craft.Fuel.Remaining);
@@ -215,7 +223,7 @@ namespace SpaceJunkyard.World.Garbage
             foreach (var depot in places)
             {
                 if (IsDepot(depot, ship.Body) && full.CanSpend(craft.Needed(
-                        OrbitTransfer.Plan(depot.Berth, goal, ship.Mass).TotalDeltaV, reserve)))
+                        OrbitTransfer.Plan(depot.DepotBerth, goal, ship.Mass).TotalDeltaV, reserve)))
                 {
                     return PlaceBlock.LowFuel;
                 }
@@ -232,7 +240,7 @@ namespace SpaceJunkyard.World.Garbage
             {
                 if (IsDepot(depot, ship.Body))
                 {
-                    least = math.min(least, OrbitTransfer.Plan(from, depot.Berth, ship.Mass).TotalDeltaV);
+                    least = math.min(least, OrbitTransfer.Plan(from, depot.DepotBerth, ship.Mass).TotalDeltaV);
                 }
             }
             return least;

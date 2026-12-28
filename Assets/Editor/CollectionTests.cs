@@ -284,8 +284,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
             Assert.AreEqual(0, manager.GetComponentData<ShipEnergy>(ship).Deployment);
             Assert.AreEqual(62, manager.GetComponentData<ShipEnergy>(ship).Remaining);
-            Assert.AreEqual((0d, 0.15), (manager.GetComponentData<ShipFuel>(ship).Remaining, manager.GetComponentData<Collector>(ship).Refill.Due),
-                "Bought, and flows in from the next step on");
+            Assert.AreEqual(2 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8, "It pumps once the wings are folded");
+            Assert.AreEqual(118 * 0.15 / 120, manager.GetComponentData<Collector>(ship).Refill.Due, 1e-8);
 
             var battery = manager.GetComponentData<ShipEnergy>(ship);
             battery.Remaining = 0.25;
@@ -299,13 +299,13 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(CollectionPhase.PausedRefill, manager.GetComponentData<Collector>(ship).Phase);
             Assert.AreEqual(0.75 / 8, manager.GetComponentData<ShipEnergy>(ship).Deployment, 1e-6);
-            Assert.AreEqual(0.25 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
+            Assert.AreEqual(2.25 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
             manager.SetEnabled(sun, true);
             SolarTick(world, 8);
             Assert.AreEqual(1.5, manager.GetComponentData<ShipEnergy>(ship).Remaining, 1e-6);
             SolarTick(world, 12);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
-            Assert.AreEqual(1 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
+            Assert.AreEqual(3 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
         }
 
         [TestCase(false)]
@@ -667,7 +667,7 @@ namespace SpaceJunkyard.Tests
                 depot.Berth(manager.GetComponentData<Orbiter>(trip.Target))));
             Assert.AreEqual(0, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
             TickOrder(world, 1);
-            TickOrder(world, 60);
+            TickOrder(world, 59);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
             Assert.AreEqual(0.075, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
             TickOrder(world, 61);

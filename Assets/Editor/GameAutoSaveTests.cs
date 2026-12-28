@@ -100,6 +100,18 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AGameOfAnEarlierVersionIsNotOfferedAndANewOneIsSaved()
+        {
+            Store(Take(Flying()), GameSaves.Version - 1);
+            var slot = new AutoSlot(_disk);
+            Assert.IsFalse(Load(slot).Loadable);
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            var next = Take(Flying());
+            Assert.IsNull(Done(slot.SaveAsync(next)));
+            Assert.AreEqual(next.Game, Load(new AutoSlot(_disk)).Save.Game);
+        }
+
+        [Test]
         public void ADamagedGameOffersTheStateBeforeItAndBothAreKept()
         {
             var save = Take(Flying());
