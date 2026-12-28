@@ -1,0 +1,147 @@
+# Shipyard
+
+Where a ship is designed, checked and paid for. The scene is [Shipyard](../../Assets/Scenes/Shipyard.unity). It opens for a new game, and on top of a paused flight for a refit.
+
+```mermaid
+flowchart TB
+    Data["Catalogue and part files"] --> Draft["Design on the bench<br/>ShipDraft"]
+    Draft --> Clay["Clay on the screen<br/>ClaySurface"]
+    Draft --> Check["Check on the workers<br/>ShipCheck"]
+    Check --> Verdict["Verdict<br/>ShipInspection"]
+    Verdict -->|"new game"| Launch["ShipLaunch"]
+    Verdict -->|"docked ship"| Refit["ShipRefit"]
+    Launch --> Ledger["LedgerSystem<br/>pays or refuses"]
+    Refit --> Ledger
+```
+
+| To change | Read |
+|---|---|
+| What a part is, what it looks like, where it may stay | [Parts](Parts.md) |
+| What a design is worth, and what stops a launch | [Figures](#figures-of-a-design), [Launch](#what-stops-a-launch) |
+| Refits and files | [Refit](#refit), [Blueprints](#blueprints-and-files) |
+| Hands, keys, the view, the dock | [The bench](Bench.md) |
+| How clay is made | [Clay workshop](../Clay/) |
+
+## Where it lives
+
+| Job | Types |
+|---|---|
+| **The design**, without any screen | `ShipBlueprint`, `ShipDraft`, `ShipSpecs`, `ShipCatalog`, `Economy` |
+| **Judging it** | `ShipCheck` with `ShipAttachment`, `WingClearance` and `ShipBalance`; `FirstTrip`; `ShipInspection` |
+| **The scene** | `Shipyard`, one class in several files: hands, handles, refit, look, cheats |
+| **Panels** | `ShipyardHud`, `YardVerdict`, `PartsFilter`, `DesignList` |
+| **Files** | `ShipBlueprintFile` writes and reads, `ShipFile` lists |
+
+## Figures of a design
+
+**Nothing derived is ever stored.** A blueprint holds parts and places. Price, weight and abilities are added up from the [catalogue](Parts.md#the-catalogue) each time by `ShipSpecs`:
+
+| Figure | How parts add up |
+|---|---|
+| Price, dry weight, cargo, fuel, energy, sunlight charge, drain in shadow | Sum |
+| Burn time, time to collect a piece | Side by side: two boosters of 16 s need 8 s |
+| Time to fold the panels | The slowest one |
+
+- **Burn time** then follows from the balance: `ShipBalance` throttles the engines until they push without turning the ship, and a throttled engine counts for less.
+- **Burn time, weight and flights are shown for a full tank and a full hold,** the heaviest the ship gets. Boosters are rated for 9.6 t, which is Mochi with a full tank and an empty hold.
+- **Flights** is the range of a full tank, divided by the change of speed from the parking orbit to the first ring. **< 1** means that the ship has to refuel on its first trip.
+
+| Design | Price | Cells | Full weight | Flights |
+|---|---:|---:|---:|---:|
+| Mochi, the reference | $800 | 24 | 12 t | 3 |
+| With a second tank | $950 | 24 | 14.4 t | 6 |
+| With the large hold instead of the standard one | $950 | 40 | 14.2 t | 2 |
+
+A new game starts with $1,000, so it can have one of the two upgrades, not both. `ShipDraftTests` holds these prices and flights. Each further tank adds fewer flights, because the ship carries that fuel too (`WeightTests`).
+
+**To tune:** [Economy](../../Assets/Settings/Economy.asset) has the starting money, the price of a cell, the weights and the exhaust speed. Prices and abilities of parts are in the catalogue.
+
+## What stops a launch
+
+The worst reason decides what the button looks like. `ShipInspection.State` holds the order:
+
+| Order | Reason | Known | Button |
+|---|---|---|---|
+| 1 | **A part is loose:** it does not reach the hull, directly or through others | After the check | Grey, mistake |
+| 1 | **Solar wings have no room** for the mast or the panels | After the check | Grey, mistake |
+| 1 | **No balanced push:** no direction in which the engines push without turning the ship. Tanks and holds may be full or empty | After the check | Grey, mistake |
+| 2 | **Too expensive** | At once | Grey, money |
+| 3 | **Something is missing:** booster, tank, solar wing, collector or hold. The battery must hold two ignitions, 20 units | At once | Grey, incomplete |
+| 3 | **Not enough fuel for a first trip,** a pickup and a sale with refills on the way (`FirstTrip`) | After the check | Grey, incomplete |
+| 3 | **A refit could not reach a depot** with the fuel and cargo aboard | After the check | Grey, incomplete |
+| 4 | Still checking | | Dots |
+| 5 | None | | Green |
+
+- **The design panel lists every reason,** mistakes first (`YardVerdict`). The button only shows the worst.
+- **A missing engine partner is no mistake.** The balance is only reported once nothing else is missing, so a half-built ship is not called wrong.
+- **One check runs at a time**, on worker threads. A change stops the one under way, and only the newest design is judged. A part in hand is not checked until it is let go.
+- **Launch may be pressed early.** The press waits for the check. A change to the design cancels it.
+- **Then it waits for the clay** of the last edit, but not for the lighter mesh. Money moves only after that.
+- `FirstTrip` tries every debris pocket as the first one, because the player may leave at any time. **It has a copy of the ring:** nine stations at radius 44. `ShipyardTests` compares it with the real scene, so both change together.
+
+**Who decides.** The yard asks, and `LedgerSystem` pays or refuses. It looks again at equipment and money, and for a refit also at the berth, the fuel and the cargo. It knows no clay: **loose parts and blocked wings are caught only by the yard.** Any new way to buy a design has to run `ShipCheck` first.
+
+A launch from the yard always starts a new game. The blueprint, its clay and the money left over go to SampleScene with it. A second ship is bought in flight instead, as a copy of one that already flies (`ShipLaunch.RequestTwin`).
+
+## Refit
+
+`RefitBay` opens the yard on top of the flight. As long as it exists, the simulation stands still.
+
+| Rule | Reason |
+|---|---|
+| Only after a sale, while the ship waits in the buyer's berth, with power and without an open order (`RefitBay.Admits`) | A ship with an order to finish is never changed |
+| The price of the old parts counts towards the new design, but never turns into cash (`YardBudget`) | Parts can be replaced, not sold |
+| Moving parts and changing joins is free | Only the list of parts has a price |
+| One paid design for each visit | `RefitBay.Paid` remembers it |
+| The tank keeps its share of fuel, the battery its charge, up to the new size | Swapping parts back and forth must not make fuel |
+| A hold may not get smaller than the cargo in it | Cargo never vanishes |
+
+- **Cancel** changes nothing. **Reset** goes back to the ship that arrived.
+- Cost shows what the refit costs. Cargo and flights show the old value, an arrow and the new one.
+- A ship with 128 parts is full: one has to go before another fits.
+- **A ship without a blueprint cannot be refitted.** That is the Mochi of a SampleScene opened directly, which keeps its own model and settings.
+
+`ShipRefitTests` holds these rules in a small world, `ShipyardRefitTests.cs` in the real scenes.
+
+## Blueprints and files
+
+A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for new parts, and the parts: ID, position, rotation and join. [Mochi.json](../../Assets/Ships/Mochi.json) is the reference. The clay workshop does not read blueprints.
+
+| Limit | Value | Reason |
+|---|---|---|
+| Parts | 128 with the hull | The fixed lists of the clay and the check hold 127 more |
+| Middle of a part, from the hull's | 5.6 along, 5.5 across, 2 up or down | The build area. The camera frames it |
+| Name | 61 bytes in UTF-8 | The flight keeps it in a `FixedString64Bytes` |
+| File | 64 KB, 64 levels deep | A damaged file must not use up the memory |
+
+**Versions.** The number is 2. Raise it with every new join or higher limit, or older builds call such a ship damaged instead of newer.
+
+- Version 1 had one join for the whole ship: a `Blend` of 0 made every part hard, anything else soft. Such files still open and look the same.
+- Designs with the old pair of wings, `solar.wings`, no longer open, whatever their version.
+- Builds from before the present limits refuse a larger ship and leave its file alone.
+
+**Saving** writes one design to `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive.
+
+1. The design goes to a second file, which reaches the disk before it takes the place of the first. After a crash, the next save or look at the list finishes the job.
+2. **A file that cannot be read is never written over.** It stays as `draft.unreadable-1.json` and so on, because a newer build may still open it.
+3. The list shows Mochi first, then the player's design, then such copies, each with its reason: newer version, unknown part, damaged, or in use (`ShipFault`).
+4. Only copies and files that do not open can be deleted. A good save and a file in use cannot.
+
+Saved games keep designs of their own, apart from this file: see [Orbital salvage](../Salvage/README.md#your-game-is-kept). `ShipBlueprintTests` and `ShipFileTests` hold all of this.
+
+**Size in flight.** A ship whose clay reaches more than 1.5 flight units from its centre waits that much farther ahead of a station (`StationBerth.Dock`). The feet of its wings count, masts and panels do not. Mochi keeps the usual berth, and so does every design that fits the old area of 2.8 by 2.75, give or take 0.13 for parts in its corners.
+
+## Tests
+
+| Change | Run |
+|---|---|
+| Prices, weights, abilities | `ShipDraftTests`, `ShipLaunchTests`, `WeightTests` |
+| Engines and balance | `ShipBalanceTests`, `CentreOfMassTests` |
+| Loose parts, joins | `ShipAttachmentTests`, `PartJoinTests` |
+| Room for the wings | `ShipLaunchTests`, `PanelSpaceTests` |
+| What a part carries along | `ShipCarryTests` |
+| Limits, large ships | `BigShipTests`, `LargerAreaTests` |
+| Files | `ShipBlueprintTests`, `ShipFileTests` |
+| The yard as a player uses it | `ShipyardTests`, [one class in many files](../Setup/README.md#verify) |
+
+[Documentation](../) · [Parts](Parts.md) · [The bench](Bench.md) · [Clay workshop](../Clay/) · [Orbital salvage](../Salvage/)

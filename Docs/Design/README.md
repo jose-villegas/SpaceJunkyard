@@ -1,6 +1,6 @@
 # Design
 
-What the game is going to be, why each rule is the way it is, and which code it meets. What exists today is described in [Orbital salvage](../Salvage/) and [Clay workshop](../Clay/).
+What the game is going to be, why each rule is the way it is, and which code it meets. What exists today is described in [Orbital salvage](../Salvage/), [Shipyard](../Shipyard/) and [Clay workshop](../Clay/).
 
 **The player runs a transport company whose cargo is trash.** Ships clear the debris around stations and deliver it. Places grow from what they receive, and the company grows with them into a network of ships the player designed.
 

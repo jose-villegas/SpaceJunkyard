@@ -64,7 +64,10 @@ A change that needs one of these orders has to declare it.
 |---|---|
 | Anything for the first time: run, build, test | [Setup](Setup/) |
 | Orbits, orders, energy, fuel, stations, saves | [Orbital salvage](Salvage/) |
-| Parts, blueprints, the yard, clay meshes | [Clay workshop](Clay/) |
+| The yard, designs, launch checks, refits | [Shipyard](Shipyard/) |
+| Parts: numbers, shapes, where they may stand | [Parts](Shipyard/Parts.md) |
+| Hands and view in the yard, the dock | [The bench](Shipyard/Bench.md) |
+| Clay meshes and the look of clay | [Clay workshop](Clay/) |
 | Sound and vibration | [Sound](Sound/) |
 | What the game is going to be, and why | [Design](Design/) |
 

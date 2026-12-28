@@ -30,6 +30,7 @@ Use the **PC** profile at **30 simulated frames/s**. Each filename below is rela
 - [Launcher](README.md) · Capture `launcher` and then `language` with Settings open. Resize to 1088 × 612.
 - [ClayStudy](../Clay/) · `mochi` is the opening view, center-cropped to 1600 × 775. Press **Space** for `modules`. Reset and zoom in six steps for `detail`. Resize both to 960 × 540.
 - [ClayWorkshop](../Clay/) · Hide controls with **H**, then press **T**. Capture the lower booster attached, detached and rejoined farther forward. Place three 540 px square center crops side by side for `assembly`.
+- [Parts](../Shipyard/Parts.md) · `place` is not from the kit. It is three frames of one drag in the yard, cropped to the ship and placed side by side: a booster on the side of the hull, farther aft, and over the cabin, where it may not stay.
 - `Rendering/wings` comes from a preview scene that is gone. The kit leaves it as it is.
 - [SampleScene](../Salvage/) · At **1×**, capture `orbit` 1.4 seconds after the ship appears. Capture the habitat again 2 and 8.5 seconds later. For `release`, crop each frame at (1110, 362) to 460 × 395 and place the crops side by side.
 - Open the speeds with the **clock** and the graph with the **orbit** icon below it, then tap **Collect**. Use **1×** for both burns: capture `departure` at apogee 36 and `circularization` at perigee 35. During the coast, use **120×** for `transfer` at 45% of the radial climb and `approach` with 140 simulation seconds remaining. Capture `pickup` at the first cell. Resize full views to 1440 × 810.
