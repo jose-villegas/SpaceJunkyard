@@ -8,132 +8,57 @@ using Direction = UnityEngine.UIElements.NavigationMoveEvent.Direction;
 
 namespace SpaceJunkyard.Presentation
 {
-    // A button on top of the list of parts opens the kinds to choose from inside the list, above the cards. The chosen kind
-    // chosen again shows everything. The cards stay in catalogue order. The filter lives exactly as long as this visit to
-    // the yard.
+    // The kinds of parts to choose from. The chosen kind chosen again shows everything. The cards stay in catalogue order. The
+    // filter lives exactly as long as this visit to the yard.
     internal sealed class PartsFilter
     {
-        private readonly VisualElement _panel;
+        private readonly TrayChoice _choice;
         private readonly VisualElement _tray;
-        private readonly VisualElement _shelf;
         private readonly VisualElement _included;
-        private readonly VisualElement _actions;
         private readonly IReadOnlyList<(ShipModule Module, Button Card)> _cards;
-        private readonly Button _handle;
         private readonly FilterIcon _icon = new();
         // The sign before this one, on its way out.
         private readonly FilterIcon _past = new();
-        private readonly ScrollView _options;
-        private readonly EdgeFades _fades;
-        private readonly List<Button> _buttons = new();
-        // Around the buttons. These grow, and leave the size of the buttons to a press.
-        private readonly List<VisualElement> _slots = new();
-        // What a finger finds of each while it grows, and from where across it that grows.
-        private readonly List<FingerArea> _areas = new();
-        private readonly List<float> _origins = new();
-        // How far the choices are open, the new sign is there, and the cards of a new choice are.
-        private readonly Glide _growth;
+        // How far the new sign is there, and the cards of a new choice are.
         private readonly Glide _sign;
         private readonly Glide _fresh;
-        private readonly Action _beforeOpen;
         private readonly Action _chosen;
-        private readonly Action<EventBase> _pressed;
-        private readonly Action _closed;
         private ILocalizer _text;
         private Button _first;
-        // The kind the list shows, or null for all of them.
-        private Button _current;
+        // The kind the list shows, or none for all of them.
         private PartKind _kind;
-        // What the cards make way for, also while they come back.
-        private int _room;
-        private bool _covers;
-        // The choices have the keys. Whatever takes them away closes the filter.
-        private bool _focused;
-        // The button gets the keys back.
-        private bool _returned;
 
-        internal bool IsOpen { get; private set; }
-
-        // The way a button of the yard is pressed, and named for whoever asks, is up to the yard.
-        internal PartsFilter(VisualElement root, IReadOnlyList<(ShipModule Module, Button Card)> cards,
-            Action<Button, Action> connect, Action beforeOpen, Action chosen, Action<EventBase> pressed, Action closed)
+        internal PartsFilter(VisualElement root, IReadOnlyList<(ShipModule Module, Button Card)> cards, TrayChoice choice, Action chosen)
         {
-            _panel = root.Q("parts");
+            _choice = choice;
             _tray = root.Q("tray");
-            _shelf = root.Q("shelf");
             _included = root.Q("included");
-            _actions = root.Q("actions");
-            _handle = root.Q<Button>("parts-filter");
-            _options = root.Q<ScrollView>("filter-options");
             _cards = cards;
-            _beforeOpen = beforeOpen;
             _chosen = chosen;
-            _pressed = pressed;
-            _closed = closed;
-            _growth = new Glide(_panel, Grow);
-            _sign = new Glide(_panel, share =>
+            var panel = root.Q("parts");
+            _sign = new Glide(panel, share =>
             {
                 _icon.style.opacity = share;
                 _past.style.opacity = 1 - share;
             });
             var stock = root.Q("stock");
-            _fresh = new Glide(_panel, share => stock.style.opacity = share);
-            _handle.Add(_icon);
+            _fresh = new Glide(panel, share => stock.style.opacity = share);
+            choice.Handle.Add(_icon);
             _past.style.opacity = 0;
-            _handle.Add(_past);
-            connect(_handle, Toggle);
-            _options.contentContainer.AddToClassList("filter-grid");
-            _fades = EdgeFades.Watch(_options);
+            choice.Handle.Add(_past);
             AddChoices();
-            root.RegisterCallback<PointerDownEvent>(Outside, TrickleDown.TrickleDown);
-            root.RegisterCallback<FocusInEvent>(evt =>
-            {
-                if (_focused && evt.target is VisualElement item && item != _handle && !_options.Contains(item))
-                {
-                    Close(false);
-                }
-            });
-            _panel.RegisterCallback<NavigationMoveEvent>(Move, TrickleDown.TrickleDown);
-            _tray.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
+            panel.RegisterCallback<NavigationMoveEvent>(Move, TrickleDown.TrickleDown);
         }
 
         internal void Translate(ILocalizer text)
         {
             _text = text;
-            foreach (var button in _buttons)
+            foreach (var button in _choice.Buttons)
             {
                 var caption = text.Get("filter." + button.name.Substring("filter-".Length));
-                button.Q<Label>().text = caption;
-                button.tooltip = caption;
+                TrayChoice.Name(button, caption);
             }
             NameHandle();
-        }
-
-        internal void Close(bool returnFocus)
-        {
-            if (!IsOpen)
-            {
-                return;
-            }
-            IsOpen = _focused = false;
-            ButtonRole.Mark(_handle, "open", false);
-            LetPick(false);
-            _shelf.style.marginTop = 0;
-            _growth.Go(0, UiMotion.Short);
-            _closed();
-            if (returnFocus && _handle.focusController.focusedElement != _handle)
-            {
-                _returned = true;
-                _handle.Focus();
-            }
-        }
-
-        // True once after the button got the keys back. The player just used it, so it need not be named.
-        internal bool GotBack(Button button)
-        {
-            var back = _returned && button == _handle;
-            _returned = false;
-            return back;
         }
 
         private void AddChoices()
@@ -151,39 +76,20 @@ namespace SpaceJunkyard.Presentation
 
         private void AddChoice(PartKind kind)
         {
-            var button = new Button { name = "filter-" + kind.ToString().ToLowerInvariant() };
             var icon = new FilterIcon();
             icon.Show(kind);
-            button.AddToClassList("filter-choice");
-            button.AddToClassList(ButtonRole.Choice);
-            button.Add(icon);
-            button.Add(new Label { pickingMode = PickingMode.Ignore });
-            Action select = () => Select(button, kind);
-            button.clicked += () => GameSound.Press(select);
-            button.clickable.clickedWithEventInfo += _pressed;
-            _areas.Add(new FingerArea(button));
-            _origins.Add(0);
-            var slot = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
-            slot.AddToClassList("filter-slot");
-            slot.Add(button);
-            _options.Add(slot);
-            _slots.Add(slot);
-            _buttons.Add(button);
+            _choice.Add("filter-" + kind.ToString().ToLowerInvariant(), icon, button => Select(button, kind));
         }
 
         private void Select(Button choice, PartKind kind)
         {
-            if (!IsOpen)
+            var all = choice == _choice.Current;
+            _choice.Current = all ? null : choice;
+            foreach (var button in _choice.Buttons)
             {
-                return;
+                ButtonRole.Mark(button, "active", button == _choice.Current);
             }
-            var all = choice == _current;
-            _current = all ? null : choice;
-            foreach (var button in _buttons)
-            {
-                ButtonRole.Mark(button, "active", button == _current);
-            }
-            ButtonRole.Mark(_handle, "active", !all);
+            ButtonRole.Mark(_choice.Handle, "active", !all);
             _past.Show(_kind);
             _kind = all ? PartKind.None : kind;
             _icon.Show(_kind);
@@ -203,165 +109,20 @@ namespace SpaceJunkyard.Presentation
             }
             _chosen();
             _fresh.Restart(UiMotion.Short);
-            Close(true);
+            _choice.Close(true);
         }
 
         private void NameHandle()
         {
             if (_text != null)
             {
-                _handle.tooltip = _text.Format("yard.filter", "kind", _current == null ? _text.Get("filter.all") : _current.tooltip);
-            }
-        }
-
-        private void Toggle()
-        {
-            if (IsOpen)
-            {
-                Close(true);
-                return;
-            }
-            // A second finger cannot change the list underneath a held part.
-            for (var i = 0; i < PointerId.maxPointers; i++)
-            {
-                if (_tray.panel.GetCapturingElement(i) is VisualElement held && held != _handle)
-                {
-                    GameSound.Await();
-                    return;
-                }
-            }
-            _beforeOpen();
-            IsOpen = true;
-            ButtonRole.Mark(_handle, "open", true);
-            Arrange();
-            LetPick(true);
-            _growth.Go(1, UiMotion.Middle);
-            _options.scrollOffset = Vector2.zero;
-            // They take the keys once they are laid out.
-            _handle.schedule.Execute(() =>
-            {
-                if (IsOpen)
-                {
-                    (_current ?? _buttons[0]).Focus();
-                    _focused = true;
-                }
-            });
-        }
-
-        private void Outside(PointerDownEvent evt)
-        {
-            if (!IsOpen || evt.target is not VisualElement target || _handle.Contains(target) || target == _handle)
-            {
-                return;
-            }
-            if (_options.Contains(target) || target == _options)
-            {
-                return;
-            }
-            Close(true);
-            // A press that dismisses the options over a card, the ship or what can be done with a part ends here.
-            if (target.name == "space" || target == _panel || target == _tray || _tray.Contains(target) || _actions.Contains(target))
-            {
-                End(evt);
-            }
-        }
-
-        private void End(PointerDownEvent evt)
-        {
-            evt.StopPropagation();
-            _tray.focusController.IgnoreEvent(evt);
-        }
-
-        private void Arrange()
-        {
-            if (!IsOpen || float.IsNaN(_tray.layout.width) || _tray.layout.width <= 0)
-            {
-                return;
-            }
-            var grid = FilterGrid.Fit(_tray.layout.width, _tray.layout.height, _buttons.Count);
-            var width = grid.Width + 2 * FilterGrid.Rim;
-            // Each grows from its point closest to the button that opens them, which lies above.
-            var from = _handle.parent.layout.x + _handle.layout.center.x - (_tray.layout.width - grid.Width) / 2;
-            _options.style.width = width;
-            // Rounded to pixels the last row can end a little lower, which is no reason to scroll or to fade.
-            _options.style.height = grid.Height + 1;
-            _options.style.left = (_tray.layout.width - width) / 2;
-            // It only cuts where the choices scroll. Elsewhere their shadows fall on the panel.
-            _options.contentViewport.style.overflow = _options.style.overflow = grid.Scrolls ? Overflow.Hidden : Overflow.Visible;
-            _options.contentContainer.style.paddingLeft = FilterGrid.Rim;
-            // A rounded viewport can be a fraction narrower than the row, which must not wrap for it.
-            _options.contentContainer.style.width = width + 1;
-            _options.EnableInClassList("narrow-labels", grid.Button < FilterGrid.Widest);
-            for (var i = 0; i < _buttons.Count; i++)
-            {
-                var column = i % FilterGrid.Columns;
-                _slots[i].style.width = grid.Button;
-                _slots[i].style.marginRight = column == FilterGrid.Columns - 1 ? 0 : FilterGrid.Gap;
-                _slots[i].style.marginTop = i < FilterGrid.Columns ? 0 : FilterGrid.Gap;
-                _origins[i] = Mathf.Clamp(from - column * (grid.Button + FilterGrid.Gap), 0, grid.Button);
-                _slots[i].style.transformOrigin = new TransformOrigin(_origins[i], 0);
-            }
-            (_room, _covers) = (grid.Room, grid.Covers);
-            _shelf.style.marginTop = _covers ? 0 : _room;
-            Grow(_growth.At);
-        }
-
-        // Everything is laid out where it ends, at once. This only draws it on its way there.
-        private void Grow(float share)
-        {
-            var rests = !_growth.Running;
-            var travels = !rests && !UiMotion.Reduced;
-            _options.EnableInClassList("shown", IsOpen || !rests);
-            _options.style.opacity = rests ? StyleKeyword.Null : UiMotion.Seen(share);
-            var size = travels ? UiMotion.Grown(share) : StyleKeyword.Null;
-            for (var i = 0; i < _slots.Count; i++)
-            {
-                _slots[i].style.scale = size;
-                if (travels && IsOpen)
-                {
-                    _areas[i].Hold(UiMotion.Size(share), new Vector2(_origins[i], 0));
-                }
-                else
-                {
-                    _areas[i].Release();
-                }
-            }
-            var place = IsOpen && !_covers ? _room : 0;
-            _shelf.style.translate = travels ? new Translate(0, share * _room - place) : StyleKeyword.Null;
-            // Drawn higher than it lies, it would end too early. So it reaches further down, and the tray cuts it off.
-            _shelf.style.marginBottom = travels && place > 0 ? FilterGrid.End - place : StyleKeyword.Null;
-            // Where they make way altogether.
-            _shelf.style.opacity = rests || !_covers ? StyleKeyword.Null : 1 - share;
-            _tray.EnableInClassList("covered", _covers && IsOpen && rests);
-            if (rests)
-            {
-                // They were measured small.
-                _fades.Refresh();
-            }
-        }
-
-        // On its way out a choice can no longer be pressed, and the cards under it can.
-        private void LetPick(bool pick)
-        {
-            var mode = pick ? PickingMode.Position : PickingMode.Ignore;
-            foreach (var button in _buttons)
-            {
-                button.pickingMode = mode;
-            }
-            for (var window = _options.contentContainer; window != _tray; window = window.hierarchy.parent)
-            {
-                window.pickingMode = mode;
+                _choice.Handle.tooltip = _text.Format("yard.filter", "kind", _choice.Current == null ? _text.Get("filter.all") : _choice.Current.tooltip);
             }
         }
 
         private void Move(NavigationMoveEvent evt)
         {
-            if (evt.target is not Button button)
-            {
-                return;
-            }
-            var target = IsOpen ? NextOption(button, evt.direction) : NextCard(button, evt.direction);
-            if (target != null)
+            if (!_choice.IsOpen && evt.target is Button button && NextCard(button, evt.direction) is { } target)
             {
                 evt.StopPropagation();
                 _tray.focusController.IgnoreEvent(evt);
@@ -371,80 +132,15 @@ namespace SpaceJunkyard.Presentation
 
         private Button NextCard(Button from, Direction direction)
         {
-            if (from == _handle && direction is Direction.Down or Direction.Next)
+            if (from == _choice.Handle && direction is Direction.Down or Direction.Next)
             {
                 return _first;
             }
             if (direction == Direction.Up && _first != null && _tray.Contains(from) && Mathf.Abs(from.layout.y - _first.layout.y) < 1)
             {
-                return _handle;
+                return _choice.Handle;
             }
             return null;
-        }
-
-        private Button NextOption(Button from, Direction direction)
-        {
-            var i = _buttons.IndexOf(from);
-            return i < 0 ? _current ?? _buttons[0] : _buttons[FilterGrid.Next(i, _buttons.Count, direction)];
-        }
-    }
-
-    // Three choices to a row, as large as the panel lets them be.
-    internal readonly struct FilterGrid
-    {
-        internal const int Columns = 3;
-        internal const int Gap = 4;
-        internal const int Widest = 60;
-        // Pressed clay goes this far aside, and the window of the choices must not cut it.
-        internal const int Rim = 3;
-        private const int RowHeight = 48;
-        // What the choices leave free at either side at least.
-        private const int Side = 6;
-        // Between the choices and the cards, and between the cards and the end of the panel.
-        private const int Below = 6;
-        internal const int End = 13;
-        // Less than this of the cards is no use to anyone.
-        private const int LeastCards = 40;
-
-        internal readonly int Button;
-        internal readonly int Height;
-        internal readonly bool Covers;
-        internal readonly bool Scrolls;
-        internal int Width => Columns * Button + (Columns - 1) * Gap;
-        // What the cards make room for.
-        internal int Room => Height + Below;
-
-        private FilterGrid(int button, int height, bool covers, bool scrolls)
-        {
-            Button = button;
-            Height = height;
-            Covers = covers;
-            Scrolls = scrolls;
-        }
-
-        // More rows than there is room for scroll.
-        internal static FilterGrid Fit(float width, float height, int count)
-        {
-            var button = Mathf.Min(Widest, (Mathf.FloorToInt(width) - 2 * Side - (Columns - 1) * Gap) / Columns);
-            var rows = (count + Columns - 1) / Columns;
-            var most = Mathf.Max(RowHeight, Mathf.FloorToInt(height) - End);
-            var all = rows * (RowHeight + Gap) - Gap;
-            var high = Mathf.Min(all, most);
-            return new FilterGrid(button, high, most - high - Below < LeastCards, all > most);
-        }
-
-        // Where the keys go from here. Sideways they go through all of them, up and down they stop at the ends.
-        internal static int Next(int from, int count, Direction direction)
-        {
-            return direction switch
-            {
-                Direction.Next or Direction.Right => (from + 1) % count,
-                Direction.Previous or Direction.Left => (from + count - 1) % count,
-                // The last row may be a short one.
-                Direction.Down => from / Columns < (count - 1) / Columns ? Mathf.Min(count - 1, from + Columns) : from,
-                Direction.Up => from < Columns ? from : from - Columns,
-                _ => from
-            };
         }
     }
 }

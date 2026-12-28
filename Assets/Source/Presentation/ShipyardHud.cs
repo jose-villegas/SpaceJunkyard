@@ -84,6 +84,7 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _revealEnd;
         private readonly IVisualElementScheduledItem _keepEnd;
         private readonly EdgeFades _trayFades;
+        private readonly TrayChoice _kinds;
         private readonly PartsFilter _filter;
         private readonly ChoiceRow _tools;
         private readonly Label _tag;
@@ -338,7 +339,7 @@ namespace SpaceJunkyard.Presentation
             }
             // The note about the hull takes the cell after the last card, so seven cards and the note fit four rows.
             root.Q("modules").Add(root.Q("included"));
-            _filter = new PartsFilter(root, _cards, (button, pressed) =>
+            _kinds = new TrayChoice(root, "parts-filter", "filter-options", (button, pressed) =>
             {
                 NameOnRequest(button);
                 Connect(button, pressed);
@@ -349,7 +350,8 @@ namespace SpaceJunkyard.Presentation
                 _designs.Close();
                 HideNames();
                 _spent = 0;
-            }, () => Slide(-_slid), Spend, HideNames);
+            }, Spend, HideNames);
+            _filter = new PartsFilter(root, _cards, _kinds, () => Slide(-_slid));
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -563,7 +565,7 @@ namespace SpaceJunkyard.Presentation
         {
             _question = question;
             PutQuestion();
-            _filter.Close(false);
+            _kinds.Close(false);
             for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
             {
                 if (_root.panel.GetCapturingElement(pointer) is VisualElement held && _yard.Contains(held))
@@ -579,7 +581,7 @@ namespace SpaceJunkyard.Presentation
         // Mochi and the player's files, in place of the figures.
         internal void ShowDesigns(string mochi, IReadOnlyList<ShipFile> files)
         {
-            _filter.Close(false);
+            _kinds.Close(false);
             HideNames();
             _designs.Show(mochi, files);
             ShowActions();
@@ -967,7 +969,7 @@ namespace SpaceJunkyard.Presentation
         // Opens or folds a side panel. Where there is no room for both, opening one folds the other.
         private void Fold(string side)
         {
-            _filter.Close(false);
+            _kinds.Close(false);
             var open = !IsOpen(side);
             _yard.EnableInClassList(side + "-shut", !open);
             if (open && _yard.layout.width < RoomForBoth)
@@ -1063,9 +1065,9 @@ namespace SpaceJunkyard.Presentation
 
         private bool GoBack()
         {
-            if (_filter.IsOpen)
+            if (_kinds.IsOpen)
             {
-                GameSound.Press(() => _filter.Close(true));
+                GameSound.Press(() => _kinds.Close(true));
                 return true;
             }
             if (Asking)
@@ -1134,7 +1136,7 @@ namespace SpaceJunkyard.Presentation
             });
             button.RegisterCallback<FocusEvent>(_ =>
             {
-                if (!_designs.GotBack(button) && !_filter.GotBack(button))
+                if (!_designs.GotBack(button) && !_kinds.GotBack(button))
                 {
                     NameGlyph(button);
                 }
@@ -1210,7 +1212,7 @@ namespace SpaceJunkyard.Presentation
         {
             for (var item = target; item != null && item != _root; item = item.parent)
             {
-                if (!_filter.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
+                if (!_kinds.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
                 {
                     ShowName(item);
                     _nameEnd.ExecuteLater(NameShown);
