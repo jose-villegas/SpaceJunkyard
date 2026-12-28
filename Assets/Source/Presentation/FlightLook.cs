@@ -161,6 +161,7 @@ namespace SpaceJunkyard.Presentation
 
         internal void Turn(Vector2 by)
         {
+            _turning = 0;
             _drag += by;
             ByHand = true;
         }

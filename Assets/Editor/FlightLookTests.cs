@@ -1183,6 +1183,22 @@ namespace SpaceJunkyard.Tests
             Assert.Less(gone, 1.2f * way + 1, "The long way");
         }
 
+        // As with the Home key during a drag, which goes on without a new Hold.
+        [Test]
+        public void ADragThatGoesOnEndsTheWayBack()
+        {
+            Turn(new Vector2(120, -40), 20);
+            _look.Restore();
+            Run(0.1f);
+            var turn = Quaternion.Euler(0, 200, 0) * _look.Rotation;
+            _look.Turn(new Vector2(2, 0));
+            _look.Reframe(200);
+            Step();
+            Assert.Less(Quaternion.Angle(turn, _look.Rotation), 1.1f, "A jump");
+            Run(0.5f);
+            Assert.Less(Quaternion.Angle(turn, _look.Rotation), 1.1f, "It went on to the usual view");
+        }
+
         [Test]
         public void RestoringKeepsTheZoom([Values] bool reduced)
         {

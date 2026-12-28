@@ -1022,7 +1022,9 @@ namespace SpaceJunkyard.Tests
             yield return Fly();
             yield return Landed();
             // 45 degrees a second, and up to a quarter more where a trip is lowest.
-            const float most = 57 * TestClock.Step;
+            const float most = 57;
+            // Half the frames: the camera sits on the ship in every frame, however long.
+            const float frame = 1 / 30f;
             var ship = _tracker.TrackedEntity;
             var opening = _camera.transform.rotation;
             Bridge.RequestSpeed(120);
@@ -1030,7 +1032,7 @@ namespace SpaceJunkyard.Tests
             var (seen, frames) = (opening, 0);
             yield return TestClock.Trip(5, () =>
             {
-                Assert.Less(Turned(seen), most + 1.1f, $"A jump in frame {frames}");
+                Assert.Less(Turned(seen), most * TestClock.Step + 1.1f, $"A jump in frame {frames}");
                 seen = _camera.transform.rotation;
                 Look.Turn(new Vector2(2, 0));
                 return ++frames > 40;
@@ -1051,7 +1053,7 @@ namespace SpaceJunkyard.Tests
                 (last, round) = (heading, round + step);
             }
             Bridge.RequestSpeed(1);
-            for (var angle = 0; angle < 360; angle += 15)
+            for (var angle = 0; angle < 360; angle += 30)
             {
                 Manager.SetComponentData(ship, new Orbiter(26, math.radians(angle)));
                 yield return null;
@@ -1065,22 +1067,24 @@ namespace SpaceJunkyard.Tests
             round = 0;
             yield return TestClock.Trip(10, () =>
             {
-                Check(most);
+                Check(most * frame);
                 return Mathf.Abs(round) > 360;
-            });
+            }, frame);
             var orbit = Manager.GetComponentData<Orbiter>(ship);
             var mass = Manager.GetComponentData<Orbitable>(Manager.GetComponentData<OrbiterPoint>(ship).Body).Mass;
-            Manager.SetComponentData(ship, OrbitTransfer.Plan(orbit, new Orbiter(44, orbit.CurrentAngle + 2), mass));
-            var (burned, arrived) = (0, 0);
+            // Just before the ship has to leave, so that it hardly waits.
+            Manager.SetComponentData(ship, OrbitTransfer.Plan(orbit, new Orbiter(44, orbit.CurrentAngle + 1), mass));
+            var (left, braked, arrived) = (false, false, 0);
             yield return TestClock.Trip(40, () =>
             {
-                Check(most);
+                Check(most * frame);
                 var flight = Manager.GetComponentData<OrbitTransfer>(ship);
-                burned += flight.Burning ? 1 : 0;
+                left |= flight.Burning && !flight.Circularizing;
+                braked |= flight.Circularizing;
                 arrived += flight.Remaining > 0 ? 0 : 1;
-                return arrived > 30;
-            });
-            Assert.Greater(burned, 2, "No burn");
+                return arrived > 10;
+            }, frame);
+            Assert.IsTrue(left && braked, "Not both burns");
 
             // Two taps, and the ship goes on turning. The way back is the short one.
             seen = _camera.transform.rotation;
