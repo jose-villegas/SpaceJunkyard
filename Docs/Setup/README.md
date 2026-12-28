@@ -61,4 +61,4 @@ The levels are Low, Medium, High and, on desktops, Ultra. All of them draw the s
 
 On GitHub, each pull request to `main` gets [checks without Unity](../../.github/workflows/checks.yml): code style and copied code in `Assets/Source`, and the text of the pull request. **The Unity tests do not run there**, so run them before you ask for a merge.
 
-[Showcase](../../README.md) · [Orbital salvage](../Salvage/) · [Refresh documentation images](Captures.md)
+[Documentation](../) · [Orbital salvage](../Salvage/) · [Refresh documentation images](Captures.md)

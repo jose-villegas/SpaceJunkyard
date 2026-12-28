@@ -46,4 +46,4 @@ flowchart TB
 
 Growth itself ends the calm, not a timer and not bad luck. A small correction should bring it back. This is the goal; [Economy](Economy.md) tells how far a first model gets there.
 
-[Start page](../../README.md)
+[Documentation](../)
