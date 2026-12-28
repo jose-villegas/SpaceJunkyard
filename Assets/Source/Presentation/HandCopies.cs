@@ -17,10 +17,39 @@ namespace SpaceJunkyard.Presentation
         // the same place. This many divide evenly into every ring. 0 leaves them free, and less than 12 are too many to show.
         internal const float Step = 15;
 
+        // Places around the ship, with those of copies that were removed. Such a gap is a bit here, counted from the first one.
         internal int Count;
+        internal uint Gaps;
         // In the middle, where they would touch, they become one. Not with others hanging on them.
         internal bool Joins;
         internal CoreLine Core;
+
+        // For copies that have these places in a ring of so many, seen from this one of them.
+        internal static Symmetry Around(int ring, IReadOnlyList<int> slots, int first)
+        {
+            var gaps = ~0u;
+            foreach (var slot in slots)
+            {
+                gaps &= ~(1u << (slot - slots[first] + ring) % ring);
+            }
+            return new Symmetry { Count = ring, Gaps = gaps };
+        }
+
+        // The place that this one of the copies has.
+        internal readonly int Number(int copy)
+        {
+            var number = 0;
+            while (number < Count && (IsGap(number) || copy-- > 0))
+            {
+                number++;
+            }
+            return number;
+        }
+
+        private readonly bool IsGap(int number)
+        {
+            return (Gaps >> number & 1) != 0;
+        }
 
         // Where the copy with this number goes from here as the first one goes from there to there, turning about this point of
         // the part: the same way, mirrored or turned around the ship.
@@ -55,7 +84,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < Count; i++)
             {
                 var copy = Count == 2 && i == 1 ? -angle : angle + i * 360f / Count;
-                if (math.abs(math.fmod(step - copy + 900, 360) - 180) < Step / 2)
+                if (!IsGap(i) && math.abs(math.fmod(step - copy + 900, 360) - 180) < Step / 2)
                 {
                     return true;
                 }
@@ -435,7 +464,7 @@ namespace SpaceJunkyard.Presentation
                 for (var i = 1; i < Seats.Length; i++)
                 {
                     var seat = Seats[i];
-                    var copy = first.Middle ? first : seat.Copy(first, i);
+                    var copy = first.Middle ? first : seat.Copy(first, seat.Symmetry.Number(i));
                     if (!first.Middle && !seat.TryKeep(ref copy))
                     {
                         Kept.Value = false;

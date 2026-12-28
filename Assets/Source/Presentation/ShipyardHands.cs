@@ -658,6 +658,8 @@ namespace SpaceJunkyard.Presentation
             var copies = _draft.Blueprint.Copies(_selected);
             var at = copies.IndexOf(_selected);
             _inHand = copies.Count;
+            var slots = _draft.Blueprint.Slots(copies, out var ring);
+            _symmetry = Symmetry.Around(ring, slots, at);
             for (var i = 0; i < _inHand; i++)
             {
                 (i < _hands.Count ? _hands[i] : AddHand()).PickUp(_draft.Blueprint, copies[(at + i) % _inHand], copies);
@@ -684,7 +686,7 @@ namespace SpaceJunkyard.Presentation
                     taken.Add(part);
                 }
             }
-            _symmetry = new Symmetry { Count = _inHand, Joins = Array.TrueForAll(Loads(), load => load.Parts.Count == 1), Core = CoreLine.Ship };
+            (_symmetry.Joins, _symmetry.Core) = (Array.TrueForAll(Loads(), load => load.Parts.Count == 1), CoreLine.Ship);
             for (var i = 0; i < _inHand && _holding; i++)
             {
                 _hands[i].Take(_draft.Blueprint, _places.Off, taken, _symmetry);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -385,6 +386,29 @@ namespace SpaceJunkyard.Tests
                 }
                 Assert.AreEqual(2, changes);
             }
+        }
+
+        // The second of four is gone, and the first or the third is in hand. The other two stay a quarter and half a turn from it.
+        [Test]
+        public void WhereACopyIsGoneItsPlaceStaysFree([Values(0, 1)] int first)
+        {
+            var (seats, eye) = (Copies(ShipClay.Tank, 3), new Eye(new float2(0, 0)));
+            var symmetry = Symmetry.Around(4, new[] { 0, 2, 3 }, first);
+            (symmetry.Joins, symmetry.Core) = (true, CoreLine.Ship);
+            for (var i = 0; i < seats.Length; i++)
+            {
+                seats[i].Symmetry = symmetry;
+            }
+            var held = Follow(seats, seats[0].New(eye.Middle), new float3(-0.6f, -0.3f, 0) - 20 * eye.Sight, eye.Sight);
+            var turns = held.Skip(1).Select(copy => math.abs(Mathf.DeltaAngle(Angle(held[0]), Angle(copy)))).ToArray();
+            Assert.AreEqual(first == 0 ? 180 : 90, turns[0], 3);
+            Assert.AreEqual(first == 0 ? 90 : 180, turns[1], 3);
+            var taken = 0;
+            foreach (var dot in seats[0].Steps(held[0]))
+            {
+                taken += dot.w > 0 ? 1 : 0;
+            }
+            Assert.AreEqual(3, taken);
         }
 
         private static float Angle(in Held held)

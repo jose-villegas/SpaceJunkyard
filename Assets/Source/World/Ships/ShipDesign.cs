@@ -34,7 +34,7 @@ namespace SpaceJunkyard.World.Ships
                 parts.Add(new DesignPart
                 {
                     Id = part.Id, Position = part.Position, Rotation = part.Rotation, Join = part.Join,
-                    Group = part.Group
+                    Group = part.Group, Ring = part.Ring, Slot = part.Slot
                 });
             }
         }
@@ -59,7 +59,7 @@ namespace SpaceJunkyard.World.Ships
                 blueprint.Parts.Add(new ShipPart
                 {
                     Id = part.Id.ToString(), Position = part.Position, Rotation = part.Rotation, Join = part.Join,
-                    Group = part.Group
+                    Group = part.Group, Ring = part.Ring, Slot = part.Slot
                 });
             }
             return blueprint;
@@ -74,5 +74,7 @@ namespace SpaceJunkyard.World.Ships
         public quaternion Rotation;
         public ClayJoin Join;
         public int Group;
+        public int Ring;
+        public int Slot;
     }
 }

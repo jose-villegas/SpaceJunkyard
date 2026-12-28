@@ -214,13 +214,49 @@ namespace SpaceJunkyard.World.Ships
             Derive();
         }
 
+        // Without its copies, but with these parts that hang on it. The copies that are left keep their places around the ship, so
+        // the ring has a gap. The last one is a part of its own.
+        internal void RemoveOne(int index, IEnumerable<int> carried)
+        {
+            CheckMovable(index);
+            var gone = carried.Append(index).Distinct().OrderByDescending(part => part).ToArray();
+            Record();
+            foreach (var part in gone)
+            {
+                if (Blueprint.Parts[part].Group != 0)
+                {
+                    LeaveGap(part, gone);
+                }
+            }
+            foreach (var part in gone)
+            {
+                Blueprint.Parts.RemoveAt(part);
+            }
+            Derive();
+        }
+
+        private void LeaveGap(int part, int[] gone)
+        {
+            var copies = Blueprint.Copies(part);
+            var slots = Blueprint.Slots(copies, out var ring);
+            for (var i = 0; i < slots.Length; i++)
+            {
+                (Blueprint.Parts[copies[i]].Ring, Blueprint.Parts[copies[i]].Slot) = (ring, slots[i]);
+            }
+            var left = copies.Except(gone).ToArray();
+            if (left.Length == 1)
+            {
+                Blueprint.Parts[left[0]].Free();
+            }
+        }
+
         // Copies that met in the middle are one part from now on. Returns its place in the list.
         internal int Unite(int index)
         {
             CheckMovable(index);
             var copies = Blueprint.Copies(index);
             Record();
-            Blueprint.Parts[index].Group = 0;
+            Blueprint.Parts[index].Free();
             for (var i = copies.Count - 1; i >= 0; i--)
             {
                 if (copies[i] != index)
@@ -352,16 +388,23 @@ namespace SpaceJunkyard.World.Ships
             return Blueprint.Parts.Max(part => part.Group) + 1;
         }
 
-        // Copies that are carried along stay copies only if each part in hand carries one of them.
+        // Copies that are carried along stay copies only if each part in hand carries one of them, or none where one is gone.
         private void FindSplit(IReadOnlyList<ShipLoad> loads)
         {
+            Blueprint.Slots(Blueprint.Copies(loads[0].Part), out var ring);
             foreach (var load in loads)
             {
                 for (var i = 1; i < load.Parts.Count; i++)
                 {
                     var part = load.Parts[i];
                     var copies = Blueprint.Parts[part].Group != 0 ? Blueprint.Copies(part) : null;
-                    if (copies != null && (copies.Count != loads.Count || !loads.All(other => other.Parts.Count(copies.Contains) == 1)))
+                    if (copies == null)
+                    {
+                        continue;
+                    }
+                    Blueprint.Slots(copies, out var around);
+                    if (around != ring || loads.Any(other => other.Parts.Count(copies.Contains) > 1) ||
+                        loads.Sum(other => other.Parts.Count(copies.Contains)) != copies.Count)
                     {
                         _split.Add(Blueprint.Parts[part].Group);
                     }
@@ -373,7 +416,10 @@ namespace SpaceJunkyard.World.Ships
         {
             foreach (var part in Blueprint.Parts)
             {
-                part.Group = _split.Contains(part.Group) ? 0 : part.Group;
+                if (_split.Contains(part.Group))
+                {
+                    part.Free();
+                }
             }
             _split.Clear();
         }
@@ -384,7 +430,8 @@ namespace SpaceJunkyard.World.Ships
             other.Join = Blueprint.Join;
             for (var i = 0; i < Math.Min(other.Parts.Count, Blueprint.Parts.Count); i++)
             {
-                other.Parts[i].Group = Blueprint.Parts[i].Group;
+                var part = Blueprint.Parts[i];
+                (other.Parts[i].Group, other.Parts[i].Ring, other.Parts[i].Slot) = (part.Group, part.Ring, part.Slot);
             }
             return JsonUtility.ToJson(Blueprint) == JsonUtility.ToJson(other);
         }

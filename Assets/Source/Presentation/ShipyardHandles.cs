@@ -97,7 +97,7 @@ namespace SpaceJunkyard.Presentation
             poses[0] = new Pose(place, turn);
             for (var i = 1; i < poses.Length; i++)
             {
-                poses[i] = _symmetry.Move(loads[0].From, poses[0], loads[i].From, i, _foot);
+                poses[i] = _symmetry.Move(loads[0].From, poses[0], loads[i].From, _symmetry.Number(i), _foot);
             }
             for (var i = 0; i < poses.Length && poses.Length > 1; i++)
             {

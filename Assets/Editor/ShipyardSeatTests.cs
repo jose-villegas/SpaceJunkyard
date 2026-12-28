@@ -179,10 +179,23 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
+            // Only the chosen one goes. The others stay where they are, and go together from then on.
+            var others = Enumerable.Range(2, count - 1).Select(part => Part(part).Position).ToArray();
             Press("remove");
-            Assert.AreEqual(1, Count());
+            CollectionAssert.AreEqual(others, Enumerable.Range(1, Count() - 1).Select(part => Part(part).Position));
+            Press("place");
+            Select(1);
+            yield return Within(3, () => _root.Q<Label>("tag").text.EndsWith(" \u00d72") == count > 2);
+            Press("offset");
+            _root.Q("space").Focus();
+            Key(KeyCode.PageUp);
+            for (var i = 0; i < count - 1; i++)
+            {
+                Assert.AreEqual(Vector3.Distance(others[0], Part(1).Position), Vector3.Distance(others[i], Part(1 + i).Position), 1e-4f, "Both, or the last one");
+            }
             Press("undo");
-            Assert.AreEqual(1 + count, Count());
+            Press("undo");
+            Assert.AreEqual(1 + count, Count(), "One step");
         }
 
         // Tapped with two chosen there are two. The chain sets them free, then gives the chosen one three of its own.

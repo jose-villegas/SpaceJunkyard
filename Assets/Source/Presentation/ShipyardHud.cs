@@ -464,7 +464,7 @@ namespace SpaceJunkyard.Presentation
             }
             _root.Q("left-row").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
             ShowPrices();
-            _count.Show(selected < 0 ? 0 : draft.Blueprint.Copies(selected).Count);
+            _count.Show(selected < 0 ? 0 : draft.Blueprint.Copies(selected).Count, selected >= 0 && draft.Blueprint.HasGap(selected));
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow("undo", draft.CanUndo);
             ShowChosen(draft, selected);

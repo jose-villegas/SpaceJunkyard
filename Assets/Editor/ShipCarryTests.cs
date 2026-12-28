@@ -219,6 +219,50 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(each || home ? 2 : 1, draft.Blueprint.Copies(3).Count);
         }
 
+        // Four with one more on each. The second goes with what is on it, and nothing else moves, neither then nor out of its place.
+        [Test]
+        public void OneOfTheCopiesIsRemovedAndLeavesAGap()
+        {
+            var draft = Draft();
+            Assert.IsTrue(draft.TryAdd("tank.standard", Around(1.62f)));
+            Assert.IsTrue(draft.TryAdd("tank.standard", Around(2.52f)));
+            CollectionAssert.AreEqual(new[] { 6 }, CarryCheck.On(draft.Blueprint, 2));
+            var before = JsonUtility.ToJson(draft.Blueprint);
+            var kept = new[] { 1, 3, 4, 5, 7, 8 }.Select(part => draft.Blueprint.Parts[part].Position).ToArray();
+            draft.RemoveOne(2, new[] { 6 });
+            CollectionAssert.AreEqual(kept, draft.Blueprint.Parts.Skip(1).Select(part => part.Position));
+            CheckGap(draft.Blueprint);
+            CheckGap(Copy(draft.Blueprint));
+            draft.Undo();
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint), "One step");
+
+            // Carried around with the gap, those on them stay copies too.
+            draft.RemoveOne(2, new[] { 6 });
+            var loads = new[] { 1, 2, 3 }.Select(part => new ShipLoad(draft.Blueprint, part, new[] { part + 3 })).ToArray();
+            Assert.IsTrue(draft.Place(loads, loads.Select(load => new Pose(load.From.position + Vector3.right * 0.3f, load.From.rotation)).ToArray()));
+            CheckGap(draft.Blueprint);
+            draft.RemoveOne(1, new int[0]);
+            CollectionAssert.AreEqual(new[] { 2, 3 }, draft.Blueprint.Slots(draft.Blueprint.Copies(1), out _));
+            draft.RemoveOne(1, new int[0]);
+            Assert.AreEqual((0, 0, 0), (draft.Blueprint.Parts[1].Group, draft.Blueprint.Parts[1].Ring, draft.Blueprint.Parts[1].Slot), "The last one");
+        }
+
+        private static void CheckGap(ShipBlueprint ship)
+        {
+            foreach (var part in new[] { 1, 4 })
+            {
+                CollectionAssert.AreEqual(new[] { 0, 2, 3 }, ship.Slots(ship.Copies(part), out var ring));
+                Assert.AreEqual(4, ring);
+            }
+        }
+
+        // Four around the hull.
+        private static Pose[] Around(float width)
+        {
+            return Enumerable.Range(0, 4).Select(i => Quaternion.AngleAxis(45 + 90 * i, Vector3.right))
+                .Select(turn => new Pose(new Vector3(0, -0.14f, 0) + turn * new Vector3(0, 0, width), turn)).ToArray();
+        }
+
         private static Pose[] Sides(float width)
         {
             return new[] { new Pose(new Vector3(0, -0.14f, width), Quaternion.identity), new Pose(new Vector3(0, -0.14f, -width), Quaternion.identity) };

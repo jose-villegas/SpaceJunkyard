@@ -47,6 +47,21 @@ namespace SpaceJunkyard.Presentation
             JobHandle.ScheduleBatchedJobs();
         }
 
+        // What goes with this part if only that is removed. Its copies stay, and so does what hangs on them.
+        internal static List<int> On(ShipBlueprint blueprint, int part)
+        {
+            var gone = new CarryCheck(blueprint, part).Finish(blueprint);
+            foreach (var copy in blueprint.Copies(part))
+            {
+                if (copy != part && gone.Remove(copy))
+                {
+                    var kept = new CarryCheck(blueprint, copy).Finish(blueprint);
+                    gone.RemoveAll(kept.Contains);
+                }
+            }
+            return gone;
+        }
+
         internal List<int> Finish(ShipBlueprint blueprint)
         {
             return Finish(blueprint, out _, out _);

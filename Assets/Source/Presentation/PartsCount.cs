@@ -19,6 +19,8 @@ namespace SpaceJunkyard.Presentation
         private ILocalizer _text;
         // How many there are of the part that is chosen on the bench, or 0 without one.
         private int _there;
+        // Where one was removed the chain can always even them out.
+        private bool _gap;
 
         internal int Now { get; private set; } = 1;
 
@@ -38,7 +40,7 @@ namespace SpaceJunkyard.Presentation
             });
             _link = _chain.Q<FilterIcon>();
             _choice.Choose(_one, true, SignOf(1));
-            Show(0);
+            Show(0, false);
         }
 
         internal void Translate(ILocalizer text)
@@ -51,16 +53,16 @@ namespace SpaceJunkyard.Presentation
             Name();
         }
 
-        internal void Show(int there)
+        internal void Show(int there, bool gap)
         {
-            _there = there;
+            (_there, _gap) = (there, gap);
             _link.Show(Now == 1 ? "chain-open" : "chain");
             ButtonLock.Set(_chain, Differs());
         }
 
         private bool Differs()
         {
-            return _there > 0 && _there != Now;
+            return _there > 0 && (_gap || _there != Now);
         }
 
         private static string SignOf(int count)
@@ -74,7 +76,7 @@ namespace SpaceJunkyard.Presentation
             Now = usual ? 1 : count;
             _choice.Choose(usual ? _one : choice, usual, SignOf(Now));
             _counted(Now);
-            Show(_there);
+            Show(_there, _gap);
             Name();
             // The chain is next where it has something to do.
             if (!Differs())
