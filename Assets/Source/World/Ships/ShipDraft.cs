@@ -132,11 +132,7 @@ namespace SpaceJunkyard.World.Ships
                 return false;
             }
             Record();
-            var group = 0;
-            foreach (var part in Blueprint.Parts)
-            {
-                group = places.Count > 1 ? Math.Max(group, part.Group + 1) : 0;
-            }
+            var group = places.Count > 1 ? NewGroup() : 0;
             foreach (var place in places)
             {
                 Blueprint.Parts.Add(new ShipPart
@@ -235,6 +231,30 @@ namespace SpaceJunkyard.World.Ships
             return index;
         }
 
+        // Copies at these places in place of those the part has, as one step. False if the ship has no room for so many. The part
+        // may have another place in the list then.
+        internal bool TryCopy(ref int index, IReadOnlyList<Pose> places)
+        {
+            CheckMovable(index);
+            if (Blueprint.Parts.Count - Blueprint.Copies(index).Count + 1 + places.Count > ShipBlueprint.MaxParts)
+            {
+                return false;
+            }
+            Begin();
+            index = Unite(index);
+            var part = Blueprint.Parts[index];
+            part.Group = NewGroup();
+            foreach (var place in places)
+            {
+                var copy = part.Copy();
+                (copy.Position, copy.Rotation) = (Constrain(place.position), place.rotation);
+                Blueprint.Parts.Add(copy);
+            }
+            Derive();
+            End();
+            return true;
+        }
+
         // The copies stay where they are, each a part of its own.
         internal void Separate(int index)
         {
@@ -323,6 +343,11 @@ namespace SpaceJunkyard.World.Ships
             _balanced = replaced ? null : _balanced;
             Derive();
             return replaced;
+        }
+
+        private int NewGroup()
+        {
+            return Blueprint.Parts.Max(part => part.Group) + 1;
         }
 
         // Copies that are carried along stay copies only if each part in hand carries one of them.

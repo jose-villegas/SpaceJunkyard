@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -74,6 +76,44 @@ namespace SpaceJunkyard.Presentation
             job.Run();
             places.CopyTo(held);
             return kept.Value;
+        }
+
+        // Where copies of a part on the ship go, in place of those it has. What hangs on it is not copied. False in the middle,
+        // where they would all be one, and where one has no room.
+        internal static bool TryCopies(ShipBlueprint ship, int part, in PartSet misplaced, int count, out Pose[] copies)
+        {
+            copies = null;
+            var before = ship.Copies(part);
+            var carried = new CarryCheck(ship, part, before).Finish(ship, out var attached, out var loose);
+            var others = new PartSet();
+            foreach (var copy in before.Where(copy => copy != part))
+            {
+                others.Add(copy);
+            }
+            var load = new ShipLoad(ship, part, carried.Where(each => !before.Contains(each)));
+            var seat = Of(ship, load.Parts, attached, loose, misplaced, others);
+            seat.Symmetry = new Symmetry { Count = count, Joins = true, Core = CoreLine.Ship };
+            var first = seat.Take(-math.up());
+            var spot = first.Stance.Place;
+            if (seat.Draw(first, ref spot))
+            {
+                return false;
+            }
+            var stands = seat.Stand(first.Pose);
+            (first.Check, first.Burns) = (stands.Check, stands.Burns);
+            var bare = seat;
+            bare._load = default;
+            bare._load.Pieces.Add(seat._load.Pieces[0]);
+            var seats = Enumerable.Repeat(bare, count).ToArray();
+            seats[0] = seat;
+            var held = new Held[count];
+            held[0] = first;
+            if (!TryCopy(seats, held))
+            {
+                return false;
+            }
+            copies = held.Skip(1).Select(copy => copy.Pose).ToArray();
+            return true;
         }
 
         // A part that nothing hangs on, for a ship without it.

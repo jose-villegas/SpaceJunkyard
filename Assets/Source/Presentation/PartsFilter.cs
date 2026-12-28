@@ -16,17 +16,11 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _tray;
         private readonly VisualElement _included;
         private readonly IReadOnlyList<(ShipModule Module, Button Card)> _cards;
-        private readonly FilterIcon _icon = new();
-        // The sign before this one, on its way out.
-        private readonly FilterIcon _past = new();
-        // How far the new sign is there, and the cards of a new choice are.
-        private readonly Glide _sign;
+        // How far the cards of a new choice are there.
         private readonly Glide _fresh;
         private readonly Action _chosen;
         private ILocalizer _text;
         private Button _first;
-        // The kind the list shows, or none for all of them.
-        private PartKind _kind;
 
         internal PartsFilter(VisualElement root, IReadOnlyList<(ShipModule Module, Button Card)> cards, TrayChoice choice, Action chosen)
         {
@@ -36,17 +30,10 @@ namespace SpaceJunkyard.Presentation
             _cards = cards;
             _chosen = chosen;
             var panel = root.Q("parts");
-            _sign = new Glide(panel, share =>
-            {
-                _icon.style.opacity = share;
-                _past.style.opacity = 1 - share;
-            });
             var stock = root.Q("stock");
             _fresh = new Glide(panel, share => stock.style.opacity = share);
-            choice.Handle.Add(_icon);
-            _past.style.opacity = 0;
-            choice.Handle.Add(_past);
             AddChoices();
+            choice.Choose(null, true, SignOf(PartKind.None));
             panel.RegisterCallback<NavigationMoveEvent>(Move, TrickleDown.TrickleDown);
         }
 
@@ -76,24 +63,27 @@ namespace SpaceJunkyard.Presentation
 
         private void AddChoice(PartKind kind)
         {
-            var icon = new FilterIcon();
-            icon.Show(kind);
-            _choice.Add("filter-" + kind.ToString().ToLowerInvariant(), icon, button => Select(button, kind));
+            _choice.Add("filter-" + kind.ToString().ToLowerInvariant(), SignOf(kind), button => Select(button, kind));
+        }
+
+        private static string SignOf(PartKind kind)
+        {
+            return kind switch
+            {
+                PartKind.Drive => "filter-rocket",
+                PartKind.Tanks => "tank",
+                PartKind.Solar => "sun",
+                PartKind.Scoop => "magnet",
+                PartKind.Holds => "package",
+                PartKind.Beam => "beam",
+                _ => "filter-funnel"
+            };
         }
 
         private void Select(Button choice, PartKind kind)
         {
             var all = choice == _choice.Current;
-            _choice.Current = all ? null : choice;
-            foreach (var button in _choice.Buttons)
-            {
-                ButtonRole.Mark(button, "active", button == _choice.Current);
-            }
-            ButtonRole.Mark(_choice.Handle, "active", !all);
-            _past.Show(_kind);
-            _kind = all ? PartKind.None : kind;
-            _icon.Show(_kind);
-            _sign.Restart(UiMotion.Short);
+            _choice.Choose(all ? null : choice, all, SignOf(all ? PartKind.None : kind));
             NameHandle();
             _included.style.display = all ? DisplayStyle.Flex : DisplayStyle.None;
             _first = null;

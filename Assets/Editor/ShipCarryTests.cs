@@ -179,6 +179,28 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ShipBlueprint.MaxParts - 1, draft.Blueprint.Parts.Count);
         }
 
+        // The second of a pair stays where it is and gets others, as one step.
+        [Test]
+        public void NewCopiesTakeThePlaceOfTheOldOnes()
+        {
+            var draft = Draft();
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(1.62f)));
+            var before = JsonUtility.ToJson(draft.Blueprint);
+            var (part, place) = (2, draft.Blueprint.Parts[2].Position);
+            Assert.IsTrue(draft.TryCopy(ref part, Sides(1)));
+            Assert.AreEqual((1, 4), (part, draft.Blueprint.Parts.Count));
+            Assert.AreEqual(place, draft.Blueprint.Parts[part].Position);
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, draft.Blueprint.Copies(part));
+            draft.Undo();
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
+            while (draft.Blueprint.Parts.Count < ShipBlueprint.MaxParts)
+            {
+                Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
+            }
+            Assert.IsFalse(draft.TryCopy(ref part, Sides(1)), "Three where there is room for two");
+            Assert.AreEqual(ShipBlueprint.MaxParts, draft.Blueprint.Parts.Count);
+        }
+
         // Two carriers with a pair on them, one on each or both on the first.
         [Test]
         public void CarriedCopiesStayCopiesOnlyWithOneOnEachCarrier([Values] bool each, [Values] bool home)

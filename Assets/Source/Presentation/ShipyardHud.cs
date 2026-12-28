@@ -85,7 +85,9 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _keepEnd;
         private readonly EdgeFades _trayFades;
         private readonly TrayChoice _kinds;
+        private readonly TrayChoice _counts;
         private readonly PartsFilter _filter;
+        private readonly PartsCount _count;
         private readonly ChoiceRow _tools;
         private readonly Label _tag;
         private readonly Label _tip;
@@ -189,6 +191,9 @@ namespace SpaceJunkyard.Presentation
 
         internal event Action TagMeasured;
         internal event Action<string> Tapped;
+        // How many of a part the list gives from now on, and that the chosen part shall have as many.
+        internal event Action<int> Counted;
+        internal event Action Linked;
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
         internal event Action<ShipFile> Opened
@@ -339,19 +344,15 @@ namespace SpaceJunkyard.Presentation
             }
             // The note about the hull takes the cell after the last card, so seven cards and the note fit four rows.
             root.Q("modules").Add(root.Q("included"));
-            _kinds = new TrayChoice(root, "parts-filter", "filter-options", (button, pressed) =>
-            {
-                NameOnRequest(button);
-                Connect(button, pressed);
-            }, () =>
-            {
-                // A dismissal over a card consumes the next press before the shelf can start a new stroke.
-                _strokes.Clear();
-                _designs.Close();
-                HideNames();
-                _spent = 0;
-            }, Spend, HideNames);
+            var shelf = new CardShelf(root);
+            _kinds = Choices(shelf, "parts-filter", "filter-options");
+            _counts = Choices(shelf, "parts-count", "count-options");
             _filter = new PartsFilter(root, _cards, _kinds, () => Slide(-_slid));
+            _count = new PartsCount(_counts, count =>
+            {
+                Counted?.Invoke(count);
+                ShowPrices();
+            }, () => Linked?.Invoke());
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -462,10 +463,8 @@ namespace SpaceJunkyard.Presentation
                 Compare("flights-was", Flights(aboard), Flights(_specs));
             }
             _root.Q("left-row").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
-            foreach (var (module, card) in _cards)
-            {
-                card.Q("price").EnableInClassList("over", _budget.Over(_specs.Price + module.Price) > 0);
-            }
+            ShowPrices();
+            _count.Show(selected < 0 ? 0 : draft.Blueprint.Copies(selected).Count);
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow("undo", draft.CanUndo);
             ShowChosen(draft, selected);
@@ -565,7 +564,7 @@ namespace SpaceJunkyard.Presentation
         {
             _question = question;
             PutQuestion();
-            _kinds.Close(false);
+            CloseChoices();
             for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
             {
                 if (_root.panel.GetCapturingElement(pointer) is VisualElement held && _yard.Contains(held))
@@ -581,7 +580,7 @@ namespace SpaceJunkyard.Presentation
         // Mochi and the player's files, in place of the figures.
         internal void ShowDesigns(string mochi, IReadOnlyList<ShipFile> files)
         {
-            _kinds.Close(false);
+            CloseChoices();
             HideNames();
             _designs.Show(mochi, files);
             ShowActions();
@@ -641,6 +640,40 @@ namespace SpaceJunkyard.Presentation
                     GameSound.Press(pressed);
                 }
             };
+        }
+
+        private TrayChoice Choices(CardShelf shelf, string handle, string options)
+        {
+            return new TrayChoice(_root, shelf, handle, options, (button, pressed) =>
+            {
+                NameOnRequest(button);
+                Connect(button, pressed);
+            }, () =>
+            {
+                // A dismissal over a card consumes the next press before the shelf can start a new stroke.
+                _strokes.Clear();
+                _designs.Close();
+                HideNames();
+                _spent = 0;
+            }, Spend, HideNames);
+        }
+
+        private void CloseChoices()
+        {
+            _kinds.Close(false);
+            _counts.Close(false);
+        }
+
+        // Of all copies that a tap or a drag gives.
+        private void ShowPrices()
+        {
+            foreach (var (module, card) in _cards)
+            {
+                var price = module.Price * _count.Now;
+                var label = card.Q<Label>("price");
+                label.text = _count.Now > 1 ? $"\u00d7{_count.Now} {Dollars(price)}" : Dollars(price);
+                label.EnableInClassList("over", _budget.Over(_specs.Price + price) > 0);
+            }
         }
 
         // A picture of the part, what it adds and its price. Its name shows when asked for.
@@ -969,7 +1002,7 @@ namespace SpaceJunkyard.Presentation
         // Opens or folds a side panel. Where there is no room for both, opening one folds the other.
         private void Fold(string side)
         {
-            _kinds.Close(false);
+            CloseChoices();
             var open = !IsOpen(side);
             _yard.EnableInClassList(side + "-shut", !open);
             if (open && _yard.layout.width < RoomForBoth)
@@ -1065,9 +1098,9 @@ namespace SpaceJunkyard.Presentation
 
         private bool GoBack()
         {
-            if (_kinds.IsOpen)
+            if (_kinds.IsOpen || _counts.IsOpen)
             {
-                GameSound.Press(() => _kinds.Close(true));
+                GameSound.Press(() => (_kinds.IsOpen ? _kinds : _counts).Close(true));
                 return true;
             }
             if (Asking)
@@ -1136,7 +1169,7 @@ namespace SpaceJunkyard.Presentation
             });
             button.RegisterCallback<FocusEvent>(_ =>
             {
-                if (!_designs.GotBack(button) && !_kinds.GotBack(button))
+                if (!_designs.GotBack(button) && !_kinds.GotBack(button) && !_counts.GotBack(button))
                 {
                     NameGlyph(button);
                 }
@@ -1212,7 +1245,7 @@ namespace SpaceJunkyard.Presentation
         {
             for (var item = target; item != null && item != _root; item = item.parent)
             {
-                if (!_kinds.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
+                if (!_kinds.IsOpen && !_counts.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
                 {
                     ShowName(item);
                     _nameEnd.ExecuteLater(NameShown);
@@ -1270,6 +1303,7 @@ namespace SpaceJunkyard.Presentation
         {
             _text = text;
             _filter.Translate(text);
+            _count.Translate(text);
             _designs.Translate(text);
             GameLanguage.ApplyFont(_root, text.Language);
             foreach (var name in Buttons)

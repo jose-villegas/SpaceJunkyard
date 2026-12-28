@@ -35,7 +35,7 @@ flowchart TB
 
 **Parts and figures**
 
-- A card shows the part, the one thing it adds and its price. The **filter** above the cards shows one kind of part; choose the same kind again to see all. A long press only names a part.
+- A card shows the part, the one thing it adds and its price. The **filter** above the cards shows one kind of part; choose the same kind again to see all. The **count** beside it gives 1, 2, 3, 4 or 6 of a part at once, and each card then shows the price of all. It starts on 1 at every visit. Its **chain** gives the chosen part as many copies, or on 1 lets each go its own way. A long press only names a part.
 - The design panel shows cost and funds left, cargo and collection time, flights per tank, weight and burn time, energy and sunlight charge. Flights, weight and burn time count with full tanks and a full hold. **< 1** flight means that the ship has to refuel on its first trip.
 - The **Beam** costs $50 and adds nothing but reach: it carries parts far from the hull.
 

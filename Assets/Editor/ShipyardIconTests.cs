@@ -101,7 +101,7 @@ namespace SpaceJunkyard.Tests
                             var build = Row("build");
                             var history = Row("history");
                             var listed = Shown(_root.Q("tray"));
-                            Assert.AreEqual(!compact ? new[] { "parts-filter" } : listed ? new[] { "tray-toggle", "parts-filter" } : new[] { "tray-toggle" },
+                            Assert.AreEqual(!compact ? new[] { "parts-filter", "parts-count" } : listed ? new[] { "tray-toggle", "parts-filter", "parts-count" } : new[] { "tray-toggle" },
                                 build.Select(item => item.name).ToArray(), where);
                             Assert.AreEqual(compact ? new[] { "undo", "reset", "design-toggle" } : new[] { "undo", "reset" },
                                 history.Select(item => item.name).ToArray(), where);

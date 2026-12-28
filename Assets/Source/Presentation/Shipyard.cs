@@ -135,6 +135,8 @@ namespace SpaceJunkyard.Presentation
             }
             _hud.Tapped += AddAtFreeSpot;
             _hud.DraggedOut += TakeFromTray;
+            _hud.Counted += Count;
+            _hud.Linked += Link;
             _hud.Renamed += Rename;
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
@@ -464,6 +466,33 @@ namespace SpaceJunkyard.Presentation
         {
             LetGo();
             _draft.ToggleJoin(_selected);
+            Refresh();
+        }
+
+        private void Count(int count)
+        {
+            LetGo();
+            _count = count;
+        }
+
+        // The chosen part gets as many copies as the list gives, from where it stands. On one they stay, each a part of its own.
+        private void Link()
+        {
+            LetGo();
+            if (_selected < 0)
+            {
+                return;
+            }
+            if (_count == 1)
+            {
+                _draft.Separate(_selected);
+            }
+            else if (!HandSeat.TryCopies(_draft.Blueprint, _selected, _places.Off, _count, out var places) || !_draft.TryCopy(ref _selected, places))
+            {
+                _hud.NotifyFull();
+                return;
+            }
+            GameSound.Act(GameSound.Book.Place);
             Refresh();
         }
 

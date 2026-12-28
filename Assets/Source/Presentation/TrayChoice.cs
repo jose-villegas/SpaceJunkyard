@@ -11,7 +11,7 @@ namespace SpaceJunkyard.Presentation
     {
         private readonly VisualElement _panel;
         private readonly VisualElement _tray;
-        private readonly VisualElement _shelf;
+        private readonly CardShelf _shelf;
         private readonly VisualElement _actions;
         private readonly Button _handle;
         private readonly ScrollView _options;
@@ -22,14 +22,16 @@ namespace SpaceJunkyard.Presentation
         // What a finger finds of each while it grows, and from where across it that grows.
         private readonly List<FingerArea> _areas = new();
         private readonly List<float> _origins = new();
+        private readonly FilterIcon _icon = new();
+        // The sign before this one, on its way out.
+        private readonly FilterIcon _past = new();
+        // How far the new sign is there.
+        private readonly Glide _sign;
         // How far the choices are open.
         private readonly Glide _growth;
         private readonly Action _beforeOpen;
         private readonly Action<EventBase> _pressed;
         private readonly Action _closed;
-        // What the cards make way for, also while they come back.
-        private int _room;
-        private bool _covers;
         // The choices have the keys. Whatever takes them away closes them.
         private bool _focused;
         // The button gets the keys back.
@@ -39,15 +41,15 @@ namespace SpaceJunkyard.Presentation
         internal Button Handle => _handle;
         internal IReadOnlyList<Button> Buttons => _buttons;
         // The one that is chosen, or null. It gets the keys first.
-        internal Button Current { get; set; }
+        internal Button Current { get; private set; }
 
         // The way a button of the yard is pressed, and named for whoever asks, is up to the yard.
-        internal TrayChoice(VisualElement root, string handle, string options, Action<Button, Action> connect, Action beforeOpen,
-            Action<EventBase> pressed, Action closed)
+        internal TrayChoice(VisualElement root, CardShelf shelf, string handle, string options, Action<Button, Action> connect,
+            Action beforeOpen, Action<EventBase> pressed, Action closed)
         {
             _panel = root.Q("parts");
             _tray = root.Q("tray");
-            _shelf = root.Q("shelf");
+            _shelf = shelf;
             _actions = root.Q("actions");
             _handle = root.Q<Button>(handle);
             _options = root.Q<ScrollView>(options);
@@ -55,6 +57,14 @@ namespace SpaceJunkyard.Presentation
             _pressed = pressed;
             _closed = closed;
             _growth = new Glide(_panel, Grow);
+            _sign = new Glide(_panel, share =>
+            {
+                _icon.style.opacity = share;
+                _past.style.opacity = 1 - share;
+            });
+            _handle.Add(_icon);
+            _past.style.opacity = 0;
+            _handle.Add(_past);
             connect(_handle, Toggle);
             _options.contentContainer.AddToClassList("filter-grid");
             _fades = EdgeFades.Watch(_options);
@@ -70,11 +80,13 @@ namespace SpaceJunkyard.Presentation
             _tray.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
         }
 
-        internal Button Add(string name, VisualElement icon, Action<Button> select)
+        internal Button Add(string name, string sign, Action<Button> select)
         {
             var button = new Button { name = name };
             button.AddToClassList("filter-choice");
             button.AddToClassList(ButtonRole.Choice);
+            var icon = new FilterIcon();
+            icon.Show(sign);
             button.Add(icon);
             button.Add(new Label { pickingMode = PickingMode.Ignore });
             Action chosen = () =>
@@ -97,6 +109,24 @@ namespace SpaceJunkyard.Presentation
             return button;
         }
 
+        // Marks what is chosen, if anything. The button that opens the choices carries its sign, and is mint unless all is as usual.
+        internal void Choose(Button choice, bool usual, string sign)
+        {
+            Current = choice;
+            foreach (var button in _buttons)
+            {
+                ButtonRole.Mark(button, "active", button == choice);
+            }
+            ButtonRole.Mark(_handle, "active", !usual);
+            var last = _icon.Sign;
+            _icon.Show(sign);
+            if (last != null && last != sign)
+            {
+                _past.Show(last);
+                _sign.Restart(UiMotion.Short);
+            }
+        }
+
         internal static void Name(Button button, string caption)
         {
             button.Q<Label>().text = caption;
@@ -112,7 +142,7 @@ namespace SpaceJunkyard.Presentation
             IsOpen = _focused = false;
             ButtonRole.Mark(_handle, "open", false);
             LetPick(false);
-            _shelf.style.marginTop = 0;
+            _shelf.Close();
             _growth.Go(0, UiMotion.Short);
             _closed();
             if (returnFocus && _handle.focusController.focusedElement != _handle)
@@ -151,6 +181,7 @@ namespace SpaceJunkyard.Presentation
             ButtonRole.Mark(_handle, "open", true);
             Arrange();
             LetPick(true);
+            _shelf.Open();
             _growth.Go(1, UiMotion.Middle);
             _options.scrollOffset = Vector2.zero;
             // They take the keys once they are laid out.
@@ -217,8 +248,7 @@ namespace SpaceJunkyard.Presentation
                 _origins[i] = Mathf.Clamp(from - column * (grid.Button + FilterGrid.Gap), 0, grid.Button);
                 _slots[i].style.transformOrigin = new TransformOrigin(_origins[i], 0);
             }
-            (_room, _covers) = (grid.Room, grid.Covers);
-            _shelf.style.marginTop = _covers ? 0 : _room;
+            _shelf.MakeWay(grid);
             Grow(_growth.At);
         }
 
@@ -242,13 +272,6 @@ namespace SpaceJunkyard.Presentation
                     _areas[i].Release();
                 }
             }
-            var place = IsOpen && !_covers ? _room : 0;
-            _shelf.style.translate = travels ? new Translate(0, share * _room - place) : StyleKeyword.Null;
-            // Drawn higher than it lies, it would end too early. So it reaches further down, and the tray cuts it off.
-            _shelf.style.marginBottom = travels && place > 0 ? FilterGrid.End - place : StyleKeyword.Null;
-            // Where they make way altogether.
-            _shelf.style.opacity = rests || !_covers ? StyleKeyword.Null : 1 - share;
-            _tray.EnableInClassList("covered", _covers && IsOpen && rests);
             if (rests)
             {
                 // They were measured small.
@@ -279,7 +302,69 @@ namespace SpaceJunkyard.Presentation
             evt.StopPropagation();
             _tray.focusController.IgnoreEvent(evt);
             var i = _buttons.IndexOf(button);
-            (i < 0 ? Current ?? _buttons[0] : _buttons[FilterGrid.Next(i, _buttons.Count, evt.direction)]).Focus();
+            var next = i < 0 ? Current ?? _buttons[0] : _buttons[FilterGrid.Next(i, _buttons.Count, evt.direction)];
+            if (!next.enabledSelf)
+            {
+                // Past one that cannot be used now, or no further where it is the last.
+                next = _buttons[FilterGrid.Next(_buttons.IndexOf(next), _buttons.Count, evt.direction)];
+            }
+            if (next.enabledSelf)
+            {
+                next.Focus();
+            }
+        }
+    }
+
+    // The cards below open choices. All choices share it, so the cards stay where they are when one takes the place of another.
+    internal sealed class CardShelf
+    {
+        private readonly VisualElement _tray;
+        private readonly VisualElement _shelf;
+        // How far the cards have made way.
+        private readonly Glide _growth;
+        // For what, also while they come back.
+        private int _room;
+        private bool _covers;
+        private bool _open;
+
+        internal CardShelf(VisualElement root)
+        {
+            _tray = root.Q("tray");
+            _shelf = root.Q("shelf");
+            _growth = new Glide(root.Q("parts"), Slide);
+        }
+
+        internal void MakeWay(in FilterGrid grid)
+        {
+            _open = true;
+            (_room, _covers) = (grid.Room, grid.Covers);
+            _shelf.style.marginTop = _covers ? 0 : _room;
+            Slide(_growth.At);
+        }
+
+        internal void Open()
+        {
+            _growth.Go(1, UiMotion.Middle);
+        }
+
+        internal void Close()
+        {
+            _open = false;
+            _shelf.style.marginTop = 0;
+            _growth.Go(0, UiMotion.Short);
+        }
+
+        private void Slide(float share)
+        {
+            var rests = !_growth.Running;
+            var travels = !rests && !UiMotion.Reduced;
+            var place = _open && !_covers ? _room : 0;
+            _shelf.style.translate = travels ? new Translate(0, share * _room - place) : StyleKeyword.Null;
+            // Drawn higher than it lies, it would end too early. So it reaches further down, and the tray cuts it off.
+            _shelf.style.marginBottom = travels && place > 0 ? FilterGrid.End - place : StyleKeyword.Null;
+            // Where they make way altogether.
+            _shelf.style.opacity = rests || !_covers ? StyleKeyword.Null : 1 - share;
+            _tray.EnableInClassList("covered", _covers && _open && rests);
         }
     }
 

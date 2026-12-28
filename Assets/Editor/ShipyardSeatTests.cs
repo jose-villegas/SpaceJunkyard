@@ -185,6 +185,74 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1 + count, Count());
         }
 
+        // Tapped with two chosen there are two. The chain sets them free, then gives the chosen one three of its own.
+        [UnityTest]
+        public IEnumerator TheCountGivesCopiesAndTheChainChangesThem()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            OpenDesign(Bare());
+            yield return RoomMade();
+            var chain = _root.Q<Button>("copies-chain");
+            var price = _root.Q("tank.standard").Q<Label>("price");
+            yield return Choose("copies-2");
+            Assert.IsFalse(Shown(_root.Q("count-options")), "With no part chosen there is nothing more to do here");
+            Assert.IsTrue(_root.Q("parts-count").ClassListContains("active"));
+            Assert.AreEqual("\u00d72 $300", price.text);
+            Press("tank.standard");
+            Assert.AreEqual(3, Count());
+            Assert.AreNotEqual(0, Part(1).Group);
+            Assert.IsFalse(chain.enabledSelf, "It has as many already");
+            var places = new[] { Part(1).Position, Part(2).Position };
+            // Chosen again, two goes back to one.
+            yield return Choose("copies-2");
+            Assert.IsTrue(Shown(_root.Q("count-options")), "The chain is next");
+            Assert.AreEqual("$150", price.text);
+            Press("copies-chain");
+            CollectionAssert.AreEqual(new[] { 0, 0 }, new[] { Part(1).Group, Part(2).Group });
+            CollectionAssert.AreEqual(places, new[] { Part(1).Position, Part(2).Position });
+            yield return Rested();
+            yield return Choose("copies-3");
+            Press("copies-chain");
+            Assert.AreEqual(5, Count());
+            Assert.AreEqual(3, _yard.Draft.Blueprint.Parts.Count(part => part.Group != 0));
+            Assert.AreEqual(places[0], Part(1).Position, "The chosen one stays");
+            Press("undo");
+            Assert.AreEqual(3, Count());
+            Press("undo");
+            Assert.AreEqual(Part(1).Group, Part(2).Group);
+            Assert.AreNotEqual(0, Part(1).Group);
+        }
+
+        // One choice takes the place of the other, and the cards stay where they are meanwhile.
+        [UnityTest]
+        public IEnumerator TheCountTakesThePlaceOfTheFilter()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var shelf = _root.Q("shelf");
+            Press("parts-filter");
+            yield return Rested();
+            var place = shelf.worldBound;
+            Touch(0, _root.Q("parts-count").worldBound.center, TouchPhase.Began);
+            Touch(0, _root.Q("parts-count").worldBound.center, TouchPhase.Ended);
+            yield return null;
+            Assert.AreEqual(place.yMin, shelf.worldBound.yMin, 0.5f, "On the way");
+            yield return Rested();
+            Assert.IsFalse(Shown(_root.Q("filter-options")));
+            Assert.IsTrue(Shown(_root.Q("count-options")));
+            Assert.AreEqual(place, shelf.worldBound);
+            CheckFit(_root.Q("count-options"), "Count");
+        }
+
+        private IEnumerator Choose(string count)
+        {
+            Press("parts-count");
+            yield return Rested();
+            Press(count);
+            yield return Rested();
+        }
+
         // These show apart from the ship, see-through, and no other does.
         private void AssertStray(params int[] parts)
         {
