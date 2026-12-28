@@ -6,6 +6,7 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Collections;
 using Unity.Entities;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
@@ -61,36 +62,36 @@ namespace SpaceJunkyard.Tests
         [TestCase(649, 301, true, true)]
         public void ThePictureComesWhereItHasRoom(float width, float height, bool full, bool line)
         {
-            Assert.AreEqual((full, line), ShipFrame.Heads(width, height));
+            Assert.AreEqual((full, line), ShipFrame.Heads(new Vector2(width, height)));
         }
 
         [Test]
         public void TheRocketGoesFromTheOpenPanelToALineAndToItself()
         {
-            Assert.AreEqual("ship-head ship-commands ship-switch", Seen());
+            Assert.AreEqual("panel-head ship-commands frame-switch", Seen());
             Press(_rocket);
-            Assert.AreEqual("ship-head ship-commands", Seen());
+            Assert.AreEqual("panel-head ship-commands", Seen());
             Press(_rocket);
             Assert.AreEqual("", Seen());
             Press(_rocket);
-            Assert.AreEqual("ship-head ship-commands ship-switch", Seen());
+            Assert.AreEqual("panel-head ship-commands frame-switch", Seen());
         }
 
         [Test]
         public void TheEntryIsRememberedAndALineAlwaysHasCommands()
         {
             Press("ship-to-details");
-            Assert.AreEqual("ship-head readings ship-switch", Seen());
+            Assert.AreEqual("panel-head readings frame-switch", Seen());
             Assert.IsTrue(_frame.ReadingsShown);
             Press(_rocket);
-            Assert.AreEqual("ship-head ship-commands", Seen());
+            Assert.AreEqual("panel-head ship-commands", Seen());
             Assert.IsFalse(_frame.ReadingsShown);
             Press(_rocket);
             Press(_rocket);
-            Assert.AreEqual("ship-head readings ship-switch", Seen(), "As it was left");
+            Assert.AreEqual("panel-head readings frame-switch", Seen(), "As it was left");
             Leave();
             Build();
-            Assert.AreEqual("ship-head readings ship-switch", Seen(), "In the next game too");
+            Assert.AreEqual("panel-head readings frame-switch", Seen(), "In the next game too");
         }
 
         [Test]
@@ -101,7 +102,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("station-list", Seen());
             Assert.IsFalse(_frame.StateShown);
             Press(_frame.List.Back);
-            Assert.AreEqual("ship-head ship-commands", Seen(), "The line that it came from");
+            Assert.AreEqual("panel-head ship-commands", Seen(), "The line that it came from");
             _frame.OpenList(OrderAction.Sell);
             Press(_rocket);
             Assert.IsFalse(_frame.List.Shown);
@@ -138,8 +139,8 @@ namespace SpaceJunkyard.Tests
         // What is there, by its class.
         private string Seen()
         {
-            return string.Join(" ", _host.Q(className: "ship-body").Children().Where(part => part.style.display != DisplayStyle.None)
-                .Select(part => part.GetClasses().First(name => !name.StartsWith("unity-") && !name.EndsWith("-head") || name == "ship-head")));
+            return string.Join(" ", _host.Q(className: "frame-body").Children().Where(part => part.style.display != DisplayStyle.None)
+                .Select(part => part.GetClasses().First(name => !name.StartsWith("unity-") && !name.EndsWith("-head") || name == "panel-head")));
         }
 
         private void Press(string name)

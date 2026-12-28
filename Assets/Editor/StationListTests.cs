@@ -105,7 +105,7 @@ namespace SpaceJunkyard.Tests
         {
             _list.Open(OrderAction.None);
             Assert.IsTrue(Rows().All(row => row.Send.style.display == DisplayStyle.None));
-            Assert.AreEqual(DisplayStyle.None, _root.Q(className: "fuel-used").style.display.value);
+            Assert.AreEqual(DisplayStyle.None, _root.Q(className: "bar-used").style.display.value);
             Press("station-preview", 1);
             Assert.AreEqual("way 1", _heard.Last(), "The way is shown all the same");
         }
@@ -116,8 +116,8 @@ namespace SpaceJunkyard.Tests
             _flight.Fuel = new ShipFuel(2) { Remaining = 0.1 };
             _flight.Block = PlaceBlock.LowFuel;
             _list.Open(OrderAction.Sell);
-            Assert.AreEqual(5, _root.Q(className: "fuel-left").style.width.value.value, 1e-3);
-            Assert.AreEqual(100, _root.Q(className: "fuel-used").style.width.value.value, 1e-3);
+            Assert.AreEqual(5, _root.Q(className: "bar-fill").style.width.value.value, 1e-3);
+            Assert.AreEqual(100, _root.Q(className: "bar-used").style.width.value.value, 1e-3);
         }
 
         // The price is 50.

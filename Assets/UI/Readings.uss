@@ -1,5 +1,5 @@
-/* Fuel, energy and cargo of the ship in view, in 34 points each. ShipReadings.cs gives bars and numbers their widths. Palette.uss and
-   Signs.uss come before it. */
+/* The values of a panel below each other, in 34 points each, and the signs of a ship's. ShipReadings.cs gives bars and numbers their widths. Palette.uss,
+   Signs.uss and Bars.uss come before it. */
 .readings {
     padding: 5px 12px;
     font-size: 13px;
@@ -64,37 +64,7 @@
 }
 .reading-bar {
     flex-shrink: 0;
-    height: 10px;
     margin-left: auto;
-    border-radius: var(--round-bar);
-    --kind: "bar";
-    --face: var(--bar);
-}
-.reading-fill {
-    height: 100%;
-    border-radius: var(--round-bar);
-    --kind: "fill";
-}
-.reading-fill > .beat {
-    border-radius: var(--round-bar);
-}
-.fill-fuel {
-    --tone: "fuel";
-    --face: var(--fuel-bar);
-}
-.fill-fuel > .beat {
-    background-color: var(--fuel-beat);
-}
-.fill-energy {
-    --tone: "energy";
-    --face: var(--energy);
-}
-.fill-energy > .beat {
-    background-color: var(--energy-beat);
-}
-.fill-cargo {
-    --tone: "cargo";
-    --face: var(--cargo);
 }
 .reading-value {
     flex-shrink: 0;

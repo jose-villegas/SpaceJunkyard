@@ -1,5 +1,5 @@
 /* The list of stations and the quote for one of them, as wide as the ship's panel: 44 for the head, at most 94 for the rows, 48 for
-   the foot. Palette.uss, Signs.uss and Buttons.uss come before it. */
+   the foot. Palette.uss, Signs.uss, Buttons.uss and Bars.uss come before it. */
 .station-list {
     width: 100%;
 }
@@ -66,35 +66,10 @@
 }
 
 /* It takes what is left between the sign and the number. */
-.fuel-bar {
+.station-tank > .clay-bar {
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: 0;
-    height: 10px;
-    border-radius: var(--round-bar);
-    --kind: "bar";
-    --face: var(--bar);
-}
-.fuel-left {
-    height: 100%;
-    border-radius: var(--round-bar);
-    --kind: "fill";
-    --tone: "fuel";
-    --face: var(--fuel-bar);
-}
-.fuel-used {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    overflow: hidden;
-    border-top-right-radius: var(--round-bar);
-    border-bottom-right-radius: var(--round-bar);
-    background-color: var(--fuel-used);
-}
-.fuel-stripes {
-    flex-grow: 1;
-    color: var(--fuel-used-stripe);
 }
 
 /* Two rows and the edge of a third. */

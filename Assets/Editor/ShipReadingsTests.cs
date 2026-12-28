@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
             var document = holder.AddComponent<UIDocument>();
             document.panelSettings = settings;
             var root = document.rootVisualElement;
-            foreach (var sheet in new[] { "Palette", "Signs", "ShipReadings" })
+            foreach (var sheet in new[] { "Palette", "Signs", "Bars", "Readings" })
             {
                 root.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>($"Assets/UI/{sheet}.uss"));
             }

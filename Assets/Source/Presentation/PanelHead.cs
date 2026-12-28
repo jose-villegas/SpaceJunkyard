@@ -14,9 +14,9 @@ namespace SpaceJunkyard.Presentation
         Small
     }
 
-    // Whose panel this is: the picture of the ship, its name, and in a hollow what it is doing. A tap anywhere on it brings the view
-    // back to the ship, and only the picture gives way.
-    internal sealed class ShipHead : IDisposable
+    // Whose panel this is: a picture, a name, and in a hollow what it is doing. A tap anywhere on it brings the view back to it, and only
+    // the picture gives way.
+    internal sealed class PanelHead : IDisposable
     {
         private const float LeastSize = 11;
         private const float SizeStep = 0.5f;
@@ -24,9 +24,9 @@ namespace SpaceJunkyard.Presentation
         private const float Padding = 8;
 
         private readonly Button _button;
-        private readonly VisualElement _picture = Part("ship-picture");
+        private readonly VisualElement _picture = Part("head-picture");
         private readonly Label _name = new() { pickingMode = PickingMode.Ignore };
-        private readonly VisualElement _hollow = Part("ship-doing");
+        private readonly VisualElement _hollow = Part("head-state");
         private readonly Label _doing = new() { pickingMode = PickingMode.Ignore };
         private HeadForm _form;
         private string _does = "";
@@ -35,22 +35,22 @@ namespace SpaceJunkyard.Presentation
         internal VisualElement Panel => _button;
         // What beats when the player has to look here, and the layer it beats on.
         internal VisualElement State => _hollow;
-        internal VisualElement Plate { get; } = Part("ship-doing-beat");
+        internal VisualElement Plate { get; } = Part("head-state-beat");
 
         internal event Action Centred;
 
-        internal ShipHead(VisualElement host)
+        internal PanelHead(VisualElement host)
         {
             _button = new Button(() => Centred?.Invoke());
-            _button.AddToClassList("ship-head");
-            var face = Part("ship-face");
+            _button.AddToClassList("panel-head");
+            var face = Part("head-face");
             face.AddToClassList(Shared.Press.Presses.FaceClass);
             face.Add(new Glow());
             face.Add(_picture);
             _button.Add(face);
-            _name.AddToClassList("ship-title");
+            _name.AddToClassList("head-title");
             _button.Add(_name);
-            _doing.AddToClassList("ship-doing-words");
+            _doing.AddToClassList("head-state-words");
             _hollow.Add(Plate);
             _hollow.Add(_doing);
             _button.Add(_hollow);
@@ -75,8 +75,8 @@ namespace SpaceJunkyard.Presentation
             Say();
         }
 
-        // Without a picture, the rocket.
-        internal void ShowShip(string name, Texture2D picture, string spoken)
+        // Without a picture there is the sign that the sheet has for it.
+        internal void ShowName(string name, Texture2D picture, string spoken)
         {
             _name.text = name;
             _button.tooltip = spoken;
@@ -150,7 +150,7 @@ namespace SpaceJunkyard.Presentation
             internal Glow()
             {
                 pickingMode = PickingMode.Ignore;
-                AddToClassList("ship-glow");
+                AddToClassList("head-glow");
                 generateVisualContent += Draw;
             }
 

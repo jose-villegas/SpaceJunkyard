@@ -3,30 +3,37 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // How full the tank is, and with stripes how much of that a trip takes. It never shows more stripes than there is fuel.
-    internal sealed class FuelBar : VisualElement
+    // How full something is, in the colour of its kind, and with stripes how much of that will be used. There are never more stripes than
+    // there is to use.
+    internal sealed class ClayBar : VisualElement
     {
-        private readonly VisualElement _fill = new() { pickingMode = PickingMode.Ignore };
         private readonly VisualElement _used = new() { pickingMode = PickingMode.Ignore };
 
-        internal FuelBar()
+        // What beats when it runs low.
+        internal VisualElement Fill { get; } = new() { pickingMode = PickingMode.Ignore };
+
+        internal ClayBar(string kind, bool striped = false)
         {
             pickingMode = PickingMode.Ignore;
-            AddToClassList("fuel-bar");
-            _fill.AddToClassList("fuel-left");
-            _used.AddToClassList("fuel-used");
-            _used.Add(new Stripes());
-            _fill.Add(_used);
-            Add(_fill);
+            AddToClassList("clay-bar");
+            Fill.AddToClassList("bar-fill");
+            Fill.AddToClassList($"fill-{kind}");
+            if (striped)
+            {
+                _used.AddToClassList("bar-used");
+                _used.Add(new Stripes());
+                Fill.Add(_used);
+            }
+            Add(Fill);
         }
 
-        // Both in percent of a full tank.
-        internal void Show(int aboard, int used)
+        // Both in percent of a full one.
+        internal void Show(float aboard, float used = 0)
         {
             var taken = Mathf.Clamp(used, 0, aboard);
-            _fill.style.width = Length.Percent(aboard);
+            Fill.style.width = Length.Percent(aboard);
             _used.style.display = taken > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            _used.style.width = Length.Percent(aboard > 0 ? 100f * taken / aboard : 0);
+            _used.style.width = Length.Percent(aboard > 0 ? 100 * taken / aboard : 0);
         }
 
         // Slanted, in the colour of the words here. What holds them cuts them off at the round end.
@@ -40,7 +47,7 @@ namespace SpaceJunkyard.Presentation
             internal Stripes()
             {
                 pickingMode = PickingMode.Ignore;
-                AddToClassList("fuel-stripes");
+                AddToClassList("bar-stripes");
                 generateVisualContent += Draw;
             }
 

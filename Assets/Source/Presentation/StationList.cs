@@ -33,8 +33,9 @@ namespace SpaceJunkyard.Presentation
         private readonly List<StationListRow> _rows = new();
         private readonly VisualElement _panel;
         private readonly Label _title;
-        private readonly FuelBar _bar = new();
+        private readonly ClayBar _bar = new("fuel", true);
         private readonly Label _aboard;
+        private readonly ListTouch _touch;
         private readonly ScrollView _list = new() { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
         private readonly VisualElement _quote;
         private readonly StationFigure _quoteTime = new("kind-time");
@@ -85,7 +86,7 @@ namespace SpaceJunkyard.Presentation
             _list.AddToClassList("station-rows");
             _list.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
             _panel.Add(_list);
-            EdgeFades.Watch(_list);
+            _touch = new ListTouch(_list, () => _list.contentContainer.layout.height > _list.contentViewport.layout.height + 0.5f);
 
             _quote = Part(_panel, "station-quote");
             Pair(_quoteTime, _quoteFuel);
@@ -108,6 +109,7 @@ namespace SpaceJunkyard.Presentation
         {
             _updates.Pause();
             _choice.Dispose();
+            _touch.Dispose();
             _panel.RemoveFromHierarchy();
         }
 
@@ -169,7 +171,7 @@ namespace SpaceJunkyard.Presentation
         // A tap on a grey arrow. False if it was another button.
         internal bool Explain(VisualElement control)
         {
-            if (!Shown || control is not Button button)
+            if (!Shown || control is not Button button || button != _commit && !_touch.Meant)
             {
                 return false;
             }
@@ -269,17 +271,23 @@ namespace SpaceJunkyard.Presentation
             _rows.Add(row);
             _list.Add(row);
             ClayFaces.Dress(row);
-            row.Preview.clicked += () => Choose(row.Station);
-            row.Details.clicked += () =>
+            foreach (var button in new[] { row.Preview, row.Details, row.Send })
             {
-                Quotes = true;
-                Choose(row.Station);
-            };
+                _touch.Watch(button);
+            }
+            row.Preview.clicked += () => Choose(row.Station, false);
+            row.Details.clicked += () => Choose(row.Station, true);
             Watch(row.Send, () => row.Station);
         }
 
-        private void Choose(Entity station)
+        private void Choose(Entity station, bool quotes)
         {
+            // A tap that only stops the list chooses nothing.
+            if (!_touch.Meant)
+            {
+                return;
+            }
+            Quotes = quotes;
             _places.Choose(station);
             Show();
             Previewed?.Invoke(_places.Chosen);
@@ -316,7 +324,7 @@ namespace SpaceJunkyard.Presentation
         private void Send(Button button, PlaceRow? shown)
         {
             _seen = null;
-            if (shown is not { } seen)
+            if (shown is not { } seen || button != _commit && !_touch.Meant)
             {
                 return;
             }

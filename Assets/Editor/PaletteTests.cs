@@ -80,7 +80,7 @@ namespace SpaceJunkyard.Tests
                     if (Regex.IsMatch(rule.Groups[2].Value, @"(^|[\s;])(-unity-background-image-tint-)?color:\s*var\(--sign\)"))
                     {
                         var ends = rule.Groups[1].Value.Split(',').Select(selector => selector.Trim())
-                            .Where(selector => !Regex.IsMatch(selector, @"^#(modes|speeds|sizes)\b|\.(station-sort|ship-switch)\b")).Select(selector => selector.Split(' ', '>').Last());
+                            .Where(selector => !Regex.IsMatch(selector, @"^#(modes|speeds|sizes)\b|\.(station-sort|frame-switch)\b")).Select(selector => selector.Split(' ', '>').Last());
                         CollectionAssert.IsEmpty(ends.SelectMany(end => Regex.Matches(end, @"[.#]?[\w-]+").Select(name => name.Value)).Where(buttons.Contains),
                             $"{Path.GetFileName(path)}: {rule.Groups[1].Value.Trim()}");
                     }

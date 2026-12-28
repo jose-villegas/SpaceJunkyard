@@ -21,27 +21,27 @@ namespace SpaceJunkyard.Presentation
         private const float LeastSize = 11;
 
         private readonly VisualElement _panel;
-        private readonly Reading _fuel;
-        private readonly Reading _energy;
-        private readonly Reading _cargo;
+        private readonly ReadingRow _fuel;
+        private readonly ReadingRow _energy;
+        private readonly ReadingRow _cargo;
         private readonly IconDrum _exposure;
         private int _fuelShown;
         private int _energyShown;
         private ShipCargo _cargoShown;
 
         internal VisualElement Panel => _panel;
-        internal Reading Fuel => _fuel;
-        internal Reading Energy => _energy;
-        internal Reading Cargo => _cargo;
+        internal ReadingRow Fuel => _fuel;
+        internal ReadingRow Energy => _energy;
+        internal ReadingRow Cargo => _cargo;
 
         internal ShipReadings(VisualElement host)
         {
             _panel = new VisualElement { pickingMode = PickingMode.Ignore };
             _panel.AddToClassList("readings");
             host.Add(_panel);
-            _fuel = new Reading(_panel, "fuel");
-            _energy = new Reading(_panel, "energy");
-            _cargo = new Reading(_panel, "cargo");
+            _fuel = new ReadingRow(_panel, "fuel");
+            _energy = new ReadingRow(_panel, "energy");
+            _cargo = new ReadingRow(_panel, "cargo");
             _energy.Sign.AddToClassList("drum");
             var shadow = Face("reading-shadow");
             var sun = Face("reading-sun");
@@ -143,84 +143,10 @@ namespace SpaceJunkyard.Presentation
             return face;
         }
 
-        private static Pulse Beat(Reading reading, VisualElement tint)
+        private static Pulse Beat(ReadingRow reading, VisualElement tint)
         {
             return new Pulse(reading.Panel).AddCaption(reading.Caption, reading.Label, reading.Bar, tint)
-                .Add(reading.Bar, 0.16f, 0.26f, tint != null ? reading.Fill : null, bar: true, forced: 0.4f);
-        }
-
-        // Its sign and word, its bar and its number.
-        internal sealed class Reading : IDisposable
-        {
-            private readonly NumberDrum _drum;
-
-            internal VisualElement Panel { get; }
-            internal VisualElement Caption { get; }
-            internal VisualElement Sign { get; }
-            internal Label Label { get; } = new() { pickingMode = PickingMode.Ignore };
-            internal VisualElement Bar { get; }
-            internal VisualElement Fill { get; }
-            internal Label Value { get; } = new() { pickingMode = PickingMode.Ignore };
-            internal Pulse Beat { get; set; }
-
-            internal Reading(VisualElement host, string kind)
-            {
-                Panel = Part(host, "reading");
-                Panel.AddToClassList($"kind-{kind}");
-                Caption = Part(Panel, "reading-caption");
-                Caption.usageHints = UsageHints.DynamicTransform;
-                Sign = Part(Caption, "icon");
-                Sign.AddToClassList($"reading-{kind}");
-                Caption.Add(Label);
-                // After the word, where nothing else lies.
-                var mark = Part(Panel, "reading-low");
-                mark.AddToClassList("badge");
-                mark.AddToClassList("warning");
-                Part(mark, "badge-sign");
-                Bar = Part(Panel, "reading-bar");
-                Bar.usageHints = UsageHints.DynamicTransform;
-                Fill = Part(Bar, "reading-fill");
-                Fill.AddToClassList($"fill-{kind}");
-                Value.AddToClassList("reading-value");
-                Panel.Add(Value);
-                _drum = new NumberDrum(Value);
-            }
-
-            public void Dispose()
-            {
-                _drum.Dispose();
-                Beat.Dispose();
-            }
-
-            internal void Show(string words, float? percent, int turn)
-            {
-                _drum.Show(words, turn);
-                if (percent is { } filled)
-                {
-                    Fill.style.width = Length.Percent(filled);
-                }
-            }
-
-            internal void Divide(float bar, float value)
-            {
-                Bar.style.width = bar;
-                Value.style.width = value;
-            }
-
-            // At a size of one point. Before the panel knows its font there is no width to tell.
-            internal float Measure(string words)
-            {
-                var size = Value.resolvedStyle.fontSize;
-                return size > 0 && Value.panel != null ? RoleText.SizeOf(Value, words).x / size : 0;
-            }
-
-            private static VisualElement Part(VisualElement host, string name)
-            {
-                var part = new VisualElement { pickingMode = PickingMode.Ignore };
-                part.AddToClassList(name);
-                host.Add(part);
-                return part;
-            }
+                .Add(reading.Bar, 0.16f, 0.26f, tint != null ? reading.Bar.Fill : null, bar: true, forced: 0.4f);
         }
     }
 }
