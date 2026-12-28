@@ -38,6 +38,12 @@ namespace SpaceJunkyard.Presentation
         private static Color _dentDark;
         private static Color _dentLight;
 
+        internal event Action<VisualElement, PressSource> Locked
+        {
+            add => _presses.Locked += value;
+            remove => _presses.Locked -= value;
+        }
+
         static ClayTouch()
         {
             GameSound.Refused += Refuse;
@@ -75,6 +81,22 @@ namespace SpaceJunkyard.Presentation
             _root.UnregisterCallback<KeyDownEvent>(Notice, TrickleDown.TrickleDown);
             _root.UnregisterCallback<NavigationSubmitEvent>(Notice, TrickleDown.TrickleDown);
         }
+
+        // The view owns the gesture. Only once it was a tap may its non-pickable sign give way.
+        internal static void Tap(VisualElement control, bool touch)
+        {
+            if (!UiMotion.Reduced)
+            {
+                using var submit = NavigationSubmitEvent.GetPooled();
+                submit.target = control;
+                control.SendEvent(submit);
+            }
+            Feel(control, touch ? PressSource.Touch : PressSource.Mouse);
+            GameSound.Tap();
+        }
+
+        internal static bool FromPointer(EventBase evt) => evt is NavigationSubmitEvent &&
+            evt.target is VisualElement { pickingMode: PickingMode.Ignore } control && control.ClassListContains(Presses.PressClass);
 
         // What the player asked for did not happen. Only a finger feels it.
         internal static void Refuse()
@@ -119,7 +141,10 @@ namespace SpaceJunkyard.Presentation
 
         private static void Notice(EventBase evt)
         {
-            _byFinger = evt is PointerDownEvent down && down.pointerType == UnityEngine.UIElements.PointerType.touch;
+            if (!FromPointer(evt))
+            {
+                _byFinger = evt is PointerDownEvent down && down.pointerType == UnityEngine.UIElements.PointerType.touch;
+            }
         }
 
         private static void Feel(VisualElement control, PressSource source)

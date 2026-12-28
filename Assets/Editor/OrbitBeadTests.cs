@@ -1,4 +1,3 @@
-using System;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
@@ -147,13 +146,7 @@ namespace SpaceJunkyard.Tests
         {
             var seat = new MapApsis();
             Update(ref seat, 0);
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var frame = 0; frame < 600; frame++)
-            {
-                Update(ref seat, frame);
-            }
-            var made = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.AreEqual(0, made);
+            NoGarbage.InFrames(600, frame => Update(ref seat, frame));
         }
 
         private static float Gap(float2 centre, float2 half)

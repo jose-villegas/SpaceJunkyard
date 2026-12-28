@@ -51,6 +51,9 @@ namespace SpaceJunkyard.Presentation
         public int Index;
         public float Pitch;
         internal quaternion Mount;
+        // Where the open stack is turned to about its arm. All leaves of a stack work out the same. NaN on new wings, which
+        // take their side at once, even on a ship that has its wings open.
+        internal float Roll;
 
         // How far each pleat stands up from the open panel.
         internal static float FoldAngle(float deployment)
@@ -58,14 +61,15 @@ namespace SpaceJunkyard.Presentation
             return math.radians(77f) * (1 - math.smoothstep(0, 0.75f, deployment));
         }
 
-        internal readonly LocalTransform Pose(float deployment, quaternion tilt)
+        internal readonly LocalTransform Pose(float deployment, float roll)
         {
             // Alternating mountain and valley folds keep adjacent edges on a common hinge.
             var angle = FoldAngle(deployment);
             math.sincos(angle, out var rise, out var run);
             var center = Pitch * new float3(0, 0.5f * rise, (Index + 0.5f) * run);
             var hinge = quaternion.RotateX((Index & 1) == 0 ? -angle : angle);
-            return LocalTransform.FromPositionRotation(math.rotate(tilt, center), math.mul(tilt, hinge));
+            var turn = quaternion.RotateZ(roll * SolarAim.RollShare(deployment));
+            return LocalTransform.FromPositionRotation(math.rotate(turn, center), math.mul(turn, hinge));
         }
     }
 
@@ -79,24 +83,57 @@ namespace SpaceJunkyard.Presentation
 
     internal struct SolarAim : IComponentData
     {
-        // Panels start turning to the light once the stack is this far open.
-        internal const float TiltStart = 0.35f;
+        // Panels start rolling to the light once the stack is this far open.
+        internal const float RollStart = 0.35f;
+        // Half a turn takes ten seconds.
+        internal const float RollSpeed = math.PI / 10;
+        // Along the arm the light tells no side from the other. This close to it, as a sine, the panels rest.
+        private const float Rest = 0.14f;
 
         internal float Deployment;
+        // As it was a step before.
+        internal float Before;
         // Direction in the ship's frame. Each mount turns its own panels towards it.
         internal float3 Light;
 
-        internal static float TiltShare(float deployment)
+        internal static float RollShare(float deployment)
         {
-            return math.smoothstep(TiltStart, 1, deployment);
+            return math.smoothstep(RollStart, 1, deployment);
         }
 
-        internal static quaternion Tilt(float3 light, float deployment)
+        // Folded panels choose their side at once. While they open or close they keep it, so they never turn round halfway.
+        internal readonly float Follow(float roll, float3 light, float3 up, float seconds)
         {
-            var normal = math.normalizesafe(light, math.up());
-            var axis = math.normalizesafe(math.cross(math.up(), normal), new float3(1, 0, 0));
-            var angle = math.acos(math.clamp(normal.y, -1, 1));
-            return quaternion.AxisAngle(axis, angle * TiltShare(deployment));
+            if (math.length(light.xy) < Rest)
+            {
+                return math.isnan(roll) ? 0 : roll;
+            }
+            // Only the blue faces count, which look up at first.
+            var target = math.atan2(-light.x, light.y);
+            if (math.isnan(roll) || Before <= RollStart || Deployment <= RollStart)
+            {
+                return target;
+            }
+            return Before < 1 || Deployment < 1 ? roll : Turn(roll, target, up, RollSpeed * seconds);
+        }
+
+        // The shorter way round. Where both are about as long, the blue faces go over the top.
+        private static float Turn(float roll, float target, float3 up, float most)
+        {
+            var way = Wrap(target - roll);
+            // How fast the blue faces rise when the roll grows. Near the top it hardly matters, and the shorter way wins again.
+            // That fades slower than the panels roll, so they never change their mind on the way.
+            var over = -math.cos(roll) * up.x - math.sin(roll) * up.y;
+            if (math.PI - math.abs(way) < math.radians(10) * math.abs(over) && over * way < 0)
+            {
+                way -= math.sign(way) * 2 * math.PI;
+            }
+            return Wrap(roll + math.clamp(way, -most, most));
+        }
+
+        private static float Wrap(float angle)
+        {
+            return angle - 2 * math.PI * math.round(angle / (2 * math.PI));
         }
     }
 
@@ -120,10 +157,13 @@ namespace SpaceJunkyard.Presentation
             new AimJob
             {
                 Sun = sun,
-                Bodies = SystemAPI.GetComponentLookup<Orbitable>(true),
+                Bodies = SystemAPI.GetComponentLookup<Orbitable>(true)
+            }.ScheduleParallel();
+            new FoldJob
+            {
+                Aims = SystemAPI.GetComponentLookup<SolarAim>(true),
                 Delta = (float)SystemAPI.GetSingleton<GameDynamics>().DeltaTime
             }.ScheduleParallel();
-            new FoldJob { Aims = SystemAPI.GetComponentLookup<SolarAim>(true) }.ScheduleParallel();
         }
 
         [BurstCompile]
@@ -131,27 +171,15 @@ namespace SpaceJunkyard.Presentation
         {
             public Entity Sun;
             [ReadOnly] public ComponentLookup<Orbitable> Bodies;
-            public float Delta;
 
             public void Execute(ref SolarAim aim, in ShipEnergy energy, in LocalTransform ship)
             {
                 var light = Bodies.TryGetComponent(Sun, out var source) && source.Available
                     ? ship.InverseTransformDirection(source.Center - ship.Position)
                     : math.up();
-                light = math.normalizesafe(light, math.up());
-                // Deployment already eases into and out of the rack. Limit tracking when the source moves.
-                if (aim.Deployment == 1 && energy.Deployment == 1)
-                {
-                    var angle = math.acos(math.clamp(math.dot(aim.Light, light), -1, 1));
-                    var limit = math.radians(18f) * Delta;
-                    if (angle > limit)
-                    {
-                        var axis = math.normalizesafe(math.cross(aim.Light, light), math.up());
-                        light = math.rotate(quaternion.AxisAngle(axis, limit), aim.Light);
-                    }
-                }
+                aim.Before = aim.Deployment;
                 aim.Deployment = energy.Deployment;
-                aim.Light = light;
+                aim.Light = math.normalizesafe(light, math.up());
             }
         }
 
@@ -159,13 +187,15 @@ namespace SpaceJunkyard.Presentation
         private partial struct FoldJob : IJobEntity
         {
             [ReadOnly] public ComponentLookup<SolarAim> Aims;
+            public float Delta;
 
-            public void Execute(ref LocalTransform transform, in SolarLeaf leaf)
+            public void Execute(ref LocalTransform transform, ref SolarLeaf leaf)
             {
                 if (Aims.TryGetComponent(leaf.Ship, out var aim))
                 {
-                    var light = math.rotate(math.conjugate(leaf.Mount), aim.Light);
-                    transform = leaf.Pose(aim.Deployment, SolarAim.Tilt(light, aim.Deployment));
+                    var frame = math.conjugate(leaf.Mount);
+                    leaf.Roll = aim.Follow(leaf.Roll, math.rotate(frame, aim.Light), math.rotate(frame, math.up()), Delta);
+                    transform = leaf.Pose(aim.Deployment, leaf.Roll);
                 }
             }
         }

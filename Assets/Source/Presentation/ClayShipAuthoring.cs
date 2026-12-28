@@ -457,6 +457,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     var leaf = SystemAPI.GetComponentRW<SolarLeaf>(entry.Value);
                     leaf.ValueRW.Ship = ship;
+                    leaf.ValueRW.Roll = float.NaN;
                     leaf.ValueRW.Mount = math.mul(mount, leaf.ValueRO.Mount);
                 }
             }

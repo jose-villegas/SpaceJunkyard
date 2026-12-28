@@ -99,6 +99,8 @@ namespace SpaceJunkyard.Tests
         [TestCase("FloatingLabel")]
         [TestCase("OrbitGuide")]
         [TestCase("OrbitMap")]
+        [TestCase("OrbitMarks")]
+        [TestCase("SpaceMarks")]
         [TestCase("SalvageHud")]
         public void CodeThatPaintsReadsTheNames(string file)
         {
