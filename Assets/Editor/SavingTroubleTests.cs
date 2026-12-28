@@ -453,6 +453,8 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
                 SetSale(entity);
                 yield return Within(5, () => Lines().Count == 2);
+                // Its time must not end while a slow PC is still at the test: the list moves when it leaves.
+                Lines()[0].Kept = true;
                 yield return Arrive();
                 // The ship's panel is closed, so it does not say this itself.
                 yield return SetCharge(entity, 0);
@@ -593,7 +595,7 @@ namespace SpaceJunkyard.Tests
             var above = Lines()[0].parent;
             // A finger scrolls while a receipt opens, and lifts before it is open.
             yield return SellAgain(entity, above, 2);
-            yield return Within(5, () => above.layout.height > 5);
+            yield return Within(5, () => rows.scrollOffset.y > 28);
             var held = Grab(rows);
             yield return LayoutSettles();
             Assert.IsFalse(IsOpen(above), "It still opens");

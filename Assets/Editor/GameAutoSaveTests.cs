@@ -413,9 +413,11 @@ namespace SpaceJunkyard.Tests
             var ways = new HashSet<bool>();
             for (var i = 0; i < 7200 && ways.Count < 2; i++)
             {
-                if (fleet.Work(ship).Phase == CollectionPhase.Idle)
+                // It sells after the first cells. Until its hold is full it would make no other trip.
+                var order = fleet.Load(ship) > 0 ? OrderAction.Sell : OrderAction.Collect;
+                if (fleet.Work(ship).Takes(order, default))
                 {
-                    fleet.Order(ship, CollectionTests.Next(fleet.Manager, ship));
+                    fleet.Order(ship, CollectionTests.Possible(fleet.Manager, ship, order));
                 }
                 CollectionTests.SolarTick(fleet.World, 0.5f);
                 var flight = fleet.Manager.GetComponentData<OrbitTransfer>(ship);
