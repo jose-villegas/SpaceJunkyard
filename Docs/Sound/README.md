@@ -49,7 +49,7 @@ The tests in `ShipyardSoundTests.cs` and `ShipyardPressSoundTests.cs` hold these
 
 ## Touch
 
-On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. There is no setting for it yet. Both are in [GameHaptics](../../Assets/Source/Presentation/GameHaptics.cs).
+On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. There is no setting for it yet, and the phone's own switch for touch feedback does not silence it. Both are in [GameHaptics](../../Assets/Source/Presentation/GameHaptics.cs).
 
 ## Change a sound
 
