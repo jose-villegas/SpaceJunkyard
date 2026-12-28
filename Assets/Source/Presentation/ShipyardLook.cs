@@ -60,7 +60,7 @@ namespace SpaceJunkyard.Presentation
             {
                 if (hand.Look.Any)
                 {
-                    hand.Look.Frame(_holding ? hand.Held.Pose : PoseOf(hand.Part), _holding ? hand.Held.Fits : !_places.Off.Contains(hand.Part),
+                    hand.Look.Frame(_holding ? hand.Shown.Pose : PoseOf(hand.Part), _holding ? hand.Shown.Fits : !_places.Off.Contains(hand.Part),
                         seconds);
                 }
             }

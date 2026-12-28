@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using Shared.Haptics;
 using SpaceJunkyard.Presentation;
 using Unity.Mathematics;
 using UnityEngine;
@@ -12,7 +13,8 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
-    // Parts stand on the clay under the finger. Where they do not hold they stay too, see-through, and the ship cannot leave.
+    // Parts stand on the clay under the finger. Beside it they stay too, see-through, and the ship cannot leave. Nobody can put
+    // one too deep into other clay, but an older design may have it there.
     public partial class ShipyardTests
     {
         // The one that the finger is on. Its copies have others.
@@ -34,7 +36,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             Assert.IsFalse(FirstHand.Clay.Shown);
             AssertStray(1);
-            yield return AssertRejected("Not attached: Fuel tank");
+            yield return AssertRejected("Not attached: Fuel tank\nMissing: Booster, Solar wing, Collector, Hold");
             // Taken from there onto the ship it holds.
             Touch(0, At(Part(1).Position), TouchPhase.Began);
             var on = CarryUntil(() => true);
@@ -52,31 +54,102 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator PushedTooDeepAPartKeepsTheShipHere()
+        public IEnumerator TooDeepAPartWaitsWhereItFittedAndIsFeltOnce()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
             LoadMochi();
             yield return Settle();
             yield return RoomMade();
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            var part = Count();
+            Touch(0, _root.Q("hold.large").worldBound.center, TouchPhase.Began);
+            CarryUntil(() => true);
+            CarryOff();
+            motor.Pulses.Clear();
+            var deep = Carry(1, () => Hidden<HandStay>("_stay").Waits);
+            Assert.AreEqual(1, Thuds(motor));
+            for (var i = 0; i < 12; i++)
+            {
+                Touch(0, deep + (i % 2 * 8 - 4) * Vector2.right, TouchPhase.Moved);
+                Assert.IsTrue(Hidden<HandStay>("_stay").Shown.Fits, "It shows where it fits");
+                yield return null;
+            }
+            Touch(0, deep, TouchPhase.Moved);
+            var place = Part(part).Position;
+            Touch(0, deep, TouchPhase.Ended);
+            Assert.AreEqual(place, Part(part).Position);
+            Assert.AreEqual((HapticPrimitive.Thud, 0.8f), motor.Pulses.Last());
+            Assert.AreEqual(1, Thuds(motor), "Neither trembling nor letting go is felt again");
+            yield return Settle();
+            AssertStray();
+
+            motor.Pulses.Clear();
+            Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
+            Touch(0, CarryOff(), TouchPhase.Ended);
+            Assert.AreEqual(0, Thuds(motor), "It may stay in the air");
+            yield return Settle();
+            AssertStray(part + 1);
+        }
+
+        [UnityTest]
+        public IEnumerator PushedByKeysAPartStopsAsDeepAsItMayGo()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            yield return RoomMade();
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             var tank = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "tank.standard");
             Select(tank);
             Press("offset");
             _root.Q("space").Focus();
-            // Away from the eye is into the hull.
-            var (away, closer) = YardView.IsShallow(Eye.forward) ? (KeyCode.PageUp, KeyCode.PageDown) : (KeyCode.UpArrow, KeyCode.DownArrow);
-            var steps = 0;
-            for (; steps < 40 && Hidden<YardPlaces>("_places").Now.TooDeep.IsEmpty; steps++)
+            motor.Pulses.Clear();
+            // It hangs below the hull, so up is into it.
+            var up = YardView.IsShallow(Eye.forward) ? KeyCode.UpArrow : KeyCode.PageUp;
+            for (var i = 0; i < 6; i++)
             {
-                Key(away);
+                Key(up);
             }
+            var (deepest, revision) = (Part(tank).Position, _yard.Draft.Revision);
+            for (var i = 0; i < 6; i++)
+            {
+                Key(up);
+            }
+            Assert.AreEqual(deepest, Part(tank).Position);
+            Assert.AreEqual(revision, _yard.Draft.Revision, "Nothing to undo");
+            Assert.AreEqual(1, Thuds(motor));
             yield return Settle();
+            AssertStray();
+            Press("launch");
+            yield return Within(10, () => Launches() == 1);
+            yield return EnterOrbit();
+        }
+
+        [UnityTest]
+        public IEnumerator ADesignWithAPartTooDeepKeepsTheShipHereUntilItIsOut()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var design = ShipBlueprintTests.Mochi();
+            var tank = design.Parts.FindIndex(part => part.Id == "tank.standard");
+            design.Parts[tank].Position = new Vector3(-0.2f, -0.7f, 0);
+            OpenDesign(design);
+            yield return Settle();
+            yield return RoomMade();
+            Select(tank);
+            Press("offset");
+            _root.Q("space").Focus();
             Assert.AreEqual(tank, Hidden<YardPlaces>("_places").Now.TooDeep.Next(-1));
             Assert.IsTrue(Hidden<StrayClay>("_strays").Shown(_yard.Draft.Blueprint).Contains(tank));
             yield return AssertRejected("Too deep: Fuel tank");
-            for (; steps > 0; steps--)
+            var down = YardView.IsShallow(Eye.forward) ? KeyCode.DownArrow : KeyCode.PageDown;
+            for (var i = 0; i < 4; i++)
             {
-                Key(closer);
+                Key(down);
             }
             yield return Settle();
             AssertStray();
@@ -98,8 +171,9 @@ namespace SpaceJunkyard.Tests
             yield return RoomMade();
             AssertStray();
             var arm = Part(2).Position - Part(1).Position;
-            var spot = At(Part(1).Position);
-            Touch(0, spot, TouchPhase.Began);
+            // The other one is in front of it.
+            Hold(1);
+            Touch(0, At(Part(1).Position), TouchPhase.Began);
             Touch(0, CarryOff(), TouchPhase.Ended);
             yield return Settle();
             AssertStray(1, 2);
@@ -266,6 +340,11 @@ namespace SpaceJunkyard.Tests
             yield return Rested();
         }
 
+        private static int Thuds(ClayTouchTests.Motor motor)
+        {
+            return motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud);
+        }
+
         // These show apart from the ship, see-through, and no other does.
         private void AssertStray(params int[] parts)
         {
@@ -311,7 +390,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Grown(outline, 33).Contains(finger), $"{where}: the finger at {finger} left {Part(part).Id} at {outline}");
         }
 
-        // By this much and back again, whether it may stay there or not. No other part moves.
+        // By this much and back again, or as far as it fits. No other part moves.
         private void CarryAndPutBack(int index, Vector3 by)
         {
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
@@ -321,8 +400,13 @@ namespace SpaceJunkyard.Tests
             // The last one may still be chosen, and would go the way of the finger instead.
             Hold(-1);
             HoldAndMove(place, place + by);
-            Assert.Greater(Vector3.Distance(place, Part(index).Position), 0.05f, $"{Part(index).Id} at {place} did not follow");
-            AssertUnder(to, index, $"From {place}");
+            var stay = Hidden<HandStay>("_stay");
+            if (!stay.Waits)
+            {
+                Assert.Greater(Vector3.Distance(place, Part(index).Position), 0.05f, $"{Part(index).Id} at {place} did not follow");
+                AssertUnder(to, index, $"From {place}");
+            }
+            Assert.IsFalse(stay.Shown.Blocked, $"{Part(index).Id} at {place} shows too deep");
             for (var i = 1; i < Count(); i++)
             {
                 Assert.IsTrue(i == index || math.all((float3)ship.Parts[i].Position == (float3)Part(i).Position), $"{i} moved too");

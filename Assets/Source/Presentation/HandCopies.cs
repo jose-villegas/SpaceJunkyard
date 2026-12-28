@@ -133,6 +133,20 @@ namespace SpaceJunkyard.Presentation
             return kept.Value;
         }
 
+        // Just where they were put, one after the other as they are kept, so that two copies cannot be too deep in each other.
+        internal static Held[] Stand(HandSeat[] seats, Pose[] poses)
+        {
+            using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
+            using var places = new NativeArray<Held>(poses.Length, Allocator.TempJob);
+            var job = new StandAllJob { Seats = hands, Held = places };
+            for (var i = 0; i < poses.Length; i++)
+            {
+                job.Held[i] = new Held { Pose = poses[i], OnClay = true, Image = float3x3.identity };
+            }
+            job.Run();
+            return places.ToArray();
+        }
+
         // Where copies of a part on the ship go, in place of those it has. What hangs on it is not copied. False in the middle,
         // where they would all be one, and where one has no room.
         internal static bool TryCopies(ShipBlueprint ship, int part, in PartSet misplaced, int count, out Pose[] copies)
@@ -445,6 +459,28 @@ namespace SpaceJunkyard.Presentation
                     steps.Add(new float4(place, Seat.Symmetry.Has(step, angle) ? 1 : 0));
                 }
                 Result.Value = steps;
+            }
+        }
+
+        [BurstCompile]
+        private struct StandAllJob : IJob
+        {
+            [ReadOnly] internal NativeArray<HandSeat> Seats;
+            internal NativeArray<Held> Held;
+
+            public void Execute()
+            {
+                var (ship, attached) = (Seats[0]._ground.Clay, Seats[0]._attached);
+                for (var i = 0; i < Seats.Length; i++)
+                {
+                    var (seat, held, field) = (Seats[i], Held[i], ship);
+                    var bodies = new FixedList512Bytes<PartSet>();
+                    bodies.Add(seat.Load(ref field, held.Pose));
+                    held.Check = new SeatSearch(field, attached).Check(bodies);
+                    held.Burns = seat._ground.Burns(held.Pose, seat._stand);
+                    seat.Keep(held, ref ship, ref attached);
+                    Held[i] = held;
+                }
             }
         }
 

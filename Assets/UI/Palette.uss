@@ -137,7 +137,6 @@
     --round-tag: 14px;
     --round-hollow: 10px;
     --round-plate: 8px;
-    --round-sign: 17px;
     --round-bar: 5px;
     --round-bar-menu: 8px;
     --round-filter-choice: 13px;

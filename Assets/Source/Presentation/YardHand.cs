@@ -19,11 +19,13 @@ namespace SpaceJunkyard.Presentation
         // It has been somewhere, so it can be seen on its way from there.
         private bool _stood;
 
-        // Where it was last put.
+        // Where the finger would have it, which goes on while it waits elsewhere.
         internal Held Held;
         // A copy that is one with the first in the middle, and not seen.
         internal bool Merged;
 
+        // Where it is.
+        internal Held Shown { get; private set; }
         internal HandLook Look { get; } = new();
         internal HandClay Clay { get; }
         // Its place in the list, also for as long as it is still seen on its way.
@@ -67,28 +69,36 @@ namespace SpaceJunkyard.Presentation
             var carried = _carry.Finish(ship, out _attached, out _loose);
             Load = new ShipLoad(ship, Part, fresh ? null : carried.Where(part => !taken.Contains(part)));
             _stood = !fresh;
-            Held = new Held { Pose = Load.From, Image = float3x3.identity };
         }
 
         // Expects all parts in hand.
-        internal void Take(ShipBlueprint ship, in PartSet misplaced, in PartSet inHand, in Symmetry symmetry)
+        internal void Sit(ShipBlueprint ship, in PartSet misplaced, in PartSet inHand, in Symmetry symmetry)
         {
             var seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, misplaced, inHand);
             seat.Symmetry = symmetry;
             Seat = seat;
+        }
+
+        internal void TakeLook(ShipBlueprint ship, in PartSet misplaced)
+        {
             Look.Take(ship, Load.Parts, misplaced.Contains(Part));
             Clay.Take(ship, Load.Parts);
         }
 
+        internal void Put(in Held held)
+        {
+            Held = Shown = held;
+        }
+
         // The finger went this far along the screen, which is seen this way.
-        internal void Go(in Held held, float3 finger, float3 sight, float perPoint)
+        internal void Go(in Held held, in Held shown, float3 finger, float3 sight, float perPoint)
         {
             if (_stood)
             {
-                Look.Follow(Held.Pose, held.Pose, math.mul(held.Image, finger), math.mul(held.Image, sight), perPoint);
+                Look.Follow(Shown.Pose, shown.Pose, math.mul(shown.Image, finger), math.mul(shown.Image, sight), perPoint);
             }
             _stood = true;
-            Held = held;
+            (Held, Shown) = (held, shown);
         }
 
         // As part of a stray it is seen already.

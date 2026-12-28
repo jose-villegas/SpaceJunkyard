@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
@@ -34,6 +35,8 @@ namespace SpaceJunkyard.Presentation
         internal SeatCheck Check;
 
         internal readonly bool Fits => OnClay && !Burns && Check.Valid;
+        // Too deep in other clay, or an engine that stands on it and would burn it.
+        internal readonly bool Blocked => OnClay && (!Check.TooDeep.IsEmpty || Burns && Check.Apart.IsEmpty);
     }
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
@@ -46,6 +49,9 @@ namespace SpaceJunkyard.Presentation
         private const float Rim = 1e-4f;
         // Clay this far in front of the place hides it.
         private const float Room = 0.02f;
+        // How often the way to where a part is blocked is halved, and what is too short to go on for.
+        private const int Halves = 6;
+        private const float Short = 0.002f;
 
         private Footing _ground;
         // The pieces of the ground that reach the hull.
@@ -138,6 +144,26 @@ namespace SpaceJunkyard.Presentation
             using var result = new NativeReference<Held>(Allocator.TempJob);
             new StandJob { Seat = this, Pose = pose, Result = result }.Run();
             return result.Value;
+        }
+
+        // As far as a part that is free here can be pushed towards where it is blocked.
+        internal readonly Held Push(in Held free, Pose blocked)
+        {
+            var seat = this;
+            return Push(new[] { free }, blocked, pose => new[] { seat.Stand(pose) })[0];
+        }
+
+        // The same with all its copies, which this puts where they go with it.
+        internal static Held[] Push(Held[] free, Pose blocked, Func<Pose, Held[]> stand)
+        {
+            var (best, end) = (free, blocked.position);
+            for (var i = 0; i < Halves; i++)
+            {
+                var half = (best[0].Pose.position + end) / 2;
+                var next = stand(new Pose(half, blocked.rotation));
+                (best, end) = next == null || HandStay.IsBlocked(next) ? (best, half) : (next, end);
+            }
+            return Vector3.Distance(best[0].Pose.position, free[0].Pose.position) > Short ? best : free;
         }
 
         private readonly Held Moved(Held held, float3 from, float3 sight, float near)
