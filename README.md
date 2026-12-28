@@ -40,12 +40,13 @@ An arrow is an order that the code enforces with `UpdateBefore`, `UpdateAfter` o
 | **4. Movement** | `SolarEnergySystem` → `OrbitingSystem` | Charge first, as it decides whether a ship may leave |
 | **5. Orders** | `CollectionSystem` → `CargoPaymentSystem` | Ships plan, load and refuel. The ledger runs again, so a sale is paid in the same step |
 | **6. Picture** | `LocalToWorldSystem` → light, camera, size of the ship | Drawn positions come from this step's rules |
-| **7. Screen** | `SalvageHudSystem`, `AutoSaveSystem`, `ClayDeliverySystem` | Read the finished step |
+| **7. Screen** | `SalvageHudSystem`, `AutoSaveSystem`, `ClayDeliverySystem` | The first two read the finished step. The third puts lighter clay meshes on ships as soon as they are ready |
 
 **What has no order,** and must not be relied on:
 
 - `EngineExhaustSystem` runs after `OrbitingSystem` and before `LocalToWorldSystem`, but before or after the orders of stage 5. `SolarLeafSystem` runs after both.
 - `OrbiterPointUpdateSystem`, which notes the planets that are there and what each one circles, runs before stage 4, but in no order to stage 3.
+- `OrbitalPatchViewSystem`, which sets the size of a new patch once, runs anywhere in the simulation after stage 2.
 - Light (`ClaySunlightSystem`), camera (`CameraTrackerSystem`) and `ShipExtentSystem` only come after `LocalToWorldSystem`.
 - The three systems of stage 7 have no order among themselves.
 

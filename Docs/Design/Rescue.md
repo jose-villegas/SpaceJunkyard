@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | **Built** | Nothing. Ships refuel by themselves and for free today, so running dry is rare |
-| **Decided** | Four small ships with a net tow a stranded ship to a depot. The price depends on the case, and the balance may fall below zero. A ship is never lost against the player's will |
+| **Decided** | Four small ships with a net tow a stranded ship to a depot. The price depends on the case. Refuel and Rescue work at any balance, [also into debt](#debt). A ship is never lost against the player's will |
 | **Open** | Smaller questions, at the end |
 
 ## Course of a rescue
@@ -47,7 +47,15 @@ Refuelling in time is always cheaper: $90 for a full tank against at least $140.
 
 ## Debt
 
-**There is no limit to debt and no help out of it.** A new game is the way out. This is only fair if it is hard to get there, so it was tested: the first 20 flights by hand from $200, 20,000 players of each kind (**model**).
+**The balance may fall below zero.** This is the rule for the whole game; it is decided and not built yet.
+
+| | At any balance? | Reason |
+|---|---|---|
+| **Refuel** | Yes, and it fills the whole tank | A ship at a depot must never be stuck for lack of money |
+| **Rescue** | Yes | The same for a ship that can reach no depot |
+| **New ships and building** | No, they need the money | They are a choice, never the way out of trouble |
+
+Sales bring the balance up again. **There is no limit to debt and no other help out of it;** the last way out is a new game. This is only fair if it is hard to get deep into debt, so it was tested: the first 20 flights by hand from $200, 20,000 players of each kind (**model**, made before Refuel could go below zero too).
 
 | | Below $0 at any time | Below -$500 |
 |---|---|---|
@@ -81,8 +89,7 @@ A typical rescue costs less than one sale brings in ($200) and fills the tank fo
 
 ## Open
 
-- A ship that can reach a depot but cannot pay there, see [Places and fuel](Places.md#open).
-- Whether other costs than a rescue may take the balance below zero.
+- Whether upkeep may take the balance below zero as well.
 - Rescue by another ship of the player's own.
 - What the net costs on a weak phone. Nothing is measured yet.
 

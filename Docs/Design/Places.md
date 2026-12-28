@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | **Built** | Nine stations on one ring with radius 44. The planner picks the place. A ship refuels by itself and for free, and a full ship sells by itself |
-| **Decided** | The player picks the place from a list and orders every trip, also to refuel and to sell. Fuel starts at $600 per unit. Stations stand on rings of different radius. The ship panel looks as drawn |
-| **Open** | The radii themselves, the way to a rebuild, and a ship at a depot without money |
+| **Decided** | The player picks the place from a list and orders every trip, also to refuel and to sell. Fuel starts at $600 per unit, and Refuel works at any balance. Stations stand on rings of different radius. The ship panel looks as drawn |
+| **Open** | The radii themselves, and the way to a rebuild |
 
 ## Orders
 
@@ -62,7 +62,7 @@ With the bars out of sight, low fuel puts a sign on Refuel and low energy one on
 
 Always the quickest place costs Mochi $24 of fuel per sale and 73 minutes, always the cheapest $5 and 79 minutes. That gap is why the choice belongs to the player.
 
-**Thrusters will burn the same fuel**, so there is one tank, one gauge and one price. There is no free round at a depot. A ship that can reach no depot needs a [rescue](Rescue.md).
+**Thrusters will burn the same fuel**, so there is one tank, one gauge and one price. There is no free round at a depot, but lack of money never stops a ship there: Refuel fills the tank and [the balance may fall below zero](Rescue.md#debt). A ship that can reach no depot needs a [rescue](Rescue.md).
 
 ## Station orbits
 
@@ -89,7 +89,7 @@ All figures are **radii from Earth's centre**, in world units. The code calls th
 
 - `CollectRequest` carries the kind of order and its place. Both are saved.
 - One pure function lists the places for an order with time, fuel, price and reason. Buttons, list, simulation and yard all use it, and it replaces the search in `CollectionRoute`.
-- The price is a field of `FuelDepot`, so each station can have its own, even 0. The ledger charges it once, like a sale.
+- The price is a field of `FuelDepot`, so each station can have its own, even 0. The ledger charges it once, like a sale, and does not refuse for lack of money.
 
 **What a change must respect:**
 
@@ -103,7 +103,6 @@ All figures are **radii from Earth's centre**, in world units. The code calls th
 
 ## Open
 
-- **A ship that can reach a depot but cannot pay.** [Rescue](Rescue.md) covers only ships that can reach none, and its rule says that the last ship must never end the game for lack of money.
 - Which radii, and how many stations share one.
 - How a ship gets to the yard for a rebuild, together with maintenance. Until then **Rebuild** does what Refit does today: after a sale, in the same berth.
 - The small map: how it shows routes and all stations.
