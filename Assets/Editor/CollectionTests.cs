@@ -121,7 +121,8 @@ namespace SpaceJunkyard.Tests
                 most = math.max(most, Load(manager, ship));
             }
             Assert.AreEqual(expected, most);
-            Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
+            Assert.AreEqual(expected == 24 ? CollectionPhase.Idle : CollectionPhase.WaitingForDebris,
+                manager.GetComponentData<Collector>(ship).Phase, "The large hold still has room after all thirty cells");
         }
 
         [Test]
