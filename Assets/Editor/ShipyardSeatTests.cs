@@ -1,12 +1,15 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace SpaceJunkyard.Tests
 {
@@ -37,6 +40,10 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(plate.Overlaps(Outline(Part(1))), "Beside the part");
             Assert.IsNotNull(sign.Q(className: "place-icon").resolvedStyle.backgroundImage.texture);
             Assert.AreEqual(0, Hidden<ClayField>("_drawn").Pieces.Length, "It is no clay of the ship");
+            var line = (Func<PlaceSign, Rect>)typeof(Shipyard).GetMethod("Outline", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .CreateDelegate(typeof(Func<PlaceSign, Rect>), _yard);
+            line(sign);
+            Assert.That(() => { line(sign); }, Is.Not.AllocatingGCMemory(), "The line around it, every frame");
 
             var on = CarryUntil(() => true);
             yield return Wait(0.4f);
