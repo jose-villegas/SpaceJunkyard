@@ -242,7 +242,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Back(), "It turns from the next frame on");
                 // One tap too many changes nothing.
                 Tap(Empty());
-                yield return Within(2, Back);
+                // Not only nearly there, or the rest of this way back would turn the next view too.
+                yield return Within(2, () => !Hidden<bool>("_returning"));
+                Assert.IsTrue(Back());
             }
             // It waits for a finger, and a drag ends it.
             Look(new Vector2(-70, 190));

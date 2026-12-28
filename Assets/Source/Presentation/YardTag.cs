@@ -45,9 +45,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Rounding to pixels makes a name a little bigger or smaller from place to place.
-        internal static bool SameSize(Vector2 a, Vector2 b)
+        internal static bool SameSize(Vector2 a, Vector2 b, float pixel = 0)
         {
-            return Mathf.Abs(a.x - b.x) < 0.5f && Mathf.Abs(a.y - b.y) < 0.5f;
+            var most = Mathf.Max(0.5f, 1.5f * pixel);
+            return Mathf.Abs(a.x - b.x) < most && Mathf.Abs(a.y - b.y) < most;
         }
 
         // The middle of the name, this many seconds after the last time. None at all is a correction in the same frame.
