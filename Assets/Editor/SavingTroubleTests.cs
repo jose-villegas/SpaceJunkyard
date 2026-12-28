@@ -521,7 +521,7 @@ namespace SpaceJunkyard.Tests
                 // A finger scrolls while the next one opens, and lifts before it is open.
                 yield return SellAgain(entity, above, 4);
                 yield return Within(5, () => above.layout.height > 5);
-                var held = Grab(rows);
+                var held = Grab(rows, 12);
                 yield return LayoutSettles();
                 Assert.IsFalse(IsOpen(above), "It still opens");
                 Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The receipt pulls the list from under the finger");
@@ -536,7 +536,7 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
 
                 // Even a new error waits for the finger.
-                held = Grab(rows);
+                held = Grab(rows, 9);
                 var said = Said();
                 SetPhase(entity, CollectionPhase.NoFuelRoute);
                 yield return Within(5, () => Said() != said);
@@ -567,6 +567,23 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
                 Assert.AreEqual(4, Lines().Count);
                 Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The ship's panel brings the list back");
+
+                // The open panel says the next error itself, so there would be no line to swipe.
+                yield return Fold(resources, "ship-toggle", PanelSize.Line);
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return Within(5, () => Inside(rows.worldBound, Lines()[3].worldBound));
+                yield return Arrive();
+                SwipeWithADrift(rows);
+
+                yield return Within(5, () => Lines().Count == 3);
+                yield return Arrive();
+                foreach (var (line, offset, way) in new[] { (Lines()[2], rows.verticalScroller.highValue, -12), (Lines()[0], 0, 12) })
+                {
+                    rows.scrollOffset = new Vector2(0, offset);
+                    yield return LayoutSettles();
+                    Assert.IsTrue(Inside(rows.worldBound, line.worldBound), $"The end, before a push by {way}");
+                    PushPastTheEnd(rows, line, way);
+                }
             }
             finally
             {
@@ -604,16 +621,50 @@ namespace SpaceJunkyard.Tests
         }
 
         // A finger lands on the line at the bottom and scrolls up to those above it. It stays down.
-        private float Grab(ScrollView rows)
+        private float Grab(ScrollView rows, float first)
         {
             var (at, start) = (Lines()[3].worldBound.center, rows.scrollOffset.y);
             Touch(0, at, TouchPhase.Began);
-            foreach (var way in new[] { 12, 20, 30 })
+            foreach (var way in new[] { first, 20, 30 })
             {
                 Touch(0, at + new Vector2(0, way), TouchPhase.Moved);
             }
-            Assert.Less(rows.scrollOffset.y, start - 25, "The finger scrolls");
+            Assert.AreEqual(start - 30, rows.scrollOffset.y, 1, $"The list keeps to the finger, first step {first}");
+            Assert.IsFalse(_flight.Q("space").HasPointerCapture(PointerId.touchPointerIdBase), "The game gets nothing of it");
             return rows.scrollOffset.y;
+        }
+
+        // The list has nothing left to scroll that way, so it never takes the finger. That is still no tap.
+        private void PushPastTheEnd(ScrollView rows, PopUp line, float way)
+        {
+            var (at, end) = (line.worldBound.center, rows.scrollOffset.y);
+            var landed = 0;
+            EventCallback<PointerDownEvent> land = _ => landed++;
+            _root.panel.visualTree.RegisterCallback(land, TrickleDown.TrickleDown);
+            Touch(0, at, TouchPhase.Began);
+            Touch(0, at + new Vector2(0, way), TouchPhase.Moved);
+            Touch(0, at + new Vector2(0, 2 * way), TouchPhase.Moved);
+            Assert.IsFalse(rows.contentContainer.HasPointerCapture(PointerId.touchPointerIdBase), $"Nothing to scroll by {way}");
+            Touch(0, at + new Vector2(0, 2 * way), TouchPhase.Ended);
+            _root.panel.visualTree.UnregisterCallback(land, TrickleDown.TrickleDown);
+            Assert.AreEqual(1, landed, $"A push past the end by {way} taps what lies below");
+            Assert.AreEqual(end, rows.scrollOffset.y, 0.5f, "The end stays the end");
+            Assert.IsTrue(line.Shown && !line.Held, "The line stays, and nothing holds it");
+        }
+
+        // A thumb never goes straight. The list could scroll the way it drifts.
+        private void SwipeWithADrift(ScrollView rows)
+        {
+            var (line, start) = (Lines()[3], rows.scrollOffset.y);
+            var at = line.worldBound.center;
+            Touch(0, at, TouchPhase.Began);
+            foreach (var way in new[] { new Vector2(-40, 6), new Vector2(-80, 12) })
+            {
+                Touch(0, at + way, TouchPhase.Moved);
+            }
+            Assert.AreEqual(start, rows.scrollOffset.y, 0.01f, "The list takes a swipe that drifts");
+            Touch(0, at + new Vector2(-80, 12), TouchPhase.Ended);
+            Assert.IsFalse(line.Shown, "A swipe that drifts sends the line away");
         }
 
         private static bool IsOpen(VisualElement place)

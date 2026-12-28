@@ -63,7 +63,7 @@ namespace SpaceJunkyard.Tests
                 // All that does not fit anywhere, and only then the verdict.
                 var misses = new List<string>();
                 var cards = 0;
-                Tap("tank.standard");
+                OpenUnturned("tank.standard", new Vector3(-0.2f, -0.75f, 0));
                 Press("turn");
                 foreach (var phone in Phones)
                 {
@@ -177,11 +177,9 @@ namespace SpaceJunkyard.Tests
 
                 // Out of the tray sideways, a part is carried as before, here from a card that slid into view.
                 var card = last.worldBound.center;
-                var middle = Bench().center;
                 Touch(0, card, TouchPhase.Began);
                 Touch(0, card + Vector2.right * 20, TouchPhase.Moved);
-                Touch(0, middle, TouchPhase.Moved);
-                Touch(0, middle, TouchPhase.Ended);
+                Touch(0, CarryUntil(() => true), TouchPhase.Ended);
                 Assert.AreEqual(3, Count());
 
                 // Launching from a folded panel shows why it waits.
@@ -204,7 +202,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            Tap("tank.standard");
+            OpenUnturned("tank.standard", new Vector3(-0.2f, -0.75f, 0));
             Press("turn");
             var taken = 0;
             foreach (var view in new[] { new Vector2(39, 23), new Vector2(20, 120), new Vector2(70, 250) })
@@ -248,7 +246,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            Tap("tank.standard");
+            OpenUnturned("tank.standard", new Vector3(-0.2f, -0.75f, 0));
             Press("turn");
             var tries = 0;
             var right = 0;

@@ -108,11 +108,10 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void EveryPoseStaysInTheDrum()
         {
-            var wing = new ClayPiece { Center = new float3(0.3f, -0.2f, 0.1f), Rotation = quaternion.EulerXYZ(0.4f, 1.1f, -0.7f) };
+            var drum = new PanelDrum(new SolarMast { Hinge = new RigidTransform(quaternion.EulerXYZ(0.4f, 1.1f, -0.7f), new float3(0.3f, -0.2f, 0.1f)) });
             var random = new Random(3);
             for (var i = 0; i < 100000; i++)
             {
-                var drum = new PanelDrum(wing, i % 2);
                 var leaf = new SolarLeaf { Index = random.NextInt(SolarLeaf.Count), Pitch = SolarLeaf.DefaultPitch }
                     .Pose(random.NextFloat(), random.NextFloat(-math.PI, math.PI));
                 var corner = math.select(-SolarLeaf.Size, SolarLeaf.Size, random.NextBool3());

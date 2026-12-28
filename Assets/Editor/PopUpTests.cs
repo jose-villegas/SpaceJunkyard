@@ -231,6 +231,19 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_root.Q("space").HasPointerCapture(PointerId.touchPointerIdBase));
             Touch(0, PopUpAt - new Vector2(0, 12), TouchPhase.Ended);
             Assert.IsTrue(_popUp.Shown);
+
+            // A list that scrolls takes the finger by itself, or leaves it at its end. Only a tap is still for the game.
+            _popUp.ListScrolls = () => true;
+            var heard = 0;
+            _root.Q("space").RegisterCallback<PointerDownEvent>(_ => heard++);
+            foreach (var (way, taps) in new[] { (-12, 0), (12, 0), (0, 1) })
+            {
+                Touch(0, PopUpAt, TouchPhase.Began);
+                Touch(0, PopUpAt + new Vector2(0, way), TouchPhase.Moved);
+                Touch(0, PopUpAt + new Vector2(0, way), TouchPhase.Ended);
+                Assert.AreEqual(taps, heard, $"Pushed by {way} where the list scrolls");
+                Assert.IsTrue(_popUp.Shown && !_popUp.Held);
+            }
         }
 
         [UnityTest]

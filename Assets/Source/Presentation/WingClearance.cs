@@ -3,25 +3,25 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Whether anything gets in the way of the solar panels: the drum of each stack against the ship, and then against the
-    // drums of the wings after it, unless both turn alike and need less. A piece of the drum is done once its middle is
-    // farther from everything than its corners are. Otherwise it is split. Each stack is a task of its own that may run on
+    // Whether anything gets in the way of the solar wings: the mast and the drum of each against the ship, and then the drum
+    // against those of the wings after it, unless both turn alike and need less. A piece of the drum is done once its middle is
+    // farther from everything than its corners are. Otherwise it is split. Each wing is a task of its own that may run on
     // any thread.
     internal struct WingClearance
     {
         // Pieces smaller than this are not split again, so a part may reach this far into the drum unseen.
         private const float Finest = 0.05f;
 
-        // A point in the drum that is inside the ship. Means something only once Hits found one.
+        // A point of the wing that is inside the ship. Means something only once Hits found one.
         internal float3 Contact;
-        // The stack that Meets found, always one of later wings and so never zero.
+        // The wing that Meets found, always a later one and so never zero.
         internal int Other;
         internal ClayField Field;
-        internal FixedList4096Bytes<ClayPiece> Wings;
+        internal FixedList4096Bytes<SolarMast> Wings;
         // Distance calculations so far. Unlike time, this is the same on every device.
         internal int Work;
 
-        internal readonly int Tasks => 2 * Wings.Length;
+        internal readonly int Tasks => Wings.Length;
 
         internal bool Blocked()
         {
@@ -41,21 +41,19 @@ namespace SpaceJunkyard.Presentation
             return Hits(task) || Meets(task);
         }
 
-        // Whether the panels on one side hit the ship or the arms of other wings. The first half of Blocks.
-        internal bool Hits(int side)
+        // Whether the wing hits the ship or the masts of other wings. The first half of Blocks.
+        internal bool Hits(int wing)
         {
-            var drum = new PanelDrum(Wings[side / 2], side);
-            return Finds(drum, side / 2, drum);
+            var drum = new PanelDrum(Wings[wing]);
+            return MastHits(wing) || Finds(drum, wing, drum);
         }
 
-        // Whether the panels on one side hit those of the wings after them. The other half of Blocks.
-        internal bool Meets(int side)
+        // Whether the panels hit those of the wings after this one. The other half of Blocks.
+        internal bool Meets(int wing)
         {
-            var drum = new PanelDrum(Wings[side / 2], side);
-            for (Other = 2 * (side / 2 + 1); Other < Tasks; Other++)
+            for (Other = wing + 1; Other < Tasks; Other++)
             {
-                var other = new PanelDrum(Wings[Other / 2], Other);
-                if (Finds(drum, -1, other) && (!drum.TurnsWith(other) || drum.Meets(other)))
+                if (Meets(wing, Other))
                 {
                     return true;
                 }
@@ -63,7 +61,35 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        // Looks for a point of the drum in everything around this set of wings, or in the other drum if there is none.
+        // Whether the panels of these two wings hit each other. The earlier one comes first, or rounding could differ.
+        internal bool Meets(int wing, int later)
+        {
+            var (drum, other) = (new PanelDrum(Wings[wing]), new PanelDrum(Wings[later]));
+            return Finds(drum, -1, other) && (!drum.TurnsWith(other) || drum.Meets(other));
+        }
+
+        // Follows the mast from its foot to the hinge and then the bar across it, each step as long as nothing can be nearer.
+        // It may stand on the deck or the fin, so the roomy boxes around them do not count.
+        private bool MastHits(int wing)
+        {
+            var mast = Wings[wing];
+            var (along, free) = (0f, 0f);
+            while (mast.Next(ref along, free))
+            {
+                Work++;
+                var point = mast.At(along);
+                var ship = math.min(ShipSolid.Deck.Distance(point), ShipSolid.Fin.Distance(point));
+                free = math.min(ship, Distance(point, wing)) - SolarMast.Radius;
+                if (free < 0)
+                {
+                    Contact = point;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Looks for a point of the drum in everything around this wing, or in the other drum if there is none.
         private bool Finds(in PanelDrum drum, int wing, in PanelDrum other)
         {
             var open = new FixedList512Bytes<Piece>();
@@ -81,7 +107,8 @@ namespace SpaceJunkyard.Presentation
                 }
                 Work++;
                 var point = math.transform(drum.Hinge, place);
-                var gap = wing < 0 ? other.Distance(point) : Distance(point, wing);
+                var gap = wing < 0 ? other.Distance(point) : math.min(Distance(point, wing),
+                    math.min(ShipSolid.DeckBounds.Distance(point), ShipSolid.FinBounds.Distance(point)));
                 if (gap < 0)
                 {
                     Contact = point;
@@ -95,18 +122,13 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        // From a point to everything that stays put, except the wing's own arms.
+        // From a point to the clay, the antenna and the masts of the other wings.
         private readonly float Distance(float3 point, int wing)
         {
-            var distance = math.min(Field.Distance(point), math.min(ShipSolid.DeckBounds.Distance(point),
-                math.min(ShipSolid.FinBounds.Distance(point), ShipSolid.AntennaBounds.Distance(point))));
+            var distance = math.min(Field.Distance(point), ShipSolid.AntennaBounds.Distance(point));
             for (var i = 0; i < Wings.Length; i++)
             {
-                if (i != wing)
-                {
-                    distance = math.min(distance, ShipSolid.Spar(Wings[i], 1).Distance(point));
-                    distance = math.min(distance, ShipSolid.Spar(Wings[i], -1).Distance(point));
-                }
+                distance = i == wing ? distance : math.min(distance, Wings[i].Distance(point));
             }
             return distance;
         }
