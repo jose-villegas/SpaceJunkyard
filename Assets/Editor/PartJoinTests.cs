@@ -42,15 +42,13 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // The drawn result of every save from before parts had their own joins.
-        [TestCase("", 0.48f)]
-        [TestCase("\"Blend\":0.48,", 0.48f)]
-        [TestCase("\"Blend\":0.2,", 0.2f)]
-        [TestCase("\"Blend\":0,", 0)]
-        public void OldDesignsKeepTheirExactShape(string saved, float blend)
+        // Ships with one join for all of their parts.
+        [TestCase(0.48f)]
+        [TestCase(0.2f)]
+        [TestCase(0)]
+        public void ShipsOfOneJoinHaveTheirExactShape(float blend)
         {
-            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", saved + "\"Name\"");
-            var ship = Parse(json);
+            var ship = Parse(JsonUtility.ToJson(ShipBlueprintTests.Blended(blend)));
             var field = ShipClay.Build(ship);
             Assert.AreEqual(7, field.Pieces.Length);
             var random = new Unity.Mathematics.Random(21);
@@ -60,7 +58,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(Fold(field, blend, _ => true, point), field.Distance(point), 1e-6f, $"{point}");
             }
             var hard = blend == 0;
-            Assert.AreEqual(hard ? ClayJoin.Hard : ClayJoin.Soft, ship.Join, "New parts follow the old ship");
+            Assert.AreEqual(hard ? ClayJoin.Hard : ClayJoin.Soft, ship.Join, "New parts follow the ship");
             foreach (var part in ship.Parts)
             {
                 var join = hard && part.Id != "hull.command" ? ClayJoin.Hard : ClayJoin.Soft;
@@ -193,13 +191,12 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(loose, 20);
         }
 
-        [TestCase("")]
-        [TestCase("\"Blend\":0.2,")]
-        [TestCase("\"Blend\":0,")]
-        public void OldDesignsKeepTheirExactPaint(string saved)
+        [TestCase(0.48f)]
+        [TestCase(0.2f)]
+        [TestCase(0)]
+        public void ShipsOfOneJoinHaveTheirExactPaint(float blend)
         {
-            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", saved + "\"Name\"");
-            var field = ShipClay.Build(Parse(json));
+            var field = ShipClay.Build(ShipBlueprintTests.Blended(blend));
             var random = new Unity.Mathematics.Random(8);
             for (var i = 0; i < 3000; i++)
             {

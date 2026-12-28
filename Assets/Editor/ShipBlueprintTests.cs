@@ -83,6 +83,19 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
+        // Mochi with one blend for the whole ship, where zero makes every join hard.
+        internal static ShipBlueprint Blended(float blend)
+        {
+            var ship = Mochi();
+            if (blend == 0)
+            {
+                ship.Join = ClayJoin.Hard;
+                return Harden(ship);
+            }
+            ship.Blend = blend;
+            return ship;
+        }
+
         // Every join hard.
         internal static ShipBlueprint Harden(ShipBlueprint blueprint)
         {

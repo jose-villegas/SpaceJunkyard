@@ -135,8 +135,8 @@ namespace SpaceJunkyard.Tests
             yield return Ship("mochi hard", ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi()));
             yield return Ship("mochi seven", Seven(ShipBlueprintTests.Mochi(), ClayJoin.Soft));
             yield return Ship("mochi hard seven", Seven(ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi()), ClayJoin.Hard));
-            yield return Ship("mochi blend 0.2", LessSoft());
-            yield return Ship("mochi blend 0.2 seven", Seven(LessSoft(), ClayJoin.Soft));
+            yield return Ship("mochi blend 0.2", ShipBlueprintTests.Blended(0.2f));
+            yield return Ship("mochi blend 0.2 seven", Seven(ShipBlueprintTests.Blended(0.2f), ClayJoin.Soft));
             yield return Ship("tall mochi", BigShipTests.Full());
             yield return Ship("many wings", BigShipTests.ManyWings());
             yield return Ship("mixed", ClayMeshTests.Design("mixed"));
@@ -165,13 +165,6 @@ namespace SpaceJunkyard.Tests
             {
                 yield return Ship(name, ship);
             }
-        }
-
-        private static ShipBlueprint LessSoft()
-        {
-            var ship = ShipBlueprintTests.Mochi();
-            ship.Blend = 0.2f;
-            return ship;
         }
 
         // One more tank and hold instead of the wings, which makes seven parts of clay beside the hull.
