@@ -1,0 +1,108 @@
+/* Fuel, energy and cargo of the ship in view, in 34 points each. ShipReadings.cs gives bars and numbers their widths. Palette.uss and
+   Signs.uss come before it. */
+.readings {
+    padding: 5px 12px;
+    font-size: 13px;
+}
+.compact.slim .readings {
+    font-size: 11px;
+}
+.reading {
+    flex-direction: row;
+    align-items: center;
+    height: 34px;
+}
+.reading .unity-label {
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+.reading-caption {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    transform-origin: left center;
+}
+.reading-caption > .icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+}
+.reading-fuel {
+    background-image: url("Lucide/fuel.png");
+}
+.reading-cargo {
+    background-image: url("Lucide/package.png");
+}
+.reading-shadow {
+    background-image: url("Lucide/eclipse.png");
+    -unity-background-image-tint-color: var(--shadow);
+}
+.reading-sun {
+    background-image: url("Lucide/sun.png");
+    -unity-background-image-tint-color: var(--sunlight);
+}
+.reading-fuel > .beat {
+    background-image: url("Lucide/fuel.png");
+    -unity-background-image-tint-color: var(--fuel-beat);
+}
+.reading-shadow > .beat {
+    background-image: url("Lucide/eclipse.png");
+    -unity-background-image-tint-color: var(--shadow-beat);
+}
+.reading-low {
+    position: relative;
+    top: 0;
+    right: 0;
+    flex-shrink: 0;
+    margin-left: 2px;
+    display: none;
+}
+.low > .reading-low {
+    display: flex;
+}
+.reading-bar {
+    flex-shrink: 0;
+    height: 10px;
+    margin-left: auto;
+    border-radius: var(--round-bar);
+    --kind: "bar";
+    --face: var(--bar);
+}
+.reading-fill {
+    height: 100%;
+    border-radius: var(--round-bar);
+    --kind: "fill";
+}
+.reading-fill > .beat {
+    border-radius: var(--round-bar);
+}
+.fill-fuel {
+    --tone: "fuel";
+    --face: var(--fuel-bar);
+}
+.fill-fuel > .beat {
+    background-color: var(--fuel-beat);
+}
+.fill-energy {
+    --tone: "energy";
+    --face: var(--energy);
+}
+.fill-energy > .beat {
+    background-color: var(--energy-beat);
+}
+.fill-cargo {
+    --tone: "cargo";
+    --face: var(--cargo);
+}
+.reading-value {
+    flex-shrink: 0;
+    -unity-text-align: middle-right;
+}
+.reading > .reading-value {
+    margin-left: 5px;
+}
+.compact.slim .reading > .reading-value {
+    margin-left: 4px;
+}

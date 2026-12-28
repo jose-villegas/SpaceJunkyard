@@ -12,9 +12,7 @@ namespace SpaceJunkyard.Presentation
         internal FuelBar()
         {
             pickingMode = PickingMode.Ignore;
-            AddToClassList("gauge");
             AddToClassList("fuel-bar");
-            _fill.AddToClassList("fill");
             _fill.AddToClassList("fuel-left");
             _used.AddToClassList("fuel-used");
             _used.Add(new Stripes());

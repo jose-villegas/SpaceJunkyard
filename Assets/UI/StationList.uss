@@ -65,15 +65,12 @@
     font-size: 11px;
 }
 
-/* The sheet of the flight sizes and hides its own bars. This one takes what is left, on every screen. */
-.station-list .fuel-bar {
-    display: flex;
+/* It takes what is left between the sign and the number. */
+.fuel-bar {
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: 0;
-    width: auto;
     height: 10px;
-    margin: 0;
     border-radius: var(--round-bar);
     --kind: "bar";
     --face: var(--bar);
