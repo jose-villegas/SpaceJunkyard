@@ -389,7 +389,7 @@ namespace SpaceJunkyard.Tests
             yield return new TestCaseData(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'{', 0xFF, 0, 0xC3, (byte)'\r', (byte)'\n' })
                 .SetName("Damaged file is kept");
             yield return new TestCaseData(new byte[0]).SetName("Empty file is kept");
-            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi + new string(' ', 70000))).SetName("Too large file is kept");
+            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi + new string(' ', 140000))).SetName("Too large file is kept");
         }
 
         [TestCaseSource(nameof(UnreadableSaves))]
@@ -586,7 +586,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(ShipBlueprintFile.TryLoad(path, Catalog(), out _, out var error));
             Assert.IsNotEmpty(error);
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(path, File.ReadAllText(MochiPath) + new string(' ', 70000));
+            File.WriteAllText(path, File.ReadAllText(MochiPath) + new string(' ', 140000));
             Assert.IsFalse(ShipBlueprintFile.TryLoad(path, Catalog(), out var blueprint, out error));
             Assert.IsNull(blueprint);
             Assert.IsNotEmpty(error);

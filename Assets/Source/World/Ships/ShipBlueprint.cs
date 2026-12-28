@@ -23,10 +23,12 @@ namespace SpaceJunkyard.World.Ships
         public Vector3 Position = Vector3.positiveInfinity;
         public Quaternion Rotation;
         public ClayJoin Join;
+        // The copies of one part share a number and are edited together, in the order they stand around the ship. 0 is alone.
+        public int Group;
 
         internal ShipPart Copy()
         {
-            return new ShipPart { Id = Id, Position = Position, Rotation = Rotation, Join = Join };
+            return new ShipPart { Id = Id, Position = Position, Rotation = Rotation, Join = Join, Group = Group };
         }
 
         // The same kind of part in the very same place.
@@ -70,6 +72,25 @@ namespace SpaceJunkyard.World.Ships
         // What new parts start with.
         public ClayJoin Join;
         public List<ShipPart> Parts = new();
+
+        // The part and its copies, as places in the list and in its order.
+        internal List<int> Copies(int index)
+        {
+            var part = Parts[index];
+            if (part.Group == 0)
+            {
+                return new List<int> { index };
+            }
+            var copies = new List<int>();
+            for (var i = 0; i < Parts.Count; i++)
+            {
+                if (Parts[i].Group == part.Group && Parts[i].Id == part.Id)
+                {
+                    copies.Add(i);
+                }
+            }
+            return copies;
+        }
 
         // Expects a blueprint straight from a file. In version 1 a blend of zero made every join hard.
         internal void Upgrade(ShipCatalog catalog)

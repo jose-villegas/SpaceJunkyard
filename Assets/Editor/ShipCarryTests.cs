@@ -147,6 +147,61 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
         }
 
+        [Test]
+        public void CopiesAreEditedTogetherAndSeparatingThemIsNoRefit()
+        {
+            var draft = Draft(ShipLaunchTests.Part("tank.standard", new Vector3(2, -0.14f, 0)));
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(1.62f)));
+            CollectionAssert.AreEqual(new[] { 2, 3 }, draft.Blueprint.Copies(3));
+            CollectionAssert.AreEqual(new[] { 1 }, draft.Blueprint.Copies(1));
+            var before = JsonUtility.ToJson(draft.Blueprint);
+            draft.ToggleJoin(3);
+            Assert.AreEqual((ClayJoin.Soft, ClayJoin.Hard, ClayJoin.Hard),
+                (draft.Blueprint.Parts[1].Join, draft.Blueprint.Parts[2].Join, draft.Blueprint.Parts[3].Join));
+            draft.Undo();
+            draft.Remove(2);
+            Assert.AreEqual(2, draft.Blueprint.Parts.Count);
+            draft.Undo();
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
+
+            var same = new ShipDraft(ShipBlueprintTests.Catalog(), Copy(draft.Blueprint));
+            same.Separate(3);
+            CollectionAssert.AreEqual(new[] { 3 }, same.Blueprint.Copies(3));
+            Assert.IsFalse(same.Changed);
+            same.Undo();
+            CollectionAssert.AreEqual(new[] { 2, 3 }, same.Blueprint.Copies(3));
+
+            while (draft.Blueprint.Parts.Count < ShipBlueprint.MaxParts - 1)
+            {
+                Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
+            }
+            Assert.IsFalse(draft.TryAdd("tank.standard", Sides(1)), "Not one of them without the other");
+            Assert.AreEqual(ShipBlueprint.MaxParts - 1, draft.Blueprint.Parts.Count);
+        }
+
+        // Two carriers with a pair on them, one on each or both on the first.
+        [Test]
+        public void CarriedCopiesStayCopiesOnlyWithOneOnEachCarrier([Values] bool each, [Values] bool home)
+        {
+            var draft = Draft();
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(1.62f)));
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(2.52f)));
+            var ship = draft.Blueprint;
+            var loads = each ? new[] { new ShipLoad(ship, 1, new[] { 3 }), new ShipLoad(ship, 2, new[] { 4 }) }
+                : new[] { new ShipLoad(ship, 1, new[] { 3, 4 }), new ShipLoad(ship, 2) };
+            draft.Begin();
+            Assert.IsTrue(draft.Place(loads, Sides(1.7f)));
+            Assert.IsTrue(!home || draft.Place(loads, Sides(1.62f)));
+            Assert.AreEqual(!home, draft.End());
+            Assert.AreEqual(2, draft.Blueprint.Copies(1).Count);
+            Assert.AreEqual(each || home ? 2 : 1, draft.Blueprint.Copies(3).Count);
+        }
+
+        private static Pose[] Sides(float width)
+        {
+            return new[] { new Pose(new Vector3(0, -0.14f, width), Quaternion.identity), new Pose(new Vector3(0, -0.14f, -width), Quaternion.identity) };
+        }
+
         // The edge of the build area holds for all of them.
         [Test]
         public void ALoadStopsWithItsOutermostPart()
