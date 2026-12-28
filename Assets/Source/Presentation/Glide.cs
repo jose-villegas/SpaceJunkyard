@@ -39,6 +39,15 @@ namespace SpaceJunkyard.Presentation
             _draw(At);
         }
 
+        // There at once, wherever it was on its way to.
+        internal void Stay(float at)
+        {
+            At = at;
+            Running = false;
+            _frames.Pause();
+            _draw(At);
+        }
+
         // From the start again.
         internal void Restart(float seconds)
         {

@@ -298,12 +298,13 @@ namespace SpaceJunkyard.Tests
             var (turned, weakest) = (0, float.MaxValue);
             var leaving = size == PanelSize.Icon ? open : closed;
             var again = 0;
-            while (Moves(window, tapped) || turned == 0 && longest >= TurnSeconds && again < 3)
+            while (Moves(window, tapped) || again < 3 && (turned == 0 ? longest >= TurnSeconds : weakest == float.MaxValue))
             {
                 if (!Moves(window, tapped))
                 {
-                    // One frame was as long as the whole turn, so there was nothing to see.
+                    // One frame was as long as the whole turn, or as the part of it that shows the sign that leaves.
                     again++;
+                    turned = 0;
                     yield return Fold(resources, icon.name, before);
                     yield return Tap();
                 }
@@ -330,7 +331,7 @@ namespace SpaceJunkyard.Tests
                 }
             }
             Assert.Greater(turned, 0, $"{where}: it turns. Looked {again + 1} times, the longest frame of the last took {longest:0.000} s");
-            Assert.Less(weakest, float.MaxValue, $"{where}: no frame showed the sign that leaves");
+            Assert.Less(weakest, float.MaxValue, $"{where}: no frame showed the sign that leaves. Looked {again + 1} times, the longest frame of the last took {longest:0.000} s");
             Assert.GreaterOrEqual(weakest, 3, $"{where}: the sign that leaves");
             Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest again");
 

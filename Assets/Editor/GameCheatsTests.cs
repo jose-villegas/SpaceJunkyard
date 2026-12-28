@@ -172,7 +172,7 @@ namespace SpaceJunkyard.Tests
             Land(root, 1, root.worldBound.center);
             yield return ThreeFingers(true);
             Assert.AreEqual(before, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
-            Assert.AreEqual(100 * before, root.Q("effects").Q(className: "loud").style.width.value.value, 0.01f, "Seen too");
+            Assert.AreEqual(before, ShipyardTests.Bar(root, "effects"), 0.01f, "Seen too");
         }
 
         private static void Land(VisualElement root, int finger, Vector2 position)

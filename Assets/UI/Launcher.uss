@@ -117,9 +117,6 @@
 #menu #volumes .more {
     background-image: url("Lucide/plus.png");
 }
-#volumes .plain {
-    -unity-background-image-tint-color: var(--sign);
-}
 .volume-bar {
     flex-grow: 1;
     height: 16px;
@@ -128,8 +125,10 @@
     --kind: "bar";
     --face: var(--bar);
 }
+/* As wide as the bar, and stretched to how loud it is. */
 .loud {
     height: 100%;
+    transform-origin: left center;
     border-radius: var(--round-bar-menu);
     --kind: "fill";
     --tone: "volume";

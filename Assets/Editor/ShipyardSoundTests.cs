@@ -450,6 +450,7 @@ namespace SpaceJunkyard.Tests
             Press("effects-less");
             yield return Hear("a quieter tap", "Tap");
             Assert.AreEqual(0, Loud("ambience"), "Nothing, not nearly");
+            yield return Within(2, () => Bar(_root, "ambience") == 0 && Mathf.Abs(Bar(_root, "effects") - 0.4f) < 0.001f);
             Assert.IsTrue(_root.Q("ambience-less").ClassListContains(ButtonRole.Refused));
             Assert.IsFalse(_root.Q("ambience-more").ClassListContains(ButtonRole.Refused));
             Assert.AreEqual(0, Source("Ambience").volume);
@@ -501,6 +502,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0.3f, GameSound.Player.GetVolume(GameSound.Effects), 0.001f);
             yield return OpenSettings();
             Assert.AreEqual(0.3f, Loud("effects"), 0.001f);
+            Assert.AreEqual((0.3f, 0f), (Bar(_root, "effects"), Bar(_root, "ambience")), "Shown at once");
             Assert.AreEqual(0, Loud("ambience"), 0.001f);
             yield return Hear("Settings again", "Tap");
             Press("effects-more");
@@ -523,12 +525,10 @@ namespace SpaceJunkyard.Tests
             yield return Hear("the yard at zero volume", "Tap", "Tap");
         }
 
-        // As the bar shows it, from 0 to 1.
-        private float Loud(string volume)
+        // As it is heard, from 0 to 1.
+        private static float Loud(string volume)
         {
-            var loud = _root.Q(volume).Q(className: "loud").style.width.value.value / 100;
-            Assert.AreEqual(GameSound.Player.GetVolume(volume == "effects" ? GameSound.Effects : GameSound.Ambience), loud, 0.001f, volume);
-            return loud;
+            return GameSound.Player.GetVolume(volume == "effects" ? GameSound.Effects : GameSound.Ambience);
         }
 
         [UnityTest]

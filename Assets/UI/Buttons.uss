@@ -138,10 +138,6 @@
     --kind: "none";
     -unity-background-image-tint-color: var(--locked-ink);
 }
-/* Less and more of a volume have the colour of a sign, which this must outweigh. */
-#volumes .plain.locked {
-    -unity-background-image-tint-color: var(--locked-ink);
-}
 /* A design that does not open lies flat. Only its bin can be pressed. */
 .faulty {
     background-color: var(--locked);

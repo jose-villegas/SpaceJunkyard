@@ -201,6 +201,8 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => Time.frameCount >= until);
                 Assert.AreEqual(1, drops, "Still full");
                 Assert.IsEmpty(drawn.Where(each => each.Value > 0).Select(each => $"{each.Key.name} was drawn {each.Value} times"));
+                yield return CheckAFadeThatMoves();
+                Assert.AreEqual(1, drops, "Still full after that");
                 yield return Within(15, () => drops == 2);
                 yield return TwoFrames();
                 Assert.IsFalse(ClayFaces.IsFlat(cold), "There is room again");
@@ -213,6 +215,36 @@ namespace SpaceJunkyard.Tests
                 FacePictures.Dropped -= count;
                 FacePictures.Budget = budget;
             }
+        }
+
+        // From one face without room to another: only the one it lies on now wakes it.
+        private IEnumerator CheckAFadeThatMoves()
+        {
+            var (first, second) = (Cold(), Cold());
+            foreach (var each in new[] { first, second })
+            {
+                _flight.Add(each);
+                ClayFaces.Dress(each);
+            }
+            var (fade, drawn) = (EdgeFades.Add(first, "fade-bottom", EdgeFades.Edge.Bottom), 0);
+            fade.AddToClassList("shown");
+            fade.generateVisualContent += _ => drawn++;
+            yield return Seconds(0.2f);
+            Assert.Greater(drawn, 0, "On the first");
+            drawn = 0;
+            second.hierarchy.Add(fade);
+            yield return Seconds(0.2f);
+            Assert.Greater(drawn, 0, "On the second");
+            Assert.IsTrue(ClayFaces.IsFlat(first) && ClayFaces.IsFlat(second), "Both without room");
+            drawn = 0;
+            first.RemoveFromClassList(ButtonRole.Take);
+            yield return Seconds(0.2f);
+            Assert.AreEqual(0, drawn, "The first is nothing to it any more");
+            second.RemoveFromClassList(ButtonRole.Take);
+            yield return Seconds(0.2f);
+            Assert.Greater(drawn, 0, "The second wakes it");
+            first.RemoveFromHierarchy();
+            second.RemoveFromHierarchy();
         }
 
         // Refused, with nothing to stand in but one that is still being painted: that one comes a frame after it is done.
