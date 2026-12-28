@@ -98,6 +98,8 @@ namespace SpaceJunkyard.Tests
             // The number of its own is not part of the name.
             yield return Within(5, () => !again.enabledSelf && !again.ClassListContains("buying"));
             Assert.IsTrue(Shown(again) && again.ClassListContains(ButtonLock.Locked) && !again.ClassListContains(ButtonRole.Refused), "Two are all there is room for");
+            // The question may still be fading over it.
+            yield return Within(5, () => !Asked.ClassListContains("open") && again.Q<Label>("again-price").text == "$800");
             CheckWhy(again, "Your fleet is full");
             Assert.AreEqual(0, again.parent.IndexOf(again), "It keeps its place");
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip));
@@ -239,9 +241,9 @@ namespace SpaceJunkyard.Tests
         private IEnumerator CheckStart(UIDocument commands)
         {
             using var numbers = World.CreateEntityQuery(typeof(ShipNumber));
-            using var fleet = numbers.ToEntityArray(Unity.Collections.Allocator.Temp);
             using var selection = World.CreateEntityQuery(typeof(ShipSelection));
-            selection.SetSingleton(new ShipSelection { Ship = fleet.OrderBy(ship => World.GetComponentData<ShipNumber>(ship).Value).Last() });
+            // Nothing of the array may live on into the next frame.
+            selection.SetSingleton(new ShipSelection { Ship = numbers.ToEntityArray(Unity.Collections.Allocator.Temp).ToArray().OrderBy(ship => World.GetComponentData<ShipNumber>(ship).Value).Last() });
             var money = GameObject.Find("Resources");
             commands.gameObject.SetActive(false);
             money.SetActive(false);
