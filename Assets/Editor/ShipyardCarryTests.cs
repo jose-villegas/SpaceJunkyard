@@ -23,7 +23,8 @@ namespace SpaceJunkyard.Tests
             var by = new Vector3(-0.5f, 0, -0.3f);
             Drag(At(inner), At(inner + by));
             AssertUnder(At(inner + by), 1, "With what hangs on it");
-            Assert.Greater(Vector3.Distance(inner, Part(1).Position), 0.3f);
+            // Less than the finger, as it stands on the step next to that.
+            Assert.Greater(Vector3.Distance(inner, Part(1).Position), 0.2f);
             AssertRigid(outer - inner);
             Press("undo");
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), "One step for both");

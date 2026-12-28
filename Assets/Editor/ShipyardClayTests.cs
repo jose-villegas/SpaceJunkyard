@@ -47,10 +47,10 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(further), TouchPhase.Ended);
             // Let go, it is made lighter at once: only a key, which may repeat, waits for the yard to rest.
             var released = Time.realtimeSinceStartup;
-            while (!ClayMeshTests.Reducing(surface) && !surface.Light)
+            for (var frames = 0; !ClayMeshTests.Reducing(surface) && !surface.Light; frames++)
             {
-                // Within a frame or two. Waiting for the yard to rest since the last move would take most of a fifth.
-                Assert.Less(Time.realtimeSinceStartup - released, ClaySurface.Rest / 4, "Waited for the yard to rest");
+                // Within a frame or two, however slow. Waiting for the yard to rest since the last move would take most of a fifth.
+                Assert.IsTrue(frames < 3 || Time.realtimeSinceStartup - released < ClaySurface.Rest / 4, $"Waited for the yard to rest, {frames} frames");
                 yield return null;
             }
             TestContext.WriteLine($"Made lighter {(Time.realtimeSinceStartup - released) * 1000:0} ms after letting go");

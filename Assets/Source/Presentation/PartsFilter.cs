@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         private readonly TrayChoice _choice;
         private readonly VisualElement _tray;
         private readonly VisualElement _included;
+        private readonly VisualElement _count;
         private readonly IReadOnlyList<(ShipModule Module, Button Card)> _cards;
         // How far the cards of a new choice are there.
         private readonly Glide _fresh;
@@ -27,6 +28,7 @@ namespace SpaceJunkyard.Presentation
             _choice = choice;
             _tray = root.Q("tray");
             _included = root.Q("included");
+            _count = root.Q("parts-count");
             _cards = cards;
             _chosen = chosen;
             var panel = root.Q("parts");
@@ -122,7 +124,9 @@ namespace SpaceJunkyard.Presentation
 
         private Button NextCard(Button from, Direction direction)
         {
-            if (from == _choice.Handle && direction is Direction.Down or Direction.Next)
+            // The count is the last button above the cards.
+            var above = from == _choice.Handle || (from == _count && !from.ClassListContains("open"));
+            if (above && (direction == Direction.Down || (direction == Direction.Next && from == _count)))
             {
                 return _first;
             }

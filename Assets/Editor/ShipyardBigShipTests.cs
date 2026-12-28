@@ -351,6 +351,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
+            OpenDesign(Boosters(1));
             var screen = new RenderTexture(1600, 720, 24);
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
@@ -365,7 +366,7 @@ namespace SpaceJunkyard.Tests
                 }
                 yield return RoomMade();
                 Assert.Less(Bench().height, 0.8f * _root.panel.visualTree.layout.height, $"bench {Bench()}");
-                Tap("drive.booster");
+                Hold(1);
                 yield return RoomMade();
                 var size = _camera.orthographicSize;
                 var home = Part(1).Position;

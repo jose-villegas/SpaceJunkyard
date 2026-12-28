@@ -117,7 +117,7 @@ namespace SpaceJunkyard.Tests
 
             // A hold that was dragged to a place where tapped parts go.
             var design = ShipBlueprintTests.Mochi();
-            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(0.55f, -1.15f, 0);
+            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(1.3f, -1.1f, 0);
             OpenDesign(design);
             for (var count = Count(); count < 16; count++)
             {
@@ -126,8 +126,9 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(0, CrowdedParts(), "With a spot taken by hand");
             yield return Settle();
-            // Loose tanks would be named here too. So many of them under the hull pull the weight out of line.
-            Assert.AreEqual("No balanced push", Status(), "Every tank found a hold");
+            // So many of them may pull the weight out of line, but that is all.
+            StringAssert.DoesNotContain("Not attached", Status(), "Every tank found a hold");
+            StringAssert.DoesNotContain("Too deep", Status());
         }
 
         // The first things a player adds to Mochi stay in sight and leave it ready to fly.

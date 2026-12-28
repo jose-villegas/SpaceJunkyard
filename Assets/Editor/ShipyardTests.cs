@@ -324,8 +324,7 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            Tap("drive.booster");
-            Tap("drive.booster");
+            OpenDesign(Boosters(2));
             var other = Part(1).Position;
             var home = Part(2).Position;
             var aim = home + new Vector3(-0.5f, 0, 0.2f);
@@ -469,8 +468,8 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            Tap("drive.booster");
-            Tap("drive.booster");
+            OpenDesign(Boosters(2));
+            Hold(2);
             var home = Part(2).Position;
             yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
 
@@ -517,16 +516,20 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator OneTappedBoosterIsRefusedAndASecondLaunches()
+        public IEnumerator OneTappedBoosterLaunchesFromTheTailAndIsRefusedAtTheSide()
         {
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             yield return AssertTapped("$675", "24", 1, 1, "hold.standard");
+            var design = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var turning = JsonUtility.FromJson<ShipBlueprint>(design);
+            (turning.Parts[1].Position, turning.Parts[1].Rotation) = (Boosters(1).Parts[1].Position, Boosters(1).Parts[1].Rotation);
+            OpenDesign(turning);
             yield return AssertRejected("No balanced push");
             Assert.AreEqual(0, Launches());
-            Tap("drive.booster");
+            OpenDesign(JsonUtility.FromJson<ShipBlueprint>(design));
             yield return Settle();
             AssertShown("ready", "info", "All systems fitted");
             Press("launch");
@@ -946,9 +949,10 @@ namespace SpaceJunkyard.Tests
         private IEnumerator AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
         {
             StartOver();
-            for (var i = 0; i < boosters + tanks; i++)
+            TapAll("drive.booster", boosters);
+            for (var i = 0; i < tanks; i++)
             {
-                Tap(i < boosters ? "drive.booster" : "tank.standard");
+                Tap("tank.standard");
             }
             Tap("solar.wing");
             Tap("solar.wing");
@@ -959,11 +963,36 @@ namespace SpaceJunkyard.Tests
             }
             yield return Settle();
             var design = $"{boosters} boosters, {tanks} tanks, {string.Join(" + ", holds)}";
-            // A single booster lands beside the hull, where it only turns the ship.
-            Assert.AreEqual(boosters > 1 ? "All systems fitted" : "No balanced push", Status(), design);
-            Assert.AreEqual(boosters > 1 ? "ready" : "wrong", Look(), design);
+            // A single booster pushes from the tail. A large hold beside the hull is too heavy for that.
+            var flies = boosters > 1 || !holds.Contains("hold.large");
+            Assert.AreEqual(flies ? "All systems fitted" : "No balanced push", Status(), design);
+            Assert.AreEqual(flies ? "ready" : "wrong", Look(), design);
             Assert.AreEqual(cost, _root.Q<Label>("cost").text, design);
             Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);
+        }
+
+        // Copies around the ship with one tap, as with that count above the list.
+        private void TapAll(string id, int count)
+        {
+            Hands("Count", count);
+            Tap(id);
+            Hands("Count", 1);
+        }
+
+        // The hull with this many of Mochi's boosters, each a part of its own. The first one is behind the hull.
+        private static ShipBlueprint Boosters(int count)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Name = "My ship";
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull && (part.Id != "drive.booster" || count-- <= 0));
+            return ship;
+        }
+
+        // As far along the ship as the finger, and around it on the step next to the finger.
+        private static void AssertStepped(Vector3 aim, Vector3 actual, string what)
+        {
+            Assert.AreEqual(aim.x, actual.x, 0.05f, what);
+            Assert.Less(Vector3.Distance(aim, actual), 0.15f, what);
         }
 
         private IEnumerator AssertRejected(string reason)

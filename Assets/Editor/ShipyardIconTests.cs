@@ -397,7 +397,7 @@ namespace SpaceJunkyard.Tests
                 LoadMochi();
                 Tap("tank.standard");
                 // Set free, they brighten softly.
-                yield return Seconds(0.4f);
+                yield return Within(3, () => (Color32)_root.Q("remove").resolvedStyle.unityBackgroundImageTintColor is var now && now.r == takes.r && now.g == takes.g && now.b == takes.b);
                 foreach (var (name, colour, picture) in new[]
                          {
                              ("remove", takes, "trash-2"), ("undo", ink, "undo-2"),
