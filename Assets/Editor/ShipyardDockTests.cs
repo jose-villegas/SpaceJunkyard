@@ -37,16 +37,16 @@ namespace SpaceJunkyard.Tests
                     return BigShipTests.Brimful(ShipBlueprintTests.Mochi());
             }
             var bare = Bare();
-            if (ship == "Wing down")
+            if (ship == "Wings down")
             {
-                bare.Parts.Add(ShipLaunchTests.Part(ShipClay.Wing, new Vector3(0.4f, -0.6f, 0), Quaternion.Euler(160, 0, 0)));
+                bare.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(0.4f, -0.6f, 0), Quaternion.Euler(70, 0, 0)));
             }
             return bare;
         }
 
         // Every point that is drawn, from every side. The turns looked at are not those the yard looks at.
         [Test]
-        public void NoShipReachesThePlatform([Values("Mochi", "Hull", "Wing down", "Frame", "Two layers")] string ship)
+        public void NoShipReachesThePlatform([Values("Mochi", "Hull", "Wings down", "Frame", "Two layers")] string ship)
         {
             var design = OverTheDock(ship);
             var points = Drawn(design);
@@ -321,12 +321,12 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(before, ProjectQuality());
         }
 
-        // On its side, a ship with a wing at a corner has its middle almost as high as the lamp.
+        // On its side, a ship with wings at a corner has its middle above the lamp.
         [Test]
         public void TheSoftSpotStaysUnderAShipHoweverHighItHangs()
         {
             var design = Bare();
-            design.Parts.Add(ShipLaunchTests.Part(ShipClay.Wing, new Vector3(5.6f, -2, 5.5f), Quaternion.Euler(90, 45, 0)));
+            design.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(5.6f, 2, 5.5f), Quaternion.Euler(0, 45, 0)));
             var field = ShipClay.Build(design);
             var ship = new GameObject("Ship").transform;
             var dock = LooseDock(out var picture);
@@ -350,7 +350,7 @@ namespace SpaceJunkyard.Tests
                         Assert.Less(Read(dock.Shade)[128 * 256 + 128].r, 0.6f, $"Drawn from {pitch}");
                     }
                 }
-                Assert.Greater(highest, DockLamp.y - 1, "So near to the lamp that the spot grows no further");
+                Assert.Greater(highest, DockLamp.y);
             }
             finally
             {
