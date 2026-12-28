@@ -131,14 +131,20 @@ namespace SpaceJunkyard.World.Garbage
                 {
                     continue;
                 }
-                if (best < 0 || (offer.Taken == offers[best].Taken
-                        ? offer.Seconds < offers[best].Seconds
-                        : offers[best].Taken))
+                if (best < 0 || (offer.Taken == offers[best].Taken ? IsSooner(offer, offers[best]) : offers[best].Taken))
                 {
                     best = i;
                 }
             }
             return best;
+        }
+
+        // While no pocket has anything on its way, all of them take forever, and the nearest is the one to wait at.
+        private static bool IsSooner(in PlaceOffer offer, in PlaceOffer other)
+        {
+            return offer.Seconds == other.Seconds
+                ? offer.Trip.Remaining < other.Trip.Remaining
+                : offer.Seconds < other.Seconds;
         }
 
         // -1 if this station is not on the list.

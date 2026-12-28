@@ -6,6 +6,7 @@ using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Core;
@@ -353,6 +354,31 @@ namespace SpaceJunkyard.Tests
                 CrossShadow(world, body, manager.GetComponentData<Orbiter>(ship), sunrise, steps);
                 Assert.AreEqual(expected, Load(manager, ship));
             }
+        }
+
+        // In four seconds the ship works for a quarter, is dark and charges for three, and works again. The cells settle in between.
+        [TestCase(1)]
+        [TestCase(16)]
+        public void Energy_CellsThatSettleInABlackoutWaitForWorkAtAnyStep(int steps)
+        {
+            using var world = new Unity.Entities.World("Work, blackout and work");
+            var manager = world.EntityManager;
+            var (body, ship) = StartPickup(world);
+            manager.SetComponentData(ship, new ShipEnergy(1, 2, 1) { Remaining = 0.25 });
+            var order = manager.GetComponentData<Collector>(ship);
+            order.PickupIn = 0;
+            order.SecondsPerPiece = 1.2f;
+            manager.SetComponentData(ship, order);
+            var pieces = manager.GetBuffer<GarbageInstanceEntry>(order.Target);
+            pieces.Clear();
+            for (var i = 0; i < 6; i++)
+            {
+                pieces.Add(new GarbageInstanceEntry(Entity.Null, GameWorld.Get<GameDynamics>(manager).ElapsedTime + 0.5));
+            }
+            CrossShadow(world, body, manager.GetComponentData<Orbiter>(ship), true, steps);
+            // Taken after 1, 2.2 and 3.4 seconds.
+            Assert.AreEqual(3, manager.GetBuffer<GarbageInstanceEntry>(order.Target).Length);
+            Assert.AreEqual(0.6, manager.GetComponentData<Collector>(ship).PickupIn, 0.01);
         }
 
         [Test]

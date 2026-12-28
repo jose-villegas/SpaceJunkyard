@@ -129,9 +129,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             }
             var powered = Sunlit ? seconds : math.min(seconds, Remaining / DrainRate);
             var work = powered - OpenSeconds;
-            Interval.WorkSeconds += math.max(0, work);
             // A cell settling during recovery must wait for the fold to finish.
-            Interval.Unavailable = powered > 0 && work >= 0 ? 0 : Interval.Unavailable + powered;
+            Interval.Add(powered - math.max(0, work), math.max(0, work), powered > 0 && work >= 0);
             OpenSeconds = math.max(0, OpenSeconds - powered);
             if (!Sunlit)
             {
@@ -155,7 +154,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 Drain(coast);
             }
             Recovering = !Sunlit || coast < needed;
-            Interval.Unavailable += coast;
+            Interval.Add(coast, 0, false);
             return coast;
         }
 
@@ -169,7 +168,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
     internal struct PowerInterval
     {
         internal double WorkSeconds;
+        // Since the ship last worked.
         internal double Unavailable;
+        // How much of the work came before the last break, and how long that was. Zero without one.
+        internal double Earlier;
+        internal double Break;
         internal bool StartedPowered;
         internal bool Sampled;
         internal bool StowOnArrival;
@@ -179,10 +182,27 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             StartedPowered = powered;
             WorkSeconds = powered ? seconds : 0;
-            Unavailable = 0;
+            Unavailable = Earlier = Break = 0;
             Sampled = true;
             StowOnArrival = false;
             MissedLaunch = false;
+        }
+
+        // First a rest, then work. Able tells whether the ship could work at the end, even if no time was left for it.
+        internal void Add(double rest, double work, bool able)
+        {
+            Unavailable += rest;
+            if (!able)
+            {
+                return;
+            }
+            if (Unavailable > 0 && WorkSeconds > 0)
+            {
+                Earlier = WorkSeconds;
+                Break = Unavailable;
+            }
+            WorkSeconds += work;
+            Unavailable = 0;
         }
     }
 }

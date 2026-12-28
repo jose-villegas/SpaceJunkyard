@@ -35,7 +35,7 @@ namespace SpaceJunkyard.World.Garbage
                 ref var order = ref collector.ValueRW;
                 order.Berthed = false;
                 var power = WorkInterval(ref order, ref request.ValueRW, energy.ValueRO, clock.DeltaTime);
-                var settled = order.AtPocket ? power.WorkSeconds : 0;
+                var settled = order.AtPocket;
                 if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
                 {
                     continue;
@@ -86,7 +86,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipCargo cargo, ref ShipFuel fuel,
-            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy, float reach, double settled)
+            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy, float reach, bool settled)
         {
             if (HandOver(ref state, ref order, ref fuel, reach))
             {
@@ -115,7 +115,7 @@ namespace SpaceJunkyard.World.Garbage
             }
             else
             {
-                FollowOrder(ref state, ref order, ref cargo, flight, orbit, power.Unavailable, settled);
+                FollowOrder(ref state, ref order, ref cargo, flight, orbit, power, settled);
             }
             PauseService(ref order, paused);
         }
@@ -255,7 +255,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FollowOrder(ref SystemState state, ref Collector order, ref ShipCargo cargo,
-            OrbitTransfer flight, Orbiter ship, double unavailable, double worked)
+            OrbitTransfer flight, Orbiter ship, in PowerInterval power, bool settled)
         {
             if (flight.Remaining > 0)
             {
@@ -272,11 +272,23 @@ namespace SpaceJunkyard.World.Garbage
                 order.Phase = CollectionPhase.Searching;
                 return;
             }
-            Collect(ref state, ref order, ref cargo, SystemAPI.GetSingleton<GameDynamics>().ElapsedTime - unavailable, worked);
+            var until = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime - power.Unavailable;
+            // One that has just arrived starts with the next step.
+            var worked = settled ? power.WorkSeconds - power.Earlier : 0;
+            if (settled && power.Break > 0)
+            {
+                // What settles during a blackout waits until the ship works again.
+                Collect(ref state, ref order, ref cargo, until - worked - power.Break, power.Earlier);
+                if (order.Target == Entity.Null)
+                {
+                    return;
+                }
+            }
+            Collect(ref state, ref order, ref cargo, until, worked);
         }
 
         // Takes every cell that settled in time, each at its own moment, so the length of a step changes nothing. The ship
-        // worked for this many seconds, up to this moment.
+        // worked for this many seconds without a break, up to this moment.
         private void Collect(ref SystemState state, ref Collector order, ref ShipCargo cargo, double until, double worked)
         {
             var pieces = SystemAPI.GetBuffer<GarbageInstanceEntry>(order.Target);

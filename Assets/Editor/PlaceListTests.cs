@@ -221,6 +221,18 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Soonest(Offer(9), Offer(5, taken: true), Offer(10)));
             Assert.AreEqual(1, Soonest(Offer(9, taken: true), Offer(5, taken: true)), "Better shared than never");
             Assert.AreEqual(0, Soonest(Offer(5), Offer(5)), "The first of two alike");
+
+            // Nothing is on its way to any pocket.
+            var (far, near) = (Offer(double.PositiveInfinity), Offer(double.PositiveInfinity));
+            (far.Trip, near.Trip) = (Trip(new Orbiter(60, 2)), Trip(new Orbiter(44, 2)));
+            if (far.Trip.Remaining < near.Trip.Remaining)
+            {
+                (far, near) = (near, far);
+            }
+            Assert.Greater(far.Trip.Remaining, near.Trip.Remaining);
+            Assert.AreEqual(1, Soonest(far, near), "The nearest one to wait at");
+            Assert.AreEqual(0, Soonest(near, far), "The nearest one to wait at");
+            Assert.AreEqual(2, Soonest(far, near, Offer(1e6)), "Late is better than never");
         }
 
         [Test]
