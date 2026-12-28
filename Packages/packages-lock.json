@@ -10,6 +10,13 @@
       },
       "hash": "0b5574ee76286e45ff7ef76d71416e9d7da4356c"
     },
+    "com.sharedkit.base": {
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.base#base/v0.1.0",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "4d77f8a042276422ee9e74bc13424fc8e9b3860b"
+    },
     "com.sharedkit.cheats": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.cheats#cheats/v0.2.0",
       "depth": 0,
@@ -76,13 +83,14 @@
       "hash": "a19dd2f2507788230c34131c5c6d4fab0644c63b"
     },
     "com.sharedkit.sound": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.1.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.2.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
+        "com.sharedkit.base": "0.1.0",
         "com.unity.modules.audio": "1.0.0"
       },
-      "hash": "d268ffb9b1b89e436fe6d93e2b822c1706db13e5"
+      "hash": "0d9734c38bb70a0f1d3188a374550e4f324eb45d"
     },
     "com.unity.ai.navigation": {
       "version": "2.0.16",
