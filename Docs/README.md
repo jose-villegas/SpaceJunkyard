@@ -69,6 +69,7 @@ A change that needs one of these orders has to declare it.
 | Hands and view in the yard, the dock | [The bench](Shipyard/Bench.md) |
 | Clay meshes and the look of clay | [Clay workshop](Clay/) |
 | Sound and vibration | [Sound](Sound/) |
+| What is built now, and what comes later | [Roadmap](Design/Roadmap.md) |
 | What the game is going to be, and why | [Design](Design/) |
 
 A change that makes a page wrong corrects the page as well.

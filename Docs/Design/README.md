@@ -8,6 +8,8 @@ Two games stand behind it: Kerbal Space Program for building ships and flying re
 
 ## Pages
 
+**[Roadmap](Roadmap.md)** tells what is built in which order, and when each milestone is done. The other pages hold the rules:
+
 | Page | State | Main code it changes |
 |---|---|---|
 | [Places and fuel](Places.md): choosing where a ship goes, paid fuel, station orbits | Decided | `CollectionSystem`, `CollectionRoute`, `SalvageHud` |
@@ -26,7 +28,7 @@ None of it is built yet. They build on each other: paid fuel and chosen places c
 
 | Rule | Reason | What it means for code |
 |---|---|---|
-| A ship moves only on an order | Decisions belong to the player. Automation comes later, as something to earn | No system starts a trip by itself |
+| A ship moves only on an order | Decisions belong to the player. Automation comes later, as a part to buy | No system starts a trip by itself |
 | The price is shown before the order | A mistake should be the player's own, not a surprise | The button and the simulation use the same calculation |
 | Failure is possible, and only through play | A burn that cannot go wrong is not worth flying | No random breakdowns |
 | Trouble can be seen coming | The player reacts to a sign, not to a loss | State needs a warning level before its limit |
@@ -42,7 +44,7 @@ flowchart TB
     Sign --> Setup
 ```
 
-**Routes** that a ship flies by itself come later and are not designed yet. Until then every trip is an order.
+**Routes** that a ship flies by itself come later, and their rules are still open. Until then every trip [is to become an order](Places.md#orders).
 
 Growth itself ends the calm, not a timer and not bad luck. A small correction should bring it back. This is the goal; [Economy](Economy.md) tells how far a first model gets there.
 
