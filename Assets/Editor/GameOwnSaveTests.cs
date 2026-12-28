@@ -288,9 +288,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Launcher", SceneManager.GetActiveScene().name);
             SpaceJunkyardTests.Submit(question.Q<Button>("question-lose"));
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
-            Assert.IsFalse(GameStore.Auto.IsFree);
             _disk.Locked = false;
-            CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
+            CheckStays(GameStore.Auto, bytes);
         }
 
         private IEnumerator OpenMenu()

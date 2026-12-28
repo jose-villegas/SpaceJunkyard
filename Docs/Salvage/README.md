@@ -101,7 +101,7 @@ The game saves itself after a deal or an order, but at the earliest five seconds
 
 - There is one automatic save. **New game** asks before it replaces a game you have not saved yourself.
 - **Save** in that question keeps the old game in one of ten places. There is no screen to open those yet.
-- A save from another version does not open, and neither does a damaged one. The launcher says **Needs a newer version**, or **Damaged**, which is also what it says of an earlier version. Such a save is never written over: a new game puts it aside first.
+- A save from another version does not open, and neither does a damaged one. The launcher says **Needs a newer version**, or **Damaged**, which is also what it says of an earlier version. Such a save stays until you start a new game, whose first save replaces it. There is no copy. If the save could not be read at all, for example because another program held the file, it stays even then, and the new game cannot save itself.
 - After a cheat that changes money or a ship, the game stops saving itself. A flight opened directly in the editor has nothing to save.
 - Designs in the yard are saved apart from the game.
 
