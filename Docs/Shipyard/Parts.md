@@ -42,7 +42,7 @@ A build stops if catalogue and part files do not match (`PartBuildCheck`). `Part
 | A flame that points another way | The import takes only one that leaves along x, at a place above zero |
 | Something that moves, like panels | A rig. Only `solar.wing` has one, and the check for room knows only its measures |
 
-**Limits of a file:** 8 KB, 8 shapes, 24 stamps, and no clay farther than 1.45 from the middle. `PartDefinition` explains every field. Sizes are full sizes in yard units, x along the part and y up.
+**Limits of a file:** 8 KB, 8 shapes, 24 stamps, and no clay farther than 1.45 from the middle, or 2.7 for the hull, which never moves. `PartDefinition` explains every field. Sizes are full sizes in yard units, x along the part and y up.
 
 Select a `.part` file to see it alone and on a bare hull, with how deep it sits. **SpaceJunkyard > Draw part sheet** draws all parts into `Temp/PartSheet.png`, which is only for looking and not committed.
 

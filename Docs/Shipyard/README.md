@@ -44,7 +44,7 @@ flowchart TB
 
 - **Burn time** then follows from the balance: `ShipBalance` throttles the engines until they push without turning the ship, and a throttled engine counts for less.
 - **Burn time, weight and flights are shown for a full tank and a full hold,** the heaviest the ship gets. Boosters are rated for 9.6 t, which is Mochi with a full tank and an empty hold.
-- **Flights** is the range of a full tank, divided by the change of speed from the parking orbit to the first ring. **< 1** means that the ship has to refuel on its first trip.
+- **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the first trip needs a stop for fuel: `FirstTrip` works that out on its own.
 
 | Design | Price | Cells | Full weight | Flights |
 |---|---:|---:|---:|---:|
@@ -122,10 +122,10 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 
 **Saving** writes one design to `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive.
 
-1. The design goes to a second file, which reaches the disk before it takes the place of the first. After a crash, the next save or look at the list finishes the job.
+1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place. Beside a first file it is ignored, as that save never counted.
 2. **A file that cannot be read is never written over.** It stays as `draft.unreadable-1.json` and so on, because a newer build may still open it.
 3. The list shows Mochi first, then the player's design, then such copies, each with its reason: newer version, unknown part, damaged, or in use (`ShipFault`).
-4. Only copies and files that do not open can be deleted. A good save and a file in use cannot.
+4. Every copy can be deleted, also one that opens again, and so can a design that does not open. Protected are only the player's design while it opens, and any file in use.
 
 Saved games keep designs of their own, apart from this file: see [Orbital salvage](../Salvage/README.md#your-game-is-kept). `ShipBlueprintTests` and `ShipFileTests` hold all of this.
 
