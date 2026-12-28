@@ -85,14 +85,13 @@ namespace SpaceJunkyard.Tests
             try
             {
                 PartLibrary.Use(catalog, parts.OrderByDescending(part => part.name));
-                var ids = new[] { "hull.command", "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large", "frame.beam" };
+                var ids = new[] { "hull.command", "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard", "hold.large", "frame.beam" };
                 for (var i = 0; i < ids.Length; i++)
                 {
                     Assert.IsTrue(PartLibrary.TryFind(ids[i], out var place), ids[i]);
                     Assert.AreEqual(i, place, ids[i]);
                 }
                 Assert.AreEqual(ids.Length, PartTable.Count);
-                Assert.IsFalse(PartLibrary.TryFind("solar.wings", out _), "Wings are not clay");
             }
             finally
             {
@@ -171,10 +170,39 @@ namespace SpaceJunkyard.Tests
         {
             Assert.IsTrue(PartLibrary.TryFindNozzle("drive.booster", out var x));
             Assert.AreEqual(1.05f, x);
-            foreach (var id in new[] { "hull.command", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
+            foreach (var id in new[] { "hull.command", "tank.standard", "solar.wing", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
             {
                 Assert.IsFalse(PartLibrary.TryFindNozzle(id, out _), id);
             }
+        }
+
+        [Test]
+        public void EveryPartButTheHullStands()
+        {
+            foreach (var module in ShipBlueprintTests.Catalog().Modules)
+            {
+                Assert.AreEqual(!module.Root, PartLibrary.TryFindStand(module.Id, out var stand), module.Id);
+                Assert.AreEqual(module.Id == ShipClay.Wing, stand.Rig, module.Id);
+                Assert.AreEqual(module.Id == ShipClay.Booster, stand.Engine, module.Id);
+                Assert.AreEqual(!module.Root && module.Id != ShipClay.Wing, stand.Long, module.Id);
+            }
+            PartLibrary.TryFindStand(ShipClay.Booster, out var booster);
+            Assert.AreEqual((math.up(), math.left()), (booster.Out, booster.Front));
+            Assert.AreEqual((new float3(0, -0.57f, 0), new float2(-1.28f, 0)), (booster.Pivot, booster.Ends));
+        }
+
+        [Test]
+        public void OnlyTheWingHasAMast()
+        {
+            foreach (var module in ShipBlueprintTests.Catalog().Modules)
+            {
+                Assert.AreEqual(module.Id == ShipClay.Wing, PartLibrary.TryFindMast(module.Id, out _), module.Id);
+            }
+            // Straight up from the foot, with the panels standing up towards the nose or the tail.
+            PartLibrary.TryFindMast(ShipClay.Wing, out var mast);
+            Assert.AreEqual(1.73f, mast.Length);
+            Assert.Less(math.distance(new float3(0, 1.73f, 0), mast.Hinge.pos), 1e-5f);
+            Assert.Less(math.distance(new float3(0, 1, 0), math.rotate(mast.Hinge, new float3(0, 0, 1))), 1e-5f);
         }
 
         // What was there before stays when a fill is refused.

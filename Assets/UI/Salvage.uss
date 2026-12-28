@@ -194,14 +194,14 @@
     justify-content: flex-start;
     padding: 0;
 }
-/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so at most about 21 units of a ship show. */
+/* The ship it builds, smaller than the ones there are. A photo leaves a rim, so at most about 19 units of a ship show. */
 #again > #again-picture {
     position: relative;
     left: 0;
     bottom: 0;
-    width: 22px;
-    height: 22px;
-    margin: 3.5px 0 0;
+    width: 20px;
+    height: 20px;
+    margin: 4.5px 0 1px;
 }
 #again.unknown > #again-picture {
     width: 17px;

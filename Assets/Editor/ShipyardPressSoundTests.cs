@@ -26,8 +26,7 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return SceneManager.LoadSceneAsync("Shipyard");
             yield return EnterYard();
-            var loose = ShipBlueprintTests.Mochi();
-            loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+            var loose = ShipBlueprintTests.LooseTank();
             OpenDesign(loose);
             PressWaitingLaunch();
             yield return Settle();
@@ -119,8 +118,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             try
             {
-                var loose = ShipBlueprintTests.Mochi();
-                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                var loose = ShipBlueprintTests.LooseTank();
                 foreach (var good in new[] { false, true })
                 {
                     // The old verdict is always the opposite of the one that counts.

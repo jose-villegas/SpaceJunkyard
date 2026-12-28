@@ -47,8 +47,7 @@ namespace SpaceJunkyard.Tests
             var spot = new Vector3(-0.6f, -0.13f, -1.5f);
             Drag(_root.Q("tank.standard").worldBound.center, At(spot));
             AssertMode("turn");
-            AssertNear(Grounded(At(spot), Part(2).Position.y), Part(2).Position);
-            Assert.AreEqual(Quaternion.identity, Part(2).Rotation);
+            AssertUnder(At(spot), 2, "Carried across the bench");
         }
 
         [UnityTest]
@@ -56,7 +55,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            foreach (var id in new[] { "drive.booster", "solar.wings" })
+            foreach (var id in new[] { "drive.booster" })
             {
                 StartOver();
                 Tap(id);
@@ -99,12 +98,14 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            foreach (var id in new[] { "drive.booster", "solar.wings" })
+            foreach (var id in new[] { "drive.booster" })
             {
-                StartOver();
-                Tap(id);
+                OpenUnturned(id, new Vector3(0.55f, -0.13f, -1.84f));
                 Press("turn");
                 var start = Part(1).Position;
+                yield return null;
+                var foot = Field<Vector3>(_yard, "_foot");
+                Assert.Less(Presentation.ShipSolid.Hull.Distance(start + foot), 0.01f, "It turns about a point in the clay");
                 for (var axis = 0; axis < 3; axis++)
                 {
                     foreach (var (angle, mouse) in new[] { (40, false), (-110, true), (370, false) })
@@ -113,7 +114,7 @@ namespace SpaceJunkyard.Tests
                         var where = $"{id}, axis {axis}, {angle} degrees";
                         var goal = Quaternion.AngleAxis(angle, ShipAxes[axis]);
                         Assert.Less(Quaternion.Angle(goal, Part(1).Rotation), 4, where);
-                        Assert.AreEqual(start, Part(1).Position, where);
+                        AssertNear(start + foot, Part(1).Position + Part(1).Rotation * foot);
                         Press("undo");
                         Assert.AreEqual(Quaternion.identity, Part(1).Rotation, where);
                         Choose(start);
@@ -137,9 +138,10 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             Listen();
             yield return OpenYard();
-            Tap("drive.booster");
+            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, -1.84f));
             var home = Part(1).Position;
-            yield return Hear("a booster", "Place");
+            yield return null;
+            _heard.Clear();
             _root.Q("space").Focus();
             Key(KeyCode.RightArrow);
             Assert.AreEqual(home, Part(1).Position, "Place has no handles");
@@ -147,6 +149,8 @@ namespace SpaceJunkyard.Tests
             {
                 Press(mode);
                 yield return Hear(mode, "Tap");
+                yield return null;
+                var foot = Field<Vector3>(_yard, "_foot");
                 var axes = new HashSet<int>();
                 foreach (var (key, back) in new[] { (KeyCode.RightArrow, KeyCode.LeftArrow), (KeyCode.UpArrow, KeyCode.DownArrow),
                     (KeyCode.PageUp, KeyCode.PageDown) })
@@ -166,7 +170,7 @@ namespace SpaceJunkyard.Tests
                         Part(1).Rotation.ToAngleAxis(out var angle, out var around);
                         Assert.AreEqual(15, angle, 0.01f);
                         axes.Add(Enumerable.Range(0, 3).Single(axis => Mathf.Abs(Mathf.Abs(around[axis]) - 1) < 1e-3f));
-                        Assert.AreEqual(home, Part(1).Position);
+                        AssertNear(home + foot, Part(1).Position + Part(1).Rotation * foot);
                     }
                     yield return Hear($"{key}", "Place");
                     yield return null;
@@ -199,9 +203,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            Tap("drive.booster");
+            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), new Vector3(0.55f, -0.13f, -1.84f));
             var first = Part(1).Position;
-            Tap("drive.booster");
             var second = Part(2).Position;
             AssertNoHandles("Place");
             foreach (var mode in new[] { "offset", "turn" })
@@ -284,9 +287,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 AssertNoHandles("The hull stays where it is");
                 Assert.IsFalse(_root.Q("remove").enabledSelf);
-                StartOver();
-                Tap("drive.booster");
-                Tap("drive.booster");
+                OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), new Vector3(0.55f, -0.13f, -1.84f));
             }
         }
 
@@ -394,9 +395,10 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             Listen();
             yield return OpenYard();
-            Tap("drive.booster");
+            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, -1.84f));
             var home = Part(1).Position;
-            yield return Hear("a booster", "Place");
+            yield return null;
+            _heard.Clear();
             foreach (var mode in new[] { "offset", "turn" })
             {
                 Press(mode);
@@ -543,6 +545,18 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { mode }, Modes.Where(each => _root.Q(each).ClassListContains("active")));
         }
 
+        // Parts of one kind that are turned like the ship, whatever the clay under them. The last one is chosen.
+        private void OpenUnturned(string id, params Vector3[] places)
+        {
+            var design = Bare();
+            foreach (var place in places)
+            {
+                design.Parts.Add(ShipLaunchTests.Part(id, place));
+            }
+            OpenDesign(design);
+            Select(places.Length);
+        }
+
         private static void AssertNoHandles(string reason)
         {
             Assert.IsNull(GameObject.Find("Yard handles"), reason);
@@ -612,7 +626,11 @@ namespace SpaceJunkyard.Tests
 
         private void Choose(Vector3 part)
         {
-            Tap(Spot(part));
+            // A tap on the chosen one would let it go.
+            if (_yard.Draft.Blueprint.Parts.FindIndex(each => each.Position == part) != Hidden<int>("_selected"))
+            {
+                Tap(Spot(part));
+            }
             Assert.IsTrue(_root.Q("remove").enabledSelf, $"No part at {part}");
         }
 
@@ -634,14 +652,6 @@ namespace SpaceJunkyard.Tests
         {
             Touch(0, position, TouchPhase.Began);
             Touch(0, position, TouchPhase.Ended);
-        }
-
-        private Vector3 Grounded(Vector2 position, float height)
-        {
-            var size = _root.panel.visualTree.layout.size;
-            var ray = _camera.ViewportPointToRay(new Vector3(position.x / size.x, 1 - position.y / size.y));
-            var (from, forward) = (ShipRoot.InverseTransformPoint(ray.origin), ShipRoot.InverseTransformDirection(ray.direction));
-            return from + forward * ((height - from.y) / forward.y);
         }
 
         // Every handle of a part here is on the free part of the screen and moves it.

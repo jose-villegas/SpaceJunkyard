@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Presentation
 
         // A ship that stands nowhere, built for its picture only. The scene needs the light of the yard, as the start screen has.
         // The fittings are what every ship has besides its clay.
-        internal static Texture2D Take(Camera camera, ShipBlueprint design, Mesh mesh, Material clay, GameObject wings,
+        internal static Texture2D Take(Camera camera, ShipBlueprint design, Mesh mesh, Material clay, GameObject wing,
             GameObject[] fittings)
         {
             var ship = new GameObject("Ship for its picture") { hideFlags = HideFlags.HideAndDontSave };
@@ -46,9 +46,9 @@ namespace SpaceJunkyard.Presentation
                 }
                 foreach (var part in design.Parts)
                 {
-                    if (part.Id == ShipClay.Wings)
+                    if (ShipClay.TryMount(part, out var mast))
                     {
-                        ShipClay.HangWings(wings, ship.transform).SetLocalPositionAndRotation(part.Position, part.Rotation);
+                        ShipClay.Hang(UnityEngine.Object.Instantiate(wing, ship.transform).transform, mast);
                     }
                 }
                 return Take(camera, ship.transform, Array.Empty<Transform>(), Facing, Middle,
@@ -135,10 +135,10 @@ namespace SpaceJunkyard.Presentation
                 if (hull || part.Id != ShipClay.Hull)
                 {
                     var swell = Melts(part) || part.Id == ShipClay.Hull ? seam : 0;
-                    var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
-                    var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
-                    low = math.min(low, new float2(across.x, along.x) - swell);
-                    high = math.max(high, new float2(across.y, along.y) + swell);
+                    var across = ShipClay.Span(part, right, swell) - Vector3.Dot(Middle, right);
+                    var along = ShipClay.Span(part, up, swell) - Vector3.Dot(Middle, up);
+                    low = math.min(low, new float2(across.x, along.x));
+                    high = math.max(high, new float2(across.y, along.y));
                 }
             }
             return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
@@ -146,7 +146,7 @@ namespace SpaceJunkyard.Presentation
 
         private static bool Melts(ShipPart part)
         {
-            return part.Id != ShipClay.Hull && part.Id != ShipClay.Wings && part.Join == ClayJoin.Soft;
+            return part.Id != ShipClay.Hull && part.Join == ClayJoin.Soft;
         }
 
         // How far this many soft pieces, melted one after another, swell past the nearest of them at most. That is when

@@ -17,6 +17,7 @@ namespace SpaceJunkyard.World.Ships
         private readonly List<Pose> _from = new();
 
         internal int Part => _parts[0];
+        internal IReadOnlyList<int> Parts => _parts;
         // Where the part in hand was picked up.
         internal Pose From => _from[0];
 

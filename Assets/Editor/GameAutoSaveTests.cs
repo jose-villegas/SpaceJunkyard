@@ -425,7 +425,8 @@ namespace SpaceJunkyard.Tests
                 var exhaust = new EngineExhaust { Duration = 2, Remaining = 1 };
                 exhaust.Relight(flight);
                 Assert.AreEqual(flight.Burning ? 2 : 0, exhaust.Remaining);
-                if (flight.Burning)
+                // A trip on one ring is at its first burn as soon as it is planned, and ignites in the next step.
+                if (flight.Burning && flight.Committed)
                 {
                     Assert.AreEqual(ignition < 0, exhaust.Retrograde, $"Step {i}");
                     ways.Add(exhaust.Retrograde);

@@ -1,0 +1,11 @@
+{
+  "Version": 1,
+  "Id": "solar.wing",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "ball", "Size": [0.48]}
+  ],
+  "Out": [0, 1, 0],
+  "Front": [1, 0, 0],
+  "Rig": {"Name": "solar.wing", "Place": [0, 1.73, 0]}
+}

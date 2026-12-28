@@ -16,7 +16,7 @@ flowchart LR
 |---|---|
 | Ambience | After the studio intro, then through every scene |
 | Tap | Any button that only does its own job |
-| Pick, Place, Remove | A part is taken, let go or returned. Arrows and rings make only the Place, once they moved something |
+| Pick, Place, Remove | A part is taken, let go or returned. One that can't stay where you let go of it makes the refusing sound instead. Arrows and rings make only the Place, once they moved something |
 | Refuse | No room, launch not ready, a tap on a grey order or on a ship that cannot be bought, a file or refit problem, a volume already at its end |
 | Launch, Refit | The ship leaves the yard, or the habitat has fitted it |
 | Burn | As long as the engines show a flame |
@@ -61,6 +61,6 @@ Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/G
 python Assets/Audio/Source~/clay_sounds.py Assets/Audio
 ```
 
-Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound), touch from the [haptics package](https://github.com/jose-villegas/unity-shared/tree/haptics/v0.2.0/Packages/com.sharedkit.haptics).
+Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.2.0/Packages/com.sharedkit.sound), touch from the [haptics package](https://github.com/jose-villegas/unity-shared/tree/haptics/v0.3.0/Packages/com.sharedkit.haptics).
 
 [Documentation](../) · [Setup](../Setup/)

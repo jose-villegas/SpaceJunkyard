@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Tests
     public class PartThumbnailTests
     {
         private const string Hold = "hold.standard";
-        private const string Wings = "solar.wings";
+        private const string Wing = "solar.wing";
         private const string Impressions = "Assets/Art/Clay/Impressions.png";
         private const string Unrelated = "Assets/UI/Lucide/wallet.png";
         // Both pipeline assets apply it after the default profile.
@@ -64,7 +64,7 @@ namespace SpaceJunkyard.Tests
                         }
                     }
                     var solid = pixels.Count(pixel => pixel.a == 255) / (float)pixels.Length;
-                    // The thin wings cover the least.
+                    // The thin wing covers the least.
                     Assert.Greater(solid, 0.05f, $"{file} shows too little of its part");
                     Assert.Less(solid, 0.8f, $"{file} has no room around its part");
                 }
@@ -212,8 +212,8 @@ namespace SpaceJunkyard.Tests
         public void AHiddenMeshChangesNothing()
         {
             using var studio = new ThumbnailStudio();
-            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Wings).Fill;
-            using var subject = studio.Place(Wings);
+            var fill = PartThumbnailBake.Fills(studio).Single(item => item.Id == Wing).Fill;
+            using var subject = studio.Place(Wing);
             var source = PartThumbnailBake.Source(studio, subject, fill);
             var before = Pixels(studio.Photograph(subject, PartThumbnailBake.Pixels, fill, 1));
             // Below the wing, where it would move the frame and cast a shadow if it counted.

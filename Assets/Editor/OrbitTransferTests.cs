@@ -75,6 +75,29 @@ namespace SpaceJunkyard.Tests
             Assert.Less(math.distance(point, ship.CalculateCurrentEllipticalPosition(float3.zero)), 0.0001);
         }
 
+        // The flight camera turns with it, from the moment of the plan until after the arrival.
+        [TestCase(26, 44, 2, 8)]
+        [TestCase(44, 26, 2, 8)]
+        [TestCase(44, 44, 2.09, 8)]
+        [TestCase(44, 44, 2.1, 8)]
+        [TestCase(26, 44, 2, 0)]
+        public void TheHeadingNeverSteps(double start, double end, double phase, double burn)
+        {
+            var ship = new Orbiter(start, 6.1);
+            var flight = OrbitTransfer.Plan(ship, new Orbiter(end, 6.1 + phase), Mass, burn, 3);
+            Assert.AreEqual(ship.CurrentAngle, flight.Heading, "Right after the plan");
+            var step = (flight.Remaining + 100) / 5000;
+            // At its lowest, the way round to a place far ahead on the same circle turns three times as fast as that circle.
+            var most = 4 * 2 * math.PI_DBL * step / new Orbiter(math.min(start, end)).Period(Mass);
+            for (var i = 0; i < 5000; i++)
+            {
+                var last = flight.Heading;
+                flight.Advance(ref ship, Mass, step);
+                Assert.Less(math.abs(System.Math.IEEERemainder(flight.Heading - last, 2 * math.PI_DBL)), most, $"Step {i}, {flight.Remaining} s left");
+            }
+            Assert.AreEqual(0, flight.Remaining);
+        }
+
         [Test]
         public void Arrival_AdoptsTheMovingOrbitAndDiscardsTheTransfer()
         {
