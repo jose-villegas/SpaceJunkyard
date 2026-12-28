@@ -547,8 +547,7 @@ namespace SpaceJunkyard.Tests
             yield return AssertRejected("$50 over budget");
             AssertSpecs("$1050", "-$50", "64", "2");
 
-            var loose = ShipBlueprintTests.Mochi();
-            loose.Parts[3].Position = new Vector3(-3.2f, 0.4f, 2.2f);
+            var loose = ShipBlueprintTests.LooseTank();
             OpenDesign(loose);
             yield return AssertRejected("Not attached: Fuel tank");
             var blocked = ShipBlueprintTests.Mochi();

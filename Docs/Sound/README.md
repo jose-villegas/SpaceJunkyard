@@ -61,6 +61,6 @@ Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/G
 python Assets/Audio/Source~/clay_sounds.py Assets/Audio
 ```
 
-Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound), touch from the [haptics package](https://github.com/jose-villegas/unity-shared/tree/haptics/v0.2.0/Packages/com.sharedkit.haptics).
+Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.2.0/Packages/com.sharedkit.sound), touch from the [haptics package](https://github.com/jose-villegas/unity-shared/tree/haptics/v0.3.0/Packages/com.sharedkit.haptics).
 
 [Documentation](../) · [Setup](../Setup/)

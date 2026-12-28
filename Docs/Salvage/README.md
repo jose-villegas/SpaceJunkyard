@@ -18,6 +18,8 @@ Ships keep apart: one does not head for a pocket or berth that another has chose
 
 Drag in open space with one finger or the left mouse button to turn the view around the ship, also from below. Slide two fingers together, or drag with the right mouse button, to move the view. Pinch, turn the mouse wheel, or hold **+** or **−** to zoom. Two fingers only do one of the two until you lift one. Tap open space twice, or press **Home**, to get the usual angle back with the ship in the middle.
 
+The usual view is fixed in space, and the ship turns under it. Once hands turn or move the view, it keeps its angle to the ship all the way round, until two taps; a zoom changes neither, and another ship keeps whichever it is, unless the planet would hide it and no hand holds the view: then the usual view comes back. In code this is one frame, `CameraTracker`, that stands still or turns by `OrbitTransfer.Heading`.
+
 Only your finger turns the view, and the ship always stays on the screen. Where the planet would come between the camera and your ship, the turn feels heavier and the camera slides along the planet. If the ship flies behind the planet by itself, the view stays as you left it.
 
 All of this works while paused and at any speed, and it never changes the simulation. The angle and the zoom stay the same after a refit or when you switch ships.

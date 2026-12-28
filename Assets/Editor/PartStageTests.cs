@@ -4,7 +4,9 @@ using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Presentation.Editor;
+using TMPro;
 using Unity.Mathematics;
+using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -51,6 +53,17 @@ namespace SpaceJunkyard.Tests
                 }
             }
             Assert.AreEqual(level, QualitySettings.GetQualityLevel(), "An open stage leaves the editor's quality level alone");
+        }
+
+        // Or any later save would rewrite its file.
+        [Test]
+        public void TheFontOfTheProjectStaysAsItIs()
+        {
+            var font = TMP_Settings.defaultFontAsset;
+            var before = (EditorUtility.GetDirtyCount(font), EditorUtility.GetDirtyCount(font.material));
+            using var stage = new PartStage();
+            stage.Write("Pivot", Pixels, 1);
+            Assert.AreEqual(before, (EditorUtility.GetDirtyCount(font), EditorUtility.GetDirtyCount(font.material)));
         }
 
         [Test]
