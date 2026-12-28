@@ -44,4 +44,4 @@ python Assets/Audio/Source~/clay_sounds.py Assets/Audio
 
 Playback comes from the [shared sound package](https://github.com/jose-villegas/unity-shared/tree/sound/v0.1.0/Packages/com.sharedkit.sound), touch from the [haptics package](https://github.com/jose-villegas/unity-shared/tree/haptics/v0.2.0/Packages/com.sharedkit.haptics).
 
-[Showcase](../../README.md) · [Setup](../Setup/)
+[Documentation](../) · [Setup](../Setup/)
