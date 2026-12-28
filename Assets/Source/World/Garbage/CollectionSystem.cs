@@ -38,7 +38,7 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
                 var reach = StationBerth.Reach(state.EntityManager, ship);
-                var committed = flight.ValueRO.Remaining > 0 && !flight.ValueRO.AwaitsIgnition;
+                var committed = flight.ValueRO.Committed;
                 if (SystemAPI.HasComponent<Grounded>(ship))
                 {
                     var berthed = StationBerth.Waiting(state.EntityManager, ship, reach);

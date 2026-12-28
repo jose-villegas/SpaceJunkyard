@@ -26,6 +26,8 @@ namespace SpaceJunkyard.Presentation
         {
             internal Album Album;
             internal RenderTexture Page;
+            // A small fixed picture kept on its own, so it cannot make the album take another page.
+            internal Texture2D Single;
             internal RectInt At;
             // Room for the shadow around the face.
             internal RectOffsets Room;
@@ -114,7 +116,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Work for faces, counted once however deep it goes.
-        private readonly struct Work : IDisposable
+        internal readonly struct Work : IDisposable
         {
             private readonly bool _whole;
 
@@ -186,6 +188,23 @@ namespace SpaceJunkyard.Presentation
                 coming.Wanted = true;
             }
             return coming != null;
+        }
+
+        // The entire mark is lit once. Its two resolutions are independent of zoom and distance.
+        internal static Picture Corners(Album album, FaceKind kind, Color face, bool map)
+        {
+            if (Spent() >= Budget)
+            {
+                return null;
+            }
+            using var _ = Work.Begin();
+            var scale = map ? 1 : 3;
+            var size = 2 * (FaceRows.CornerRadius + 3);
+            var corners = Vector4.one * (size / 2);
+            var layout = new Layout(kind, size * Vector2.one, corners, scale);
+            var picture = Find(album, kind, null, face, default, layout, corners, scale);
+            picture.Wanted = true;
+            return picture;
         }
 
         private static bool IsAlike(Picture picture, FaceKind kind, FaceTone? tone, float scale)
@@ -424,7 +443,9 @@ namespace SpaceJunkyard.Presentation
             using var _ = Painting.Auto();
             var room = new RectOffsets(paint, scale);
             var whole = new Vector2Int(room.Left + size.x + room.Right, room.Top + size.y + room.Bottom);
-            if (!album.TryPlace(whole.x, whole.y, out var page, out var at))
+            RenderTexture page = null;
+            var at = new RectInt(Vector2Int.zero, whole);
+            if (!paint.Corner && !album.TryPlace(whole.x, whole.y, out page, out at))
             {
                 return null;
             }
@@ -440,10 +461,19 @@ namespace SpaceJunkyard.Presentation
         {
             using var _ = Moving.Auto();
             picture.Work.Complete();
-            picture.Loose.Apply(false, false);
-            var at = picture.At;
-            Graphics.CopyTexture(picture.Loose, 0, 0, 0, 0, at.width, at.height, picture.Page, 0, 0, at.x, picture.Page.height - at.y - at.height);
-            Object.DestroyImmediate(picture.Loose);
+            if (picture.Page is null)
+            {
+                picture.Loose.wrapMode = TextureWrapMode.Clamp;
+                picture.Loose.Apply(false, true);
+                picture.Single = picture.Loose;
+            }
+            else
+            {
+                picture.Loose.Apply(false, false);
+                var at = picture.At;
+                Graphics.CopyTexture(picture.Loose, 0, 0, 0, 0, at.width, at.height, picture.Page, 0, 0, at.x, picture.Page.height - at.y - at.height);
+                Object.DestroyImmediate(picture.Loose);
+            }
             picture.Loose = null;
             picture.Album.Waiting.Remove(picture);
         }

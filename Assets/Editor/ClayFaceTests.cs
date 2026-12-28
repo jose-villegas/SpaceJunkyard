@@ -713,7 +713,8 @@ namespace SpaceJunkyard.Tests
             return pixels;
         }
 
-        // What faces may take of the main thread, in milliseconds: once when a panel opens, and in each frame from then on.
+        // What faces may take of the main thread, in milliseconds: once when a panel opens, and in each frame from then on. Only for a
+        // run that asks for times. The work is counted in every run.
         private const double MostToOpen = 2;
         private const double MostToGoOn = 1;
         // Runs in the frame that opens a panel, before anything of it is laid out or drawn.
@@ -727,6 +728,7 @@ namespace SpaceJunkyard.Tests
             var slow = new List<string>();
             yield return OpenMenu();
             yield return Watch(slow, "Settings", () => SpaceJunkyardTests.Submit(_root.Q<Button>("settings")));
+            AssertWork("Settings", 7);
             yield return OpenYard();
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
@@ -738,7 +740,9 @@ namespace SpaceJunkyard.Tests
             // Another number of pixels to a point, so that no picture from before fits, with the tray folded.
             yield return UseScreen(2340, 1080, 440);
             yield return Watch(slow, "Parts", () => Press("tray-toggle"));
+            AssertWork("Parts", 3);
             yield return Watch(slow, "Designs", () => Press("open"));
+            AssertWork("Designs", 1);
             LeavePhone(null);
             AssertQuick(slow);
         }
@@ -756,6 +760,8 @@ namespace SpaceJunkyard.Tests
             {
                 yield return UseFlightScreen(("Phone", 2402, 1082, 420, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
                 yield return Watch(slow, "Fleet", () => PressFlight("fleet-toggle"));
+                // All of them were painted while it was folded.
+                AssertWork("Fleet", 0);
             }
             finally
             {
@@ -792,6 +798,7 @@ namespace SpaceJunkyard.Tests
                 }, 2, false);
                 Assert.IsTrue(Shown(tile) && tile.enabledSelf, "One more can be bought");
                 Assert.IsNotNull(ClayFaces.Colour(tile));
+                AssertWork("First offer", 3);
                 Assert.AreEqual(0, _flat, "Frames in which a tile or anything else was flat");
 
                 // A look that nothing on this screen has asked for before.
@@ -802,7 +809,7 @@ namespace SpaceJunkyard.Tests
                     ClayFaces.Dress(cold);
                 }, 0.6, false);
                 Assert.IsTrue(ClayFaces.IsReady(cold));
-                Assert.LessOrEqual(_flat, FacePictures.MostFlat, "Frames in which the plain colour was seen");
+                AssertWork("A cold face", 1);
             }
             finally
             {
@@ -815,11 +822,35 @@ namespace SpaceJunkyard.Tests
 
         private static void AssertQuick(List<string> slow)
         {
-            Assert.IsEmpty(slow, $"The main thread has at most {MostToOpen} ms for faces in the first frame of an opening and {MostToGoOn} ms in every other");
+            MachineTime.Check(slow, $"The main thread has at most {MostToOpen} ms for faces in the first frame of an opening and {MostToGoOn} ms in every other");
+        }
+
+        // What was watched last painted no more faces than it needs, laid none of them twice in a frame and left none plain for long.
+        private void AssertWork(string what, int faces)
+        {
+            Assert.LessOrEqual(_painted, faces, $"{what}: faces painted");
+            Assert.LessOrEqual(_flat, FacePictures.MostFlat, $"{what}: frames in which the plain colour was seen");
+            // Faces that were ready before need not be laid again.
+            if (faces > 0)
+            {
+                Assert.Greater(_laid, 0, $"{what}: faces laid in one frame");
+            }
+            Assert.LessOrEqual(_laid, _faces, $"{what}: faces laid in one frame, of all there are");
+        }
+
+        // Those of folded panels too.
+        private static int Faces()
+        {
+            return UnityEngine.Object.FindObjectsByType<UIDocument>().Select(document => document.rootVisualElement?.panel?.visualTree)
+                .Where(tree => tree != null).Distinct().Sum(tree => tree.Query().Where(each => ClayFaces.Colour(each) != null).ToList().Count);
         }
 
         // The most frames in which one face in sight had only its plain colour, when it was last watched.
         private int _flat;
+        // New faces then, the most that were laid in one frame, and how many there were in the end.
+        private int _painted;
+        private long _laid;
+        private int _faces;
 
         // Adds every frame that takes more than it may.
         private IEnumerator Watch(List<string> slow, string what, Action open, double seconds = 0.6, bool opens = true)
@@ -830,7 +861,7 @@ namespace SpaceJunkyard.Tests
                 .Select(name => ProfilerRecorder.StartNew(ProfilerCategory.Scripts, name, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame)).ToArray();
             var (pictures, frames) = (FacePictures.Count, new List<double[]>());
             var flat = new Dictionary<VisualElement, int>();
-            _flat = 0;
+            (_flat, _laid) = (0, 0);
             if (opens)
             {
                 _root.schedule.Execute(() =>
@@ -853,6 +884,8 @@ namespace SpaceJunkyard.Tests
                 last = Time.frameCount;
                 // In nanoseconds, of the frame before, so from the press on.
                 frames.Add(recorders.Select(each => each.LastValue / 1e6).ToArray());
+                var laid = recorders[3];
+                _laid = Math.Max(_laid, laid.Count > 0 ? laid.GetSample(laid.Count - 1).Count : 0);
                 foreach (var each in _root.Query().Where(each => ClayFaces.IsFlat(each) && Shown(each)).ToList())
                 {
                     flat[each] = flat.GetValueOrDefault(each) + 1;
@@ -874,7 +907,8 @@ namespace SpaceJunkyard.Tests
                     slow.Add(words);
                 }
             }
-            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces, {frames.Count(each => each[0] > 0)} frames with faces of {frames.Count}, plain for at most {_flat}");
+            (_painted, _faces) = (FacePictures.Count - pictures, Faces());
+            Debug.Log($"CLAY COST {what}: {_painted} new faces, {frames.Count(each => each[0] > 0)} frames with faces of {frames.Count}, plain for at most {_flat}, at most {_laid} of {_faces} laid in one");
             Assert.IsTrue(frames.Any(each => each[0] > 0), $"{what}: nothing was measured");
         }
 

@@ -39,6 +39,12 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        internal static float Overlap(Rect a, Rect b)
+        {
+            return Mathf.Max(Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin), 0) *
+                Mathf.Max(Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin), 0);
+        }
+
         private void Measure(GeometryChangedEvent evt)
         {
             // Hidden, as a closed pop-up is: neither roomy nor slim, and no notch to follow.

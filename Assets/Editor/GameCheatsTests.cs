@@ -263,6 +263,8 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
+            Look(FromHigher);
+            yield return null;
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             foreach (var overPart in new[] { true, false })
             {
@@ -292,6 +294,8 @@ namespace SpaceJunkyard.Tests
                 yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
             }
             // The fingers work again, and a pinch that lasted is the player's own.
+            Look(new Vector2(YardDock.Pitch, YardDock.Yaw));
+            yield return null;
             var usual = ShipRoot.rotation;
             Touch(0, empty, TouchPhase.Began);
             Touch(0, empty + Vector2.right * 60, TouchPhase.Moved);

@@ -38,8 +38,21 @@ namespace SpaceJunkyard.Tests
             Assert.Less(warning.g, 0.3f * warning.r, "A red warning stays red");
             var clay = Look(table, new Color(3, 1.2f, 0.4f));
             Assert.Less(clay.b, 0.6f * clay.r, "Lit orange clay stays orange");
-            var sun = Shown(Look(table, new Color(32, 16, 5)));
-            Assert.Greater(Mathf.Min(sun.g, sun.b), 235, "The sun is nearly white");
+            var flare = Shown(Look(table, new Color(32, 16, 5)));
+            Assert.Greater(Mathf.Min(flare.g, flare.b), 235, "A great light is nearly white");
+        }
+
+        // As the user chose it: nearly white in the middle, golden at the edge.
+        [TestCase("PC", "_BaseColor", 246, 214)]
+        [TestCase("PC", "_EdgeColor", 224, 140)]
+        [TestCase("Mobile", "_BaseColor", 246, 214)]
+        [TestCase("Mobile", "_EdgeColor", 224, 140)]
+        public void TheSunIsWarm(string quality, string part, int green, int blue)
+        {
+            var sun = Shown(Look(Table(quality), AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Sun.mat").GetColor(part)));
+            Assert.Greater(sun.r, 248);
+            Assert.AreEqual(green, sun.g, 4);
+            Assert.AreEqual(blue, sun.b, 6);
         }
 
         [TestCase("PC")]
