@@ -423,39 +423,51 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return OpenSettings();
             yield return Hear("Settings", "Tap");
-            var effects = _root.Q<SliderInt>("effects");
-            var ambience = _root.Q<SliderInt>("ambience");
-            Assert.AreEqual((10, 10), (effects.value, ambience.value));
+            Assert.AreEqual(1, Loud("effects"), 0.001f);
+            Assert.AreEqual(1, Loud("ambience"), 0.001f);
             yield return Within(6, () => Source("Ambience") != null && Source("Ambience").volume > 0.2f);
 
-            foreach (var slider in new[] { effects, ambience })
+            // At the end already.
+            Press("effects-more");
+            yield return Hear("no louder", "Refuse");
+            Assert.AreEqual(1, Loud("effects"), 0.001f);
+            foreach (var volume in new[] { "effects", "ambience" })
             {
-                var area = slider.Q("unity-drag-container").worldBound;
-                Assert.GreaterOrEqual(area.height, 69, "44 points on a phone 390 points high");
-                Assert.GreaterOrEqual(area.width, 120);
-                Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Began);
-                Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Ended);
-                Assert.That(slider.value, NUnit.Framework.Is.InRange(3, 5), slider.name);
-                yield return Hear(slider.name, slider == effects ? new[] { "Tap" } : Array.Empty<string>());
+                var area = _root.Q(volume + "-less").worldBound;
+                // To the nearest pixel.
+                Assert.GreaterOrEqual(Mathf.Min(area.width, area.height), 44 - 0.5f / _root.scaledPixelsPerPoint);
+                Touch(0, area.center, TouchPhase.Began);
+                Touch(0, area.center, TouchPhase.Ended);
+                Assert.AreEqual(0.8f, Loud(volume), 0.001f, volume);
+                yield return Hear(volume, "Tap");
             }
-            ambience.value = 0;
-            effects.value = 3;
+            for (var i = 0; i < 4; i++)
+            {
+                Press("ambience-less");
+            }
+            Press("effects-less");
+            _heard.Clear();
+            Press("effects-less");
             yield return Hear("a quieter tap", "Tap");
+            Assert.AreEqual(0, Loud("ambience"), "Nothing, not nearly");
+            yield return Within(2, () => Bar(_root, "ambience") == 0 && Mathf.Abs(Bar(_root, "effects") - 0.4f) < 0.001f);
+            Assert.IsTrue(_root.Q("ambience-less").ClassListContains(ButtonRole.Refused));
+            Assert.IsFalse(_root.Q("ambience-more").ClassListContains(ButtonRole.Refused));
             Assert.AreEqual(0, Source("Ambience").volume);
             Assert.IsTrue(Source("Ambience").isPlaying, "Silent, but ready to come back");
             Assert.IsFalse(Preferences.Store.Has(EffectsVolume) || Preferences.Store.Has(AmbienceVolume), "Not at every step");
             var launcher = GameObject.Find("Launcher");
             launcher.SendMessage("OnApplicationPause", true, SendMessageOptions.DontRequireReceiver);
-            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 1), 0.001f, "The app may never come back");
+            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 1), 0.001f, "The app may never come back");
             Assert.AreEqual(0, Preferences.Store.GetFloat(AmbienceVolume, 1));
-            effects.value = 4;
+            Press("effects-more");
             yield return Hear("a little louder", "Tap");
-            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f);
+            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f);
             launcher.SetActive(false);
-            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Quitting or leaving the scene");
+            Assert.AreEqual(0.6f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Quitting or leaving the scene");
             yield return OpenSettings();
             yield return Hear("Settings after that", "Tap");
-            _root.Q<SliderInt>("effects").value = 3;
+            Press("effects-less");
             yield return Hear("and back", "Tap");
 
             var text = (Localizer)LocalizerHost.Current;
@@ -481,15 +493,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.None, _root.Q("language-popup").resolvedStyle.display, "A pick closes the languages");
             Press("back");
             yield return Hear("Back", "Tap");
-            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Back saves");
+            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Back saves");
+            // Between two steps, as the slider of older games left it.
+            Preferences.Store.SetFloat(EffectsVolume, 0.3f);
 
             // As after a restart: a new player that reads what was saved.
             GameSound.Use(GameSound.Book);
             Assert.AreEqual(0.3f, GameSound.Player.GetVolume(GameSound.Effects), 0.001f);
             yield return OpenSettings();
-            Assert.AreEqual((3, 0), (_root.Q<SliderInt>("effects").value, _root.Q<SliderInt>("ambience").value));
+            Assert.AreEqual(0.3f, Loud("effects"), 0.001f);
+            Assert.AreEqual((0.3f, 0f), (Bar(_root, "effects"), Bar(_root, "ambience")), "Shown at once");
+            Assert.AreEqual(0, Loud("ambience"), 0.001f);
             yield return Hear("Settings again", "Tap");
-            _root.Q<SliderInt>("effects").value = 0;
+            Press("effects-more");
+            Assert.AreEqual(0.4f, Loud("effects"), 0.001f, "The next step up");
+            Press("effects-less");
+            Press("effects-less");
+            Assert.AreEqual(0, Loud("effects"));
             Press("back");
             Press("play");
             var play = _root.Q<Button>("play");
@@ -503,6 +523,12 @@ namespace SpaceJunkyard.Tests
             yield return Hear("a second Play");
             LoadMochi();
             yield return Hear("the yard at zero volume", "Tap", "Tap");
+        }
+
+        // As it is heard, from 0 to 1.
+        private static float Loud(string volume)
+        {
+            return GameSound.Player.GetVolume(volume == "effects" ? GameSound.Effects : GameSound.Ambience);
         }
 
         [UnityTest]

@@ -159,13 +159,13 @@ namespace SpaceJunkyard.Tests
                         yield return Open(drawer);
                         var where = $"{name} at {size}%, {drawer} open";
                         Hold(-1);
-                        yield return Rested();
+                        yield return Arrived();
                         Assert.IsFalse(Shown(_root.Q("blend")) || Shown(_root.Q("remove")), where);
                         Rect? first = null;
                         foreach (var part in new[] { 1, wing })
                         {
                             Hold(part);
-                            yield return Rested();
+                            yield return Arrived();
                             var column = _root.Q("side-left").worldBound;
                             var join = Box(_root.Q("blend"));
                             var bin = Box(_root.Q("remove"));
@@ -191,7 +191,7 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(_root.Q("actions"), where);
                         }
                         Hold(1);
-                        yield return Rested();
+                        yield return Arrived();
                         foreach (var id in new[] { "blend", "remove" })
                         {
                             _root.Q(id).Focus();
@@ -358,6 +358,15 @@ namespace SpaceJunkyard.Tests
         {
             var goal = compact ? new Vector2(54, 0) : new Vector2(6, 6);
             return Mathf.Abs(place.x - goal.x) <= pixel && Mathf.Abs(place.y - goal.y) <= pixel ? goal : place;
+        }
+
+        // Until the choices and what can be done with a part have come or gone. For where they stand, not for how they move:
+        // both draw themselves with an opacity of their own for exactly as long as they are on their way.
+        private IEnumerator Arrived()
+        {
+            yield return null;
+            yield return Within(5, () => new[] { "filter-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
+            yield return LayoutSettles();
         }
 
         // Until what comes, goes or slides on the panels is where it belongs.

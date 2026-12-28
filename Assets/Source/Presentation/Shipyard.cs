@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Presentation
         private const float Away = 20;
 
         // The ship turns around this point.
-        internal static readonly Vector3 Middle = Vector3.up * 0.26f;
+        internal static readonly Vector3 Middle = ShipPicture.Middle;
 
         [SerializeField] private MeshFilter _shell;
         [SerializeField] private Transform _sky;
@@ -245,7 +245,7 @@ namespace SpaceJunkyard.Presentation
                 var rotation = Quaternion.Euler(_pitch, _yaw, 0);
                 // Measured from the middle of the bench.
                 free.position -= aim;
-                var parts = PartsInView(_draft.Blueprint, rotation);
+                var parts = ShipPicture.PartsInView(_draft.Blueprint, rotation);
                 var area = AreaInView(rotation);
                 var bounds = Rect.MinMaxRect(Mathf.Min(parts.xMin, area.xMin), Mathf.Min(parts.yMin, area.yMin),
                     Mathf.Max(parts.xMax, area.xMax), Mathf.Max(parts.yMax, area.yMax));
@@ -273,72 +273,15 @@ namespace SpaceJunkyard.Presentation
                 Mathf.Max(ship.yMin / free.yMin, ship.yMax / free.yMax));
         }
 
-        // The box around all parts as an eye turned this way sees them, from the middle. Of the hull only the
-        // antenna can come close to the edge of a view, seen from the side, so the rest counts only if asked for. Soft parts melt
-        // into seams that swell past them.
-        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation, bool hull = false)
-        {
-            var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
-            var soft = 0;
-            foreach (var part in blueprint.Parts)
-            {
-                soft += Melts(part) ? 1 : 0;
-            }
-            // The hull melts first.
-            var seam = Swell(soft + 1, blueprint.Blend);
-            var antenna = ShipSolid.AntennaBounds;
-            var tip = (Vector3)antenna.Piece.Center - Middle;
-            var thick = (Vector3)antenna.Block.xyz + Vector3.one * antenna.Block.w;
-            var top = new float2(Vector3.Dot(tip, right), Vector3.Dot(tip, up));
-            var around = new float2(Vector3.Dot(thick, Abs(right)), Vector3.Dot(thick, Abs(up)));
-            var low = math.min(float2.zero, top - around);
-            var high = math.max(float2.zero, top + around);
-            foreach (var part in blueprint.Parts)
-            {
-                if (hull || part.Id != ShipClay.Hull)
-                {
-                    var swell = Melts(part) || part.Id == ShipClay.Hull ? seam : 0;
-                    var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
-                    var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
-                    low = math.min(low, new float2(across.x, along.x) - swell);
-                    high = math.max(high, new float2(across.y, along.y) + swell);
-                }
-            }
-            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
-        }
-
-        private static bool Melts(ShipPart part)
-        {
-            return part.Id != ShipClay.Hull && part.Join == ClayJoin.Soft;
-        }
-
-        // How far this many soft pieces, melted one after another, swell past the nearest of them at most. That is when
-        // they all lie in one place, each melt adding less than the one before, and it never reaches the blend.
-        internal static float Swell(int soft, float blend)
-        {
-            var swell = 0f;
-            for (var i = 1; i < soft && blend > 0; i++)
-            {
-                var left = 1 - swell / blend;
-                swell += left * left * blend / 4;
-            }
-            return swell;
-        }
-
         // The box around the build area, as far as a part can reach beyond it, as an eye turned this way sees it.
         private static Rect AreaInView(Quaternion rotation)
         {
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
             Vector3 corner = (float3)ShipBlueprint.Reach + ClaySurface.Farthest;
-            var across = Vector3.Dot(Abs(right), corner);
-            var along = Vector3.Dot(Abs(up), corner);
+            var across = Vector3.Dot(ShipPicture.Abs(right), corner);
+            var along = Vector3.Dot(ShipPicture.Abs(up), corner);
             var middle = new Vector2(Vector3.Dot(Middle, right), Vector3.Dot(Middle, up));
             return Rect.MinMaxRect(-across - middle.x, -along - middle.y, across - middle.x, along - middle.y);
-        }
-
-        private static Vector3 Abs(Vector3 v)
-        {
-            return new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
         }
 
         // Narrow screens need more to keep the ship between the side panels.
@@ -639,7 +582,8 @@ namespace SpaceJunkyard.Presentation
         // Whatever the player last looked at, every design is seen the same way.
         private Texture2D Photograph()
         {
-            return ShipPicture.Take(_camera, _ship, _guides, _usual, Middle, PartsInView(_draft.Blueprint, _usual, true));
+            return ShipPicture.Take(_camera, _ship, _guides, _usual, Middle,
+                ShipPicture.PartsInView(_draft.Blueprint, _usual, true));
         }
 
         private void Save()

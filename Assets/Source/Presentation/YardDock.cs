@@ -256,7 +256,7 @@ namespace SpaceJunkyard.Presentation
         internal Vector4 SpotUnder(ShipBlueprint design, Vector2 view)
         {
             var fromDock = Quaternion.Euler(view.x, view.y, 0) * Quaternion.Inverse(Facing);
-            var outline = Shipyard.PartsInView(design, fromDock * Quaternion.Euler(90, 0, 0), true);
+            var outline = ShipPicture.PartsInView(design, fromDock * Quaternion.Euler(90, 0, 0), true);
             var (low, high) = (Thrown(outline, Top + Room), Thrown(outline, Height));
             // What is thrown far beyond the platform would leave the middle of the spot there too.
             var from = Vector2.Max(Vector2.Min(low.min, high.min), Vector2.one * -SpotReach);
@@ -281,7 +281,7 @@ namespace SpaceJunkyard.Presentation
             {
                 soft += piece.Hard ? 0 : 1;
             }
-            return Shipyard.Swell(soft, field.Blend);
+            return ShipPicture.Swell(soft, field.Blend);
         }
 
         // The way to the platform as the ship has it, tilted and then turned.

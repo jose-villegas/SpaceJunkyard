@@ -131,6 +131,8 @@ namespace SpaceJunkyard.Presentation
             private readonly Edge _edge;
             private readonly List<VisualElement> _above = new();
             private IVisualElementScheduledItem _again;
+            // The clay that has no room for a picture yet, and tells once it has.
+            private ClayFace _waitsFor;
             // From the edge, in points, as far as the sheet lets it reach.
             private float _length = float.PositiveInfinity;
 
@@ -165,6 +167,7 @@ namespace SpaceJunkyard.Presentation
 
             private void Leave()
             {
+                WaitFor(null);
                 FacePictures.Dropped -= MarkDirtyRepaint;
                 foreach (var each in _above)
                 {
@@ -200,18 +203,39 @@ namespace SpaceJunkyard.Presentation
                 if (clay != null && drawn != true)
                 {
                     // Its picture is still on its way.
-                    _again ??= schedule.Execute(Ask).Every(0);
-                    _again.Resume();
+                    _again ??= schedule.Execute(MarkDirtyRepaint);
+                    if (!clay.Refused)
+                    {
+                        _again.ExecuteLater(0);
+                    }
+                    else
+                    {
+                        WaitFor(clay);
+                    }
                 }
             }
 
-            private void Ask()
+            private void WaitFor(ClayFace clay)
             {
-                if (ClayFaces.Behind(this, out _) is not { Refused: true })
+                if (_waitsFor == clay)
                 {
-                    _again.Pause();
-                    MarkDirtyRepaint();
+                    return;
                 }
+                if (_waitsFor != null)
+                {
+                    _waitsFor.Served -= Wake;
+                }
+                _waitsFor = clay;
+                if (clay != null)
+                {
+                    clay.Served += Wake;
+                }
+            }
+
+            private void Wake()
+            {
+                _waitsFor = null;
+                _again.ExecuteLater(0);
             }
         }
     }

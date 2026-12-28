@@ -21,6 +21,8 @@ namespace SpaceJunkyard.World.Saves
         // Games that the player was offered, that were saved here or that have been kept. Only these make way.
         private readonly HashSet<long> _known = new();
         private StoredState _state = StoredState.Unknown;
+        // The stored state that has its copy. If the save after it fails, the same one is found again.
+        private string _copied;
 
         // The next save may take the place of what is stored.
         internal bool IsFree => _state is StoredState.None or StoredState.Ready;
@@ -130,11 +132,13 @@ namespace SpaceJunkyard.World.Saves
         private async Task<string> KeepAsync()
         {
             var stored = await _backend.ReadAsync(Name, false);
-            if (stored.Status == SaveStatus.Done)
+            if (stored.Status == SaveStatus.Done && (_copied == null || stored.Revision != _copied))
             {
+                var revision = stored.Revision;
                 var name = string.Format(CultureInfo.InvariantCulture, "{0}{1:yyyyMMddHHmmss}-{2}", Kept, DateTime.UtcNow,
                     Guid.NewGuid().ToString("N")[..8]);
                 stored = await _backend.WriteAsync(name, stored.Bytes, null);
+                _copied = stored.Status == SaveStatus.Done ? revision : _copied;
             }
             if (stored.Status == SaveStatus.Done)
             {

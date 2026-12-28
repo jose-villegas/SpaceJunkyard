@@ -112,6 +112,7 @@ namespace SpaceJunkyard.Presentation
     // Puts the lighter clay on ships that left the yard before it was made. Whatever is left when the world goes is
     // finished then, so nothing is lost on the workers.
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateAfter(typeof(EntitiesGraphicsSystem))]
     internal partial class ClayDeliverySystem : SystemBase
     {
         protected override void OnUpdate()
@@ -162,9 +163,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // One more ship like this one, in a copy of its clay.
-        internal static Entity SendTwin(EntityManager manager, Entity model, StationId station)
+        internal static Entity SendTwin(EntityManager manager, Entity model, StationId station, int agreed)
         {
-            var request = ShipLaunch.RequestTwin(manager, model, station);
+            var request = ShipLaunch.RequestTwin(manager, model, station, agreed);
             if (TryGetClay(manager, model, out var worn))
             {
                 var clay = UnityEngine.Object.Instantiate(worn);

@@ -7,8 +7,6 @@ namespace SpaceJunkyard.Presentation
     // turns instead, so that the camera, the lamps and all else in the yard can.
     internal static class YardView
     {
-        // Straight up or down, a turn would no longer tell left from right.
-        internal const float Steepest = 88;
         // Closer to level than this, the bench is seen too much from its edge to drag along it.
         internal const float Shallow = 20;
 

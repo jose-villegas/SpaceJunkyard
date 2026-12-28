@@ -500,7 +500,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(48, button.layout.height, 1, where);
             CheckFilterRoom(button, where);
             Press("parts-filter");
-            yield return Rested();
+            yield return Arrived();
             yield return PressesRest();
             CheckFilterRoom(button, where);
             CheckFilterRoom(options, where);
@@ -530,7 +530,7 @@ namespace SpaceJunkyard.Tests
                 CheckFingers(options, where);
             }
             Press("parts-filter");
-            yield return Rested();
+            yield return Arrived();
             yield return PressesRest();
         }
 

@@ -204,7 +204,7 @@ namespace SpaceJunkyard.Tests
                 var clay = ShipBlueprintTests.Measure(ShipClay.Build(ship));
                 Assert.Greater(clay.max.x, 2.5f + 0.77f + swell, $"{count} swell");
                 Assert.Greater(clay.max.y, 1 + 0.55f + swell, $"{count} swell up too");
-                var outline = Shipyard.PartsInView(ship, Quaternion.identity);
+                var outline = ShipPicture.PartsInView(ship, Quaternion.identity);
                 Assert.LessOrEqual(clay.max.x, outline.xMax + 0.01f, $"Right of {count}");
                 Assert.LessOrEqual(clay.max.y - 0.26f, outline.yMax + 0.01f, $"Top of {count}");
             }
@@ -213,7 +213,7 @@ namespace SpaceJunkyard.Tests
             {
                 part.Join = ClayJoin.Hard;
             }
-            Assert.AreEqual(2.5f + 0.77f, Shipyard.PartsInView(ship, Quaternion.identity).xMax, 1e-4f);
+            Assert.AreEqual(2.5f + 0.77f, ShipPicture.PartsInView(ship, Quaternion.identity).xMax, 1e-4f);
         }
     }
 }
