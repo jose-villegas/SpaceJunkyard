@@ -90,7 +90,7 @@ namespace SpaceJunkyard.Tests
                             var spot = At(hull + Eye.right * aside);
                             Touch(0, _root.Q(id).worldBound.center, TouchPhase.Began);
                             Touch(0, spot, TouchPhase.Moved);
-                            var held = Hidden<Held>("_held");
+                            var held = FirstHand.Held;
                             Touch(0, spot, TouchPhase.Ended);
                             Assert.AreEqual(2, Count(), where);
                             if (!held.Fits)

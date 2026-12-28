@@ -18,13 +18,13 @@ namespace SpaceJunkyard.Presentation
         private readonly List<int> _indices = new();
         // Their places among the pieces of the field, and all of those as a set.
         private readonly List<int> _places = new();
-        private PartSet _pieces;
         private HandGlide _glide;
         private Pose _seen;
 
         internal bool Any => _parts.Count > 0;
         // Their places in the list of parts.
         internal PartSet Load { get; private set; }
+        internal PartSet Pieces { get; private set; }
         internal Pose Seen => _seen;
         // How far they are off the ship, from 0 to 1.
         internal float Share { get; private set; }
@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Presentation
             End();
             Share = misplaced ? 1 : 0;
             Loose = misplaced;
-            var set = new PartSet();
+            var (set, pieces) = (new PartSet(), new PartSet());
             foreach (var index in load)
             {
                 set.Add(index);
@@ -53,9 +53,9 @@ namespace SpaceJunkyard.Presentation
                     place += ShipClay.IsPiece(ship.Parts[i]) ? 1 : 0;
                 }
                 _places.Add(place);
-                _pieces.Add(place);
+                pieces.Add(place);
             }
-            Load = set;
+            (Load, Pieces) = (set, pieces);
             _seen = _from[0];
         }
 
@@ -89,25 +89,21 @@ namespace SpaceJunkyard.Presentation
             _from.Clear();
             _indices.Clear();
             _places.Clear();
-            _pieces = default;
-            Load = default;
+            Load = Pieces = default;
             _glide = default;
             Share = 0;
             Loose = false;
         }
 
-        // The clay of the ship as it is seen: without them, or with them on their way. Always without the pieces that stray.
-        internal ClayField Field(in ClayField ship, bool off, in PartSet strays = default)
+        // Moves them to where they are seen, as long as they are clay of the ship.
+        internal void Put(ref ClayField field)
         {
-            var field = ship;
-            for (var i = 0; i < _places.Count && Moving && !off; i++)
+            for (var i = 0; i < _places.Count && Moving; i++)
             {
                 ref var piece = ref field.Pieces.ElementAt(_places[i]);
                 piece.Center = math.clamp(_parts[i].Position, -ShipBlueprint.Reach, ShipBlueprint.Reach);
                 piece.Rotation = _parts[i].Rotation;
             }
-            var gone = off ? strays | _pieces : strays;
-            return gone.IsEmpty ? field : field.Subset(~gone, false);
         }
 
         // A part of the ship as it is seen, if it is one of them.

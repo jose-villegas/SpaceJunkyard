@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
@@ -13,6 +14,9 @@ namespace SpaceJunkyard.Tests
     // Parts stand on the clay under the finger. Where they do not hold they stay too, see-through, and the ship cannot leave.
     public partial class ShipyardTests
     {
+        // The one that the finger is on. Its copies have others.
+        private YardHand FirstHand => Hidden<List<YardHand>>("_hands")[0];
+
         [UnityTest]
         public IEnumerator LetGoInTheAirAPartStaysThere()
         {
@@ -27,7 +31,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, Count());
             Assert.AreEqual(place, Part(1).Position);
             yield return Settle();
-            Assert.IsFalse(Hidden<HandClay>("_handClay").Shown);
+            Assert.IsFalse(FirstHand.Clay.Shown);
             AssertStray(1);
             yield return AssertRejected("Not attached: Fuel tank");
             // Taken from there onto the ship it holds.
@@ -118,13 +122,13 @@ namespace SpaceJunkyard.Tests
         // the finger is then.
         private Vector2 CarryUntil(Func<bool> done)
         {
-            return Carry(1, () => Hidden<Held>("_held").Fits && done());
+            return Carry(1, () => FirstHand.Held.Fits && done());
         }
 
         // From the edges inwards, until nothing is near that it could hold on to.
         private Vector2 CarryOff()
         {
-            return Carry(-1, () => !Hidden<Held>("_held").OnClay);
+            return Carry(-1, () => !FirstHand.Held.OnClay);
         }
 
         private Vector2 Carry(int outwards, Func<bool> done)

@@ -152,16 +152,15 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_gizmo.Root);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
-            _handClay = new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab);
-            MoveToYard(_handClay.Root);
-            _strays = new StrayClay(() => new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab));
-            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _handClay.Root.transform };
+            _strays = new StrayClay(ClayInHand);
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform };
             foreach (var root in _strays.Roots)
             {
                 MoveToYard(root);
                 guides.Add(root.transform);
             }
             _guides = guides.ToArray();
+            AddHand();
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
@@ -178,11 +177,11 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
             Slide();
             AimGizmo();
-            ShowHand(Time.unscaledDeltaTime);
+            ShowHands(Time.unscaledDeltaTime);
             // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
             var rest = _holding || Looking ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
             _dirty = _surface.Update(_mesh, _drawn, _dirty, rest);
-            JoinHand();
+            JoinHands();
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
             ShowTag(Time.unscaledDeltaTime);
@@ -215,7 +214,7 @@ namespace SpaceJunkyard.Presentation
             LeaveCheats();
             var sold = Undock();
             _check.Dispose();
-            _carry.Dispose();
+            _hands.ForEach(hand => hand.Dispose());
             _hud?.Dispose();
             _touch?.Dispose();
             if (sold)
@@ -225,7 +224,6 @@ namespace SpaceJunkyard.Presentation
             _surface?.Dispose();
             _gizmo?.Dispose();
             _ghost?.Dispose();
-            _handClay?.Dispose();
             _strays?.Dispose();
             if (!sold)
             {

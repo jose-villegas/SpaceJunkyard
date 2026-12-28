@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
@@ -16,20 +17,31 @@ namespace SpaceJunkyard.Presentation
         private JobHandle _job;
         private int _part;
 
-        internal CarryCheck(ShipBlueprint blueprint, int part)
+        // Together are all parts that are taken away with this one, itself among them.
+        internal CarryCheck(ShipBlueprint blueprint, int part, IReadOnlyList<int> together = null)
         {
             _part = part;
-            var piece = 0;
-            for (var i = 0; i < part; i++)
+            var (without, all, piece) = (new PartSet(), new PartSet(), 0);
+            for (var i = 0; i < blueprint.Parts.Count; i++)
             {
-                piece += ShipClay.IsPiece(blueprint.Parts[i]) ? 1 : 0;
+                if (!ShipClay.IsPiece(blueprint.Parts[i]))
+                {
+                    continue;
+                }
+                if (i == part)
+                {
+                    without.Add(piece);
+                }
+                if (i == part || together != null && together.Contains(i))
+                {
+                    all.Add(piece);
+                }
+                piece++;
             }
-            var without = new PartSet();
-            without.Add(piece);
             _answer = new NativeReference<Answer>(Allocator.Persistent);
             _job = new CarryJob
             {
-                Field = ShipClay.Build(blueprint), Without = without, Result = _answer
+                Field = ShipClay.Build(blueprint), Without = without, Together = all, Result = _answer
             }.Schedule();
             PartLibrary.Watch(_job);
             JobHandle.ScheduleBatchedJobs();
@@ -41,7 +53,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Expects the blueprint that the check started with. Waits for the answer if it has to. Attached are the pieces that
-        // hold without the part. Loose is whether the part itself held on to nothing, as at launch.
+        // hold without all that is taken away. Loose is whether the part itself held on to nothing, as at launch.
         internal List<int> Finish(ShipBlueprint blueprint, out PartSet attached, out bool loose)
         {
             var carried = new List<int>();
@@ -51,7 +63,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _job.Complete();
                 var answer = _answer.Value;
-                attached = answer.Without;
+                attached = answer.Rest;
                 loose = ShipAttachment.Loose(blueprint, answer.With).Contains(_part);
                 var parts = ShipAttachment.Loose(blueprint, ~answer.Carried);
                 for (var i = parts.Next(-1); i < PartSet.Capacity; i = parts.Next(i))
@@ -79,7 +91,7 @@ namespace SpaceJunkyard.Presentation
         private struct Answer
         {
             internal PartSet With;
-            internal PartSet Without;
+            internal PartSet Rest;
             internal PartSet Carried;
         }
 
@@ -88,6 +100,7 @@ namespace SpaceJunkyard.Presentation
         {
             internal ClayField Field;
             internal PartSet Without;
+            internal PartSet Together;
             internal NativeReference<Answer> Result;
 
             public void Execute()
@@ -104,7 +117,8 @@ namespace SpaceJunkyard.Presentation
                     first.Add(heap.Next(-1));
                     carried = first == Without ? heap : heap & ~attachment.Attach(Without, without | first);
                 }
-                Result.Value = new Answer { With = with, Without = without, Carried = carried };
+                var rest = Together == Without ? without : attachment.Attach(Together);
+                Result.Value = new Answer { With = with, Rest = rest, Carried = carried };
             }
         }
     }

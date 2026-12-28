@@ -50,9 +50,9 @@ namespace SpaceJunkyard.Presentation
         private bool _loose;
 
         // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not. Nothing
-        // holds on to the misplaced parts.
+        // holds on to the misplaced parts, or to the others that are in hand.
         internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose,
-            in PartSet misplaced = default)
+            in PartSet misplaced = default, in PartSet others = default)
         {
             var field = ShipClay.Build(ship);
             var hand = new HandSeat { _ground = new Footing { Clay = new ClayField { Blend = field.Blend } }, _loose = loose };
@@ -72,6 +72,10 @@ namespace SpaceJunkyard.Presentation
             {
                 held.Add(pieces[part]);
                 hand._load.Pieces.Add(field.Pieces[pieces[part]]);
+            }
+            for (var i = others.Next(-1); i < pieces.Length; i = others.Next(i))
+            {
+                held.Add(pieces[i]);
             }
             for (var i = 0; i < field.Pieces.Length; i++)
             {

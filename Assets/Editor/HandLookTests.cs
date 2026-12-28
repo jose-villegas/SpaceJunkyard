@@ -78,9 +78,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0.5f, look.Cover);
             Assert.IsTrue(look.Loose);
             var field = ShipClay.Build(ship);
-            Assert.AreEqual(1, look.Field(field, true).Pieces.Length);
+            Assert.AreEqual(1, field.Subset(~look.Pieces, false).Pieces.Length);
             // Until its own clay is built it stays in that of the ship, which ends at the build area.
-            Assert.AreEqual(ShipBlueprint.Reach.x, look.Field(field, false).Pieces[1].Center.x);
+            Assert.AreEqual(ShipBlueprint.Reach.x, Put(look, field).Pieces[1].Center.x);
             Assert.IsTrue(look.TryFind(1, out var carried));
             var arm = (float3)(carried.Position - look.Seen.position);
             Assert.Less(math.distance(arm, math.rotate(At(0, turned: 0.5f).rotation, new float3(1, 0, 0))), 0.001f);
@@ -88,7 +88,13 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(look.Loose, "It is still on its way back into the clay");
             look.Frame(At(2), true, UiMotion.Short);
             Assert.IsFalse(look.Moving);
-            Assert.IsTrue(look.Field(field, false).Same(field), "Bit for bit where it is");
+            Assert.IsTrue(Put(look, field).Same(field), "Bit for bit where it is");
+        }
+
+        private static ClayField Put(HandLook look, ClayField field)
+        {
+            look.Put(ref field);
+            return field;
         }
 
         private static ShipBlueprint Ship()

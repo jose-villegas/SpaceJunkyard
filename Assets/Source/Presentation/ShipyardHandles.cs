@@ -179,7 +179,7 @@ namespace SpaceJunkyard.Presentation
         // The part in the handle stands somewhere else now, and holds there or not.
         private void Stand()
         {
-            _held = _seat.Stand(PoseOf(_selected));
+            First.Held = First.Seat.Stand(PoseOf(_selected));
             Reshape();
         }
 

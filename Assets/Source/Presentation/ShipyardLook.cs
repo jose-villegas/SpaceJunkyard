@@ -1,3 +1,4 @@
+using System.Linq;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
 
@@ -8,21 +9,15 @@ namespace SpaceJunkyard.Presentation
     {
         [SerializeField] private Material _handDepth;
 
-        private readonly HandLook _look = new();
         private readonly YardPlaces _places = new();
-        private HandClay _handClay;
         private StrayClay _strays;
         // The clay of the ship as it is drawn. Everything but the picture goes by the field itself.
         private ClayField _drawn;
         // The parts that are neither in that clay nor in hand.
         private PartSet _away;
-        // The part in hand is off that clay and drawn by its own.
-        private bool _off;
-        // The edit of the clay that has it again. Its own clay shows until that one is drawn. The same for parts that strayed.
-        private int _joins = -1;
+        // The edit of the clay that has parts again that strayed. Their own clay shows until that one is drawn.
         private int _returns = -1;
-        // The part that is seen, and the draft as it was let go in.
-        private int _lookedAt;
+        // The draft as the parts in hand were let go in.
         private int _lookedIn = -1;
         // The draft that the places were judged in.
         private int _placed = -1;
@@ -32,43 +27,65 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _finger;
 
         // Something is not yet seen as it stands in the design.
-        private bool Looking => _look.Moving || _handClay.Shown || _strays.Waits;
+        private bool Looking => _strays.Waits || _hands.Exists(hand => hand.Look.Moving || hand.Clay.Shown);
 
-        private void TakeLook(ShipLoad load)
+        private HandClay ClayInHand()
         {
-            _look.Take(_draft.Blueprint, load.Parts, _places.Off.Contains(load.Part));
-            _handClay.Take(_draft.Blueprint, load.Parts);
-            _lookedAt = load.Part;
+            return new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab);
         }
 
-        private void ShowHand(float seconds)
+        private YardHand AddHand()
         {
-            _handClay.Update();
+            var hand = new YardHand(ClayInHand());
+            MoveToYard(hand.Clay.Root);
+            _guides = _guides.Append(hand.Clay.Root.transform).ToArray();
+            _hands.Add(hand);
+            return hand;
+        }
+
+        private void ShowHands(float seconds)
+        {
+            _hands.ForEach(hand => hand.Clay.Update());
             if (!_holding && _draft.Revision != _lookedIn)
             {
                 EndLook();
             }
-            if (_look.Any)
+            foreach (var hand in _hands)
             {
-                _look.Frame(_holding ? _held.Pose : PoseOf(_lookedAt), _holding ? _held.Fits : !_places.Off.Contains(_lookedAt), seconds);
+                if (hand.Look.Any)
+                {
+                    hand.Look.Frame(_holding ? hand.Held.Pose : PoseOf(hand.Part), _holding ? hand.Held.Fits : !_places.Off.Contains(hand.Part),
+                        seconds);
+                }
             }
             ShowStrays();
-            if (!_look.Any)
+            var strays = _strays.Shown(_draft.Blueprint);
+            var any = false;
+            foreach (var hand in _hands)
             {
-                return;
+                if (!hand.Look.Any)
+                {
+                    continue;
+                }
+                any = true;
+                ShowHand(hand, strays.Contains(hand.Part));
             }
-            var stray = _strays.Shown(_draft.Blueprint).Contains(_lookedAt);
-            if (!_holding && (stray && !_strays.Waits || !_look.Moving && !_handClay.Shown))
+            if (any)
             {
-                EndLook();
-                return;
+                Redraw();
             }
-            _off = _look.Loose && (_off || _handClay.Ready && !stray);
-            if (_off || _handClay.Shown)
+        }
+
+        private void ShowHand(YardHand hand, bool stray)
+        {
+            if (!_holding && (stray && !_strays.Waits || !hand.Look.Moving && !hand.Clay.Shown))
             {
-                _handClay.Show(_look.Seen, _look.Cover);
+                hand.EndLook();
             }
-            Redraw();
+            else
+            {
+                hand.Show(stray);
+            }
         }
 
         // Neither a part taken from among them nor one that holds again may be gone for a frame: their old clay shows until the
@@ -76,33 +93,38 @@ namespace SpaceJunkyard.Presentation
         private void ShowStrays()
         {
             _strays.Update();
-            _strays.Want(_draft.Blueprint, _holding ? _places.Off & ~_look.Load : _places.Off);
+            var shown = _strays.Shown(_draft.Blueprint);
+            var held = new PartSet();
+            var taken = true;
+            foreach (var hand in _hands)
+            {
+                if (_holding && hand.Look.Any)
+                {
+                    held |= hand.Look.Load;
+                    taken &= hand.Clay.Ready || !shown.Contains(hand.Part);
+                }
+            }
+            _strays.Want(_draft.Blueprint, _places.Off & ~held);
             if (!_strays.Waits)
             {
                 _returns = -1;
                 return;
             }
             Redraw();
-            var shown = _strays.Shown(_draft.Blueprint);
-            var taken = _holding && _look.Any && shown.Contains(_lookedAt);
             var returned = (shown & ~_places.Off).IsEmpty || Joined(ref _returns);
-            if (returned && _strays.Ready && (!taken || _handClay.Ready))
+            if (returned && _strays.Ready && taken)
             {
                 _strays.Swap(_draft.Blueprint);
                 Redraw();
             }
         }
 
-        // Once the clay of the ship was updated. Without a moment with both, the part would be gone for a frame or two.
-        private void JoinHand()
+        // Once the clay of the ship was updated.
+        private void JoinHands()
         {
-            if (_off || !_handClay.Shown)
+            foreach (var hand in _hands)
             {
-                _joins = -1;
-            }
-            else if (Joined(ref _joins))
-            {
-                _handClay.Hide();
+                hand.Join(_dirty ? -1 : _surface.Edit, _surface.DrawnEdit);
             }
         }
 
@@ -119,13 +141,11 @@ namespace SpaceJunkyard.Presentation
         // At once, as the design is about to change or leave, or as other clay shows the part.
         private void EndLook()
         {
-            if (!_look.Any)
+            if (!_hands.Exists(hand => hand.Look.Any))
             {
                 return;
             }
-            _look.End();
-            _handClay.Hide();
-            _off = false;
+            _hands.ForEach(hand => hand.EndLook());
             Redraw();
         }
 
@@ -137,7 +157,19 @@ namespace SpaceJunkyard.Presentation
         private void Redraw()
         {
             _away = _strays.Shown(_draft.Blueprint) & _places.Off;
-            var field = _look.Field(_field, _off, PiecesOf(_away));
+            var (field, gone) = (_field, PiecesOf(_away));
+            foreach (var hand in _hands)
+            {
+                if (hand.Off)
+                {
+                    gone |= hand.Look.Pieces;
+                }
+                else
+                {
+                    hand.Look.Put(ref field);
+                }
+            }
+            field = gone.IsEmpty ? field : field.Subset(~gone, false);
             // A rebuild already waiting for the workers must still happen.
             _dirty |= field.Blend != _drawn.Blend || field.Pieces != _drawn.Pieces;
             _drawn = field;
@@ -166,8 +198,16 @@ namespace SpaceJunkyard.Presentation
             var count = 0;
             for (var i = 0; i < _draft.Blueprint.Parts.Count; i++)
             {
-                var hand = _look.TryFind(i, out var part);
-                part ??= _draft.Blueprint.Parts[i];
+                var part = _draft.Blueprint.Parts[i];
+                var off = _away.Contains(i);
+                foreach (var hand in _hands)
+                {
+                    if (hand.Look.TryFind(i, out var seen))
+                    {
+                        part = seen;
+                        off |= hand.Off;
+                    }
+                }
                 if (!ShipClay.TryMount(part, out var mast))
                 {
                     continue;
@@ -178,7 +218,7 @@ namespace SpaceJunkyard.Presentation
                     MoveToYard(wing.gameObject);
                     _wings.Add(wing);
                 }
-                _wings[count].gameObject.SetActive(!(hand && _off) && !_away.Contains(i));
+                _wings[count].gameObject.SetActive(!off);
                 ShipClay.Hang(_wings[count], mast);
                 count++;
             }
