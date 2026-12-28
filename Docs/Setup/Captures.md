@@ -10,14 +10,13 @@ flowchart LR
 
 **The kit does not match the game right now.** It still opens a scene that is gone and presses the old 10× button. Update `CaptureDocs.cs` before the next run. Until then the images show the panels from before the clay look.
 
-Run the **external capture kit** from the project root. Use the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) with Windows Build Support, Python 3.10+ and Pillow 10+. The Windows desktop needs room for a 1600 × 900 player.
+The pictures come from **the local kit**, a set of scripts that is not in the repository. Run it from the project root. Use the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) with Windows Build Support, Python 3.10+ and Pillow 10+. The Windows desktop needs room for a 1600 × 900 player.
 
 ```powershell
-$kit = "$HOME/.config/opencode/extensions/spacejunkyard/docs"
 python "$kit/refresh.py"
 ```
 
-On another machine, point `$kit` at the folder containing `refresh.py`, `BuildDocs.cs` and `CaptureDocs.cs`. The kit builds a temporary copy of the current project and checks every capture before replacing images under `Docs/`. Review the changes at phone width, especially the dashed line and the ring at the meeting point.
+`$kit` is the folder of the local kit, the one with `refresh.py`, `BuildDocs.cs` and `CaptureDocs.cs`. The kit builds a temporary copy of the current project and checks every capture before replacing images under `Docs/`. Review the changes at phone width, especially the dashed line and the ring at the meeting point.
 
 To replace only one guide’s images, set `$env:SJ_DOC_SCOPE = "Setup"` before running the kit. Use a comma-separated list for several guides, or `Remove-Item Env:SJ_DOC_SCOPE` to refresh everything.
 

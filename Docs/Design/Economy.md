@@ -12,8 +12,8 @@ flowchart TB
 | | |
 |---|---|
 | **Built** | Every station throws out debris at its own fixed pace, up to 20 cells. A habitat pays $10 per cell. Nothing grows |
-| **Decided** | A place grows only through deliveries. A grown place does its job better and makes more trash. Trash left lying makes it shrink. Fuel costs money |
-| **Open** | All amounts, and the list at the end |
+| **Decided** | A place grows only through deliveries. A grown place does its job better and makes more trash. Trash left lying makes it shrink. Fuel costs money, at first $600 per unit. Ships need upkeep, done by hand until it is automated |
+| **Open** | All other amounts, and the list at the end |
 
 ## The model: A-Train
 
@@ -28,7 +28,7 @@ The player runs the railway, and the town builds itself. Here trash plays both c
 
 ## How a place grows
 
-First values, all **guess**:
+The $10 per cell is built, and $600 per unit is decided as the starting price. Everything else here, the steps and their discounts too, is a **guess**:
 
 | | Start | Step 1 | Step 2 | Step 3 |
 |---|---|---|---|---|
@@ -64,7 +64,7 @@ A **model** of standing routes, with a player who reacts to every sign. Hours ar
 | Production | [GarbageSpawnSystem](../../Assets/Source/World/Garbage/Spawning/Systems/GarbageSpawnSystem.cs), with a `GarbageSpawnControl` and its own random numbers for each station |
 | Its pace and limit | `GarbageSpawnConfigurationAuthoring` on Earth in `WorldSubScene`: 1 or 2 cells at an interval that each station draws once, 2 to 20 seconds, up to 20 cells. One set for all stations |
 | Delivery and pay | `CollectionSystem` offers the cargo, `LedgerSystem` pays cells × `CargoBuyer.Price` and knows the station |
-| Prices and fleet size | [Economy](../../Assets/Settings/Economy.asset). The price is baked into the habitat prefab, the same for all |
+| Prices and fleet size | [Economy](../../Assets/Settings/Economy.asset). Baking copies the price per cell into every `CargoBuyer`; the habitat prefab itself only sets the berth distance |
 | What is saved for a place | `SavedPocket`: its cells, timers and random numbers |
 
 **Where growth would attach.** Delivered cells can be counted where the ledger settles a sale. The step of a place needs a component of its own beside `StationId` and a place in the save. Pace, price and fuel price then have to come from the station and no longer from one shared value.
@@ -81,7 +81,7 @@ A **model** of standing routes, with a player who reacts to every sign. Hours ar
 
 - Does trash that is sold also build the place? The model needs it.
 - What makes a growing fleet cost more: rent, or something else? Wages for stations only slowed the game down and gave the player nothing to decide.
-- Maintenance: ships will wear and need service, by hand at first. What wear does and costs is not decided.
+- Upkeep: that ships need it is decided. What wear does to a ship, what a service costs and what form it takes are open.
 - What a grown solar relay is good for. Charging ships faster was the idea, but a stop costs at least 24 minutes and saves seconds.
 - While you are away: piles should stop at the sign and nothing should shrink. This is a proposal.
 - Stations of your own, for example a depot. They will come; how they earn is open.

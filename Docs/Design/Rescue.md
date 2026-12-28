@@ -34,12 +34,12 @@ A ship that leaves Earth reaches the end of its pull after 22 to 28 game minutes
 
 ## The price
 
-**Call-out $50 + trip + full tank.** The trip is the fuel the four burn, out alone and back with the ship. So far away and heavy cost more without a rule of their own.
+**Call-out $50 + trip + full tank.** The trip is the fuel the four burn, out alone and back with the ship. So far away and heavy cost more without a rule of their own. All figures assume the starting price of $600 per unit of fuel; radii are those of [Places and fuel](Places.md#station-orbits).
 
 | **Model**, Mochi with a full hold | Trip | Total |
 |---|---|---|
-| Typical, with heights 35, 44 and 60 | $32 | $172 |
-| Two heights away from a depot | $90 | $230 |
+| Typical, with stations at radii 35, 44 and 60 | $32 | $172 |
+| Two rings away from a depot | $90 | $230 |
 | Leaving Earth, ordered at once | $215 | $355 |
 | Leaving Earth, ordered at the last minute | $350, at most $480 | $490, at most $620 |
 
@@ -81,6 +81,7 @@ A typical rescue costs less than one sale brings in ($200) and fills the tank fo
 
 ## Open
 
+- A ship that can reach a depot but cannot pay there, see [Places and fuel](Places.md#open).
 - Whether other costs than a rescue may take the balance below zero.
 - Rescue by another ship of the player's own.
 - What the net costs on a weak phone. Nothing is measured yet.

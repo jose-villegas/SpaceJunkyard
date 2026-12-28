@@ -6,9 +6,9 @@
 
 | | |
 |---|---|
-| **Built** | Nine stations on one ring at height 44. The planner picks the place. A ship refuels by itself and for free, and a full ship sells by itself |
-| **Decided** | The player picks the place from a list and orders every trip, also to refuel and to sell. Fuel costs $600 per unit. Stations stand at different heights. The ship panel looks as drawn |
-| **Open** | The heights themselves, and the way to a rebuild |
+| **Built** | Nine stations on one ring with radius 44. The planner picks the place. A ship refuels by itself and for free, and a full ship sells by itself |
+| **Decided** | The player picks the place from a list and orders every trip, also to refuel and to sell. Fuel starts at $600 per unit. Stations stand on rings of different radius. The ship panel looks as drawn |
+| **Open** | The radii themselves, the way to a rebuild, and a ship at a depot without money |
 
 ## Orders
 
@@ -51,26 +51,28 @@ With the bars out of sight, low fuel puts a sign on Refuel and low energy one on
 
 ## The price of fuel
 
-**$600 per unit**, paid on arrival for the amount filled, never more than the list showed. The aim was about 10 % of what Mochi earns with a usual load of 20 cells, $200.
+**$600 per unit is decided as the starting price**, paid on arrival for the amount filled, never more than the list showed. The aim was about 10 % of what Mochi earns with a usual load of 20 cells, $200. The $10 per cell behind it is built.
 
-| **Model** | Mochi | Second tank | Large hold |
+| **Model**, at $600 per unit | Mochi | Second tank | Large hold |
 |---|---|---|---|
 | Full tank | $90 | $180 | $90 |
 | Fuel, share of income on one ring | 10 % | 13 % | 11 % |
-| The same with heights 35, 44 and 60 | 12 % | 14 % | 11 % |
-| Sales per tank with these heights | 3.6 | 6.6 | 2.0 |
+| The same with radii 35, 44 and 60 | 12 % | 14 % | 11 % |
+| Sales per tank with these radii | 3.6 | 6.6 | 2.0 |
 
 Always the quickest place costs Mochi $24 of fuel per sale and 73 minutes, always the cheapest $5 and 79 minutes. That gap is why the choice belongs to the player.
 
-**Thrusters will burn the same fuel**, so there is one tank, one gauge and one price. There is no free round at a depot; [Rescue](Rescue.md) is the way out.
+**Thrusters will burn the same fuel**, so there is one tank, one gauge and one price. There is no free round at a depot. A ship that can reach no depot needs a [rescue](Rescue.md).
 
-## Station heights
+## Station orbits
 
-**Height has nothing to do with the role.** On a single ring every trip costs much the same and the angles never change. Different heights make each trip a new question.
+All figures are **radii from Earth's centre**, in world units. The code calls the radius of a ring `CenterHeight`. Earth's own radius is 17.
+
+**The radius has nothing to do with the role.** On a single ring every trip costs much the same and the angles never change. Different radii make each trip a new question.
 
 - **Scattered from a fixed seed**, so a saved game keeps its places.
-- **Above about 33.** A ship that catches up on a ring dips to 53 % of its height, and Earth's radius is 17 (**model**).
-- **No dead ends.** In 60 random layouts with heights 35, 44 and 60, no ship got stuck (**model**). These heights are test values.
+- **Above about 33.** A ship that catches up on a ring dips to 53 % of its radius and must clear Earth (**model**).
+- **No dead ends.** In 60 random layouts with radii 35, 44 and 60, no ship got stuck (**model**). These radii are test values.
 
 ## In the code
 
@@ -92,7 +94,7 @@ Always the quickest place costs Mochi $24 of fuel per sale and 73 minutes, alway
 **What a change must respect:**
 
 - **An accepted order never strands a ship.** Fuel is planned with a full hold on the way back, as cargo makes every burn dearer. `WeightTests.AnAcceptedOrderNeverStrandsAShipThatFillsItsHold` holds it.
-- **The yard has a copy of the ring.** `FirstTrip` assumes nine stations at 44 in a fixed order. `ShipyardTests` compares it with the scene, so both change together.
+- **The yard has a copy of the ring.** `FirstTrip` assumes nine stations at radius 44 in a fixed order. `ShipyardTests` compares it with the scene, so both change together.
 - **Every ring starts with the first station prefab.** Three rings with one station each would be three solar relays. Free roles need another way to deal them out.
 - **Stations are saved by body, ring and slot** (`StationId`). Add rings at the end. A saved flight also stores the radius it is bound for, so moving a ring needs a check of older saves.
 - **`CollectionTests` holds the automatic behaviour** that goes: detours, sale at a full hold, return to the pocket. Energy, debris and fast-forward tests in the same file stay.
@@ -101,7 +103,8 @@ Always the quickest place costs Mochi $24 of fuel per sale and 73 minutes, alway
 
 ## Open
 
-- Which heights, and how many stations share one.
+- **A ship that can reach a depot but cannot pay.** [Rescue](Rescue.md) covers only ships that can reach none, and its rule says that the last ship must never end the game for lack of money.
+- Which radii, and how many stations share one.
 - How a ship gets to the yard for a rebuild, together with maintenance. Until then **Rebuild** does what Refit does today: after a sale, in the same berth.
 - The small map: how it shows routes and all stations.
 

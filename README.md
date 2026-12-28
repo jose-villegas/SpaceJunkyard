@@ -30,15 +30,26 @@ There are no assembly definitions, so only review keeps the simulation free of t
 
 ## One step of the flight
 
-1. **Clock.** `GameInitializer` turns the frame's time and the chosen speed into `GameDynamics.DeltaTime`. It is zero in a pause and during a refit.
-2. **Load, money, new ships.** `GameLoadSystem`, `LedgerSystem`, `ShipLaunchSystem`, `ClayShipSystem`.
-3. **Stations and debris.** `OrbitalPatchInstancingSystem`, `GarbagePatchActivatorSystem`, `GarbageSpawnSystem`.
-4. **Movement.** `SolarEnergySystem`, then `OrbitingSystem`.
-5. **Orders.** `CollectionSystem` plans, loads and refuels. `CargoPaymentSystem` then runs the ledger again, so a sale is paid in the same step.
-6. **Picture.** Flames, solar panels, `LocalToWorldSystem`, light, camera.
-7. **Screen.** `SalvageHudSystem` reads the state for the panels, `AutoSaveSystem` saves.
+An arrow is an order that the code enforces with `UpdateBefore`, `UpdateAfter` or a system group. The stages also follow each other by these rules.
 
-Steps 4 and 5 run inside `TransformSystemGroup`, before `LocalToWorldSystem`, so the picture never lags a step behind the rules.
+| Stage | Systems | What happens |
+|---|---|---|
+| **1. Clock** | `GameInitializer` | Turns the frame's time and the chosen speed into `GameDynamics.DeltaTime`. It is zero in a pause and during a refit |
+| **2. Load, money, new ships** | `GameLoadSystem` → `LedgerSystem` → `ShipLaunchSystem` → `ClayShipSystem` | Requests for launches and refits are answered |
+| **3. Stations and debris** | `OrbitalPatchInstancingSystem` → `GarbagePatchActivatorSystem` → `GarbageSpawnSystem` | Stations are set up, cells released |
+| **4. Movement** | `SolarEnergySystem` → `OrbitingSystem` | Charge first, as it decides whether a ship may leave |
+| **5. Orders** | `CollectionSystem` → `CargoPaymentSystem` | Ships plan, load and refuel. The ledger runs again, so a sale is paid in the same step |
+| **6. Picture** | `LocalToWorldSystem` → light, camera, size of the ship | Drawn positions come from this step's rules |
+| **7. Screen** | `SalvageHudSystem`, `AutoSaveSystem`, `ClayDeliverySystem` | Read the finished step |
+
+**What has no order,** and must not be relied on:
+
+- `EngineExhaustSystem` runs after `OrbitingSystem` and before `LocalToWorldSystem`, but before or after the orders of stage 5. `SolarLeafSystem` runs after both.
+- `OrbiterPointUpdateSystem`, which notes the planets that are there and what each one circles, runs before stage 4, but in no order to stage 3.
+- Light (`ClaySunlightSystem`), camera (`CameraTrackerSystem`) and `ShipExtentSystem` only come after `LocalToWorldSystem`.
+- The three systems of stage 7 have no order among themselves.
+
+A change that needs one of these orders has to declare it.
 
 ## What every change must respect
 
@@ -46,7 +57,7 @@ Steps 4 and 5 run inside `TransformSystemGroup`, before `LocalToWorldSystem`, so
 |---|---|
 | The result is the same at every speed | At 120×, one step can cover 40 seconds. Work out the whole step, never count frames |
 | Only `LedgerSystem` moves money | Every deal has a number, so asking twice pays once, also after loading |
-| The screen asks, the simulation decides | `CollectRequest`, `ShipLaunch` and `ShipRefit` can be refused, with a reason |
+| The screen asks, the simulation decides | `ShipLaunch` and `ShipRefit` carry a `Deal` and get an answer, with a `Refusal` as the reason. An order gets none: the panels ask `CollectRequest.Check` first, through `SalvageHudSystem.TryOrderBlock`, and a `CollectRequest` that does not fit is dropped in silence |
 | Saves outlive versions | Module IDs, station IDs and enum numbers are stored. Add at the end, never rename or reuse. `GameSave` says when its version has to go up |
 | No rule assumes Mochi | Designs have up to 128 parts, any shape and any weight |
 | It fits a small phone in 19 languages | Panels are tested at that size |
