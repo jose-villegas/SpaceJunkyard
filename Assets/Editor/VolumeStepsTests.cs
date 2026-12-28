@@ -60,7 +60,8 @@ namespace SpaceJunkyard.Tests
                         SpaceJunkyardTests.Submit(less);
                         Assert.AreEqual(step, Loud("effects"), "Heard at once");
                         Assert.AreEqual(step == 0, less.ClassListContains("locking"), "It turns grey as softly as a lock");
-                        for (var until = Time.realtimeSinceStartup + 0.6f; Time.realtimeSinceStartup < until || Bar(menu, "effects") != step && seen < 100;)
+                        // Longer on a slow machine, but not for ever.
+                        for (var began = Time.realtimeSinceStartup; Time.realtimeSinceStartup < began + (Bar(menu, "effects") == step ? 0.6f : 5);)
                         {
                             yield return null;
                             var bar = Bar(menu, "effects");
@@ -90,6 +91,13 @@ namespace SpaceJunkyard.Tests
                     UiMotion.Reduced = true;
                     SpaceJunkyardTests.Submit(more);
                     Assert.AreEqual((0.4f, 0.4f), (Loud("effects"), Bar(menu, "effects")), "At once");
+
+                    // Without its launcher nothing moves the bar any more.
+                    UiMotion.Reduced = false;
+                    SpaceJunkyardTests.Submit(more);
+                    GameObject.Find("Launcher").GetComponent<Launcher>().enabled = false;
+                    yield return Seconds(0.6f);
+                    Assert.AreEqual((0.6f, 0.4f), (Loud("effects"), Bar(menu, "effects")), "Left where it was");
                 }
                 finally
                 {

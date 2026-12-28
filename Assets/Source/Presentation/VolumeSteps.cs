@@ -54,6 +54,7 @@ namespace SpaceJunkyard.Presentation
             _less.clicked -= Lower;
             _more.clicked -= Raise;
             _bar.UnregisterCallback<GeometryChangedEvent>(Fit);
+            _glide.Stop();
         }
 
         // The first step above or below a volume, or null at its end.

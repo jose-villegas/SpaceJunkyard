@@ -43,9 +43,15 @@ namespace SpaceJunkyard.Presentation
         internal void Stay(float at)
         {
             At = at;
+            Stop();
+            _draw(At);
+        }
+
+        // Where it is, and without drawing.
+        internal void Stop()
+        {
             Running = false;
             _frames.Pause();
-            _draw(At);
         }
 
         // From the start again.
@@ -67,8 +73,7 @@ namespace SpaceJunkyard.Presentation
             if (left <= 0)
             {
                 At = _to;
-                Running = false;
-                _frames.Pause();
+                Stop();
             }
             _draw(At);
         }
