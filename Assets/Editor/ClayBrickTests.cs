@@ -179,6 +179,8 @@ namespace SpaceJunkyard.Tests
             var way = new Vector3(start.x > 0 ? -1 : 1, 0, start.z > 0 ? -0.5f : 0.5f);
             var surface = new ClaySurface();
             var mesh = new Mesh();
+            // From a fresh start, once for each place: the part comes back to most of them.
+            var fresh = new Dictionary<float, string>();
             try
             {
                 foreach (var along in new[] { 0, 0.05f, 0.1f, 0.15f, 0.1f, 0.05f, 0, 0.9f, 0 })
@@ -187,7 +189,11 @@ namespace SpaceJunkyard.Tests
                     var field = ShipClay.Build(ship);
                     var dirty = surface.Update(mesh, field, true, float.PositiveInfinity);
                     surface.Finish(mesh, field, dirty);
-                    Assert.AreEqual(ClayGoldenTests.Whole(field), WholeOf(surface), $"{along} along");
+                    if (!fresh.ContainsKey(along))
+                    {
+                        fresh[along] = ClayGoldenTests.Whole(field);
+                    }
+                    Assert.AreEqual(fresh[along], WholeOf(surface), $"{along} along");
                 }
             }
             finally

@@ -481,6 +481,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
+            PressesTakeNoTime();
             HoldBattery(Ship(World));
             SetSale(Ship(World));
             _root = _flight;

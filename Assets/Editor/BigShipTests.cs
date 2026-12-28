@@ -272,13 +272,25 @@ namespace SpaceJunkyard.Tests
                 for (var n = 0; n < 12; n++)
                 {
                     var point = middle + random.NextFloat3Direction() * 0.2f * random.NextFloat(0.5f, 1);
-                    Assert.IsTrue(field.Distance(point).Equals(block.Distance(point)), $"{point} from {middle}");
-                    Assert.IsTrue(field.PaintCoordinates(point, out var owner).Equals(block.PaintCoordinates(point, out var own)),
-                        $"{point} from {middle}");
-                    Assert.AreEqual(owner, Place(inBrick, Place(inBlock, own)), $"Owner at {point}");
+                    // Only a fault has a text, as there are many points.
+                    if (!field.Distance(point).Equals(block.Distance(point)))
+                    {
+                        Assert.Fail($"Distance at {point} from {middle}");
+                    }
+                    if (!field.PaintCoordinates(point, out var owner).Equals(block.PaintCoordinates(point, out var own)))
+                    {
+                        Assert.Fail($"Paint at {point} from {middle}");
+                    }
+                    if (owner != Place(inBrick, Place(inBlock, own)))
+                    {
+                        Assert.Fail($"Owner at {point}: {owner}, not {Place(inBrick, Place(inBlock, own))}");
+                    }
                     // A normal looks a little past its point, so that has to lie within the block too.
                     var inner = middle + (point - middle) * 0.85f;
-                    Assert.IsTrue(field.Normal(inner).Equals(block.Normal(inner)), $"Normal at {inner}");
+                    if (!field.Normal(inner).Equals(block.Normal(inner)))
+                    {
+                        Assert.Fail($"Normal at {inner}");
+                    }
                 }
             }
             TestContext.WriteLine($"{name}: {kept / 1500f:0.0} pieces a brick, {left / 1500f:0.0} a block");
@@ -350,9 +362,16 @@ namespace SpaceJunkyard.Tests
                     // axis. The normal is the field's where the vertex is drawn, in steps of 1/127.
                     var size = math.asfloat(math.asuint(math.abs(expected[i].c0) + 0.05f) & 0x7F800000u);
                     var slack = 1.01f * math.max(size / 1024, 1f / (1 << 24)) + 1e-6f;
-                    Assert.IsTrue(math.all(math.abs(expected[i].c0 - (float3)vertices[i]) <= slack),
-                        $"Vertex {i}: {expected[i].c0} drawn at {vertices[i]}");
-                    Assert.Less(math.distance(field.Normal(vertices[i]), normals[i]), 0.03f, $"Normal {i}");
+                    // Only a fault has a text, as there are many vertices.
+                    if (!math.all(math.abs(expected[i].c0 - (float3)vertices[i]) <= slack))
+                    {
+                        Assert.Fail($"Vertex {i}: {expected[i].c0} drawn at {vertices[i]}");
+                    }
+                    var turned = math.distance(field.Normal(vertices[i]), normals[i]);
+                    if (!(turned < 0.03f))
+                    {
+                        Assert.Fail($"Normal {i} is {turned} off");
+                    }
                 }
             });
         }

@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
+            PressesTakeNoTime();
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var camera = Camera.main;
@@ -161,7 +162,7 @@ namespace SpaceJunkyard.Tests
         {
             if (Shown(_root.Q("speeds")) != open)
             {
-                SpaceJunkyardTests.Submit(_root.Q<Button>("time-toggle"));
+                Toggle(_root.Q<Button>("time-toggle"));
             }
             yield return null;
             // The clock is a little larger until its press is over.

@@ -638,14 +638,28 @@ namespace SpaceJunkyard.Tests
             for (var v = 0; v < vertices.Length; v++)
             {
                 var point = (float3)vertices[v];
-                Assert.IsTrue(whole.Contains(packed[v]), $"Vertex {v} at {point} is not one of the whole surface");
+                // A text for every vertex would take longer than the checks, so only a fault has one.
+                if (!whole.Contains(packed[v]))
+                {
+                    Assert.Fail($"Vertex {v} at {point} is not one of the whole surface");
+                }
                 // Surface Nets cuts sharp creases by up to about a cell.
-                Assert.Less(math.abs(field.Distance(point)), 0.05f, $"Vertex {v} at {point}");
+                var off = math.abs(field.Distance(point));
+                if (!(off < 0.05f))
+                {
+                    Assert.Fail($"Vertex {v} at {point} is {off} off the surface");
+                }
                 var facing = Facing(field, point, math.normalize(normals[v]));
-                Assert.Greater(facing, 0.9f, $"Normal of vertex {v} at {point}");
+                if (!(facing > 0.9f))
+                {
+                    Assert.Fail($"Normal of vertex {v} at {point}: {facing}");
+                }
                 creases += facing > 0.995f ? 0 : 1;
-                Assert.IsTrue(Painted(field, point, packed[v]), $"Vertex {v} at {point} has paint {packed[v].Weight} of " +
-                    $"piece {packed[v].Piece}, which the field shows nowhere near it");
+                if (!Painted(field, point, packed[v]))
+                {
+                    Assert.Fail($"Vertex {v} at {point} has paint {packed[v].Weight} of " +
+                        $"piece {packed[v].Piece}, which the field shows nowhere near it");
+                }
             }
             Assert.LessOrEqual(creases, vertices.Length / 100, "Normals that differ from the field away from creases");
         }
