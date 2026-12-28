@@ -34,6 +34,10 @@ namespace SpaceJunkyard.Presentation
         private Line _latest;
         private bool _tight;
         private bool _closed;
+        // A finger or the wheel scrolled the list. Only a new warning or error moves it again, and no receipt.
+        private bool _byHand;
+        private bool _dragged;
+        private float _before;
         // What comes now belongs to what the panel just changed to.
         private bool _atOnce;
 
@@ -86,6 +90,7 @@ namespace SpaceJunkyard.Presentation
             _area.CompactChanged += Relayout;
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
             _stack.RegisterCallback<GeometryChangedEvent>(Measure);
+            ListenForHands();
             Follow();
             _panel.style.display = DisplayStyle.None;
         }
@@ -101,6 +106,50 @@ namespace SpaceJunkyard.Presentation
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
             _stack.UnregisterCallback<GeometryChangedEvent>(Measure);
             _toggle.Dispose();
+        }
+
+        // The wheel takes no pointer, and neither does a drag that reaches an end of the list at once.
+        private void ListenForHands()
+        {
+            _rows.RegisterCallback<PointerMoveEvent>(_ => _before = _rows.scrollOffset.y, TrickleDown.TrickleDown);
+            _rows.RegisterCallback<WheelEvent>(_ => _before = _rows.scrollOffset.y, TrickleDown.TrickleDown);
+            _rows.RegisterCallback<PointerMoveEvent>(_ => HearHand());
+            _rows.RegisterCallback<WheelEvent>(_ => HearHand());
+            _rows.contentContainer.RegisterCallback<PointerCaptureEvent>(evt => Drag(evt.target, true));
+            _rows.contentContainer.RegisterCallback<PointerCaptureOutEvent>(evt => Drag(evt.target, false));
+        }
+
+        private void HearHand()
+        {
+            if (!_dragged && !Mathf.Approximately(_rows.scrollOffset.y, _before))
+            {
+                LeaveToHand();
+            }
+        }
+
+        // A swipe on a line takes the finger as well, and does not scroll.
+        private void Drag(IEventHandler by, bool drags)
+        {
+            if (by != _rows.contentContainer)
+            {
+                return;
+            }
+            _dragged = drags;
+            if (drags)
+            {
+                LeaveToHand();
+            }
+            else if (!_closed)
+            {
+                // What came meanwhile has waited for the finger.
+                _scroll.ExecuteLater(0);
+            }
+        }
+
+        private void LeaveToHand()
+        {
+            _byHand = true;
+            _latest = null;
         }
 
         // For one kind of message, less important than those before it. One that stays is about the game, whatever the panel
@@ -245,7 +294,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _rows.scrollOffset = Vector2.zero;
             }
-            if (_latest == null || _lines.Exists(line => line.Held))
+            if (_latest == null || _dragged || _lines.Exists(line => line.Held))
             {
                 return;
             }
@@ -443,8 +492,12 @@ namespace SpaceJunkyard.Presentation
                 {
                     Place.style.height = OpenHeight;
                 }
-                // What a sale paid does not scroll an error out of sight.
-                _list._latest = _receipt ? _list._lines.Find(line => line.Shown && line.Level == MessageLevel.Error) ?? this : this;
+                _list._byHand &= _receipt;
+                // What a sale paid does not scroll an error out of sight, and does not move what a finger scrolled.
+                if (!_list._byHand)
+                {
+                    _list._latest = _receipt ? _list._lines.Find(line => line.Shown && line.Level == MessageLevel.Error) ?? this : this;
+                }
                 _list.Came?.Invoke();
             }
 
@@ -455,7 +508,10 @@ namespace SpaceJunkyard.Presentation
                     _receiptHeight = evt.newRect.height;
                     Place.style.height = OpenHeight;
                     // As it grows it must not push the most important one out of sight.
-                    _list._latest ??= _list._lines.Find(line => line.Shown);
+                    if (!_list._byHand)
+                    {
+                        _list._latest ??= _list._lines.Find(line => line.Shown);
+                    }
                     _list.Arrange();
                 }
             }

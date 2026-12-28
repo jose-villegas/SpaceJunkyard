@@ -30,8 +30,12 @@ namespace SpaceJunkyard.Presentation
         // The last sale of a ship in view, and until when it is news.
         private (Entity Ship, int Number, double Until) _receipt;
         private bool _covered;
+        // It cannot save, and nobody has read so yet.
+        private bool _unheard;
 
         internal MessageList List { get; }
+        // For what must be read though the list is folded. Says whether there was room.
+        internal Func<MessageLevel, string, Func<bool>, bool> Toast { private get; set; }
         internal bool HasReceipt => _paid.Counts;
         internal PopUp Receipt => _paid.View;
         internal bool ReceiptLeaving => !Receipt.Shown && (Receipt.Running || _paid.Place.layout.height > 0.5f);
@@ -105,6 +109,17 @@ namespace SpaceJunkyard.Presentation
                 _said = said;
                 _stopped = stopped;
                 Show();
+            }
+            SayAloud();
+        }
+
+        // Lost progress is worth more than a badge. Another toast may stand there first, so it tries again.
+        private void SayAloud()
+        {
+            if (_unheard && !_covered &&
+                (_unsaved.Shown || Toast(MessageLevel.Error, _text.Get("hud.cannotSave"), () => _saving.Failing)))
+            {
+                _unheard = false;
             }
         }
 
@@ -204,9 +219,11 @@ namespace SpaceJunkyard.Presentation
             if (!_saving.Failing)
             {
                 _unsaved.End();
+                _unheard = false;
             }
             else if (!_covered)
             {
+                _unheard |= !_unsaved.Counts;
                 _unsaved.Tell(1, MessageLevel.Error, _text.Get("hud.cannotSave"));
             }
         }

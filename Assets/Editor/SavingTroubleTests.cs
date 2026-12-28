@@ -48,6 +48,7 @@ namespace SpaceJunkyard.Tests
             // The words leave, and their sign stays.
             yield return Arrive();
             CheckSeen(Lines()[0], "It cannot save");
+            Assert.IsFalse(_flight.Q<PopUp>("screen-toast").Shown, "Said twice");
             Release();
             PassLines(20);
             Assert.AreEqual(("", "1"), (Said(), MessageCount));
@@ -144,13 +145,10 @@ namespace SpaceJunkyard.Tests
             {
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, camera, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Arrive();
                 yield return Fold(resources, "orbit-toggle", PanelSize.Open);
                 yield return OpenTime();
-                if (Said() == "")
-                {
-                    SpaceJunkyardTests.Submit(MessageIcon);
-                }
-                yield return Arrive();
+                Assert.AreEqual(CannotSave, Said(), "There without a tap");
                 yield return CheckSlimFlight(null, resources, camera, tracker, () =>
                 {
                     checks++;
@@ -165,6 +163,84 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             Assert.AreEqual(text.Set.All.Count, checks);
+        }
+
+        // The player has folded the messages. Losing progress is worth more than a badge, so it comes up once in words, and the
+        // list stays folded.
+        [UnityTest]
+        public IEnumerator FoldedItSaysOnceInWordsThatItCannotSave()
+        {
+            yield return new EnterPlayMode();
+            var disk = new GameAutoSaveTests.StubbornBackend();
+            GameStore.Use(disk);
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var panel = _flight.Q("message-panel");
+            var toast = _flight.Q<PopUp>("screen-toast");
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return CloseShip();
+                SetPhase(ship, CollectionPhase.NoFuelRoute);
+                yield return Within(5, () => Said() == Stuck);
+                SpaceJunkyardTests.Submit(MessageIcon);
+                SetPhase(ship, CollectionPhase.Idle);
+                yield return Within(5, () => !Shown(panel));
+
+                yield return FailOnce(disk);
+                yield return NextTry(() => toast.Shown);
+                Assert.AreEqual(CannotSave, toast.Q<RoleText>(className: "words").Words);
+                yield return Within(5, () => Shown(panel));
+                Assert.AreEqual(("", "1", PanelSize.Icon), (Said(), MessageCount, SizeOf(panel)), "The list stays folded");
+                Assert.IsTrue(Says(_flight.Q("message-state"), "error"), "Its sign stays");
+                toast.Leave(MessageEnd.SentAway, true);
+                var refused = disk.Refused;
+                yield return NextTry(() => disk.Refused > refused);
+                yield return Holds(() => !toast.Shown, "Not at every try");
+
+                // The next time is news again.
+                disk.Full = false;
+                yield return NextTry(() => !Saving.Failing);
+                yield return FailOnce(disk);
+                yield return NextTry(() => toast.Shown);
+
+                var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
+                    _flight.Q("selection-panel"), panel, _flight.Q("fleet-panel") };
+                foreach (var language in text.Set.All)
+                {
+                    FlightToast().Hide();
+                    text.Use(language);
+                    yield return LayoutSettles();
+                    var words = text.Get("hud.cannotSave");
+                    Assert.IsTrue(FlightToast().Say(MessageLevel.Error, words), $"{language.Code}: no room");
+                    yield return LayoutSettles();
+                    var line = toast.Q<RoleText>(className: "words");
+                    Assert.AreEqual((true, RoleText.Bare(words)), (toast.Shown, line.Words), language.Code);
+                    Assert.IsTrue(Inside(toast.worldBound, line.worldBound), $"{language.Code}: the words leave the toast");
+                    Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, toast.worldBound), $"{language.Code}: off the screen");
+                    foreach (var other in panels.Where(ReasonLink.Visible))
+                    {
+                        Assert.IsFalse(toast.worldBound.Overlaps(other.worldBound), $"{language.Code}: on {other.name}");
+                    }
+                }
+
+                SpaceJunkyardTests.Submit(MessageIcon);
+                Assert.AreEqual(1, Lines().Count, "A tap shows the line");
+            }
+            finally
+            {
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
         }
 
         // The most there can be to say at once, on the smallest phone at the largest size, in the language with the longest words.
@@ -263,16 +339,62 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(4, Lines().Count, where);
                 Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), "A receipt covers what still lasts");
 
-                // One whose place has to open first.
+                // One whose place has to open first, slowly: Unity itself goes on scrolling to a line for up to 60 frames, which
+                // would hide a list that stops too early.
                 var above = Lines()[0].parent;
-                Lines()[0].Leave(MessageEnd.SentAway);
-                yield return Within(5, () => Lines().Count == 3 && above.layout.height < 0.5f);
-                order = World.GetComponentData<Collector>(entity);
-                order.LastSale = new CargoSale { Number = 3, Cells = 7, Paid = 90 };
-                World.SetComponentData(entity, order);
-                yield return Within(5, () => Lines().Count == 4 && above.layout.height > 51);
+                yield return SellAgain(entity, above, 3);
+                yield return Within(10, () => IsOpen(above));
                 yield return Arrive();
                 Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), "A receipt that opens pushes away what still lasts");
+
+                // A finger scrolls while the next one opens, and lifts before it is open.
+                yield return SellAgain(entity, above, 4);
+                yield return Within(5, () => above.layout.height > 5);
+                var held = Grab(rows);
+                yield return LayoutSettles();
+                Assert.IsFalse(IsOpen(above), "It still opens");
+                Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The receipt pulls the list from under the finger");
+                Touch(0, rows.worldBound.center, TouchPhase.Ended);
+                yield return Within(10, () => IsOpen(above));
+                yield return LayoutSettles();
+                // It may have rolled on a little, the same way.
+                Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The receipt brings the list back");
+                above.style.transitionDuration = StyleKeyword.Null;
+                SetPhase(entity, CollectionPhase.NoBuyer);
+                yield return Within(5, () => Inside(rows.worldBound, Lines()[3].worldBound));
+                yield return Arrive();
+
+                // Even a new error waits for the finger.
+                held = Grab(rows);
+                var said = Said();
+                SetPhase(entity, CollectionPhase.NoFuelRoute);
+                yield return Within(5, () => Said() != said);
+                yield return LayoutSettles();
+                Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The error pulls the list from under the finger");
+                Touch(0, rows.worldBound.center, TouchPhase.Ended);
+                yield return Within(5, () => Inside(rows.worldBound, Lines()[3].worldBound));
+                yield return Arrive();
+
+                // The wheel, and a receipt that changes its height afterwards.
+                var bottom = rows.scrollOffset.y;
+                using (var wheel = WheelEvent.GetPooled(new Event
+                {
+                    type = EventType.ScrollWheel, mousePosition = rows.worldBound.center, delta = new Vector2(0, -2)
+                }))
+                {
+                    _root.panel.visualTree.SendEvent(wheel);
+                }
+                held = rows.scrollOffset.y;
+                Assert.Less(held, bottom - 10, "The wheel scrolls");
+                var height = above.layout.height;
+                text.Use(text.Source);
+                yield return Within(5, () => above.layout.height < height - 3 && IsOpen(above));
+                text.Use(longest);
+                yield return Within(5, () => above.layout.height > height - 1 && IsOpen(above));
+                yield return LayoutSettles();
+                Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "A receipt of another height brings the list back");
+                SetPhase(entity, CollectionPhase.NoBuyer);
+                yield return Within(5, () => Inside(rows.worldBound, Lines()[3].worldBound));
             }
             finally
             {
@@ -281,6 +403,34 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
             }
+        }
+
+        // The receipt leaves, and that of the next sale begins to open.
+        private IEnumerator SellAgain(Entity entity, VisualElement place, int number)
+        {
+            Lines()[0].Leave(MessageEnd.SentAway);
+            yield return Within(5, () => Lines().Count == 3 && place.layout.height < 0.5f);
+            place.style.transitionDuration = new List<TimeValue> { new(3) };
+            SetSale(entity, number);
+            yield return Within(5, () => Lines().Count == 4);
+        }
+
+        // A finger lands on the line at the bottom and scrolls up to those above it. It stays down.
+        private float Grab(ScrollView rows)
+        {
+            var (at, start) = (Lines()[3].worldBound.center, rows.scrollOffset.y);
+            Touch(0, at, TouchPhase.Began);
+            foreach (var way in new[] { 12, 20, 40 })
+            {
+                Touch(0, at + new Vector2(0, way), TouchPhase.Moved);
+            }
+            Assert.AreEqual(start - 40, rows.scrollOffset.y, 1, "The finger scrolls");
+            return rows.scrollOffset.y;
+        }
+
+        private static bool IsOpen(VisualElement place)
+        {
+            return place.layout.height >= place[0].layout.height + 3.5f;
         }
 
         // The worst is in sight, and the others are a swipe away.
