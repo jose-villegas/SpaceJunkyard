@@ -20,7 +20,7 @@ Shader "SpaceJunkyard/Space Mark"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "LookCurve.hlsl"
+        #include "LookUndo.hlsl"
 
         TEXTURE2D(_Full);
         SAMPLER(sampler_Full);

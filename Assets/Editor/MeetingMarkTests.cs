@@ -231,6 +231,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(size, Seen(), 0.001f, "As large from the side as from above");
             Assert.Less(Quaternion.Angle(eye.transform.rotation, ring.transform.rotation), 0.01f);
             Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
+            MeetingView.Turn(new Vector2(0, 60));
+            yield return Seconds(1);
 
             float Seen() => ring.transform.lossyScale.x / ring.transform.localPosition.z;
 
