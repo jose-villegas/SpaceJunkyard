@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using Unity.Mathematics;
@@ -108,6 +109,39 @@ namespace SpaceJunkyard.Tests
             CarryUntil(() => true);
             Assert.AreEqual(arm.magnitude, Vector3.Distance(Part(1).Position, Part(2).Position), 0.001f);
             Touch(0, Bench().center, TouchPhase.Canceled);
+        }
+
+        // From the list, over the middle, where it is one part, and to the side.
+        [UnityTest]
+        public IEnumerator APairIsCarriedAndLetGoAsOne()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            OpenDesign(Bare());
+            yield return RoomMade();
+            typeof(Shipyard).GetField("_count", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_yard, 2);
+            Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
+            CarryUntil(() => FirstHand.Held.Middle);
+            var aside = CarryUntil(() => !FirstHand.Held.Middle && Hidden<List<YardHand>>("_hands")[1].Held.Fits);
+            Touch(0, aside, TouchPhase.Ended);
+            Assert.AreEqual(3, Count());
+            Assert.AreEqual(Part(1).Group, Part(2).Group);
+            Assert.AreNotEqual(0, Part(1).Group);
+            Assert.AreEqual(Vector3.Scale(Part(1).Position, new Vector3(1, 1, -1)), Part(2).Position);
+            yield return Settle();
+            AssertStray();
+            // Taken by one of them, both go, and in the middle one is left.
+            Touch(0, At(Part(1).Position), TouchPhase.Began);
+            Touch(0, CarryUntil(() => FirstHand.Held.Middle), TouchPhase.Ended);
+            Assert.AreEqual(2, Count());
+            Assert.AreEqual(0, Part(1).Group);
+            Assert.AreEqual(0, Part(1).Position.z, 0.001f);
+            yield return Settle();
+            AssertStray();
+            Press("undo");
+            Assert.AreEqual(3, Count());
+            Press("undo");
+            Assert.AreEqual(1, Count(), "One step each");
         }
 
         // These show apart from the ship, see-through, and no other does.

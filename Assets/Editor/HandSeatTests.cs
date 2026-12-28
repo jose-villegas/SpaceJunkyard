@@ -273,6 +273,83 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(held.Fits, "Both hold, and neither is too deep");
         }
 
+        // On the bare hull, held at the side before the fin.
+        [Test]
+        public void CopiesStandAroundTheHullEachOnItsOwnClay([Values(ShipClay.Booster, ShipClay.Tank, ShipClay.Wing)] string id,
+            [Values(2, 3, 4, 6)] int count)
+        {
+            var (seats, eye) = (Copies(id, count), new Eye(new float2(0, 0)));
+            var held = Follow(seats, seats[0].New(eye.Middle), new float3(-0.6f, -0.3f, 0) - 20 * eye.Sight, eye.Sight);
+            PartLibrary.TryFindStand(id, out var stand);
+            for (var i = 0; i < count; i++)
+            {
+                Assert.IsTrue(held[i].Fits, $"Copy {i}");
+                var (one, other) = (Angle(held[i]), Angle(held[(i + 1) % count]));
+                Assert.AreEqual(360f / count, math.abs(Mathf.DeltaAngle(one, other)), 3, $"Copy {i}");
+                Assert.AreEqual(0, new Footing().TryTouch(held[i].Pose, stand, out _) ? 0 : 1, $"Copy {i} is in the clay");
+                if (stand.Engine)
+                {
+                    Assert.Greater(math.dot(math.rotate(held[i].Pose.rotation, stand.Front), -FoldLine.Ahead), 0.999f, "Pushes ahead");
+                }
+            }
+            if (count == 2)
+            {
+                Assert.AreEqual(Vector3.Scale(held[0].Pose.position, new Vector3(1, 1, -1)), held[1].Pose.position);
+            }
+        }
+
+        // Under the hull from one side to the other and back. Both ways it is one part for a while, and does not flicker.
+        [Test]
+        public void InTheMiddleAPairIsOnePart()
+        {
+            var (seats, sight) = (Copies(ShipClay.Booster, 2), new float3(0, 1, 0));
+            var held = seats[0].New(float3.zero);
+            foreach (var side in new[] { 1, -1 })
+            {
+                var changes = 0;
+                for (var z = 1.1f; z > -1.1f; z -= 0.02f)
+                {
+                    var last = held;
+                    var both = Follow(seats, held, new float3(-0.6f, -20, side * z), sight);
+                    held = both[0];
+                    Assert.AreEqual(held.Middle ? 0 : 2 * math.abs(held.Pose.position.z),
+                        Vector3.Distance(held.Pose.position, both[1].Pose.position), 0.001f, $"{z}");
+                    changes += held.Middle != last.Middle ? 1 : 0;
+                }
+                Assert.AreEqual(2, changes);
+            }
+        }
+
+        private static float Angle(in Held held)
+        {
+            var off = CoreLine.Ship.At(held.Stance.Place).Off(held.Stance.Place);
+            return math.degrees(math.atan2(off.y, off.z));
+        }
+
+        private static Held[] Follow(HandSeat[] seats, in Held held, float3 from, float3 sight)
+        {
+            var all = new Held[seats.Length];
+            all[0] = seats[0].Follow(held, from, sight, Freed);
+            Assert.IsTrue(HandSeat.TryCopy(seats, all));
+            return all;
+        }
+
+        private static HandSeat[] Copies(string id, int count)
+        {
+            var (ship, copies) = (Bare(), new PartSet());
+            for (var i = 0; i < count; i++)
+            {
+                copies.Add(Add(ship, id));
+            }
+            var seats = new HandSeat[count];
+            for (var i = 0; i < count; i++)
+            {
+                seats[i] = HandSeat.Of(ship, new[] { ship.Parts.Count - count + i }, default, false, default, copies);
+                seats[i].Symmetry = new Symmetry { Count = count, Joins = true, Core = CoreLine.Ship };
+            }
+            return seats;
+        }
+
         private static ShipBlueprint Bare()
         {
             var ship = ShipBlueprintTests.Mochi();

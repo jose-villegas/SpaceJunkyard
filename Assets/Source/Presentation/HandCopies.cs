@@ -1,0 +1,224 @@
+using System.Collections.Generic;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace SpaceJunkyard.Presentation
+{
+    // How many of a part there are, itself among them, and what they stand around. Two are left and right of the ship, more are
+    // in a ring. None says nothing about where the part goes, not even that one belongs in the middle.
+    internal struct Symmetry
+    {
+        internal int Count;
+        // In the middle, where they would touch, they become one. Not with others hanging on them.
+        internal bool Joins;
+        internal CoreLine Core;
+    }
+
+    // Where the copies of a part in hand go, and where that itself goes because it has some.
+    internal partial struct HandSeat
+    {
+        // One part alone is drawn to the middle from this near.
+        private const float Drawn = 0.12f;
+        // Copies become one from here on at least, however small they are, and come apart a little later.
+        private const float Joined = 0.35f;
+        private const float Apart = 1.15f;
+        // Degrees around the line where a ring rests, and for how many of the finger's.
+        private const float RingStep = 15;
+        private const float RingRest = 3;
+        // The middle of a ring is on clay that faces along the line, as at the nose and the tail.
+        private const float Facing = 0.7071f;
+
+        internal Symmetry Symmetry;
+
+        // Puts all copies where they go with the first of these. False if one has no room for its turn there, so none may move.
+        internal static bool TryCopy(IReadOnlyList<HandSeat> seats, Held[] held)
+        {
+            using var hands = new NativeArray<HandSeat>(seats.Count, Allocator.TempJob);
+            using var places = new NativeArray<Held>(held, Allocator.TempJob);
+            using var kept = new NativeReference<bool>(true, Allocator.TempJob);
+            var job = new CopyJob { Seats = hands, Held = places, Kept = kept };
+            for (var i = 0; i < seats.Count; i++)
+            {
+                job.Seats[i] = seats[i];
+            }
+            job.Run();
+            places.CopyTo(held);
+            return kept.Value;
+        }
+
+        // Moves a spot on the clay to the middle if it is near enough, and that of a ring to the next even angle.
+        private readonly bool Draw(in Held held, ref float3 spot)
+        {
+            if (Symmetry.Count == 0)
+            {
+                return false;
+            }
+            var near = held.Middle ? Apart : 1;
+            if (Symmetry.Count <= 2)
+            {
+                var middle = Symmetry.Count == 1 ? Drawn : Symmetry.Joins ? Breadth(held) : 0;
+                if (math.abs(spot.z) >= near * middle)
+                {
+                    return false;
+                }
+                spot.z = 0;
+                return true;
+            }
+            var line = Symmetry.Core.At(spot);
+            var off = line.Off(spot);
+            var half = math.length(off) * math.sin(math.PI / Symmetry.Count);
+            var ahead = math.dot(_ground.Facing(spot, _stand), line.Way);
+            if (Symmetry.Joins && math.abs(ahead) > Facing && half < near * Breadth(held))
+            {
+                var way = -math.sign(ahead) * line.Way;
+                var start = spot - off;
+                if (_ground.Look(start, way, 0, Far, out var at, out _))
+                {
+                    spot = start + at * way;
+                    return true;
+                }
+            }
+            spot = Even(line, spot, off);
+            return false;
+        }
+
+        // The angle is counted from straight up.
+        private readonly float3 Even(in FoldLine line, float3 spot, float3 off)
+        {
+            var up = math.normalizesafe(math.up() - line.Way.y * line.Way, new float3(1, 0, 0));
+            var angle = math.degrees(math.atan2(math.dot(off, math.cross(line.Way, up)), math.dot(off, up)));
+            var turn = quaternion.AxisAngle(line.Way, math.radians(LightSnap.Settle(angle, RingStep, RingRest) - angle));
+            var place = spot - off + math.rotate(turn, off);
+            var way = -math.normalizesafe(math.rotate(turn, off), up);
+            return _ground.Look(place, way, 0, Far, out var at, out _) ? place + at * way : spot;
+        }
+
+        // How far the part reaches from its middle to the side as it was turned by hand, whatever it stands on. By how it lies
+        // there it would change with the place, and the middle would flicker.
+        private readonly float Breadth(in Held held)
+        {
+            var side = math.rotate(math.mul(_stand.Frame, math.conjugate(held.Stance.Hand)), new float3(0, 1, 0));
+            return math.max(Joined, math.dot(math.abs(side), _load.Pieces[0].Size()));
+        }
+
+        // The copy with this number, just like the first one but for what is under it.
+        private readonly Held Copy(in Held first, int number)
+        {
+            var copy = first;
+            copy.Off = copy.Over = default;
+            copy.Check = default;
+            copy.Burns = false;
+            if (Symmetry.Count == 2)
+            {
+                var side = new float3(1, 1, -1);
+                quaternion turn = first.Pose.rotation;
+                turn.value *= new float4(-1, -1, 1, 1);
+                // Folded, its panels are not alike on both sides.
+                turn = _stand.Rig ? math.mul(turn, quaternion.AxisAngle(_stand.Out, math.PI)) : turn;
+                copy.Pose = new Pose(side * first.Pose.position, turn);
+                (copy.Stance.Place, copy.Stance.Normal) = (side * first.Stance.Place, side * first.Stance.Normal);
+                copy.Image = float3x3.Scale(side);
+                return copy;
+            }
+            var line = Symmetry.Core.At(first.Stance.Place);
+            var round = quaternion.AxisAngle(line.Way, number * 2 * math.PI / Symmetry.Count);
+            copy.Image = new float3x3(round);
+            copy.Pose = new Pose(line.Point + math.rotate(round, (float3)first.Pose.position - line.Point), math.mul(round, first.Pose.rotation));
+            copy.Stance.Place = line.Point + math.rotate(round, first.Stance.Place - line.Point);
+            copy.Stance.Normal = math.rotate(round, first.Stance.Normal);
+            copy.Stance.Front = math.rotate(round, first.Stance.Front);
+            if (first.OnClay)
+            {
+                SetDown(ref copy, line);
+            }
+            return copy;
+        }
+
+        // In to the line or out from it until there is clay, and turned as that faces. A long part only rolls, so that engines
+        // push the same way.
+        private readonly void SetDown(ref Held copy, in FoldLine line)
+        {
+            var (place, normal) = (copy.Stance.Place, copy.Stance.Normal);
+            var way = -math.normalizesafe(line.Off(place), normal);
+            _ground.Look(place, way, 0, Far, out var at, out _);
+            var spot = place + at * way;
+            var faces = _ground.Surface(ref spot, normal, _stand);
+            var swing = Between(normal, faces, copy.Stance.Rolls ? copy.Stance.Front : default);
+            copy.Pose = new Pose(spot + math.rotate(swing, (float3)copy.Pose.position - place), math.normalize(math.mul(swing, copy.Pose.rotation)));
+            (copy.Stance.Place, copy.Stance.Normal) = (spot, faces);
+        }
+
+        // The shortest turn from one way to the other, only about an axis if there is one.
+        private static quaternion Between(float3 from, float3 to, float3 axis)
+        {
+            from = math.normalizesafe(from - math.dot(from, axis) * axis);
+            to = math.normalizesafe(to - math.dot(to, axis) * axis);
+            var turn = new float4(math.cross(from, to), 1 + math.dot(from, to));
+            return turn.w > 0.01f && math.any(from != 0) && math.any(to != 0) ? new quaternion(math.normalize(turn)) : quaternion.identity;
+        }
+
+        [BurstCompile]
+        private struct CopyJob : IJob
+        {
+            [ReadOnly] internal NativeArray<HandSeat> Seats;
+            internal NativeArray<Held> Held;
+            internal NativeReference<bool> Kept;
+
+            // One after the other: of two copies that are too deep in each other only the later one does not fit.
+            public void Execute()
+            {
+                var first = Held[0];
+                var (ship, attached) = (Seats[0]._ground.Clay, Seats[0]._attached);
+                Keep(Seats[0], first, ref ship, ref attached);
+                for (var i = 1; i < Seats.Length; i++)
+                {
+                    var seat = Seats[i];
+                    var copy = first.Middle ? first : seat.Copy(first, i);
+                    if (!first.Middle && !seat.TryKeep(ref copy))
+                    {
+                        Kept.Value = false;
+                        return;
+                    }
+                    if (first.OnClay && !first.Middle)
+                    {
+                        Judge(seat, ref copy, ship, attached);
+                        Keep(seat, copy, ref ship, ref attached);
+                    }
+                    Held[i] = copy;
+                }
+            }
+
+            private static void Keep(in HandSeat seat, in Held held, ref ClayField ship, ref PartSet attached)
+            {
+                if (held.OnClay && held.Check.TooDeep.IsEmpty)
+                {
+                    var along = seat.Load(ref ship, held.Pose);
+                    attached |= held.Fits ? along : default;
+                }
+            }
+
+            // A mirror image stays exact. In a ring each one finds its own depth.
+            private static void Judge(in HandSeat seat, ref Held copy, ClayField ship, in PartSet attached)
+            {
+                var piece = ship.Pieces.Length;
+                var along = seat.Load(ref ship, copy.Pose);
+                var search = new SeatSearch(ship, attached);
+                if (seat.Symmetry.Count == 2)
+                {
+                    var bodies = new FixedList512Bytes<PartSet>();
+                    bodies.Add(along);
+                    copy.Check = search.Check(bodies);
+                }
+                else
+                {
+                    var place = search.Settle(along, piece, copy.Stance.Normal, default);
+                    (copy.Pose.position, copy.Check) = (place.Center, place.Check);
+                }
+                copy.Burns = seat._ground.Burns(copy.Pose, seat._stand);
+            }
+        }
+    }
+}

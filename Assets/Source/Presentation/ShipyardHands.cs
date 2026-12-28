@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using SpaceJunkyard.World.Ships;
@@ -71,6 +72,8 @@ namespace SpaceJunkyard.Presentation
         // One for the chosen part, and one for each of its copies in their order around the ship. More than are in use stay.
         private readonly List<YardHand> _hands = new();
         private int _inHand = 1;
+        // How many of a part the list gives.
+        private int _count = 1;
         private readonly YardTag _tag = new();
         private readonly List<Rect> _neighbours = new();
 
@@ -177,23 +180,20 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             _draft.Begin();
             _returning = false;
-            if (!_draft.TryAdd(id, Middle))
+            if (!_draft.TryAdd(id, Enumerable.Repeat(new Pose(Middle, Quaternion.identity), _count).ToArray()))
             {
                 _draft.End();
                 _hud.NotifyFull();
                 return;
             }
-            _selected = _draft.Blueprint.Parts.Count - 1;
+            _selected = _draft.Blueprint.Parts.Count - _count;
             PickUp(true);
             _holding = _moved = _carried = true;
             _inland = Push(position) == Vector2.zero;
             GameSound.Act(GameSound.Book.Pick);
             _space.CapturePointer(pointer);
             _fingers[pointer] = _finger = position;
-            // It has no way behind it that it could be seen on.
-            First.Held = Follow(position);
-            _pointed = _points;
-            Carry(First.Held);
+            Carry(Follow(position));
             Refresh();
         }
 
@@ -307,15 +307,35 @@ namespace SpaceJunkyard.Presentation
             return First.Seat.Follow(First.Held, ray.origin + _grabOffset, ray.direction, (First.Held.OnClay ? Freed : Caught) * PerPoint());
         }
 
+        // With all its copies.
         private void Carry(in Held held)
         {
-            First.Look.Follow(First.Held.Pose, held.Pose, _points - _pointed, _eye.forward, PerPoint());
+            var places = new Held[_inHand];
+            places[0] = held;
+            if (_inHand > 1 && !HandSeat.TryCopy(_hands.Take(_inHand).Select(hand => hand.Seat).ToArray(), places))
+            {
+                return;
+            }
+            if (held.Middle && !First.Held.Middle)
+            {
+                GameHaptics.Press();
+            }
+            for (var i = 0; i < _inHand; i++)
+            {
+                _hands[i].Go(places[i], _points - _pointed, _eye.forward, PerPoint());
+                _hands[i].Merged = i > 0 && held.Middle;
+            }
             _pointed = _points;
-            First.Held = held;
-            if (_draft.Place(Load(), held.Pose.position, held.Pose.rotation))
+            if (_draft.Place(Loads(), Array.ConvertAll(places, place => place.Pose)))
             {
                 Reshape();
             }
+        }
+
+        private ShipLoad[] Loads()
+        {
+            Load();
+            return _hands.Take(_inHand).Select(hand => hand.Load).ToArray();
         }
 
         // The clay without a part and what hangs on it.
@@ -365,7 +385,7 @@ namespace SpaceJunkyard.Presentation
             {
                 EndLook();
                 // What hangs on it stays where it was.
-                _draft.Place(Load(), Load().From.position, Load().From.rotation);
+                _draft.Place(Loads(), Array.ConvertAll(Loads(), load => load.From));
                 _draft.Remove(_selected);
                 _selected = -1;
             }
@@ -433,6 +453,11 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
+                if (_selected >= 0 && _hands.Exists(hand => hand.Merged))
+                {
+                    EndLook();
+                    _selected = _draft.Unite(_selected);
+                }
                 changed = _draft.End();
             }
             _lookedIn = _draft.Revision;
@@ -656,9 +681,10 @@ namespace SpaceJunkyard.Presentation
                     taken.Add(part);
                 }
             }
+            var symmetry = new Symmetry { Count = _inHand, Joins = Array.TrueForAll(Loads(), load => load.Parts.Count == 1), Core = CoreLine.Ship };
             for (var i = 0; i < _inHand && _holding; i++)
             {
-                _hands[i].Take(_draft.Blueprint, _places.Off, taken);
+                _hands[i].Take(_draft.Blueprint, _places.Off, taken, symmetry);
             }
             if (_holding && _handle >= 0)
             {

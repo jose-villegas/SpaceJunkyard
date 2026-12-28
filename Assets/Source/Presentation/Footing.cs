@@ -225,8 +225,13 @@ namespace SpaceJunkyard.Presentation
             return (math.abs(pleats) > Level ? pleats : math.dot(front, last)) < 0 ? -front : front;
         }
 
+        internal readonly float3 Facing(float3 place, in PartStand stand)
+        {
+            return Normal(place, math.up(), stand.Rig ? Fine : Step);
+        }
+
         // Moves a place to the surface nearest to it. Returns the way the surface faces there.
-        private readonly float3 Surface(ref float3 place, float3 normal, in PartStand stand)
+        internal readonly float3 Surface(ref float3 place, float3 normal, in PartStand stand)
         {
             for (var i = 0; i < 4; i++)
             {

@@ -25,6 +25,10 @@ namespace SpaceJunkyard.Presentation
         internal float3 Off;
         // From where it stopped at the edge of the build area to where the finger would have it, or zero.
         internal float3 Over;
+        // In the middle of the ship. Copies are all one there.
+        internal bool Middle;
+        // Turns what the finger does into what this one does, for copies.
+        internal float3x3 Image;
         internal SeatCheck Check;
 
         internal readonly bool Fits => OnClay && !Burns && Check.Valid;
@@ -32,7 +36,7 @@ namespace SpaceJunkyard.Presentation
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
     // the same way always leads to the same place, so nothing flickers.
-    internal struct HandSeat
+    internal partial struct HandSeat
     {
         // From here on everything on the ship is in front of the eye.
         private const float Far = 60;
@@ -97,7 +101,7 @@ namespace SpaceJunkyard.Presentation
         internal readonly Held Take(float3 sight)
         {
             var part = new Pose(_load.Pieces[0].Center, _load.Pieces[0].Rotation);
-            var held = new Held { Pose = part, Stance = _ground.Hold(part, _stand), OnClay = true };
+            var held = new Held { Pose = part, Stance = _ground.Hold(part, _stand), OnClay = true, Image = float3x3.identity };
             held.Behind = math.dot(held.Stance.Normal, sight) > 0;
             if (_loose)
             {
@@ -113,14 +117,16 @@ namespace SpaceJunkyard.Presentation
         {
             var stance = Stance.New(_stand);
             stance.Place = place;
-            return new Held { Pose = new Pose(place, Quaternion.identity), Stance = stance };
+            return new Held { Pose = new Pose(place, Quaternion.identity), Stance = stance, Image = float3x3.identity };
         }
 
         // Under a finger that looks this way from here. Beside the clay it is pulled to it from this near.
         internal readonly Held Follow(in Held held, float3 from, float3 sight, float near)
         {
             using var result = new NativeReference<Held>(Allocator.TempJob);
-            new FollowJob { Seat = this, From = from, Sight = sight, Near = near, Held = held, Result = result }.Run();
+            var job = new FollowJob { Seat = this, From = from, Sight = sight, Near = near, Held = held, Result = result };
+            // Too large to be passed on as a copy.
+            job.RunByRef();
             return result.Value;
         }
 
@@ -151,12 +157,14 @@ namespace SpaceJunkyard.Presentation
                 var place = from + before * sight;
                 held.Pose.position += (Vector3)(place - held.Stance.Place);
                 held.Stance.Place = place;
-                held.Covered = held.Burns = false;
+                held.Covered = held.Burns = held.Middle = false;
                 held.Off = default;
                 held.Check = default;
                 return TryKeep(ref held) ? held : last;
             }
-            held.Pose = _ground.At(from + at * sight, ref held.Stance, _stand);
+            var spot = from + at * sight;
+            held.Middle = Draw(held, ref spot);
+            held.Pose = _ground.At(spot, ref held.Stance, _stand);
             if (!TryKeep(ref held))
             {
                 return last;
@@ -196,7 +204,13 @@ namespace SpaceJunkyard.Presentation
         private readonly ClayField Loaded(Pose pose, out PartSet along)
         {
             var ship = _ground.Clay;
-            along = new PartSet();
+            along = Load(ref ship, pose);
+            return ship;
+        }
+
+        private readonly PartSet Load(ref ClayField ship, Pose pose)
+        {
+            var along = new PartSet();
             var home = _load.Pieces[0];
             var swing = math.normalize(math.mul(pose.rotation, math.conjugate(home.Rotation)));
             for (var i = 0; i < _load.Pieces.Length; i++)
@@ -207,7 +221,7 @@ namespace SpaceJunkyard.Presentation
                 along.Add(ship.Pieces.Length);
                 ship.Pieces.Add(piece);
             }
-            return ship;
+            return along;
         }
 
         [BurstCompile]
@@ -224,7 +238,7 @@ namespace SpaceJunkyard.Presentation
                 bodies.Add(along);
                 Result.Value = new Held
                 {
-                    Pose = Pose, OnClay = true, Burns = Seat._ground.Burns(Pose, Seat._stand),
+                    Pose = Pose, OnClay = true, Image = float3x3.identity, Burns = Seat._ground.Burns(Pose, Seat._stand),
                     Check = new SeatSearch(ship, Seat._attached).Check(bodies)
                 };
             }

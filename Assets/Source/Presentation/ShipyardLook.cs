@@ -82,6 +82,10 @@ namespace SpaceJunkyard.Presentation
             {
                 hand.EndLook();
             }
+            else if (hand.Merged)
+            {
+                hand.Clay.Hide();
+            }
             else
             {
                 hand.Show(stray);
@@ -160,7 +164,7 @@ namespace SpaceJunkyard.Presentation
             var (field, gone) = (_field, PiecesOf(_away));
             foreach (var hand in _hands)
             {
-                if (hand.Off)
+                if (hand.Off || hand.Merged)
                 {
                     gone |= hand.Look.Pieces;
                 }
@@ -205,7 +209,7 @@ namespace SpaceJunkyard.Presentation
                     if (hand.Look.TryFind(i, out var seen))
                     {
                         part = seen;
-                        off |= hand.Off;
+                        off |= hand.Off || hand.Merged;
                     }
                 }
                 if (!ShipClay.TryMount(part, out var mast))

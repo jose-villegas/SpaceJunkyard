@@ -216,6 +216,25 @@ namespace SpaceJunkyard.World.Ships
             Derive();
         }
 
+        // Copies that met in the middle are one part from now on. Returns its place in the list.
+        internal int Unite(int index)
+        {
+            CheckMovable(index);
+            var copies = Blueprint.Copies(index);
+            Record();
+            Blueprint.Parts[index].Group = 0;
+            for (var i = copies.Count - 1; i >= 0; i--)
+            {
+                if (copies[i] != index)
+                {
+                    Blueprint.Parts.RemoveAt(copies[i]);
+                    index -= copies[i] < index ? 1 : 0;
+                }
+            }
+            Derive();
+            return index;
+        }
+
         // The copies stay where they are, each a part of its own.
         internal void Separate(int index)
         {

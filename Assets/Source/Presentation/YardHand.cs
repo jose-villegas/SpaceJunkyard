@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -15,9 +16,13 @@ namespace SpaceJunkyard.Presentation
         private bool _loose;
         // The edit of the clay of the ship that has the part again. Its own clay shows until that one is drawn.
         private int _joins = -1;
+        // It has been somewhere, so it can be seen on its way from there.
+        private bool _stood;
 
         // Where it was last put.
         internal Held Held;
+        // A copy that is one with the first in the middle, and not seen.
+        internal bool Merged;
 
         internal HandLook Look { get; } = new();
         internal HandClay Clay { get; }
@@ -45,6 +50,7 @@ namespace SpaceJunkyard.Presentation
         {
             PutDown();
             Held = default;
+            _stood = Merged = false;
             Part = part;
             _carry = new CarryCheck(ship, part, together);
         }
@@ -60,14 +66,29 @@ namespace SpaceJunkyard.Presentation
         {
             var carried = _carry.Finish(ship, out _attached, out _loose);
             Load = new ShipLoad(ship, Part, fresh ? null : carried.Where(part => !taken.Contains(part)));
+            _stood = !fresh;
+            Held = new Held { Pose = Load.From, Image = float3x3.identity };
         }
 
         // Expects all parts in hand.
-        internal void Take(ShipBlueprint ship, in PartSet misplaced, in PartSet inHand)
+        internal void Take(ShipBlueprint ship, in PartSet misplaced, in PartSet inHand, in Symmetry symmetry)
         {
-            Seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, misplaced, inHand);
+            var seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, misplaced, inHand);
+            seat.Symmetry = symmetry;
+            Seat = seat;
             Look.Take(ship, Load.Parts, misplaced.Contains(Part));
             Clay.Take(ship, Load.Parts);
+        }
+
+        // The finger went this far along the screen, which is seen this way.
+        internal void Go(in Held held, float3 finger, float3 sight, float perPoint)
+        {
+            if (_stood)
+            {
+                Look.Follow(Held.Pose, held.Pose, math.mul(held.Image, finger), math.mul(held.Image, sight), perPoint);
+            }
+            _stood = true;
+            Held = held;
         }
 
         // As part of a stray it is seen already.
@@ -101,7 +122,7 @@ namespace SpaceJunkyard.Presentation
         {
             Look.End();
             Clay.Hide();
-            Off = false;
+            Off = Merged = false;
         }
     }
 }
