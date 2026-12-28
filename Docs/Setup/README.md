@@ -88,7 +88,7 @@ Saved games are JSON documents. To test an older one, keep a copy of the `Games`
 | Sound | `ShipyardSoundTests`, `ShipyardPressSoundTests`, `VolumeStepsTests` |
 | Picture quality | `QualityTests` |
 
-**One class, many files:** everything that opens the yard or the flight's panels belongs to the class `ShipyardTests`, spread over more than 50 files such as `PhoneSizeTests.cs`. `GameOwnSaveTests.cs` is part of `GameAutoSaveTests`. The Test Runner filters by class and test, so a file name finds nothing there: open the file and use the names of its tests.
+**One class, many files:** many tests that open the yard or the flight's panels belong to the class `ShipyardTests`, spread over more than 50 files such as `PhoneSizeTests.cs`. `GameOwnSaveTests.cs` is part of `GameAutoSaveTests`. The Test Runner filters by class and test, so a file name finds nothing there: open the file and use the names of its tests.
 
 A test run keeps settings and saved games in memory ([TestRunPreferences](../../Assets/Editor/TestRunPreferences.cs)), so it neither reads nor changes those of the person at the machine. Time limits count only with the environment variable `SPACEJUNKYARD_TIMES=1`, because a busy computer breaks them without any fault in the game.
 

@@ -18,7 +18,7 @@ flowchart TB
 | **Field** | Gives the distance to the clay at any point. Soft parts melt into each other, hard ones keep a seam | What a part looks like comes from its `.part` file, through `PartTable` |
 | **Bricks** | Hold samples every 0.05 units, 8 × 8 × 8 to a brick. An edit works out only the bricks it reaches | Dragging a part of a full ship must not touch the rest |
 | **Whole surface** | Surface Nets makes a mesh in each brick, uploaded in groups | Shown while parts move |
-| **Lighter mesh** | Merges vertices, 0.2 seconds after the last edit | See [the budget](#how-heavy-the-clay-may-be) |
+| **Lighter mesh** | Merges vertices once an edit is done. Only a nudge with a key waits 0.2 seconds, as the next may follow | See [the budget](#how-heavy-the-clay-may-be) |
 | **Ship** | Gets the finished mesh, or the lighter one as soon as it is ready | A launch never waits for it |
 
 **What a change must respect:**
