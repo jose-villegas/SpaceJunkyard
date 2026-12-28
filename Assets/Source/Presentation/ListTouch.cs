@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _landed;
         private float _offset;
         private bool _stray;
+        private VisualElement _still;
 
         // Whether the last press was for the button under it.
         internal bool Meant => !_stray;
@@ -47,6 +48,13 @@ namespace SpaceJunkyard.Presentation
             button.RegisterCallback<NavigationSubmitEvent>(_ => _stray = false, TrickleDown.TrickleDown);
         }
 
+        // The list stays where it is, even if that cuts the button. Unity may put off a scroll, so none is asked for.
+        internal void FocusInPlace(VisualElement button)
+        {
+            _still = button;
+            button.Focus();
+        }
+
         private void Follow(float offset)
         {
             _ran = Time.realtimeSinceStartup;
@@ -69,7 +77,9 @@ namespace SpaceJunkyard.Presentation
 
         private void FollowKeys(FocusInEvent evt)
         {
-            if (_landing != Time.frameCount && evt.target is VisualElement button && _list.contentContainer.Contains(button))
+            var still = evt.target == _still;
+            _still = null;
+            if (!still && _landing != Time.frameCount && evt.target is VisualElement button && _list.contentContainer.Contains(button))
             {
                 _list.ScrollTo(button);
             }
