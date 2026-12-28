@@ -650,11 +650,12 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             Touch(0, At(home), TouchPhase.Began);
             var goal = CarryOff();
+            var place = Part(hold).Position;
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Touch(1, empty, TouchPhase.Began);
 
-            // Both fingers stay down. It could not stay there, so it went back.
-            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            // Both fingers stay down. It stays in the air, where they let go of it.
+            Assert.AreEqual(place, Part(hold).Position);
             for (var i = 0; i < 5; i++)
             {
                 yield return null;
@@ -663,11 +664,17 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreEqual(0, Launches(), "The launch was called off as the part was moved");
             Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
-            Assert.AreEqual("All systems fitted", Status());
-            AssertSpecs("$800", "$200", "24", "3");
+            Assert.AreEqual("Not attached: Hold", Status());
 
             Touch(1, empty, TouchPhase.Ended);
             Touch(0, goal, TouchPhase.Ended);
+            Press("launch");
+            yield return Settle();
+            Assert.AreEqual(0, Launches(), "Not with a part in the air");
+            Press("undo");
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            AssertSpecs("$800", "$200", "24", "3");
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
             yield return Settle();

@@ -27,9 +27,9 @@ namespace SpaceJunkyard.Presentation
         internal float3 Over;
         internal SeatCheck Check;
 
-        internal readonly bool Fits => OnClay && !Burns && Check.Valid;
+        internal readonly bool Fits => !Burns && Check.Valid;
         // Too deep in other clay, or an engine that stands on it and would burn it.
-        internal readonly bool Blocked => OnClay && (!Check.TooDeep.IsEmpty || Burns && Check.Apart.IsEmpty);
+        internal readonly bool Blocked => !Check.TooDeep.IsEmpty || Burns && Check.Apart.IsEmpty;
     }
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
@@ -54,10 +54,8 @@ namespace SpaceJunkyard.Presentation
         private PartStand _stand;
         private bool _loose;
 
-        // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not. Nothing
-        // holds on to the misplaced parts.
-        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose,
-            in PartSet misplaced = default)
+        // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not.
+        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose)
         {
             var field = ShipClay.Build(ship);
             var hand = new HandSeat { _ground = new Footing { Clay = new ClayField { Blend = field.Blend } }, _loose = loose };
@@ -66,11 +64,6 @@ namespace SpaceJunkyard.Presentation
             for (int i = 0, piece = 0; i < pieces.Length; i++)
             {
                 pieces[i] = ShipClay.IsPiece(ship.Parts[i]) ? piece++ : -1;
-            }
-            var stray = new PartSet();
-            for (var i = misplaced.Next(-1); i < pieces.Length; i = misplaced.Next(i))
-            {
-                stray.Add(pieces[i]);
             }
             var held = new PartSet();
             foreach (var part in load)
@@ -84,7 +77,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                if (attached.Contains(i) && !stray.Contains(i))
+                if (attached.Contains(i))
                 {
                     hand._attached.Add(hand._ground.Clay.Pieces.Length);
                 }
@@ -114,7 +107,9 @@ namespace SpaceJunkyard.Presentation
         {
             var stance = Stance.New(_stand);
             stance.Place = place;
-            return new Held { Pose = new Pose(place, Quaternion.identity), Stance = stance };
+            var held = new Held { Pose = new Pose(place, Quaternion.identity), Stance = stance };
+            held.Check.Apart.Add(_ground.Clay.Pieces.Length);
+            return held;
         }
 
         // Under a finger that looks this way from here. Beside the clay it is pulled to it from this near.
@@ -164,10 +159,15 @@ namespace SpaceJunkyard.Presentation
                 var place = from + before * sight;
                 held.Pose.position += (Vector3)(place - held.Stance.Place);
                 held.Stance.Place = place;
-                held.Covered = held.Burns = false;
+                held.Covered = false;
                 held.Off = default;
-                held.Check = default;
-                return TryKeep(ref held) ? held : last;
+                if (!TryKeep(ref held))
+                {
+                    return last;
+                }
+                // Clay beside the finger can still be in the way of the part.
+                Judge(ref held);
+                return held;
             }
             held.Pose = _ground.At(from + at * sight, ref held.Stance, _stand);
             if (!TryKeep(ref held))
@@ -203,6 +203,32 @@ namespace SpaceJunkyard.Presentation
             held.Pose.position = place.Center;
             held.Check = place.Check;
             held.Burns = _ground.Burns(held.Pose, _stand);
+            Bridge(ref held);
+        }
+
+        // Just where it is.
+        private readonly void Judge(ref Held held)
+        {
+            var ship = Loaded(held.Pose, out var along);
+            var bodies = new FixedList512Bytes<PartSet>();
+            bodies.Add(along);
+            held.Check = new SeatSearch(ship, _attached).Check(bodies);
+            held.Burns = _ground.Burns(held.Pose, _stand);
+            Bridge(ref held);
+        }
+
+        // Soft clay also holds across a small gap. What launch lets fly may not look loose in the hand.
+        private readonly void Bridge(ref Held held)
+        {
+            if (held.Check.Apart.IsEmpty)
+            {
+                return;
+            }
+            var ship = Loaded(held.Pose, out var along);
+            if ((along & ~new ShipAttachment(ship).Attach(known: _attached)).IsEmpty)
+            {
+                held.Check.Apart = default;
+            }
         }
 
         // The clay of the ship with the load on it, the part in hand here.
@@ -232,14 +258,9 @@ namespace SpaceJunkyard.Presentation
 
             public void Execute()
             {
-                var ship = Seat.Loaded(Pose, out var along);
-                var bodies = new FixedList512Bytes<PartSet>();
-                bodies.Add(along);
-                Result.Value = new Held
-                {
-                    Pose = Pose, OnClay = true, Burns = Seat._ground.Burns(Pose, Seat._stand),
-                    Check = new SeatSearch(ship, Seat._attached).Check(bodies)
-                };
+                var held = new Held { Pose = Pose, OnClay = true };
+                Seat.Judge(ref held);
+                Result.Value = held;
             }
         }
 

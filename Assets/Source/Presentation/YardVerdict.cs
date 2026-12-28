@@ -8,10 +8,8 @@ namespace SpaceJunkyard.Presentation
     internal struct YardVerdict
     {
         internal ShipInspection Inspection;
-        // The names of its misplaced parts by what is wrong with them, each once.
+        // The names of its loose parts, each once.
         internal List<string> Loose;
-        internal List<string> TooDeep;
-        internal List<string> Burning;
         // Only the hull.
         internal bool Bare;
         // Not the ship that came for a refit any more.
@@ -20,21 +18,24 @@ namespace SpaceJunkyard.Presentation
         internal void Note(ShipBlueprint blueprint, in ShipInspection inspection)
         {
             Inspection = inspection;
-            Loose = Names(blueprint, inspection.Loose | inspection.Places.Apart);
-            TooDeep = Names(blueprint, inspection.Places.TooDeep);
-            Burning = Names(blueprint, inspection.Places.Burning);
+            Loose = new List<string>();
+            for (var i = 0; i < blueprint.Parts.Count; i++)
+            {
+                var id = blueprint.Parts[i].Id;
+                if (inspection.Loose.Contains(i) && !Loose.Contains(id))
+                {
+                    Loose.Add(id);
+                }
+            }
         }
 
         // Everything between this design and a launch, errors first.
         internal readonly List<YardMessage> Problems(ILocalizer text, ShipCatalog catalog, bool refit)
         {
             var messages = new List<YardMessage>();
-            foreach (var (key, parts) in new[] { ("yard.loose", Loose), ("yard.deep", TooDeep), ("yard.burns", Burning) })
+            if (Loose.Count > 0)
             {
-                if (parts.Count > 0)
-                {
-                    Add(MessageLevel.Error, text.Format(key, "parts", string.Join(", ", parts.ConvertAll(id => ModuleName(text, id)))));
-                }
+                Add(MessageLevel.Error, text.Format("yard.loose", "parts", string.Join(", ", Loose.ConvertAll(id => ModuleName(text, id)))));
             }
             if (Inspection.WingsBlocked)
             {
@@ -73,19 +74,6 @@ namespace SpaceJunkyard.Presentation
             {
                 messages.Add(new YardMessage(level, words));
             }
-        }
-
-        private static List<string> Names(ShipBlueprint blueprint, in PartSet parts)
-        {
-            var names = new List<string>();
-            for (var i = parts.Next(-1); i < blueprint.Parts.Count; i = parts.Next(i))
-            {
-                if (!names.Contains(blueprint.Parts[i].Id))
-                {
-                    names.Add(blueprint.Parts[i].Id);
-                }
-            }
-            return names;
         }
 
         // A part that only came as data has no translation. Its ID is better than an error.

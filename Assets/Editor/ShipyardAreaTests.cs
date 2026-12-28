@@ -315,7 +315,9 @@ namespace SpaceJunkyard.Tests
                 yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.5f);
                 AssertUnder(edge, index, "The part stays under the finger");
                 Touch(0, edge, TouchPhase.Ended);
-                Assert.AreEqual(home, Part(index).Position, "It cannot stay beside the ship");
+                Assert.Greater(Vector3.Distance(home, Part(index).Position), 0.5f, "It stays beside the ship");
+                Press("undo");
+                Assert.AreEqual(home, Part(index).Position);
 
                 // Away from the edge nothing slides.
                 look = LookPoint();

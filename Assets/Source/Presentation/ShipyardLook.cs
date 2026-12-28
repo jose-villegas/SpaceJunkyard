@@ -9,7 +9,6 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private Material _handDepth;
 
         private readonly HandLook _look = new();
-        private readonly YardPlaces _places = new();
         private HandClay _handClay;
         private StrayClay _strays;
         // The clay of the ship as it is drawn. Everything but the picture goes by the field itself.
@@ -24,7 +23,8 @@ namespace SpaceJunkyard.Presentation
         // The part that is seen, and the draft as it was let go in.
         private int _lookedAt;
         private int _lookedIn = -1;
-        // The draft that the places were judged in.
+        // The parts that do not hold on to the ship, and the draft that they were looked up in.
+        private PartSet _loose;
         private int _placed = -1;
         // Where the finger points, now and as the part was last carried.
         private Vector3 _points;
@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Presentation
 
         private void TakeLook(ShipLoad load)
         {
-            _look.Take(_draft.Blueprint, load.Parts, _places.Off.Contains(load.Part));
+            _look.Take(_draft.Blueprint, load.Parts, _loose.Contains(load.Part));
             _handClay.Take(_draft.Blueprint, load.Parts);
             _lookedAt = load.Part;
         }
@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Presentation
             if (_look.Any)
             {
                 _look.Frame(_holding ? _stay.Shown.Pose : PoseOf(_lookedAt),
-                    _holding ? _stay.Shown.Fits : !_places.Off.Contains(_lookedAt), seconds);
+                    _holding ? _stay.Shown.Fits : !_loose.Contains(_lookedAt), seconds);
             }
             ShowStrays();
             if (!_look.Any)
@@ -77,7 +77,7 @@ namespace SpaceJunkyard.Presentation
         private void ShowStrays()
         {
             _strays.Update();
-            _strays.Want(_draft.Blueprint, _holding ? _places.Off & ~_look.Load : _places.Off);
+            _strays.Want(_draft.Blueprint, _holding ? _loose & ~_look.Load : _loose);
             if (!_strays.Waits)
             {
                 _returns = -1;
@@ -86,7 +86,7 @@ namespace SpaceJunkyard.Presentation
             Redraw();
             var shown = _strays.Shown(_draft.Blueprint);
             var taken = _holding && _look.Any && shown.Contains(_lookedAt);
-            var returned = (shown & ~_places.Off).IsEmpty || Joined(ref _returns);
+            var returned = (shown & ~_loose).IsEmpty || Joined(ref _returns);
             if (returned && _strays.Ready && (!taken || _handClay.Ready))
             {
                 _strays.Swap(_draft.Blueprint);
@@ -137,7 +137,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Redraw()
         {
-            _away = _strays.Shown(_draft.Blueprint) & _places.Off;
+            _away = _strays.Shown(_draft.Blueprint) & _loose;
             var field = _look.Field(_field, _off, PiecesOf(_away));
             // A rebuild already waiting for the workers must still happen.
             _dirty |= field.Blend != _drawn.Blend || field.Pieces != _drawn.Pieces;

@@ -665,7 +665,7 @@ namespace SpaceJunkyard.Presentation
             var carried = _carry.Finish(_draft.Blueprint, out var attached, out var loose);
             // Nothing hangs on a new part, not even what was loose where it comes by.
             _load = new ShipLoad(_draft.Blueprint, _selected, _new ? null : carried);
-            _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached, loose, _places.Off);
+            _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached, loose);
             var stands = _seat.Stand(_load.From);
             _held = stands;
             if (_holding)

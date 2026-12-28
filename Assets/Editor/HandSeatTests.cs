@@ -42,7 +42,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // All over Mochi: what is let go there passes the check of the whole ship.
+        // All over Mochi and beside it: what is let go there passes the check of the whole ship, and holds just where it seemed to.
         [Test]
         public void WhereAPartFitsItMayStay([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
         {
@@ -57,19 +57,20 @@ namespace SpaceJunkyard.Tests
                 {
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
                     on += held.OnClay ? 1 : 0;
+                    (ship.Parts[part].Position, ship.Parts[part].Rotation) = (held.Pose.position, held.Pose.rotation);
+                    Assert.AreEqual(held.Check.Apart.IsEmpty, ShipAttachment.Loose(ship).IsEmpty, $"{across}, {up}: Launch says the same");
                     if (!held.Fits)
                     {
                         continue;
                     }
                     fits++;
-                    (ship.Parts[part].Position, ship.Parts[part].Rotation) = (held.Pose.position, held.Pose.rotation);
                     var field = ShipClay.Build(ship);
                     var moved = new PartSet();
                     moved.Add(field.Pieces.Length - 1);
                     var bodies = new FixedList512Bytes<PartSet>();
                     bodies.Add(moved);
-                    Assert.IsTrue(Seat.Check(field, ~moved, bodies).Valid, $"{across}, {up}");
-                    Assert.IsTrue(ShipPlaces.Of(ship).Valid, $"{across}, {up}: Launch says the same");
+                    var check = Seat.Check(field, ~moved, bodies);
+                    Assert.IsTrue((check.Outside | check.TooDeep).IsEmpty, $"{across}, {up}");
                 }
             }
             Assert.Greater(on, 100);
@@ -202,7 +203,7 @@ namespace SpaceJunkyard.Tests
                 left = held.OnClay ? 0 : up;
                 if (left != 0)
                 {
-                    Assert.IsFalse(held.Fits, "Nothing to stand on");
+                    Assert.AreEqual(float3.zero, held.Off, "Nothing draws it to the clay any more");
                     Assert.AreEqual(turn, held.Pose.rotation, "As it was turned");
                     var off = held.Stance.Place - from;
                     Assert.Less(math.length(off - math.dot(off, eye.Sight) * eye.Sight), 1e-3f, "Under the finger");
