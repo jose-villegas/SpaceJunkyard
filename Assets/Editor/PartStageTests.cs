@@ -36,8 +36,8 @@ namespace SpaceJunkyard.Tests
                 foreach (PartStage.Spot spot in Enum.GetValues(typeof(PartStage.Spot)))
                 {
                     Assert.Greater(Covered(stage.OnShip(id, "", spot, Vector2.zero, Pixels, out var words)), 0.05f, $"{id} {spot}");
-                    // On top a booster would leave the build area.
-                    var refused = id == ShipClay.Booster && spot == PartStage.Spot.Top;
+                    // On top the two thickest would leave the build area.
+                    var refused = id is ShipClay.Booster or "hold.large" && spot == PartStage.Spot.Top;
                     Assert.AreEqual(refused, words.StartsWith("No place here: outside"), $"{id} {spot}: {words}");
                     Assert.AreEqual(refused, words.StartsWith("No place"), $"{id} {spot}: {words}");
                     var gap = float.MaxValue;
@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Tests
                         float3 place = stage.Pivot.parent.TransformPoint(foot);
                         gap = math.min(gap, math.min(ShipSolid.Hull.Distance(place), math.min(ShipSolid.Deck.Distance(place), ShipSolid.Fin.Distance(place))));
                     }
-                    Assert.IsTrue(refused || math.abs(gap) < 0.015f, $"{id} {spot}: the marks go along to the ship, {gap}");
+                    Assert.IsTrue(refused || math.abs(gap) < 0.01f, $"{id} {spot}: the marks go along to the ship, {gap}");
                     Assert.IsTrue(refused || !words.StartsWith("-"), $"{id} {spot}: {words}");
                 }
             }
