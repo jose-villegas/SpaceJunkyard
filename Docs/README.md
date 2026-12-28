@@ -54,7 +54,7 @@ A change that needs one of these orders has to declare it.
 | The result is the same at every speed | At 120×, one step can cover 40 seconds. Work out the whole step, never count frames |
 | Only `LedgerSystem` moves money | Every deal has a number, so asking twice pays once, also after loading |
 | The screen asks, the simulation decides | `ShipLaunch` and `ShipRefit` carry a `Deal` and get an answer, with a `Refusal` as the reason. An order gets none: the panels ask `CollectRequest.Check` first, through `SalvageHudSystem.TryOrderBlock`, and a `CollectRequest` that does not fit is dropped in silence |
-| Stored IDs and numbers keep their meaning | Module IDs, station IDs and enum numbers are in saved games. Add at the end, never rename or reuse. `GameSave` says when its version has to go up. Older saves are not converted then: one that cannot be read is set aside, and the player starts a new game |
+| Stored IDs and numbers keep their meaning | Module IDs, station IDs and enum numbers are in saved games. Add at the end, never rename or reuse. `GameSave` says when its version has to go up. Older saves are not converted. What happens to one that cannot be read is told in [Orbital salvage](Salvage/README.md#your-game-is-kept) |
 | No rule assumes Mochi | Designs have up to 128 parts, any shape and any weight |
 | It fits a small phone in 19 languages | Panels are tested at that size |
 
