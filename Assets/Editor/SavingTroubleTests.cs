@@ -420,7 +420,8 @@ namespace SpaceJunkyard.Tests
         {
             var (at, start) = (Lines()[3].worldBound.center, rows.scrollOffset.y);
             Touch(0, at, TouchPhase.Began);
-            foreach (var way in new[] { 12, 20, 40 })
+            // The first step is one that only the line notices, as with a slow finger.
+            foreach (var way in new[] { 9, 20, 40 })
             {
                 Touch(0, at + new Vector2(0, way), TouchPhase.Moved);
             }
