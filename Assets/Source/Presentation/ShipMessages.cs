@@ -11,6 +11,9 @@ namespace SpaceJunkyard.Presentation
     // already says only counts on the icon.
     internal sealed class ShipMessages : IDisposable
     {
+        // Each try measures the words, so not in every frame.
+        private const double TrySeconds = 0.25;
+
         private readonly SalvageHudSystem _bridge;
         private readonly AutoSaveSystem _saving;
         private readonly MessageList.Line _stuck;
@@ -32,10 +35,11 @@ namespace SpaceJunkyard.Presentation
         private bool _covered;
         // It cannot save, and nobody has read so yet.
         private bool _unheard;
+        private double _nextTry;
 
         internal MessageList List { get; }
-        // For what must be read though the list is folded. Says whether there was room.
-        internal Func<MessageLevel, string, Func<bool>, bool> Toast { private get; set; }
+        // For what must be read though the list is folded.
+        internal ScreenToast Toast { private get; set; }
         internal bool HasReceipt => _paid.Counts;
         internal PopUp Receipt => _paid.View;
         internal bool ReceiptLeaving => !Receipt.Shown && (Receipt.Running || _paid.Place.layout.height > 0.5f);
@@ -113,11 +117,26 @@ namespace SpaceJunkyard.Presentation
             SayAloud();
         }
 
-        // Lost progress is worth more than a badge. Another toast may stand there first, so it tries again.
+        // Lost progress is worth more than a badge. It tries until there was room for it and nothing took its place.
         private void SayAloud()
         {
-            if (_unheard && !_covered &&
-                (_unsaved.Shown || Toast(MessageLevel.Error, _text.Get("hud.cannotSave"), () => _saving.Failing)))
+            _unheard &= !_unsaved.Shown;
+            if (!_unheard)
+            {
+                Toast.Withdraw();
+                return;
+            }
+            var now = Time.realtimeSinceStartupAsDouble;
+            if (!_covered && now >= _nextTry)
+            {
+                _nextTry = now + TrySeconds;
+                Toast.Tell(MessageLevel.Error, _text.Get("hud.cannotSave"), Hear);
+            }
+        }
+
+        private void Hear(MessageEnd why)
+        {
+            if (why is MessageEnd.Over or MessageEnd.SentAway)
             {
                 _unheard = false;
             }

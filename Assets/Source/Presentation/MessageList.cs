@@ -58,7 +58,7 @@ namespace SpaceJunkyard.Presentation
                 if (_tight != value)
                 {
                     _tight = value;
-                    if (value)
+                    if (value && !_byHand)
                     {
                         _latest ??= _lines.Find(line => line.Shown);
                     }

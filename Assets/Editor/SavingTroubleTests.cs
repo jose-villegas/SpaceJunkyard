@@ -243,6 +243,177 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Folded, on the smallest phone. An answer to a tap comes first, and "Can't save" comes again until somebody has read it.
+        [UnityTest]
+        public IEnumerator AnAnswerComesBeforeThatItCannotSave()
+        {
+            yield return new EnterPlayMode();
+            var disk = new GameAutoSaveTests.StubbornBackend();
+            GameStore.Use(disk);
+            yield return LaunchMochi();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var reduced = UiMotion.Reduced;
+            const string answer = "No buyer. The ship keeps trying";
+            try
+            {
+                // Without the beat of a sign close by, every tap has an answer in words.
+                UiMotion.Reduced = true;
+                yield return FoldMessagesOnAPhone(commands, ship);
+                var toast = _flight.Q<PopUp>("screen-toast");
+                var collect = _flight.Q<Button>("collect");
+                var came = 0;
+                toast.Comes += () => came++;
+                bool Shows(string words) => toast.Shown && toast.Q<RoleText>(className: "words").Words == words;
+
+                // The clock takes all of the room above.
+                var clock = _flight.Q("simulation-panel");
+                var width = _flight.Q<SafeArea>().layout.width;
+                clock.style.maxWidth = clock.style.width = width;
+                clock.style.minHeight = 130;
+                yield return Within(5, () => clock.layout.width > width - 1 && clock.layout.height > 129);
+                yield return FailOnce(disk);
+                yield return NextTry(() => Saving.Failing);
+                yield return Holds(() => !toast.Shown, "There is no room");
+                SetPhase(ship, CollectionPhase.NoBuyer);
+                yield return Within(5, () => !collect.enabledSelf);
+                TapRefusal(collect);
+                Assert.IsFalse(toast.Shown);
+                clock.style.maxWidth = clock.style.width = clock.style.minHeight = StyleKeyword.Null;
+                yield return Within(5, () => toast.Shown);
+                Assert.IsTrue(Shows(answer), "It silences the answer");
+                toast.Leave(MessageEnd.SentAway, true);
+                yield return Within(5, () => Shows(CannotSave));
+
+                // It has its time, and the tries that go on do not add to it.
+                var left = toast.SecondsLeft;
+                yield return Holds(() => Shows(CannotSave), "Its own time");
+                Assert.Less(toast.SecondsLeft, left, "It never leaves");
+                TapRefusal(collect);
+                Assert.IsTrue(Shows(answer), "An answer takes its place");
+                toast.Kept = true;
+                yield return Holds(() => Shows(answer), "And keeps it");
+                toast.Leave(MessageEnd.SentAway, true);
+                yield return Within(5, () => Shows(CannotSave));
+
+                // Another ship takes it away unread.
+                toast.Kept = true;
+                SetPhase(ship, CollectionPhase.Idle);
+                var other = AddShip(ship);
+                HoldBattery(other);
+                var before = came;
+                using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+                selection.SetSingleton(new ShipSelection { Ship = other });
+                yield return Within(5, () => came > before && Shows(CannotSave));
+
+                // Now somebody reads it to its end.
+                for (var i = 0; i < 80 && toast.Shown; i++)
+                {
+                    toast.Pass(0.25);
+                }
+                Assert.IsFalse(toast.Shown);
+                var refused = disk.Refused;
+                yield return NextTry(() => disk.Refused > refused);
+                yield return Holds(() => !toast.Shown, "It was read");
+
+                // Once saving works again it leaves, but an answer in its place stays.
+                yield return FailAgain(disk);
+                yield return Within(5, () => Shows(CannotSave));
+                SetPhase(other, CollectionPhase.NoBuyer);
+                yield return Within(5, () => !collect.enabledSelf);
+                TapRefusal(collect);
+                Assert.IsTrue(Shows(answer));
+                toast.Kept = true;
+                disk.Full = false;
+                yield return NextTry(() => !Saving.Failing);
+                yield return Holds(() => Shows(answer), "The answer has nothing to do with saving");
+                toast.Leave(MessageEnd.SentAway, true);
+                SetPhase(other, CollectionPhase.Idle);
+                yield return FailAgain(disk);
+                yield return Within(5, () => Shows(CannotSave));
+                toast.Kept = true;
+                disk.Full = false;
+                yield return NextTry(() => !Saving.Failing);
+                yield return Within(2, () => !toast.Shown);
+
+                // So it does once the list says the same.
+                yield return FailAgain(disk);
+                yield return Within(5, () => Shows(CannotSave));
+                toast.Kept = true;
+                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Within(2, () => !toast.Shown);
+                Assert.AreEqual(CannotSave, Said());
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AfterTheYardItSaysAgainThatItCannotSave()
+        {
+            yield return new EnterPlayMode();
+            var disk = new GameAutoSaveTests.StubbornBackend();
+            GameStore.Use(disk);
+            yield return LaunchMochi();
+            var ship = Ship(World);
+            yield return Sell(ship, 5);
+            HoldBattery(ship);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var view = Camera.main;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                yield return FoldMessagesOnAPhone(commands, ship);
+                var toast = _flight.Q<PopUp>("screen-toast");
+                yield return FailOnce(disk);
+                yield return NextTry(() => toast.Shown);
+                toast.Kept = true;
+                yield return OpenBay();
+                Assert.IsFalse(toast.Shown, "Not under the yard");
+                Press("cancel");
+                yield return LeaveBay();
+                yield return Within(5, () => toast.Shown);
+                Assert.AreEqual(CannotSave, toast.Q<RoleText>(className: "words").Words);
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                view.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // The player folds the list on the smallest phone at the largest size. That takes a line to tap away.
+        private IEnumerator FoldMessagesOnAPhone(UIDocument commands, Entity ship)
+        {
+            _root = _flight;
+            UiSize.Choose(130);
+            yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+            yield return CloseShip();
+            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return Within(5, () => Said().Contains(Stuck));
+            SpaceJunkyardTests.Submit(MessageIcon);
+            SetPhase(ship, CollectionPhase.Idle);
+            yield return LayoutSettles();
+            Assert.AreEqual(("", PanelSize.Icon), (Said(), SizeOf(_flight.Q("message-panel"))), "Folded");
+        }
+
+        // Another outage, after a save that works.
+        private static IEnumerator FailAgain(GameAutoSaveTests.StubbornBackend disk)
+        {
+            disk.Full = false;
+            yield return NextTry(() => !Saving.Failing && Saving.Problem == null);
+            yield return FailOnce(disk);
+            yield return NextTry(() => Saving.Failing);
+        }
+
         // The most there can be to say at once, on the smallest phone at the largest size, in the language with the longest words.
         [UnityTest]
         public IEnumerator FourMessagesAndTheShipMakeRoomForEachOther()
@@ -376,16 +547,7 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
 
                 // The wheel, and a receipt that changes its height afterwards.
-                var bottom = rows.scrollOffset.y;
-                using (var wheel = WheelEvent.GetPooled(new Event
-                {
-                    type = EventType.ScrollWheel, mousePosition = rows.worldBound.center, delta = new Vector2(0, -2)
-                }))
-                {
-                    _root.panel.visualTree.SendEvent(wheel);
-                }
-                held = rows.scrollOffset.y;
-                Assert.Less(held, bottom - 10, "The wheel scrolls");
+                held = Wheel(rows);
                 var height = above.layout.height;
                 text.Use(text.Source);
                 yield return Within(5, () => above.layout.height < height - 3 && IsOpen(above));
@@ -396,6 +558,15 @@ namespace SpaceJunkyard.Tests
                 Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "A receipt of another height brings the list back");
                 SetPhase(entity, CollectionPhase.NoBuyer);
                 yield return Within(5, () => Inside(rows.worldBound, Lines()[3].worldBound));
+
+                // Room for one line only is no news either.
+                yield return Fold(resources, "ship-toggle", PanelSize.Line);
+                yield return Arrive();
+                held = Wheel(rows);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                yield return Arrive();
+                Assert.AreEqual(4, Lines().Count);
+                Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The ship's panel brings the list back");
             }
             finally
             {
@@ -404,6 +575,21 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
             }
+        }
+
+        // One turn towards the lines above, and where the list is then.
+        private float Wheel(ScrollView rows)
+        {
+            var bottom = rows.scrollOffset.y;
+            using (var wheel = WheelEvent.GetPooled(new Event
+            {
+                type = EventType.ScrollWheel, mousePosition = rows.worldBound.center, delta = new Vector2(0, -2)
+            }))
+            {
+                _root.panel.visualTree.SendEvent(wheel);
+            }
+            Assert.Less(rows.scrollOffset.y, bottom - 10, "The wheel scrolls");
+            return rows.scrollOffset.y;
         }
 
         // The receipt leaves, and that of the next sale begins to open.
