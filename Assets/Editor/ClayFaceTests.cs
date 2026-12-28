@@ -766,7 +766,8 @@ namespace SpaceJunkyard.Tests
                 }, 2, false);
                 Assert.IsTrue(Shown(tile) && tile.enabledSelf, "One more can be bought");
                 Assert.IsNotNull(ClayFaces.Colour(tile));
-                AssertWork("First offer", 3);
+                // Two tiles, and their signs twice: 16 points are 23 or 24 pixels here, depending on where a sign lies.
+                AssertWork("First offer", 4);
                 Assert.AreEqual(0, _flat, "Frames in which a tile or anything else was flat");
 
                 // A look that nothing on this screen has asked for before.

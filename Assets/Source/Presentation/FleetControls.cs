@@ -93,6 +93,7 @@ namespace SpaceJunkyard.Presentation
             _again.clicked += Buy;
             _toggle.Tapped += PreferList;
             _list.Changed += MakeRoom;
+            _list.Moved += Reveal;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
             _refusal.RegisterCallback<GeometryChangedEvent>(Measure);
@@ -114,6 +115,7 @@ namespace SpaceJunkyard.Presentation
         {
             _question.Dispose();
             _list.Changed -= MakeRoom;
+            _list.Moved -= Reveal;
             _list.Dispose();
             _toggle.Tapped -= PreferList;
             _again.clicked -= Buy;
@@ -370,7 +372,8 @@ namespace SpaceJunkyard.Presentation
             MakeRoom();
         }
 
-        // It opens at the ship in view, also when the flight begins with it open.
+        // It opens at the ship in view, also when the flight begins with it open. On a phone it only opens once the first layout has
+        // told that it is one.
         private void Reveal()
         {
             if (_toggle.Size == PanelSize.Open)

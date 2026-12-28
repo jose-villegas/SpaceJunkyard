@@ -57,6 +57,8 @@ namespace SpaceJunkyard.Presentation
 
         // Its height changed or will.
         internal event Action Changed;
+        // It lies on another screen, or on its first, and its pictures in other rows.
+        internal event Action Moved;
 
         // Of the open panel, once it has grown.
         internal float Height { get; private set; } = Rim + Pitch;
@@ -140,6 +142,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _measured = now;
                 Fit(true);
+                Moved?.Invoke();
             }
         }
 
