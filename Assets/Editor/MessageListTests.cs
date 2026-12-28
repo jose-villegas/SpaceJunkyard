@@ -127,6 +127,14 @@ namespace SpaceJunkyard.Tests
             {
                 CheckSeen(line, "three lines");
             }
+
+            // With all of them in sight there is nothing to scroll, so up and down on a line is for the game.
+            var at = Lines()[2].worldBound.center;
+            Touch(0, at, TouchPhase.Began);
+            Touch(0, at + new Vector2(0, 12), TouchPhase.Moved);
+            Assert.IsTrue(_flight.Q("space").HasPointerCapture(PointerId.touchPointerIdBase), "The game gets the finger");
+            Touch(0, at + new Vector2(0, 12), TouchPhase.Ended);
+            Assert.AreEqual(3, Lines().Count);
         }
 
         // The state line on the open panel says it, so the same words do not also come as a message.

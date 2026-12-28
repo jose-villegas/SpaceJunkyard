@@ -521,7 +521,7 @@ namespace SpaceJunkyard.Tests
                 // A finger scrolls while the next one opens, and lifts before it is open.
                 yield return SellAgain(entity, above, 4);
                 yield return Within(5, () => above.layout.height > 5);
-                var held = Grab(rows);
+                var held = Grab(rows, 12);
                 yield return LayoutSettles();
                 Assert.IsFalse(IsOpen(above), "It still opens");
                 Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The receipt pulls the list from under the finger");
@@ -536,7 +536,7 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
 
                 // Even a new error waits for the finger.
-                held = Grab(rows);
+                held = Grab(rows, 9);
                 var said = Said();
                 SetPhase(entity, CollectionPhase.NoFuelRoute);
                 yield return Within(5, () => Said() != said);
@@ -604,15 +604,16 @@ namespace SpaceJunkyard.Tests
         }
 
         // A finger lands on the line at the bottom and scrolls up to those above it. It stays down.
-        private float Grab(ScrollView rows)
+        private float Grab(ScrollView rows, float first)
         {
             var (at, start) = (Lines()[3].worldBound.center, rows.scrollOffset.y);
             Touch(0, at, TouchPhase.Began);
-            foreach (var way in new[] { 12, 20, 30 })
+            foreach (var way in new[] { first, 20, 30 })
             {
                 Touch(0, at + new Vector2(0, way), TouchPhase.Moved);
             }
-            Assert.Less(rows.scrollOffset.y, start - 25, "The finger scrolls");
+            Assert.AreEqual(start - 30, rows.scrollOffset.y, 1, $"The list keeps to the finger, first step {first}");
+            Assert.IsFalse(_flight.Q("space").HasPointerCapture(PointerId.touchPointerIdBase), "The game gets nothing of it");
             return rows.scrollOffset.y;
         }
 
