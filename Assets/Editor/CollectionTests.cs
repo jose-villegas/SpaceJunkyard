@@ -381,6 +381,63 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0.6, manager.GetComponentData<Collector>(ship).PickupIn, 0.01);
         }
 
+        // Dark until 1, light until 2.5, dark until 5, light until 8. A battery that lasts a second in the dark has the ship work
+        // until 0.25, from 1.5 to 3.5 and from 5.5 on.
+        [TestCase(1)]
+        [TestCase(8)]
+        [TestCase(64)]
+        public void Energy_TwoBlackoutsInOneStepLeaveThreeStretchesOfWork(int steps)
+        {
+            using var world = new Unity.Entities.World("Two blackouts");
+            var manager = world.EntityManager;
+            var (_, ship) = StartPickup(world);
+            manager.SetComponentData(ship, new ShipEnergy(1, 2, 1) { Remaining = 0.25 });
+            var order = manager.GetComponentData<Collector>(ship);
+            order.PickupIn = 0;
+            order.SecondsPerPiece = 0.8f;
+            manager.SetComponentData(ship, order);
+            var orbit = manager.GetComponentData<Orbiter>(ship);
+            // Straight above the middle of the way, so that the ship crosses both shadows at a right angle.
+            var sun = 50 * At(2.5);
+            manager.AddComponentData(Body(sun), new Sunlight { Range = 1100 });
+            Shade(-1, 1);
+            Shade(2.5, 5);
+            var pieces = manager.GetBuffer<GarbageInstanceEntry>(order.Target);
+            pieces.Clear();
+            for (var i = 0; i < 9; i++)
+            {
+                pieces.Add(new GarbageInstanceEntry(Entity.Null, GameWorld.Get<GameDynamics>(manager).ElapsedTime + 0.5));
+            }
+            for (var i = 0; i < steps; i++)
+            {
+                SolarTick(world, 8f / steps);
+            }
+            // Taken after 1.5, 2.3 and 3.1 seconds, and after 5.9, 6.7 and 7.5.
+            Assert.AreEqual(3, manager.GetBuffer<GarbageInstanceEntry>(order.Target).Length);
+            Assert.AreEqual(0.3, manager.GetComponentData<Collector>(ship).PickupIn, 0.05);
+
+            float3 At(double seconds)
+            {
+                var place = orbit;
+                return place.UpdateAngle(default, 59721, seconds);
+            }
+
+            Entity Body(float3 place)
+            {
+                var body = CreateBody(manager, 0);
+                manager.SetComponentData(body, LocalTransform.FromPosition(place));
+                return body;
+            }
+
+            void Shade(double from, double until)
+            {
+                const float up = 0.05f;
+                var middle = At((from + until) / 2);
+                manager.AddComponentData(Body(math.lerp(middle, sun, up)),
+                    new ShadowCaster { Radius = (1 - up) * math.distance(At(from), At(until)) / 2 });
+            }
+        }
+
         [Test]
         public void Energy_SuspendedOrbitDoesNotReusePreviousPickupTime()
         {

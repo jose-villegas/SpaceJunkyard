@@ -274,17 +274,16 @@ namespace SpaceJunkyard.World.Garbage
             }
             var until = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime - power.Unavailable;
             // One that has just arrived starts with the next step.
-            var worked = settled ? power.WorkSeconds - power.Earlier : 0;
-            if (settled && power.Break > 0)
+            if (!settled || power.Stretches.IsEmpty)
             {
-                // What settles during a blackout waits until the ship works again.
-                Collect(ref state, ref order, ref cargo, until - worked - power.Break, power.Earlier);
-                if (order.Target == Entity.Null)
-                {
-                    return;
-                }
+                Collect(ref state, ref order, ref cargo, until, 0);
+                return;
             }
-            Collect(ref state, ref order, ref cargo, until, worked);
+            // What settles during a blackout waits until the ship works again.
+            for (var i = 0; i < power.Stretches.Length && order.Target != Entity.Null; i++)
+            {
+                Collect(ref state, ref order, ref cargo, until - power.After(i), power.Stretches[i].y);
+            }
         }
 
         // Takes every cell that settled in time, each at its own moment, so the length of a step changes nothing. The ship

@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -170,9 +171,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         internal double WorkSeconds;
         // Since the ship last worked.
         internal double Unavailable;
-        // How much of the work came before the last break, and how long that was. Zero without one.
-        internal double Earlier;
-        internal double Break;
+        // The work in order, each stretch with the rest before it. The longest step is 40 seconds. Opening and folding the wings
+        // takes 16 of them for each blackout, and charging 2 with two sets of wings, so a battery has time for two, not for three.
+        internal FixedList128Bytes<double2> Stretches;
         internal bool StartedPowered;
         internal bool Sampled;
         internal bool StowOnArrival;
@@ -182,7 +183,12 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             StartedPowered = powered;
             WorkSeconds = powered ? seconds : 0;
-            Unavailable = Earlier = Break = 0;
+            Unavailable = 0;
+            Stretches = default;
+            if (WorkSeconds > 0)
+            {
+                Stretches.Add(new double2(0, WorkSeconds));
+            }
             Sampled = true;
             StowOnArrival = false;
             MissedLaunch = false;
@@ -196,13 +202,29 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             {
                 return;
             }
-            if (Unavailable > 0 && WorkSeconds > 0)
+            var last = Stretches.Length - 1;
+            // Only a step far longer than any in the game could fill the list. Its last stretches then count as one.
+            if (last < 0 || (Unavailable > 0 && Stretches.Length < Stretches.Capacity))
             {
-                Earlier = WorkSeconds;
-                Break = Unavailable;
+                Stretches.Add(new double2(Unavailable, work));
+            }
+            else
+            {
+                Stretches[last] += new double2(0, work);
             }
             WorkSeconds += work;
             Unavailable = 0;
+        }
+
+        // Seconds from the end of this stretch to the end of the last one.
+        internal readonly double After(int stretch)
+        {
+            var seconds = 0.0;
+            for (var i = stretch + 1; i < Stretches.Length; i++)
+            {
+                seconds += math.csum(Stretches[i]);
+            }
+            return seconds;
         }
     }
 }

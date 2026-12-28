@@ -556,11 +556,13 @@ namespace SpaceJunkyard.Tests
         [TestCase("no drive")]
         [TestCase("no battery")]
         [TestCase("no tank")]
+        // It still has the fuel for this trip.
+        [TestCase("too heavy")]
         public void AShipThatCanNoLongerFlyEndsItsFlightAndWaitsAtAHabitatForARefit(string change)
         {
             var game = Working();
             Until(game, () => Moment(game).Contains("Transferring coast"));
-            var changed = Catalog((ref ShipModule part) =>
+            var changed = change == "too heavy" ? JustTooHeavy() : Catalog((ref ShipModule part) =>
             {
                 part.BurnSeconds = change == "no drive" ? 0 : part.BurnSeconds;
                 part.EnergyCapacity = change == "no battery" ? 0 : part.EnergyCapacity;
@@ -1063,6 +1065,21 @@ namespace SpaceJunkyard.Tests
             }
             field.SetValue(catalog, modules);
             return catalog;
+        }
+
+        // Parts that weigh a little more than those with which Mochi still passes the yard.
+        private ShipCatalog JustTooHeavy()
+        {
+            for (var times = 1.1f; times < 30; times += 0.1f)
+            {
+                var catalog = Catalog((ref ShipModule part) => part.Weight *= times);
+                Assert.IsTrue(ShipBlueprintTests.Mochi().TryDerive(catalog, out var specs, out _));
+                if (!FirstTrip.CanFinish(specs))
+                {
+                    return catalog;
+                }
+            }
+            throw new AssertionException("Never too heavy");
         }
 
         private FleetTests Fleet()
