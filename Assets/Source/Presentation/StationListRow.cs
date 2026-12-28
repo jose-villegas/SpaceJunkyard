@@ -1,0 +1,90 @@
+using System;
+using SpaceJunkyard.World.Garbage;
+using Unity.Entities;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Presentation
+{
+    // One station: its sign opens the quote, its name shows the way there, and the arrow sends the ship.
+    internal sealed class StationListRow : VisualElement
+    {
+        private readonly VisualElement _sign = new() { pickingMode = PickingMode.Ignore };
+        private readonly Label _name = new() { pickingMode = PickingMode.Ignore };
+        private readonly StationFigure _money = new("kind-money");
+        private readonly StationFigure _time = new("kind-time");
+        private readonly StationFigure _fuel = new("kind-fuel");
+
+        internal Button Details { get; } = new();
+        internal Button Preview { get; } = new();
+        internal Button Send { get; } = new();
+        internal Entity Station { get; private set; }
+
+        internal StationListRow()
+        {
+            AddToClassList("station-row");
+            var bar = new VisualElement { pickingMode = PickingMode.Ignore };
+            bar.AddToClassList("station-bar");
+            Add(bar);
+            Details.AddToClassList("station-details");
+            _sign.AddToClassList("station-bead");
+            Details.Add(_sign);
+            Add(Details);
+
+            Preview.AddToClassList("station-preview");
+            var offer = Line("station-offer");
+            _name.AddToClassList("station-name");
+            offer.Add(_name);
+            offer.Add(_money);
+            var trip = Line("station-trip");
+            trip.Add(_time);
+            trip.Add(_fuel);
+            Add(Preview);
+
+            Send.AddToClassList("station-send");
+            Send.AddToClassList("does-go");
+            Add(Send);
+        }
+
+        private VisualElement Line(string name)
+        {
+            var line = new VisualElement { pickingMode = PickingMode.Ignore };
+            line.AddToClassList(name);
+            Preview.Add(line);
+            return line;
+        }
+
+        internal void Show(in PlaceRow row, OrderAction purpose, string name, int room, bool chosen)
+        {
+            Station = row.Station;
+            _name.text = name;
+            _time.Show(row.Routed ? StationFigure.Clock(row.Seconds) : "–");
+            _fuel.Show(row.Routed ? $"{row.Fuel}%" : "–");
+            ShowMoney(_money, row, purpose, room);
+            EnableInClassList("chosen", chosen);
+            EnableInClassList("off", row.Block != PlaceBlock.None);
+            var orders = purpose != OrderAction.None;
+            Send.style.display = orders ? DisplayStyle.Flex : DisplayStyle.None;
+            ButtonLock.Set(Send, row.Block == PlaceBlock.None);
+            Mark(_sign, purpose);
+        }
+
+        // What the order brings: money, or as many cells as the hold still takes.
+        internal static void ShowMoney(StationFigure figure, in PlaceRow row, OrderAction purpose, int room)
+        {
+            if (purpose == OrderAction.Collect)
+            {
+                figure.Show("kind-cargo", $"+{room}");
+                return;
+            }
+            figure.Show("kind-money", row.Money is { } money ? $"${money}" : "");
+        }
+
+        internal static void Mark(VisualElement sign, OrderAction purpose)
+        {
+            foreach (OrderAction each in Enum.GetValues(typeof(OrderAction)))
+            {
+                sign.EnableInClassList($"for-{each.ToString().ToLowerInvariant()}", each == purpose);
+            }
+        }
+    }
+}

@@ -22,6 +22,8 @@ namespace SpaceJunkyard.Presentation
         internal readonly int Fuel;
         // What the order costs or brings. Null while there is nothing to say.
         internal readonly long? Money;
+        // What one percent of a full tank costs there.
+        internal readonly double Rate;
 
         // No trip leads there, so there is neither a time nor a fuel figure.
         internal bool Routed => Block != PlaceBlock.NoRoute;
@@ -34,6 +36,7 @@ namespace SpaceJunkyard.Presentation
             // Only an order needs the way on to a depot as well.
             var fuel = purpose == OrderAction.None ? offer.Fuel : offer.Needed;
             Fuel = Percent(fuel, tank);
+            Rate = offer.FuelPrice * tank / 100;
             Money = purpose switch
             {
                 // Out of reach nobody knows what would be left in the tank.

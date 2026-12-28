@@ -24,6 +24,8 @@
     --cursor: rgb(255, 184, 44);
     --bar: rgb(20, 25, 68);
     --line: rgb(61, 71, 136);
+    /* A station that takes no order now. */
+    --row-off: rgb(51, 57, 82);
     --badge: rgb(17, 22, 58);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
@@ -85,6 +87,9 @@
     --energy: rgb(132, 177, 255);
     --fuel: rgb(217, 138, 71);
     --fuel-bar: rgb(201, 118, 47);
+    /* The part of the tank that a trip takes, and the stripes over it. */
+    --fuel-used: rgb(255, 189, 105);
+    --fuel-used-stripe: rgb(115, 59, 41);
     --cargo: rgb(216, 191, 152);
     --weight: rgb(197, 140, 255);
     --collect: rgb(255, 244, 214);
@@ -127,6 +132,7 @@
     --round-card: 21px;
     --round-big: 29px;
     --round-tile: 17px;
+    --round-row: 15px;
     /* The speed that is on, or comes next, in the corner of its panel. */
     --round-speed: 20px;
     --round-field: 20px;

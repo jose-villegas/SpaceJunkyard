@@ -95,6 +95,8 @@ namespace SpaceJunkyard.World.Garbage
         public double Needed;
         // For a tank that is full again after this trip.
         public long Price;
+        // Of the fuel there, for each unit.
+        public double FuelPrice;
         // For the cells aboard now.
         public long Income;
     }
@@ -183,6 +185,7 @@ namespace SpaceJunkyard.World.Garbage
             {
                 var left = math.max(0, craft.Fuel.Remaining - offer.Fuel);
                 offer.Price = FuelDepot.Bill(craft.Fuel.Capacity - left, place.FuelPrice);
+                offer.FuelPrice = place.FuelPrice;
             }
             if ((place.Roles & StationRoles.Buys) != 0)
             {

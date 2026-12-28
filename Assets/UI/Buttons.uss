@@ -138,6 +138,13 @@
     --kind: "none";
     -unity-background-image-tint-color: var(--locked-ink);
 }
+/* A station that takes no order now is as grey as its arrow, with all its figures. */
+.station-row.off .station-name, .station-row.off .station-figure {
+    color: var(--locked-ink);
+}
+.station-row.off .icon {
+    -unity-background-image-tint-color: var(--locked-ink);
+}
 /* A design that does not open lies flat. Only its bin can be pressed. */
 .faulty {
     background-color: var(--locked);

@@ -111,7 +111,8 @@ namespace SpaceJunkyard.Tests
         [TestCase("groove", "text text-quiet sign")]
         [TestCase("field", "text text-quiet sign warning info error-text")]
         [TestCase("tile", "text sign money over")]
-        [TestCase("hollow", "text energy fuel cargo collect sunlight")]
+        [TestCase("hollow", "text sign money energy fuel cargo collect sunlight")]
+        [TestCase("row-off", "locked-ink")]
         [TestCase("button", "button-ink button-ink-quiet text sign money over")]
         // Under the mouse.
         [TestCase("button-light", "button-ink button-ink-quiet text sign money over")]
