@@ -1,8 +1,8 @@
 # Parts
 
-![Three views of a booster in hand: on the side of the hull, farther aft, and see-through with a sign where it would sit too deep](place.webp)
+![Three views of a booster in hand: on the side of the hull, farther aft, and see-through over the cabin with the sign for a place past the build area](place.webp)
 
-*In hand: two places where the booster may stay, and one where it may not.*
+*In hand: two places where the booster may stay, and one past the build area, where it may not.*
 
 Every part has **two halves with one ID:** what it does is a module in the catalogue, what it looks like is a `.part` file.
 
@@ -39,7 +39,7 @@ A build stops if catalogue and part files do not match (`PartBuildCheck`). `Part
 |---|---|
 | A new ability | A field in `ShipModule`, its rule in `ShipSpecs.Add`, and a system that uses it |
 | A new kind in the filter | `PartKind`, added at the end, and a sign in `FilterIcon` |
-| A flame that does not leave along x | The import refuses it |
+| A flame that points another way | The import takes only one that leaves along x, at a place above zero |
 | Something that moves, like panels | A rig. Only `solar.wing` has one, and the check for room knows only its measures |
 
 **Limits of a file:** 8 KB, 8 shapes, 24 stamps, and no clay farther than 1.45 from the middle. `PartDefinition` explains every field. Sizes are full sizes in yard units, x along the part and y up.

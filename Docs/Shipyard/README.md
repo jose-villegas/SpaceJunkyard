@@ -79,7 +79,7 @@ The worst reason decides what the button looks like. `ShipInspection.State` hold
 - **Then it waits for the clay** of the last edit, but not for the lighter mesh. Money moves only after that.
 - `FirstTrip` tries every debris pocket as the first one, because the player may leave at any time. **It has a copy of the ring:** nine stations at radius 44. `ShipyardTests` compares it with the real scene, so both change together.
 
-**Who decides.** The yard asks, and `LedgerSystem` pays or refuses. It looks again at equipment and money, and for a refit also at the berth, the fuel and the cargo. It knows no clay: **loose parts and blocked wings are caught only by the yard.** Any new way to buy a design has to run `ShipCheck` first.
+**Who decides.** The yard asks, and `LedgerSystem` pays or refuses. It looks again at equipment and money, and for a refit also at the berth, the fuel and the cargo. **Three things are caught only by the yard:** loose parts and blocked wings, as the ledger knows no clay, and for a new ship also too little fuel for the first trip. Any new way to buy a design has to run `ShipCheck` and then `ShipInspection.Judge`, which looks at the fuel.
 
 A launch from the yard always starts a new game. The blueprint, its clay and the money left over go to SampleScene with it. A second ship is bought in flight instead, as a copy of one that already flies (`ShipLaunch.RequestTwin`).
 

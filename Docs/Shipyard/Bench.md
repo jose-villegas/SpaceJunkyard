@@ -18,7 +18,7 @@ How hands, keys and the view work in the [yard](README.md), and the dock behind 
 | Double tap on empty space, **Home** | The first view |
 | Wheel | Zoom. With a part in hand, how deep it sits. With an arrow or a ring in hand, the part goes up or down |
 | Right or middle mouse button | Pan |
-| Arrow keys, **Page Up**, **Page Down** | Every arrow and ring, in small steps |
+| Arrow keys, **Page Up**, **Page Down** | Every arrow and ring. A press moves the part by 0.05 units or turns it by 15° |
 | **Delete** or **Backspace**, **Ctrl+Z** | Remove, Undo |
 | **Esc** | Closes what is open, such as the list or a question |
 
