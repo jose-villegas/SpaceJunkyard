@@ -139,17 +139,10 @@ namespace SpaceJunkyard.Presentation
         {
             var handles = around.Handles;
             var arrow = around.Arrow > 0
-                ? Shared(name, Rect.MinMaxRect(handles.x - around.Arrow, around.Bench.yMin, handles.x + around.Arrow, handles.y)) : 0;
+                ? SafeArea.Overlap(name, Rect.MinMaxRect(handles.x - around.Arrow, around.Bench.yMin, handles.x + around.Arrow, handles.y)) : 0;
             var closest = Vector2.Max(name.min, Vector2.Min(name.max, handles));
             var ring = Mathf.Max(around.Ring - Vector2.Distance(closest, handles), 0) * name.width;
-            return Shared(name, around.Part) + Pressable * (Shared(name, around.Actions) + arrow) + ring;
-        }
-
-        // The area that two of them have in common.
-        private static float Shared(Rect a, Rect b)
-        {
-            return Mathf.Max(Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin), 0) *
-                Mathf.Max(Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin), 0);
+            return SafeArea.Overlap(name, around.Part) + Pressable * (SafeArea.Overlap(name, around.Actions) + arrow) + ring;
         }
     }
 }

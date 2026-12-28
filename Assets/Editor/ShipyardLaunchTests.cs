@@ -205,6 +205,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(usual, _root.Q<Label>("burn").text);
 
             // In the hand a part changes nothing yet.
+            Look(FromHigher);
+            yield return null;
             var booster = _yard.Draft.Blueprint.Parts.FindLastIndex(part => part.Id == "drive.booster");
             var home = Part(booster).Position;
             var outward = new Vector3(home.x, home.y, -3.4f);

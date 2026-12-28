@@ -54,7 +54,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         // The snapshot of a body dates from the last step. It or a parent may have been disabled since.
-        private static bool InOrbit(EntityManager manager, Entity ship)
+        internal static bool InOrbit(EntityManager manager, Entity ship)
         {
             if (!TryBody(manager, ship, out var body))
             {

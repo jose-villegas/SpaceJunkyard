@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         internal PartSet Apart;
         // Searches that came to no end. Each counts as clay that is not shared, so past zero the answer may be wrong.
         internal int Undecided;
+        // The steps of all searches, for this answer and for finding the place.
+        internal int Steps;
 
         internal readonly bool Valid => (Outside | TooDeep | Apart).IsEmpty;
     }

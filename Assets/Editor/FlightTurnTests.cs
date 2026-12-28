@@ -1061,12 +1061,7 @@ namespace SpaceJunkyard.Tests
                 update();
             }
             Turn();
-            var before = System.GC.GetAllocatedBytesForCurrentThread();
-            for (var frame = 0; frame < 200; frame++)
-            {
-                Turn();
-            }
-            Assert.AreEqual(before, System.GC.GetAllocatedBytesForCurrentThread());
+            NoGarbage.InFrames(200, _ => Turn());
         }
 
         // Three fingers open the cheats, which a player's game does not have.
