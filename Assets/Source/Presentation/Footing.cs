@@ -55,6 +55,8 @@ namespace SpaceJunkyard.Presentation
 
         // Without the part itself and whatever hangs on it.
         internal ClayField Clay;
+        // Pieces that do not hang on the hull themselves, so no part is seated on them.
+        internal PartSet Loose;
 
         // How far on this way the clay, the deck or the fin is. If there is none, false, with the nearest point to any of them
         // and how close that comes.
@@ -149,7 +151,7 @@ namespace SpaceJunkyard.Presentation
             ship.Pieces.Add(piece);
             var moved = new PartSet();
             moved.Add(last);
-            var place = new SeatSearch(ship, ~moved).Settle(moved, last, stance.Normal, default);
+            var place = new SeatSearch(ship, ~(moved | Loose)).Settle(moved, last, stance.Normal, default);
             part.position = place.Center;
             return place.Valid;
         }

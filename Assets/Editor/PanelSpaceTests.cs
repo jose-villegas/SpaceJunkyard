@@ -113,6 +113,53 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // At right angles, with its own panels clear of the standing ones. Launch finds this from the standing wing only.
+        [Test]
+        public void AMastInTheStandingPanelsShowsWhicheverWingIsInHand([Values(0, 1)] int standing)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Wing, new Vector3(0, 20, 0), Quaternion.Euler(90, 0, 0)));
+            ship.Parts.Insert(2 - standing, ShipLaunchTests.Part(ShipClay.Wing, new Vector3(0, 20.6f, 3)));
+            var (clay, wings) = (ShipClay.Build(ship), ShipClay.Masts(ship));
+            var clearance = new WingClearance { Field = clay, Wings = wings };
+            Assert.IsFalse(clearance.Hits(1 - standing) || clearance.Meets(0, 1));
+            Assert.IsTrue(clearance.Hits(standing));
+            using var looker = new Looker();
+            foreach (var held in new[] { 1 - standing, standing })
+            {
+                var found = looker.Look(clay, wings, held, -1);
+                Assert.AreEqual((standing, true, -1), (found.Side, found.Inside, found.Other), $"{held} in hand");
+                Assert.IsTrue(found.Fresh);
+            }
+        }
+
+        // Two wings anywhere, far above the ship. Either one in hand shows what launch would refuse, and nothing else.
+        [Test]
+        public void EitherWingInHandAgreesWithTheLaunchCheck()
+        {
+            var random = new Unity.Mathematics.Random(9);
+            var blocked = 0;
+            using var looker = new Looker();
+            for (var i = 0; i < 300; i++)
+            {
+                var ship = ShipBlueprintTests.Mochi();
+                ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+                for (var wing = 0; wing < 2; wing++)
+                {
+                    ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Wing, (Vector3)random.NextFloat3(-2.5f, 2.5f) + 20 * Vector3.up, random.NextQuaternionRotation()));
+                }
+                var (clay, wings) = (ShipClay.Build(ship), ShipClay.Masts(ship));
+                var expected = new WingClearance { Field = clay, Wings = wings }.Blocked();
+                blocked += expected ? 1 : 0;
+                for (var held = 0; held < 2; held++)
+                {
+                    Assert.AreEqual(expected, looker.Look(clay, wings, held, -1).Inside, $"{i}, {held} in hand: {JsonUtility.ToJson(ship)}");
+                }
+            }
+            Assert.That(blocked, Is.InRange(30, 270), "Both kinds");
+        }
+
         // The panels hit something exactly where the launch check says so, wherever the wings and one more part are.
         [Test]
         public void ItAgreesWithTheLaunchCheckEverywhere()

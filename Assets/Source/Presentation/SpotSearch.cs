@@ -30,6 +30,8 @@ namespace SpaceJunkyard.Presentation
         // The ship as it is, and how its clay melts with the part.
         private WingClearance _wings;
         private float _blend;
+        // Its pieces that do not hang on the hull, as at launch.
+        private PartSet _loose;
         // The part, wherever it is, and its mast if it is a wing.
         private ClayPiece _piece;
         private PartStand _stand;
@@ -120,6 +122,7 @@ namespace SpaceJunkyard.Presentation
         {
             var spot = new Spot();
             var openWings = !_wings.Blocked();
+            _loose = ~new ShipAttachment(_wings.Field).Attach();
             for (var i = 0; i < _likes.Length && !spot.Found; i++)
             {
                 spot.Pose = _likes[i].Pose;
@@ -173,7 +176,7 @@ namespace SpaceJunkyard.Presentation
         private readonly bool Fits(in Stance stance, ref Spot spot, bool openWings)
         {
             spot.Tried++;
-            return IsFree(spot.Pose.position) && new Footing { Clay = _wings.Field }.TrySeat(_piece, stance, _stand, ref spot.Pose) &&
+            return IsFree(spot.Pose.position) && new Footing { Clay = _wings.Field, Loose = _loose }.TrySeat(_piece, stance, _stand, ref spot.Pose) &&
                 IsFree(spot.Pose.position) && (!openWings || LeavesWingsOpen(spot.Pose));
         }
 

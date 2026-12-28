@@ -25,6 +25,9 @@ namespace SpaceJunkyard.Presentation
         // clay that belongs to one.
         private const float Patch = 0.25f;
         private const float Beside = 0.6f;
+        // The foot of a wing is this close to the lower end of its mast. And farther off than anything reaches.
+        private const float Same = 0.001f;
+        private const float Away = 1000;
         // As many as fit the list.
         private const int Most = 128;
 
@@ -234,7 +237,7 @@ namespace SpaceJunkyard.Presentation
             var hits = step != Step.Near && Hits(clay, side, ref found, out contact);
             var gap = float.MaxValue;
             _waited[side] = step == Step.Near ? _waited[side] : 0;
-            if (!hits && HeldWing >= 0 && MeetsOthers(side, ref found))
+            if (!hits && HeldWing >= 0 && (MeetsOthers(side, ref found) || EntersOthers(side, ref found)))
             {
                 return;
             }
@@ -273,6 +276,40 @@ namespace SpaceJunkyard.Presentation
             }
             found.Work += clearance.Work;
             return found.Inside;
+        }
+
+        // The mast and the clay foot of the wing in hand against every other wing, which then shows as after a refusal. What is
+        // in the way of that one anyway does not count.
+        private readonly bool EntersOthers(int held, ref Finding found)
+        {
+            var without = Without(held);
+            for (var side = 0; side < Wings.Length && !found.Inside; side++)
+            {
+                var place = Wings[side].Hinge.pos;
+                if (side != held && Hits(Clay.Near(place, Farthest), side, ref found, out var contact) &&
+                    !without.Hits(without.Clay.Near(place, Farthest), side, ref found, out _))
+                {
+                    (found.Side, found.Inside, found.Contact) = (side, true, contact);
+                }
+            }
+            return found.Inside;
+        }
+
+        // The same ship with this wing out of everyone's way. All others keep their places in the list.
+        private readonly PanelSpace Without(int wing)
+        {
+            var rest = this;
+            ref var mast = ref rest.Wings.ElementAt(wing);
+            var foot = mast.At(0);
+            for (var i = rest.Clay.Pieces.Length - 1; i >= 0; i--)
+            {
+                if (math.distance(rest.Clay.Pieces[i].Center, foot) < Same)
+                {
+                    rest.Clay.Pieces.RemoveAt(i);
+                }
+            }
+            mast.Hinge.pos.y += Away;
+            return rest;
         }
 
         // Nothing on the ship refused the launch, so it is wings that get in each other's way.

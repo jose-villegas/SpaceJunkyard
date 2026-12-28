@@ -40,6 +40,23 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The loose tank is just beside one of the usual spots, where a hard part reaches it but not the hull.
+        [Test]
+        public void ATappedPartNeverHangsOnALooseOne([ValueSource(nameof(Ids))] string id, [Values] bool hard)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            ship.Join = hard ? ClayJoin.Hard : ClayJoin.Soft;
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(0.55f, -0.13f, 2.4f)));
+            ship.Parts[1].Join = ship.Join;
+            Assert.AreEqual(0b10u, ShipLaunchTests.Inspect(ship).Loose.Mask);
+            for (var i = 0; i < 6; i++)
+            {
+                Assert.IsTrue(Tap(ship, id), $"{i}");
+                Assert.IsFalse(ShipLaunchTests.Inspect(ship).Loose.Contains(ship.Parts.Count - 1), $"{i} at {ship.Parts[^1].Position}");
+            }
+        }
+
         [Test]
         public void AFullShipHasNoRoom()
         {
@@ -100,6 +117,7 @@ namespace SpaceJunkyard.Tests
             if (spot.Found)
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, spot.Pose.position, spot.Pose.rotation));
+                ship.Parts[^1].Join = ship.Join;
             }
             return spot.Found;
         }
