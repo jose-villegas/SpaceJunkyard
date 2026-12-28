@@ -734,7 +734,7 @@ namespace SpaceJunkyard.Tests
         // What a player would order who keeps a ship at work: this if some place allows it, or else fuel for it.
         internal static OrderAction Possible(EntityManager manager, Entity ship, OrderAction action)
         {
-            using var offers = new PlaceSearch(manager).List(manager, ship, action, Cash(manager), 0);
+            using var offers = new PlaceSearch(manager).List(manager, ship, action, 0);
             return PlaceList.Soonest(offers.AsArray()) >= 0 ? action : OrderAction.Refuel;
         }
 

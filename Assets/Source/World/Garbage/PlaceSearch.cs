@@ -19,7 +19,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         // As of now. Whoever asks disposes of the list.
-        internal NativeList<PlaceOffer> List(EntityManager manager, Entity ship, OrderAction action, long cash, double now)
+        internal NativeList<PlaceOffer> List(EntityManager manager, Entity ship, OrderAction action, double now)
         {
             var offers = new NativeList<PlaceOffer>(Allocator.Temp);
             var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
@@ -29,7 +29,7 @@ namespace SpaceJunkyard.World.Garbage
             }
             var visitor = new Visitor
             {
-                Body = body, Mass = manager.GetComponentData<Orbitable>(body).Mass, Cash = cash,
+                Body = body, Mass = manager.GetComponentData<Orbitable>(body).Mass,
                 Orbit = manager.GetComponentData<Orbiter>(ship), Preparation = manager.GetComponentData<ShipEnergy>(ship).OpenSeconds,
                 Craft = new Craft
                 {

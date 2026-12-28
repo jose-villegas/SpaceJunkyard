@@ -28,9 +28,7 @@ namespace SpaceJunkyard.World.Garbage
         // Enough after a refill.
         LowFuel,
         // Not even with a full tank from any depot.
-        TooFar,
-        // The depot charges, and there is nothing to pay with.
-        NoMoney
+        TooFar
     }
 
     // A station as the list needs it, whoever runs it and wherever it is.
@@ -71,8 +69,6 @@ namespace SpaceJunkyard.World.Garbage
     // The ship that asks, as it would set off now.
     internal struct Visitor
     {
-        // What its owner can pay.
-        public long Cash;
         public Entity Body;
         public double Mass;
         public Orbiter Orbit;
@@ -191,10 +187,6 @@ namespace SpaceJunkyard.World.Garbage
             // A pocket may fill the hold. Anywhere else the ship may have to leave as it came.
             var cells = action == OrderAction.Collect ? craft.Cargo.Capacity : craft.Cargo.Count;
             offer.Block = place.Open ? FuelBlock(ship, offer.Trip, goal, cells, places, out offer.Needed) : PlaceBlock.Closed;
-            if (offer.Block == PlaceBlock.None && action == OrderAction.Refuel && offer.Price > 0 && ship.Cash <= 0)
-            {
-                offer.Block = PlaceBlock.NoMoney;
-            }
             return offer;
         }
 

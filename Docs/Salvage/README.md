@@ -78,7 +78,7 @@ Each ship starts full. Both acceleration and braking use fuel, more for a heavie
 
 **Collect** and **Sell** only go where enough fuel is left to reach a depot afterwards, for a pickup even with a full hold. Without such a place the ship stays where it is.
 
-Mochi refuels only when you order it. Each depot has its own price, **$90** for an empty standard tank. It takes the money when the ship is in its berth, then fills the tank, or as much of it as your cash buys. What you have paid for reaches the tank even if the depot closes meanwhile. Without cash there is no fuel.
+Mochi refuels only when you order it. Each depot has its own price, **$90** for an empty standard tank. It takes the money when the ship is in its berth, then fills the tank. **It always fills it up:** if your cash does not cover the price, your balance falls below zero, and your next sales bring it up again. What you have paid for reaches the tank even if the depot closes meanwhile. New ships and parts still need the money.
 
 ## Station releases
 

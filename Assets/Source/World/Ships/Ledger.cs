@@ -342,13 +342,9 @@ namespace SpaceJunkyard.World.Ships
             {
                 return Refusal.NotDocked;
             }
-            ref var resources = ref SystemAPI.GetSingletonRW<GameResources>().ValueRW;
-            var (amount, bill) = depot.Sell(tank, resources.Cash);
-            if (amount <= 0)
-            {
-                return Refusal.Money;
-            }
-            resources.Cash -= bill;
+            // The balance may fall below zero.
+            var (amount, bill) = depot.Sell(tank);
+            SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash -= bill;
             refill.Due = amount;
             return Refusal.None;
         }

@@ -158,7 +158,7 @@ namespace SpaceJunkyard.World.Garbage
 
         private NativeList<PlaceOffer> List(ref SystemState state, Entity ship, OrderAction action, double now)
         {
-            return _places.List(state.EntityManager, ship, action, SystemAPI.GetSingleton<GameResources>().Cash, now);
+            return _places.List(state.EntityManager, ship, action, now);
         }
 
         private static PowerInterval WorkInterval(ref Collector order, ref CollectRequest request,

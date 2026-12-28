@@ -134,6 +134,8 @@ namespace SpaceJunkyard.Tests
 
             Cash = 149;
             AssertRefused(larger, "One dollar short");
+            Cash = -1;
+            AssertRefused(larger, "Nothing is built on debt");
             Cash = 260;
             var incomplete = ShipBlueprintTests.Mochi();
             incomplete.Parts.RemoveAll(part => part.Id == "collector.scoop");
@@ -151,6 +153,32 @@ namespace SpaceJunkyard.Tests
             Cash = 150;
             Assert.IsTrue(Ask(larger), "The last dollar may be spent");
             Assert.AreEqual(0, Cash);
+        }
+
+        [Test]
+        public void ARefitThatCostsNothingNeedsNoMoney()
+        {
+            Moor(ShipBlueprintTests.Mochi());
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship));
+            Cash = -50;
+            Assert.IsTrue(Ask(ShipBlueprintTests.Mochi()));
+            Assert.AreEqual(-50, Cash);
+        }
+
+        [TestCase(100, 80, 0)]
+        [TestCase(100, 200, 0)]
+        [TestCase(-50, 80, 0)]
+        [TestCase(-50, 101, 51)]
+        [TestCase(0, 101, 1)]
+        [TestCase(5, 101, -4)]
+        public void OnlyWhatCostsSomethingCanBeTooDear(long cash, int price, long over)
+        {
+            var budget = new YardBudget(cash, 100);
+            Assert.AreEqual(over > 0, budget.Over(price) > 0);
+            if (over > 0)
+            {
+                Assert.AreEqual(over, budget.Over(price));
+            }
         }
 
         // Nothing here waits for the next collection tick, so the last one still says that the ship is berthed.
