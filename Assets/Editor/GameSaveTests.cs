@@ -596,6 +596,16 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((sales, 0), (copy.Work(ship).LastSale.Number, copy.Work(ship).LastSale.Cells), "An empty hold is no sale");
             Assert.AreEqual(cash + 13 * cells, copy.Cash);
             Assert.AreEqual(Refusal.Unfit, Refused(copy, ship), "No second one like it");
+            var hud = copy.World.GetOrCreateSystemManaged<SalvageHudSystem>();
+            hud.ShowShip(ship);
+            hud.Update();
+            foreach (var action in new[] { OrderAction.Collect, OrderAction.Sell, OrderAction.Refuel })
+            {
+                Assert.IsTrue(hud.TryOrderBlock(action, out var everywhere));
+                Assert.IsTrue(hud.TryOrderBlock(action, out var here, copy.Work(ship).Target));
+                Assert.AreEqual((OrderBlock.Busy, OrderBlock.Busy, false), (everywhere, here, hud.Can(action)), action.ToString());
+            }
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Refit, out var refit) && refit == OrderBlock.None, "Rebuild stays");
 
             copy.Cash = 10000;
             Refit(copy, ship, ShipBlueprintTests.Mochi());
