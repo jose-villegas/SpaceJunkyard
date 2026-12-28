@@ -361,9 +361,13 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             var item = new GameObject("Text", typeof(RectTransform));
             _studio.Add(item);
+            // A text that wakes without a font writes into the material of the project's font, and Unity then saves that file.
+            item.SetActive(false);
             var text = item.AddComponent<TextMeshPro>();
-            text.rectTransform.sizeDelta = room;
             text.fontSharedMaterial = _ink;
+            text.font = TMP_Settings.defaultFontAsset;
+            item.SetActive(true);
+            text.rectTransform.sizeDelta = room;
             (text.text, text.fontSize, text.alignment) = (words, size, alignment);
             text.ForceMeshUpdate(true);
             return text;
