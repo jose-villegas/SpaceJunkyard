@@ -43,14 +43,16 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(further), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => ClayMeshTests.Shown(surface, mesh) != before);
             Assert.Greater(ClayMeshTests.ShownVertices(surface, mesh), 2 * light);
+            // Around the tail it glides from step to step, and that is part of the move.
+            yield return Within(3, () => !FirstHand.Look.Moving && surface.Drawn && !Waiting());
 
             Touch(0, At(further), TouchPhase.Ended);
             // Let go, it is made lighter at once: only a key, which may repeat, waits for the yard to rest.
             var released = Time.realtimeSinceStartup;
-            for (var frames = 0; !ClayMeshTests.Reducing(surface) && !surface.Light; frames++)
+            while (!ClayMeshTests.Reducing(surface) && !surface.Light)
             {
-                // Within a frame or two, however slow. Waiting for the yard to rest since the last move would take most of a fifth.
-                Assert.IsTrue(frames < 3 || Time.realtimeSinceStartup - released < ClaySurface.Rest / 4, $"Waited for the yard to rest, {frames} frames");
+                // Within a frame or two. Waiting for the yard to rest since the last move would take most of a fifth.
+                Assert.Less(Time.realtimeSinceStartup - released, ClaySurface.Rest / 4, "Waited for the yard to rest");
                 yield return null;
             }
             TestContext.WriteLine($"Made lighter {(Time.realtimeSinceStartup - released) * 1000:0} ms after letting go");
