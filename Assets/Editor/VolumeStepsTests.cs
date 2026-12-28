@@ -48,7 +48,10 @@ namespace SpaceJunkyard.Tests
                 yield return Seconds(1);
                 AssertSign(more, ButtonRole.Refused, "locked-ink");
                 AssertSign(less, ButtonRole.Plain, "button-ink");
-                var pictures = FacePictures.Count;
+                // To the nearest pixel, plus may be one wider than any minus. Then it needs a face of its own once it is raised.
+                var raised = new[] { less, menu.Q<Button>("ambience-less") }.Any(each => Pixels(each) == Pixels(more)) ? 0 : 1;
+                var (pictures, bars) = (FacePictures.Count + raised, FacePictures.CountOf(PaletteTests.Named("sign")));
+                Assert.Greater(bars, 0);
                 try
                 {
                     foreach (var step in new[] { 0.8f, 0.6f, 0.4f, 0.2f, 0 })
@@ -64,10 +67,12 @@ namespace SpaceJunkyard.Tests
                             Assert.IsTrue(bar <= before && bar >= step, $"{bar} on the way from {before} to {step}");
                             seen += bar < before && bar > step ? 1 : 0;
                             before = bar;
-                            Assert.AreEqual(pictures, FacePictures.Count, $"Pictures on the way to {step}");
+                            Assert.AreEqual(bars, FacePictures.CountOf(PaletteTests.Named("sign")), $"Pictures of the bar on the way to {step}");
+                            Assert.LessOrEqual(FacePictures.Count, pictures, $"Pictures on the way to {step}");
                         }
                         Assert.Greater(seen, 0, $"It glides to {step}");
                         Assert.AreEqual(step, Bar(menu, "effects"));
+                        Assert.AreEqual(pictures, FacePictures.Count, $"Pictures at {step}, plus is {Pixels(more)} and minus {Pixels(less)}");
                     }
                     AssertSign(less, ButtonRole.Refused, "locked-ink");
                     AssertSign(more, ButtonRole.Plain, "button-ink");
@@ -91,6 +96,11 @@ namespace SpaceJunkyard.Tests
                     UiMotion.Reduced = false;
                     GameSound.Player.SetVolume(GameSound.Effects, 1);
                 }
+            }
+
+            Vector2Int Pixels(Button button)
+            {
+                return Vector2Int.RoundToInt(button.scaledPixelsPerPoint * button.layout.size);
             }
 
             void AssertSign(Button button, string role, string ink)
