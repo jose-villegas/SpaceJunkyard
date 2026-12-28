@@ -334,7 +334,8 @@ namespace SpaceJunkyard.Tests
             GameCheats.Menu.Open();
             yield return SpaceJunkyardTests.AwaitChange(() => GameCheatsTests.Headings().FirstOrDefault() == "Yard");
             GameCheatsTests.Press("yard.load", "Mochi");
-            foreach (var size in new[] { 128, 16, 64 })
+            // The last leaves room for one more part.
+            foreach (var size in new[] { 64, 128, 16 })
             {
                 GameCheatsTests.Press("yard.fill", size.ToString());
                 Assert.AreEqual(size, Count());
@@ -364,7 +365,7 @@ namespace SpaceJunkyard.Tests
             var own = File.ReadAllText(_yard.DraftPath);
             Assert.AreEqual(1, JsonUtility.FromJson<ShipBlueprint>(own).Parts.Count, "A fresh start is no cheat");
             Press("undo");
-            Assert.AreEqual(64, Count());
+            Assert.AreEqual(16, Count());
             Press("save");
             Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "Undo brought the cheated ship back");
             Tap("tank.standard");
@@ -377,7 +378,7 @@ namespace SpaceJunkyard.Tests
             // The list only offers what it could read.
             File.WriteAllText(_yard.DraftPath, "broken");
             Press("design-saved");
-            Assert.AreEqual(65, Count(), "The ship on the bench stays");
+            Assert.AreEqual(17, Count(), "The ship on the bench stays");
             Press("save");
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
             var folder = _yard.DraftPath;

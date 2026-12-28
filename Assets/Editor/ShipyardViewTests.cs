@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -103,7 +104,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(3000);
-            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
+            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
             {
                 StartOver();
                 for (var i = 1; i <= 15; i++)
@@ -116,18 +117,53 @@ namespace SpaceJunkyard.Tests
 
             // A hold that was dragged to a place where tapped parts go.
             var design = ShipBlueprintTests.Mochi();
-            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(-1.25f, -0.2f, -1.55f);
+            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(0.55f, -1.15f, 0);
             OpenDesign(design);
             for (var count = Count(); count < 16; count++)
             {
                 Tap("tank.standard");
                 Assert.AreEqual(count + 1, Count(), Status());
             }
-            // Mochi carries its wings close to the tank.
             Assert.AreEqual(0, CrowdedParts(), "With a spot taken by hand");
             yield return Settle();
             // Loose tanks would be named here too. So many of them under the hull pull the weight out of line.
             Assert.AreEqual("No balanced push", Status(), "Every tank found a hold");
+        }
+
+        // The first things a player adds to Mochi stay in sight and leave it ready to fly.
+        [UnityTest]
+        public IEnumerator WhatIsTappedOntoMochiFirstIsSeenAndLeavesItReady()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            foreach (var (first, second) in new[]
+                     {
+                         ("tank.standard", "tank.standard"), ("hold.standard", "hold.standard"), ("hold.large", "hold.large"),
+                         ("tank.standard", "hold.large"), ("solar.wing", "hold.large")
+                     })
+            {
+                LoadMochi();
+                Tap(first);
+                Assert.IsTrue(IsSeen(Count() - 1), $"{first} is hidden");
+                Tap(second);
+                yield return Settle();
+                Assert.AreEqual("All systems fitted", Status(), $"{first} and {second}");
+            }
+        }
+
+        // Whether nothing else is in front of the middle of a part, or of the hinge if it is a wing.
+        private bool IsSeen(int index)
+        {
+            var part = Part(index);
+            var middle = part.Id == ShipClay.Wing ? (Vector3)ShipLaunchTests.Mast(part).Hinge.pos : part.Position;
+            var ray = (Ray)typeof(Shipyard).GetMethod("RayAt", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(_yard, new object[] { At(middle) });
+            var depth = ShipClay.Hit(ray, part, 1000);
+            var others = _yard.Draft.Blueprint.Parts.Where(other => other != part && other.Id != ShipClay.Hull);
+            return depth < 1000 && others.All(other => ShipClay.Hit(ray, other, 1000) > depth) && new System.Func<float3, float>[]
+            {
+                ShipSolid.Hull.Distance, ShipSolid.Deck.Distance, ShipSolid.Fin.Distance
+            }.All(clay => ShipClay.March(ray, clay, 1000) > depth);
         }
 
         [Test]
@@ -148,7 +184,7 @@ namespace SpaceJunkyard.Tests
         // Parallel rays just outside the outline miss the part, and some just inside hit it.
         [Test]
         public void PartsReachExactlyAsFarAsRaysHitThem([Values("drive.booster", "tank.standard", "collector.scoop",
-            "hold.standard", "hold.large", "solar.wings", "frame.beam")] string id)
+            "hold.standard", "hold.large", "solar.wing", "frame.beam")] string id)
         {
             var random = new Unity.Mathematics.Random(7);
             for (var i = 0; i < 8; i++)
@@ -247,7 +283,7 @@ namespace SpaceJunkyard.Tests
             for (var i = 1; i < Count(); i++)
             {
                 var part = Part(i);
-                if (part.Id == "solar.wings")
+                if (part.Id == "solar.wing")
                 {
                     continue;
                 }
@@ -276,17 +312,7 @@ namespace SpaceJunkyard.Tests
         // With one finger, and only the part that was touched may follow it.
         private IEnumerator DragInwards(int index)
         {
-            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            var from = Part(index).Position;
-            var goal = from - 0.2f * Mathf.Sign(from.x) * Vector3.right;
-            Drag(At(from), At(goal));
-            AssertNear(goal, Part(index).Position);
-            for (var i = 1; i < Count(); i++)
-            {
-                Assert.IsTrue(i == index || JsonUtility.FromJson<ShipBlueprint>(before).Parts[i].Position == Part(i).Position);
-            }
-            Press("undo");
-            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            CarryAndPutBack(index, -0.2f * Mathf.Sign(Part(index).Position.x) * Vector3.right);
             yield return RoomMade();
         }
     }

@@ -11,5 +11,9 @@
     {"Mark": "band", "Size": [0.11], "Color": "vanilla", "Repeat": 3, "Step": [0.55, 0, 0]},
     {"Mark": "panel", "Face": "up", "Place": [0, 0.48, 0], "Size": [0.38, 1.04], "Round": 0.04, "Color": "navy", "Repeat": 2, "Step": [0.55, 0, 0]},
     {"Mark": "circle", "Face": "up", "Place": [0, 0.48, -0.3], "Size": [0.09], "Color": "vanilla", "Repeat": 2, "Step": [0.55, 0, 0]}
-  ]
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0],
+  "Pivot": [0, -0.39, 0],
+  "Ends": [-0.84, 0.84]
 }

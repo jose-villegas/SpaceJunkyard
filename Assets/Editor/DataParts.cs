@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
             (_catalog, _pictures) = (ShipBlueprintTests.Catalog(), PartThumbnails.Load());
             foreach (var (id, _, made) in Parts)
             {
-                var part = PartBake.Bake(PartDefinition.Read($"{{\"Version\":1,\"Id\":\"{id}\",\"Color\":\"mint\",{made}}}"));
+                var part = PartBake.Bake(PartDefinition.Read($"{{\"Version\":1,\"Id\":\"{id}\",\"Color\":\"mint\",\"Out\":[0,1,0],\"Front\":[-1,0,0],{made}}}"));
                 (part.name, part.hideFlags) = (id, HideFlags.DontSave);
                 Baked.Add(part);
             }

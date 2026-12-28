@@ -90,11 +90,27 @@ namespace SpaceJunkyard.World.Ships
                 // For example, a part dragged out of the tray and put straight back.
                 _history.RemoveAt(_history.Count - 1);
             }
+            Trim();
             _editing = _recorded = false;
             return changed;
         }
 
-        internal bool TryAdd(string id, Vector3 position)
+        // Back to how it was at Begin, as if nothing had happened since.
+        internal void Cancel()
+        {
+            if (_recorded)
+            {
+                var (ship, _, trial) = _history[^1];
+                _history.RemoveAt(_history.Count - 1);
+                Blueprint = JsonUtility.FromJson<ShipBlueprint>(ship);
+                Trial = trial;
+                Revision++;
+                Derive();
+            }
+            _editing = _recorded = false;
+        }
+
+        internal bool TryAdd(string id, Vector3 position, Quaternion? rotation = null)
         {
             if (Full || !_catalog.TryFind(id, out var module) || module.Root)
             {
@@ -103,7 +119,7 @@ namespace SpaceJunkyard.World.Ships
             Record();
             Blueprint.Parts.Add(new ShipPart
             {
-                Id = id, Position = Constrain(position), Rotation = Quaternion.identity,
+                Id = id, Position = Constrain(position), Rotation = rotation ?? Quaternion.identity,
                 Join = module.HasJoin ? Blueprint.Join : ClayJoin.Soft
             });
             Derive();
@@ -231,12 +247,21 @@ namespace SpaceJunkyard.World.Ships
             {
                 return;
             }
-            if (_history.Count == MaxSteps)
+            _history.Add((JsonUtility.ToJson(Blueprint), false, Trial));
+            _recorded = _editing;
+            if (!_editing)
+            {
+                Trim();
+            }
+        }
+
+        // Only once a step is sure to stay, as a drag may still come to nothing.
+        private void Trim()
+        {
+            if (_history.Count > MaxSteps)
             {
                 _history.RemoveAt(0);
             }
-            _history.Add((JsonUtility.ToJson(Blueprint), false, Trial));
-            _recorded = _editing;
         }
 
         private void Derive()

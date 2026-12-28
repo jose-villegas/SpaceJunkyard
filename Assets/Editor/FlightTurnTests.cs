@@ -1,9 +1,11 @@
 using System.Collections;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -20,7 +22,7 @@ namespace SpaceJunkyard.Tests
     {
         private const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
 
-        private Vector3 Angles => _camera.transform.localEulerAngles;
+        private Vector3 Angles => _camera.transform.eulerAngles;
 
         // Panel points for a drag on the screen.
         private float Points => _hud.panel.visualTree.layout.height / Screen.height;
@@ -37,19 +39,20 @@ namespace SpaceJunkyard.Tests
             Time.timeScale = 0;
             yield return null;
             var (clock, place) = (Clock().ElapsedTime, Manager.GetComponentData<Orbiter>(ship).CurrentAngle);
-            var opening = _camera.transform.localRotation;
+            var opening = _camera.transform.rotation;
+            var yaw = Angles.y;
 
             // One finger turns, and a drag that begins on a panel does not.
             yield return Stroke(1, Middle(_hud.Q("ship-name")), new Vector2(200, 100));
             Assert.Less(Turned(opening), 0.1f, "From a panel");
             yield return Stroke(1, Free(), new Vector2(100, -20));
-            Assert.AreEqual(50 * Points, Angles.y, 1, "Half a degree a point");
+            Assert.AreEqual(50 * Points, Mathf.DeltaAngle(yaw, Angles.y), 1, "Half a degree a point");
             Assert.AreEqual(60 + 10 * Points, Angles.x, 1, "Down shows more from above");
             Assert.Less(OffCentre(ship), 0.002f, "The ship stays in the middle");
             Assert.AreEqual(34, Distance, 0.01f);
 
             // Two fingers apart come closer and change nothing else.
-            var turn = _camera.transform.localRotation;
+            var turn = _camera.transform.rotation;
             yield return Pinch(Free(), 0.08f, 0.16f, 8);
             yield return Resting(Bridge);
             Assert.AreEqual(17, Distance, 0.3f, "Twice as far apart, twice as close");
@@ -95,7 +98,7 @@ namespace SpaceJunkyard.Tests
 
             // The mouse: left turns, right moves, Home brings all back.
             yield return MouseDrag(MouseButton.Left, new Vector2(-80, 0));
-            Assert.AreEqual(360 - 40 * Points, Angles.y, 1);
+            Assert.AreEqual(-40 * Points, Mathf.DeltaAngle(yaw, Angles.y), 1);
             yield return MouseDrag(MouseButton.Right, new Vector2(-80, 0));
             Assert.AreEqual(-80, Seen(ship).x * Screen.width, 2);
             yield return TapKey(Key.Home);
@@ -127,18 +130,18 @@ namespace SpaceJunkyard.Tests
             var ship = _tracker.TrackedEntity;
             yield return Stroke(1, Free(), new Vector2(100, 0));
             yield return MouseDrag(MouseButton.Right, new Vector2(100, 0));
-            var turn = _camera.transform.localRotation;
+            var turn = Look.Rotation;
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
 
             // Nobody to follow: the hands go on working.
             selection.SetSingleton(new ShipSelection { Ship = Entity.Null });
             yield return null;
             yield return null;
-            Assert.Less(Turned(turn), 0.1f, "A jump without a ship");
+            Assert.Less(Quaternion.Angle(turn, _camera.transform.localRotation), 0.1f, "A jump without a ship");
             var yaw = Angles.y;
             yield return Stroke(1, Free(), new Vector2(100, 0));
             Assert.AreEqual(50 * Points, Mathf.DeltaAngle(yaw, Angles.y), 1, "Turns without a ship");
-            turn = _camera.transform.localRotation;
+            turn = Look.Rotation;
 
             var other = Copy(ship, Entity.Null);
             Manager.SetComponentData(other, new Orbiter(26, 1));
@@ -147,7 +150,8 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return Landed();
             yield return Wait(0.3f);
-            Assert.Less(Turned(turn), 0.1f, "Another ship keeps the angle");
+            Assert.Less(Quaternion.Angle(turn, _camera.transform.localRotation), 0.1f, "Another ship keeps the angle");
+            Assert.Less(Quaternion.Angle(_camera.transform.parent.rotation, Quaternion.Euler(0, _tracker.Heading, 0)), 0.1f, "To the ship");
             Assert.Less(OffCentre(other), 0.01f, "Another ship is in the middle");
         }
 
@@ -173,7 +177,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(60, Angles.x, 0.1f);
             Assert.Less(OffCentre(other), 0.01f);
 
-            // And back while the planet goes 2 units around the sun in each long frame.
+            // And back while the planet goes 2 units around the sun in each long frame, now with the view fixed to the ship.
+            Assert.AreEqual(Quaternion.identity, _camera.transform.parent.rotation, "Fixed in space");
+            yield return Stroke(1, Free(), new Vector2(60, 0));
             Bridge.RequestSpeed(120);
             Time.captureDeltaTime = 0.1f;
             try
@@ -185,7 +191,7 @@ namespace SpaceJunkyard.Tests
                 Assert.Greater(Vector3.Distance(planet, _tracker.HomePosition), 1, "The planet stands still");
                 selection.SetSingleton(new ShipSelection { Ship = ship });
                 yield return new WaitUntil(() => Bridge.Selected == ship);
-                yield return Round(90);
+                yield return Round(90, true);
             }
             finally
             {
@@ -199,17 +205,17 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AShipBehindThePlanetIsShownInTheUsualView()
         {
             yield return new EnterPlayMode();
-            yield return LookAway();
+            yield return LookPastThePlanet();
             var other = Across();
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return new WaitUntil(() => Bridge.Selected == other);
-            yield return Round(100);
+            yield return null;
             yield return Landed();
             yield return Wait(0.5f);
             Assert.AreEqual(60, Angles.x, 0.1f);
             Assert.Less(OffCentre(other), 0.01f);
-            var (planet, place) = (Bridge.PlanetFromShip, Look.Place);
+            var (planet, place) = (Planet, Look.Place);
             var along = Mathf.Clamp01(Vector3.Dot(planet, place) / place.sqrMagnitude);
             Assert.Greater(Vector3.Distance(planet, along * place), Bridge.PlanetRadius, "The ship is hidden");
         }
@@ -219,7 +225,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator HandsKeepTheViewFromTurningToAHiddenShip([Values] bool pinch)
         {
             yield return new EnterPlayMode();
-            yield return LookAway();
+            yield return LookPastThePlanet();
             var other = Across();
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             Time.captureDeltaTime = 1 / 60f;
@@ -274,7 +280,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator ATurnThatEndsAsAHiddenShipIsChosenKeepsTheView()
         {
             yield return new EnterPlayMode();
-            yield return LookAway();
+            yield return LookPastThePlanet();
             var other = Across();
             using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
             Touch(1, Free(), TouchPhase.Began);
@@ -316,23 +322,35 @@ namespace SpaceJunkyard.Tests
         private static FlightLook Look => Flight.Look;
         private static FlightHands Hands => (FlightHands)typeof(FlightCamera).GetField("_hands", Hidden).GetValue(Flight);
 
-        // Low, and away from the planet.
-        private IEnumerator LookAway()
+        // Seen from the ship, as the look has it.
+        private Vector3 Planet => Quaternion.Inverse(_camera.transform.parent.rotation) * Bridge.PlanetFromShip;
+
+        // From a high orbit and far away, over the edge of the planet. At this angle it hides a ship on a low orbit.
+        private IEnumerator LookPastThePlanet()
         {
             yield return Fly();
             yield return Landed();
+            var ship = _tracker.TrackedEntity;
+            Manager.SetComponentData(ship, new Orbiter(44, Manager.GetComponentData<Orbiter>(ship).CurrentAngle));
+            yield return null;
+            yield return null;
+            Look.Zoom(2.5f);
+            yield return Resting(Bridge);
+            Look.Turn(new Vector2(4, 0));
+            yield return null;
+            yield return null;
             var end = Time.realtimeSinceStartup + 20;
-            while (Vector3.Angle(Look.Place, Bridge.PlanetFromShip) < 118 && Time.realtimeSinceStartup < end)
+            while (Mathf.Abs(Mathf.DeltaAngle(0, Look.Rotation.eulerAngles.y)) > 1.5f && Time.realtimeSinceStartup < end)
             {
                 Look.Turn(new Vector2(4, 0));
                 yield return null;
             }
-            while (Look.Tilt > 5 && Time.realtimeSinceStartup < end)
+            while (Look.Tilt > 37 && Time.realtimeSinceStartup < end)
             {
                 Look.Turn(new Vector2(0, -4));
                 yield return null;
             }
-            Assert.Greater(Vector3.Angle(Look.Place, Bridge.PlanetFromShip), 150, "Not away from the planet");
+            Assert.That(Vector3.Angle(Look.Place, Planet), Is.InRange(30, 42), "Not over the edge of the planet");
         }
 
         // Another ship on the other side of the planet.
@@ -343,61 +361,15 @@ namespace SpaceJunkyard.Tests
             return other;
         }
 
-        // At 120x the ship itself brings the planet, after the finger let go in the middle of the slide.
-        [UnityTest]
-        public IEnumerator AFingerThatLetsGoInTheSlideLeavesTheShipInSight()
-        {
-            yield return new EnterPlayMode();
-            yield return Fly();
-            yield return Landed();
-            var look = ((FlightCamera)typeof(SalvageHud).GetField("_flight", Hidden).GetValue(Object.FindAnyObjectByType<SalvageHud>())).Look;
-            var end = Time.realtimeSinceStartup + 20;
-            yield return Stroke(1, Free(), new Vector2(0, 100));
-            Assert.Less(look.Tilt, 55, "The finger does not turn it");
-            // A longer way where the planet is there already.
-            while (look.Tilt > 25 && Time.realtimeSinceStartup < end)
-            {
-                look.Turn(new Vector2(0, -4));
-                yield return null;
-            }
-            Assert.Less(look.Tilt, 30);
-            Bridge.RequestSpeed(120);
-            // Towards the planet as it comes. Behind one that leaves, the camera would stay halfway, and the next round hides
-            // the ship.
-            var began = Bridge.PlanetFromShip;
-            yield return Wait(0.2f);
-            var way = Mathf.Sign(Vector3.SignedAngle(began, Bridge.PlanetFromShip, Vector3.up));
-            end = Time.realtimeSinceStartup + 20;
-            bool Slides() => look.Distance < 25 && Vector3.Angle(look.Place, Bridge.PlanetFromShip) < 50;
-            while (!Slides() && Time.realtimeSinceStartup < end)
-            {
-                look.Turn(new Vector2(-4 * way, 0));
-                yield return null;
-            }
-            Assert.IsTrue(Slides(), "The planet never came");
-            var (turn, last, nearest) = (look.Rotation, look.Distance, look.Distance);
-            for (end = Time.realtimeSinceStartup + 10; Time.realtimeSinceStartup < end;)
-            {
-                yield return null;
-                var (planet, place) = (Bridge.PlanetFromShip, look.Place);
-                Assert.Less(Mathf.Abs(Mathf.Log(look.Distance / last)), 5.5f * Time.unscaledDeltaTime + 0.001f, "A jerk");
-                Assert.Less(Quaternion.Angle(turn, look.Rotation), 0.1f, "Turned without a finger");
-                Assert.Greater(Vector3.Distance(planet, place), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
-                var along = Mathf.Clamp01(Vector3.Dot(planet, place) / place.sqrMagnitude);
-                Assert.Greater(Vector3.Distance(planet, along * place), Bridge.PlanetRadius, "The ship is hidden");
-                (last, nearest) = (look.Distance, Mathf.Min(nearest, look.Distance));
-            }
-            Assert.Less(nearest, 12, "The ship never brought the planet");
-            Assert.Less(last, 12, "It went away without a finger");
-        }
-
         // From ship to ship on their orbit, and never into the planet.
-        private IEnumerator Round(int frames)
+        private IEnumerator Round(int frames, bool rides = false)
         {
             for (var i = 0; i < frames; i++)
             {
                 yield return null;
-                Assert.AreEqual(26, Vector3.Distance(_tracker.HomePosition, _camera.transform.parent.position), 0.1f, $"Off the way in frame {i}");
+                var rig = _camera.transform.parent;
+                Assert.AreEqual(26, Vector3.Distance(_tracker.HomePosition, rig.position), 0.1f, $"Off the way in frame {i}");
+                Assert.Less(rides ? Vector3.Angle(rig.rotation * Vector3.back, _tracker.HomePosition - rig.position) : 0, 0.5f, $"The planet left its place in the picture in frame {i}");
                 Assert.Greater(Vector3.Distance(_tracker.HomePosition, _camera.transform.position), 1.15f * Bridge.PlanetRadius - 0.05f, "In the planet");
             }
         }
@@ -661,7 +633,7 @@ namespace SpaceJunkyard.Tests
             IgnoreThreeFingers();
             Time.timeScale = 0;
             yield return null;
-            var opening = _camera.transform.localRotation;
+            var opening = _camera.transform.rotation;
             var left = Free() + Vector2.left * 60;
             var right = Free() + Vector2.right * 60;
             Touch(2, left, TouchPhase.Began);
@@ -770,7 +742,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(0, held.Count, "The button let go unheard");
-            var turn = _camera.transform.localRotation;
+            var turn = _camera.transform.rotation;
             InputSystem.QueueStateEvent(_mouse, new MouseState { position = Free() + Vector2.right * 80 });
             yield return null;
             yield return null;
@@ -820,7 +792,7 @@ namespace SpaceJunkyard.Tests
             yield return Landed();
             PopUp line = null;
             yield return ShowMessage(shown => line = shown);
-            var turn = _camera.transform.localRotation;
+            var turn = _camera.transform.rotation;
             yield return Stroke(1, Middle(line), 90 / Points * Vector2.left);
             Assert.IsFalse(line.Shown, "Sent away");
             Assert.Less(Turned(turn), 0.1f, "The swipe turned the view");
@@ -1019,28 +991,114 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Fingers("_others").Count + Fingers().Count, "All fingers are up");
         }
 
-        // At 120x around the planet, seen from the side.
+        // Whatever the zoom does, and all the way round at 120x.
         [UnityTest]
-        public IEnumerator ThePlanetMovesTheCameraAndNotTheAngle()
+        public IEnumerator TheUsualViewIsFixedInSpace()
         {
             yield return new EnterPlayMode();
             yield return Fly();
             yield return Landed();
-            yield return Stroke(1, Free(), new Vector2(0, 100 / Points));
-            var turn = _camera.transform.localRotation;
-            Assert.Less(Angles.x, 50, "Lower");
+            var opening = _camera.transform.rotation;
+            yield return Wheel(Free(), -1);
+            yield return Pinch(Free(), 0.1f, 0.14f, 8);
+            yield return Stroke(1, Free(), 2 / Points * Vector2.right);
             Bridge.RequestSpeed(120);
-            var end = Time.realtimeSinceStartup + 10;
-            var farthest = 0f;
-            while (Time.realtimeSinceStartup < end)
+            var (last, round) = (_tracker.Heading, 0f);
+            yield return TestClock.Trip(12, () =>
             {
-                yield return null;
-                Assert.Greater(Bridge.PlanetRadius, 0);
-                Assert.Greater(Vector3.Distance(Bridge.PlanetFromShip, _camera.transform.localPosition), 1.08f * Bridge.PlanetRadius, "In the planet");
-                Assert.Less(Turned(turn), 0.1f, "The planet took the angle");
-                farthest = Mathf.Max(farthest, Distance);
+                Assert.Less(Turned(opening), 0.1f, "It turned");
+                round += Mathf.DeltaAngle(last, _tracker.Heading);
+                last = _tracker.Heading;
+                return Mathf.Abs(round) > 360;
+            });
+        }
+
+        // From the first frame of the turn on: round the orbit at 1x, in steps, and at 120x, and on a trip to a higher one with
+        // both burns. Then two taps.
+        [UnityTest]
+        public IEnumerator AViewTurnedByHandKeepsItsAngleToTheShip()
+        {
+            yield return new EnterPlayMode();
+            yield return Fly();
+            yield return Landed();
+            // 45 degrees a second, and up to a quarter more where a trip is lowest.
+            const float most = 57;
+            // Half the frames: the camera sits on the ship in every frame, however long.
+            const float frame = 1 / 30f;
+            var ship = _tracker.TrackedEntity;
+            var opening = _camera.transform.rotation;
+            Bridge.RequestSpeed(120);
+            yield return TestClock.Trip(5, () => Clock().Speed == 120);
+            var (seen, frames) = (opening, 0);
+            yield return TestClock.Trip(5, () =>
+            {
+                Assert.Less(Turned(seen), most * TestClock.Step + 1.1f, $"A jump in frame {frames}");
+                seen = _camera.transform.rotation;
+                Look.Turn(new Vector2(2, 0));
+                return ++frames > 40;
+            });
+            // Steep enough for the planet never to matter, wherever the ship is by now.
+            Look.Turn(new Vector2(0, 20));
+            yield return null;
+            yield return null;
+            var (turn, distance, last, round) = (Look.Rotation, Distance, _tracker.Heading, 0f);
+            void Check(float limit)
+            {
+                var heading = (float)math.degrees(Manager.GetComponentData<OrbitTransfer>(ship).Heading);
+                Assert.Less(Turned(Quaternion.Euler(0, heading, 0) * turn), 0.1f, "Another angle to the ship");
+                Assert.AreEqual(distance, Distance, 0.01f, "The planet moved the camera");
+                Assert.Less(OffCentre(ship), 0.002f, "The ship left the middle");
+                var step = Mathf.DeltaAngle(last, heading);
+                Assert.Less(Mathf.Abs(step), limit, "A swing");
+                (last, round) = (heading, round + step);
             }
-            Assert.Greater(farthest, 36, "Out beside the planet");
+            Bridge.RequestSpeed(1);
+            for (var angle = 0; angle < 360; angle += 30)
+            {
+                Manager.SetComponentData(ship, new Orbiter(26, math.radians(angle)));
+                yield return null;
+                yield return null;
+                Check(360);
+            }
+            Bridge.RequestSpeed(120);
+            yield return null;
+            yield return null;
+            Check(360);
+            round = 0;
+            yield return TestClock.Trip(10, () =>
+            {
+                Check(most * frame);
+                return Mathf.Abs(round) > 360;
+            }, frame);
+            var orbit = Manager.GetComponentData<Orbiter>(ship);
+            var mass = Manager.GetComponentData<Orbitable>(Manager.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+            // Just before the ship has to leave, so that it hardly waits.
+            Manager.SetComponentData(ship, OrbitTransfer.Plan(orbit, new Orbiter(44, orbit.CurrentAngle + 1), mass));
+            var (left, braked, arrived) = (false, false, 0);
+            yield return TestClock.Trip(40, () =>
+            {
+                Check(most * frame);
+                var flight = Manager.GetComponentData<OrbitTransfer>(ship);
+                left |= flight.Burning && !flight.Circularizing;
+                braked |= flight.Circularizing;
+                arrived += flight.Remaining > 0 ? 0 : 1;
+                return arrived > 10;
+            }, frame);
+            Assert.IsTrue(left && braked, "Not both burns");
+
+            // Two taps, and the ship goes on turning. The way back is the short one.
+            seen = _camera.transform.rotation;
+            var (way, gone, still) = (Turned(opening), 0f, 0);
+            Flight.Restore();
+            yield return TestClock.Trip(3, () =>
+            {
+                gone += Turned(seen);
+                seen = _camera.transform.rotation;
+                still = Turned(opening) < 0.1f ? still + 1 : 0;
+                return still > 30;
+            });
+            Assert.Less(gone, 1.2f * way + 1, "A swing on the way back");
+            Assert.AreEqual(Quaternion.identity, _camera.transform.parent.rotation, "Fixed in space again");
         }
 
         [UnityTest]
@@ -1094,7 +1152,7 @@ namespace SpaceJunkyard.Tests
 
         private float Turned(Quaternion from)
         {
-            return Quaternion.Angle(from, _camera.transform.localRotation);
+            return Quaternion.Angle(from, _camera.transform.rotation);
         }
 
         // From the middle of the screen, as shares of it.

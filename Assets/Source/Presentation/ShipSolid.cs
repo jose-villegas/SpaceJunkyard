@@ -42,16 +42,6 @@ namespace SpaceJunkyard.Presentation
             Block = block;
         }
 
-        // The arm on one side of a set of solar wings.
-        internal static ShipSolid Spar(in ClayPiece wing, int side)
-        {
-            var spar = new ShipSolid(wing.Center + math.rotate(wing.Rotation, new float3(0, 0, 2 * side)), ShipClay.Spar);
-            spar.Piece.Rotation = wing.Rotation;
-            // Arms are not clay, so nothing flows into them.
-            spar.Piece.Hard = true;
-            return spar;
-        }
-
         internal readonly float Distance(float3 point)
         {
             if (Block.w == 0)

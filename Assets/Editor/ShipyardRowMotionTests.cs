@@ -140,8 +140,8 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Shown(actions));
             Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
 
-            // And they go as they stood. Wings have no join, so theirs is grey to the end.
-            foreach (var (part, face) in new[] { (1, "button"), (2, "chosen"), (4, "locked") })
+            // And they go as they stood. Only the hull has no join, so there it is grey to the end.
+            foreach (var (part, face) in new[] { (1, "button"), (2, "chosen"), (0, "locked") })
             {
                 Hold(part);
                 yield return Seconds(0.6f);

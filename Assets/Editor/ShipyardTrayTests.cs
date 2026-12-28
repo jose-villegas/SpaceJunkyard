@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Tests
         {
             ["drive.booster"] = ("timer", "yard.burn", "16 s", "$125"),
             ["tank.standard"] = ("tank", "yard.flights", "+9", "$150"),
-            ["solar.wings"] = ("sun", "hud.sunlight", "+2/s", "$150"),
+            ["solar.wing"] = ("sun", "hud.sunlight", "+1/s", "$75"),
             ["collector.scoop"] = ("magnet", "hud.collect", "0.3 s", "$150"),
             ["hold.standard"] = ("package", "hud.cargo", "+24", "$100"),
             ["hold.large"] = ("package", "hud.cargo", "+40", "$250"),
@@ -252,7 +252,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
-            Tap("solar.wings");
+            Tap("solar.wing");
             var text = (Localizer)LocalizerHost.Current;
             try
             {
@@ -291,8 +291,8 @@ namespace SpaceJunkyard.Tests
                 }
                 text.Use(text.Set.Find("ja"));
                 Assert.AreEqual("16秒", _root.Q("drive.booster").Q<Label>("effect").text);
-                Assert.AreEqual("+2/秒", _root.Q<Label>("charge").text);
-                Assert.AreEqual("太陽電池翼", _root.Q("solar.wings").tooltip);
+                Assert.AreEqual("+1/秒", _root.Q<Label>("charge").text);
+                Assert.AreEqual("太陽電池翼", _root.Q("solar.wing").tooltip);
             }
             finally
             {

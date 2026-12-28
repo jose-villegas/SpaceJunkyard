@@ -2,42 +2,76 @@
 
 ![Three overhead views: a booster fused to the hull, pulled free and pressed back farther forward](assembly.webp)
 
-In [ClayWorkshop](../../Assets/Scenes/ClayWorkshop.unity), drag a booster away, then press it back anywhere on the hull. Switch **Blend** to compare a smooth join with a hard seam.
+Every ship is one surface of clay, worked out from its parts. The same code makes it in the yard and in orbit, and for any design a player can build.
 
-**Touch** · Drag to move, pinch to zoom. Choose **Booster**, **Tank** or **Remove**, then tap the workspace. **View** changes the angle. **Reset** restores the ship.
+```mermaid
+flowchart TB
+    Design["Blueprint<br/>parts, places, joins"] --> Field["Distance field<br/>ShipClay, ClayField"]
+    Field --> Bricks["Bricks of samples<br/>ClayBricks"]
+    Bricks --> Whole["Whole surface<br/>while editing"]
+    Bricks --> Light["Lighter mesh<br/>ClayReduction"]
+    Light --> Ship["Ship in flight<br/>ClayShipSystem"]
+```
 
-**Desktop** · Drag to move. Scroll to zoom, or scroll while dragging to change height.
+| Step | What it does | Limit or reason |
+|---|---|---|
+| **Field** | Gives the distance to the clay at any point. Soft parts melt into each other, hard ones keep a seam | What a part looks like comes from its `.part` file, through `PartTable` |
+| **Bricks** | Hold samples every 0.05 units, 8 × 8 × 8 to a brick. An edit works out only the bricks it reaches | Dragging a part of a full ship must not touch the rest |
+| **Whole surface** | Surface Nets makes a mesh in each brick, uploaded in groups | Shown while parts move |
+| **Lighter mesh** | Merges vertices once an edit is done. Only a nudge with a key waits 0.2 seconds, as the next may follow | See [the budget](#how-heavy-the-clay-may-be) |
+| **Ship** | Gets the finished mesh, or the lighter one as soon as it is ready | A launch never waits for it |
 
-- **1 / 2** add a booster or tank at the cursor. **Right-click** removes a piece.
-- **Space** toggles blending. **T** changes view. **R** resets. **H** hides the controls.
+**What a change must respect:**
 
-Burst jobs rebuild the surface from a signed distance field using Surface Nets. The workshop holds fifteen movable pieces. The cockpit, antenna and fin stay fixed. Edits are temporary; the flight scene uses the authored [Mochi prefab](../../Assets/Art/Clay/Mochi.prefab).
+- **The same design gives the same mesh, byte for byte,** whatever edits led to it. `ClayGoldenTests` compares stored hashes; record them again only when clay is meant to look different.
+- **Sampling, meshing and merging run in Burst jobs** without managed memory. `ClaySurface` schedules them and uploads the result.
+- **Flames, and the masts and panels of wings, are not clay.** They have their own models. Only the foot of a wing is clay.
+
+**Two scenes to look at it alone.** [ClayWorkshop](../../Assets/Scenes/ClayWorkshop.unity) lets parts be pulled off and pressed on, with **Blend** to compare soft and hard joins: **1** and **2** add a booster or tank, a right-click removes one, **T** changes the view, **R** resets, **H** hides the controls. It holds fifteen movable parts and saves nothing. [ClayStudy](#the-hand-pressed-look) shows material and light.
 
 ## Build a first ship
 
-**Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it. **Try Mochi** loads the $800 reference.
+**Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). A design starts with a command hull, its battery and radio, and $1,000. A part dragged from the tray stands where the finger points. A tapped one gets the first place that the [search](#how-a-part-stands) finds. **Open** lists Mochi, the $800 reference, before your own design.
 
-- Each part in the tray shows its picture, the one thing it adds and its price. The design panel shows each figure as an icon and number with its name under it, in pairs: cost and funds left, cargo and collection time, flights per tank, weight and burn time, energy and sunlight charge. Flights, weight and burn time are those of the ship with full tanks and a full hold. A tank's card shows how many flights it would add to this ship. **< 1** flight means that the ship has to refuel on its first trip. A part's icon in the tray is the icon of the line it adds to.
-- Point at a part or its icon, touch it or move the focus to it, and its name shows beside the tray. A long press on a part only names it. A selected part also has its name next to it on the bench, but not while you carry it.
+**Parts and figures**
 
-- The three icons choose how to work on a part. **Place** drags it freely across the bench, or up and down and sideways when you look at the ship from the side. A part hidden behind the hull needs a tap to select it before you can drag it. **Offset** shows three arrows that slide the selected part along the ship, across it, or up and down. **Turn** shows three rings that turn it around the same axes. Only the near half of a ring can be taken. Where two rings cross, the one the finger keeps to as it sets off is the one that turns, and it lights up at once.
-- The arrows and rings rest lightly on every quarter unit and every 15°, and everything in between is possible too. In both modes a tap selects another part, and a drag beside the handles looks around.
-- **Soft joins** melts the selected part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the join you chose last.
-- Drag a part back to the tray or select **Remove** to take it off. **Undo** and **Reset** are free.
-- On a small phone, the two buttons in the top bar open the tray and the design panel, one at a time when both do not fit. Slide the tray up and down; drag a part sideways to take it out. Lists that go on out of sight fade at that edge instead of showing a scroll bar. **Launch** stays in the bottom bar, as wide as the design panel unless the words beside it need the room, and a refused launch opens the design panel at its reasons. The view follows the free space between the panels.
-- Drag empty space to turn the ship, all the way to its underside. The light stays with the room, so the side you look at is lit. A part from the tray goes under the hull when you look from below, and onto the side you see when you look from the side. Past the edge of the ship it stays as near to you as it was there. Pinch to zoom on the spot where your fingers begin, or scroll to zoom about the cursor. Farthest out, the whole build area fits between the panels. Move two fingers together, or drag with the right or middle mouse button, to pan. Two fingers either zoom or pan until you lift one. Carry a part to the edge of the free space and the view slides along, but not while it first comes from the tray. Double-tap empty space or press **Home** to go back to the view the yard opened with.
-- When a part is about to get in the way of the solar panels, the space they need shows around it. It turns coral once they would hit, and the clay in the way gets coral and navy stripes with a light edge. After a refused launch the stripes stay until you change something. The name of the selected part hides while they show.
-- **Launch** turns green when the ship can fly and red when something is built wrong. A ship that is unfinished or too expensive leaves it blue, with a sign for what is missing. The reasons are in the box above it.
-- The view draws back by itself when a part would end up behind the controls, but never while you hold one or after you pan away. Desktop also has **Delete** and **Ctrl+Z**, the wheel to lift whatever you hold, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
-- The **Beam** costs $50 and adds nothing but reach: a bar with five raised bands that carries parts far from the hull.
+- A card shows the part, the one thing it adds and its price. The **filter** above the cards shows one kind of part; choose the same kind again to see all. A long press only names a part.
+- The design panel shows cost and funds left, cargo and collection time, flights per tank, weight and burn time, energy and sunlight charge. Flights, weight and burn time count with full tanks and a full hold. **< 1** flight means that the ship has to refuel on its first trip.
+- The **Beam** costs $50 and adds nothing but reach: it carries parts far from the hull.
 
-The remaining $200 covers one $150 upgrade: a second tank for six flights with a full hold instead of three, or the large hold for 40 cells instead of 24, which leaves two. Incomplete and over-budget drafts can still be saved. **Save** keeps one draft on the device and **Open** brings it back.
+**Work on a part**
 
-**Launch** pays for the ship and flies it in low Earth orbit. The funds left over go with it. A design stays on the bench, with the reason beside it, until:
+| Tool | What it does |
+|---|---|
+| **Place** | Moves the part over the clay by the rules for [how a part stands](#how-a-part-stands) |
+| **Offset** | Three arrows slide it along the ship, across it, or up and down |
+| **Turn** | Three rings turn it around the same axes. Only the near half of a ring can be taken |
+| **Soft joins** | Melts it into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold |
+| **Remove** | Takes it off, as does dragging it back to the tray |
 
-- it has a booster, fuel tank, solar wings, collector and hold, all within budget
+- A part takes along what hangs on it: everything that would no longer reach the hull without it.
+- While a part is chosen, a finger or the mouse that slides anywhere on the bench moves it by the way it goes, so nothing has to cover it. That is so in **Place**. A tap on another part chooses that one. A tap anywhere else, also on the part itself, lets it go.
+- Arrows and rings rest lightly on every quarter unit and every 15°. Everything in between is possible too.
+- **Undo** is free. **Reset** asks first, and Undo brings the design back.
+- When a part gets in the way of the solar panels, the space they need shows around it. It turns coral once they would hit, and stripes mark the clay in the way.
+
+**Look around**
+
+- Drag empty space to turn the ship, also to its underside. In **Place** no part may be chosen for that. Pinch or scroll to zoom. Move two fingers together, or drag with the right or middle mouse button, to pan. Two fingers do only one of the two until you lift one.
+- Double-tap empty space or press **Home** to get the first view back.
+- On a small phone the tray and the design panel fold away, one at a time when both do not fit.
+- Desktop also has **Delete**, **Ctrl+Z**, the wheel to change how deep the held part sits, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
+
+The remaining $200 covers one $150 upgrade: a second tank for six flights with a full hold instead of three, or the large hold for 40 cells instead of 24, which leaves two.
+
+**Save** keeps one design on the device, also an unfinished or too expensive one. If the last one cannot be read, Save keeps that file as a copy. **Open** lists such copies too, says why one does not open, and lets you delete them.
+
+**Launch** pays for the ship and flies it in low Earth orbit. The funds left over go with it. The button is green when the ship can fly. Dots mean that the check is still running. Otherwise it is grey, with a sign for a mistake, for something missing, or for the money that is short. The design panel says why. A design stays on the bench until:
+
+- it has a booster, fuel tank, solar wing, collector and hold, all within budget
+- its engines can push it forward without turning it, with tanks and hold full or empty. The yard sets how hard each one pushes, and the burn time follows from that
 - every part touches the hull or another attached part
-- the solar panels have room to unfold and roll, which is a drum 1.15 around the line of each arm; two sets side by side need 2.3 between them. Sets that are turned alike also roll alike and need less: 1.6 side by side, up to 1.75 at different heights
+- the mast of each solar wing stands clear, and its panels have room to unfold and roll. That is a drum 1.15 around the line of the mast, so two wings side by side need 2.3 between them. Wings that are turned alike also roll alike and need less: 1.6 side by side, up to 1.75 at different heights
 - a full tank takes it to every pocket with enough left for the way on to a depot, and from every depot to a habitat with a full hold and to a next pocket, again with enough left for a depot
 
 ## Refit at a habitat
@@ -71,45 +105,66 @@ Both are data, not colours, so they are imported without sRGB. Their sides are p
 A ship blueprint stores a name, how far soft clay flows, and up to 128 modules, each with an ID, position, rotation and join. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
 
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
-- Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
+- Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same, except designs with the old pair of wings, `solar.wings`, which no longer open whatever their version. Older builds refuse version 2.
 - Part centers stay within 5.6 fore and aft, 5.5 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75, or at 2.8 and 2.75, refuse a bigger ship and leave its file alone.
-- A ship that reaches farther than 1.5 flight units from its centre, wings aside, waits that much farther ahead of a station's berth. Mochi and every design that fits the old area keep the usual berth, give or take 0.13 for parts at its very corners.
-- [Modules](../../Assets/Ships/Resources/Modules.asset) holds prices, weights and capabilities. Saved designs and saved games refer to module IDs, so add new ones and never rename or remove them. Give each new module a `.part` file with the same ID as its name in [Resources/Parts](../../Assets/Ships/Resources/Parts), then bake the tray pictures. The file says what the part is made of, and is baked when it is imported.
+- A ship whose clay reaches farther than 1.5 flight units from its centre waits that much farther ahead of a station's berth. The clay feet of its wings count, the masts and panels on them do not. Mochi and every design that fits the old area keep the usual berth, give or take 0.13 for parts at its very corners.
+- [Modules](../../Assets/Ships/Resources/Modules.asset) holds prices, weights and capabilities. Saved designs and saved games refer to module IDs, so add new ones and never rename or remove them.
+- Each module has a `.part` file in [Resources/Parts](../../Assets/Ships/Resources/Parts), named after its ID. It says what the part is made of, and Unity bakes it on import. After adding one, bake the tray pictures.
 
 ### Tray pictures
 
-The tray pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) meshes each module on its own with the yard's clay mesher, as the lighter mesh the yard shows once a ship is left alone and with the paint its surface hands the renderer. It then photographs it with the yard's material, light and camera angle on a transparent 256-pixel square. That is at least twice the size the tray shows on a 1600 by 900 screen. Clay parts keep their order of size. The solar wings show the wing nearer the camera.
+The pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor, never rendered in the game. [PartThumbnailBake](../../Assets/Source/Presentation/Editor/PartThumbnailBake.cs) photographs each module with the yard's own clay, material, light and camera angle, at 256 by 256 pixels, always at the PC quality level. Under it lies a soft contact shadow, set for all parts alike in `ThumbnailStudio`.
 
-Each part sits on a soft contact shadow, so it rests on a floor that is never drawn. The bake presses the part flat onto the plane under its lowest point and spreads it a little around its middle. It photographs that footprint with the same camera, blurs it, and puts it under the part as black coverage only. Before the shadow goes under the part, any colour where the part has no coverage, such as post-processing glow, is cleared. Pixels that are solid in the picture are made exactly solid, so the shadow only darkens what is behind the part and never changes the part's own colours. Framing and the shadow both use only the renderers that show, which are the same ones the source describes. Strength, spread and softness live on `ThumbnailStudio` and are the same for every part. Spread and softness are shares of each part's footprint. The part keeps the size its fill gives it, and the frame moves towards the shadow as far as the part stays whole. Any shadow that reaches the outer 4% of the square fades out there, so no picture has a cut edge.
+Each picture stores a hash of all it is made of: mesh, paint, material, shaders, light, camera, render settings, shadow and framing. Change any of these and the pictures are stale.
 
-Each picture stores a hash of what it is made of:
-
-- the generated mesh as drawn, and any paint the renderer carries;
-- the material, shader and include files, and how its textures are imported;
-- every setting of the light, the camera and its URP data, and the render pipeline;
-- the default volume profile and the quality level's profile, with every effect in them;
-- the shadow's strength, spread and softness;
-- the angle, the framing and the size.
-
-Pictures are always baked and checked at the PC quality level. The bake switches to it and then restores the editor's level, so a Mobile editor still sees PC pictures as fresh.
-
-It also stores which PNG file it wrote and a hash of that file. `PartThumbnailTests` fails when a picture is stale or its record names another file. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed:
+`PartThumbnailTests` fails when a picture is stale. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed. `$unity` is the `Unity.exe` of the version in [ProjectVersion.txt](../../ProjectSettings/ProjectVersion.txt):
 
 ```powershell
-& "C:\Program Files\Unity\Hub\Editor\6000.6.3f1\Editor\Unity.exe" -batchmode -quit -projectPath . -executeMethod SpaceJunkyard.Presentation.Editor.PartThumbnailBake.Bake
+& $unity -batchmode -quit -projectPath . -executeMethod SpaceJunkyard.Presentation.Editor.PartThumbnailBake.Bake
 ```
 
-Commit the PNG files and [PartThumbnails](../../Assets/UI/Resources/PartThumbnails.asset) together. A size is stored with each picture for resizable parts. Today every part has size 1.
+Commit the PNG files and [PartThumbnails](../../Assets/UI/Resources/PartThumbnails.asset) together.
 
 **Launch** hands the blueprint and its clay to SampleScene. Opened directly, SampleScene flies the authored Mochi. The workshop does not load blueprints.
 
+### How a part stands
+
+The `.part` file says how its part meets the clay. The import refuses numbers that cannot hold and says why.
+
+| Field | Meaning |
+|---|---|
+| `Pivot` | Lies level with the clay, so whatever is below it sinks in |
+| `Ends` | Places along x where a long part can touch instead |
+| `Out`, `Front` | The way away from the ship, and the way to its nose |
+| `Rig` | What moves on the clay, and how far out it is hung up. Only `solar.wing` has one |
+
+**What holds:**
+
+- **Attached means one thing.** Launch, picking up and tapping all ask [ShipAttachment](../../Assets/Source/Presentation/ShipAttachment.cs) which pieces reach the hull, directly or through others. Soft clay holds across a small gap, hard clay has to touch.
+- **A new place needs more.** The part has to sit at least 0.03 deep, and at most 65 % of the thinner of the two pieces, so that neither swallows the other ([Seat](../../Assets/Source/Presentation/Seat.cs)). An engine must not burn into the clay.
+- **In hand,** a part follows the finger at the depth and turn it had ([HandSeat](../../Assets/Source/Presentation/HandSeat.cs)). One that was loose keeps only its turn and goes in as deep as a new one. The same finger on the same way always leads to the same place, so nothing flickers.
+- **A place that breaks the rules** is corrected if one that keeps them is less than 0.3 away ([SeatSearch](../../Assets/Source/Presentation/SeatSearch.cs)). The drag itself has no such limit.
+- **Where there is none,** the part comes off the ship, and [PlaceSign](../../Assets/Source/Presentation/PlaceSign.cs) tells which rule it breaks. Let go there, it goes back and leaves no undo step.
+- **A tap** takes the first place that keeps the rules, with its middle at least 0.5 from that of every other part except the command hull ([SpotSearch](../../Assets/Source/Presentation/SpotSearch.cs)). The order of the search:
+  1. Where Mochi carries the same part, or another of its kind.
+  2. A short list of spots. It begins behind the cabin, where a part is in sight and makes up for the weight of the tank under Mochi. A long part prefers a spot that needs a correction of less than 0.1, and otherwise takes the first one it fits near.
+  3. A grid over the hull.
+- **Room for the wings** counts in that search only while every wing on the ship has it. If one is blocked already, a tap does not look at it.
+- **A wing** stands straight out with its folded panels on top. [WingClearance](../../Assets/Source/Presentation/WingClearance.cs) checks its mast, the bar across that and the drum of its panels. [PanelSpace](../../Assets/Source/Presentation/PanelSpace.cs) asks the same check while a part is dragged.
+
+**Not covered yet:** arrows and rings do not keep to the depths, and launch does not check them. **Remove** leaves loose whatever hung on the part. A wing that hangs on the part in hand is not fully checked before launch. Launch refuses loose parts and blocked wings in every case.
+
+Select a `.part` file to see it alone and on a bare hull, with how deep it sits. **SpaceJunkyard > Draw part sheet** draws all parts into `Temp/PartSheet.png`, which is only for looking and not committed.
+
 ## How heavy the clay may be
 
-While a part is held, the yard shows every Surface Nets cell. As soon as it is let go, or a fifth of a second after the last key nudge, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. A launch doesn't wait for it: the ship leaves with the whole surface and gets the lighter one on the way. Its 0.005 tolerance is a target for the quadric error of each merge, not a distance. Measured both ways between the whole and the lighter surface by `ClayMeshTests`, at collars, hard joins and narrow melts alike, the surface moves at most 0.021 units, and under 0.011 for 99 points in 100. At 1600×900 that is at most 3 pixels at the close yard view (140 pixels per unit), 2 at the close flight view (87 to 102), 1.3 at the usual yard view (63) and a tenth of a pixel at the usual flight view (5.6); for 99 points in 100, half that. The test allows 0.025 and 0.012. A ship still over its budget of vertices is loosened further, up to 32 times the tolerance, and strays more: up to 0.16 units with dozens of large holds. If even that isn't enough, it keeps the rest. Creases, melts, paint borders and the outer bounds keep their vertices, and every vertex keeps the field's normal and paint.
+While a part is held, the yard shows every Surface Nets cell. Once it is let go, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. A launch doesn't wait for that: the ship gets its lighter mesh on the way.
 
-Each band of a hold lies in a soft dip in the clay, wide enough for few vertices to carry. The long edges that the bands bend round merge three times as carefully. The fine groove in the middle of a band is only light: [ClayGroove](../../Assets/Art/Clay/ClayGroove.hlsl) bends the normal and darkens it, and flattens the bend where the groove is only a few pixels wide, so it doesn't flicker.
-
-Positions are stored in half precision, rounded after Surface Nets so the bounds and every check see what is drawn: within one half-precision step of the true vertex, 0.002 units out to four units from the middle and 0.004 out to the far reach. A vertex takes 12 bytes and, on a closed surface, six 16-bit indices: 24 bytes per vertex, 24 fewer per separate lump and 24 more per hole. A whole surface over 65,535 vertices uses 32-bit indices until it is made lighter.
+- **How far the surface moves** (measured by `ClayMeshTests`): at most 0.021 units, and under 0.011 for 99 points in 100. At 1600×900 that is at most 3 pixels in the closest yard view and a tenth of a pixel in the usual flight view.
+- **Over budget**, the merging is loosened step by step, and the surface may move up to 0.16 units with dozens of large holds. If that isn't enough, the ship keeps the rest.
+- **What stays:** creases, melts, paint borders and the outer bounds keep their vertices.
+- **Grooves** in the bands of a hold are only light, drawn by [ClayGroove](../../Assets/Art/Clay/ClayGroove.hlsl), so they cost no vertices.
+- **Memory:** a vertex takes 12 bytes, and with its share of the indices about 24.
 
 | Ship in flight | Budget | Before | Now |
 | --- | ---: | ---: | ---: |
@@ -117,7 +172,7 @@ Positions are stored in half precision, rounded after Surface Nets so the bounds
 | Full, 16 parts | 10,000 | 52,500 | 6,607 |
 | Parts in the far corners | 16,000 | 110,398 | 7,228 |
 
-Cost follows detail, not size: a ball twice as wide needs about twice the vertices, not four times. The same design always gives the same mesh in the yard and in orbit. Run `ClayMeshTests` in edit mode to check the budgets, and that the lighter mesh is still closed and on the clay with its normals and paint.
+Cost follows detail, not size: a ball twice as wide needs about twice the vertices, not four times. The same design always gives the same mesh in the yard and in orbit. Run `ClayMeshTests` in edit mode to check the budgets.
 
 ## Controls of clay
 
@@ -134,6 +189,6 @@ In [ClayStudy](../../Assets/Scenes/ClayStudy.unity), use **Space** to separate t
 
 Keep the silhouette readable from 30° off vertical. Use broad blocks of color, rounded seams and soft highlights. Save the gloss for glass. [Dough](../../Assets/Art/Clay/Dough.mat) controls surface relief, impression scale, diffuse wrap and roughness.
 
-Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Move and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
+Yard icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Offset and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
 
-[Showcase](../../README.md) · [Run the scenes](../Setup/)
+[Documentation](../) · [Run the scenes](../Setup/)
