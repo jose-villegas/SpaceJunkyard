@@ -175,7 +175,8 @@ namespace SpaceJunkyard.Tests
             yield return RoomMade();
             Tap(At(top));
             Assert.IsTrue(_root.Q("remove").enabledSelf);
-            Drag(At(top), At(top) + Vector2.right * 60);
+            // Not to the right: there it climbs the tail fin, past the top of the build area.
+            Drag(At(top), At(top) + Vector2.left * 76);
             Assert.Greater(Vector3.Distance(top, Part(1).Position), 0.1f);
             // Pressed into the clay it can still be taken.
             design.Parts[1].Position = new Vector3(0.4f, -0.75f, 0);

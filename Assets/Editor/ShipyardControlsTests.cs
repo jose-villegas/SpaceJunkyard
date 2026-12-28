@@ -626,7 +626,11 @@ namespace SpaceJunkyard.Tests
 
         private void Choose(Vector3 part)
         {
-            Tap(Spot(part));
+            // A tap on the chosen one would let it go.
+            if (_yard.Draft.Blueprint.Parts.FindIndex(each => each.Position == part) != Hidden<int>("_selected"))
+            {
+                Tap(Spot(part));
+            }
             Assert.IsTrue(_root.Q("remove").enabledSelf, $"No part at {part}");
         }
 

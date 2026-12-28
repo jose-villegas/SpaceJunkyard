@@ -186,12 +186,18 @@ namespace SpaceJunkyard.Presentation
             _gizmo.Hold(_handle, position);
         }
 
-        // A press that went nowhere chooses the part under it, unless it was meant for a handle.
+        // A press that went nowhere chooses the part under it or none, unless it was meant for a handle.
         private void ChooseAt(int part, Vector2 position, bool handle)
         {
             if (handle && (part < 0 || part == _selected || _gizmo.Find(position, ExactReach) >= 0))
             {
                 return;
+            }
+            // Wherever it lands, it lets the chosen part go. Zoomed in there may be no free space. Only another one in sight
+            // takes over.
+            if (part >= 0 && _selected >= 0 && (part == _selected || !InSight(RayAt(position), part)))
+            {
+                part = -1;
             }
             _selected = part;
             if (part >= 0)
