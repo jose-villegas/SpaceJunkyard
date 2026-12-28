@@ -425,13 +425,18 @@ namespace SpaceJunkyard.Presentation
         private void AddAtFreeSpot(string id)
         {
             LetGo();
-            if (!SpotSearch.TryFind(_catalog, id, _draft.Blueprint, _example, out var pose) ||
-                !_draft.TryAdd(id, pose.position, pose.rotation))
+            var spot = SpotSearch.Find(_catalog, id, _draft.Blueprint, _example, _count);
+            var places = new List<Pose> { spot.Pose };
+            foreach (var copy in spot.Copies)
+            {
+                places.Add(copy);
+            }
+            if (!spot.Found || !_draft.TryAdd(id, places))
             {
                 _hud.NotifyFull();
                 return;
             }
-            _selected = _draft.Blueprint.Parts.Count - 1;
+            _selected = _draft.Blueprint.Parts.Count - _count;
             GameSound.Act(GameSound.Book.Place);
             Refresh();
         }

@@ -289,7 +289,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(0, new Footing().TryTouch(held[i].Pose, stand, out _) ? 0 : 1, $"Copy {i} is in the clay");
                 if (stand.Engine)
                 {
-                    Assert.Greater(math.dot(math.rotate(held[i].Pose.rotation, stand.Front), -FoldLine.Ahead), 0.999f, "Pushes ahead");
+                    Assert.Greater(math.dot(math.rotate(held[i].Pose.rotation, stand.Front), -FoldLine.Along), 0.999f, "Pushes ahead");
                 }
             }
             if (count == 2)

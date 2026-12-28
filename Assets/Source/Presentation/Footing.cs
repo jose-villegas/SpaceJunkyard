@@ -70,6 +70,8 @@ namespace SpaceJunkyard.Presentation
                 (at, gap) = distance < gap ? (next, distance) : (at, gap);
                 if (math.abs(distance) < Seen)
                 {
+                    // Out of the clay the last step is not the least one.
+                    (at, gap) = (next, distance);
                     return true;
                 }
                 // A start in the clay goes back out of it.

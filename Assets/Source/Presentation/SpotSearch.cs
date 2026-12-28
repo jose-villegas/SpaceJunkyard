@@ -16,6 +16,12 @@ namespace SpaceJunkyard.Presentation
         private const float Grid = 0.25f;
         // A part that had to make way by less still is where it was meant to be.
         private const float Shifted = 0.1f;
+        // Rings are looked for this far apart along the ship.
+        private const float Slice = 0.2f;
+        private const int Slices = 40;
+        // Where one starts that the example says nothing about, and where a wing stands that is the only one: up on the cabin.
+        private const float Usual = 0.9f;
+        private const float Top = -0.9f;
 
         // Where extra modules land. Each spot is near the bare hull. The first two are behind the cabin: the usual view shows
         // them, and high up a heavy part makes up for the tank under Mochi.
@@ -38,6 +44,9 @@ namespace SpaceJunkyard.Presentation
         private SolarMast _mast;
         private bool _wing;
         private FixedList4096Bytes<Like> _likes;
+        // The pieces that nothing may stand behind.
+        private PartSet _engines;
+        private Symmetry _symmetry;
 
         // Where the example carries the same kind of part. The very same one also stands as that does.
         private struct Like
@@ -50,6 +59,8 @@ namespace SpaceJunkyard.Presentation
         {
             internal bool Found;
             internal Pose Pose;
+            // Where its copies go.
+            internal FixedList512Bytes<Pose> Copies;
             // Places that were looked at.
             internal int Tried;
         }
@@ -62,14 +73,17 @@ namespace SpaceJunkyard.Presentation
             return spot.Found;
         }
 
-        internal static Spot Find(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example)
+        // For one part or as many copies of it, all of them or none.
+        internal static Spot Find(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, int count = 1)
         {
-            if (ship.Parts.Count >= ShipBlueprint.MaxParts)
+            if (ship.Parts.Count + count > ShipBlueprint.MaxParts)
             {
                 return new Spot { Pose = Pose.identity };
             }
             using var result = new NativeReference<Spot>(Allocator.TempJob);
-            var job = new FindJob { Search = Of(catalog, id, ship, example), Result = result };
+            var search = Of(catalog, id, ship, example);
+            search._symmetry = new Symmetry { Count = count, Core = CoreLine.Ship };
+            var job = new FindJob { Search = search, Result = result };
             // Too large to be passed on as a copy.
             job.RunByRef();
             return result.Value;
@@ -106,6 +120,19 @@ namespace SpaceJunkyard.Presentation
             search._blend = part.Join == ClayJoin.Soft ? ship.Blend : search._wings.Field.Blend;
             search._wing = ShipClay.TryMount(part, out search._mast);
             PartLibrary.TryFindStand(id, out search._stand);
+            var piece = 0;
+            foreach (var other in ship.Parts)
+            {
+                if (!ShipClay.IsPiece(other))
+                {
+                    continue;
+                }
+                if (PartLibrary.TryFindStand(other.Id, out var stand) && stand.Engine)
+                {
+                    search._engines.Add(piece);
+                }
+                piece++;
+            }
             if (example == null || !catalog.TryFind(id, out var own))
             {
                 return search;
@@ -125,6 +152,12 @@ namespace SpaceJunkyard.Presentation
             var spot = new Spot();
             var openWings = !_wings.Blocked();
             _loose = ~new ShipAttachment(_wings.Field).Attach();
+            if (_symmetry.Count > 2)
+            {
+                spot.Found = FitsRing(ref spot, openWings);
+                return spot;
+            }
+            spot.Found = _symmetry.Count == 1 && FitsMiddle(ref spot, openWings);
             for (var i = 0; i < _likes.Length && !spot.Found; i++)
             {
                 spot.Pose = _likes[i].Pose;
@@ -139,6 +172,65 @@ namespace SpaceJunkyard.Presentation
                 spot.Found = Fits(place, ref spot, openWings);
             }
             return spot;
+        }
+
+        // One wing stands up on the cabin. One engine pushes from the tail, behind whatever is there but another engine, and so
+        // does a part of a kind that the example has none of. All others are in the middle where the example has them.
+        private readonly bool FitsMiddle(ref Spot spot, bool openWings)
+        {
+            if (_stand.Rig)
+            {
+                return FitsFrom(_symmetry.Core.At(new float3(Top, 0, 0)).Point, math.up(), new Footing(), ref spot, openWings);
+            }
+            if (!_stand.Engine && _likes.Length > 0)
+            {
+                return false;
+            }
+            var ship = new Footing { Clay = _wings.Field };
+            var tail = _symmetry.Core.At(ShipBlueprint.Reach);
+            ship.Look(tail.Point, -tail.Way, 0, ShipBlueprint.Reach.x, out var at, out _);
+            var place = tail.Point - at * tail.Way;
+            for (var i = _engines.Next(-1); i < _wings.Field.Pieces.Length; i = _engines.Next(i))
+            {
+                if (_wings.Field.Pieces[i].Distance(place) < Shifted)
+                {
+                    return false;
+                }
+            }
+            return FitsFrom(place, tail.Way, ship, ref spot, openWings);
+        }
+
+        // As near along the ship as they can be to where the example has the part. Three have one below, so that none is in the
+        // way of the fin, and four stand to both sides of it.
+        private readonly bool FitsRing(ref Spot spot, bool openWings)
+        {
+            var from = _likes.Length > 0 ? _likes[0].Pose.position.x : Usual;
+            var angle = _symmetry.Count % 2 != 0 ? math.PI / 2 : _symmetry.Count % 4 == 0 ? math.PI / _symmetry.Count : 0;
+            for (var i = 0; i < Slices; i++)
+            {
+                var x = from + (i % 2 == 0 ? -1 : 1) * (i + 1) / 2 * Slice;
+                // Round the nose or the tail they would crowd each other.
+                if (math.abs(x - ClayField.HullCenter.x) > ClayField.HullBlock.x)
+                {
+                    continue;
+                }
+                var line = _symmetry.Core.At(new float3(x, 0, 0));
+                if (FitsFrom(line.Point, math.rotate(quaternion.AxisAngle(line.Way, angle), new float3(0, 0, 1)), new Footing(), ref spot, openWings))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // On the clay that is met from here, inside or outside of it.
+        private readonly bool FitsFrom(float3 from, float3 away, in Footing ground, ref Spot spot, bool openWings)
+        {
+            ground.Look(from, -away, 0, Shifted, out var at, out _);
+            var stance = Stance.New(_stand);
+            stance.Normal = away;
+            spot.Pose = ground.At(from - at * away, ref stance, _stand);
+            return Fits(stance, ref spot, openWings);
         }
 
         // The first good spot that it need not leave, or else the first that it fits near.
@@ -179,12 +271,37 @@ namespace SpaceJunkyard.Presentation
         {
             spot.Tried++;
             return IsFree(spot.Pose.position) && new Footing { Clay = _wings.Field, Loose = _loose }.TrySeat(_piece, stance, _stand, ref spot.Pose) &&
-                IsFree(spot.Pose.position) && (!openWings || LeavesWingsOpen(spot.Pose));
+                IsFree(spot.Pose.position) && Spreads(stance, ref spot) && (!openWings || LeavesWingsOpen(spot));
         }
 
-        private readonly bool LeavesWingsOpen(Pose part)
+        private readonly bool Spreads(in Stance stance, ref Spot spot)
+        {
+            if (_symmetry.Count == 1)
+            {
+                return true;
+            }
+            var first = new Held { Pose = spot.Pose, Stance = stance, OnClay = true };
+            var free = HandSeat.Alone(_wings.Field, ~_loose, _piece, _stand, _symmetry).TrySpread(first, ref spot.Copies);
+            for (var i = 0; i < spot.Copies.Length && free; i++)
+            {
+                free = IsFree(spot.Copies[i].position);
+            }
+            return free;
+        }
+
+        private readonly bool LeavesWingsOpen(in Spot spot)
         {
             var wings = _wings;
+            Add(ref wings, spot.Pose);
+            foreach (var copy in spot.Copies)
+            {
+                Add(ref wings, copy);
+            }
+            return !wings.Blocked();
+        }
+
+        private readonly void Add(ref WingClearance wings, Pose part)
+        {
             var piece = _piece;
             (piece.Center, piece.Rotation) = (part.position, math.normalize(part.rotation));
             wings.Field.Pieces.Add(piece);
@@ -195,7 +312,6 @@ namespace SpaceJunkyard.Presentation
                 mast.Hinge = math.mul(new RigidTransform(piece.Rotation, piece.Center), mast.Hinge);
                 wings.Wings.Add(mast);
             }
-            return !wings.Blocked();
         }
 
         // Away from the middles of all other parts. Every part sits on the hull, so its middle does not count.

@@ -76,6 +76,38 @@ namespace SpaceJunkyard.Presentation
             return kept.Value;
         }
 
+        // A part that nothing hangs on, for a ship without it.
+        internal static HandSeat Alone(in ClayField ship, in PartSet attached, in ClayPiece piece, in PartStand stand, in Symmetry symmetry)
+        {
+            var seat = new HandSeat { _ground = new Footing { Clay = ship }, _attached = attached, _stand = stand, Symmetry = symmetry };
+            seat._load.Pieces.Add(piece);
+            return seat;
+        }
+
+        // Whether all copies fit with the first one here, and where they are.
+        internal readonly bool TrySpread(in Held first, ref FixedList512Bytes<Pose> copies)
+        {
+            copies.Clear();
+            var (ship, attached) = (_ground.Clay, _attached);
+            Keep(first, ref ship, ref attached);
+            for (var i = 1; i < Symmetry.Count; i++)
+            {
+                var copy = Copy(first, i);
+                if (!TryKeep(ref copy))
+                {
+                    return false;
+                }
+                Judge(ref copy, ship, attached);
+                if (!copy.Fits)
+                {
+                    return false;
+                }
+                Keep(copy, ref ship, ref attached);
+                copies.Add(copy.Pose);
+            }
+            return true;
+        }
+
         // Moves a spot on the clay to the middle if it is near enough, and that of a ring to the next even angle.
         private readonly bool Draw(in Held held, ref float3 spot)
         {
@@ -187,6 +219,36 @@ namespace SpaceJunkyard.Presentation
             return turn.w > 0.01f && math.any(from != 0) && math.any(to != 0) ? new quaternion(math.normalize(turn)) : quaternion.identity;
         }
 
+        // For the copies after this one.
+        private readonly void Keep(in Held held, ref ClayField ship, ref PartSet attached)
+        {
+            if (held.OnClay && held.Check.TooDeep.IsEmpty)
+            {
+                var along = Load(ref ship, held.Pose);
+                attached |= held.Fits ? along : default;
+            }
+        }
+
+        // A mirror image stays exact. In a ring each one finds its own depth.
+        private readonly void Judge(ref Held copy, ClayField ship, in PartSet attached)
+        {
+            var piece = ship.Pieces.Length;
+            var along = Load(ref ship, copy.Pose);
+            var search = new SeatSearch(ship, attached);
+            if (Symmetry.Count == 2)
+            {
+                var bodies = new FixedList512Bytes<PartSet>();
+                bodies.Add(along);
+                copy.Check = search.Check(bodies);
+            }
+            else
+            {
+                var place = search.Settle(along, piece, copy.Stance.Normal, default);
+                (copy.Pose.position, copy.Check) = (place.Center, place.Check);
+            }
+            copy.Burns = _ground.Burns(copy.Pose, _stand);
+        }
+
         [BurstCompile]
         private struct CopyJob : IJob
         {
@@ -199,7 +261,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var first = Held[0];
                 var (ship, attached) = (Seats[0]._ground.Clay, Seats[0]._attached);
-                Keep(Seats[0], first, ref ship, ref attached);
+                Seats[0].Keep(first, ref ship, ref attached);
                 for (var i = 1; i < Seats.Length; i++)
                 {
                     var seat = Seats[i];
@@ -211,40 +273,11 @@ namespace SpaceJunkyard.Presentation
                     }
                     if (first.OnClay && !first.Middle)
                     {
-                        Judge(seat, ref copy, ship, attached);
-                        Keep(seat, copy, ref ship, ref attached);
+                        seat.Judge(ref copy, ship, attached);
+                        seat.Keep(copy, ref ship, ref attached);
                     }
                     Held[i] = copy;
                 }
-            }
-
-            private static void Keep(in HandSeat seat, in Held held, ref ClayField ship, ref PartSet attached)
-            {
-                if (held.OnClay && held.Check.TooDeep.IsEmpty)
-                {
-                    var along = seat.Load(ref ship, held.Pose);
-                    attached |= held.Fits ? along : default;
-                }
-            }
-
-            // A mirror image stays exact. In a ring each one finds its own depth.
-            private static void Judge(in HandSeat seat, ref Held copy, ClayField ship, in PartSet attached)
-            {
-                var piece = ship.Pieces.Length;
-                var along = seat.Load(ref ship, copy.Pose);
-                var search = new SeatSearch(ship, attached);
-                if (seat.Symmetry.Count == 2)
-                {
-                    var bodies = new FixedList512Bytes<PartSet>();
-                    bodies.Add(along);
-                    copy.Check = search.Check(bodies);
-                }
-                else
-                {
-                    var place = search.Settle(along, piece, copy.Stance.Normal, default);
-                    (copy.Pose.position, copy.Check) = (place.Center, place.Check);
-                }
-                copy.Burns = seat._ground.Burns(copy.Pose, seat._stand);
             }
         }
     }

@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Tests
             for (var x = -4f; x < 4; x += 0.05f)
             {
                 var line = CoreLine.Ship.At(new float3(x, 1, 1));
-                Assert.AreEqual(FoldLine.Ahead, line.Way);
+                Assert.AreEqual(FoldLine.Along, line.Way);
                 Assert.AreEqual(new float2(x, 0), line.Point.xz);
                 Assert.Less(ShipSolid.Hull.Distance(new float3(math.clamp(x, -2, 1.8f), line.Point.yz)), 0, "Inside");
                 Assert.AreEqual(last, line.Point.y, 0.04f, $"At {x}");

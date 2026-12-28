@@ -92,6 +92,35 @@ namespace SpaceJunkyard.Tests
             Assert.Less(hull, 600, "Only around the hull");
         }
 
+        [Test]
+        public void CopiesOfEveryPartFindRoomTogether([ValueSource(nameof(Ids))] string id, [Values(2, 3, 4, 6)] int count)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            Assert.IsTrue(Tap(ship, id, count));
+            Assert.AreEqual(1 + count, ship.Parts.Count);
+            Assert.IsTrue(ShipPlaces.Of(ship).Valid);
+            // All of them or none.
+            while (ship.Parts.Count + count <= ShipBlueprint.MaxParts)
+            {
+                ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(4, 0, 4)));
+            }
+            Assert.IsFalse(Tap(ship, id, count));
+        }
+
+        // Alone an engine pushes from the tail, also behind a hold, but never into the flame of another one.
+        [Test]
+        public void OneBoosterGoesBehindTheShip([Values] bool hold)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull && !(hold && part.Id == "hold.standard"));
+            Assert.IsTrue(Tap(ship, ShipClay.Booster));
+            Assert.AreEqual(0, ship.Parts[^1].Position.z, 0.01f);
+            Assert.Greater(ship.Parts[^1].Position.x, hold ? 3.7f : 3);
+            Assert.IsTrue(Tap(ship, ShipClay.Booster));
+            Assert.Less(ship.Parts[^1].Position.x, 2);
+        }
+
         // Tapped together in its own order, Mochi's engines, collector and hold stand as they do on Mochi.
         [Test]
         public void MochisPartsLandWhereMochiHasThem()
@@ -105,26 +134,38 @@ namespace SpaceJunkyard.Tests
                 {
                     continue;
                 }
-                Assert.IsTrue(Tap(ship, part.Id));
+                if (part.Id == ShipClay.Booster && ship.Parts.Exists(other => other.Id == part.Id))
+                {
+                    // It came with the first one.
+                    continue;
+                }
+                Assert.IsTrue(Tap(ship, part.Id, part.Id == ShipClay.Booster ? 2 : 1));
+                if (part.Id == ShipClay.Booster)
+                {
+                    var other = mochi.Parts.FindLast(booster => booster.Id == part.Id);
+                    Assert.Less(Vector3.Distance(other.Position, ship.Parts[^1].Position), 0.01f);
+                    ship.Parts.Reverse(ship.Parts.Count - 2, 2);
+                }
                 Assert.Less(Vector3.Distance(part.Position, ship.Parts[^1].Position), 0.01f, part.Id);
                 Assert.Less(Quaternion.Angle(part.Rotation, ship.Parts[^1].Rotation), 0.1f, part.Id);
             }
         }
 
-        private static bool Tap(ShipBlueprint ship, string id)
+        private static bool Tap(ShipBlueprint ship, string id, int count = 1)
         {
-            var spot = Find(ship, id);
-            if (spot.Found)
+            var spot = Find(ship, id, count);
+            for (var i = 0; i < count && spot.Found; i++)
             {
-                ship.Parts.Add(ShipLaunchTests.Part(id, spot.Pose.position, spot.Pose.rotation));
+                var pose = i == 0 ? spot.Pose : spot.Copies[i - 1];
+                ship.Parts.Add(ShipLaunchTests.Part(id, pose.position, pose.rotation));
                 ship.Parts[^1].Join = ship.Join;
             }
             return spot.Found;
         }
 
-        private static SpotSearch.Spot Find(ShipBlueprint ship, string id)
+        private static SpotSearch.Spot Find(ShipBlueprint ship, string id, int count = 1)
         {
-            return SpotSearch.Find(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi());
+            return SpotSearch.Find(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi(), count);
         }
 
         private static void AssertLastMayStay(ShipBlueprint ship)

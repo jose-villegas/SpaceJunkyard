@@ -27,7 +27,8 @@ namespace SpaceJunkyard.Presentation
         // The cosine of 30 degrees. The cabin makes the line lean, but engines and tanks have to stay straight.
         private const float Straight = 0.866f;
 
-        internal static readonly float3 Ahead = new(1, 0, 0);
+        // From the nose to the tail.
+        internal static readonly float3 Along = new(1, 0, 0);
 
         internal float3 Point;
         internal float3 Way;
@@ -45,7 +46,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < Rounds; i++)
             {
                 var longest = Longest(clay, line.Point, 2 * Wide * room);
-                line.Way = math.abs(longest.x) > Straight ? Ahead : longest;
+                line.Way = math.abs(longest.x) > Straight ? Along : longest;
                 // It never wanders along the clay, or many places would share one middle.
                 line.Point -= math.dot(line.Point - home, line.Way) * line.Way;
                 line.Point = Middle(clay, line);
@@ -112,7 +113,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (count < 4)
             {
-                return Ahead;
+                return Along;
             }
             sum /= count;
             spread = spread / count - new float3x3(sum * sum.x, sum * sum.y, sum * sum.z);
@@ -123,7 +124,7 @@ namespace SpaceJunkyard.Presentation
                 spread /= math.max(spread.c0.x + spread.c1.y + spread.c2.z, float.Epsilon);
             }
             var longest = spread.c0.x >= math.max(spread.c1.y, spread.c2.z) ? spread.c0 : spread.c1.y >= spread.c2.z ? spread.c1 : spread.c2;
-            return math.normalizesafe(longest, Ahead);
+            return math.normalizesafe(longest, Along);
         }
 
         private static float3 Slope<T>(in T clay, float3 point) where T : struct, IFoldClay
@@ -177,7 +178,7 @@ namespace SpaceJunkyard.Presentation
             var at = math.clamp((place.x - _low) / _step, 0, Count - 1);
             var index = math.min((int)at, Count - 2);
             var height = math.lerp(_heights[index], _heights[index + 1], at - index);
-            return new FoldLine { Point = new float3(place.x, height, 0), Way = FoldLine.Ahead };
+            return new FoldLine { Point = new float3(place.x, height, 0), Way = FoldLine.Along };
         }
 
         private static CoreLine Find()
