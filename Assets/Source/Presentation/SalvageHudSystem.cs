@@ -39,6 +39,8 @@ namespace SpaceJunkyard.Presentation
         internal event Action<Refusal> Bought;
         // Unless something changes, how often to look for an empty berth.
         private const float PriceSeconds = 0.25f;
+        // How fast the farthest view comes back once a wide way is no longer looked at, in world units per second.
+        private const float RoomPerSecond = 60;
         // Every ship that was short of energy when last looked at.
         private readonly HashSet<Entity> _short = new();
         private ShipName _name;
@@ -49,6 +51,7 @@ namespace SpaceJunkyard.Presentation
         private BerthSearch _berths;
         private (Entity Ship, long Cash, int Ships) _priced;
         private float _nextPrice;
+        private float _room;
         private LastRefit _refit;
         private ClayShipSystem _clay;
         private List<FleetShip> _fleet = new();
@@ -77,7 +80,8 @@ namespace SpaceJunkyard.Presentation
         // The change of speed that the last step began, even if the burn was over within it.
         internal double Ignition { get; private set; }
         internal ShipCargo Cargo { get; private set; }
-        internal bool Busy => _orders.Collect == OrderBlock.Busy;
+        // At its pocket it takes other orders all the same.
+        internal bool Busy => Phase != CollectionPhase.Idle || _orders.Collect == OrderBlock.Busy;
         // Waiting in a habitat's berth with a design it can change.
         internal bool AtYard => Berthed && _designed;
         internal bool Berthed { get; private set; }
@@ -295,7 +299,15 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             Reach = FlightView.Reach(moving ? flight.Shape : new OrbitShape(orbit.Radius),
-                moving ? System.Math.Max(flight.Arrival.Radius, Trip.PlannedReach) : 0, ring);
+                moving ? System.Math.Max(flight.Arrival.Radius, Trip.PlannedReach) : RoomToLook(), ring);
+        }
+
+        // A way that is only looked at gets the room of a flight. It goes again little by little, or a view from far away would jump.
+        private float RoomToLook()
+        {
+            var room = Trip.Previewed ? (float)Trip.PlannedReach : 0;
+            _room = Mathf.Max(room, _room - RoomPerSecond * UnityEngine.Time.unscaledDeltaTime);
+            return _room;
         }
 
         private void IncludeStation(Entity station, float3 center)
@@ -405,12 +417,10 @@ namespace SpaceJunkyard.Presentation
         {
             if (goal == TripGoal.Pocket)
             {
-                if (!StationBerth.Online(EntityManager, target, out _) ||
-                    !SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true).TryGetBuffer(target, out var cells) || cells.IsEmpty)
-                {
-                    return default;
-                }
-                return SystemAPI.GetComponent<GarbagePatch>(target).PocketOrbit(SystemAPI.GetComponent<Orbiter>(target));
+                // Also an empty one, as a ship may wait there.
+                return StationBerth.Online(EntityManager, target, out _)
+                    ? SystemAPI.GetComponent<GarbagePatch>(target).PocketOrbit(SystemAPI.GetComponent<Orbiter>(target))
+                    : default;
             }
             var reach = StationBerth.Reach(EntityManager, entity);
             var open = goal == TripGoal.Depot

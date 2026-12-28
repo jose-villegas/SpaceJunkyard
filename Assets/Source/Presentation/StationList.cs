@@ -252,7 +252,7 @@ namespace SpaceJunkyard.Presentation
                     ? $"{_source.Cargo.Count}" : $"{_source.Cargo.Count}/{_source.Cargo.Capacity}");
             }
             _commit.style.visibility = _places.Orders ? Visibility.Visible : Visibility.Hidden;
-            ButtonLock.Set(_commit, row.Block == PlaceBlock.None);
+            ButtonLock.Set(_commit, row.Ready);
         }
 
         private string Title()

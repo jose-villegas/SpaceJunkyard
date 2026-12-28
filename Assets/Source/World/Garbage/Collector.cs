@@ -92,6 +92,8 @@ namespace SpaceJunkyard.World.Garbage
         internal readonly bool AtPocket => Target != Entity.Null && (HasPickup || Phase == CollectionPhase.WaitingForDebris);
 
         // A ship at its pocket can leave for anything else. Until it arrives there, and in a berth, it finishes its order first.
+        internal readonly bool Free => Phase == CollectionPhase.Idle || AtPocket;
+
         internal readonly bool Takes(OrderAction action, Entity place)
         {
             return Phase == CollectionPhase.Idle ||

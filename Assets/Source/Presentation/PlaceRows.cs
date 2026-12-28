@@ -19,6 +19,8 @@ namespace SpaceJunkyard.Presentation
     {
         internal readonly Entity Station;
         internal readonly PlaceBlock Block;
+        // The same on the side of the ship.
+        internal readonly OrderBlock Order;
         internal readonly double Seconds;
         private readonly double _trip;
         // Of a full tank, rounded up, so that a row never asks for less than the trip takes.
@@ -35,12 +37,14 @@ namespace SpaceJunkyard.Presentation
         internal readonly double? Wait;
 
         // No trip leads there, so there is neither a time nor a fuel figure.
-        internal bool Routed => Block != PlaceBlock.NoRoute;
+        internal bool Routed => Block is not (PlaceBlock.NoRoute or PlaceBlock.Closed);
+        internal bool Ready => Block == PlaceBlock.None && Order == OrderBlock.None;
 
         internal PlaceRow(in PlaceOffer offer, OrderAction purpose, double tank)
         {
             Station = offer.Station;
             Block = offer.Block;
+            Order = offer.Order;
             Seconds = offer.Seconds;
             _trip = offer.Trip.Remaining;
             // Only an order needs the way on to a depot as well.
@@ -53,7 +57,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // Out of reach nobody knows what would be left in the tank.
                 OrderAction.Refuel when offer.Block == PlaceBlock.None => offer.Price,
-                OrderAction.Sell => offer.Income,
+                OrderAction.Sell when offer.Block is not (PlaceBlock.NoRoute or PlaceBlock.Closed) => offer.Income,
                 _ => null
             };
         }
@@ -75,7 +79,7 @@ namespace SpaceJunkyard.Presentation
         // The same offer. The time runs on by itself and does not count.
         public bool Equals(PlaceRow other)
         {
-            return Station == other.Station && Block == other.Block && Fuel == other.Fuel && Money == other.Money;
+            return Station == other.Station && Block == other.Block && Order == other.Order && Fuel == other.Fuel && Money == other.Money;
         }
 
         public override bool Equals(object other)
@@ -85,7 +89,7 @@ namespace SpaceJunkyard.Presentation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(Station, Block, Fuel, Money);
+            return HashCode.Combine(Station, Block, Order, Fuel, Money);
         }
     }
 
@@ -113,7 +117,7 @@ namespace SpaceJunkyard.Presentation
                 _rows.Add(new PlaceRow(offer, purpose, tank));
             }
             SortBy(sort);
-            var first = _rows.FindIndex(row => row.Block == PlaceBlock.None);
+            var first = _rows.FindIndex(row => row.Ready);
             Chosen = _rows.Count == 0 ? Entity.Null : _rows[Math.Max(0, first)].Station;
         }
 
@@ -179,7 +183,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Agrees(in PlaceRow seen)
         {
             var place = Find(seen.Station);
-            return Orders && place >= 0 && _rows[place].Block == PlaceBlock.None && _rows[place].Equals(seen);
+            return Orders && place >= 0 && _rows[place].Ready && _rows[place].Equals(seen);
         }
 
         private int Compare(in PlaceRow a, in PlaceRow b)

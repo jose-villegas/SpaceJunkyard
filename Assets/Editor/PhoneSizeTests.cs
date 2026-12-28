@@ -451,6 +451,102 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(4 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
         }
 
+        // The open list and the quote on the smallest phone at the largest size, with the longest words of each order and the
+        // longest numbers. Only the arrow of the quote has words of its own, on up to two lines.
+        [UnityTest]
+        public IEnumerator TheListAndTheQuoteFitTheSmallestPhone()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            World.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0.14 });
+            yield return SetCells(ship, 5);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var list = Field<ShipFrame>(UnityEngine.Object.FindAnyObjectByType<SalvageHud>(), "_frame").List;
+            var panel = _flight.Q(className: "station-list");
+            var commit = panel.Q<Button>(className: "station-commit");
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(null, "ship-toggle", PanelSize.Open);
+                foreach (var order in new[] { "refuel", "collect", "sell" })
+                {
+                    foreach (var language in LongestOf(text, $"hud.{order}", commit))
+                    {
+                        text.Use(language);
+                        PressFlight(order);
+                        // Or it would write its own numbers again.
+                        Field<IVisualElementScheduledItem>(list, "_updates").Pause();
+                        UseLongNumbers(panel);
+                        yield return LayoutSettles();
+                        var where = $"{order}, {language.Code}";
+                        CheckFit(panel.Q(className: "station-head"), where);
+                        CheckFit(panel.Q(className: "station-foot"), where);
+                        var rows = panel.Query<StationListRow>().Where(Shown).ToList();
+                        Assert.Greater(rows.Count, 2);
+                        // Those further down lie below the edge, but are as wide.
+                        rows.Take(2).ToList().ForEach(row => CheckFit(row, where));
+                        foreach (var name in rows.Select(row => row.Q<Label>(className: "station-name")))
+                        {
+                            Assert.LessOrEqual(name.MeasureTextSize(name.text, 0, VisualElement.MeasureMode.Undefined, 0,
+                                VisualElement.MeasureMode.Undefined).x, name.contentRect.width + 1, $"{where}: {name.text}");
+                        }
+                        SpaceJunkyardTests.Submit(rows[0].Details);
+                        UseLongNumbers(panel);
+                        yield return LayoutSettles();
+                        Assert.IsTrue(list.Quotes && Shown(commit), where);
+                        CheckFit(panel, where);
+                        list.GoBack();
+                        list.GoBack();
+                        yield return LayoutSettles();
+                    }
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // The language with the widest words, and the one with the widest single word, which cannot go on in another line.
+        private static IEnumerable<Language> LongestOf(Localizer text, string key, Button label)
+        {
+            var (whole, single) = ((text.Source, 0f), (text.Source, 0f));
+            foreach (var language in text.Set.All)
+            {
+                text.Use(language);
+                var words = text.Get(key);
+                whole = Longer(whole, words);
+                single = words.Split(' ').Aggregate(single, Longer);
+
+                (Language, float) Longer((Language, float Width) most, string piece)
+                {
+                    var width = label.MeasureTextSize(piece, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                    return width > most.Width ? (language, width) : most;
+                }
+            }
+            return new[] { whole.Item1, single.Item1 }.Distinct();
+        }
+
+        private static void UseLongNumbers(VisualElement panel)
+        {
+            foreach (var (kind, words) in new[] { ("kind-time", "999:59"), ("kind-fuel", "999%"), ("kind-money", "$9999"), ("kind-cargo", "128/128") })
+            {
+                foreach (var figure in panel.Query<StationFigure>(className: kind).ToList())
+                {
+                    figure.Show(kind == "kind-cargo" && figure.GetFirstAncestorOfType<StationListRow>() != null ? "+128" : words);
+                }
+            }
+        }
+
         private IEnumerator CheckSlimFlight(string why, VisualElement resources, Camera camera,
             Tools.Camera.CameraTrackerSystem tracker, Action counted)
         {

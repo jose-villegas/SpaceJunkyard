@@ -1,3 +1,4 @@
+using System;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
@@ -27,7 +28,7 @@ namespace SpaceJunkyard.Presentation
         internal Entity TargetBody;
         internal TripGoal Goal;
         internal Orbiter Destination;
-        // Nobody flies it. It is planned anew in every frame, always from now.
+        // Nobody flies it. It is planned anew in every frame, always from now. Its paths are kept: see TripPrediction.StillFits.
         internal bool Previewed;
 
         internal readonly TripPhase Phase()
@@ -93,6 +94,20 @@ namespace SpaceJunkyard.Presentation
             Local = orbit.CalculateCurrentEllipticalPosition(default);
             UntilMeeting = untilMeeting;
         }
+
+        private TripPoint(Entity body, float3 local, double untilMeeting)
+        {
+            Body = body;
+            Local = local;
+            UntilMeeting = untilMeeting;
+        }
+
+        // Around the body, by an angle given as its sine and cosine.
+        internal TripPoint Turned(float2 turn)
+        {
+            return new TripPoint(Body, new float3(Local.x * turn.y + Local.z * turn.x, Local.y, Local.z * turn.y - Local.x * turn.x),
+                UntilMeeting);
+        }
     }
 
     // Read from the meeting back to the live end. If more than a lap remains, draw on round to
@@ -109,16 +124,26 @@ namespace SpaceJunkyard.Presentation
         private double _loopStart;
         private double _period;
         private TripPoint _live;
+        private float2 _turn;
 
         internal int LiveIndex { get; private set; }
         internal int Count { get; private set; }
         internal float Reach { get; private set; }
-        internal TripPoint this[int index] => index == LiveIndex ? _live : _samples[index < LiveIndex ? index : index - 1];
+        internal TripPoint this[int index] =>
+            index == LiveIndex ? _live : _samples[index < LiveIndex ? index : index - 1].Turned(_turn);
 
         internal void Clear()
         {
             Count = LiveIndex = _length = 0;
             Reach = 0;
+            Turn(0);
+        }
+
+        // From how it was traced.
+        internal void Turn(double angle)
+        {
+            math.sincos(angle, out var sin, out var cos);
+            _turn = new float2((float)sin, (float)cos);
         }
 
         internal void Trace(in TripSnapshot trip, bool ship)
@@ -187,7 +212,11 @@ namespace SpaceJunkyard.Presentation
 
     internal sealed class TripPrediction
     {
+        // How far a kept path may be off, in seconds and in radians. Nobody sees either.
+        private const double Late = 0.02;
+        private const double Aside = 1e-4;
         private TripSnapshot _last;
+        private OrbitTransfer _traced;
 
         internal TripPath ShipPath { get; } = new();
         internal TripPath TargetPath { get; } = new();
@@ -255,8 +284,9 @@ namespace SpaceJunkyard.Presentation
                 ShipHeading = TargetHeading = 0;
                 return;
             }
-            if (Changed || trip.Previewed || ShipPath.Count == 0)
+            if (Changed || ShipPath.Count == 0 || trip.Previewed && !StillFits(flight))
             {
+                _traced = flight;
                 ShipPath.Trace(trip, true);
                 TargetPath.Trace(trip, false);
             }
@@ -271,6 +301,24 @@ namespace SpaceJunkyard.Presentation
             TargetHeading = targetHeading;
         }
 
+        // A way that is only looked at always starts now. On one ring it takes the same time from everywhere, so all of it turns
+        // with the ship. Between two rings the ship waits for one and the same window, so it stays where it is and gets shorter.
+        private bool StillFits(in OrbitTransfer flight)
+        {
+            var turn = Math.IEEERemainder(flight.Arrival.CurrentAngle - _traced.Arrival.CurrentAngle, 2 * math.PI_DBL);
+            if (math.abs(flight.UntilArrival - _traced.UntilArrival) > Late)
+            {
+                if (math.abs(turn) > Aside)
+                {
+                    return false;
+                }
+                turn = 0;
+            }
+            ShipPath.Turn(turn);
+            TargetPath.Turn(turn);
+            return true;
+        }
+
         private bool Replaced(in TripSnapshot trip, TripPhase phase)
         {
             if (trip.Ship != _last.Ship || trip.Body != _last.Body || trip.Mass != _last.Mass ||
@@ -282,7 +330,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (trip.Previewed)
             {
-                return false;
+                return trip.Orbit.Radius != _last.Orbit.Radius;
             }
             if (trip.Flight.Remaining <= 0)
             {

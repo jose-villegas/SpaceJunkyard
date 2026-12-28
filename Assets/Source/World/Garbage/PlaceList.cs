@@ -91,6 +91,8 @@ namespace SpaceJunkyard.World.Garbage
         public Entity Station;
         public StationRoles Roles;
         public PlaceBlock Block;
+        // What is against it on the side of the ship. The list of places cannot know, so whoever shows the offer adds it.
+        public OrderBlock Order;
         // Another ship is there or on its way. It may still be chosen.
         public bool Taken;
         public OrbitTransfer Trip;

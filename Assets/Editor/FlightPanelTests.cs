@@ -6,6 +6,8 @@ using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Spacing;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Accessibility;
@@ -536,6 +538,47 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(chosen.Send);
             yield return Within(5, () => _flight.Q<Label>("status").text == $"Matching orbit · {name}");
             Assert.AreEqual(chosen.Station, World.GetComponentData<Collector>(ship).Target);
+        }
+
+        // While it collects or waits, its own pocket is the only one that it cannot be sent to. An empty one has a way too.
+        [UnityTest]
+        public IEnumerator FromItsPocketTheShipIsSentToAnother()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            yield return SetCells(ship, 5);
+            var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+            var way = GameObject.Find("Target orbit").GetComponent<LineRenderer>();
+            PressFlight("collect");
+            yield return LayoutSettles();
+            var rows = _flight.Query<StationListRow>().Where(Shown).ToList();
+            var (here, there) = (rows[0].Station, rows[1].Station);
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
+
+            World.SetComponentData(ship, World.GetComponentData<GarbagePatch>(here).PocketOrbit(World.GetComponentData<Orbiter>(here)));
+            var order = World.GetComponentData<Collector>(ship);
+            order.Begin(OrderAction.Collect, here);
+            order.Phase = CollectionPhase.Collecting;
+            order.PickupIn = double.MaxValue;
+            World.SetComponentData(ship, order);
+            yield return Within(5, () => bridge.Phase != CollectionPhase.Idle && _flight.Q("collect").enabledSelf);
+            Assert.IsTrue(World.GetComponentData<Collector>(ship).AtPocket);
+            Assert.IsTrue(bridge.Busy);
+            PressFlight("collect");
+            yield return LayoutSettles();
+            rows = _flight.Query<StationListRow>().Where(Shown).ToList();
+            var (own, other) = (rows.Single(row => row.Station == here), rows.Single(row => row.Station == there));
+            Assert.AreEqual((false, true), (own.Send.enabledSelf, other.Send.enabledSelf));
+            World.GetBuffer<GarbageInstanceEntry>(there).Clear();
+            SpaceJunkyardTests.Submit(other.Preview);
+            yield return Within(5, () => way.enabled && bridge.Trip.Approaching);
+            Assert.GreaterOrEqual(bridge.Reach, World.GetComponentData<Orbiter>(ship).Radius + bridge.Trip.PlannedReach - 0.1, "The view has room for it");
+            SpaceJunkyardTests.Submit(other.Send);
+            yield return Within(5, () => World.GetComponentData<Collector>(ship).Target == there);
+            Assert.AreEqual(OrderAction.Collect, World.GetComponentData<Collector>(ship).Action);
         }
 
         [UnityTest]
