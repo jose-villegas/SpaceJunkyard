@@ -598,14 +598,14 @@ namespace SpaceJunkyard.Tests
 
             // More engines shorten the burns, not the orbit.
             var mochi = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
-            for (var station = 0; station < FirstTrip.Stations; station++)
+            for (var station = 0; station < FirstTrip.Stations.Length; station++)
             {
                 var start = new Orbiter(FirstTrip.ParkingRadius);
                 var flight = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, specs.BurnSeconds, specs.PanelFoldSeconds);
                 var usual = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, mochi.BurnSeconds, mochi.PanelFoldSeconds);
                 Assert.AreEqual(usual.TotalDeltaV, flight.TotalDeltaV, 1e-9);
                 Assert.Greater(flight.Remaining, 0);
-                Assert.Less(flight.Remaining, usual.Remaining + 1.5 * new Orbiter(FirstTrip.RingRadius).Period(FirstTrip.Mass));
+                Assert.Less(flight.Remaining, usual.Remaining + 1.5 * new Orbiter(FirstTrip.Stations[station].Radius).Period(FirstTrip.Mass));
             }
         }
 

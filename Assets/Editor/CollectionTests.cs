@@ -6,6 +6,7 @@ using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
+using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Core;
@@ -284,8 +285,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
             Assert.AreEqual(0, manager.GetComponentData<ShipEnergy>(ship).Deployment);
             Assert.AreEqual(62, manager.GetComponentData<ShipEnergy>(ship).Remaining);
-            Assert.AreEqual((0d, 0.15), (manager.GetComponentData<ShipFuel>(ship).Remaining, manager.GetComponentData<Collector>(ship).Refill.Due),
-                "Bought, and flows in from the next step on");
+            Assert.AreEqual(2 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8, "It pumps once the wings are folded");
+            Assert.AreEqual(118 * 0.15 / 120, manager.GetComponentData<Collector>(ship).Refill.Due, 1e-8);
 
             var battery = manager.GetComponentData<ShipEnergy>(ship);
             battery.Remaining = 0.25;
@@ -299,13 +300,13 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(CollectionPhase.PausedRefill, manager.GetComponentData<Collector>(ship).Phase);
             Assert.AreEqual(0.75 / 8, manager.GetComponentData<ShipEnergy>(ship).Deployment, 1e-6);
-            Assert.AreEqual(0.25 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
+            Assert.AreEqual(2.25 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
             manager.SetEnabled(sun, true);
             SolarTick(world, 8);
             Assert.AreEqual(1.5, manager.GetComponentData<ShipEnergy>(ship).Remaining, 1e-6);
             SolarTick(world, 12);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
-            Assert.AreEqual(1 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
+            Assert.AreEqual(3 * 0.15 / 120, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-8);
         }
 
         [TestCase(false)]
@@ -352,6 +353,88 @@ namespace SpaceJunkyard.Tests
                 manager.SetComponentData(ship, new ShipEnergy(1, 2, 1) { Remaining = sunrise ? 0 : 1 });
                 CrossShadow(world, body, manager.GetComponentData<Orbiter>(ship), sunrise, steps);
                 Assert.AreEqual(expected, Load(manager, ship));
+            }
+        }
+
+        // In four seconds the ship works for a quarter, is dark and charges for three, and works again. The cells settle in between.
+        [TestCase(1)]
+        [TestCase(16)]
+        public void Energy_CellsThatSettleInABlackoutWaitForWorkAtAnyStep(int steps)
+        {
+            using var world = new Unity.Entities.World("Work, blackout and work");
+            var manager = world.EntityManager;
+            var (body, ship) = StartPickup(world);
+            manager.SetComponentData(ship, new ShipEnergy(1, 2, 1) { Remaining = 0.25 });
+            var order = manager.GetComponentData<Collector>(ship);
+            order.PickupIn = 0;
+            order.SecondsPerPiece = 1.2f;
+            manager.SetComponentData(ship, order);
+            var pieces = manager.GetBuffer<GarbageInstanceEntry>(order.Target);
+            pieces.Clear();
+            for (var i = 0; i < 6; i++)
+            {
+                pieces.Add(new GarbageInstanceEntry(Entity.Null, GameWorld.Get<GameDynamics>(manager).ElapsedTime + 0.5));
+            }
+            CrossShadow(world, body, manager.GetComponentData<Orbiter>(ship), true, steps);
+            // Taken after 1, 2.2 and 3.4 seconds.
+            Assert.AreEqual(3, manager.GetBuffer<GarbageInstanceEntry>(order.Target).Length);
+            Assert.AreEqual(0.6, manager.GetComponentData<Collector>(ship).PickupIn, 0.01);
+        }
+
+        // Dark until 1, light until 2.5, dark until 5, light until 8. A battery that lasts a second in the dark has the ship work
+        // until 0.25, from 1.5 to 3.5 and from 5.5 on.
+        [TestCase(1)]
+        [TestCase(8)]
+        [TestCase(64)]
+        public void Energy_TwoBlackoutsInOneStepLeaveThreeStretchesOfWork(int steps)
+        {
+            using var world = new Unity.Entities.World("Two blackouts");
+            var manager = world.EntityManager;
+            var (_, ship) = StartPickup(world);
+            manager.SetComponentData(ship, new ShipEnergy(1, 2, 1) { Remaining = 0.25 });
+            var order = manager.GetComponentData<Collector>(ship);
+            order.PickupIn = 0;
+            order.SecondsPerPiece = 0.8f;
+            manager.SetComponentData(ship, order);
+            var orbit = manager.GetComponentData<Orbiter>(ship);
+            // Straight above the middle of the way, so that the ship crosses both shadows at a right angle.
+            var sun = 50 * At(2.5);
+            manager.AddComponentData(Body(sun), new Sunlight { Range = 1100 });
+            Shade(-1, 1);
+            Shade(2.5, 5);
+            var pieces = manager.GetBuffer<GarbageInstanceEntry>(order.Target);
+            pieces.Clear();
+            for (var i = 0; i < 9; i++)
+            {
+                pieces.Add(new GarbageInstanceEntry(Entity.Null, GameWorld.Get<GameDynamics>(manager).ElapsedTime + 0.5));
+            }
+            for (var i = 0; i < steps; i++)
+            {
+                SolarTick(world, 8f / steps);
+            }
+            // Taken after 1.5, 2.3 and 3.1 seconds, and after 5.9, 6.7 and 7.5.
+            Assert.AreEqual(3, manager.GetBuffer<GarbageInstanceEntry>(order.Target).Length);
+            Assert.AreEqual(0.3, manager.GetComponentData<Collector>(ship).PickupIn, 0.05);
+
+            float3 At(double seconds)
+            {
+                var place = orbit;
+                return place.UpdateAngle(default, 59721, seconds);
+            }
+
+            Entity Body(float3 place)
+            {
+                var body = CreateBody(manager, 0);
+                manager.SetComponentData(body, LocalTransform.FromPosition(place));
+                return body;
+            }
+
+            void Shade(double from, double until)
+            {
+                const float up = 0.05f;
+                var middle = At((from + until) / 2);
+                manager.AddComponentData(Body(math.lerp(middle, sun, up)),
+                    new ShadowCaster { Radius = (1 - up) * math.distance(At(from), At(until)) / 2 });
             }
         }
 
@@ -667,7 +750,7 @@ namespace SpaceJunkyard.Tests
                 depot.Berth(manager.GetComponentData<Orbiter>(trip.Target))));
             Assert.AreEqual(0, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
             TickOrder(world, 1);
-            TickOrder(world, 60);
+            TickOrder(world, 59);
             Assert.AreEqual(CollectionPhase.Refueling, manager.GetComponentData<Collector>(ship).Phase);
             Assert.AreEqual(0.075, manager.GetComponentData<ShipFuel>(ship).Remaining, 1e-7);
             TickOrder(world, 61);

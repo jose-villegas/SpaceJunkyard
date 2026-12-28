@@ -141,7 +141,7 @@ namespace SpaceJunkyard.World.Saves
                 Pending = saved.Order.Pending && !IsLost(saved.Order.Place, place), Action = saved.Order.Asked, Place = place
             });
             RestoreOrder(ship, saved, specs.Collector, grounded);
-            RestoreLoad(ship, saved, specs, grounded);
+            RestoreLoad(ship, saved, specs);
             return ship;
         }
 
@@ -175,8 +175,8 @@ namespace SpaceJunkyard.World.Saves
             }
         }
 
-        // Cargo beyond a smaller hold stays. Fuel and charge do not, except for the fuel that keeps the ship from stranding.
-        private void RestoreLoad(Entity ship, SavedShip saved, in ShipSpecs specs, bool grounded)
+        // Cargo beyond a smaller hold stays. Fuel and charge do not. Nothing is added: fuel has to be paid for.
+        private void RestoreLoad(Entity ship, SavedShip saved, in ShipSpecs specs)
         {
             _manager.SetComponentData(ship, new ShipCargo { Capacity = specs.CargoCapacity, Count = saved.Cells });
             var battery = specs.Energy;
@@ -194,9 +194,6 @@ namespace SpaceJunkyard.World.Saves
                 // Its order was dropped, but this is paid for.
                 fuel.Add(saved.Order.FuelDue);
             }
-            var needed = SafeFuel.Find(_manager, ship, grounded);
-            // The planner allowed for as much when the ship left. A little less is only rounding.
-            fuel.Remaining = needed > fuel.Remaining + 1e-8 ? needed : fuel.Remaining;
             _manager.SetComponentData(ship, fuel);
         }
 

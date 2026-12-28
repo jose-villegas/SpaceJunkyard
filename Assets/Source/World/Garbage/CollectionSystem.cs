@@ -35,7 +35,7 @@ namespace SpaceJunkyard.World.Garbage
                 ref var order = ref collector.ValueRW;
                 order.Berthed = false;
                 var power = WorkInterval(ref order, ref request.ValueRW, energy.ValueRO, clock.DeltaTime);
-                var settled = order.AtPocket ? power.WorkSeconds : 0;
+                var settled = order.AtPocket;
                 if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
                 {
                     continue;
@@ -86,8 +86,12 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipCargo cargo, ref ShipFuel fuel,
-            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy, float reach, double settled)
+            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy, float reach, bool settled)
         {
+            if (HandOver(ref state, ref order, ref fuel, reach))
+            {
+                return;
+            }
             // A long step can include stowed work followed by a blackout and a recovery coast.
             var arrived = flight.Remaining <= 0;
             var paused = arrived && (energy.OpenSeconds > 0 || energy.Recovering || !energy.Powered);
@@ -111,9 +115,22 @@ namespace SpaceJunkyard.World.Garbage
             }
             else
             {
-                FollowOrder(ref state, ref order, ref cargo, flight, orbit, power.Unavailable, settled);
+                FollowOrder(ref state, ref order, ref cargo, flight, orbit, power, settled);
             }
             PauseService(ref order, paused);
+        }
+
+        // What is paid for goes in at once if the depot closes, also into a ship without power.
+        private static bool HandOver(ref SystemState state, ref Collector order, ref ShipFuel fuel, float reach)
+        {
+            if (!order.VisitingDepot || order.Refill.Due <= 0 ||
+                StationBerth.TryDepot(state.EntityManager, order.Target, reach, out _, out _))
+            {
+                return false;
+            }
+            fuel.Add(order.Refill.Due);
+            order.Finish();
+            return true;
         }
 
         private static void PauseService(ref Collector order, bool paused)
@@ -198,7 +215,7 @@ namespace SpaceJunkyard.World.Garbage
             };
         }
 
-        // The ledger takes the money first. What is paid for then flows in, whatever happens to the station.
+        // The ledger takes the money first. What is paid for then flows in.
         private void VisitDepot(ref SystemState state, ref Collector order, ref ShipFuel fuel,
             in OrbitTransfer flight, Orbiter ship, double delta, float reach)
         {
@@ -209,9 +226,7 @@ namespace SpaceJunkyard.World.Garbage
             var open = StationBerth.TryDepot(state.EntityManager, order.Target, reach, out var berth, out var depot);
             if (order.Refill.Due > 0)
             {
-                var amount = open ? math.min(order.Refill.Due, fuel.Capacity * delta / depot.FullTankSeconds) : order.Refill.Due;
-                fuel.Add(amount);
-                order.Refill.Due -= amount;
+                order.Refill.Pour(ref fuel, delta, depot);
                 order.Phase = CollectionPhase.Refueling;
                 if (order.Refill.Due <= 0)
                 {
@@ -225,7 +240,10 @@ namespace SpaceJunkyard.World.Garbage
                 return;
             }
             SystemAPI.TryGetComponent<StationId>(order.Target, out var station);
-            order.Refill = new FuelPurchase { Deal = SystemAPI.GetSingletonRW<Ledger>().ValueRW.Ask(), Station = station };
+            order.Refill = new FuelPurchase
+            {
+                Deal = SystemAPI.GetSingletonRW<Ledger>().ValueRW.Ask(), Station = station, Worked = delta
+            };
             order.Phase = CollectionPhase.Refueling;
         }
 
@@ -237,7 +255,7 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FollowOrder(ref SystemState state, ref Collector order, ref ShipCargo cargo,
-            OrbitTransfer flight, Orbiter ship, double unavailable, double worked)
+            OrbitTransfer flight, Orbiter ship, in PowerInterval power, bool settled)
         {
             if (flight.Remaining > 0)
             {
@@ -254,11 +272,22 @@ namespace SpaceJunkyard.World.Garbage
                 order.Phase = CollectionPhase.Searching;
                 return;
             }
-            Collect(ref state, ref order, ref cargo, SystemAPI.GetSingleton<GameDynamics>().ElapsedTime - unavailable, worked);
+            var until = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime - power.Unavailable;
+            // One that has just arrived starts with the next step.
+            if (!settled || power.Stretches.IsEmpty)
+            {
+                Collect(ref state, ref order, ref cargo, until, 0);
+                return;
+            }
+            // What settles during a blackout waits until the ship works again.
+            for (var i = 0; i < power.Stretches.Length && order.Target != Entity.Null; i++)
+            {
+                Collect(ref state, ref order, ref cargo, until - power.After(i), power.Stretches[i].y);
+            }
         }
 
         // Takes every cell that settled in time, each at its own moment, so the length of a step changes nothing. The ship
-        // worked for this many seconds, up to this moment.
+        // worked for this many seconds without a break, up to this moment.
         private void Collect(ref SystemState state, ref Collector order, ref ShipCargo cargo, double until, double worked)
         {
             var pieces = SystemAPI.GetBuffer<GarbageInstanceEntry>(order.Target);

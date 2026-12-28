@@ -36,8 +36,8 @@ namespace SpaceJunkyard.Presentation
             return !powered && (flight.Remaining <= 0 || flight.Coasting);
         }
 
-        // The sign on a ship's icon and on its picture. Energy comes before fuel, as it stops the work at once. An empty ship takes no orders, even if none waits. While all is well it tells what the
-        // ship is doing.
+        // The sign on a ship's icon and on its picture. Energy comes before fuel, as it stops the work at once. An empty ship
+        // takes no orders, even if none waits. While all is well it tells what the ship is doing.
         internal static (MessageLevel Level, BadgeSign Doing) State(CollectionPhase phase, bool lowEnergy, bool lowFuel, bool flying,
             bool empty)
         {

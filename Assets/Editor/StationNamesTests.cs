@@ -23,7 +23,7 @@ namespace SpaceJunkyard.Tests
                 StringAssert.IsMatch("^[A-Z][a-z]{1,5}$", name);
             }
 
-            var ring = Enumerable.Range(0, FirstTrip.Stations).Select(i => At("Earth", 0, i * Slots / FirstTrip.Stations)).ToList();
+            var ring = Enumerable.Range(0, FirstTrip.Stations.Length).Select(i => At("Earth", 0, i * Slots / FirstTrip.Stations.Length)).ToList();
             var today = list.Give(ring);
             CollectionAssert.AreEqual(names.Take(ring.Count), ring.Select(id => today[id.ToString()]), "Each has its place in the list");
 

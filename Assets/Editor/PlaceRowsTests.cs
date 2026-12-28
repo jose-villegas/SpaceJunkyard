@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Collections;
 using Unity.Entities;
@@ -81,6 +82,30 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(new[] { 2, 1 }, Order(rows));
             rows.SortBy(PlaceSort.Fuel);
             Assert.AreEqual(new[] { 2, 1 }, Order(rows));
+        }
+
+        [Test]
+        public void AmongEmptyPocketsTheNearestStandsFirst()
+        {
+            var from = new Orbiter(26, 0);
+            var offers = new[] { 60.0, 44, 52 }.Select((radius, i) =>
+            {
+                // The nearest needs the most fuel here, so that only its way can put it first.
+                var offer = Offer(i + 1, double.PositiveInfinity, 1);
+                offer.Trip = OrbitTransfer.Plan(from, new Orbiter(radius, 2), 59721.68);
+                return offer;
+            }).ToArray();
+            var nearest = offers.OrderBy(offer => offer.Trip.Remaining).Select(offer => offer.Station.Index).ToArray();
+            Assert.AreEqual(3, offers.Select(offer => offer.Trip.Remaining).Distinct().Count());
+            for (var i = 0; i < 3; i++)
+            {
+                offers[i].Needed = 1.0 / (1 + System.Array.IndexOf(nearest, i + 1));
+            }
+            var rows = Open(OrderAction.Collect, offers);
+            Assert.AreEqual(nearest, Order(rows));
+            Assert.AreEqual(Station(nearest[0]), rows.Chosen);
+            var late = Offer(4, 1e6, 1);
+            Assert.AreEqual(4, Order(Open(OrderAction.Collect, offers.Append(late).ToArray()))[0], "Late is better than never");
         }
 
         [TestCase(0.2, 10)]

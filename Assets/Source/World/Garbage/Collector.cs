@@ -2,6 +2,7 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Garbage
 {
@@ -54,6 +55,16 @@ namespace SpaceJunkyard.World.Garbage
         public StationId Station;
         // Paid for, but not in the tank yet.
         public double Due;
+        // How long the ship worked in the step in which it asked. The answer comes at the end of that step, so this much flows
+        // in with it, and the length of a step changes nothing.
+        public double Worked;
+
+        internal void Pour(ref ShipFuel tank, double seconds, in FuelDepot depot)
+        {
+            var amount = math.min(Due, tank.Capacity * seconds / depot.FullTankSeconds);
+            tank.Add(amount);
+            Due -= amount;
+        }
     }
 
     public struct Collector : IComponentData
