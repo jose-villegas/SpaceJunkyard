@@ -144,7 +144,7 @@ The `.part` file says how its part meets the clay. The import refuses numbers th
 - **In hand,** a part follows the finger at the depth and turn it had ([HandSeat](../../Assets/Source/Presentation/HandSeat.cs)). One that was loose keeps only its turn and goes in as deep as a new one. The same finger on the same way always leads to the same place, so nothing flickers.
 - **A place that breaks the rules** is corrected if one that keeps them is less than 0.3 away ([SeatSearch](../../Assets/Source/Presentation/SeatSearch.cs)). The drag itself has no such limit.
 - **Where there is none,** the part comes off the ship, and [PlaceSign](../../Assets/Source/Presentation/PlaceSign.cs) tells which rule it breaks. Let go there, it goes back and leaves no undo step.
-- **A tap** takes the first place that keeps the rules, at least 0.5 from the middle of every other part ([SpotSearch](../../Assets/Source/Presentation/SpotSearch.cs)). The order of the search:
+- **A tap** takes the first place that keeps the rules, with its middle at least 0.5 from that of every other part except the command hull ([SpotSearch](../../Assets/Source/Presentation/SpotSearch.cs)). The order of the search:
   1. Where Mochi carries the same part, or another of its kind.
   2. A short list of spots. It begins behind the cabin, where a part is in sight and makes up for the weight of the tank under Mochi. A long part prefers a spot that needs a correction of less than 0.1, and otherwise takes the first one it fits near.
   3. A grid over the hull.
