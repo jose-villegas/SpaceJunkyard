@@ -20,11 +20,11 @@ namespace SpaceJunkyard.Tests
         // shape of those parts.
         private static readonly Dictionary<string, (int Price, string Light, string Whole)> OldDesigns = new()
         {
-            ["starter"] = (800, "81A42668EABDB432", "B541CFAEFD71B2A2"),
-            ["full"] = (2150, "DE42B57718D13FB6", "4EF4E52EDB0835E6"),
+            ["starter"] = (800, "68AF4CD7AE245E49", "2FC1201148EEEE2B"),
+            ["full"] = (2150, "BFB32EFB7BA7D8F0", "EC3DFF03FE0F405E"),
             ["corners"] = (1875, "9DA3E1773C63CA1F", "B03F0C008BA43A48"),
-            ["version 1"] = (800, "D4F6877741342C19", "585DBB8B2636CA7A"),
-            ["many wings"] = (1650, "2189B5E94BB809C6", "56DF0157B7DEAD73")
+            ["version 1"] = (800, "1E327CC2020B9084", "0CD3EFF25156E8AE"),
+            ["many wings"] = (1650, "6B17FD1E431F55E4", "928C94FA89BE74DF")
         };
 
         // Two boosters far out on beams to each side and a large hold behind, with the wings above it.
@@ -32,20 +32,20 @@ namespace SpaceJunkyard.Tests
         {
             var ship = ShipBlueprintTests.Mochi();
             ship.Name = "Outrigger";
-            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "hold.standard" or "solar.wings");
+            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "hold.standard" or ShipClay.Wing);
             foreach (var (id, place, turn) in new[]
                      {
                          ("frame.beam", new Vector3(1.5f, -0.15f, 2.3f), Across), ("frame.beam", new Vector3(1.5f, -0.15f, -2.3f), Across),
                          ("drive.booster", new Vector3(2.1f, -0.15f, 4f), Quaternion.identity),
                          ("drive.booster", new Vector3(2.1f, -0.15f, -4f), Quaternion.identity),
                          ("frame.beam", new Vector3(3.1f, -0.2f, 0), Quaternion.identity),
-                         // Across, so both arms of the wings rest on it.
-                         ("hold.large", new Vector3(5.1f, -0.2f, 0), Across),
-                         ("solar.wings", new Vector3(5.1f, 0.3f, 0), Quaternion.identity)
+                         // Across, so that both wings stand on it.
+                         ("hold.large", new Vector3(5.1f, -0.2f, 0), Across)
                      })
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, place, turn));
             }
+            ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(5.1f, 0.3f, 0)));
             return ship;
         }
 
@@ -72,8 +72,8 @@ namespace SpaceJunkyard.Tests
         {
             var designs = new Dictionary<string, ShipBlueprint>
             {
-                ["starter"] = ShipBlueprintTests.Mochi(), ["full"] = BigShipTests.Full(), ["corners"] = ClayMeshTests.Corners(),
-                ["version 1"] = ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi()), ["many wings"] = BigShipTests.ManyWings()
+                ["starter"] = ShipBlueprintTests.FirstMochi(), ["full"] = BigShipTests.Full(), ["corners"] = ClayMeshTests.Corners(),
+                ["version 1"] = ShipBlueprintTests.Harden(ShipBlueprintTests.FirstMochi()), ["many wings"] = BigShipTests.ManyWings()
             };
             var found = new List<string>();
             foreach (var (name, design) in designs)
@@ -144,8 +144,14 @@ namespace SpaceJunkyard.Tests
                 var field = ShipClay.Build(ship);
                 ClayBrushes.Write(brushes, field);
                 var texels = brushes.GetPixelData<float4>(0);
+                Assert.IsTrue(PartLibrary.TryFind(ShipClay.Wing, out var wing));
                 for (var i = 0; i < field.Pieces.Length; i++)
                 {
+                    if (field.Pieces[i].Part == wing)
+                    {
+                        // Its foot is younger than these shapes.
+                        continue;
+                    }
                     // The shape row chooses the paint.
                     var shape = ShapeReference.Of(field.Pieces[i]);
                     Assert.AreEqual((float)shape, texels[2 * ClayField.MaxPieces + i].x, $"{shape}");
@@ -180,38 +186,6 @@ namespace SpaceJunkyard.Tests
             }
             var specs = ShipBlueprintTests.Derive(outrigger);
             Assert.IsTrue(FirstTrip.CanFinish(specs, reach), "It finishes its first trip from the farther berths");
-        }
-
-        [Test]
-        public void TappedPartsLookForRoomOnlyAroundTheHull()
-        {
-            var example = ShipBlueprintTests.Mochi();
-            var full = BigShipTests.Full();
-            while (full.Parts.Count < ShipBlueprint.MaxParts)
-            {
-                full.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
-            }
-            Assert.AreEqual(ShipBlueprint.MaxParts, full.Parts.Count);
-            Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", full, example, out var tried);
-            Assert.AreEqual(0, tried, "A full ship has no room to look for");
-
-            // Every good spot taken. The search covers the hull and a little around it, however large the area.
-            var crowded = ShipBlueprintTests.Mochi();
-            crowded.Parts.RemoveAll(part => part.Id != "hull.command");
-            crowded.Parts.Add(ShipLaunchTests.Part("tank.standard", example.Parts.Find(part => part.Id == "tank.standard").Position));
-            var spares = (Vector3[])typeof(Shipyard).GetField("SpareSpots", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-            foreach (var spot in spares)
-            {
-                crowded.Parts.Add(ShipLaunchTests.Part("tank.standard", spot));
-            }
-            Assert.Less(crowded.Parts.Count, ShipBlueprint.MaxParts);
-            var found = Shipyard.FreeSpot(ShipBlueprintTests.Catalog(), "tank.standard", crowded, example, out tried);
-            Assert.LessOrEqual(tried, example.Parts.Count + spares.Length + 4000, "Hull box and margin, in steps of 0.25");
-            Assert.Less(math.abs(ShipSolid.Hull.Distance(found)), 0.2f, $"{found} is on the hull");
-            foreach (var part in crowded.Parts)
-            {
-                Assert.IsTrue(part.Id == "hull.command" || Vector3.Distance(part.Position, found) >= 0.5f, $"{found} is taken");
-            }
         }
 
         [Test]

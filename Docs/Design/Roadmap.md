@@ -22,6 +22,8 @@ Build, fly, collect, sell, refuel and rebuild with one ship. All panels have the
 **In the game:**
 
 - Build a ship in the [yard](../Clay/), launch it, collect, sell, and refit it at a habitat after a sale.
+- Parts that [stand on the clay](../Clay/README.md#how-a-part-stands) under the finger, solar wings one by one, and a good first place for a tapped part.
+- A view in flight that keeps its angle to the ship once it was turned by hand.
 - Refuelling, by itself and for free.
 - A second ship like the first, which already reaches into milestone 3.
 - Panels and buttons of clay, with sound and vibration, in 19 languages.
@@ -31,7 +33,6 @@ Build, fly, collect, sell, refuel and rebuild with one ship. All panels have the
 
 | Part | What it brings | State |
 |---|---|---|
-| **Yard** | A solar wing as a single part, attachment points, better spots for tapped parts | In work |
 | **Code folders** | Nothing for the player. Code is sorted by topic, so new code finds its place | In work |
 | **Ship panel** | Its final form, with [a place chosen from a list and paid refuelling](Places.md) | In work |
 | **Map panel** | Orbit and list of stations, built from the same pieces as the ship panel | Next, after the ship panel |
@@ -50,7 +51,7 @@ The last two go in together. With softer clay alone, a ship with the Sun behind 
 **Missing until the sentence is true:**
 
 - **Without help.** It has to be seen with people who have never played it. Until then nobody knows.
-- **Smoothly.** Phones draw up to 60 frames a second, but weaker ones have to be measured, above all with the new look.
+- **Smoothly.** Phones draw up to 60 frames a second, but weaker ones have to be measured, above all with the new look. So does the yard while a part is moved: its speed is known only from a PC.
 - **All panels in their final form.** The ship panel and the map panel are not there yet.
 - **The look.** None of the four parts above is finished.
 

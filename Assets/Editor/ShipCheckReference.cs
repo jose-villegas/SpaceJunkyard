@@ -23,25 +23,13 @@ namespace SpaceJunkyard.Tests
         internal static Verdict Run(ShipBlueprint blueprint)
         {
             using var result = new NativeReference<Fit>(Allocator.TempJob);
-            var job = new FitJob { Field = ShipClay.Build(blueprint), Result = result };
-            foreach (var part in blueprint.Parts)
-            {
-                if (part.Id == ShipClay.Wings)
-                {
-                    job.Wings.Add(ShipClay.Mount(part));
-                }
-            }
-            job.Run();
+            new FitJob { Field = ShipClay.Build(blueprint), Wings = ShipClay.Masts(blueprint), Result = result }.Run();
             var fit = result.Value;
             var loose = new PartSet();
             var clay = 0;
-            var wings = 0;
             for (var i = 0; i < blueprint.Parts.Count; i++)
             {
-                var id = blueprint.Parts[i].Id;
-                var attached = id == ShipClay.Hull ||
-                    (id == ShipClay.Wings ? fit.Wings.Contains(wings++) : fit.Clay.Contains(clay++));
-                if (!attached)
+                if (blueprint.Parts[i].Id != ShipClay.Hull && !fit.Clay.Contains(clay++))
                 {
                     loose.Add(i);
                 }
@@ -52,7 +40,6 @@ namespace SpaceJunkyard.Tests
         private struct Fit
         {
             internal PartSet Clay;
-            internal PartSet Wings;
             internal bool Blocked;
             internal int Work;
             internal int Boxes;
@@ -64,7 +51,7 @@ namespace SpaceJunkyard.Tests
             private const float Contact = 0.01f;
 
             internal ClayField Field;
-            internal FixedList4096Bytes<ClayPiece> Wings;
+            internal FixedList4096Bytes<SolarMast> Wings;
             internal NativeReference<Fit> Result;
 
             public void Execute()
@@ -72,14 +59,6 @@ namespace SpaceJunkyard.Tests
                 var clearance = new WingClearance { Field = Field, Wings = Wings };
                 var fit = new Fit { Blocked = clearance.Blocked(), Work = clearance.Work };
                 fit.Clay = AttachClay(ref fit.Boxes);
-                for (var i = 0; i < Wings.Length; i++)
-                {
-                    if (HoldsArm(ShipSolid.Spar(Wings[i], 1), fit.Clay, ref fit.Boxes) &&
-                        HoldsArm(ShipSolid.Spar(Wings[i], -1), fit.Clay, ref fit.Boxes))
-                    {
-                        fit.Wings.Add(i);
-                    }
-                }
                 Result.Value = fit;
             }
 
@@ -153,11 +132,6 @@ namespace SpaceJunkyard.Tests
                     }
                 }
                 return false;
-            }
-
-            private readonly bool HoldsArm(in ShipSolid arm, PartSet attached, ref int boxes)
-            {
-                return HoldsHull(arm) || Rests(arm, attached, true, ref boxes);
             }
 
             private readonly bool Rests(in ShipSolid hard, PartSet on, bool hull, ref int boxes)

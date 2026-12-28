@@ -74,14 +74,14 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Takes the last parts off, or adds one of each kind of clay part in turn, until there are this many. Wings are not
-        // clay and are never added. Once every good spot is taken the parts overlap.
+        // Takes the last parts off, or adds one of each kind of part in turn, until there are this many. Wings are never added,
+        // as so many would stand in each other's way. Once no place is left the parts overlap.
         internal static void Fill(ShipBlueprint ship, ShipBlueprint example, ShipCatalog catalog, int size)
         {
             var kinds = new List<string>();
             foreach (var module in catalog.Modules)
             {
-                if (module.HasJoin)
+                if (module.HasJoin && module.Id != ShipClay.Wing)
                 {
                     kinds.Add(module.Id);
                 }
@@ -93,14 +93,31 @@ namespace SpaceJunkyard.Presentation
                     ship.Parts.RemoveAt(i);
                 }
             }
+            var room = true;
             while (ship.Parts.Count < size)
             {
                 var id = kinds[ship.Parts.Count % kinds.Count];
-                ship.Parts.Add(new ShipPart
-                {
-                    Id = id, Position = FreeSpot(catalog, id, ship, example, out _), Rotation = Quaternion.identity, Join = ship.Join
-                });
+                var pose = Pose.identity;
+                room = room && SpotSearch.TryFind(catalog, id, ship, example, out pose);
+                pose = room ? pose : new Pose(Crowded(ship), Quaternion.identity);
+                ship.Parts.Add(new ShipPart { Id = id, Position = pose.position, Rotation = pose.rotation, Join = ship.Join });
             }
+        }
+
+        // The spot on the hull that is the farthest from the middles of all other parts.
+        private static Vector3 Crowded(ShipBlueprint ship)
+        {
+            var (best, most) = (Vector3.zero, 0f);
+            for (var cell = 0; SpotSearch.OnHull(ref cell, out var place);)
+            {
+                var (spot, nearest) = ((Vector3)place, float.MaxValue);
+                foreach (var part in ship.Parts)
+                {
+                    nearest = part.Id == ShipClay.Hull ? nearest : Mathf.Min(nearest, Vector3.Distance(part.Position, spot));
+                }
+                (best, most) = nearest > most ? (spot, nearest) : (best, most);
+            }
+            return best;
         }
 
         private void LoadForCheats(int index)

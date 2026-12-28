@@ -350,7 +350,8 @@ namespace SpaceJunkyard.Presentation
                 _receipt = receipt;
                 _popUp = new PopUp(!receipt, receipt)
                 {
-                    OnlySideways = true, Edge = Vector2.left, Closable = PopUp.UnderAMouse
+                    OnlySideways = true, Edge = Vector2.left, Closable = PopUp.UnderAMouse,
+                    ListScrolls = () => list._stack.pickingMode == PickingMode.Position
                 };
                 Place.AddToClassList("message-place");
                 Place.EnableInClassList("receipt", receipt);

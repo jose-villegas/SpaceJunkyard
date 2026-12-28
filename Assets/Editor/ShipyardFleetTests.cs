@@ -497,7 +497,7 @@ namespace SpaceJunkyard.Tests
         private static ShipBlueprint SmallShip()
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Parts.RemoveAll(part => part.Id != "hull.command" && part.Id != "solar.wings");
+            ship.Parts.RemoveAll(part => part.Id != "hull.command" && part.Id != ShipClay.Wing);
             return ship;
         }
 
@@ -731,7 +731,7 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(second, World.GetComponentData<ShipDesign>(first));
             PressTile("Mochi");
             yield return OpenBay();
-            Tap("tank.standard");
+            Tap("frame.beam");
             yield return Settle();
             Press("launch");
             yield return LeaveBay();

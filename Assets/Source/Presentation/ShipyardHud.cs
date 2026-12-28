@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation
         private const float SlideSlop = 8;
         // How far a badge stands over the corner of a button.
         private const float BadgeRim = 3;
+        // A part on its way back to the list ends this far inside of it, in points.
+        private const float ListRim = 40;
         // A tap within so many seconds of another one, and so many points of its place, only repeats it.
         private const float DoubleTap = 0.3f;
         private const float SameSpot = 24;
@@ -184,6 +186,7 @@ namespace SpaceJunkyard.Presentation
                 return Rect.MinMaxRect(box.xMin, box.yMin - BadgeRim, box.xMax + BadgeRim, box.yMax);
             }
         }
+        internal PlaceSign Sign { get; }
         internal bool Asking => _ask.ClassListContains("shown");
 
         internal event Action TagMeasured;
@@ -254,6 +257,7 @@ namespace SpaceJunkyard.Presentation
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _tag = root.Q<Label>("tag");
+            Sign = root.Q<PlaceSign>("place-sign");
             _tag.RegisterCallback<GeometryChangedEvent>(MeasureTag);
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -384,6 +388,14 @@ namespace SpaceJunkyard.Presentation
         internal bool OverTray(Vector2 position)
         {
             return Shown(_tray) && _parts.worldBound.Contains(position);
+        }
+
+        // The nearest place on the panel of the list, or on what shows of it while the list is folded.
+        internal Vector2 NearList(Vector2 position)
+        {
+            var list = _parts.worldBound;
+            var rim = Vector2.Min(list.size / 2, Vector2.one * ListRim);
+            return Vector2.Max(list.min + rim, Vector2.Min(list.max - rim, position));
         }
 
         // In the compact layout the design panel may be folded. A launch shows what it found there.
@@ -601,7 +613,8 @@ namespace SpaceJunkyard.Presentation
 
         private void MeasureTag(GeometryChangedEvent evt)
         {
-            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize))
+            // On a screen with few pixels one of them is more than half a point. Each new place would ask for the next.
+            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
             {
                 _tagSize = evt.newRect.size;
                 TagMeasured?.Invoke();

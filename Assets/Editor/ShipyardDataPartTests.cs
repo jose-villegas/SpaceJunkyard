@@ -41,7 +41,7 @@ namespace SpaceJunkyard.Tests
             AssertJoin(false);
             Assert.AreEqual(ClayJoin.Hard, Part(1).Join);
             Press("blend");
-            foreach (var id in new[] { DataParts.Engine, DataParts.Tank, "solar.wings", "collector.scoop", DataParts.Hold })
+            foreach (var id in new[] { DataParts.Engine, DataParts.Tank, "solar.wing", "solar.wing", "collector.scoop", DataParts.Hold })
             {
                 Press(id);
             }
