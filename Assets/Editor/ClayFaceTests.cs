@@ -498,7 +498,7 @@ namespace SpaceJunkyard.Tests
             var slide = typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic);
             try
             {
-                WriteBrokenShips();
+                WriteBrokenShip("part");
                 LoadMochi();
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);

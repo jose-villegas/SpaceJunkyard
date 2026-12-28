@@ -5,6 +5,7 @@ using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -13,8 +14,6 @@ namespace SpaceJunkyard.Tests
     // The one saved design, when its file is not as the last save left it.
     public partial class ShipyardTests
     {
-        private const string KeptNotice = "Design saved. The old file was kept";
-
         [UnityTest]
         public IEnumerator AnInterruptedSaveIsFoundInTheList()
         {
@@ -29,73 +28,76 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ship, JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
+        // Writing the next one would destroy the ship of a save that was cut short.
+        [UnityTest, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public IEnumerator AnInterruptedSaveInUseIsNotWrittenOver()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteDesign("Comet");
+            var draft = _yard.DraftPath + ".tmp";
+            File.Move(_yard.DraftPath, draft);
+            var old = File.ReadAllBytes(draft);
+            // Others may write the file, but not move it.
+            using (new FileStream(draft, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                LogAssert.Expect(LogType.Warning, new Regex("Could not finish the last save"));
+                LogAssert.Expect(LogType.Warning, new Regex("Could not finish the last save"));
+                Press("save");
+                Assert.AreEqual("Could not save the design", Status());
+                Press("designs-cancel");
+            }
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(draft));
+            Press("save");
+            Assert.AreEqual("Could not save the design", Status(), "The player has not seen it yet");
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
+            Assert.AreEqual("Comet", _root.Q<Label>("design-saved-name").text);
+        }
+
         [UnityTest]
         [UnityPlatform(RuntimePlatform.WindowsEditor)]
-        public IEnumerator AShipThatDidNotOpenIsKeptEvenIfItReadsAgain()
+        public IEnumerator AShipThatDidNotOpenStaysIfItReadsAgain()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
             WriteDesign("Comet");
             var old = File.ReadAllBytes(_yard.DraftPath);
             FailToOpen();
-            LoadMochi();
+            Tap("tank.standard");
             Press("save");
-            Assert.AreEqual(KeptNotice, Status());
-            var kept = Path.Combine(_folder, "draft.unreadable-1.json");
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
+            Assert.AreEqual("Could not save the design", Status());
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
+            Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list shows what is in the way");
+            Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status(), "The file is this yard's own again");
+            Assert.AreEqual("Design saved", Status(), "The player has seen it");
 
-            // Seen in the end, so there is nothing to keep it from.
+            // Opened in the end.
             FailToOpen();
-            Press("open");
-            Press("design-saved");
+            OpenSaved();
             Press("save");
             Assert.AreEqual("Design saved", Status());
 
-            // A save that fails has not replaced it yet.
+            // It turns out to be broken, so nothing is lost.
             FailToOpen();
-            Directory.CreateDirectory(_yard.DraftPath + ".tmp");
-            LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
+            File.WriteAllText(_yard.DraftPath, "damaged");
             Press("save");
-            Assert.AreEqual("Could not save the design", Status());
-            Directory.Delete(_yard.DraftPath + ".tmp");
-            Press("save");
-            Assert.AreEqual(KeptNotice, Status());
-            Assert.AreEqual(3, Directory.GetFiles(_folder).Length);
+            Assert.AreEqual("Design saved", Status());
+            CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder));
         }
 
+        // A test that says nowhere where designs go must not find or change those of the person at this machine.
         [UnityTest]
-        public IEnumerator TheKeptFileIsToldInSightOnASmallPhone()
+        public IEnumerator ATestRunKeepsOffThePlayersOwnDesign()
         {
             yield return new EnterPlayMode();
-            yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            try
-            {
-                UiSize.Choose(130);
-                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                yield return Open("design");
-                Directory.CreateDirectory(_folder);
-                File.WriteAllText(_yard.DraftPath, "damaged");
-                var details = _root.Q<ScrollView>("details");
-                var status = _root.Q("status");
-                details.ScrollTo(_root.Q("save"));
-                yield return null;
-                yield return null;
-                Press("save");
-                yield return null;
-                yield return null;
-                yield return null;
-                Assert.AreEqual(KeptNotice, Status());
-                var view = details.contentViewport.worldBound;
-                Assert.IsTrue(status.worldBound.yMin >= view.yMin - 0.5f && status.worldBound.yMax <= view.yMax + 0.5f,
-                    $"The notice at {status.worldBound} is out of sight of {view}");
-            }
-            finally
-            {
-                LeavePhone(saved);
-            }
+            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SpaceJunkyardTests.AwaitChange(() => GameObject.Find("Shipyard") != null);
+            var path = GameObject.Find("Shipyard").GetComponent<Shipyard>().DraftPath;
+            StringAssert.DoesNotStartWith(Path.GetFullPath(Application.persistentDataPath), Path.GetFullPath(path));
+            Assert.IsNull(ShipFile.Find(path, ShipBlueprintTests.Catalog()));
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, ShipBlueprintTests.Mochi(), ShipBlueprintTests.Catalog(), out var error));
+            Assert.IsNotEmpty(error);
         }
 
         // Puts a design in the player's file and returns it as text.
@@ -103,7 +105,7 @@ namespace SpaceJunkyard.Tests
         {
             var ship = ShipBlueprintTests.Mochi();
             ship.Name = name;
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, ship, ShipBlueprintTests.Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, ship, ShipBlueprintTests.Catalog(), out var error), error);
             return JsonUtility.ToJson(ship);
         }
 

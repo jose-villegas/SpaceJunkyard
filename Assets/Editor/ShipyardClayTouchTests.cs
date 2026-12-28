@@ -117,22 +117,26 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, tool.resolvedStyle.backgroundColor.a, "Nothing lies behind it");
             Touch(0, tool.worldBound.center, TouchPhase.Canceled);
             yield return Pass(0.6f);
-            WriteBrokenShips();
-            for (var number = 4; number <= 9; number++)
-            {
-                File.WriteAllText(CopyPath(number), "damaged");
-            }
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
-            Press("open");
-            yield return null;
-            yield return null;
             var list = _root.Q<ScrollView>("choices");
             // No run-out: while a list has speed left, Unity gives it the next tap instead of the button.
             list.scrollDecelerationRate = 0;
             var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            foreach (var name in new[] { "design-kept-1", "design-kept-2-delete" })
+            foreach (var name in new[] { "design-saved-delete", "design-saved" })
             {
+                if (name == "design-saved")
+                {
+                    WriteDesign("Pebble");
+                }
+                else
+                {
+                    WriteBrokenShip("damaged");
+                }
+                Press("open");
+                LengthenList();
+                yield return null;
+                yield return null;
                 list.scrollOffset = Vector2.zero;
                 yield return Pass(0.1f);
                 var button = _root.Q(name);
@@ -161,7 +165,7 @@ namespace SpaceJunkyard.Tests
 
             list.scrollOffset = Vector2.zero;
             yield return Pass(0.1f);
-            var start = _root.Q("design-kept-1").worldBound.center;
+            var start = _root.Q("design-saved").worldBound.center;
             motor.Pulses.Clear();
             Touch(0, start, TouchPhase.Began);
             Touch(0, start + 30 * Vector2.down, TouchPhase.Moved);

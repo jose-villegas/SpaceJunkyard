@@ -112,7 +112,7 @@ namespace SpaceJunkyard.Tests
                 yield return Hear("a design that does not read", "Refuse");
             }
             Press("save");
-            yield return Hear("a save that keeps the old file", "Tap");
+            yield return Hear("a save over what does not read", "Tap");
 
             Press("reset");
             yield return Hear("reset", "Tap");

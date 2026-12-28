@@ -55,12 +55,11 @@ namespace SpaceJunkyard.Tests
         public void AFileSaysWhyItDoesNotOpen(string content, int fault, string name)
         {
             File.WriteAllText(_path, content);
-            var file = List().Single();
+            var file = Find();
             Assert.AreEqual((ShipFault)fault, file.Fault);
             Assert.AreEqual(name, file.Name);
             Assert.AreEqual(File.GetLastWriteTime(_path), file.Saved);
-            Assert.IsFalse(file.Kept);
-            Assert.AreEqual((ShipFault)fault != ShipFault.None, file.Deletable, "The only good save is not offered to the bin");
+            Assert.AreEqual((ShipFault)fault != ShipFault.None, file.Deletable, "A good save is not offered to the bin");
             Assert.AreEqual((ShipFault)fault == ShipFault.None,
                 ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out _), "The list and Open agree");
         }
@@ -70,11 +69,9 @@ namespace SpaceJunkyard.Tests
         public void WhateverGoesWrongWithAFileItIsListed()
         {
             File.WriteAllText(_path, JsonUtility.ToJson(ShipBlueprintTests.Mochi()));
-            File.WriteAllText(Copy(1), "damaged");
             // Without a catalog, looking up a part throws. That says nothing about the ship, so it is not offered to the bin.
-            var files = ShipFile.List(_path, null);
-            CollectionAssert.AreEqual(new[] { ShipFault.Busy, ShipFault.Damaged }, files.Select(file => file.Fault));
-            Assert.IsFalse(files[0].Deletable);
+            var file = ShipFile.Find(_path, null);
+            Assert.AreEqual((ShipFault.Busy, false), (file.Fault, file.Deletable));
             Assert.IsFalse(ShipBlueprintFile.TryLoad(_path, null, out var ship, out var error), "Opening and saving are told");
             Assert.IsNull(ship);
             Assert.IsNotEmpty(error);
@@ -97,7 +94,7 @@ namespace SpaceJunkyard.Tests
             {
                 File.WriteAllText(_path, content);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                Assert.AreEqual(ShipFault.Damaged, List().Single().Fault);
+                Assert.AreEqual(ShipFault.Damaged, Find().Fault);
                 MachineTime.Under(500, clock.Elapsed.TotalMilliseconds, content[..4]);
                 ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out var error);
                 Assert.AreEqual(reason, error, content[..4]);
@@ -105,55 +102,35 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void CopiesFollowTheSaveInTheOrderTheyWereKept()
+        public void NothingSavedIsNothingToList()
         {
-            Assert.IsEmpty(ShipFile.List(Path.Combine(_folder, "none", "draft.json"), ShipBlueprintTests.Catalog()), "No folder yet");
-            foreach (var number in new[] { 10, 2, 1 })
-            {
-                File.WriteAllText(Copy(number), "damaged");
-            }
+            Assert.IsNull(ShipFile.Find(Path.Combine(_folder, "none", "draft.json"), ShipBlueprintTests.Catalog()), "No folder yet");
             File.WriteAllText(_path + ".tmp", "damaged");
-            File.WriteAllText(Path.Combine(_folder, "other.unreadable-1.json"), "damaged");
-            CollectionAssert.AreEqual(new[] { Copy(1), Copy(2), Copy(10) }, List().Select(file => file.Path));
-            File.WriteAllText(_path, "damaged");
-            CollectionAssert.AreEqual(new[] { _path, Copy(1), Copy(2), Copy(10) }, List().Select(file => file.Path));
-            CollectionAssert.AreEqual(new[] { false, true, true, true }, List().Select(file => file.Kept));
-        }
-
-        [Test]
-        public void ACopyThatReadsAgainIsAGoodShipThatCanGo()
-        {
-            File.WriteAllText(Copy(1), JsonUtility.ToJson(ShipBlueprintTests.Mochi()));
-            var file = List().Single();
-            Assert.AreEqual(ShipFault.None, file.Fault);
-            Assert.IsTrue(file.Deletable);
-            Assert.IsTrue(file.TryDelete(ShipBlueprintTests.Catalog(), out var error), error);
-            Assert.IsEmpty(Directory.GetFiles(_folder));
+            Assert.IsNull(Find());
         }
 
         [Test]
         public void DeletingTakesOnlyTheFileThePlayerSaw()
         {
             File.WriteAllText(_path, "damaged");
-            File.WriteAllText(Copy(1), "damaged");
-            var (draft, copy) = (List()[0], List()[1]);
-            Assert.IsTrue(copy.TryDelete(ShipBlueprintTests.Catalog(), out var error), error);
-            CollectionAssert.AreEqual(new[] { _path }, Directory.GetFiles(_folder));
+            var seen = Find();
+            Assert.IsTrue(seen.TryDelete(ShipBlueprintTests.Catalog(), out var error), error);
+            Assert.IsEmpty(Directory.GetFiles(_folder));
 
             // Something else put a good ship there since.
             var good = JsonUtility.ToJson(ShipBlueprintTests.Mochi());
             File.WriteAllText(_path, good);
-            Assert.IsTrue(draft.TryDelete(ShipBlueprintTests.Catalog(), out error), error);
+            Assert.IsTrue(seen.TryDelete(ShipBlueprintTests.Catalog(), out error), error);
             Assert.AreEqual(good, File.ReadAllText(_path));
             // Nor does the good one go when asked for itself.
-            Assert.IsTrue(List()[0].TryDelete(ShipBlueprintTests.Catalog(), out error), error);
+            Assert.IsTrue(Find().TryDelete(ShipBlueprintTests.Catalog(), out error), error);
             Assert.AreEqual(good, File.ReadAllText(_path));
 
             // Another broken file in the place of the one that was seen.
             File.WriteAllText(_path, "damaged");
-            draft = List()[0];
-            File.SetLastWriteTime(_path, draft.Saved.AddMinutes(1));
-            Assert.IsTrue(draft.TryDelete(ShipBlueprintTests.Catalog(), out error), error);
+            seen = Find();
+            File.SetLastWriteTime(_path, seen.Saved.AddMinutes(1));
+            Assert.IsTrue(seen.TryDelete(ShipBlueprintTests.Catalog(), out error), error);
             Assert.IsTrue(File.Exists(_path));
         }
 
@@ -161,23 +138,23 @@ namespace SpaceJunkyard.Tests
         [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
         public void AFileInUseIsNotCalledDamagedAndStays()
         {
-            File.WriteAllText(Copy(1), "damaged");
-            var seen = List().Single();
-            using (new FileStream(Copy(1), FileMode.Open, FileAccess.Read, FileShare.None))
+            File.WriteAllText(_path, "damaged");
+            var seen = Find();
+            using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                var file = List().Single();
+                var file = Find();
                 Assert.AreEqual(ShipFault.Busy, file.Fault);
                 Assert.IsNull(file.Name);
                 Assert.IsFalse(file.Deletable);
                 Assert.IsTrue(seen.TryDelete(ShipBlueprintTests.Catalog(), out _), "Not what was seen any more");
             }
-            Assert.IsTrue(File.Exists(Copy(1)));
-            using (new FileStream(Copy(1), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.IsTrue(File.Exists(_path));
+            using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 Assert.IsFalse(seen.TryDelete(ShipBlueprintTests.Catalog(), out var error));
                 Assert.IsNotEmpty(error);
             }
-            Assert.IsTrue(File.Exists(Copy(1)));
+            Assert.IsTrue(File.Exists(_path));
         }
 
         // The enum is internal, so a public test takes its number.
@@ -186,14 +163,9 @@ namespace SpaceJunkyard.Tests
             return new TestCaseData(content, (int)fault, ship).SetName(name);
         }
 
-        private List<ShipFile> List()
+        private ShipFile Find()
         {
-            return ShipFile.List(_path, ShipBlueprintTests.Catalog());
-        }
-
-        private string Copy(int number)
-        {
-            return Path.Combine(_folder, $"draft.unreadable-{number}.json");
+            return ShipFile.Find(_path, ShipBlueprintTests.Catalog());
         }
     }
 }

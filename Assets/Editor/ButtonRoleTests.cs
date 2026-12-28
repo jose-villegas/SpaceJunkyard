@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            WriteBrokenShips();
+            WriteBrokenShip("part");
             AssertRoles(_root, "the yard");
             foreach (var (state, role) in new[]
                 {
@@ -58,7 +58,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsEmpty(_root.Q("designs").Query(className: ButtonRole.Take).ToList(), "In a list only the sign is coloured");
 
             // For good: the only red button there is.
-            Press("design-kept-2-delete");
+            Press("design-saved-delete");
             yield return null;
             AssertRoles(_root, "Delete");
             CollectionAssert.AreEqual(new[] { "ask-yes" }, _root.Query(className: ButtonRole.Take).ToList().Select(button => button.name));
@@ -108,7 +108,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            WriteBrokenShips();
+            WriteBrokenShip("part");
             foreach (var state in new[] { new ShipInspection(), new ShipInspection { WingsBlocked = true }, new ShipInspection { Checking = true } })
             {
                 Judge(state);
@@ -118,7 +118,7 @@ namespace SpaceJunkyard.Tests
             }
             Press("open");
             yield return null;
-            Press("design-kept-2-delete");
+            Press("design-saved-delete");
             yield return null;
             yield return LocksSettle(_root);
             AssertLooks(_root, "Delete");

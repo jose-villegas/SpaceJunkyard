@@ -225,13 +225,9 @@ namespace SpaceJunkyard.Tests
             Press("open");
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
             Press("designs-cancel");
-            LogAssert.Expect(LogType.Warning, new Regex("could not be read and was kept"));
-            Press("save");
-            Assert.AreEqual("Design saved. The old file was kept", Status());
-            Assert.AreEqual("warning", Levels());
-            Assert.AreEqual("{\"Version\":2", File.ReadAllText(Path.Combine(_folder, "draft.unreadable-1.json")));
             Press("save");
             Assert.AreEqual("Design saved", Status());
+            CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), "No copy of the broken one");
             File.Delete(_yard.DraftPath);
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
             LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
@@ -426,7 +422,7 @@ namespace SpaceJunkyard.Tests
             design.Parts.RemoveAll(part => part.Id != "hull.command" && part.Position != home);
             design.Parts.Reverse();
             Assert.AreEqual("drive.booster", design.Parts[0].Id);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
 
@@ -974,7 +970,7 @@ namespace SpaceJunkyard.Tests
 
         private void OpenDesign(ShipBlueprint design)
         {
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
             OpenSaved();
             _specs = _yard.Draft.Specs;
         }

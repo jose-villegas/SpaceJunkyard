@@ -92,7 +92,7 @@ namespace SpaceJunkyard.Presentation
         private bool _departing;
         // The design as a key press left it. While it stays so, another press may follow as the key repeats.
         private int _nudged = -1;
-        // The saved design did not open. The player has not seen the ship that the next save would replace.
+        // The saved design could not be read. The player has not seen the ship that the next save would replace.
         private bool _unseen;
         private bool _launched;
         private bool _leaving;
@@ -106,11 +106,13 @@ namespace SpaceJunkyard.Presentation
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
         internal bool Settled => !_check.Running && !_dirty && (_surface.Light || _launched);
+        // Where the player's own design is kept, unless a test run says otherwise.
+        internal static string Folder { private get; set; }
         internal string DraftPath { get; set; }
 
         private void Awake()
         {
-            DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
+            DraftPath = Path.Combine(Folder ?? Path.Combine(Application.persistentDataPath, "Ships"), "draft.json");
             GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
@@ -704,53 +706,61 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var kept, out var error, _unseen))
+            if (!MayReplace())
+            {
+                _hud.Notify("yard.saveFailed", MessageLevel.Error);
+                // Shows what is in the way.
+                ListDesigns();
+                return;
+            }
+            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var error))
             {
                 _unseen = false;
-                if (kept == null)
-                {
-                    _hud.Notify("yard.saved", MessageLevel.Info);
-                }
-                else
-                {
-                    Debug.LogWarning($"The last save could not be read and was kept as {kept}", this);
-                    _hud.Notify("yard.savedKept", MessageLevel.Warning);
-                    _hud.RevealVerdict();
-                }
+                _hud.Notify("yard.saved", MessageLevel.Info);
                 return;
             }
             Debug.LogWarning($"Could not save the draft: {error}", this);
             _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
 
-        // Mochi first, built in from the game and never written over, then the player's files: the design saved last and those
-        // that saves kept. Save only ever writes the first of them.
+        // A design that never opens makes way like any other. One that could not be read for a moment may be fine, so it stays
+        // until the player has seen it.
+        private bool MayReplace()
+        {
+            if (!FinishSave())
+            {
+                return false;
+            }
+            var fault = ShipFile.Find(DraftPath, _catalog)?.Fault;
+            return fault != ShipFault.Busy && (fault != ShipFault.None || !_unseen);
+        }
+
+        // Mochi first, built in from the game and never written over, then the design the player saved last.
         private void ListDesigns()
         {
             LetGo();
-            FinishSave();
-            var files = ShipFile.List(DraftPath, _catalog);
-            _unseen |= files.Exists(file => !file.Kept && file.Fault == ShipFault.Busy);
-            _hud.ShowDesigns(_example?.Name ?? "Mochi", files);
+            var finished = FinishSave();
+            var file = ShipFile.Find(DraftPath, _catalog);
+            _unseen = !finished || file?.Fault == ShipFault.Busy;
+            _hud.ShowDesigns(_example?.Name ?? "Mochi", file);
         }
 
-        // A kept file opens like an example: saving still writes the player's own.
         private void Open(ShipFile file)
         {
             LetGo();
             if (ShipBlueprintFile.TryLoad(file.Path, _catalog, out var blueprint, out var error))
             {
-                _unseen &= file.Kept;
+                _unseen = false;
                 Replace(blueprint);
                 return;
             }
             // The design on the bench stays as it was.
-            _unseen |= !file.Kept;
+            _unseen = true;
             Debug.LogWarning($"Could not open the draft: {error}", this);
             _hud.Notify("yard.openFailed", MessageLevel.Error);
         }
 
-        private void AskDelete(ShipFile file, string name, string time)
+        private void AskDelete(ShipFile file, string name)
         {
             LetGo();
             // This version cannot open it, but the ship may be whole.
@@ -759,7 +769,7 @@ namespace SpaceJunkyard.Presentation
             {
                 ForGood = true,
                 Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
-                Agreed = () => Delete(file), Name = name, Time = time, InList = true
+                Agreed = () => Delete(file), Name = name, InList = true
             });
         }
 
@@ -777,12 +787,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The player finds the last ship even if the game stopped while saving it.
-        private void FinishSave()
+        private bool FinishSave()
         {
-            if (!ShipBlueprintFile.TryRecover(DraftPath, _catalog, out var kept, out var error) || kept != null)
+            if (ShipBlueprintFile.TryRecover(DraftPath, out var error))
             {
-                Debug.LogWarning($"Could not finish the last save: {error ?? $"its draft was kept as {kept}"}", this);
+                return true;
             }
+            Debug.LogWarning($"Could not finish the last save: {error}", this);
+            return false;
         }
     }
 }

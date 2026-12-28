@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
@@ -82,6 +83,8 @@ namespace SpaceJunkyard.Tests
         {
             Memory.Clear();
             GameStore.Use(new MemoryBackend());
+            // Under a file nothing can be stored. A test that saves a design says where.
+            Shipyard.Folder = Path.GetFullPath("ProjectSettings/ProjectVersion.txt");
             Preferences.Store = Memory;
             PlayerPreferences.Refused = true;
             SessionState.SetBool(Isolated, true);
@@ -95,6 +98,7 @@ namespace SpaceJunkyard.Tests
             SessionState.EraseBool(Isolated);
             PlayerPreferences.Refused = false;
             GameStore.Use(null);
+            Shipyard.Folder = null;
             // After a domain reload the editor's own store is a new one.
             Preferences.Store = _game ?? new PlayerPreferences();
             _game = null;

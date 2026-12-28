@@ -63,7 +63,7 @@ flowchart TB
 
 The remaining $200 covers one $150 upgrade: a second tank for six flights with a full hold instead of three, or the large hold for 40 cells instead of 24, which leaves two.
 
-**Save** keeps one design on the device, also an unfinished or too expensive one. If the last one cannot be read, Save keeps that file as a copy. **Open** lists such copies too, says why one does not open, and lets you delete them.
+**Save** keeps one design on the device, also an unfinished or too expensive one. **Open** lists it below Mochi. A design that does not open says why, can be deleted, and stays until you save another in its place. There is no copy. While its file cannot be read, for example because another program holds it, Save leaves it alone.
 
 **Launch** pays for the ship and flies it in low Earth orbit. The funds left over go with it. The button is green when the ship can fly. Dots mean that the check is still running. Otherwise it is grey, with a sign for a mistake, for something missing, or for the money that is short. The design panel says why. A design stays on the bench until:
 
