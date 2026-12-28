@@ -1,3 +1,4 @@
+using SpaceJunkyard.Tools.Camera;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
@@ -18,6 +19,7 @@ namespace SpaceJunkyard.Presentation
 
     [UpdateInGroup(typeof(TransformSystemGroup), OrderLast = true)]
     [UpdateAfter(typeof(LocalToWorldSystem))]
+    [UpdateBefore(typeof(CameraTrackerSystem))]
     internal partial struct ShipExtentSystem : ISystem
     {
         public void OnCreate(ref SystemState state)

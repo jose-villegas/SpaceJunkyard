@@ -18,7 +18,10 @@ namespace SpaceJunkyard.World.Spacing
                 var entity = GetEntity(TransformUsageFlags.Dynamic);
 
                 // verify we actually possess any configurations
-                if (authoring.Configuration == null || authoring.Configuration.Length == 0) return;
+                if (authoring.Configuration == null || authoring.Configuration.Length == 0)
+                {
+                    return;
+                }
 
                 // pass over buffer of patch requests
                 var buffer = AddBuffer<PatchedOrbitAreaConfigurationEntry>(entity);

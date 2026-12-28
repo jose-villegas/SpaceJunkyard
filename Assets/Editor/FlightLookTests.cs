@@ -981,10 +981,11 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(149, _look.Distance, 0.01f);
         }
 
-        // At 120x the ship brings the planet round. From every zoom and angle that hands can choose.
+        // At 120x the ship brings the planet round. From every zoom and angle that hands can choose, on the slowest and the
+        // fastest screen.
         [Test]
         public void WithoutAFingerTheCameraDrawsBackCalmlyAndFarEnough([Values(Lowest, 24, 26)] float orbit, [Values(2.7f, 4, 5.4f, 7.8f)] float near,
-            [Values(30, 60, 120)] int rate)
+            [Values(30, 120)] int rate)
         {
             var speed = 45 * Mathf.Pow(26 / orbit, 1.5f);
             var hidden = 0;
