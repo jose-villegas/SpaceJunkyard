@@ -49,7 +49,7 @@ Shader "SpaceJunkyard/Space Mark"
         // The colours are finished, as in the UI, so the look must not bend them again.
         half4 Finished(half4 colour)
         {
-            return half4(LookUnbend(colour.rgb), colour.a);
+            return half4(LookUndo(colour.rgb), colour.a);
         }
         ENDHLSL
 

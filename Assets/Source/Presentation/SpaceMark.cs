@@ -42,7 +42,7 @@ namespace SpaceJunkyard.Presentation
             _square.lightProbeUsage = LightProbeUsage.Off;
             _square.sortingOrder = order;
             _square.enabled = false;
-            _again = owner.schedule.Execute(Dress);
+            _again = owner.schedule.Execute(Dress).Every(0);
             _again.Pause();
             FacePictures.Dropped += Undress;
         }
@@ -59,7 +59,12 @@ namespace SpaceJunkyard.Presentation
 
         internal void Hide()
         {
-            _shown = _square.enabled = false;
+            _shown = false;
+            _again.Pause();
+            if (_square != null)
+            {
+                _square.enabled = false;
+            }
         }
 
         // From the camera, right, up and forward. A point of the screen is this large there.
@@ -79,30 +84,45 @@ namespace SpaceJunkyard.Presentation
         internal void Grow(float growth)
         {
             _growth = growth;
+            // The camera may be gone already, and the square with it.
+            if (_square == null)
+            {
+                return;
+            }
             _square.transform.localScale = _size * _point * _growth * Vector3.one;
         }
 
         private void Undress()
         {
-            _dressed = _square.enabled = false;
-            _again.ExecuteLater(0);
+            _dressed = false;
+            if (_shown && _square != null)
+            {
+                _square.enabled = false;
+                _again.Resume();
+            }
         }
 
         private void Dress()
         {
-            if (_shown && !_dressed)
+            if (!_shown || _square == null)
+            {
+                _again.Pause();
+                return;
+            }
+            if (!_dressed)
             {
                 // Ask for both at once.
                 var full = OrbitMarks.Find(_owner, ref _full, _kind, _face);
                 if (!OrbitMarks.Find(_owner, ref _pale, _ghost, _face) || !full)
                 {
                     _square.enabled = false;
-                    _again.ExecuteLater(0);
+                    _again.Resume();
                     return;
                 }
                 Wear();
             }
-            _square.enabled = _shown;
+            _again.Pause();
+            _square.enabled = true;
         }
 
         // Shadows fall farther to one side, so the point is not in the middle of the pictures. It is in the middle of the square.

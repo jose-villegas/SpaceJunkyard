@@ -77,6 +77,7 @@ namespace SpaceJunkyard.Tests
             var space = _root.Q("space");
             var tracks = _root.Q("tracks");
             var left = bridge.Trip.UntilMeeting;
+            var budget = FacePictures.Budget;
             var projections = 0;
             var paints = 0;
             var mapPaints = 0;
@@ -94,6 +95,17 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => projections > 0 && paints > 0);
                 Assert.AreEqual(left, bridge.Trip.UntilMeeting);
                 yield return Rest();
+                // Nothing moves, and still the ring gets a new picture, however long that takes.
+                var ring = GameObject.Find("Rendezvous").GetComponent<MeshRenderer>();
+                Assert.IsTrue(ring.enabled);
+                FacePictures.Budget = 0;
+                ClayFaces.AlbumOf(space).Watch(1, "another");
+                Assert.IsFalse(ring.enabled);
+                yield return Seconds(0.3f);
+                Assert.IsFalse(ring.enabled);
+                FacePictures.Budget = budget;
+                yield return Within(5, () => ring.enabled);
+                yield return Rest();
                 bridge.RequestPause(false);
                 yield return TestClock.Trip(5, () => bridge.Trip.UntilMeeting < left && projections > 0 && paints > 0);
             }
@@ -101,6 +113,7 @@ namespace SpaceJunkyard.Tests
             {
                 space.generateVisualContent -= Paint;
                 tracks.generateVisualContent -= PaintMap;
+                FacePictures.Budget = budget;
                 bridge.RingSized -= Project;
                 bridge.Updated -= Frame;
                 bridge.RequestPause(false);
@@ -210,8 +223,17 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => ring.enabled);
             Vector3 meeting = trip.Meeting.Local;
             Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
-            // From above and from the side it faces the camera.
+            var size = Seen();
+            var steep = eye.transform.eulerAngles.x;
+            MeetingView.Turn(new Vector2(0, -60));
+            yield return Seconds(1);
+            Assert.Greater(Mathf.Abs(Mathf.DeltaAngle(steep, eye.transform.eulerAngles.x)), 5, "Another view");
+            Assert.AreEqual(size, Seen(), 0.001f, "As large from the side as from above");
             Assert.Less(Quaternion.Angle(eye.transform.rotation, ring.transform.rotation), 0.01f);
+            Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
+
+            float Seen() => ring.transform.lossyScale.x / ring.transform.localPosition.z;
+
             var point = 2 * Mathf.Tan(0.5f * eye.fieldOfView * Mathf.Deg2Rad) * ring.transform.localPosition.z / space.layout.height;
             foreach (var line in new[] { current, GameObject.Find("Target orbit").GetComponent<LineRenderer>(), shipPath, targetPath })
             {

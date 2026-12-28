@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Tests
         public void WhatASolidHidesOfAMarkIsPale(string quality)
         {
             var level = QualitySettings.GetQualityLevel();
+            var async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
             var target = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var eye = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData)) { layer = Layer };
             var mark = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -56,6 +58,7 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
+                ShaderUtil.allowAsyncCompilation = async;
                 QualitySettings.SetQualityLevel(level, false);
                 foreach (var thing in new Object[] { eye, mark, solid, black })
                 {
