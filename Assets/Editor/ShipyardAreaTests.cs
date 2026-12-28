@@ -382,12 +382,12 @@ namespace SpaceJunkyard.Tests
                 yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.3f);
                 Touch(0, Beside(6), TouchPhase.Ended);
 
-                // Dropped where it came in, it stays there, and the view does not slide.
+                // Dropped where it came in, it stays there. The view makes room for it but does not slide.
                 OpenDesign(Bare());
                 _root.Q("space").Focus();
                 Key(KeyCode.Home);
                 yield return RoomMade();
-                look = LookPoint();
+                var pivot = Hidden<Vector3>("_pivot");
                 Touch(0, card, TouchPhase.Began);
                 Touch(0, Beside(12), TouchPhase.Moved);
                 yield return null;
@@ -396,7 +396,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return RoomMade();
                 Assert.AreEqual(2, Count());
-                Assert.AreEqual(look, LookPoint());
+                Assert.AreEqual(pivot, Hidden<Vector3>("_pivot"));
             }
             finally
             {

@@ -161,7 +161,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return RoomMade();
 
-            // One tank makes way for a second hold, below everything else.
+            // One tank makes way for a second hold.
             SelectPart("tank.standard");
             Press("remove");
             Tap("hold.standard");
@@ -170,8 +170,9 @@ namespace SpaceJunkyard.Tests
             Press("offset");
             yield return null;
             yield return null;
-            Drag(Arrow(1), Arrow(1) + Vector2.up * 1000);
-            Assert.AreEqual(-ShipBlueprint.Reach.y, Part(16).Position.y, "As low as it goes");
+            var side = place.z < 0 ? -1 : 1;
+            Drag(Arrow(2), Arrow(2) + (At(place + Vector3.forward) - At(place)) * (20 * side));
+            Assert.AreEqual(side * ShipBlueprint.Reach.z, Part(16).Position.z, 1e-4f, "As far out as it goes");
             Press("undo");
             AssertSpecs("$0", $"${cash}", "88", "5");
             yield return Settle();

@@ -160,6 +160,10 @@ namespace SpaceJunkyard.Tests
             around.Others = new[] { new Rect(0, 0, 400, 300) };
             YardTag.Choose(size, around, -1, out var crowded);
             Assert.AreEqual(above, crowded, "Never away in a corner for that");
+            // At the top of the bench it would reach into its own part by a little.
+            around.Part = new Rect(180, 28, 60, 40);
+            YardTag.Choose(size, around, -1, out var level);
+            Assert.AreEqual(0, YardTag.Covered(new Rect(level - size / 2, size), around), "Nor on its own part");
         }
 
         private static float Cover(Vector2 place, in YardTag.Surroundings around)

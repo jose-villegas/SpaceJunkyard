@@ -72,9 +72,10 @@ namespace SpaceJunkyard.Tests
                         var part = _yard.Draft.Blueprint.Parts[1];
                         var start = part.Position;
                         var turn = part.Rotation;
-                        // Halfway between two rests. A pull that starts off a rest may end up to one and a half rests away.
+                        // Halfway between two rests. A pull that starts off a rest may end up to one and a half rests away. Not
+                        // across the ship, where the hull would stop it.
                         var goal = start;
-                        goal[axis] = (Mathf.Floor((start[axis] + (start[axis] > 0 ? -0.6f : 0.6f)) * 4) + 0.5f) / 4;
+                        goal[axis] = (Mathf.Floor((start[axis] + (start[axis] > 0 == (axis == 2) ? 0.6f : -0.6f)) * 4) + 0.5f) / 4;
                         var from = Arrow(axis);
                         Pull(from, from + At(goal) - At(start), mouse);
                         part = _yard.Draft.Blueprint.Parts[1];
@@ -333,10 +334,11 @@ namespace SpaceJunkyard.Tests
             var home = Part(1).Position;
             var grip = Arrow(0);
             Point(EventType.MouseDown, grip);
-            Scroll(grip, -1);
-            Assert.AreEqual(home.y + 0.1f, Part(1).Position.y, 1e-4f, "The wheel lifts whatever is held");
+            // Up is the hull.
+            Scroll(grip, 1);
+            Assert.AreEqual(home.y - 0.1f, Part(1).Position.y, 1e-4f, "The wheel lowers whatever is held");
             Point(EventType.MouseDrag, grip + (At(home + Vector3.left * 0.5f) - At(home)));
-            Assert.AreEqual(home.y + 0.1f, Part(1).Position.y, 1e-4f);
+            Assert.AreEqual(home.y - 0.1f, Part(1).Position.y, 1e-4f);
             Assert.AreEqual(home.x - 0.5f, Part(1).Position.x, 0.05f);
             Point(EventType.MouseUp, grip);
             Press("undo");

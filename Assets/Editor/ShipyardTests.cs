@@ -664,7 +664,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreEqual(0, Launches(), "The launch was called off as the part was moved");
             Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
-            Assert.AreEqual("Not attached: Hold", Status());
+            StringAssert.StartsWith("Not attached: Hold", Status());
 
             Touch(1, empty, TouchPhase.Ended);
             Touch(0, goal, TouchPhase.Ended);

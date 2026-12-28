@@ -84,10 +84,11 @@ namespace SpaceJunkyard.Tests
             var (seat, eye) = (Take(ship, Add(ship, id)), new Eye(view));
             for (var up = -1.5f; up < 1.6f; up += 0.5f)
             {
-                var held = seat.Follow(seat.New(eye.Middle), eye.At(-3.5f, up), eye.Sight, Caught);
+                // From the list a part comes in far from the ship.
+                var held = seat.Follow(seat.New(eye.Middle), eye.At(-5.4f, up), eye.Sight, Caught);
                 Assert.IsFalse(held.OnClay);
                 var stay = HandStay.New(held);
-                for (var across = -3.5f; across < 3.5f; across += 2 * Point)
+                for (var across = -5.4f; across < 3.5f; across += 2 * Point)
                 {
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
                     stay.Follow(held);
