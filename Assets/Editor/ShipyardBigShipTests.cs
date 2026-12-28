@@ -140,7 +140,7 @@ namespace SpaceJunkyard.Tests
             SelectPart("tank.standard");
             Press("remove");
             Tap("hold.large");
-            Assert.AreEqual(16, Count());
+            Assert.AreEqual(17, Count());
             Assert.AreNotEqual("$0", _root.Q<Label>("cost").text);
             var refused = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var snapshot = Snapshot(ship);
@@ -165,13 +165,13 @@ namespace SpaceJunkyard.Tests
             SelectPart("tank.standard");
             Press("remove");
             Tap("hold.standard");
-            Assert.AreEqual(16, Count());
-            var place = Part(15).Position;
+            Assert.AreEqual(17, Count());
+            var place = Part(16).Position;
             Press("offset");
             yield return null;
             yield return null;
             Drag(Arrow(1), Arrow(1) + Vector2.up * 1000);
-            Assert.AreEqual(-ShipBlueprint.Reach.y, Part(15).Position.y, "As low as it goes");
+            Assert.AreEqual(-ShipBlueprint.Reach.y, Part(16).Position.y, "As low as it goes");
             Press("undo");
             AssertSpecs("$0", $"${cash}", "88", "5");
             yield return Settle();

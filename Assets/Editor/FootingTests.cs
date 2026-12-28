@@ -221,9 +221,11 @@ namespace SpaceJunkyard.Tests
             var revision = _yard.Draft.Revision;
             HoldAndMove(grip, grip);
             Assert.AreEqual(revision, _yard.Draft.Revision, "Only touched");
-            Touch(0, At(grip + new Vector3(-0.2f, 0, 0)), TouchPhase.Moved);
-            Touch(0, At(grip + new Vector3(-0.2f, 0, 0)), TouchPhase.Ended);
-            Assert.Less(Vector3.Distance(home.position + new Vector3(-0.2f, 0, 0), Part(wing).Position), 0.05f);
+            // No farther, as the hull bends from there on.
+            var step = new Vector3(-0.1f, 0, 0);
+            Touch(0, At(grip + step), TouchPhase.Moved);
+            Touch(0, At(grip + step), TouchPhase.Ended);
+            Assert.Less(Vector3.Distance(home.position + step, Part(wing).Position), 0.05f);
             Assert.Less(Quaternion.Angle(home.rotation, Part(wing).Rotation), 1, "Still straight out");
         }
 
