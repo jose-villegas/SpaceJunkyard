@@ -497,6 +497,8 @@ namespace SpaceJunkyard.Presentation
                 if (!_list._byHand)
                 {
                     _list._latest = _receipt ? _list._lines.Find(line => line.Shown && line.Level == MessageLevel.Error) ?? this : this;
+                    // New words in an open place change no height, so nothing else would ask for it.
+                    _list._scroll.ExecuteLater(0);
                 }
                 _list.Came?.Invoke();
             }

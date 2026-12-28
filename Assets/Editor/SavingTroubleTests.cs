@@ -391,7 +391,8 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => above.layout.height < height - 3 && IsOpen(above));
                 text.Use(longest);
                 yield return Within(5, () => above.layout.height > height - 1 && IsOpen(above));
-                yield return LayoutSettles();
+                // Nothing moves any more, so only the new error can bring the list back.
+                yield return Arrive();
                 Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "A receipt of another height brings the list back");
                 SetPhase(entity, CollectionPhase.NoBuyer);
                 yield return Within(5, () => Inside(rows.worldBound, Lines()[3].worldBound));
@@ -413,6 +414,7 @@ namespace SpaceJunkyard.Tests
             place.style.transitionDuration = new List<TimeValue> { new(3) };
             SetSale(entity, number);
             yield return Within(5, () => Lines().Count == 4);
+            Lines()[0].Kept = true;
         }
 
         // A finger lands on the line at the bottom and scrolls up to those above it. It stays down.
