@@ -599,7 +599,8 @@ namespace SpaceJunkyard.Tests
             var above = Lines()[0].parent;
             // A finger scrolls while a receipt opens, and lifts before it is open.
             yield return SellAgain(entity, above, 2);
-            yield return Within(5, () => rows.scrollOffset.y > 28);
+            // The new receipt takes the room of the ship's panel, so there is little to scroll until its place is half open.
+            yield return Within(5, () => above.layout.height > 5 && Hidden(rows) > 28 && rows.scrollOffset.y > 28);
             var held = Grab(rows);
             yield return LayoutSettles();
             Assert.IsFalse(IsOpen(above), "It still opens");
@@ -636,8 +637,12 @@ namespace SpaceJunkyard.Tests
             var held = Grab(rows);
             yield return FailOnce(disk);
             yield return NextTry(() => Lines().Count == 3 && Said().EndsWith(Plain(text)));
+            var error = Lines()[^1].parent;
+            yield return Within(5, () => IsOpen(error));
             yield return LayoutSettles();
-            Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The error pulls the list from under the finger");
+            // The ship's panel gives way to it, so the list grows and has less to scroll. That may only show more of its top.
+            Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The error pulls the list from under the finger");
+            Assert.Greater(Hidden(rows), held + 25, "It could have");
             Touch(0, rows.worldBound.center, TouchPhase.Ended);
             yield return Within(5, () => Inside(rows.worldBound, Lines()[^1].worldBound));
             yield return Arrive();
@@ -703,6 +708,12 @@ namespace SpaceJunkyard.Tests
             }
             Assert.Less(rows.scrollOffset.y, start - 25, "The finger scrolls");
             return rows.scrollOffset.y;
+        }
+
+        // How much of the lines has no room.
+        private static float Hidden(ScrollView rows)
+        {
+            return rows.contentContainer.layout.height - rows.contentViewport.layout.height;
         }
 
         private static bool IsOpen(VisualElement place)
