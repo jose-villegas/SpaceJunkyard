@@ -41,9 +41,9 @@ On the map and in space, **long cyan dashes** show sunlight and **short blue-vio
 <img src="loaded.webp" width="49%" alt="Mochi carrying 20 cells with Sell available and no cash earned">
 <img src="sold.webp" width="49%" alt="Mochi at a habitat with an empty hold and $200 in Resources">
 
-Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to fly to a habitat with a partial load. Once Mochi matches the buyer’s berth with power and folded wings, the habitat buys the entire load for **$10 per cell**.
+Mochi holds **24 cells**. Collecting goes on until the hold is full: when the pocket is empty, Mochi waits there for new cells. Tap **Sell** at the pocket or while idle to fly to a habitat with a partial load. Once Mochi matches the buyer’s berth with power and folded wings, the habitat buys the entire load for **$10 per cell**.
 
-Mochi only does what you order. With a full hold, or once the cells that lay there are aboard, it stops and keeps its load. **Hold full** means that it can take no more until you sell. Later arrivals wait for another **Collect** order.
+Mochi only does what you order. With a full hold it stops and keeps its load. **Hold full** means that it can take no more until you sell. At its pocket, collecting or waiting for cells, it takes any other order, which ends the pickup. On its way it finishes its order first.
 
 Messages about the ship stand on its panel: what a sale paid, or an empty battery. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
 
@@ -100,7 +100,7 @@ flowchart LR
     Scan -->|Same radius| Phase["One phasing orbit"]
     Phase --> Match["Circularization burn"]
     Transfer --> Match
-    Match --> Pickup["Recover cells"]
+    Match --> Pickup["Recover cells until the hold is full"]
     Sell["Sell"] --> Buyer["Fly to a habitat"]
     Buyer --> Paid["Unload and receive cash"]
 ```

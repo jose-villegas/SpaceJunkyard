@@ -64,8 +64,8 @@ namespace SpaceJunkyard.World.Garbage
         public float SecondsPerPiece;
         public float BurnSeconds;
         public CollectionPhase Phase;
-        internal double PickupCutoff;
-        internal double NextAction;
+        // Seconds of work until the collector can take the next cell.
+        internal double PickupIn;
         internal CargoOffer Offer;
         internal FuelPurchase Refill;
         internal CargoSale LastSale;
@@ -77,6 +77,15 @@ namespace SpaceJunkyard.World.Garbage
         // Its place is the station's berth rather than the pocket.
         internal readonly bool ToBerth => Phase != CollectionPhase.Idle && Action != OrderAction.Collect;
         internal readonly bool HasPickup => Phase is CollectionPhase.Collecting or CollectionPhase.PausedPickup;
+        // It arrived and fills its hold, or waits there for more.
+        internal readonly bool AtPocket => Target != Entity.Null && (HasPickup || Phase == CollectionPhase.WaitingForDebris);
+
+        // A ship at its pocket can leave for anything else. Until it arrives there, and in a berth, it finishes its order first.
+        internal readonly bool Takes(OrderAction action, Entity place)
+        {
+            return Phase == CollectionPhase.Idle ||
+                (AtPocket && (action != OrderAction.Collect || (place != Entity.Null && place != Target)));
+        }
 
         internal void Finish()
         {
@@ -84,6 +93,7 @@ namespace SpaceJunkyard.World.Garbage
             Target = Entity.Null;
             Action = default;
             Refill.Due = 0;
+            PickupIn = 0;
         }
 
         internal void Begin(OrderAction action, Entity place)
@@ -123,15 +133,15 @@ namespace SpaceJunkyard.World.Garbage
         // A station. The action tells whether its pocket or its berth is meant. Without one the ship takes the soonest.
         internal Entity Place;
 
-        // What is against an order whatever its place is. PlaceList has the rest.
-        internal static OrderBlock Check(OrderAction action, CollectionPhase phase, bool powered, ShipCargo cargo, ShipFuel fuel,
+        // What is against an order whatever its place is. PlaceList has the rest. Collector.Takes tells who is free.
+        internal static OrderBlock Check(OrderAction action, bool free, bool powered, ShipCargo cargo, ShipFuel fuel,
             bool pending, bool empty)
         {
             if (empty)
             {
                 return OrderBlock.NoEnergy;
             }
-            if (pending || phase != CollectionPhase.Idle || !powered)
+            if (pending || !free || !powered)
             {
                 return OrderBlock.Busy;
             }

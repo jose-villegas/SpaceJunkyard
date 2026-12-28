@@ -241,11 +241,8 @@
    "Order": {
     "Phase": 11,
     "Action": 1,
-    "PickupCutoff": {
-     "Bits": 4662330073758564352
-    },
-    "NextAction": {
-     "Bits": 4662274823299268608
+    "PickupIn": {
+     "Bits": 4602678819172646912
     },
     "Target": {
      "Body": "Earth",

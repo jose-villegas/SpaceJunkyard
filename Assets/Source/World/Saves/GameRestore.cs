@@ -149,8 +149,7 @@ namespace SpaceJunkyard.World.Saves
         {
             order.Phase = saved.Order.Phase;
             order.Action = saved.Order.Action;
-            order.PickupCutoff = saved.Order.PickupCutoff;
-            order.NextAction = saved.Order.NextAction;
+            order.PickupIn = saved.Order.PickupIn;
             order.Target = _places.Find(saved.Order.Target);
             order.Refill.Due = saved.Order.FuelDue;
             order.LastSale = new CargoSale

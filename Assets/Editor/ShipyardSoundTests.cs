@@ -665,7 +665,7 @@ namespace SpaceJunkyard.Tests
         {
             var order = World.GetComponentData<Collector>(ship);
             order.Phase = phase;
-            order.NextAction = double.MaxValue;
+            order.PickupIn = double.MaxValue;
             World.SetComponentData(ship, order);
         }
 

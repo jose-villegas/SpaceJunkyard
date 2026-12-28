@@ -129,8 +129,8 @@ namespace SpaceJunkyard.World.Saves
                 (CollectionPhase)8 or > CollectionPhase.FlyingToBuyer => false,
                 _ => order.Action == OrderAction.Collect
             };
-            return known && order.Action < OrderAction.None && order.Asked < OrderAction.None && NotNegative(order.FuelDue) &&
-                Finite(order.PickupCutoff, order.NextAction);
+            return known && order.Action < OrderAction.None && order.Asked < OrderAction.None &&
+                NotNegative(order.FuelDue, order.PickupIn);
         }
 
         private static bool IsSound(in SavedOrbit orbit)

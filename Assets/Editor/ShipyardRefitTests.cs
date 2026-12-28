@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Tests
             var cells = World.GetComponentData<ShipCargo>(ship).Count;
             Assert.AreEqual(200, Cash(World), "Cells are worth nothing until they are sold");
             Assert.AreEqual("", Said());
-            yield return CheckLanguages("a partial load");
+            yield return CheckLanguages("a full load");
             PressFlight("sell");
             yield return AwaitBerth();
             var earned = 200 + cells * 10;

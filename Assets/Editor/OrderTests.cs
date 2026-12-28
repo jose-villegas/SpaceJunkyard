@@ -32,9 +32,14 @@ namespace SpaceJunkyard.Tests
         [SetUp]
         public void SetUp()
         {
+            Build(1);
+        }
+
+        private void Build(int cells)
+        {
             _world = new Unity.Entities.World("Orders");
             _manager = _world.EntityManager;
-            _body = CollectionTests.CreateRing(_world);
+            _body = CollectionTests.CreateRing(_world, cells);
             CollectionTests.AddBuyer(_manager, _body);
             CollectionTests.AddBuyer(_manager, _body, 40);
             _manager.AddComponentData(CollectionTests.CreateBody(_manager, 1000), new Sunlight { Range = 1100 });
@@ -105,6 +110,108 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual((CollectionPhase.WaitingForBurn, Anchor(48)), (Work(ship).Phase, Work(ship).Target));
             Assert.GreaterOrEqual(_manager.GetComponentData<ShipEnergy>(ship).Remaining, 20);
+        }
+
+        // The first cell settles after seven seconds and one more every second.
+        [TestCase(0.25f, 86)]
+        [TestCase(0.5f, 43)]
+        [TestCase(4.3f, 5)]
+        [TestCase(21.5f, 1)]
+        public void CollectStaysUntilTheHoldIsFullAndTakesAsLongAtAnyStep(float step, int steps)
+        {
+            TearDown();
+            Build(30);
+            var ship = AtPocket(24, 20);
+            var order = Work(ship);
+            order.SecondsPerPiece = 0.3f;
+            _manager.SetComponentData(ship, order);
+            var control = _manager.GetComponentData<GarbageSpawnControl>(Anchor(24));
+            control.NextReleaseTime = 0;
+            _manager.SetComponentData(Anchor(24), control);
+            for (var i = 0; i < steps; i++)
+            {
+                CollectionTests.SolarTick(_world, step, true);
+            }
+            Assert.AreEqual((16, CollectionPhase.WaitingForDebris, Anchor(24)), (Cells(ship), Work(ship).Phase, Work(ship).Target));
+            CollectionTests.SolarTick(_world, 2, true);
+            Assert.AreEqual((18, CollectionPhase.WaitingForDebris), (Cells(ship), Work(ship).Phase));
+            CollectionTests.SolarTick(_world, 10, true);
+            CollectionTests.SolarTick(_world, 60, true);
+            Assert.AreEqual((20, CollectionPhase.Idle, Entity.Null), (Cells(ship), Work(ship).Phase, Work(ship).Target));
+        }
+
+        // All cells are there from the start, so only the collector sets the pace.
+        [Test]
+        public void TheCollectorKeepsItsPaceAtAnyStep([Values(0.25f, 0.5f, 9.5f)] float step)
+        {
+            var ship = AtPocket(24, 24);
+            var pocket = _manager.GetBuffer<GarbageInstanceEntry>(Anchor(24));
+            for (var i = 0; i < 15; i++)
+            {
+                pocket.Add(new GarbageInstanceEntry(Entity.Null, 0));
+            }
+            // Each takes its second, and none of them is a cell any more.
+            for (var time = 0f; time < 9.5f; time += step)
+            {
+                CollectionTests.SolarTick(_world, step);
+            }
+            Assert.AreEqual(5, _manager.GetBuffer<GarbageInstanceEntry>(Anchor(24)).Length);
+            Assert.AreEqual((CollectionPhase.Collecting, 0), (Work(ship).Phase, Cells(ship)));
+        }
+
+        [Test]
+        public void AShipAtItsPocketLeavesForAnyOtherOrder([Values(OrderAction.Sell, OrderAction.Refuel, OrderAction.Collect)] object asked,
+            [Values] bool waiting)
+        {
+            var (action, slot) = ((OrderAction)asked, (OrderAction)asked switch
+            {
+                OrderAction.Sell => Buyer,
+                OrderAction.Refuel => Depot,
+                _ => 48
+            });
+            var ship = AtPocket(24, 24);
+            _manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0.14 });
+            _manager.SetComponentData(ship, new ShipCargo { Count = 5, Capacity = 24 });
+            if (!waiting)
+            {
+                _manager.GetBuffer<GarbageInstanceEntry>(Anchor(24)).Add(new GarbageInstanceEntry(Entity.Null, 0));
+                _manager.GetBuffer<GarbageInstanceEntry>(Anchor(24)).Add(new GarbageInstanceEntry(Entity.Null, 0));
+                CollectionTests.SolarTick(_world, 0.5f);
+            }
+            Assert.AreEqual(waiting ? CollectionPhase.WaitingForDebris : CollectionPhase.Collecting, Work(ship).Phase);
+            Order(ship, action, slot);
+            CollectionTests.SolarTick(_world, 0.5f);
+            Assert.AreEqual((action, Anchor(slot)), (Work(ship).Action, Work(ship).Target));
+            Assert.Greater(_manager.GetComponentData<OrbitTransfer>(ship).Remaining, 0);
+            Assert.AreEqual(5, Cells(ship), "It takes along what it has");
+            Order(ship, OrderAction.Collect, 24);
+            CollectionTests.SolarTick(_world, 0.5f);
+            Assert.AreEqual((action, Anchor(slot)), (Work(ship).Action, Work(ship).Target), "On its way it is busy");
+        }
+
+        [Test]
+        public void AnOrderThatNoPlaceCanServeLeavesTheShipAtItsPocket()
+        {
+            var ship = AtPocket(24, 24);
+            _manager.SetComponentData(ship, new ShipCargo { Count = 5, Capacity = 24 });
+            _manager.SetEnabled(Station(Buyer), false);
+            Order(ship, OrderAction.Sell, Buyer);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual((OrderAction.Collect, CollectionPhase.WaitingForDebris, Anchor(24)),
+                (Work(ship).Action, Work(ship).Phase, Work(ship).Target));
+        }
+
+        [Test]
+        public void CollectEndsWhenItsStationIsGone([Values] bool waiting)
+        {
+            var ship = AtPocket(24, 24);
+            if (!waiting)
+            {
+                _manager.GetBuffer<GarbageInstanceEntry>(Anchor(24)).Add(new GarbageInstanceEntry(Entity.Null, 0));
+            }
+            _manager.SetEnabled(Station(24), false);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual((CollectionPhase.Idle, Entity.Null), (Work(ship).Phase, Work(ship).Target));
         }
 
         // Without a role for the order, or closed, a place is not swapped for another one.
@@ -211,6 +318,24 @@ namespace SpaceJunkyard.Tests
             _manager.SetComponentData(ship, default(CollectRequest));
             _manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = fuel });
             return ship;
+        }
+
+        // Arrived, with the pocket empty and an order to fill this hold there.
+        private Entity AtPocket(int slot, int capacity)
+        {
+            _manager.GetBuffer<GarbageInstanceEntry>(Anchor(slot)).Clear();
+            var station = _manager.GetComponentData<Orbiter>(Anchor(slot));
+            var ship = Ship(_manager.GetComponentData<GarbagePatch>(Anchor(slot)).PocketOrbit(station), 0.15);
+            _manager.SetComponentData(ship, new ShipCargo { Capacity = capacity });
+            Order(ship, OrderAction.Collect, slot);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual((CollectionPhase.WaitingForDebris, Anchor(slot)), (Work(ship).Phase, Work(ship).Target));
+            return ship;
+        }
+
+        private int Cells(Entity ship)
+        {
+            return _manager.GetComponentData<ShipCargo>(ship).Count;
         }
 
         private void Order(Entity ship, OrderAction action, int slot)

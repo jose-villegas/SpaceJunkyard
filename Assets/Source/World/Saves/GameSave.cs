@@ -129,8 +129,7 @@ namespace SpaceJunkyard.World.Saves
     {
         public CollectionPhase Phase;
         public OrderAction Action;
-        public Exact PickupCutoff;
-        public Exact NextAction;
+        public Exact PickupIn;
         public SavedStation Target;
         // Fuel that is paid for and not in the tank yet.
         public Exact FuelDue;

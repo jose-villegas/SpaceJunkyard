@@ -103,6 +103,18 @@ namespace SpaceJunkyard.Tests
             AssertGoesOn(game);
         }
 
+        // Between two cells, and with none in reach.
+        [Test]
+        public void AShipAtItsPocketGoesOnBitForBit([Values] bool waiting)
+        {
+            var game = Working();
+            var ship = game.ShipAt(1);
+            Until(game, () => game.Work(ship).AtPocket && (waiting
+                ? game.Work(ship).Phase == CollectionPhase.WaitingForDebris
+                : game.Work(ship).PickupIn > 0));
+            AssertGoesOn(game);
+        }
+
         [Test]
         public void ARefittedShipGoesOnBitForBit()
         {
@@ -706,6 +718,7 @@ namespace SpaceJunkyard.Tests
                 save => (save.Ships[0].Order.Phase, save.Ships[0].Order.Action) = (CollectionPhase.Refueling, OrderAction.Collect),
                 save => save.Ships[0].Order.Asked = OrderAction.None,
                 save => save.Ships[0].Order.FuelDue = -1,
+                save => save.Ships[0].Order.PickupIn = -1,
                 save => save.Ships[0].Orbit.Radius = 0,
                 save => save.Ships[0].Flight = new SavedFlight { Duration = 5 },
                 save => save.Ships[0].Flight.Heading = double.NaN,

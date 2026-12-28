@@ -35,6 +35,7 @@ namespace SpaceJunkyard.World.Garbage
                 ref var order = ref collector.ValueRW;
                 order.Berthed = false;
                 var power = WorkInterval(ref order, ref request.ValueRW, energy.ValueRO, clock.DeltaTime);
+                var settled = order.AtPocket ? power.WorkSeconds : 0;
                 if (!SystemAPI.TryGetComponent<Orbitable>(point.ValueRO.Body, out var body) || !body.Available)
                 {
                     continue;
@@ -51,7 +52,7 @@ namespace SpaceJunkyard.World.Garbage
                 if (order.Target != Entity.Null && order.Phase != CollectionPhase.Searching)
                 {
                     ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
-                        power, energy.ValueRO, reach);
+                        power, energy.ValueRO, reach, settled);
                 }
                 order.Berthed = StationBerth.Waiting(state.EntityManager, ship, reach);
             }
@@ -76,15 +77,16 @@ namespace SpaceJunkyard.World.Garbage
             }
             var asked = request;
             request = default;
-            if (asked.Pending && order.Phase == CollectionPhase.Idle && (grounded ||
-                    CollectRequest.Check(asked.Action, order.Phase, true, cargo, fuel, false, false) == OrderBlock.None))
+            var free = order.Takes(asked.Action, asked.Place);
+            if (asked.Pending && free && (grounded ||
+                    CollectRequest.Check(asked.Action, true, true, cargo, fuel, false, false) == OrderBlock.None))
             {
                 Accept(ref state, ship, ref order, asked, now);
             }
         }
 
         private void ServiceTarget(ref SystemState state, ref Collector order, ref ShipCargo cargo, ref ShipFuel fuel,
-            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy, float reach)
+            in OrbitTransfer flight, Orbiter orbit, PowerInterval power, in ShipEnergy energy, float reach, double settled)
         {
             // A long step can include stowed work followed by a blackout and a recovery coast.
             var arrived = flight.Remaining <= 0;
@@ -109,7 +111,7 @@ namespace SpaceJunkyard.World.Garbage
             }
             else
             {
-                FollowOrder(ref state, ref order, ref cargo, flight, orbit, power.Unavailable);
+                FollowOrder(ref state, ref order, ref cargo, flight, orbit, power.Unavailable, settled);
             }
             PauseService(ref order, paused);
         }
@@ -171,11 +173,6 @@ namespace SpaceJunkyard.World.Garbage
             {
                 // To the same place, by the next window.
                 order.Phase = CollectionPhase.Searching;
-            }
-            if (order.HasPickup)
-            {
-                // Freeze the pickup cadence without moving the cutoff for newly released cells.
-                order.NextAction += delta - interval.WorkSeconds;
             }
             return interval;
         }
@@ -240,78 +237,73 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void FollowOrder(ref SystemState state, ref Collector order, ref ShipCargo cargo,
-            OrbitTransfer flight, Orbiter ship, double unavailable)
+            OrbitTransfer flight, Orbiter ship, double unavailable, double worked)
         {
             if (flight.Remaining > 0)
             {
                 order.Phase = flight.Coasting ? CollectionPhase.WaitingForBurn : CollectionPhase.Transferring;
                 return;
             }
-            if (!StationBerth.Online(state.EntityManager, order.Target, out _) ||
-                !StationBerth.InFormation(ship, Pocket(ref state, order.Target)))
-            {
-                if (order.HasPickup)
-                {
-                    order.Finish();
-                }
-                else
-                {
-                    order.Phase = CollectionPhase.Searching;
-                }
-                return;
-            }
-
-            var pieces = SystemAPI.GetBuffer<GarbageInstanceEntry>(order.Target);
-            var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
-            if (!order.HasPickup)
-            {
-                order.PickupCutoff = now - unavailable;
-                if (!HasEligibleCell(pieces, order.PickupCutoff))
-                {
-                    order.Phase = CollectionPhase.WaitingForDebris;
-                    return;
-                }
-                order.NextAction = now;
-            }
-            order.Phase = CollectionPhase.Collecting;
-            CollectSettled(ref state, ref order, ref cargo, pieces, now);
-        }
-
-        private static bool HasEligibleCell(DynamicBuffer<GarbageInstanceEntry> pieces, double cutoff)
-        {
-            // Another ship can take a cell from this ordered buffer while we wait for the next pickup.
-            return !pieces.IsEmpty && pieces[0].ReadyAt <= cutoff;
-        }
-
-        private void CollectSettled(ref SystemState state, ref Collector order, ref ShipCargo cargo,
-            DynamicBuffer<GarbageInstanceEntry> pieces, double now)
-        {
-            if (now < order.NextAction)
-            {
-                return;
-            }
-
-            var commands = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
-                .CreateCommandBuffer(state.WorldUnmanaged);
-            while (!cargo.Full && now >= order.NextAction && HasEligibleCell(pieces, order.PickupCutoff))
-            {
-                var piece = pieces[0].Entity;
-                pieces.RemoveAt(0);
-                order.NextAction += order.SecondsPerPiece;
-                if (!SystemAPI.Exists(piece))
-                {
-                    continue;
-                }
-                commands.DestroyEntity(piece);
-                if (SystemAPI.HasComponent<LocalTransform>(piece) && !SystemAPI.HasComponent<Disabled>(piece))
-                {
-                    cargo.Count++;
-                }
-            }
-            if (cargo.Full || !HasEligibleCell(pieces, order.PickupCutoff))
+            if (!StationBerth.Online(state.EntityManager, order.Target, out _))
             {
                 order.Finish();
+                return;
             }
+            if (!StationBerth.InFormation(ship, Pocket(ref state, order.Target)))
+            {
+                order.Phase = CollectionPhase.Searching;
+                return;
+            }
+            Collect(ref state, ref order, ref cargo, SystemAPI.GetSingleton<GameDynamics>().ElapsedTime - unavailable, worked);
+        }
+
+        // Takes every cell that settled in time, each at its own moment, so the length of a step changes nothing. The ship
+        // worked for this many seconds, up to this moment.
+        private void Collect(ref SystemState state, ref Collector order, ref ShipCargo cargo, double until, double worked)
+        {
+            var pieces = SystemAPI.GetBuffer<GarbageInstanceEntry>(order.Target);
+            // Counted from that moment, so what lies before it is negative.
+            var free = order.PickupIn - worked;
+            var next = NextPickup(pieces, free, until);
+            if (next <= 0 && !cargo.Full)
+            {
+                var commands = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
+                    .CreateCommandBuffer(state.WorldUnmanaged);
+                while (next <= 0 && !cargo.Full)
+                {
+                    cargo.Count += Take(ref state, commands, pieces[0].Entity) ? 1 : 0;
+                    pieces.RemoveAt(0);
+                    free = next + order.SecondsPerPiece;
+                    next = NextPickup(pieces, free, until);
+                }
+            }
+            order.PickupIn = math.max(0, free);
+            if (cargo.Full)
+            {
+                order.Finish();
+                return;
+            }
+            // With nothing left in reach the ship waits here for more.
+            order.Phase = !pieces.IsEmpty && pieces[0].ReadyAt <= until
+                ? CollectionPhase.Collecting
+                : CollectionPhase.WaitingForDebris;
+        }
+
+        // When the collector is free and the first cell has settled. Never if there is none.
+        private static double NextPickup(DynamicBuffer<GarbageInstanceEntry> pieces, double free, double until)
+        {
+            return pieces.IsEmpty ? double.PositiveInfinity : math.max(free, pieces[0].ReadyAt - until);
+        }
+
+        // False if it is no cell any more.
+        private bool Take(ref SystemState state, EntityCommandBuffer commands, Entity piece)
+        {
+            if (!SystemAPI.Exists(piece))
+            {
+                return false;
+            }
+            commands.DestroyEntity(piece);
+            return SystemAPI.HasComponent<LocalTransform>(piece) && !SystemAPI.HasComponent<Disabled>(piece);
         }
     }
 }

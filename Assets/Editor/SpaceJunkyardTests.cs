@@ -349,6 +349,16 @@ namespace SpaceJunkyard.Tests
             // Parent cleanup follows the end-of-simulation destruction command.
             yield return AwaitChange(() => !manager.Exists(first));
             yield return CheckUnselectedPickup(manager, ship, panel, simulation, cash);
+            // It would stay until the hold is full, and can leave for the buyer at any time. The rest needs it idle with room left.
+            yield return AwaitChange(() => panel.Q<Button>("sell").enabledSelf);
+            Assert.IsFalse(button.enabledSelf, "It is collecting already");
+            order = manager.GetComponentData<Collector>(ship);
+            var pocket = order.Target;
+            order.Finish();
+            manager.SetComponentData(ship, order);
+            var aboard = manager.GetComponentData<ShipCargo>(ship);
+            aboard.Count = math.min(aboard.Count, 20);
+            manager.SetComponentData(ship, aboard);
             yield return AwaitChange(() => button.enabledSelf && panel.Q<Button>("sell").enabledSelf);
             yield return null;
             var loadedTrack = CheckMeterAlignment(panel);
@@ -362,12 +372,12 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.Flex, details.resolvedStyle.display);
             Assert.IsTrue(details.ClassListContains("open"), "Without a ship it is gone, and with one it is back as it was left");
             var orbit = manager.GetComponentData<Orbiter>(ship);
-            var station = manager.GetComponentData<Orbiter>(order.Target);
+            var station = manager.GetComponentData<Orbiter>(pocket);
             Assert.AreEqual(station.Radius, orbit.Radius, 0.0001);
             Assert.AreEqual(station.Time, orbit.Time, 1e-7);
-            var patch = manager.GetComponentData<GarbagePatch>(order.Target);
+            var patch = manager.GetComponentData<GarbagePatch>(pocket);
             Assert.Greater(math.cos(orbit.CurrentAngle - station.CurrentAngle - patch.PocketAngle), 0.999999);
-            var center = math.transform(manager.GetComponentData<LocalToWorld>(order.Target).Value, patch.PocketCenter);
+            var center = math.transform(manager.GetComponentData<LocalToWorld>(pocket).Value, patch.PocketCenter);
             Assert.Less(math.distance(center, manager.GetComponentData<LocalToWorld>(ship).Position), 0.01f);
             Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
             Assert.AreEqual(44f, current.GetPosition(0).magnitude, 0.01f);

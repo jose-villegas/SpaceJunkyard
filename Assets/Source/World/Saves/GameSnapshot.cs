@@ -80,7 +80,7 @@ namespace SpaceJunkyard.World.Saves
                 var order = _manager.GetComponentData<Collector>(ship);
                 var request = _manager.GetComponentData<CollectRequest>(ship);
                 mark.Add((_manager.GetComponentData<ShipNumber>(ship).Value, order.LastSale.Number,
-                    order.Phase == CollectionPhase.Idle, order.Action, request.Pending, request.Action, request.Place));
+                    order.Target, order.Action, request.Pending, request.Action, request.Place));
             }
             return mark.ToHashCode();
         }
@@ -204,7 +204,7 @@ namespace SpaceJunkyard.World.Saves
         {
             return new SavedOrder
             {
-                Phase = order.Phase, Action = order.Action, PickupCutoff = order.PickupCutoff, NextAction = order.NextAction,
+                Phase = order.Phase, Action = order.Action, PickupIn = order.PickupIn,
                 Target = _places.Name(order.Target), FuelDue = order.Refill.Due,
                 Pending = request.Pending, Asked = request.Action, Place = _places.Name(request.Place)
             };
