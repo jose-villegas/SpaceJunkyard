@@ -723,12 +723,14 @@ namespace SpaceJunkyard.Tests
                 motor.Pulses.Clear();
                 var at = Middle(button);
                 Touch(1, at, FingerPhase.Began);
-                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword != StyleKeyword.Null);
+                // Some have a face of their own that gives way.
+                var face = button.Q(className: Shared.Press.Presses.FaceClass) ?? button;
+                yield return SpaceJunkyardTests.AwaitChange(() => face.style.scale.keyword != StyleKeyword.Null);
                 Assert.AreEqual(1, motor.Pulses.Count, $"{button.name} is felt");
                 motor.Pulses.Clear();
                 menu.Open(MenuTab.Cheats);
                 // The finger still rests on it.
-                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword == StyleKeyword.Null);
+                yield return SpaceJunkyardTests.AwaitChange(() => face.style.scale.keyword == StyleKeyword.Null);
                 Touch(1, at, FingerPhase.Ended);
                 yield return null;
                 yield return null;

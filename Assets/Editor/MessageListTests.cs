@@ -879,7 +879,8 @@ namespace SpaceJunkyard.Tests
         {
             var at = line.worldBound;
             CheckSeen(line, where);
-            Assert.AreEqual(panels[0].worldBound.xMax, at.xMax, 0.6f, $"{where}: as far as the column goes");
+            // The money is as wide as the column. The ship's panel is wider in a line.
+            Assert.AreEqual(panels[3].worldBound.xMax, at.xMax, 0.6f, $"{where}: as far as the column goes");
             Assert.LessOrEqual(at.yMax, panels[0].worldBound.yMin, $"{where}: on the ship's panel");
             Assert.LessOrEqual(MessageIcon.worldBound.xMax, at.xMin, $"{where}: on its icon");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: the message at {at} covers the ship at {ship}");

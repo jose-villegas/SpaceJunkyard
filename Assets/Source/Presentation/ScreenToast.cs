@@ -31,6 +31,9 @@ namespace SpaceJunkyard.Presentation
         internal Func<bool> YieldReceipt { get; set; }
         internal Func<bool> ReceiptLeaving { get; set; }
 
+        // It says something, or will as soon as it has a place.
+        internal bool Answering => _message.Shown || LiveWaiting() != null;
+
         internal ScreenToast(VisualElement area, params VisualElement[] panels)
         {
             _area = area;

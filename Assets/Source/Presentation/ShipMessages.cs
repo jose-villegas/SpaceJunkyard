@@ -72,8 +72,15 @@ namespace SpaceJunkyard.Presentation
 
         internal bool YieldReceipt()
         {
-            if (_unsaved.Shown || _empty.Shown || !ReasonLink.Visible(Receipt) || !_paid.YieldReceipt())
+            if (_unsaved.Shown || _empty.Shown || !ReasonLink.Visible(Receipt))
             {
+                return false;
+            }
+            // First, as the ship's panel grows back once no line is left.
+            List.Lends = true;
+            if (!_paid.YieldReceipt())
+            {
+                List.Lends = false;
                 return false;
             }
             _receipt.Until = double.PositiveInfinity;
@@ -95,6 +102,7 @@ namespace SpaceJunkyard.Presentation
         // Every frame, once the state line is up to date.
         internal void Follow(bool stopped)
         {
+            List.Lends &= Toast.Answering;
             var said = _stateLine();
             if (_stale || said != _said || stopped != _stopped)
             {

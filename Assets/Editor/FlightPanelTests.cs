@@ -288,7 +288,7 @@ namespace SpaceJunkyard.Tests
             badge.RemoveFromHierarchy();
         }
 
-        private static void CheckBadges(PanelSize size, string where)
+        private void CheckBadges(PanelSize size, string where)
         {
             var badges = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
                 .SelectMany(document => document.rootVisualElement.Query<PanelBadge>().ToList()).ToList();
@@ -301,7 +301,9 @@ namespace SpaceJunkyard.Tests
                 var own = holder.name == "message-panel" ? SizeOf(holder) : size;
                 if (!Shown(badge))
                 {
-                    Assert.AreEqual(PanelSize.Icon, size, $"{at}: a badge that this test never sees");
+                    // Messages without any room beside the open ship wait, with their icon.
+                    var waits = holder.name == "message-panel" && ShipRoom.Room(_root.Q<SafeArea>().layout.size, _root.Q("selection-panel").layout.height) < 54;
+                    Assert.IsTrue(size == PanelSize.Icon || waits, $"{at}: a badge that this test never sees");
                     continue;
                 }
                 // A panel has its badge on its icon, of which one face shows.

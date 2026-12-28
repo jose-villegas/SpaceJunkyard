@@ -1366,7 +1366,9 @@ namespace SpaceJunkyard.Tests
         private void CheckFingers(VisualElement root, string where, List<string> misses = null)
         {
             var dp = DpPerPoint;
-            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && item.name != "pop-up-out" && Shown(item)).ToList())
+            // The head of a panel without its picture takes no finger.
+            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && item.name != "pop-up-out" &&
+                Shown(item) && !(item.ClassListContains("slim-head") && item.pickingMode == PickingMode.Ignore)).ToList())
             {
                 // Its own size: a pressed button shrinks for a moment, but not where a finger finds it.
                 var size = control.layout.size * dp;
