@@ -13,6 +13,11 @@ namespace SpaceJunkyard.Presentation
         // How far a face reaches into the one it is joined to, in points.
         private const float JoinedRoom = 6;
 
+        internal const float CornerRadius = 14;
+        internal const float CornerArm = 7.5f;
+        internal const float CornerBend = 6.35f;
+        internal const float CornerWidth = 2.28f;
+
         private readonly int _wide, _high;
         // Of the face in its picture, and its size, in pixels.
         private readonly float2 _from, _size;
@@ -41,11 +46,12 @@ namespace SpaceJunkyard.Presentation
         {
             var y = row - _from.y + 0.5f;
             var isTop = y < _size.y / 2;
-            var straight = Along(isTop ? -y : y - _size.y, isTop ? -1 : 1);
+            var straight = _paint.Corner ? default : Along(isTop ? -y : y - _size.y, isTop ? -1 : 1);
             var start = (_high - 1 - row) * _wide;
             for (var column = 0; column < _wide; column += 4)
             {
-                var four = Four(column - _from.x + new float4(0.5f, 1.5f, 2.5f, 3.5f), y, isTop, straight);
+                var x = column - _from.x + new float4(0.5f, 1.5f, 2.5f, 3.5f);
+                var four = _paint.Corner ? Corner(x, y) : Four(x, y, isTop, straight);
                 if (column + 4 <= _wide)
                 {
                     _pixels.ReinterpretStore(start + column, four);
@@ -103,6 +109,30 @@ namespace SpaceJunkyard.Presentation
 
             // Its light and shadow end softly where it goes on in the other piece.
             var rim = math.select(1, math.saturate(math.select(_size.x - x, x, isLeft) * _point / JoinedRoom), joined);
+            return Surface(x, y, distance, wayX, wayY, rim, joined & (x < 0 | x > _size.x));
+        }
+
+        // The nearest point of a bent roll lies on a quarter circle, a straight arm or a round end.
+        // Reflect its geometry into each quadrant, then put the normal back in screen space before lighting it.
+        private uint4 Corner(float4 x, float y)
+        {
+            var dx = (x - _size.x / 2) * _point;
+            var dy = (y - _size.y / 2) * _point;
+            var u = CornerRadius - math.abs(dx);
+            var v = CornerRadius - math.abs(dy);
+            var arc = math.max(u, v) < CornerBend;
+            var length = math.sqrt((u - CornerBend) * (u - CornerBend) + (v - CornerBend) * (v - CornerBend));
+            var radial = 1 - CornerBend / math.max(0.0001f, length);
+            var nx = math.select(math.select(u, math.max(0, u - CornerArm), u > v), (u - CornerBend) * radial, arc);
+            var ny = math.select(math.select(v, math.max(0, v - CornerArm), v >= u), (v - CornerBend) * radial, arc);
+            var distance = math.sqrt(nx * nx + ny * ny);
+            var inverse = -1 / math.max(distance, 0.75f);
+            var width = CornerWidth * (1 - 0.13f * math.saturate(math.abs(u - v) / CornerArm));
+            return Surface(x, y, (distance - width) / _point, nx * inverse * math.sign(dx), ny * inverse * math.sign(dy), 1, false);
+        }
+
+        private uint4 Surface(float4 x, float y, float4 distance, float4 wayX, float4 wayY, float4 rim, bool4 hidden)
+        {
             var cover = math.saturate(0.5f - distance);
             var inside = float4x3.zero;
             if (math.any(cover > 0))
@@ -110,7 +140,7 @@ namespace SpaceJunkyard.Presentation
                 var (rest, over) = _paint.Light(math.max(0, -distance * _point), wayX, wayY);
                 rest = math.lerp(1, rest, rim);
                 inside = Lit(x, y, rest, over * new float4x3(rim, rim, rim));
-                cover = math.select(cover, 0, joined & (x < 0 | x > _size.x));
+                cover = math.select(cover, 0, hidden);
                 if (math.all(cover >= 1))
                 {
                     return Pack(Grained(inside, x, y), 1);

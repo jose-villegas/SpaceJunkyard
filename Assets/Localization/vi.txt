@@ -54,6 +54,7 @@ hud.depot = Đến trạm
 hud.refueling = Đang tiếp nhiên liệu
 hud.noFuelRoute = Không có <fault>lộ trình an toàn</fault>
 map.arrival = Đến {m}:{s:00}
+map.ignition = Động cơ khởi động sau {m}:{s:00}
 map.matched = Đã khớp quỹ đạo
 map.pe = Cận điểm {p:0.0}
 map.ap = Viễn điểm {a:0.0}

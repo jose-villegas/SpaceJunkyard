@@ -54,6 +54,7 @@ hud.depot = 前往补给站
 hud.refueling = 补充燃料中
 hud.noFuelRoute = <fault>燃料不足</fault>
 map.arrival = 抵达 {m}:{s:00}
+map.ignition = 距点火还有 {m}:{s:00}
 map.matched = 轨道已同步
 map.pe = 近地点 {p:0.0}
 map.ap = 远地点 {a:0.0}

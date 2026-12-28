@@ -153,6 +153,13 @@ namespace SpaceJunkyard.Presentation
                     Object.DestroyImmediate(picture.Loose);
                 }
                 Waiting.Clear();
+                foreach (var picture in Known.Values)
+                {
+                    if (picture.Single != null)
+                    {
+                        Object.DestroyImmediate(picture.Single);
+                    }
+                }
                 foreach (var page in _pages)
                 {
                     if (page != null)

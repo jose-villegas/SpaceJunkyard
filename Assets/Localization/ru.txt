@@ -54,6 +54,7 @@ hud.depot = К заправке
 hud.refueling = Заправка
 hud.noFuelRoute = Нет <fault>безопасного пути</fault>
 map.arrival = Прибытие {m}:{s:00}
+map.ignition = Запуск двигателей через {m}:{s:00}
 map.matched = Орбита совпала
 map.pe = Перигей {p:0.0}
 map.ap = Апогей {a:0.0}

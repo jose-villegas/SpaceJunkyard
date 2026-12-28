@@ -54,6 +54,7 @@ hud.depot = Ke depot
 hud.refueling = Mengisi bahan bakar
 hud.noFuelRoute = Tak ada <fault>rute aman</fault>
 map.arrival = Tiba {m}:{s:00}
+map.ignition = Mesin menyala dalam {m}:{s:00}
 map.matched = Orbit sesuai
 map.pe = Perige {p:0.0}
 map.ap = Apoge {a:0.0}

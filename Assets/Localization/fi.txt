@@ -54,6 +54,7 @@ hud.depot = Tankkausasemalle
 hud.refueling = Tankataan
 hud.noFuelRoute = Ei <fault>turvallista reittiä</fault>
 map.arrival = Saapuminen {m}:{s:00}
+map.ignition = Moottorit käynnistyvät {m}:{s:00} kuluttua
 map.matched = Rata täsmää
 map.pe = Perigeum {p:0.0}
 map.ap = Apogeum {a:0.0}

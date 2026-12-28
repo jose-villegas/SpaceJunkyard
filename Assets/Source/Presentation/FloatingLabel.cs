@@ -15,34 +15,56 @@ namespace SpaceJunkyard.Presentation
     // A sign can stand alone at a point or beside a rolling value. Only the digits turn.
     internal sealed class FloatingLabel : VisualElement, IDisposable
     {
-        internal const string Timer = "<font=\"Signs\">\uE1E0</font>";
-        private readonly Label _bead;
+        private readonly VisualElement _tail;
+        private readonly OrbitBead _prefix;
+        private readonly OrbitBead _bead;
         private readonly Label _separator;
         private readonly DigitGroup _whole;
+        private readonly Label _fractionLabel;
         private readonly NumberDrum _fraction;
         private DigitGroup _thousands;
         private DigitGroup _millions;
         private int _columns;
         private int _last = -1;
+        private LabelSign _first;
+        private LabelSign _second;
+        private bool _numbered;
 
-        internal FloatingLabel(VisualElement parent, string id, string sign, bool numbered = false)
+        // In space only, the number needs a piece of clay of its own behind it.
+        internal FloatingLabel(VisualElement parent, string id) : this(parent, id, LabelSign.None, true, true)
+        {
+            _tail = new VisualElement { pickingMode = PickingMode.Ignore };
+            _tail.AddToClassList("tail");
+            Insert(0, _tail);
+            ClayFaces.Dress(_tail);
+        }
+
+        internal FloatingLabel(VisualElement parent, string id, LabelSign? sign, bool numbered = false, bool variable = false)
         {
             name = id;
             pickingMode = PickingMode.Ignore;
             usageHints = UsageHints.DynamicTransform;
             AddToClassList("floating-label");
-            if (sign != null)
+            if (variable)
             {
-                _bead = Part("bead", sign);
-                _bead.EnableInClassList("symbol", sign == Timer);
+                _prefix = new OrbitBead(LabelSign.None);
+                _prefix.AddToClassList("prefix");
+                Add(_prefix);
+            }
+            if (sign.HasValue)
+            {
+                _bead = new OrbitBead(sign.Value);
                 _bead.EnableInClassList("numbered", numbered);
+                Add(_bead);
             }
             if (numbered)
             {
                 _whole = new DigitGroup("whole");
                 Add(_whole);
                 _separator = Part("separator");
-                _fraction = new NumberDrum(Part("fraction"));
+                _fractionLabel = Part("fraction");
+                _fraction = new NumberDrum(_fractionLabel);
+                _numbered = true;
             }
             parent.Add(this);
             ClayFaces.Dress(this);
@@ -57,20 +79,81 @@ namespace SpaceJunkyard.Presentation
             RemoveFromHierarchy();
         }
 
+        internal void Signs(LabelSign first, LabelSign second, bool number)
+        {
+            if (_first != first || _second != second)
+            {
+                _first = first;
+                _second = second;
+                EnableInClassList("paired", second != LabelSign.None);
+                if (second != LabelSign.None)
+                {
+                    _prefix.Show(first);
+                }
+                _bead.Show(second == LabelSign.None ? first : second);
+            }
+            if (_numbered != number)
+            {
+                _numbered = number;
+                _bead.EnableInClassList("numbered", number);
+                _whole.style.display = _separator.style.display = _fractionLabel.style.display =
+                    number ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!number)
+                {
+                    _millions?.Show("", 0);
+                    _thousands?.Show("", 0);
+                    _whole.Show("", 0);
+                    _fraction.Show("", 0);
+                    EnableInClassList("long", false);
+                    EnableInClassList("extended", false);
+                    _columns = 0;
+                }
+            }
+        }
+
+        internal void Follow(in LabelSeat seat, string separator, bool snap)
+        {
+            var changed = _first != seat.First || _second != seat.Second || _numbered != seat.Number.HasValue;
+            if (changed)
+            {
+                Signs(seat.First, seat.Second, seat.Number.HasValue);
+                _tail.style.display = _numbered ? DisplayStyle.Flex : DisplayStyle.None;
+                _tail.style.left = seat.TailStart;
+            }
+            if (seat.Number is int value && !seat.IsClock)
+            {
+                var places = seat.Places;
+                Show(value, seat.Kind, ref places, snap || changed, separator);
+            }
+            var box = seat.Box;
+            var width = Mathf.Round(box.Half.X * 2 / seat.Scale);
+            var place = parent.style;
+            if (place.width.value.value != width)
+            {
+                place.width = width;
+            }
+            place.translate = new Translate(box.Center.X - width / 2, box.Center.Y - 10.5f);
+            place.scale = new Scale(new Vector3(seat.Scale, seat.Scale, 1));
+        }
+
         internal void Show(int value, LabelNumber kind, ref int places, bool snap, string decimalSeparator = ".")
         {
             var separator = kind == LabelNumber.Seconds ? ":" : decimalSeparator;
-            if (value == _last && places == _columns && !snap && _separator.text == separator)
+            if (value == _last && (_tail != null || places == _columns) && !snap && _separator.text == separator)
             {
                 return;
             }
             var direction = snap || _last < 0 || UiMotion.Reduced ? 0 : value.CompareTo(_last);
             _last = value;
+            EnableInClassList("clock", kind == LabelNumber.Seconds);
             var parts = LabelDigits.Split(value, kind);
-            places = LabelDigits.Reserve(places, parts.Thousands, parts.Whole);
-            if (_columns != places)
+            // The seat keeps its widest tail. In space the spare columns follow the number.
+            var used = LabelDigits.Reserve(0, parts.Thousands, parts.Whole);
+            places = Math.Max(places, used);
+            var columns = _tail == null ? places : used;
+            if (_columns != columns)
             {
-                SizeGroups(places);
+                SizeGroups(columns);
             }
             _millions?.Show(LabelDigits.Leading(parts.Thousands / 1000), direction);
             _thousands?.Show(LabelDigits.Leading(parts.Thousands), direction);
@@ -86,33 +169,85 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The caller paints this behind the objects the line might cross.
-        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors)
+        internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1, float opacity = 1)
         {
-            var face = ClayFaces.Colour(_bead) ?? colors.BeadTip;
-            pen.BeginPath();
-            pen.MoveTo(centre);
-            pen.LineTo(mark);
-            pen.lineWidth = 3;
-            pen.strokeColor = colors.Rim;
-            pen.Stroke();
-            pen.lineWidth = 1.5f;
-            pen.strokeColor = face;
-            pen.Stroke();
+            if (_tail == null)
+            {
+                var size = _bead.layout.size;
+                centre.x = LabelSeat.TipOrigin(centre.x, mark.x, size.x, size.y);
+                scale = size.y / 21;
+            }
+            var delta = mark - centre;
+            var distance = delta.magnitude;
+            if (!(distance > 0 && scale > 0 && opacity > 0))
+            {
+                return;
+            }
+            var direction = delta / distance;
+            var side = new Vector2(-direction.y, direction.x);
+            var end = centre + direction * Mathf.Min(distance, 17 * scale);
+            var tint = new Color(1, 1, 1, opacity);
+            // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.
+            for (var layer = 3; layer > 0; layer--)
+            {
+                var shade = colors.BeadShadow;
+                shade.a *= opacity * (4 - layer) / 5f;
+                Tip(pen, centre, direction, side, end, scale, shade, layer);
+            }
+            if (distance > 19 * scale)
+            {
+                // Overlap under the opaque tip so antialiasing cannot leave a seam.
+                Leader(pen, centre, mark, colors.Rim * tint, (ClayFaces.Colour(_bead) ?? colors.Target) * tint);
+            }
+            Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
+        }
 
-            var direction = (mark - centre).normalized;
-            var side = new Vector2(-direction.y, direction.x) * 6;
+        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Color rim, Color face)
+        {
+            for (var pass = 0; pass < 2; pass++)
+            {
+                pen.lineWidth = pass == 0 ? 3.4f : 1.5f;
+                pen.strokeColor = pass == 0 ? rim : face;
+                pen.BeginPath();
+                pen.MoveTo(start);
+                pen.LineTo(mark);
+                pen.Stroke();
+            }
+        }
+
+        private static void Tip(Painter2D pen, Vector2 centre, Vector2 direction, Vector2 side, Vector2 end,
+            float scale, Color color, float spread)
+        {
+            var foot = side * (8.2f * scale + spread);
+            var bend = centre + direction * (11 * scale);
+            var curve = side * (3.4f * scale + spread * 1.5f);
+            var point = end + direction * spread;
             pen.BeginPath();
-            pen.MoveTo(centre + side);
-            pen.LineTo(centre + direction * (layout.height * 0.81f));
-            pen.LineTo(centre - side);
+            pen.MoveTo(centre + foot);
+            TipEdge(pen, centre + foot, bend + curve, point);
+            TipEdge(pen, point, bend - curve, centre - foot);
             pen.ClosePath();
-            pen.fillColor = colors.BeadTip;
+            pen.fillColor = color;
             pen.Fill();
         }
 
-        private Label Part(string kind, string words = "")
+        // Painter2D can fill a pair of quadratic curves all the way to (0, 0).
+        // Six straight segments keep even a short, steep tip within a tenth of a point.
+        private static void TipEdge(Painter2D pen, Vector2 start, Vector2 control, Vector2 end)
         {
-            var label = new Label(words) { pickingMode = PickingMode.Ignore };
+            const int segments = 6;
+            for (var i = 1; i < segments; i++)
+            {
+                var t = (float)i / segments;
+                var u = 1 - t;
+                pen.LineTo(start * (u * u) + control * (2 * u * t) + end * (t * t));
+            }
+            pen.LineTo(end);
+        }
+
+        private Label Part(string kind)
+        {
+            var label = new Label { pickingMode = PickingMode.Ignore };
             label.AddToClassList(kind);
             Add(label);
             return label;
@@ -139,7 +274,7 @@ namespace SpaceJunkyard.Presentation
         private DigitGroup MoreDigits(string group)
         {
             var label = new DigitGroup(group);
-            Insert(_bead == null ? 0 : 1, label);
+            Insert(IndexOf(_thousands ?? _whole), label);
             return label;
         }
 
@@ -170,6 +305,181 @@ namespace SpaceJunkyard.Presentation
             {
                 _drum.Show(digits, direction);
             }
+        }
+    }
+
+    // At 12 to 14 points these signs need a heavier stroke than the same Lucide signs in a line of text.
+    internal sealed class OrbitBead : Label
+    {
+        internal LabelSign Sign { get; private set; }
+
+        internal OrbitBead(LabelSign sign)
+        {
+            pickingMode = PickingMode.Ignore;
+            AddToClassList("bead");
+            generateVisualContent += Draw;
+            Show(sign);
+        }
+
+        internal void Show(LabelSign sign)
+        {
+            if (Sign == sign)
+            {
+                return;
+            }
+            Sign = sign;
+            text = sign switch { LabelSign.Pe => "Pe", LabelSign.Ap => "Ap", _ => "" };
+            EnableInClassList("symbol", text.Length == 0);
+            MarkDirtyRepaint();
+        }
+
+        private void Draw(MeshGenerationContext context)
+        {
+            if (Sign is LabelSign.None or LabelSign.Pe or LabelSign.Ap)
+            {
+                return;
+            }
+            var pen = context.painter2D;
+            var unit = resolvedStyle.fontSize / 24;
+            var origin = contentRect.center - Vector2.one * (12 * unit);
+            pen.strokeColor = resolvedStyle.color;
+            pen.lineCap = LineCap.Round;
+            pen.lineJoin = LineJoin.Round;
+            pen.lineWidth = 2.5f * unit;
+            pen.BeginPath();
+            switch (Sign)
+            {
+                case LabelSign.Timer:
+                    pen.Arc(At(12, 14), 8 * unit, 0, 360);
+                    Line(10, 2, 14, 2);
+                    Line(12, 14, 15, 11);
+                    break;
+                case LabelSign.Fuel:
+                    Fuel();
+                    break;
+                case LabelSign.Magnet:
+                    Magnet();
+                    break;
+                case LabelSign.Coins:
+                    pen.Arc(At(16, 8), 6 * unit, 0, 360);
+                    pen.MoveTo(At(13.74f, 17.74f));
+                    pen.Arc(At(8, 16), 6 * unit, 17, 253);
+                    Line(15, 6, 16, 6);
+                    pen.LineTo(At(16, 10));
+                    Line(6, 15, 7, 14.5f);
+                    pen.LineTo(At(9, 18));
+                    break;
+                case LabelSign.Flame:
+                    pen.MoveTo(At(8, 2));
+                    pen.BezierCurveTo(At(17, 7), At(21, 12), At(19, 17));
+                    pen.BezierCurveTo(At(16, 26), At(1, 21), At(6, 11));
+                    pen.LineTo(At(9, 14));
+                    pen.QuadraticCurveTo(At(12, 10), At(8, 2));
+                    pen.ClosePath();
+                    break;
+            }
+            pen.Stroke();
+
+            Vector2 At(float x, float y) => origin + new Vector2(x, y) * unit;
+
+            void Line(float x, float y, float toX, float toY)
+            {
+                pen.MoveTo(At(x, y));
+                pen.LineTo(At(toX, toY));
+            }
+
+            void Fuel()
+            {
+                Line(2, 21, 15, 21);
+                Line(3, 9, 14, 9);
+                Line(3, 21, 3, 5);
+                pen.QuadraticCurveTo(At(3, 3), At(5, 3));
+                pen.LineTo(At(12, 3));
+                pen.QuadraticCurveTo(At(14, 3), At(14, 5));
+                pen.LineTo(At(14, 21));
+                Line(14, 13, 16, 13);
+                pen.QuadraticCurveTo(At(18, 13), At(18, 15));
+                pen.LineTo(At(18, 17));
+                pen.BezierCurveTo(At(18, 19.7f), At(22, 19.7f), At(22, 17));
+                pen.LineTo(At(22, 10));
+                pen.QuadraticCurveTo(At(22, 9), At(21.4f, 8.6f));
+                pen.LineTo(At(18, 5));
+            }
+
+            void Magnet()
+            {
+                Line(5, 8, 9, 12);
+                Line(12, 15, 16, 19);
+                Line(2, 11, 8.7f, 4.3f);
+                pen.BezierCurveTo(At(11.7f, 1.3f), At(16.7f, 1.3f), At(19.7f, 4.3f));
+                pen.BezierCurveTo(At(22.7f, 7.3f), At(22.7f, 12.3f), At(19.7f, 15.3f));
+                pen.LineTo(At(13, 22));
+                pen.LineTo(At(9, 18));
+                pen.LineTo(At(15.5f, 11.5f));
+                pen.BezierCurveTo(At(17.5f, 9.5f), At(14.5f, 6.5f), At(12.5f, 8.5f));
+                pen.LineTo(At(6, 15));
+                pen.ClosePath();
+            }
+        }
+    }
+
+    // Both faces start the same turn in the same panel update. A new face, a skipped tick or
+    // a change to fast time finishes every outgoing digit together, even across a minute carry.
+    internal sealed class MeetingClock
+    {
+        private FloatingLabel _map;
+        private FloatingLabel _space;
+        private int _seconds;
+        private int _places;
+        private bool _fast;
+        private double _lastTick;
+
+        internal int Places => _places;
+
+        internal void Publish(TripPrediction trip, FloatingLabel map, bool reset)
+        {
+            var seconds = trip.MeetingSeconds;
+            if (trip.Changed)
+            {
+                _places = 0;
+            }
+            if (!reset && !trip.Changed && _map == map && _seconds == seconds && _fast == trip.FastClock)
+            {
+                return;
+            }
+            var now = Time.unscaledTimeAsDouble;
+            var snap = reset || trip.Changed || _map != map || trip.FastClock ||
+                _seconds - seconds != 1 || now - _lastTick < UiMotion.Middle;
+            _map = map;
+            _fast = trip.FastClock;
+            _seconds = seconds;
+            _lastTick = now;
+            if (seconds > 0)
+            {
+                Display(snap);
+            }
+            else
+            {
+                _space = null;
+            }
+        }
+
+        internal void Mirror(FloatingLabel label, bool reset)
+        {
+            if (_space != label || reset)
+            {
+                _space = label;
+                if (label != null && _seconds > 0)
+                {
+                    Display(true);
+                }
+            }
+        }
+
+        private void Display(bool snap)
+        {
+            _map.Show(_seconds, LabelNumber.Seconds, ref _places, snap);
+            _space?.Show(_seconds, LabelNumber.Seconds, ref _places, snap);
         }
     }
 

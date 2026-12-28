@@ -6,6 +6,56 @@
     top: 0;
     bottom: 0;
 }
+#space > .orbit-place {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 21px;
+}
+/* Turn the ink and its ground together. With opacity the ink disappears first. */
+#space .floating-label {
+    height: 21px;
+    scale: 1 0;
+    transition-property: scale;
+    transition-duration: 0.15s;
+}
+#space .floating-label.shown {
+    scale: 1 1;
+}
+#space .floating-label.still {
+    transition-duration: 0s;
+}
+#space .floating-label > .tail {
+    position: absolute;
+    top: 1.5px;
+    right: 0;
+    height: 18px;
+    border-radius: var(--round-tag);
+    --kind: "panel";
+    --face: var(--panel);
+}
+#space .floating-label .bead.numbered {
+    margin-right: 4px;
+}
+#space .floating-label .fraction {
+    width: 8px;
+}
+#space .floating-label.clock .fraction {
+    width: 16px;
+}
+#space .floating-label .bead {
+    width: 26px;
+}
+#space .floating-label .bead.symbol {
+    width: 21px;
+}
+.floating-label > .unity-label.prefix {
+    display: none;
+    margin-right: 1px;
+}
+.floating-label.paired > .unity-label.prefix {
+    display: flex;
+}
 .panel {
     position: absolute;
     --kind: "panel";
@@ -504,7 +554,6 @@
 }
 #folded-clock .fraction {
     width: 14px;
-    -unity-text-align: middle-left;
 }
 #orbit-panel .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--text);
@@ -520,13 +569,22 @@
     font-size: 16px;
     -unity-text-align: middle-right;
 }
-#arrival.flying > #arrival-time, #arrival > #map-clock {
+#map-times {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    transform-origin: 100% 50%;
+}
+#arrival.flying > #arrival-time, #arrival.burn > #arrival-time, #arrival #map-clock, #arrival #map-burn {
     display: none;
 }
-#arrival.flying > #map-clock {
+#arrival.flying #map-clock, #arrival.burn #map-burn {
     display: flex;
 }
-#map-clock .fraction {
+#map-burn {
+    margin-right: 5px;
+}
+#arrival .fraction {
     width: 17px;
 }
 #tracks {
@@ -887,8 +945,13 @@
 .compact #orbit-panel .three-places {
     width: 22px;
 }
-.compact #map-clock .fraction {
+.compact #arrival .fraction {
     width: 16px;
+}
+/* If both waits take four places, give up the target sign first, then the flame. Keep the clock. */
+.compact #arrival.burn #map-clock.long > .prefix,
+.compact #map-times.long-wait #map-burn > .bead {
+    display: none;
 }
 .compact #orbit-panel .floating-label {
     font-size: 12px;
@@ -999,8 +1062,11 @@
 .compact.narrow #orbit-panel .three-places, #orbit-panel #folded-clock .three-places {
     width: 20px;
 }
-.compact.narrow #map-clock .fraction {
-    width: 15px;
+.compact.narrow #arrival {
+    padding: 0 50px 0 4px;
+}
+.compact.narrow #arrival .fraction {
+    width: 14px;
 }
 .compact.narrow #orbit-panel .floating-label {
     font-size: 11px;

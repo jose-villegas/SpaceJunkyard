@@ -404,13 +404,15 @@
 .floating-label > .three-places {
     width: 24px;
 }
+/* Point, comma and colon all advance by 0.26 em. Keep both groups against that column. */
 .floating-label > .separator {
-    width: 5px;
+    width: 3px;
     height: 19px;
 }
 .floating-label > .fraction {
     width: 9px;
     height: 19px;
+    -unity-text-align: middle-left;
 }
 .floating-label > .thousands, .floating-label > .millions {
     display: none;
